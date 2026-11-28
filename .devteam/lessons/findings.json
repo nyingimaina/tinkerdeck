@@ -2,14 +2,15 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 3,
+      "count": 4,
       "runs": [
         "20261126-075013",
         "20261126-163957",
-        "20261127-102350"
+        "20261127-102350",
+        "20261128-090131"
       ],
-      "lastDescription": "Infinite render/update loop (unbounded work, CPU and memory burn, UI becomes unresponsive and React aborts with a max-update-depth error) when the global editor view is shown while a workspace editor tab is still the remembered selection. G",
-      "lastFile": "src/App.tsx"
+      "lastDescription": "Resolve the system File Explorer by absolute path in reveal_command (e.g. env::var_os(\u0022SystemRoot\u0022) joined with \u0022explorer.exe\u0022, returning a readable error if it is unavailable) instead of the bare name, keep the current \u0027/select,\u0027 \u002B path sp",
+      "lastFile": "src-tauri/src/features/explorer/mod.rs"
     },
     {
       "rule": "USR-006",
@@ -23,22 +24,24 @@
     },
     {
       "rule": "USR-004",
-      "count": 3,
+      "count": 4,
       "runs": [
         "20261127-045127",
-        "20261127-102350"
+        "20261127-102350",
+        "20261128-090131"
       ],
-      "lastDescription": "The workspace should not surface unrelated editor errors: restrict the banner to the open that just failed in that workspace (or update the existing App.features test to mock the editor API), so the pre-existing git-error test passes again ",
+      "lastDescription": "R11 needs a failed save reported in the workspace, but surfacing every editor.error re-breaks the already-shipped REV-3 behaviour that an unrelated editor failure is never shown as this workspace\u0027s alert. Track the save failure explicitly (",
       "lastFile": "src/App.tsx"
     },
     {
       "rule": "A2",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261127-102350"
+        "20261127-102350",
+        "20261128-090131"
       ],
-      "lastDescription": "Opening the global editor view while a workspace editor tab is remembered and an unowned tab is open never settles: the workspace effect keeps reselecting the workspace-owned file and the global effect reselects the unowned one, so the glob",
-      "lastFile": "src/App.tsx"
+      "lastDescription": "A2 acceptance 3 (\u0027The window calls it only through src/api/editor.ts, never invoke directly\u0027) has no test, and neither does the command-name/argument contract. If the wrapper passed a wrong command name or argument key (e.g. homeWorkspaceId",
+      "lastFile": "src/api/editor.ts"
     },
     {
       "rule": "A1",
@@ -53,14 +56,15 @@
   "files": [
     {
       "path": "src/App.tsx",
-      "count": 10,
+      "count": 12,
       "runs": [
         "20261125-153618",
         "20261125-202512",
         "20261126-075013",
-        "20261127-102350"
+        "20261127-102350",
+        "20261128-090131"
       ],
-      "lastDescription": "The workspace should not surface unrelated editor errors: restrict the banner to the open that just failed in that workspace (or update the existing App.features test to mock the editor API), so the pre-existing git-error test passes again ",
+      "lastDescription": "R14\u0027s edge case \u0027The tab that was selected in the old workspace becomes the selected tab in the new owner\u0027s strip\u0027 fails whenever more than one tab changes owner at once: the wrong tab is selected and the editor silently switches file (and ",
       "lastRule": "USR-004"
     },
     {
@@ -101,12 +105,13 @@
     },
     {
       "path": "src-tauri/src/features/explorer/mod.rs",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261126-075013"
+        "20261126-075013",
+        "20261128-090131"
       ],
-      "lastDescription": "Listing a directory touches every child directory just to fill the per-row \u0060locked\u0060 flag. The same locked status is already reported when a folder\u0027s own level is requested (Listing.locked), so the eager check is extra descendant I/O on ever",
-      "lastRule": ""
+      "lastDescription": "Resolve the system File Explorer by absolute path in reveal_command (e.g. env::var_os(\u0022SystemRoot\u0022) joined with \u0022explorer.exe\u0022, returning a readable error if it is unavailable) instead of the bare name, keep the current \u0027/select,\u0027 \u002B path sp",
+      "lastRule": "USR-003"
     },
     {
       "path": "src/App.explorer.test.tsx",
@@ -234,6 +239,15 @@
       ],
       "lastDescription": "A1\u0027s \u0027Showing a file tab does not stop, reset or remount any of the workspace\u0027s terminals\u0027 half has no test; a regression that unmounted or stopped the terminals when a file tab is shown would still pass the suite. Use a counted TerminalHos",
       "lastRule": "A1"
+    },
+    {
+      "path": "src/api/editor.ts",
+      "count": 1,
+      "runs": [
+        "20261128-090131"
+      ],
+      "lastDescription": "A2 acceptance 3 (\u0027The window calls it only through src/api/editor.ts, never invoke directly\u0027) has no test, and neither does the command-name/argument contract. If the wrapper passed a wrong command name or argument key (e.g. homeWorkspaceId",
+      "lastRule": "A2"
     }
   ],
   "absorbed": [
@@ -244,7 +258,8 @@
     "20261126-163957",
     "20261127-045127",
     "20261127-072115",
-    "20261127-102350"
+    "20261127-102350",
+    "20261128-090131"
   ],
   "promotionAsked": {}
 }

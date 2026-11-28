@@ -25,7 +25,7 @@ const setup = (apps: AppDef[], opts: { up?: string[]; exists?: Record<string, bo
   };
   render(
     <HomeScreen
-      apps={apps}
+      workspaces={apps}
       stateOf={(id) => (opts.up?.includes(id) ? running : stopped)}
       folderExists={opts.exists ?? {}}
       {...h}
@@ -54,8 +54,8 @@ describe("HomeScreen", () => {
     setup([app("a")]);
     expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
-    expect(screen.getByText(/Star an app to pin it here/)).toBeInTheDocument();
-    expect(within(section("All apps")).getByText("App a")).toBeInTheDocument();
+    expect(screen.getByText(/Star a workspace to pin it here/)).toBeInTheDocument();
+    expect(within(section("All workspaces")).getByText("App a")).toBeInTheDocument();
   });
 
   it("opens an app from its card", async () => {
@@ -70,7 +70,7 @@ describe("HomeScreen", () => {
     expect(fav).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(fav);
     expect(h.onToggleFavourite).toHaveBeenCalledWith("a");
-    await userEvent.click(within(section("All apps")).getByRole("button", { name: "Add App b to favourites" }));
+    await userEvent.click(within(section("All workspaces")).getByRole("button", { name: "Add App b to favourites" }));
     expect(h.onToggleFavourite).toHaveBeenCalledWith("b");
   });
 
@@ -91,10 +91,10 @@ describe("HomeScreen", () => {
     expect(card.getByRole("button", { name: "Open App a" })).toBeEnabled(); // still openable to fix it
   });
 
-  it("offers Open folder… and New app", async () => {
+  it("offers Open folder… and New workspace", async () => {
     const h = setup([]);
     await userEvent.click(screen.getByRole("button", { name: /Open folder/ }));
-    await userEvent.click(screen.getByRole("button", { name: /New app/ }));
+    await userEvent.click(screen.getByRole("button", { name: /New workspace/ }));
     expect(h.onOpenFolder).toHaveBeenCalled();
     expect(h.onAdd).toHaveBeenCalled();
   });
@@ -125,14 +125,14 @@ describe("HomeScreen", () => {
       const card = within(section("Favourites"));
       expect(card.getByRole("button", { name: "Start all in App a" })).toBeEnabled();
       expect(card.queryByRole("button", { name: "Stop all in App a" })).toBeNull();
-      expect(card.getByRole("img", { name: "App status: grey" })).toBeInTheDocument();
+      expect(card.getByRole("img", { name: "Workspace status: grey" })).toBeInTheDocument();
     });
 
     it("R11: an executable terminal that is running still turns the card green and offers Stop all", () => {
       setup([withTerms([{ id: "a-exe", executable: true }, { id: "a-no", executable: false }])], { up: ["a-exe"] });
       const card = within(section("Favourites"));
       expect(card.getByRole("button", { name: "Stop all in App a" })).toBeInTheDocument();
-      expect(card.getByRole("img", { name: "App status: green" })).toBeInTheDocument();
+      expect(card.getByRole("img", { name: "Workspace status: green" })).toBeInTheDocument();
     });
 
     it("R11: an app whose terminals are all non-executable keeps its Start all state", () => {
@@ -140,7 +140,14 @@ describe("HomeScreen", () => {
       const card = within(section("Favourites"));
       expect(card.getByRole("button", { name: "Start all in App a" })).toBeEnabled();
       expect(card.queryByRole("button", { name: "Stop all in App a" })).toBeNull();
-      expect(card.getByRole("img", { name: "App status: grey" })).toBeInTheDocument();
+      expect(card.getByRole("img", { name: "Workspace status: grey" })).toBeInTheDocument();
     });
+  });
+
+  it("R7: the hint and add cards call the registered concept a Workspace", () => {
+    setup([]);
+    expect(screen.getByText(/Star a workspace to pin it here/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /New workspace/ })).toBeInTheDocument();
+    expect(screen.queryByText(/New app/)).toBeNull();
   });
 });

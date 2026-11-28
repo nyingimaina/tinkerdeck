@@ -18,12 +18,12 @@ const h = vi.hoisted(() => ({
 
 vi.mock("./api/tauri", () => {
   const fns = [
-    "getConfig", "saveApps", "setTheme", "setShell", "setLastRunning", "ackConfig", "terminalStates", "startTerminal",
+    "getConfig", "saveWorkspaces", "setTheme", "setShell", "setLastRunning", "ackConfig", "terminalStates", "startTerminal",
     "stopTerminal", "restartTerminal", "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "checkUpdate", "downloadUpdate", "applyUpdate", "setUpdateSettings",
   ];
   for (const f of fns) h.api[f] = vi.fn(async () => undefined);
-  for (const f of ["detectProject", "suggestCommands", "listSubfolders", "dockerContainers"]) h.api[f] = vi.fn(async () => []);
-  for (const f of ["touchApp", "setFavourite"]) h.api[f] = vi.fn(async () => undefined);
+  for (const f of ["detectWorkspace", "suggestCommands", "listSubfolders", "dockerContainers"]) h.api[f] = vi.fn(async () => []);
+  for (const f of ["touchWorkspace", "setFavourite"]) h.api[f] = vi.fn(async () => undefined);
   h.api.pathsExist = vi.fn(async (paths: string[]) => paths.map(() => true));
   h.api.gitInfo = vi.fn(async () => null);
   h.api.listShells = vi.fn(async () => [
@@ -119,12 +119,12 @@ beforeEach(() => {
 });
 
 describe("App", () => {
-  it("T1: first launch shows the empty state with an Add your first app button", async () => {
+  it("T1: first launch shows the empty state with an Add your first workspace button", async () => {
     h.view = baseView({ apps: [] });
     render(<App />);
-    expect(await screen.findByText(/No apps yet/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Add your first app" }));
-    expect(await screen.findByRole("complementary", { name: "Add app" })).toBeInTheDocument();
+    expect(await screen.findByText(/No workspaces yet/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add your first workspace" }));
+    expect(await screen.findByRole("complementary", { name: "Add workspace" })).toBeInTheDocument();
   });
 
   it("applies the saved theme and toggles it through Rust", async () => {
@@ -152,7 +152,7 @@ describe("App", () => {
     await openApp();
     await userEvent.click(screen.getByRole("button", { name: /Start all/ }));
     expect(h.api.startAll).toHaveBeenCalledWith("a1");
-    h.stateCb?.({ terminalId: "t2", appId: "a1", state: { kind: "running" } } satisfies StatePayload);
+    h.stateCb?.({ terminalId: "t2", workspaceId: "a1", state: { kind: "running" } } satisfies StatePayload);
     expect(await screen.findByRole("button", { name: /Stop all/ })).toBeInTheDocument();
   });
 
@@ -170,7 +170,7 @@ describe("App", () => {
   it("T22: offers to restore last running apps; No, thanks starts nothing", async () => {
     h.view = baseView({ lastRunning: ["a1", "gone"] });
     render(<App />);
-    const dlg = await screen.findByRole("dialog", { name: /Start the apps that were running last time/ });
+    const dlg = await screen.findByRole("dialog", { name: /Start the workspaces that were running last time/ });
     expect(dlg).toHaveTextContent("Qonsol");
     await userEvent.click(screen.getByRole("button", { name: "No, thanks" }));
     expect(h.api.startAll).not.toHaveBeenCalled();
@@ -185,14 +185,14 @@ describe("App", () => {
   });
 
   it("never offers a restore while a config problem is unacknowledged", async () => {
-    h.view = baseView({ lastRunning: ["a1"] }, { locked: true, message: "Your saved apps could not be read." });
+    h.view = baseView({ lastRunning: ["a1"] }, { locked: true, message: "Your saved workspaces could not be read." });
     render(<App />);
     await screen.findByText(/could not be read/);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("T16: locked config shows the path with Open folder and Continue", async () => {
-    h.view = baseView({}, { locked: true, message: "Your saved apps could not be read (bad json)." });
+    h.view = baseView({}, { locked: true, message: "Your saved workspaces could not be read (bad json)." });
     render(<App />);
     await screen.findByText(/could not be read/);
     expect(screen.getByText("C:\\cfg\\tinkerdeck.json")).toBeInTheDocument();
@@ -229,28 +229,28 @@ describe("App", () => {
     render(<App />);
     await openApp();
     await userEvent.click(screen.getByRole("button", { name: "Edit Qonsol" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Delete app" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete workspace" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete Qonsol?" });
-    expect(h.api.saveApps).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(h.api.saveApps).toHaveBeenCalledWith([]));
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledWith([]));
   });
 
   it("T19: removing a running terminal asks first, stops it, then saves", async () => {
-    h.states = [{ terminalId: "t2", appId: "a1", state: { kind: "running" } }];
+    h.states = [{ terminalId: "t2", workspaceId: "a1", state: { kind: "running" } }];
     render(<App />);
     await openApp();
     await userEvent.click(screen.getByRole("button", { name: "Edit Qonsol" }));
     await userEvent.click(await screen.findByRole("button", { name: "Remove terminal 2" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("dialog", { name: "Stop running terminals?" })).toBeInTheDocument();
-    expect(h.api.saveApps).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
     h.api.stopTerminal.mockImplementation(async () => {
       h.stateCb?.({ terminalId: "t2", appId: "a1", state: { kind: "stopped" } });
     });
     await userEvent.click(screen.getByRole("button", { name: "Stop and save" }));
     await waitFor(() => expect(h.api.stopTerminal).toHaveBeenCalledWith("a1", "t2"));
-    await waitFor(() => expect(h.api.saveApps).toHaveBeenCalled());
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalled());
   });
 
   it("T18: adding a terminal to a running app saves without stopping anything", async () => {
@@ -261,7 +261,7 @@ describe("App", () => {
     await userEvent.click(await screen.findByRole("button", { name: "+ Add a terminal" }));
     await userEvent.type(screen.getByLabelText("Terminal 3 name"), "web");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(h.api.saveApps).toHaveBeenCalled());
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalled());
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
   });
 
@@ -269,7 +269,7 @@ describe("App", () => {
     h.view = baseView({ apps: [{ id: "a1", name: "Empty", root: "C:\\e", terminals: [] }] });
     render(<App />);
     await openApp("Empty");
-    expect(await screen.findByText("This app has no terminals.")).toBeInTheDocument();
+    expect(await screen.findByText("This workspace has no terminals.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add a terminal" })).toBeInTheDocument();
   });
 
@@ -373,7 +373,7 @@ describe("App", () => {
   it("R2: the persistent footer is visible on Home, the app view and the separate editor view", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    expect(screen.getByRole("contentinfo", { name: "Status" })).toHaveTextContent("v2.3.0");
+    expect(screen.getByRole("contentinfo", { name: "Status" })).toHaveTextContent(`v${__APP_VERSION__}`);
 
     await openApp();
     expect(screen.getByRole("contentinfo", { name: "Status" })).toBeInTheDocument();
@@ -467,15 +467,15 @@ describe("App", () => {
     expect(toggle).toHaveAttribute("aria-pressed", "false");
 
     await userEvent.click(toggle);
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("aria-pressed", "true");
 
     await userEvent.keyboard("{Control>}b{/Control}");
-    expect(screen.getByRole("navigation", { name: "Apps" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("aria-pressed", "false");
 
     await userEvent.keyboard("{Control>}b{/Control}");
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -483,7 +483,7 @@ describe("App", () => {
     localStorage.setItem("td.sidebarCollapsed", "1");
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -491,7 +491,7 @@ describe("App", () => {
     localStorage.setItem("td.sidebarCollapsed", "maybe");
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    expect(screen.getByRole("navigation", { name: "Apps" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("aria-pressed", "false");
 
     await userEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));

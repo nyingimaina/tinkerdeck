@@ -136,9 +136,9 @@ mod tests {
     fn engine_errors_come_back_as_ok_false_not_a_dropped_connection() {
         let d = tempdir().unwrap();
         let e = engine(d.path());
-        let r = reply(r#"{"id":1,"token":"t","method":"term.start","params":{"app":"x","terminal":"y"}}"#, &e, "t");
+        let r = reply(r#"{"id":1,"token":"t","method":"term.start","params":{"workspace":"x","terminal":"y"}}"#, &e, "t");
         assert_eq!(r["ok"], false);
-        assert!(r["error"].as_str().unwrap().contains("no apps"), "{r}");
+        assert!(r["error"].as_str().unwrap().contains("no workspaces"), "{r}");
     }
 
     #[test]

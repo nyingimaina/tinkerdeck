@@ -39,21 +39,21 @@ LLMs and agents: run `tdk llms` for a guide to everything it can do.
 
 USAGE  tdk <command> [options]      add --json to any command for raw JSON
 
-APPS
-  status [--git] [--since REV]        every app and terminal, one compact view; with --since REV the
+WORKSPACES
+  status [--git] [--since REV]        every workspace and terminal, one compact view; with --since REV the
                                       answer is just `unchanged` when nothing moved
-  up <app> [--wait] [--timeout S]     start all terminals in order; --wait returns when every terminal
+  up <workspace> [--wait] [--timeout S]     start all terminals in order; --wait returns when every terminal
                                       is READY (its ready text/URL, else 2 s of staying up) or one fails
-  down <app>                          stop all of them (waits until stopped)
-  add <path> [--name N]               add a project folder, terminals auto-detected
+  down <workspace>                          stop all of them (waits until stopped)
+  add <path> [--name N]               add a workspace folder, terminals auto-detected
   detect <path>                       show what would be detected
 
 TERMINALS  (<terminal> = saved name, or console / console:2)
-  start|stop|restart <app> <terminal> [--shell ID]
-  logs <app> <terminal> [-n LINES] [--since CURSOR] [--grep A|B] [-C N] [--errors] [--dedupe] [--brief]
-  wait <app> <terminal> [--match TEXT] [--for exit|running] [--timeout S]
-  send <app> <terminal> <text...> [--no-enter]
-  run <app> [--cwd DIR] [--shell ID] [--timeout S] [-n LINES] [--brief] [--grep A|B] [-C N]
+  start|stop|restart <workspace> <terminal> [--shell ID]
+  logs <workspace> <terminal> [-n LINES] [--since CURSOR] [--grep A|B] [-C N] [--errors] [--dedupe] [--brief]
+  wait <workspace> <terminal> [--match TEXT] [--for exit|running] [--timeout S]
+  send <workspace> <terminal> <text...> [--no-enter]
+  run <workspace> [--cwd DIR] [--shell ID] [--timeout S] [-n LINES] [--brief] [--grep A|B] [-C N]
         [--errors] [--dedupe] -- <command...>
 
 CHEAP OUTPUT (for LLMs)  --brief  test/build runners (vitest, jest, dotnet, cargo, pytest, go, tsc,
@@ -62,9 +62,9 @@ CHEAP OUTPUT (for LLMs)  --brief  test/build runners (vitest, jest, dotnet, carg
   differ only in numbers. Use --since CURSOR on logs to read only new output.
 
 GIT
-  git <app> status | branches | log [-n N] | switch <branch>
-  git <app> commit -m <message> [--all | <paths...>]
-  git <app> fetch | pull | push | sync
+  git <workspace> status | branches | log [-n N] | switch <branch>
+  git <workspace> commit -m <message> [--all | <paths...>]
+  git <workspace> fetch | pull | push | sync
 
 OTHER
   shells        installed shells        ping | doctor    check the connection
@@ -79,7 +79,7 @@ OTHER
   mcp status    which of them are registered       mcp uninstall    remove the registration
   mcp config    JSON snippet for any other MCP client
 
-<app> is a name, a unique prefix, or an id. Exit codes: 0 ok, 1 error, 2 usage; `run` returns the command's own exit code.
+<workspace> is a name, a unique prefix, or an id. Exit codes: 0 ok, 1 error, 2 usage; `run` returns the command's own exit code.
 ";
 
 fn call(method: &str, params: Value, json: bool, view: View) -> Result<Parsed, String> {
@@ -182,26 +182,26 @@ pub fn parse(argv: &[String]) -> Result<Parsed, String> {
             let wait = cmd == "up" && take_flag(&mut args, "--wait");
             let timeout = take_num(&mut args, &["--timeout", "-t"])?;
             match args.as_slice() {
-                [app] => call(&format!("app.{cmd}"), json!({ "app": app, "wait": wait, "timeout_s": timeout }), json, if wait { View::Ready } else { View::States }),
-                _ => usage(&format!("{cmd} <app>{}", if cmd == "up" { " [--wait] [--timeout S]" } else { "" })),
+                [workspace] => call(&format!("workspace.{cmd}"), json!({ "workspace": workspace, "wait": wait, "timeout_s": timeout }), json, if wait { View::Ready } else { View::States }),
+                _ => usage(&format!("{cmd} <workspace>{}", if cmd == "up" { " [--wait] [--timeout S]" } else { "" })),
             }
         }
         "add" => {
             let name = take_value(&mut args, &["--name"])?;
             match args.as_slice() {
-                [path] => call("app.add", json!({ "path": path, "name": name }), json, View::Plain),
+                [path] => call("workspace.add", json!({ "path": path, "name": name }), json, View::Plain),
                 _ => usage("add <path> [--name N]"),
             }
         }
         "detect" => match args.as_slice() {
-            [path] => call("app.detect", json!({ "path": path }), json, View::Lines),
+            [path] => call("workspace.detect", json!({ "path": path }), json, View::Lines),
             _ => usage("detect <path>"),
         },
         "start" | "stop" | "restart" => {
             let shell = take_value(&mut args, &["--shell"])?;
             match args.as_slice() {
-                [app, term] => call(&format!("term.{cmd}"), json!({ "app": app, "terminal": term, "shell": shell }), json, View::Message),
-                _ => usage(&format!("{cmd} <app> <terminal> [--shell ID]")),
+                [workspace, term] => call(&format!("term.{cmd}"), json!({ "workspace": workspace, "terminal": term, "shell": shell }), json, View::Message),
+                _ => usage(&format!("{cmd} <workspace> <terminal> [--shell ID]")),
             }
         }
         "logs" => {
@@ -209,8 +209,8 @@ pub fn parse(argv: &[String]) -> Result<Parsed, String> {
             let since = take_num(&mut args, &["--since"])?;
             let filters = take_filters(&mut args)?;
             match args.as_slice() {
-                [app, term] => call("term.logs", with_filters(json!({ "app": app, "terminal": term, "lines": lines, "since": since }), filters), json, View::Logs),
-                _ => usage("logs <app> <terminal> [-n LINES] [--since CURSOR] [--grep TEXT] [-C N] [--errors] [--dedupe] [--brief]"),
+                [workspace, term] => call("term.logs", with_filters(json!({ "workspace": workspace, "terminal": term, "lines": lines, "since": since }), filters), json, View::Logs),
+                _ => usage("logs <workspace> <terminal> [-n LINES] [--since CURSOR] [--grep TEXT] [-C N] [--errors] [--dedupe] [--brief]"),
             }
         }
         "wait" => {
@@ -218,32 +218,32 @@ pub fn parse(argv: &[String]) -> Result<Parsed, String> {
             let until = take_value(&mut args, &["--for"])?;
             let timeout = take_num(&mut args, &["--timeout", "-t"])?;
             match args.as_slice() {
-                [app, term] => call(
+                [workspace, term] => call(
                     "term.wait",
-                    json!({ "app": app, "terminal": term, "pattern": pattern, "until": until, "timeout_s": timeout }),
+                    json!({ "workspace": workspace, "terminal": term, "pattern": pattern, "until": until, "timeout_s": timeout }),
                     json,
                     View::Wait,
                 ),
-                _ => usage("wait <app> <terminal> [--match TEXT] [--for exit|running] [--timeout S]"),
+                _ => usage("wait <workspace> <terminal> [--match TEXT] [--for exit|running] [--timeout S]"),
             }
         }
         "send" => {
             let enter = !take_flag(&mut args, "--no-enter");
             if args.len() < 3 {
-                return usage("send <app> <terminal> <text...> [--no-enter]");
+                return usage("send <workspace> <terminal> <text...> [--no-enter]");
             }
             let text = args[2..].join(" ");
-            call("term.send", json!({ "app": args[0], "terminal": args[1], "text": text, "enter": enter }), json, View::Message)
+            call("term.send", json!({ "workspace": args[0], "terminal": args[1], "text": text, "enter": enter }), json, View::Message)
         }
         "run" => {
-            // everything after `--` is the command; without it, everything after the app
+            // everything after `--` is the command; without it, everything after the workspace
             let (before, command): (Vec<String>, Vec<String>) = match args.iter().position(|a| a == "--") {
                 Some(i) => (args[..i].to_vec(), args[i + 1..].to_vec()),
                 None => {
                     // No `--` (PowerShell can swallow it): options may still lead the command, and
                     // the command starts at the first word that is not one of our options.
                     if args.len() < 2 {
-                        return usage("run <app> [options] -- <command...>");
+                        return usage("run <workspace> [options] -- <command...>");
                     }
                     let mut split = 1;
                     loop {
@@ -266,39 +266,39 @@ pub fn parse(argv: &[String]) -> Result<Parsed, String> {
             let lines = take_num(&mut before, &["-n", "--lines"])?;
             let filters = take_filters(&mut before)?;
             match before.as_slice() {
-                [app] if !command.is_empty() => call(
+                [workspace] if !command.is_empty() => call(
                     "run",
-                    with_filters(json!({ "app": app, "command": command.join(" "), "cwd": cwd, "shell": shell, "timeout_s": timeout, "lines": lines }), filters),
+                    with_filters(json!({ "workspace": workspace, "command": command.join(" "), "cwd": cwd, "shell": shell, "timeout_s": timeout, "lines": lines }), filters),
                     json,
                     View::Run,
                 ),
-                _ => usage("run <app> [options] -- <command...>"),
+                _ => usage("run <workspace> [options] -- <command...>"),
             }
         }
         "git" => {
             if args.len() < 2 {
-                return usage("git <app> status|branches|log|switch|commit|fetch|pull|push|sync");
+                return usage("git <workspace> status|branches|log|switch|commit|fetch|pull|push|sync");
             }
-            let app = args.remove(0);
+            let workspace = args.remove(0);
             let op = args.remove(0);
             match op.as_str() {
-                "status" => call("git.status", json!({ "app": app }), json, View::GitStatus),
-                "branches" => call("git.branches", json!({ "app": app }), json, View::Plain),
+                "status" => call("git.status", json!({ "workspace": workspace }), json, View::GitStatus),
+                "branches" => call("git.branches", json!({ "workspace": workspace }), json, View::Plain),
                 "log" => {
                     let n = take_num(&mut args, &["-n", "--limit"])?;
-                    call("git.log", json!({ "app": app, "limit": n }), json, View::GitLog)
+                    call("git.log", json!({ "workspace": workspace, "limit": n }), json, View::GitLog)
                 }
                 "switch" => match args.as_slice() {
-                    [b] => call("git.switch", json!({ "app": app, "branch": b }), json, View::Plain),
-                    _ => usage("git <app> switch <branch>"),
+                    [b] => call("git.switch", json!({ "workspace": workspace, "branch": b }), json, View::Plain),
+                    _ => usage("git <workspace> switch <branch>"),
                 },
                 "commit" => {
                     let message = take_value(&mut args, &["-m", "--message"])?;
                     let all = take_flag(&mut args, "--all");
-                    let Some(message) = message else { return usage("git <app> commit -m <message> [--all | <paths...>]") };
-                    call("git.commit", json!({ "app": app, "message": message, "all": all, "paths": args }), json, View::Plain)
+                    let Some(message) = message else { return usage("git <workspace> commit -m <message> [--all | <paths...>]") };
+                    call("git.commit", json!({ "workspace": workspace, "message": message, "all": all, "paths": args }), json, View::Plain)
                 }
-                "fetch" | "pull" | "push" | "sync" => call(&format!("git.{op}"), json!({ "app": app }), json, View::Message),
+                "fetch" | "pull" | "push" | "sync" => call(&format!("git.{op}"), json!({ "workspace": workspace }), json, View::Message),
                 other => Err(format!("Unknown git operation \"{other}\". Try: status branches log switch commit fetch pull push sync")),
             }
         }
@@ -485,7 +485,7 @@ mod tests {
     fn status_up_logs_and_run_accept_the_token_saving_options() {
         assert_eq!(call_of(&["status", "--since", "ab12cd34"]).1, json!({ "git": false, "since": "ab12cd34" }));
         let (m, u, _) = call_of(&["up", "Shop", "--wait", "--timeout", "90"]);
-        assert_eq!((m.as_str(), u["wait"].as_bool(), u["timeout_s"].as_u64()), ("app.up", Some(true), Some(90)));
+        assert_eq!((m.as_str(), u["wait"].as_bool(), u["timeout_s"].as_u64()), ("workspace.up", Some(true), Some(90)));
         assert_eq!(call_of(&["up", "Shop"]).1["wait"], false);
         assert!(matches!(p(&["up", "Shop", "--wait"]).unwrap(), Parsed::Call { view: View::Ready, .. }));
         assert!(matches!(p(&["up", "Shop"]).unwrap(), Parsed::Call { view: View::States, .. }));
@@ -556,8 +556,8 @@ mod tests {
     fn status_up_down() {
         assert_eq!(call_of(&["status"]), ("status".into(), json!({ "git": false }), false));
         assert_eq!(call_of(&["status", "--git", "--json"]), ("status".into(), json!({ "git": true }), true));
-        assert_eq!(call_of(&["up", "Shop"]).0, "app.up");
-        assert_eq!(call_of(&["down", "Shop"]).1["app"], "Shop");
+        assert_eq!(call_of(&["up", "Shop"]).0, "workspace.up");
+        assert_eq!(call_of(&["down", "Shop"]).1["workspace"], "Shop");
         assert!(p(&["up"]).unwrap_err().contains("Usage"));
         assert!(p(&["up", "a", "b"]).is_err());
     }
@@ -629,9 +629,22 @@ mod tests {
     }
 
     #[test]
+    fn r7_up_down_add_and_detect_send_workspace_rpcs_with_a_workspace_parameter() {
+        assert_eq!(call_of(&["up", "Shop"]).0, "workspace.up");
+        assert_eq!(call_of(&["up", "Shop"]).1["workspace"], "Shop");
+        assert_eq!(call_of(&["down", "Shop"]).0, "workspace.down");
+        assert_eq!(call_of(&["add", "E:\\x"]).0, "workspace.add");
+        assert_eq!(call_of(&["detect", "E:\\x"]).0, "workspace.detect");
+        let (m, r, _) = call_of(&["run", "Shop", "--", "echo", "hi"]);
+        assert_eq!((m.as_str(), &r["workspace"]), ("run", &json!("Shop")));
+        assert_eq!(call_of(&["git", "Shop", "status"]).1["workspace"], "Shop");
+        assert!(HELP.contains("WORKSPACES") && HELP.contains("<workspace>"));
+    }
+
+    #[test]
     fn add_detect_shells_and_unknown() {
         assert_eq!(call_of(&["add", "E:\\code\\Shop", "--name", "Shop"]).1, json!({ "path": "E:\\code\\Shop", "name": "Shop" }));
-        assert_eq!(call_of(&["detect", "E:\\x"]).0, "app.detect");
+        assert_eq!(call_of(&["detect", "E:\\x"]).0, "workspace.detect");
         assert_eq!(call_of(&["shells"]).0, "shells");
         assert!(p(&["frobnicate"]).unwrap_err().contains("tdk help"));
     }

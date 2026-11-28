@@ -4,26 +4,38 @@
 //
 // When the window supplies its editor bridge the panel also becomes a file manager: a wrapping
 // action toolbar, row selection, drag-and-drop onto folders, and the create/rename/delete prompts.
-import { memo, useCallback, useEffect, useRef, useState, type DragEvent, type UIEvent } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type UIEvent,
+} from "react";
 import type { ExplorerEntry } from "../../api/explorer";
 import { detectKind } from "../../state/fileKinds";
-import { nameFromPath } from "../../state/model";
+import { nameFromPath, type AppDef } from "../../state/model";
 import { useExplorer, type ExplorerLevelState } from "./useExplorer";
 import { useExplorerOps, type ExplorerEditorBridge } from "./useExplorerOps";
 import { ExplorerDialogs } from "./ExplorerDialogs";
+import { ExplorerContextMenu } from "./ExplorerContextMenu";
 import { parentFolder, type ExplorerRootSource } from "./root";
 import styles from "./ExplorerPanel.module.css";
 
 export interface ExplorerPanelProps {
-  /** The folder the explorer follows; null when no app root, file path or home folder applies (R13). */
+  /** The folder the explorer follows; null when no workspace root, file path or home folder applies (R13). */
   root: string | null;
-  /** "misc" and "home" roots offer Up; an "app" root is the top folder (R4, R5, R13). */
+  /** "misc" and "home" roots offer Up; a "workspace" root is the top folder (R4, R5, R13). */
   source?: ExplorerRootSource;
-  /** Whose folder this is: an app's name, "Misc" or "Home"; null when no root applies (R6). */
+  /** Whose folder this is: a workspace's name, "Misc" or "Home"; null when no root applies (R6). */
   context?: string | null;
+  /** Registered workspaces, so a folder's owning workspace is found by deepest root (R10). */
+  workspaces?: Pick<AppDef, "id" | "name" | "root">[];
   /** False while the Files tab is hidden, so the scroll position is put back on return (R10). */
   active?: boolean;
-  /** Changes with the view, selected app and active tab, discarding temporary Up navigation. */
+  /** Changes with the view, selected workspace and active tab, discarding temporary Up navigation. */
   resetKey?: string;
   /** Open a file through the editor's existing open path (R3). */
   onOpenFile: (path: string) => void;
@@ -32,6 +44,8 @@ export interface ExplorerPanelProps {
    * read-only tree it had before, so it can still be used on its own.
    */
   editor?: ExplorerEditorBridge;
+  /** Open a Console in `folder`, filed under its owning workspace (R10). */
+  onOpenTerminalHere?: (folder: string, workspaceId: string) => void;
 }
 
 /** The tree's read helpers, shared down the levels. */
@@ -49,6 +63,41 @@ interface RowActions {
   onSelect: (entry: ExplorerEntry) => void;
   onDragStart: (entry: ExplorerEntry) => void;
   onDrop: (into: string) => void;
+  onRename: (entry: ExplorerEntry) => void;
+  onRemove: (entry: ExplorerEntry) => void;
+}
+
+/** Shift+F10 or the Menu key opens the same context menu on the focused row (R8). */
+function openMenuFromKey(e: ReactKeyboardEvent<HTMLButtonElement>) {
+  if (!((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu")) return false;
+  e.preventDefault();
+  const rect = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: rect.left + 8,
+      clientY: rect.top + 8,
+    }),
+  );
+  return true;
+}
+
+/** F2 and Del act on the focused row, matching the toolbar's rename and delete (R8). */
+function rowKeyDown(
+  e: ReactKeyboardEvent<HTMLButtonElement>,
+  entry: ExplorerEntry,
+  actions: RowActions,
+) {
+  if (openMenuFromKey(e)) return;
+  if (!actions.interactive) return;
+  if (e.key === "F2") {
+    e.preventDefault();
+    actions.onRename(entry);
+  } else if (e.key === "Delete") {
+    e.preventDefault();
+    actions.onRemove(entry);
+  }
 }
 
 function dragStarted(e: DragEvent, entry: ExplorerEntry, onDragStart: (entry: ExplorerEntry) => void) {
@@ -65,6 +114,8 @@ const FileRow = memo(function FileRow({
   interactive,
   onSelect,
   onDragStart,
+  onRename,
+  onRemove,
 }: {
   entry: ExplorerEntry;
   onOpenFile: (path: string) => void;
@@ -72,6 +123,8 @@ const FileRow = memo(function FileRow({
   interactive: boolean;
   onSelect: (entry: ExplorerEntry) => void;
   onDragStart: (entry: ExplorerEntry) => void;
+  onRename: (entry: ExplorerEntry) => void;
+  onRemove: (entry: ExplorerEntry) => void;
 }) {
   const kind = detectKind(entry.name);
   const selected = selectedPath === entry.path;
@@ -81,10 +134,23 @@ const FileRow = memo(function FileRow({
         type="button"
         className={styles.fileRow}
         title={entry.path}
+        data-explorer-path={entry.path}
+        data-explorer-name={entry.name}
         data-selected={selected ? "true" : undefined}
         aria-current={selected ? "true" : undefined}
         draggable={interactive}
         onDragStart={(e) => dragStarted(e, entry, onDragStart)}
+        onKeyDown={(e) => {
+          if (openMenuFromKey(e)) return;
+          if (!interactive) return;
+          if (e.key === "F2") {
+            e.preventDefault();
+            onRename(entry);
+          } else if (e.key === "Delete") {
+            e.preventDefault();
+            onRemove(entry);
+          }
+        }}
         onClick={() => {
           onSelect(entry);
           onOpenFile(entry.path);
@@ -152,6 +218,8 @@ function EntryList({
               interactive={actions.interactive}
               onSelect={actions.onSelect}
               onDragStart={actions.onDragStart}
+              onRename={actions.onRename}
+              onRemove={actions.onRemove}
             />
           ),
         )}
@@ -188,11 +256,15 @@ function FolderRow({
         className={styles.folderRow}
         aria-expanded={open}
         title={entry.path}
+        data-explorer-path={entry.path}
+        data-explorer-name={entry.name}
+        data-explorer-dir="true"
         data-selected={selected ? "true" : undefined}
         data-drop={over && actions.interactive ? "true" : undefined}
         aria-current={selected ? "true" : undefined}
         draggable={actions.interactive}
         onDragStart={(e) => dragStarted(e, entry, actions.onDragStart)}
+        onKeyDown={(e) => rowKeyDown(e, entry, actions)}
         onDragOver={(e) => {
           if (!actions.interactive) return;
           e.preventDefault();
@@ -253,15 +325,17 @@ export function ExplorerPanel({
   root,
   source = "none",
   context = null,
+  workspaces = [],
   active = true,
   resetKey,
   onOpenFile,
   editor,
+  onOpenTerminalHere,
 }: ExplorerPanelProps) {
   const X = useExplorer({ root, source, resetKey });
   const [selected, setSelected] = useState<ExplorerEntry | null>(null);
   // The tree's scroll is remembered while it is on screen and put back when Files returns, so a
-  // glance at Projects does not lose the place (R10). A genuine re-root starts at the top again.
+  // glance at Workspaces does not lose the place (R10). A genuine re-root starts at the top again.
   const bodyRef = useRef<HTMLDivElement>(null);
   const scrollTop = useRef(0);
   const rememberScroll = (e: UIEvent<HTMLDivElement>) => {
@@ -280,7 +354,7 @@ export function ExplorerPanel({
   const ops = useExplorerOps({ explorer: X, editor, onCommitted: clearSelection });
   const dragging = useRef<ExplorerEntry | null>(null);
 
-  // A new view, app or active tab starts a fresh tree, so a selection from the old one is dropped.
+  // A new view, workspace or active tab starts a fresh tree, so a selection from the old one is dropped.
   useEffect(() => {
     setSelected(null);
     dragging.current = null;
@@ -307,6 +381,8 @@ export function ExplorerPanel({
     onSelect: select,
     onDragStart: beginDrag,
     onDrop: dropInto,
+    onRename: ops.rename,
+    onRemove: ops.remove,
   };
   const nav: Nav = {
     isExpanded: X.isExpanded,
@@ -410,7 +486,8 @@ export function ExplorerPanel({
         </p>
       )}
 
-      {X.atDrives ? (
+      {(() => {
+        const body = X.atDrives ? (
         <div className={styles.body} ref={bodyRef} onScroll={rememberScroll}>
           {X.drivesLoading && (
             <p className={styles.status} role="status">
@@ -431,12 +508,34 @@ export function ExplorerPanel({
           </ul>
         </div>
       ) : X.currentRoot === null ? (
-        <p className={styles.hint}>Open an app or a file to browse its folder.</p>
+        <p className={styles.hint}>Open a workspace or a file to browse its folder.</p>
       ) : (
         <div className={styles.body} ref={bodyRef} onScroll={rememberScroll}>
           <EntryList level={X.rootLevel} nav={nav} actions={actions} onOpenFile={onOpenFile} />
         </div>
-      )}
+      );
+        if (!interactive || X.currentRoot === null) return body;
+        return (
+          <ExplorerContextMenu
+            root={X.currentRoot}
+            workspaces={workspaces}
+            showHidden={X.showHidden}
+            busy={ops.busy}
+            onOpenFile={onOpenFile}
+            onReveal={ops.reveal}
+            onCreateFile={ops.createFile}
+            onCreateFolder={ops.createFolder}
+            onRename={ops.rename}
+            onMove={ops.move}
+            onDelete={ops.remove}
+            onRefresh={X.refresh}
+            onToggleHidden={() => X.setShowHidden(!X.showHidden)}
+            onOpenTerminalHere={onOpenTerminalHere}
+          >
+            {body}
+          </ExplorerContextMenu>
+        );
+      })()}
 
       {interactive && (
         <ExplorerDialogs prompt={ops.prompt} busy={ops.busy} onSubmit={ops.submit} onCancel={ops.cancel} />

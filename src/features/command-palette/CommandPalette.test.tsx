@@ -2,7 +2,7 @@ import { useState } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { CommandPalette, HelpDialog, type PaletteAction } from "./CommandPalette";
+import { CommandPalette, ConfirmDialogs, HelpDialog, type PaletteAction } from "./CommandPalette";
 
 function Harness() {
   const [open, setOpen] = useState(false);
@@ -162,5 +162,42 @@ describe("CommandPalette", () => {
     const dialog = screen.getByRole("dialog", { name: "Help" });
     expect(dialog).toHaveTextContent("Show Files");
     expect(dialog).toHaveTextContent("Ctrl+Shift+E");
+  });
+
+  it("R7: the help text calls the registered concept a Workspace, never an App or Project", () => {
+    render(
+      <HelpDialog
+        version="2.2.0"
+        autoCheck={false}
+        phase="idle"
+        upToDate={false}
+        available={null}
+        error={null}
+        onAutoCheck={vi.fn()}
+        onCheckNow={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Help" });
+    expect(dialog).toHaveTextContent("A workspace is a group of terminals");
+    expect(dialog).toHaveTextContent("recent workspaces");
+    expect(dialog).not.toHaveTextContent(/An app is a group/);
+  });
+
+  it("R7: the delete and restore confirmations say Workspace, and leave Tinkerdeck's own wording alone", async () => {
+    render(
+      <ConfirmDialogs
+        save={null}
+        deleteWorkspace={{ name: "Shop", onConfirm: vi.fn(), onCancel: vi.fn() }}
+        closeConsole={null}
+        switchBranch={null}
+        restore={{ names: "Shop, API", onStart: vi.fn(), onDismiss: vi.fn() }}
+        quit={null}
+      />,
+    );
+    expect(screen.getByRole("dialog", { name: "Delete Shop?" })).toHaveTextContent(
+      "This removes the workspace and its terminals from Tinkerdeck.",
+    );
+    expect(screen.getByRole("dialog", { name: "Start the workspaces that were running last time?" })).toBeInTheDocument();
   });
 });

@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-2",
+      "status": "open",
+      "evidence": "src/App.tsx:471-476 is unchanged: `for (const m of moved) { if (m.to) { next[m.to] = m.id; changed = true; } }` still writes every moved tab into its new owner's selection, so when more than one tab changes owner in one update (a folder move, or an R14 root change that newly covers several open global files) the last tab in the moved list wins instead of the tab selected in the old strip. The carried-selection lookup at src/App.tsx:456-459 cannot correct it because it reads selectionRef.current (editorSelection), which has no entry for the global strip, and the effect at src/App.tsx:426-428 then selects that wrongly written id, switching the editor off the intended document; a moved-but-unselected tab can also overwrite the destination workspace's remembered selection. The R14 tests at src/App.editor.test.tsx:624-689 still exercise only a single moved tab, so the multi-tab case is unproven. The r3 build report (developer-r3.json) states it fixed REV-1 only and left this effect untouched."
+    }
+  ]
+}

@@ -14,12 +14,12 @@ const h = vi.hoisted(() => ({
 
 vi.mock("./api/tauri", () => {
   const names = [
-    "saveApps", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
-    "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchApp", "setFavourite", "checkUpdate", "downloadUpdate", "applyUpdate", "setUpdateSettings",
+    "saveWorkspaces", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
+    "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchWorkspace", "setFavourite", "checkUpdate", "downloadUpdate", "applyUpdate", "setUpdateSettings",
     "gitSwitch", "gitFetch", "gitPull", "gitPush", "gitSync",
   ];
   for (const n of names) h.api[n] = vi.fn(async () => undefined);
-  for (const n of ["detectProject", "suggestCommands", "listSubfolders", "dockerContainers", "gitChanges", "gitLog", "gitCommitFiles"])
+  for (const n of ["detectWorkspace", "suggestCommands", "listSubfolders", "dockerContainers", "gitChanges", "gitLog", "gitCommitFiles"])
     h.api[n] = vi.fn(async () => []);
   h.api.getConfig = vi.fn(async () => h.view);
   h.api.terminalStates = vi.fn(async () => h.states);
@@ -94,7 +94,7 @@ describe("Home", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Home", level: 2 })).toBeInTheDocument();
     await openApp();
-    expect(h.api.touchApp).toHaveBeenCalledWith("a1");
+    expect(h.api.touchWorkspace).toHaveBeenCalledWith("a1");
     await userEvent.click(screen.getByRole("button", { name: /Home/ }));
     expect(await screen.findByRole("heading", { name: "Home", level: 2 })).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Recent" })).getByText("Qonsol")).toBeInTheDocument();
@@ -111,7 +111,7 @@ describe("Home", () => {
     render(<App />);
     await userEvent.click((await screen.findAllByRole("button", { name: "Start all in Qonsol" }))[0]);
     expect(h.api.startAll).toHaveBeenCalledWith("a1");
-    expect(h.api.touchApp).toHaveBeenCalledWith("a1");
+    expect(h.api.touchWorkspace).toHaveBeenCalledWith("a1");
   });
 
   it("T29: a missing project folder is greyed out on Home", async () => {
@@ -123,24 +123,34 @@ describe("Home", () => {
 
   it("Open folder… detects the project, saves the app and opens it in one step", async () => {
     h.picked = "E:\\code\\Shop";
-    h.api.detectProject = vi.fn(async () => [
+    h.api.detectWorkspace = vi.fn(async () => [
       { name: "frontend", cwd: "frontend", command: "npm run dev", stopCommand: null, kind: "node", primary: true },
       { name: "frontend", cwd: "admin", command: "npm run dev", stopCommand: null, kind: "node", primary: true },
     ]);
     render(<App />);
     await userEvent.click(await screen.findByRole("button", { name: /Open folder/ }));
-    await waitFor(() => expect(h.api.saveApps).toHaveBeenCalled());
-    const saved = h.api.saveApps.mock.calls[0][0] as { name: string; root: string; terminals: { name: string }[] }[];
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalled());
+    const saved = h.api.saveWorkspaces.mock.calls[0][0] as { name: string; root: string; terminals: { name: string }[] }[];
     const created = saved[saved.length - 1];
     expect(created).toMatchObject({ name: "Shop", root: "E:\\code\\Shop" });
     expect(created.terminals.map((t) => t.name)).toEqual(["frontend", "frontend 2"]);
     expect(await screen.findByRole("heading", { name: "Shop", level: 2 })).toBeInTheDocument();
   });
 
+  it("REV-1 R7: Open folder… names a folder with no name 'Workspace', never 'App'", async () => {
+    h.picked = "\\";
+    h.api.detectWorkspace = vi.fn(async () => []);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: /Open folder/ }));
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalled());
+    const saved = h.api.saveWorkspaces.mock.calls[0][0] as { name: string }[];
+    expect(saved[saved.length - 1].name).toBe("Workspace");
+  });
+
   it("Open folder… does nothing when the picker is cancelled", async () => {
     render(<App />);
     await userEvent.click(await screen.findByRole("button", { name: /Open folder/ }));
-    expect(h.api.saveApps).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
   });
 });
 
@@ -404,11 +414,11 @@ describe("Consoles", () => {
       h.stateCb?.({ terminalId: "console-a1:1", appId: "a1", state: { kind: "stopped" } });
     });
     await userEvent.click(screen.getByRole("button", { name: "Edit Qonsol" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Delete app" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete workspace" }));
     const deleteDialog = await screen.findByRole("dialog", { name: "Delete Qonsol?" });
     await userEvent.click(within(deleteDialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(h.api.stopTerminal).toHaveBeenCalledWith("a1", "console-a1:1"));
-    await waitFor(() => expect(h.api.saveApps).toHaveBeenCalledWith([]));
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledWith([]));
   });
 
   it("a running console marks the app as running on Home", async () => {
@@ -454,11 +464,11 @@ describe("Left pane, refresh and shells", () => {
     render(<App />);
     await openApp();
     await userEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.keyDown(window, { key: "b", ctrlKey: true });
-    expect(screen.getByRole("navigation", { name: "Apps" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("aria-pressed", "false");
   });
 
@@ -466,17 +476,17 @@ describe("Left pane, refresh and shells", () => {
     localStorage.clear();
     const { unmount } = render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    expect(screen.getByRole("navigation", { name: "Apps" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     await userEvent.keyboard("{Control>}b{/Control}");
-    expect(screen.getByRole("navigation", { name: "Apps" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
     await userEvent.keyboard("{Control>}b{/Control}");
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     unmount();
     render(<App />); // remembered across launches
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
     localStorage.clear();
   });
@@ -486,9 +496,9 @@ describe("Left pane, refresh and shells", () => {
     await screen.findByRole("heading", { name: "Home", level: 2 });
 
     await userEvent.keyboard("{Control>}b{/Control}");
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     await userEvent.keyboard("{Control>}b{/Control}");
-    expect(screen.getByRole("navigation", { name: "Apps" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
 
     const shells = h.api.listShells.mock.calls.length;
     fireEvent.keyDown(window, { key: "F5" });

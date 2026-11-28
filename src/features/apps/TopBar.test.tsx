@@ -21,7 +21,7 @@ const props = () => ({
   onRemoveTheme: vi.fn(),
   onImportTheme: vi.fn(async () => null),
   onFindThemes: vi.fn(),
-  onAddApp: vi.fn(),
+  onAddWorkspace: vi.fn(),
   addDisabled: false,
   editorActive: false,
   onEditor: vi.fn(),
@@ -45,7 +45,7 @@ describe("TopBar groups", () => {
     expect(within(appearance).getByLabelText("Shell")).toBeInTheDocument();
     expect(within(appearance).getByRole("button", { name: "Theme" })).toBeInTheDocument();
     expect(within(appearance).getByRole("button", { name: "Toggle theme" })).toBeInTheDocument();
-    expect(within(create).getByRole("button", { name: "+ App" })).toBeInTheDocument();
+    expect(within(create).getByRole("button", { name: "+ Workspace" })).toBeInTheDocument();
   });
 
   it("R3: hides the advanced controls until Utilities is opened, and every hidden control has its way back", async () => {
@@ -85,5 +85,12 @@ describe("TopBar groups", () => {
     const groups = within(header).getAllByRole("group");
     expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Brand", "Appearance", "Create", "Utilities"]);
     groups.forEach((group) => expect(group.parentElement).toBe(header));
+  });
+
+  it("R7: the Create group adds a Workspace, never an App", () => {
+    render(<TopBar {...props()} />);
+    const create = screen.getByRole("group", { name: "Create" });
+    expect(within(create).getByRole("button", { name: "+ Workspace" })).toBeInTheDocument();
+    expect(within(create).queryByRole("button", { name: /App/ })).toBeNull();
   });
 });

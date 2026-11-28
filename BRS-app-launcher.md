@@ -6,11 +6,11 @@ Audience: a developer new to Tauri, Rust and Windows process handling. Read the 
 
 ## 1. Purpose
 
-A small desktop app (Windows first) that lets me save **apps**, each made of several **terminals**. A terminal is a name, a working directory and a command. Each terminal runs in its own tab inside the app, grouped under its app, with one click to start or stop it.
+A small desktop app (Windows first) that lets me save **workspaces**, each made of several **terminals**. A terminal is a name, a working directory and a command. Each terminal runs in its own tab inside the app, grouped under its workspace, with one click to start or stop it.
 
 It replaces opening VS Code only to use its terminal panel. It is **not** an editor, a git client or a process manager for production. Keep it small.
 
-### 1.1 Example: the Qonsol app
+### 1.1 Example: the Qonsol workspace
 
 | Terminal | Working directory | Command | Stop command |
 |---|---|---|---|
@@ -18,7 +18,7 @@ It replaces opening VS Code only to use its terminal panel. It is **not** an edi
 | api | `E:\code\Furaha\Qonsol\backend\Qonsol.Api` | `dotnet watch run` | |
 | frontend | `E:\code\Furaha\Qonsol\frontend` | `npm run dev` | |
 
-Pressing **Start all** on the Qonsol app starts those three, in that order. `db` finishes at once and shows **Detached** (green hollow dot: it exited 0 but has a stop command, so it counts as up). Pressing **Stop** on the frontend tab stops only the frontend, and port 5173 is free a moment later. **Stop all** also runs `docker stop db`.
+Pressing **Start all** on the Qonsol workspace starts those three, in that order. `db` finishes at once and shows **Detached** (green hollow dot: it exited 0 but has a stop command, so it counts as up). Pressing **Stop** on the frontend tab stops only the frontend, and port 5173 is free a moment later. **Stop all** also runs `docker stop db`.
 
 ### 1.2 Why build this rather than use `mprocs` or a `wt` script
 `mprocs` (YAML, terminal UI) and a Windows Terminal `wt new-tab` script cover part of this. This app exists for: a GUI editing form, reliable whole-tree stop on Windows (job objects), per-terminal stop commands, and restore-on-launch. If those stop mattering, use `mprocs`.
@@ -26,14 +26,14 @@ Pressing **Start all** on the Qonsol app starts those three, in that order. `db`
 ## 2. Scope
 
 ### 2.1 In scope (version 1)
-- Add, edit, delete and reorder apps and their terminals.
+- Add, edit, delete and reorder workspaces and their terminals.
 - Run each terminal's command in a real terminal (so colours, progress bars and typing work), shown in a tab.
-- Start, stop and restart one terminal. Start all and stop all for one app.
-- A status dot per tab and per app.
-- Keep the saved apps between launches.
+- Start, stop and restart one terminal. Start all and stop all for one workspace.
+- A status dot per tab and per workspace.
+- Keep the saved workspaces between launches.
 - Stop everything cleanly when the launcher closes, crashes or is killed.
 - A light and dark theme toggle.
-- On launch, offer to start the apps that were running last time (15).
+- On launch, offer to start the workspaces that were running last time (15).
 - Optional per terminal: stop command, environment variables. Global: choice of shell.
 
 ### 2.2 Out of scope (do not build these, even if easy)
@@ -43,7 +43,7 @@ Dependencies between terminals, ready-detection, port detection, profiles, merge
 
 | Term | Meaning |
 |---|---|
-| App | A named group of terminals, for example "Qonsol". Has a root folder. |
+| Workspace | A named group of terminals, for example "Qonsol". Has a root folder. |
 | Terminal | One saved command with a name and working directory. Shown as a tab. |
 | Process tree | The command's process plus every process it started. All of them must stop together. |
 | Job Object | A Windows kernel object that groups processes. Terminating or closing it kills every member, including descendants started later. |
@@ -73,11 +73,11 @@ Location: `app.path().app_config_dir()`, file `tinkerdeck.json`. Never write nex
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "theme": "dark",
   "shell": "powershell.exe",
   "lastRunning": [],
-  "apps": [
+  "workspaces": [
     {
       "id": "7b1f0c0e-4c0a-4c53-a2b5-0d3f2d6c9a11",
       "name": "Qonsol",
@@ -95,12 +95,12 @@ Location: `app.path().app_config_dir()`, file `tinkerdeck.json`. Never write nex
 
 | Field | Rule |
 |---|---|
-| `version` | Integer, currently 1. If the file has a higher number, refuse to load it, say so, and refuse to save for the whole session. Never downgrade a newer file. |
+| `version` | Integer, currently 2. A version 1 file is read as before and converted to 2 in memory, then written as 2 on the next save (the previous file is kept as `.bak`). If the file has a higher number, refuse to load it, say so, and refuse to save for the whole session. Never downgrade a newer file. |
 | `theme` | `"light"` or `"dark"`. Missing or unknown means `"dark"`. |
 | `shell` | `"powershell.exe"` (default) or `"pwsh.exe"`. Missing or unknown means `powershell.exe`. |
-| `lastRunning` | App ids that were running when the launcher was last closed with confirmation. Unknown ids are ignored. |
-| `id` (app and terminal) | A UUID created by the app. Unique across the file. |
-| `name` | Required, 1 to 40 characters after trimming. The UI warns on a duplicate within one app. |
+| `lastRunning` | Workspace ids that were running when the launcher was last closed with confirmation. Unknown ids are ignored. |
+| `id` (workspace and terminal) | A UUID created by the app. Unique across the file. |
+| `name` | Required, 1 to 40 characters after trimming. The UI warns on a duplicate within one workspace. |
 | `root` | Absolute folder path. Must exist when a terminal starts (not when saved). |
 | `cwd` | Relative to `root` (`.`, `frontend`) or absolute. Forward slashes are accepted and normalised. |
 | `command` | Free text. **May be empty**: opens an interactive shell in that folder. |
@@ -108,7 +108,7 @@ Location: `app.path().app_config_dir()`, file `tinkerdeck.json`. Never write nex
 | `env` | Optional map of name to value, added to the launcher's environment. No secrets (10). |
 
 ### 5.3 Saving and ownership
-**Rust owns the config.** The UI never sends the whole file. Commands: `save_apps` replaces only `apps` (validated), `set_theme`, `set_shell`, `set_last_running`. A stale UI can therefore never overwrite theme or `lastRunning`.
+**Rust owns the config.** The UI never sends the whole file. Commands: `save_workspaces` replaces only `workspaces` (validated), `set_theme`, `set_shell`, `set_last_running`. A stale UI can therefore never overwrite theme or `lastRunning`.
 
 Saving the file:
 1. Serialize to a string first. If that fails, stop; do not touch the file.
@@ -118,7 +118,7 @@ Saving the file:
 Loading, in order:
 - File missing: start empty, saving allowed.
 - Version higher than supported: start empty, **saving locked permanently**, message says to update the app.
-- Invalid JSON or wrong shape: do **not** overwrite it. If `.bak` is valid, load it; otherwise start empty. In both cases the state is **locked**: show "Your saved apps could not be read (reason). A backup is at ...", with **Open folder** and **Continue** buttons. On **Continue** the broken file is first copied to `tinkerdeck.json.corrupt-<timestamp>` (so the good `.bak` is never replaced by the broken file), then saving is allowed. While locked, every save (including `lastRunning` and theme) is refused.
+- Invalid JSON or wrong shape: do **not** overwrite it. If `.bak` is valid, load it; otherwise start empty. In both cases the state is **locked**: show "Your saved workspaces could not be read (reason). A backup is at ...", with **Open folder** and **Continue** buttons. On **Continue** the broken file is first copied to `tinkerdeck.json.corrupt-<timestamp>` (so the good `.bak` is never replaced by the broken file), then saving is allowed. While locked, every save (including `lastRunning` and theme) is refused.
 
 ## 6. Behaviour
 
@@ -164,7 +164,7 @@ The Rust side owns the state, implemented as a **pure function** `(state, event)
 | Restart | Stop, wait until Stopped, then Start. |
 | Start all | Starts every Stopped, Exited or FailedToStart terminal **in listed order**, back to back, no delay, no output waiting. Ignores the others. |
 | Stop all | Stops every Running or Detached terminal, in parallel. |
-| App button | One button: **Start all** when no terminal is Running, Starting or Detached; **Stop all** otherwise. |
+| Workspace button | One button: **Start all** when no terminal is Running, Starting or Detached; **Stop all** otherwise. |
 
 ### 6.3 Starting a terminal
 1. Work out the folder: `cwd` joined to `root` if relative; normalise slashes. If it does not exist: FailedToStart with `The folder "…" does not exist.`; nothing is spawned.
@@ -217,7 +217,7 @@ A rolling log `tinkerdeck.log` in the config folder: starts, stops, kill method 
 
 ```
 ┌───────────────────────────────────────────────────────────────┐
-│ ◆ Tinkerdeck                       [shell ▾] [☾] [ + App ]│
+│ ◆ Tinkerdeck                       [shell ▾] [☾] [ + Workspace ]│
 ├───────────┬───────────────────────────────────────────────────┤
 │ ▼ Qonsol  │  Qonsol            [ ■ Stop all ]  [ ⚙ ]           │
 │   ◌ db    │ ┌────┬─────┬──────────┐                            │
@@ -227,10 +227,10 @@ A rolling log `tinkerdeck.log` in the config folder: starts, stops, kill method 
 └───────────┴───────────────────────────────────────────────────┘
 ```
 
-- **Left list:** apps, collapsible, each with terminals and dots. Roll-up dot: green if all Running/Detached, amber if some, red if any failed, grey if none.
-- **Main area:** the open app's tab strip, then the terminal. Only terminals of the selected app are tabs.
+- **Left list:** workspaces, collapsible, each with terminals and dots. Roll-up dot: green if all Running/Detached, amber if some, red if any failed, grey if none.
+- **Main area:** the open workspace's tab strip, then the terminal. Only terminals of the selected workspace are tabs.
 - **Header buttons:** only allowed actions are enabled; the rest are disabled, never hidden (no layout shift).
-- Settings (⚙) opens a side pane for editing the app.
+- Settings (⚙) opens a side pane for editing the workspace.
 
 ### 7.2 Terminal tab behaviour
 - One xterm.js instance per terminal, created lazily on first view and then **kept alive**; hidden with CSS. Never destroyed on tab switch.
@@ -241,20 +241,20 @@ A rolling log `tinkerdeck.log` in the config folder: starts, stops, kill method 
 ### 7.3 Empty and error states (never a blank panel)
 | Situation | Message and action |
 |---|---|
-| No apps | "No apps yet. An app groups the terminals you run together." **Add your first app**. |
-| App with no terminals | "This app has no terminals." **Add a terminal**. |
+| No workspaces | "No workspaces yet. A workspace groups the terminals you run together." **Add your first workspace**. |
+| Workspace with no terminals | "This workspace has no terminals." **Add a terminal**. |
 | FailedToStart | Reason in plain words; **Edit terminal**. |
 | Config unreadable | 5.3. Banner with the path, **Open folder**, **Continue**. |
 | Command not found | Show PowerShell's raw output plus a hint "Is it installed and on your PATH?". |
 
 ### 7.4 Editing form (side pane)
-App: name, root (Browse…). Terminals: name, working folder (Browse), one-line command, optional stop command, optional environment (`NAME=value` lines). Reorder with up/down buttons. Save disabled until names are valid. Changing a running terminal does not affect the process: "Takes effect the next time you start it." Deleting a running terminal or app stops it first, after confirmation.
+Workspace: name, root (Browse…). Terminals: name, working folder (Browse), one-line command, optional stop command, optional environment (`NAME=value` lines). Reorder with up/down buttons. Save disabled until names are valid. Changing a running terminal does not affect the process: "Takes effect the next time you start it." Deleting a running terminal or workspace stops it first, after confirmation.
 
 ### 7.5 Guided setup for novices (pickers instead of typing)
-Adding an app must be possible without typing a path or a command.
-1. **Choose project folder** is one large button (native folder picker). The app name is filled from the folder name.
+Adding a workspace must be possible without typing a path or a command.
+1. **Choose folder** is one large button (native folder picker). The workspace name is filled from the folder name.
 2. **Detection** (Rust, `detect.rs`, 3 levels deep, skipping `node_modules`, `.git`, `bin`, `obj`, `target`, `dist`, hidden folders): npm/yarn/pnpm/bun scripts (`dev`, `start`, `serve`… first), .NET web/exe projects (`dotnet watch run`), Docker Compose (`docker compose up` with stop command `docker compose down`), Cargo, Go, Python. Detected terminals are **added automatically** with a plain message ("We found 3 terminals and added them. Remove any you do not need."); a **Detect terminals from this folder** link re-scans without duplicating. If nothing is recognised the message says so and points to templates.
-3. **Folder per terminal** is a dropdown of the project's sub-folders (plus "Browse for another folder…").
+3. **Folder per terminal** is a dropdown of the workspace's sub-folders (plus "Browse for another folder…").
 4. **Command** is an autocomplete: detected scripts for that folder, `docker start <container>` for every container from `docker ps -a`, and common commands. Free typing is still allowed.
 5. **Stop command** is filled automatically for `docker start X` and `docker compose up`, follows later edits of the command, and is never overwritten once the user types their own.
 6. **Name** has autocomplete (api, frontend, db…); duplicates are numbered automatically.
@@ -263,19 +263,19 @@ Adding an app must be possible without typing a path or a command.
 
 ### 7.6 Home screen (revision 3)
 A **Home** entry at the top of the sidebar, and the screen shown at launch.
-- **Running now:** apps with at least one terminal up, with roll-up dot, count of running terminals and **Stop all**.
-- **Favourites:** apps with `favourite: true`, as cards (name, folder, roll-up dot, running count, **Start all** / **Stop all**; no branch on cards, to avoid one git call per app), in the user's saved order. Every app row and card has a star toggle.
-- **Recent:** up to 8 apps by `lastOpened`, newest first, with a relative time ("2h ago"). Opening or starting an app sets `lastOpened`. Cards whose root folder no longer exists are greyed with "Folder not found".
-- **Add:** a card **Open folder…** (pick, detect, save in one step) and the guided **+ App**.
-- Config: `favourite` (bool, default false) and `lastOpened` (unix seconds, optional) are additive fields on an app; version stays 1. Favourite order is the order of apps in the file.
+- **Running now:** workspaces with at least one terminal up, with roll-up dot, count of running terminals and **Stop all**.
+- **Favourites:** workspaces with `favourite: true`, as cards (name, folder, roll-up dot, running count, **Start all** / **Stop all**; no branch on cards, to avoid one git call per workspace), in the user's saved order. Every workspace row and card has a star toggle.
+- **Recent:** up to 8 workspaces by `lastOpened`, newest first, with a relative time ("2h ago"). Opening or starting a workspace sets `lastOpened`. Cards whose root folder no longer exists are greyed with "Folder not found".
+- **Add:** a card **Open folder…** (pick, detect, save in one step) and the guided **+ Workspace**.
+- Config: `favourite` (bool, default false) and `lastOpened` (unix seconds, optional) are additive fields on a workspace; version stays 2. Favourite order is the order of workspaces in the file.
 
 ### 7.5b Versioning (revision 3)
 Semantic versioning, one source of truth set in `package.json`, `src-tauri/Cargo.toml`, `tauri.conf.json` and `installer/tinkerdeck.iss` together (1.1.0 = home screen, git slice, console). The window title bar always shows the running version ("Tinkerdeck 1.1.0"), set at startup from the build's own version; it is also written to the log. New features bump the minor number, fixes the patch number.
 
 ### 7.7 Git slice (revision 3)
 Not a git client: it shows where you are and does the three everyday things. It calls the user's own `git` executable (hidden window, 15 s timeout, off the UI thread), so credentials, hooks and `.gitignore` behave as in their terminal.
-- **Branch pill** in the app header: `branch ●` (dot = uncommitted changes), ahead/behind counts when an upstream exists, detached HEAD shown as the short hash. Hidden when the root is not inside a repository. Refreshed when the window gains focus, after any git action and when an app is selected; never on a timer.
-- **Switch branch:** dropdown of local branches plus a filter box; remote-only branches are offered as "create tracking branch". If terminals of that app are running, a dialog says so and offers **Stop all, switch, Start all**, **Switch anyway** or **Cancel**. Git's own refusal (for example local changes would be overwritten) is shown in plain words; no auto-stash.
+- **Branch pill** in the workspace header: `branch ●` (dot = uncommitted changes), ahead/behind counts when an upstream exists, detached HEAD shown as the short hash. Hidden when the root is not inside a repository. Refreshed when the window gains focus, after any git action and when a workspace is selected; never on a timer.
+- **Switch branch:** dropdown of local branches plus a filter box; remote-only branches are offered as "create tracking branch". If terminals of that workspace are running, a dialog says so and offers **Stop all, switch, Start all**, **Switch anyway** or **Cancel**. Git's own refusal (for example local changes would be overwritten) is shown in plain words; no auto-stash.
 - **Commit:** list of changed files (status letter, checkbox, staged by default), message box, **Commit** (disabled until a message and at least one file are selected). Hook output and errors are shown verbatim. Amend, push and pull are not offered.
 - **Fetch, Pull, Push, Sync:** buttons next to the pill.
   - **Fetch** = `git fetch --prune`.
@@ -288,34 +288,34 @@ Not a git client: it shows where you are and does the three everyday things. It 
 - Safety: one git operation per repository at a time; no discard, reset or force; paths passed to git after `--`; messages passed via stdin/-F, never through a shell.
 
 ### 7.8 Console tab (revision 3)
-A built-in interactive shell per app for git and any other command. It is the answer to "everything the app does not do".
-- Appears as the last tab of every app, after its saved terminals, with a `>_` marker (tab only; no sidebar row). It is **not saved** in the config and is not part of Start all, Stop all or the roll-up dot.
-- Runs the configured shell (`-NoLogo`, interactive) in the app's root folder. It starts the first time its tab is opened, and uses the same engine as any terminal: real PTY, job object, Ctrl+C, resize, replay buffer, Start/Stop/Restart buttons, exit banner.
-- Its id is derived from the app id (`console-<appId>`); the same validation rules apply, unknown apps return an error.
-- A running Console counts as "running" for the quit confirmation, is stopped by Stop and quit, and is stopped when its app is deleted.
+A built-in interactive shell per workspace for git and any other command. It is the answer to "everything the app does not do".
+- Appears as the last tab of every workspace, after its saved terminals, with a `>_` marker (tab only; no sidebar row). It is **not saved** in the config and is not part of Start all, Stop all or the roll-up dot.
+- Runs the configured shell (`-NoLogo`, interactive) in the workspace's root folder. It starts the first time its tab is opened, and uses the same engine as any terminal: real PTY, job object, Ctrl+C, resize, replay buffer, Start/Stop/Restart buttons, exit banner.
+- Its id is derived from the workspace id (`console-<workspaceId>`); the same validation rules apply, unknown workspaces return an error.
+- A running Console counts as "running" for the quit confirmation, is stopped by Stop and quit, and is stopped when its workspace is deleted.
 - Git panel has **Open in Console**, which opens the tab (starting it if needed).
 
 ### 7.9 Live state by polling (revision 4)
 Anything that can change outside the app (a branch checked out in VS Code, files edited, a folder deleted) is kept fresh with `jattac-web-poller` (linear backoff, change detection, `pollNow`, graceful `stop`), wrapped in one hook `usePoller`.
-- What is polled: git status of the open app (5 s base, 30 s max), the Changes list while its drawer tab is open (3 s / 20 s), the history while its tab is open (10 s / 60 s), the branch menu while open (5 s / 30 s), project folders on Home (10 s / 60 s).
+- What is polled: git status of the open workspace (5 s base, 30 s max), the Changes list while its drawer tab is open (3 s / 20 s), the history while its tab is open (10 s / 60 s), the branch menu while open (5 s / 30 s), workspace folders on Home (10 s / 60 s).
 - Low resource rules: a poller exists only while its view is on screen; all pollers **stop when the window is hidden or minimised** and resume with an immediate poll when it is shown or focused; an unchanged result backs the interval off; the UI re-renders only on a change; git runs with `--no-optional-locks`; a poll never overlaps itself; after 5 consecutive errors the poller stops and the git bar shows "Could not refresh. Retry".
 - Terminal states are not polled: Rust pushes them as events.
 
 ### 7.10 Tabs, consoles and the collapsible left pane (revision 4)
 - Terminal tabs are rendered with `jattac.libs.web.zest-tabs` (animated pill, scrolling with arrows). The last tab is **Console**.
-- **Many consoles:** the Console tab holds any number of console instances. A VS Code-style **side list** on the right of the console area shows each instance (status dot, name, shell) with **+** (choose a shell) and **×** (closes it; asks first if something is running). Selecting an entry shows that terminal. Instances live for the session only and are numbered per app ("Console 1", "Console 2"…). A new app starts with one when its Console tab is first opened.
-- **Left pane:** collapsible like VS Code. A header button and **Ctrl+B** toggle it; collapsed, it shrinks to a narrow rail with Home, expand, and a green dot for every running app. The choice is remembered. Terminals refit when it changes.
+- **Many consoles:** the Console tab holds any number of console instances. A VS Code-style **side list** on the right of the console area shows each instance (status dot, name, shell) with **+** (choose a shell) and **×** (closes it; asks first if something is running). Selecting an entry shows that terminal. Instances live for the session only and are numbered per workspace ("Console 1", "Console 2"…). A new workspace starts with one when its Console tab is first opened.
+- **Left pane:** collapsible like VS Code. A header button and **Ctrl+B** toggle it; collapsed, it shrinks to a narrow rail with Home, expand, and a green dot for every running workspace. The choice is remembered. Terminals refit when it changes.
 
 ### 7.11 Shells (revision 4)
 - Detected shells (Rust `shells.rs`): Windows PowerShell, PowerShell 7 (`pwsh`), Command Prompt, **Git Bash**, **WSL**. Only those found on the machine are offered. The Windows `System32\bash.exe` WSL launcher is not mistaken for Git Bash.
 - A global default (header dropdown), an optional **per-terminal shell** in the edit form, and a shell choice for every new console.
-- Launch rules per shell (command text is passed whole, never split): PowerShell and pwsh `-NoLogo -Command` with exit-code wrapper; cmd `/C <command>` or interactive; Git Bash `--login -c <command>` or `--login -i` with `CHERE_INVOKING=1` so it starts in the project folder; WSL `--cd <folder> -e bash -lc <command>` or `--cd <folder>`. Stop works the same for all (Ctrl+C, then the job).
+- Launch rules per shell (command text is passed whole, never split): PowerShell and pwsh `-NoLogo -Command` with exit-code wrapper; cmd `/C <command>` or interactive; Git Bash `--login -c <command>` or `--login -i` with `CHERE_INVOKING=1` so it starts in the workspace folder; WSL `--cd <folder> -e bash -lc <command>` or `--cd <folder>`. Stop works the same for all (Ctrl+C, then the job).
 - Config: `shell` accepts `powershell.exe`, `pwsh.exe`, `cmd.exe`, `gitbash`, `wsl.exe` (unknown values fall back to PowerShell); a terminal may carry `shell` (same ids, optional).
 - Console terminal ids are `console-<appId>:<n>:<shellId>`.
 
 ### 7.13 Self-update (revision 5)
 - **What the user sees:** a quiet check runs at most once an hour (`update.autoCheck`, default on) and only while the window is visible; a banner offers **Update now**, **Later** (this session) and **Skip this version** (`update.skippedVersion`). **Help → Check now** always asks and reports errors in plain words. Nothing ever installs unasked; there is deliberately no unattended install because an update stops running terminals.
-- **Update now:** the dialog shows the release notes and size, warns how many terminals are running and that they are stopped (and that the restart offers to start them again), then downloads with progress, verifies, saves which apps were running, stops everything, starts the Inno Setup installer silently (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /update=1`) detached, and exits. The installer replaces the files (per-user, no UAC) and, because of `/update=1`, starts the app again as the original user.
+- **Update now:** the dialog shows the release notes and size, warns how many terminals are running and that they are stopped (and that the restart offers to start them again), then downloads with progress, verifies, saves which workspaces were running, stops everything, starts the Inno Setup installer silently (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /update=1`) detached, and exits. The installer replaces the files (per-user, no UAC) and, because of `/update=1`, starts the app again as the original user.
 - **Source:** `https://github.com/nyingimaina/tinkerdeck/releases/latest/download/latest.json` plus `latest.json.sig`. `latest` skips drafts and pre-releases. `latest.json`: `version`, `notes`, `url`, `sha256`, `size`.
 - **Trust, in this order:** (1) the signature (ed25519 over the exact bytes of `latest.json`) is verified with the public key compiled into the app; (2) the manifest is validated: semantic version, 64-hex checksum, size 1 byte to 300 MB, `.exe` URL on HTTPS under `https://github.com/nyingimaina/tinkerdeck/releases/download/` without `..`, `@` or whitespace; (3) the file is downloaded to `%APPDATA%\com.tinkerdeck.app\updates`, size and SHA-256 are checked while it streams and again right before it runs; anything wrong deletes the file; (4) only a strictly newer version is offered, a pre-release is never newer than the same stable number.
 - **Limits and quiet failure:** manifest 64 KB, signature 1 KB, installer 300 MB, 10 s connect and 30 s read timeouts; an automatic check that fails (offline, rate limit) logs and shows nothing; a manual one says what went wrong.
@@ -326,34 +326,34 @@ Anything that can change outside the app (a branch checked out in VS Code, files
 ### 7.12 Command line and MCP server for LLMs (revision 4)
 **Command-line first:** everything the window does is available to scripts and LLMs through the same engine.
 - **Architecture:** the window app owns the engine (terminals, job objects, config). It publishes a control channel: newline-delimited JSON on `127.0.0.1` (random port), requiring a random per-launch token stored in `engine.json` in the user's own config folder. `tdk.exe` (a small console program installed next to the app, and put on the user's PATH by the installer) connects to it. If the app is not running, `tdk` starts it hidden (`--background`) and waits up to 25 s; `tdk quit` ends it, `tdk ui` opens the window.
-- **`tdk` commands** (add `--json` for raw JSON; exit codes 0 ok, 1 error, 2 usage; `run` returns the command's own exit code, `wait` returns 1 when it did not succeed): `status [--git]`, `up|down <app>`, `start|stop|restart <app> <terminal>`, `logs <app> <terminal> [-n] [--since CURSOR]`, `wait <app> <terminal> [--match TEXT] [--for exit|running] [--timeout S]`, `send`, `run <app> -- <command>`, `git <app> status|branches|log|switch|commit|fetch|pull|push|sync`, `add <path>`, `detect <path>`, `shells`, `doctor`, `ping`, `quit`, `ui`, `mcp`.
-- Apps and terminals are named, not numbered: exact id, exact name, or a unique prefix, with the list of choices in every "no match" error. `console`, `console:2` and `--shell` address console instances.
+- **`tdk` commands** (add `--json` for raw JSON; exit codes 0 ok, 1 error, 2 usage; `run` returns the command's own exit code, `wait` returns 1 when it did not succeed): `status [--git]`, `up|down <workspace>`, `start|stop|restart <workspace> <terminal>`, `logs <workspace> <terminal> [-n] [--since CURSOR]`, `wait <workspace> <terminal> [--match TEXT] [--for exit|running] [--timeout S]`, `send`, `run <workspace> -- <command>`, `git <workspace> status|branches|log|switch|commit|fetch|pull|push|sync`, `add <path>`, `detect <path>`, `shells`, `doctor`, `ping`, `quit`, `ui`, `mcp`.
+- Workspaces and terminals are named, not numbered: exact id, exact name, or a unique prefix, with the list of choices in every "no match" error. `console`, `console:2` and `--shell` address console instances.
 - **MCP server:** `tdk mcp` speaks MCP (JSON-RPC over stdio, protocol 2024-11-05). 14 tools, `td_status`, `td_up`, `td_down`, `td_start`, `td_stop`, `td_restart`, `td_logs`, `td_wait`, `td_send`, `td_run`, `td_git` (one tool, `op` enum), `td_add`, `td_detect`, `td_shells`; the tool list is under 9 KB and each description under 260 characters. Engine failures are tool errors (`isError`), not protocol errors, so a model can read and react to them. Register it in an MCP client with command `tdk` and argument `mcp`.
 - **Discoverability:** MCP has no network broadcast; clients read their own config files. `tdk mcp install [client...|all]` registers `tdk mcp` (full path, no PATH needed) in Claude Code (`~/.claude.json`), Claude Desktop, Cursor, Windsurf, VS Code (`servers` shape with `type: stdio`), Gemini CLI and opencode (`~/.config/opencode/opencode.json[c]`, `mcp` key, `type: local`, `command: [exe, "mcp"]`); it only touches clients whose folder exists (explicit ids create the file), merges into existing JSON, writes atomically, copies the original to `<file>.tdk-backup` once, and refuses a file it cannot parse. `status`, `uninstall` and `config` (paste snippet) complete it. The installer has a task for it (and removes the entries on uninstall). **`README-LLM.md`** is installed next to the executables and printed by `tdk llms`; it tells an agent how to discover everything (`tdk help`, `tdk status`, `tdk mcp status`, the live MCP tool list) and a test keeps it in step with the tool list. The installer **always** adds its folder to the user's PATH (broadcast with `ChangesEnvironment`), and removes it on uninstall. The repository ships `.mcp.json`, `mcp/server.json` and `llms.txt`, and the server's `initialize` reply carries usage instructions.
 - **Cheap-output features (revision 6):**
   - `brief.rs`: pure functions. `summarize` recognises vitest, jest, dotnet test, cargo test, pytest, go test, tsc, MSBuild and rustc output (counts, failing test names with their first message lines, `file:line` errors); `brief` returns the cheapest honest description (max 8 failures, max 16 errors, then "… and N more"); unrecognised output gives the error-looking lines when the exit code is non-zero and the last lines otherwise; a green summary with a non-zero exit still shows `(exit N)`. `filter` implements `grep` (case-insensitive, `a|b`), `context` (max 20), `errors` and `dedupe` (lines equal after replacing digit runs).
   - `term.logs` and `run` accept `grep`, `context`, `errors`, `dedupe`, `brief` (and `run` accepts `format: brief|full`); MCP `td_run` defaults to brief unless a filter or `format` is given.
-  - **Ready checks:** `TerminalDef.readyPattern` and `readyUrl` (both optional, in the config and the edit form). `app.up` with `wait: true` (MCP default; `tdk up --wait`) polls every 200 ms until every terminal is ready, one fails (FailedToStart or a non-zero exit: stop waiting at once and return its brief error lines), or `timeout_s` (default 120, max 600). Ready: `readyUrl` answers below 500 (loopback hosts only: `localhost`, `127.0.0.1`, `[::1]`, never anything else), else `readyPattern` found in the output (case-insensitive), else running for 2 s; a one-shot that exited 0 or a detached container is ready. Detection fills `Local:` for Vite and `Now listening on` for ASP.NET.
-  - **Cheap polling:** `status` with a `since` parameter returns `{rev, apps}` or `{unchanged: true, rev}` (rev = FNV-1a of the compact JSON); the MCP tool always sends `since` so it always gets a `rev`. `td_logs` with `new: true` uses a per-connection cursor map in `tdk mcp` (never sent to the engine); an explicit `since` wins.
+  - **Ready checks:** `TerminalDef.readyPattern` and `readyUrl` (both optional, in the config and the edit form). `workspace.up` with `wait: true` (MCP default; `tdk up --wait`) polls every 200 ms until every terminal is ready, one fails (FailedToStart or a non-zero exit: stop waiting at once and return its brief error lines), or `timeout_s` (default 120, max 600). Ready: `readyUrl` answers below 500 (loopback hosts only: `localhost`, `127.0.0.1`, `[::1]`, never anything else), else `readyPattern` found in the output (case-insensitive), else running for 2 s; a one-shot that exited 0 or a detached container is ready. Detection fills `Local:` for Vite and `Now listening on` for ASP.NET.
+  - **Cheap polling:** `status` with a `since` parameter returns the list plus a `rev`, or `{unchanged: true, rev}` (rev = FNV-1a of the compact JSON); the MCP tool always sends `since` so it always gets a `rev`. `td_logs` with `new: true` uses a per-connection cursor map in `tdk mcp` (never sent to the engine); an explicit `since` wins.
   - **Documentation is enforced:** `installer/llm-readme.md` documents every tool and parameter exactly; tests fail if a tool, a tool parameter, an enum value, a CLI flag or a CLI command is missing from it or from `tdk help`, or if a tool is missing from `llms.txt`.
 - **Why it is cheap for a model** (design rules):
-  1. `status` is one call, one short line per app; git is opt-in.
+  1. `status` is one call, one short line per workspace; git is opt-in.
   2. Output is **plain text**: no ANSI codes, `\r` progress bars collapsed, capped at the last 60 lines (max 1000) and 12 000 characters, and says when it cut.
   3. `logs` returns a byte **cursor**; passing it back as `since` returns only new output.
   4. `wait --match` replaces polling: it returns the moment text such as `Local:` appears, the process exits, or the timeout passes, with the last lines and elapsed time.
   5. `run` executes one command with a timeout and returns exit code plus output tail, with no terminal to clean up; timeouts kill the whole process tree.
   6. Safe by construction: no force push, fast-forward pull, branch names validated, token-protected loopback only, everything started is inside the launcher job and dies with it.
-- **Further ideas that would help LLMs (not built yet, in priority order):** (a) `ports`: which process holds which listening port, per app, with `free <port>`; (b) `td_diff` (compact unified diff of the working tree and of one commit); (c) `td_events` (long-poll for state changes: "tell me when anything exits"); (d) `td_health` (HTTP GET with expectation, for readiness beyond log text); (e) saved **tasks** per app (named multi-step recipes such as `test`, `reset-db`, exposed as `td_task`); (f) `td_env` (read terminal environment keys, never values); (g) a `watch` mode for `logs` that streams until a pattern; (h) per-call `format: "brief"` summaries of test and build output (pass/fail counts, first failure); (i) audit log of every LLM action with an on/off setting; (j) a confirm-first mode for mutating tools.
+- **Further ideas that would help LLMs (not built yet, in priority order):** (a) `ports`: which process holds which listening port, per workspace, with `free <port>`; (b) `td_diff` (compact unified diff of the working tree and of one commit); (c) `td_events` (long-poll for state changes: "tell me when anything exits"); (d) `td_health` (HTTP GET with expectation, for readiness beyond log text); (e) saved **tasks** per workspace (named multi-step recipes such as `test`, `reset-db`, exposed as `td_task`); (f) `td_env` (read terminal environment keys, never values); (g) a `watch` mode for `logs` that streams until a pattern; (h) per-call `format: "brief"` summaries of test and build output (pass/fail counts, first failure); (i) audit log of every LLM action with an on/off setting; (j) a confirm-first mode for mutating tools.
 
 ### 7.14 Text editor (revision 6)
-- **Purpose:** a light editor for any text file, with syntax highlighting for many languages, reachable from an **Editor** button in the header (works with no apps saved). It must stay light: CodeMirror 6 and each language module are loaded on first use only (dynamic import); nothing editor-related is loaded while no file is open.
+- **Purpose:** a light editor for any text file, with syntax highlighting for many languages, reachable from an **Editor** button in the header (works with no workspaces saved). It must stay light: CodeMirror 6 and each language module are loaded on first use only (dynamic import); nothing editor-related is loaded while no file is open.
 - **Files:** read as UTF-8, UTF-8 with BOM, UTF-16 (BOM) or Latin-1 (fallback); lines are `
 ` in memory and the original line ending and encoding are written back; saving is atomic (temp file then rename). Files over 5 MB and files that look binary are refused with a plain message.
 - **Nothing is lost:** unsaved text is snapshotted to `%APPDATA%\com.tinkerdeck.app\editor\<id>.buf` after 800 ms of quiet and immediately when the window is hidden or blurred; `index.json` records the open editors. After a restart or crash the editors and their unsaved text return. The file itself is untouched until Save.
 - **Closing:** a clean editor is forgotten; one with unsaved text goes to the **Bin** (never discarded silently).
 - **Rotation:** an editor unused for 7 days moves to the Bin; a binned editor is forgotten (its snapshot deleted) after 30 days. The Bin lists days left, with Restore and Delete for good. Rotation runs when the editor list is read, which includes app start.
 - **Explorer:** the installer (task, on by default) adds `HKCU\Software\Classes\*\shell\Tinkerdeck.Edit` ("Edit with Tinkerdeck") running `tinkerdeck.exe --edit "<file>"`. A second launch passes the file to the running instance (single-instance plugin) which opens it; a first launch opens it at start. Per user, no admin rights; removed on uninstall.
-- **Organisation:** open editors are listed in a left pane grouped by owning app (the app whose `root` contains the file, deepest wins; case-insensitive, whole folders only); editors with no owner and unsaved documents are under **Misc**, last. Each editor has a language icon and the status bar shows the language, detected from the file name, else from the content (shebang, JSON, HTML, XML, PHP).
+- **Organisation:** open editors are listed in a left pane grouped by owning workspace (the workspace whose `root` contains the file, deepest wins; case-insensitive, whole folders only); editors with no owner and unsaved documents are under **Misc**, last. Each editor has a language icon and the status bar shows the language, detected from the file name, else from the content (shebang, JSON, HTML, XML, PHP).
 - **Preview:** html, markdown and svg (text, editable) have a **Raw | Preview** switch per editor, default Raw; the editor stays mounted while Preview shows so undo history survives. Images (png, jpg, jpeg, gif, webp, bmp, ico, avif) and PDF are preview-only: opened by `editor_open_any`, never read as text, never saved; bytes come from `editor_read_bytes` (images and PDFs only, 50 MB cap) and are shown through blob URLs released on close. html renders in an iframe with an empty `sandbox` (no scripts) and the app CSP blocks outside resources; markdown is rendered by `marked` and sanitised by DOMPurify, links never navigate the window; svg is shown as an `<img>`. The preview code is lazy loaded.
 - **Not included (by decision):** language servers and project-wide search; for those use a full IDE.
 
@@ -383,7 +383,7 @@ tinkerdeck/
     Cargo.toml, tauri.conf.json, capabilities/default.json
     src/
       main.rs lib.rs       ← setup, single instance, close handling
-      model.rs             ← App, Terminal, Config
+      model.rs             ← Workspace, Terminal, Config
       config.rs            ← load/save (5.3)
       state.rs             ← pure state machine (6.1)
       ring.rs              ← ring buffer + output bus (6.5)
@@ -397,12 +397,12 @@ tinkerdeck/
 
 ### 8.2 Rust commands the UI may call
 ```rust
-get_config()                                  -> ConfigView  // apps, theme, shell, lastRunning, status(locked/warning)
-save_apps(apps)                               -> Result<(), String>
+get_config()                                  -> ConfigView  // workspaces, theme, shell, lastRunning, status(locked/warning)
+save_workspaces(workspaces)                   -> Result<(), String>
 set_theme(theme) / set_shell(shell) / set_last_running(ids) / ack_config()
 terminal_states()                             -> Vec<TerminalState>
-start_terminal / stop_terminal / restart_terminal (app_id, terminal_id)
-start_all / stop_all (app_id)
+start_terminal / stop_terminal / restart_terminal (workspace_id, terminal_id)
+start_all / stop_all (workspace_id)
 write_input(terminal_id, data: Vec<u8>) ; resize(terminal_id, cols, rows)
 attach(terminal_id, on_output: Channel<InvokeResponseBody>)  // raw bytes
 quit_app(stop: bool) ; open_config_folder()
@@ -427,7 +427,7 @@ Every command that takes an id checks it and returns a clear error. No `unwrap()
 6. `Ctrl+C` copying when nothing is selected.
 7. Different PATH when started from the Start menu: run through the shell without `-NoProfile`.
 8. Quoting: the command is one string.
-9. `cwd` of `.` means the app root.
+9. `cwd` of `.` means the workspace root.
 10. Config loss: never write in place; never overwrite what you could not parse; never let a corrupt main file replace the good `.bak`.
 11. Panics: return errors.
 12. Double-click race: the in-progress flag.
@@ -457,12 +457,12 @@ Every command that takes an id checks it and returns a clear error. No `unwrap()
 
 | # | Do this | Expect |
 |---|---|---|
-| T1 | First launch, no config. | "No apps yet" and **Add your first app**. |
-| T2 | App "Test", root `C:\Windows`, terminal `echo hello`. Start. | "hello", grey dot with tick, "exited with code 0". |
+| T1 | First launch, no config. | "No workspaces yet" and **Add your first workspace**. |
+| T2 | Workspace "Test", root `C:\Windows`, terminal `echo hello`. Start. | "hello", grey dot with tick, "exited with code 0". |
 | T3 | Command `exit 3`. | Red dot, code 3. |
 | T4 | Command `thiscommanddoesnotexist`. | PowerShell error visible, red dot, non-zero code. |
 | T5 | Non-existent cwd. | Red, FailedToStart, names the folder, nothing spawned. |
-| T6 | `npm run dev` in a Vite project, open the page, Stop. | Port free **and** no project `node.exe` left. |
+| T6 | `npm run dev` in a Vite project, open the page, Stop. | Port free **and** no leftover `node.exe`. |
 | T7 | Press Start twice quickly. | One process. |
 | T8 | `ping -t localhost`, close the launcher, confirm. | Window closes, no `PING.EXE` left. |
 | T9 | Same, choose Keep running. | Launcher stays, ping keeps running. |
@@ -473,19 +473,19 @@ Every command that takes an id checks it and returns a clear error. No `unwrap()
 | T14 | Resize window, switch tabs. | Correct wrapping everywhere. |
 | T15 | `echo "héllo ✓ 日本"` | Correct. |
 | T16 | Break the JSON by hand, launch. | Readable error, file not overwritten, `.bak` used; **Continue** keeps a `.corrupt-` copy. |
-| T17 | Qonsol app (1.1), **Start all**. | In order; db Detached; button **Stop all**; roll-up green; Stop all runs `docker stop db`. |
-| T18 | Add a terminal to a running app. | Running ones undisturbed. |
+| T17 | Qonsol workspace (1.1), **Start all**. | In order; db Detached; button **Stop all**; roll-up green; Stop all runs `docker stop db`. |
+| T18 | Add a terminal to a running workspace. | Running ones undisturbed. |
 | T19 | Delete a running terminal. | Confirmation, stopped, removed. |
-| T20 | Restart launcher after T17. | Apps listed, all Stopped. |
+| T20 | Restart launcher after T17. | Workspaces listed, all Stopped. |
 | T21 | Toggle theme, reopen. | Kept; missing theme shows dark. |
 | T22 | Run Qonsol, **Stop and quit**, reopen. | Restore prompt; **No, thanks** starts nothing; **Start them** starts in order. |
 | T23 | Start the launcher twice. | Second focuses the first; one process. |
 | T24 | Terminal `npm run dev`, Stop. | Console shows Ctrl+C handling first (graceful), then port free. |
-| T25 | **+ App**, press **Choose project folder** and pick a Vite project. | Name is filled, the dev terminal is added, Save works without typing anything. |
+| T25 | **+ Workspace**, press **Choose folder** and pick a Vite project. | Name is filled, the dev terminal is added, Save works without typing anything. |
 | T26 | In a terminal row open the **Runs in** dropdown and the **Command** list. | Sub-folders and detected npm scripts are offered. |
-| T28 | Star two apps, start one, restart the launcher. | Home lists both as favourites, the started one under Recent (and Running now while up). |
-| T29 | Rename a recent app's folder on disk. | Its card is greyed with "Folder not found"; nothing crashes. |
-| T30 | Open an app inside a git repo. | Branch pill shows the branch; `●` appears after editing a file. |
+| T28 | Star two workspaces, start one, restart the launcher. | Home lists both as favourites, the started one under Recent (and Running now while up). |
+| T29 | Rename a recent workspace's folder on disk. | Its card is greyed with "Folder not found"; nothing crashes. |
+| T30 | Open a workspace inside a git repo. | Branch pill shows the branch; `●` appears after editing a file. |
 | T31 | Switch branch while a dev server runs. | Dialog offers Stop all, switch, Start all; choosing it ends with the new branch checked out and terminals running again. |
 | T32 | Commit two of three changed files with a message. | A commit exists with exactly those files; the third stays changed. |
 | T33 | Push a new branch, then Sync after a teammate (or second clone) pushed. | First push sets upstream; Sync pulls then pushes; counts return to 0/0. |
@@ -499,7 +499,7 @@ Every command that takes an id checks it and returns a clear error. No `unwrap()
 - `ring.rs`: overflow cut at newline, snapshot/replace race ordering, pending cap.
 - `paths.rs`: relative and absolute cwd, slashes, `..`.
 - `job.rs` (Windows integration): spawn parent → child → grandchild, terminate the job, assert all are gone; assert a process that exits leaves nothing behind.
-- UI (Vitest): reducer, roll-up dot, app button label, edit-form validation, empty states, confirm dialog.
+- UI (Vitest): reducer, roll-up dot, workspace button label, edit-form validation, empty states, confirm dialog.
 
 ## 12. Build order (slices)
 
@@ -530,5 +530,5 @@ Every command that takes an id checks it and returns a clear error. No `unwrap()
 ## 15. Decisions taken by the owner
 1. **Start all** starts terminals back to back, in listed order, with no delay.
 2. **Theme** is a toggle saved as `"theme": "light" | "dark"`; default dark.
-3. **Restore on launch:** offer to start the apps that were running when last closed (with confirmation, via `lastRunning`). Never start anything without that confirmation.
+3. **Restore on launch:** offer to start the workspaces that were running when last closed (with confirmation, via `lastRunning`). Never start anything without that confirmation.
 4. (Rev 2) Product name **Tinkerdeck**; installer via Inno Setup with a generated SVG-derived icon.

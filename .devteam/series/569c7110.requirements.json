@@ -583,14 +583,15 @@
     },
     {
       "id": "A1",
-      "text": "Keep the one editor surface and every terminal mounted while the other is shown. Switching from a file tab to a terminal tab and back must not restart a terminal or throw away the file\u0027s cursor and undo history.",
+      "text": "Keep an editor index that has no home workspace readable. The editor index.json written before this revision has no home field, and a never-saved document must come back to its workspace with its text after a restart.",
       "acceptance": [
-        "Switching from a file tab to a terminal tab and back in the same workspace leaves the terminal running and the file\u0027s cursor and undo history intact.",
-        "Showing a file tab does not stop, reset or remount any of the workspace\u0027s terminals, and showing a terminal tab does not unmount the editor surface.",
-        "The editor body is one CodeSurface instance that is only hidden, never re-created, when a terminal tab is the selected tab."
+        "An editor index.json with no homeWorkspaceId field still loads every open and binned editor.",
+        "A never-saved document created in a workspace with unsaved text returns to that workspace\u0027s strip with the same text after the store is reloaded.",
+        "A never-saved document whose home workspace no longer exists loads as an unowned tab in the global strip.",
+        "Once the document has a path, its owner comes from that path even if an old home value is still recorded."
       ],
-      "rationale": "Switching from a file tab to a terminal tab and back must not restart a terminal or throw away the file\u0027s cursor and undo history.",
-      "derivedFrom": "R1",
+      "rationale": "The editor index.json written before this revision has no home field, and a never-saved document must come back to its workspace with its text after a restart.",
+      "derivedFrom": "R13",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],
@@ -598,14 +599,14 @@
     },
     {
       "id": "A2",
-      "text": "Keep the global view\u0027s active tab on an unowned file. The global strip must never show a workspace-owned file merely because it was the last editor tab selected.",
+      "text": "Create an unsaved document with a home workspace through the typed core boundary. The window cannot make a document belong to a workspace unless the core records the home id where the editor state already lives.",
       "acceptance": [
-        "Entering the global editor view with unowned tabs open selects an unowned tab, never a workspace-owned one.",
-        "Closing an unowned tab in the global view selects the next unowned tab, or shows the empty message when none remain.",
-        "A workspace-owned file is never shown in the global view even when it is the editor\u0027s active document."
+        "editor_new_in accepts an optional home workspace id and returns the new document with that home.",
+        "Calling it with no home id behaves exactly like the existing editor_new (an unowned new document).",
+        "The window calls it only through src/api/editor.ts, never invoke directly."
       ],
-      "rationale": "The global strip must never show a workspace-owned file merely because it was the last editor tab selected.",
-      "derivedFrom": "R2",
+      "rationale": "The window cannot make a document belong to a workspace unless the core records the home id where the editor state already lives.",
+      "derivedFrom": "R13",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],
@@ -613,14 +614,13 @@
     },
     {
       "id": "A3",
-      "text": "File a file opened during startup after the workspace list is known. A file passed on the command line opens before the saved workspaces have loaded, so without deferring its route it would be misfiled as unowned.",
+      "text": "Freeze existing strip, editor and shortcut behaviour before changing merged files. TabStrip, EditorSurface, EditorStage and the editor controller are already shipped; the change must be proven not to alter their current behaviour before the new behaviour is added.",
       "acceptance": [
-        "A pending file under a workspace root ends in that workspace\u0027s strip and is selected once the saved workspaces have loaded.",
-        "A pending file outside every workspace root opens the global editor view and is selected there.",
-        "A route that arrives before the workspace list loads is applied once, with the current workspace roots."
+        "Characterization tests for the terminal actions, the single lazy editor, the active-only shortcuts and the editor status bar pass before the change and again after it.",
+        "The full frontend (npm test, npm run lint) and Rust (cargo test) suites pass before the work is reported done."
       ],
-      "rationale": "A file passed on the command line opens before the saved workspaces have loaded, so without deferring its route it would be misfiled as unowned.",
-      "derivedFrom": "R1",
+      "rationale": "TabStrip, EditorSurface, EditorStage and the editor controller are already shipped; the change must be proven not to alter their current behaviour before the new behaviour is added.",
+      "derivedFrom": "R12",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],

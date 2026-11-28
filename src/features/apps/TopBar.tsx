@@ -18,7 +18,7 @@ interface Props {
   onRemoveTheme: (id: string) => void;
   onImportTheme: (text: string, fileName: string) => Promise<string | null>;
   onFindThemes: () => void;
-  onAddApp: () => void;
+  onAddWorkspace: () => void;
   addDisabled?: boolean;
   editorActive: boolean;
   onEditor: () => void;
@@ -32,7 +32,7 @@ interface Props {
 
 /**
  * The window's top bar. Controls live in four named groups: Brand (identity and the
- * sidebar toggle), Appearance (Shell, Theme, light/dark), Create (+ App) and Utilities
+ * sidebar toggle), Appearance (Shell, Theme, light/dark), Create (+ Workspace) and Utilities
  * (the advanced Editor, Updates, Refresh and Help commands behind one menu).
  */
 export function TopBar({
@@ -49,7 +49,7 @@ export function TopBar({
   onRemoveTheme,
   onImportTheme,
   onFindThemes,
-  onAddApp,
+  onAddWorkspace,
   addDisabled,
   editorActive,
   onEditor,
@@ -104,8 +104,8 @@ export function TopBar({
       </div>
 
       <div className={styles.group} role="group" aria-label="Create">
-        <button className={styles.add} onClick={onAddApp} disabled={addDisabled}>
-          + App
+        <button className={styles.add} onClick={onAddWorkspace} disabled={addDisabled}>
+          + Workspace
         </button>
       </div>
 

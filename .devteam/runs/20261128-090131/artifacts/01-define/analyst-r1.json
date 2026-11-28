@@ -1,0 +1,177 @@
+{
+  "summary": "This is revision 3 of 3 of a larger feature (R11 to R15). When a file is opened, its editor should appear as a tab in the tab strip of the registered workspace that owns it - the workspace whose root folder contains the file\u0027s path, with the deepest matching root winning - beside that workspace\u0027s terminals and Console tab, while the workspace view stays on screen and the editor\u0027s old side pane is gone. Files that belong to no workspace stay in a separate global editor view whose strip lists only those unowned files, so one file is never shown in two strips. The feature also gives the explorer a keyboard-capable right-click menu with the existing file operations plus Reveal in File Explorer and Open terminal here, renames the App/Project concept to Workspace across the window, the saved configuration (version 2 with a version 1 migration), the tdk command-line tool and its MCP tool arguments, and keeps one lazily loaded editor surface reused for whichever editor tab is visible.",
+  "requirements": [
+    {
+      "id": "R11",
+      "text": "(Window) On an editor tab the workspace strip shows the editor actions instead of the terminal Start/Stop/Restart buttons: Save, Save as, and Raw/Preview when the file can be previewed; the language, line-ending and encoding status bar stays with the editor tab. On a terminal or Console tab the Start/Stop/Restart buttons stay and the editor actions are absent.",
+      "acceptance": [
+        "With an editor tab selected, Save and Save as are shown and act on that file; Raw/Preview is shown for a previewable file and absent otherwise.",
+        "With a terminal or Console tab selected, Start/Stop/Restart are shown and act on that terminal, and Save, Save as and Raw/Preview are absent.",
+        "Save saves the current text and Save as lets the developer choose a path, as today; saving an unsaved document asks for a path.",
+        "The language, line-ending and encoding status bar is shown for an editor tab and is absent for a terminal or Console tab.",
+        "For a binary or preview-only file, Save and Save as are unavailable as today."
+      ],
+      "rationale": "The strip belongs to the workspace as a whole, so its actions must match the tab in front instead of offering Start for a file or Save for a terminal.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Switching from a terminal tab to an editor tab replaces the actions and status bar immediately.",
+        "Save on a file with no changes completes without an error.",
+        "If a save fails, the error is shown and the editor tab stays marked as having unsaved changes."
+      ],
+      "pitfalls": [
+        "Start must never be offered as an action on a file tab.",
+        "Save must never save a terminal tab, and the status bar must not be shown for a terminal.",
+        "Hiding the terminal actions for a file tab must not disable the terminal controls when a terminal tab is selected again."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-003",
+        "USR-005"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R12",
+      "text": "(Window) Editor shortcuts Ctrl\u002BS, Ctrl\u002BShift\u002BS (Save as), Ctrl\u002BN, Ctrl\u002BO and Ctrl\u002BW apply only while an editor tab is the visible tab; when a terminal or Console tab is selected they are not handled by the editor and the key goes to the terminal.",
+      "acceptance": [
+        "With an editor tab visible, Ctrl\u002BS saves, Ctrl\u002BShift\u002BS saves as, Ctrl\u002BN creates a document, Ctrl\u002BO opens files and Ctrl\u002BW closes the editor tab as today.",
+        "With a terminal or Console tab selected, Ctrl\u002BW and Ctrl\u002BN do not close or create editor tabs, and the key reaches the terminal.",
+        "With a terminal tab selected, Ctrl\u002BS does not save a hidden editor tab.",
+        "In the global editor view the shortcuts work as they do today."
+      ],
+      "rationale": "Editor shortcuts bound while the editor is mounted would otherwise hijack keys inside a terminal and risk saving or closing a hidden file.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Ctrl\u002BW on the last editor tab closes it and follows the existing rule that unsaved text is kept in the Bin.",
+        "When no editor tab is visible anywhere, none of the editor shortcuts is consumed.",
+        "The terminal\u0027s own shortcuts, such as copy and paste, keep working."
+      ],
+      "pitfalls": [
+        "Do not keep a window-level editor shortcut listener active while a terminal is in front.",
+        "Do not double-handle a shortcut so that both the editor and the terminal act on it.",
+        "Scoping the shortcuts must not break Ctrl\u002BS in the global editor view."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R13",
+      "text": "(Window and core) A new unsaved document created with Ctrl\u002BN or the New action while a workspace is on screen belongs to that workspace: it appears in that workspace\u0027s strip, and its home workspace is remembered until the first save; after a save the file\u0027s path decides ownership. The home workspace survives a restart, so a never-saved document returns to its workspace\u0027s strip with its kept text.",
+      "acceptance": [
+        "Ctrl\u002BN or New while the Shop workspace is on screen creates an unsaved editor tab in the Shop strip.",
+        "The new document\u0027s home is Shop until its first save.",
+        "After closing and reopening Tinkerdeck, a never-saved document created in Shop returns to the Shop strip with the text that was typed.",
+        "After a first save inside Shop\u0027s root the document stays in Shop; after Save as outside every root it moves to the global view.",
+        "A new document created while the global editor view is on screen has no workspace home and stays in the global strip."
+      ],
+      "rationale": "An unsaved document has no path, so the ownership rule cannot place it; without a remembered home it would fall into the global list even though the developer started it inside a workspace.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Several never-saved documents from different workspaces each return to their own workspace after a restart.",
+        "Cancelling Save as leaves the document with its original home workspace.",
+        "If the home workspace no longer exists at startup, the never-saved document appears in the global view instead.",
+        "A never-saved document created in a workspace whose view is later left open elsewhere still belongs to that workspace."
+      ],
+      "pitfalls": [
+        "An unsaved document inside a workspace must not be placed in Misc or the global view while its home exists.",
+        "Remembering the home must not lose the typed text across a restart.",
+        "A saved document\u0027s ownership must follow its path, not a stale home."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "new unsaved document",
+          "attribute": "home workspace",
+          "op": "equals",
+          "value": "the workspace on screen when it is created, until the first save",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "new unsaved document home",
+          "attribute": "kept across restart",
+          "op": "must",
+          "value": "yes",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "(Window) When an open file\u0027s ownership changes - Save as into or out of a workspace folder, rename or move through the explorer, a workspace root change, or a workspace deletion - its tab moves to the strip of its new owner (another workspace or the global view) with its content, unsaved text, unsaved-changes mark and undo history intact, and no copy is left behind.",
+      "acceptance": [
+        "Save as into another workspace\u0027s root moves the tab out of the old strip and into the new owning workspace\u0027s strip with the same content and unsaved-changes mark.",
+        "Save as outside every workspace root moves the tab to the global strip.",
+        "Renaming or moving a file through the explorer re-points its tab and moves it if its owner changes, with no duplicate left in the old strip.",
+        "Changing a workspace\u0027s root re-evaluates its open files: files no longer under the root move to the global view, and newly covered files move into that workspace.",
+        "Deleting a workspace re-files its open file tabs under the new owner (usually the global view) without losing unsaved text or undo history.",
+        "After a move, Undo still reverses the last change made before the move."
+      ],
+      "rationale": "The tab must follow its file deliberately instead of being lost or duplicated when the path or the workspace roots change.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A dirty tab moved between strips keeps its unsaved text and its unsaved-changes mark.",
+        "Moving a folder through the explorer moves the tabs of all open files inside it at once.",
+        "The tab that was selected in the old workspace becomes the selected tab in the new owner\u0027s strip.",
+        "Moving a tab must not restart or remount any terminal in either workspace."
+      ],
+      "pitfalls": [
+        "A tab must not be closed merely because its ownership changed.",
+        "A moved tab must not lose unsaved text, cursor position or undo history, and must not appear in both strips.",
+        "Changing a workspace\u0027s root or deleting a workspace must not leave a tab filed under a root that no longer contains its path."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R15",
+      "text": "(Core) A new Tauri command reveals an arbitrary existing file or folder in Windows File Explorer by running explorer.exe with the path as a separate argument, and it validates that the path exists before opening anything.",
+      "acceptance": [
+        "Choosing Reveal on an existing file or folder opens File Explorer with that item selected.",
+        "A path that no longer exists shows a clear error message and opens nothing.",
+        "A path containing spaces, quotes or an ampersand still opens correctly because the path is passed as its own argument, not built into a shell string.",
+        "The command is callable from the explorer for paths inside and outside every workspace root.",
+        "No new capability or dependency is required beyond the app\u0027s current commands and the existing explorer.exe use."
+      ],
+      "rationale": "The only explorer.exe shell-out today opens the config folder, so the menu\u0027s Reveal action needs a command that can reveal any path safely.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Revealing a folder root and revealing a file both select the right item.",
+        "A path with non-ASCII characters or on another drive still opens.",
+        "The command releases its process handle after launching File Explorer."
+      ],
+      "pitfalls": [
+        "Never build a command string from the path or pass it through a shell.",
+        "Do not open the parent folder without selecting the item.",
+        "A non-existent or unreadable path must not silently open the wrong folder."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

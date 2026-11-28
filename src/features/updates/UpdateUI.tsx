@@ -59,7 +59,7 @@ export function UpdateDialog({ info, phase, progress, error, runningCount, onIns
       {runningCount > 0 && (
         <p className={styles.warn}>
           {runningCount} terminal{runningCount === 1 ? " is" : "s are"} running. {runningCount === 1 ? "It" : "They"} will be stopped, and
-          after the restart Tinkerdeck offers to start the apps that were running.
+          after the restart Tinkerdeck offers to start the workspaces that were running.
         </p>
       )}
       {phase === "downloading" && (

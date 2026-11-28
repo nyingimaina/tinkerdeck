@@ -48,6 +48,13 @@ describe("explorerApi", () => {
     expect(invoke).toHaveBeenCalledWith("explorer_home");
   });
 
+  it("R8 reveals an item through explorer_reveal with its path, so File Explorer selects it", async () => {
+    invoke.mockResolvedValue(undefined);
+
+    await expect(explorerApi.reveal("C:\\work\\proj\\a.txt")).resolves.toBeUndefined();
+    expect(invoke).toHaveBeenCalledWith("explorer_reveal", { path: "C:\\work\\proj\\a.txt" });
+  });
+
   it("R9 creates a file or folder through explorer_create with the parent, name and kind", async () => {
     invoke.mockResolvedValue("C:\\work\\proj\\new.txt");
 

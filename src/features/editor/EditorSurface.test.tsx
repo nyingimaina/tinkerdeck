@@ -138,4 +138,42 @@ describe("EditorSurface", () => {
     const root = surface.closest('[data-hidden="true"]') as HTMLElement;
     expect(root.style.display).toBe("none");
   });
+
+  it("R11: with showActions off the strip's actions are the only ones, but the status bar stays", async () => {
+    const c = controller({
+      tabs: [tab("m", { title: "README.md", path: "C:/x/README.md" })],
+      activeId: "m",
+      active: { content: "# Hi", loaded: true, error: null },
+    });
+    render(<EditorSurface editor={c} theme="light" showActions={false} />);
+
+    expect(await screen.findByTestId("surface")).toBeTruthy();
+    expect(screen.queryByRole("toolbar", { name: "Editor actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save as…" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Raw" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Preview" })).toBeNull();
+
+    expect(screen.getByText("Markdown", { selector: "[data-role=language]" })).toBeTruthy();
+    expect(screen.getByText("Unix (LF)")).toBeTruthy();
+    expect(screen.getByText("UTF-8")).toBeTruthy();
+  });
+
+  it("R11: a controlled Raw/Preview choice is honoured and reported back to the owner", async () => {
+    const onModeChange = vi.fn();
+    const c = controller({
+      tabs: [tab("m", { title: "README.md", path: "C:/x/README.md" })],
+      activeId: "m",
+      active: { content: "# Hi", loaded: true, error: null },
+    });
+    const { rerender } = render(<EditorSurface editor={c} theme="light" mode="preview" onModeChange={onModeChange} />);
+
+    expect((await screen.findByTestId("preview")).textContent).toBe("markdown:# Hi:C:/x/README.md");
+    fireEvent.click(screen.getByRole("button", { name: "Raw" }));
+    expect(onModeChange).toHaveBeenCalledWith("raw");
+
+    // The owner, not the surface, decides; a re-render with Raw hides the preview.
+    rerender(<EditorSurface editor={c} theme="light" mode="raw" onModeChange={onModeChange} />);
+    expect(screen.queryByTestId("preview")).toBeNull();
+  });
 });

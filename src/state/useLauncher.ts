@@ -27,7 +27,7 @@ export interface Launcher {
   stateOf: (terminalId: string) => TermState;
   selectApp: (id: string) => void;
   selectTerminal: (appId: string, terminalId: string) => void;
-  saveApps: (apps: AppDef[]) => Promise<boolean>;
+  saveWorkspaces: (apps: AppDef[]) => Promise<boolean>;
   setTheme: (t: "light" | "dark") => Promise<void>;
   setShell: (s: string) => Promise<void>;
   /** `skippedVersion: null` clears the skipped version. */
@@ -40,11 +40,11 @@ export interface Launcher {
   /** Console instances per app (session only, BRS 7.10). */
   consoles: Record<string, ConsoleEntry[]>;
   openConsoleTab: (appId: string) => string;
-  addConsole: (appId: string, shell: string | null) => string;
+  addConsole: (appId: string, shell: string | null, folder?: string | null) => string;
   closeConsole: (appId: string, consoleId: string) => void;
   selectConsole: (appId: string, consoleId: string) => void;
   /** Remember that the app was opened or started (Recent on the Home screen). */
-  touchApp: (appId: string) => void;
+  touchWorkspace: (appId: string) => void;
   toggleFavourite: (appId: string) => Promise<void>;
   answerClose: (stop: boolean) => Promise<void>;
   cancelClose: () => void;
@@ -145,11 +145,11 @@ export function useLauncher(): Launcher {
     return addConsole(appId, null);
   };
 
-  const addConsole = (appId: string, shell: string | null): string => {
+  const addConsole = (appId: string, shell: string | null, folder: string | null = null): string => {
     const list = consoles[appId] ?? [];
     const n = nextConsoleNumber(list);
-    const id = consoleInstanceId(appId, n, shell);
-    setConsoles((m) => ({ ...m, [appId]: [...(m[appId] ?? []), { id, n, shell }] }));
+    const id = consoleInstanceId(appId, n, shell, folder);
+    setConsoles((m) => ({ ...m, [appId]: [...(m[appId] ?? []), { id, n, shell, folder }] }));
     setLastConsole((m) => ({ ...m, [appId]: id }));
     setSelectedAppId(appId);
     setSelectedByApp((m) => ({ ...m, [appId]: id }));
@@ -181,10 +181,10 @@ export function useLauncher(): Launcher {
 
   const stateOf = useCallback((id: string) => states[id] ?? STOPPED, [states]);
 
-  const saveApps = useCallback(
+  const saveWorkspaces = useCallback(
     async (apps: AppDef[]) => {
       try {
-        await api.saveApps(apps);
+        await api.saveWorkspaces(apps);
         setConfig((c) => (c ? { ...c, apps } : c));
         if (!apps.some((a) => a.id === selectedAppId)) setSelectedAppId(apps[0]?.id ?? null);
         return true;
@@ -201,8 +201,8 @@ export function useLauncher(): Launcher {
       const running = ids.filter((id) => canStop(statesRef.current[id] ?? STOPPED));
       const app = config?.apps.find((a) => a.terminals.some((t) => running.includes(t.id)));
       for (const id of running) {
-        const consoleApp = parseConsoleId(id)?.appId;
-        const owner = config?.apps.find((a) => a.terminals.some((t) => t.id === id) || a.id === consoleApp) ?? app;
+        const consoleWorkspace = parseConsoleId(id)?.workspaceId;
+        const owner = config?.apps.find((a) => a.terminals.some((t) => t.id === id) || a.id === consoleWorkspace) ?? app;
         if (owner) await guard(api.stopTerminal(owner.id, id));
       }
       const start = Date.now();
@@ -232,7 +232,7 @@ export function useLauncher(): Launcher {
       setSelectedAppId(appId);
       setSelectedByApp((m) => ({ ...m, [appId]: terminalId }));
     },
-    saveApps,
+    saveWorkspaces,
     setTheme: async (t) => {
       await guard(api.setTheme(t));
       setConfig((c) => (c ? { ...c, theme: t } : c));
@@ -277,9 +277,9 @@ export function useLauncher(): Launcher {
     addConsole,
     closeConsole,
     selectConsole,
-    touchApp: (appId) => {
+    touchWorkspace: (appId) => {
       const now = Math.floor(Date.now() / 1000);
-      void guard(api.touchApp(appId));
+      void guard(api.touchWorkspace(appId));
       setConfig((c) =>
         c ? { ...c, apps: c.apps.map((a) => (a.id === appId ? { ...a, lastOpened: Math.max(a.lastOpened ?? 0, now) } : a)) } : c,
       );

@@ -9,7 +9,7 @@ use crate::commands::AppState;
 use crate::detect;
 use crate::git;
 use crate::job;
-use crate::model::{console_def_with_id, console_id, AppDef, TerminalDef};
+use crate::model::{console_def_with_id, console_id, WorkspaceDef, TerminalDef};
 use crate::paths;
 use crate::shells;
 use crate::state::TermState;
@@ -102,42 +102,42 @@ impl Engine {
 
     // ------------------------------------------------------------ resolution
 
-    fn apps(&self) -> (Vec<AppDef>, String) {
+    fn workspaces(&self) -> (Vec<WorkspaceDef>, String) {
         let c = self.state.config.lock();
-        (c.config().apps.clone(), c.config().shell.clone())
+        (c.config().workspaces.clone(), c.config().shell.clone())
     }
 
-    fn app(&self, p: &Value) -> Result<(AppDef, String), String> {
-        let q = need(p, "app")?;
-        let (apps, shell) = self.apps();
-        match pick(&apps, q, |a| a.id.as_str(), |a| a.name.as_str()) {
-            Ok(a) => Ok((a.clone(), shell)),
-            Err(names) if names.is_empty() => Err("There are no apps yet. Add one with app.add.".into()),
-            Err(names) => Err(format!("No single app matches \"{q}\". Apps: {}.", names.join(", "))),
+    fn workspace(&self, p: &Value) -> Result<(WorkspaceDef, String), String> {
+        let q = need(p, "workspace")?;
+        let (workspaces, shell) = self.workspaces();
+        match pick(&workspaces, q, |w| w.id.as_str(), |w| w.name.as_str()) {
+            Ok(w) => Ok((w.clone(), shell)),
+            Err(names) if names.is_empty() => Err("There are no workspaces yet. Add one with workspace.add.".into()),
+            Err(names) => Err(format!("No single workspace matches \"{q}\". Workspaces: {}.", names.join(", "))),
         }
     }
 
     /// A saved terminal by id/name, or a console: `console`, `console:2`, optionally with a `shell` param.
-    fn terminal(&self, app: &AppDef, p: &Value) -> Result<TerminalDef, String> {
+    fn terminal(&self, workspace: &WorkspaceDef, p: &Value) -> Result<TerminalDef, String> {
         let q = need(p, "terminal")?;
         let ql = q.to_lowercase();
         if ql == "console" || ql.starts_with("console:") {
             let n: u32 = ql.strip_prefix("console:").and_then(|n| n.parse().ok()).unwrap_or(1);
             let id = match param(p, "shell").filter(|s| shells::known(s).is_some()) {
-                Some(sh) => format!("{}:{n}:{sh}", console_id(&app.id)),
-                None => format!("{}:{n}", console_id(&app.id)),
+                Some(sh) => format!("{}:{n}:{sh}", console_id(&workspace.id)),
+                None => format!("{}:{n}", console_id(&workspace.id)),
             };
             return Ok(console_def_with_id(&id));
         }
-        match pick(&app.terminals, q, |t| t.id.as_str(), |t| t.name.as_str()) {
+        match pick(&workspace.terminals, q, |t| t.id.as_str(), |t| t.name.as_str()) {
             Ok(t) => Ok(t.clone()),
-            Err(names) if names.is_empty() => Err(format!("{} has no terminals. Use \"console\" for a shell.", app.name)),
-            Err(names) => Err(format!("No single terminal matches \"{q}\" in {}. Terminals: {}, console.", app.name, names.join(", "))),
+            Err(names) if names.is_empty() => Err(format!("{} has no terminals. Use \"console\" for a shell.", workspace.name)),
+            Err(names) => Err(format!("No single terminal matches \"{q}\" in {}. Terminals: {}, console.", workspace.name, names.join(", "))),
         }
     }
 
-    fn root(&self, app: &AppDef) -> Result<std::path::PathBuf, String> {
-        let root = std::path::PathBuf::from(paths::normalize_slashes(&app.root));
+    fn root(&self, workspace: &WorkspaceDef) -> Result<std::path::PathBuf, String> {
+        let root = std::path::PathBuf::from(paths::normalize_slashes(&workspace.root));
         if root.is_dir() {
             Ok(root)
         } else {
@@ -152,10 +152,10 @@ impl Engine {
             "ping" => Ok(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "pid": std::process::id() })),
             "status" => self.status(p),
             "shells" => Ok(json!(shells::detect().into_iter().map(|s| json!({ "id": s.id, "name": s.name })).collect::<Vec<_>>())),
-            "app.up" => self.up(p),
-            "app.down" => self.down(p),
-            "app.add" => self.add(p),
-            "app.detect" => self.detect(p),
+            "workspace.up" => self.up(p),
+            "workspace.down" => self.down(p),
+            "workspace.add" => self.add(p),
+            "workspace.detect" => self.detect(p),
             "term.start" => self.term_start(p, false),
             "term.restart" => self.term_start(p, true),
             "term.stop" => self.term_stop(p),
@@ -182,9 +182,9 @@ impl Engine {
 
     fn status(&self, p: &Value) -> Result<Value, String> {
         let with_git = flag(p, "git", false);
-        let (apps, _) = self.apps();
+        let (workspaces, _) = self.workspaces();
         let rt = &self.state.rt;
-        let out: Vec<Value> = apps
+        let out: Vec<Value> = workspaces
             .iter()
             .map(|a| {
                 let states: Vec<TermState> = a.terminals.iter().map(|t| rt.get(&t.id).map(|x| x.state()).unwrap_or(TermState::Stopped)).collect();
@@ -203,7 +203,7 @@ impl Engine {
                 let consoles: Vec<Value> = rt
                     .all()
                     .iter()
-                    .filter(|t| t.app_id == a.id && crate::model::console_app_id(&t.id) == Some(a.id.as_str()) && t.state().is_up())
+                    .filter(|t| t.workspace_id == a.id && crate::model::console_workspace_id(&t.id) == Some(a.id.as_str()) && t.state().is_up())
                     .map(|t| json!({ "id": t.id, "state": state_str(&t.state()) }))
                     .collect();
                 let mut v = json!({ "app": a.name, "state": overall, "terminals": terms });
@@ -228,30 +228,30 @@ impl Engine {
         Ok(json!({ "rev": rev, "apps": apps }))
     }
 
-    // ------------------------------------------------------------ app actions
+    // ------------------------------------------------------ workspace actions
 
     fn up(&self, p: &Value) -> Result<Value, String> {
-        let (app, shell) = self.app(p)?;
-        self.root(&app)?;
+        let (workspace, shell) = self.workspace(p)?;
+        self.root(&workspace)?;
         let began = Instant::now();
-        for t in &app.terminals {
-            self.state.rt.start(&app.id, &app.root, t, &shell); // in listed order, back to back
+        for t in &workspace.terminals {
+            self.state.rt.start(&workspace.id, &workspace.root, t, &shell); // in listed order, back to back
         }
-        let _ = self.state.config.lock().touch_app(&app.id, now());
+        let _ = self.state.config.lock().touch_workspace(&workspace.id, now());
         if !flag(p, "wait", false) {
-            return Ok(self.terminal_states(&app));
+            return Ok(self.terminal_states(&workspace));
         }
         let timeout = Duration::from_secs(num(p, "timeout_s", 120).clamp(1, MAX_WAIT_S));
-        self.wait_until_ready(&app, began, timeout)
+        self.wait_until_ready(&workspace, began, timeout)
     }
 
     /// Wait until every terminal is ready: its pattern appeared, its local URL answers, or (with no
     /// check configured) it has stayed running for two seconds. A terminal that fails ends the wait at once.
-    fn wait_until_ready(&self, app: &AppDef, began: Instant, timeout: Duration) -> Result<Value, String> {
+    fn wait_until_ready(&self, workspace: &WorkspaceDef, began: Instant, timeout: Duration) -> Result<Value, String> {
         const SETTLE: Duration = Duration::from_secs(2);
         let rt = &self.state.rt;
         let report = |ready: bool, failed: Option<&str>| {
-            let terms: Vec<Value> = app
+            let terms: Vec<Value> = workspace
                 .terminals
                 .iter()
                 .map(|t| {
@@ -274,7 +274,7 @@ impl Engine {
         };
         loop {
             let mut all = true;
-            for t in &app.terminals {
+            for t in &workspace.terminals {
                 let term = rt.get(&t.id);
                 let st = term.as_ref().map(|x| x.state()).unwrap_or(TermState::Stopped);
                 let text = term.as_ref().map(|x| ansi::strip_ansi(&x.output_since(0).0)).unwrap_or_default();
@@ -315,12 +315,12 @@ impl Engine {
     }
 
     fn down(&self, p: &Value) -> Result<Value, String> {
-        let (app, _) = self.app(p)?;
+        let (workspace, _) = self.workspace(p)?;
         let rt = &self.state.rt;
         let handles: Vec<_> = rt
             .all()
             .into_iter()
-            .filter(|t| t.app_id == app.id && t.state().can_stop())
+            .filter(|t| t.workspace_id == workspace.id && t.state().can_stop())
             .map(|t| {
                 let rt = rt.clone();
                 std::thread::spawn(move || rt.stop(&t))
@@ -329,11 +329,11 @@ impl Engine {
         for h in handles {
             let _ = h.join();
         }
-        Ok(self.terminal_states(&app))
+        Ok(self.terminal_states(&workspace))
     }
 
-    fn terminal_states(&self, app: &AppDef) -> Value {
-        json!(app
+    fn terminal_states(&self, workspace: &WorkspaceDef) -> Value {
+        json!(workspace
             .terminals
             .iter()
             .map(|t| json!({ "name": t.name, "state": state_str(&self.state.rt.get(&t.id).map(|x| x.state()).unwrap_or(TermState::Stopped)) }))
@@ -345,7 +345,7 @@ impl Engine {
         if !path.is_dir() {
             return Err(paths::missing_folder_message(&path));
         }
-        Ok(json!(detect::detect_project(&path)
+        Ok(json!(detect::detect_workspace(&path)
             .into_iter()
             .map(|s| json!({ "name": s.name, "cwd": s.cwd, "command": s.command, "stop": s.stop_command, "kind": s.kind }))
             .collect::<Vec<_>>()))
@@ -357,11 +357,11 @@ impl Engine {
         if !path.is_dir() {
             return Err(paths::missing_folder_message(&path));
         }
-        let (apps, _) = self.apps();
-        if let Some(a) = apps.iter().find(|a| paths::normalize_slashes(&a.root).eq_ignore_ascii_case(&folder)) {
-            return Ok(json!({ "app": a.name, "existing": true, "terminals": a.terminals.iter().map(|t| &t.name).collect::<Vec<_>>() }));
+        let (workspaces, _) = self.workspaces();
+        if let Some(w) = workspaces.iter().find(|w| paths::normalize_slashes(&w.root).eq_ignore_ascii_case(&folder)) {
+            return Ok(json!({ "app": w.name, "existing": true, "terminals": w.terminals.iter().map(|t| &t.name).collect::<Vec<_>>() }));
         }
-        let mut terminals: Vec<TerminalDef> = detect::detect_project(&path)
+        let mut terminals: Vec<TerminalDef> = detect::detect_workspace(&path)
             .into_iter()
             .map(|s| TerminalDef {
                 id: uuid::Uuid::new_v4().to_string(),
@@ -386,34 +386,34 @@ impl Engine {
         let name = param(p, "name")
             .map(String::from)
             .or_else(|| path.file_name().map(|n| n.to_string_lossy().to_string()))
-            .unwrap_or_else(|| "App".into());
-        let app = AppDef { id: uuid::Uuid::new_v4().to_string(), name: name.clone(), root: folder, terminals, ..Default::default() };
-        let names: Vec<String> = app.terminals.iter().map(|t| t.name.clone()).collect();
-        let mut all = apps;
-        all.push(app);
-        self.state.config.lock().set_apps(all)?;
+            .unwrap_or_else(|| "Workspace".into());
+        let workspace = WorkspaceDef { id: uuid::Uuid::new_v4().to_string(), name: name.clone(), root: folder, terminals, ..Default::default() };
+        let names: Vec<String> = workspace.terminals.iter().map(|t| t.name.clone()).collect();
+        let mut all = workspaces;
+        all.push(workspace);
+        self.state.config.lock().set_workspaces(all)?;
         Ok(json!({ "app": name, "existing": false, "terminals": names }))
     }
 
     // --------------------------------------------------------------- terminals
 
     fn term_start(&self, p: &Value, restart: bool) -> Result<Value, String> {
-        let (app, shell) = self.app(p)?;
-        let def = self.terminal(&app, p)?;
+        let (workspace, shell) = self.workspace(p)?;
+        let def = self.terminal(&workspace, p)?;
         let rt = &self.state.rt;
         if restart {
             if let Some(t) = rt.get(&def.id) {
                 rt.stop(&t);
             }
         }
-        rt.start(&app.id, &app.root, &def, &shell);
+        rt.start(&workspace.id, &workspace.root, &def, &shell);
         let s = rt.get(&def.id).map(|t| t.state()).unwrap_or(TermState::Stopped);
         Ok(json!({ "terminal": def.name, "id": def.id, "state": state_str(&s) }))
     }
 
     fn term_stop(&self, p: &Value) -> Result<Value, String> {
-        let (app, _) = self.app(p)?;
-        let def = self.terminal(&app, p)?;
+        let (workspace, _) = self.workspace(p)?;
+        let def = self.terminal(&workspace, p)?;
         if let Some(t) = self.state.rt.get(&def.id) {
             self.state.rt.stop(&t);
         }
@@ -422,8 +422,8 @@ impl Engine {
     }
 
     fn logs(&self, p: &Value) -> Result<Value, String> {
-        let (app, _) = self.app(p)?;
-        let def = self.terminal(&app, p)?;
+        let (workspace, _) = self.workspace(p)?;
+        let def = self.terminal(&workspace, p)?;
         let lines = (num(p, "lines", DEFAULT_LINES as u64) as usize).clamp(1, MAX_LINES);
         let since = num(p, "since", 0);
         let Some(t) = self.state.rt.get(&def.id) else {
@@ -441,8 +441,8 @@ impl Engine {
     /// Wait for exit, for "running", or for text to appear (ready detection): the call an LLM needs
     /// instead of polling logs.
     fn wait(&self, p: &Value) -> Result<Value, String> {
-        let (app, _) = self.app(p)?;
-        let def = self.terminal(&app, p)?;
+        let (workspace, _) = self.workspace(p)?;
+        let def = self.terminal(&workspace, p)?;
         let timeout = Duration::from_secs(num(p, "timeout_s", 60).clamp(1, MAX_WAIT_S));
         let pattern = param(p, "pattern").map(|s| s.to_lowercase());
         let until = param(p, "until").unwrap_or(if pattern.is_some() { "match" } else { "exit" });
@@ -484,8 +484,8 @@ impl Engine {
     }
 
     fn send(&self, p: &Value) -> Result<Value, String> {
-        let (app, _) = self.app(p)?;
-        let def = self.terminal(&app, p)?;
+        let (workspace, _) = self.workspace(p)?;
+        let def = self.terminal(&workspace, p)?;
         let text = p.get("text").and_then(|v| v.as_str()).ok_or("Missing \"text\".")?;
         let running = self.state.rt.get(&def.id).map(|t| t.state().can_stop()).unwrap_or(false);
         if !running {
@@ -546,13 +546,13 @@ impl Engine {
 
     // ---------------------------------------------------------------- one-shot
 
-    /// Run one command in the app's folder and return its exit code and tail of output.
+    /// Run one command in the workspace's folder and return its exit code and tail of output.
     fn run(&self, p: &Value) -> Result<Value, String> {
-        let (app, default_shell) = self.app(p)?;
+        let (workspace, default_shell) = self.workspace(p)?;
         let command = need(p, "command")?;
-        let root = self.root(&app)?;
+        let root = self.root(&workspace)?;
         let cwd = match param(p, "cwd") {
-            Some(c) => paths::resolve_cwd(&app.root, c),
+            Some(c) => paths::resolve_cwd(&workspace.root, c),
             None => root,
         };
         if !cwd.is_dir() {
@@ -618,8 +618,8 @@ impl Engine {
     // --------------------------------------------------------------------- git
 
     fn git(&self, op: &str, p: &Value) -> Result<Value, String> {
-        let (app, _) = self.app(p)?;
-        let root = self.root(&app)?;
+        let (workspace, _) = self.workspace(p)?;
+        let root = self.root(&workspace)?;
         match op {
             "status" => {
                 let Some(i) = git::repo_info(&root)? else { return Ok(json!({ "repo": false })) };
@@ -712,9 +712,9 @@ mod tests {
         let root = tempdir().unwrap();
         let mut store = ConfigStore::load(cfg.path());
         store
-            .set_apps(vec![
-                AppDef { id: "app-1".into(), name: "Shop".into(), root: root.path().display().to_string(), terminals: terms, ..Default::default() },
-                AppDef { id: "app-2".into(), name: "Shipping".into(), root: root.path().display().to_string(), ..Default::default() },
+            .set_workspaces(vec![
+                WorkspaceDef { id: "app-1".into(), name: "Shop".into(), root: root.path().display().to_string(), terminals: terms, ..Default::default() },
+                WorkspaceDef { id: "app-2".into(), name: "Shipping".into(), root: root.path().display().to_string(), ..Default::default() },
             ])
             .unwrap();
         let rt = Runtime::new(Arc::new(|_| {}));
@@ -740,29 +740,29 @@ mod tests {
     fn unknown_methods_and_missing_params_are_clear_errors() {
         let h = harness(vec![term("api", "echo x")]);
         assert!(call(&h, "nope", json!({})).unwrap_err().contains("Unknown method"));
-        assert!(call(&h, "term.start", json!({ "app": "Shop" })).unwrap_err().contains("\"terminal\""));
-        assert!(call(&h, "term.start", json!({})).unwrap_err().contains("\"app\""));
+        assert!(call(&h, "term.start", json!({ "workspace": "Shop" })).unwrap_err().contains("\"terminal\""));
+        assert!(call(&h, "term.start", json!({})).unwrap_err().contains("\"workspace\""));
     }
 
     #[test]
-    fn apps_resolve_by_id_name_or_unique_prefix_with_helpful_misses() {
+    fn workspaces_resolve_by_id_name_or_unique_prefix_with_helpful_misses() {
         let h = harness(vec![term("api", "echo x")]);
         for q in ["app-1", "Shop", "shop", "sho"] {
-            assert!(call(&h, "term.logs", json!({ "app": q, "terminal": "api" })).is_ok(), "{q}");
+            assert!(call(&h, "term.logs", json!({ "workspace": q, "terminal": "api" })).is_ok(), "{q}");
         }
-        let amb = call(&h, "term.logs", json!({ "app": "sh", "terminal": "api" })).unwrap_err();
+        let amb = call(&h, "term.logs", json!({ "workspace": "sh", "terminal": "api" })).unwrap_err();
         assert!(amb.contains("Shop") && amb.contains("Shipping"), "{amb}");
-        let none = call(&h, "term.logs", json!({ "app": "zzz", "terminal": "api" })).unwrap_err();
-        assert!(none.contains("Apps: Shop, Shipping"), "{none}");
+        let none = call(&h, "term.logs", json!({ "workspace": "zzz", "terminal": "api" })).unwrap_err();
+        assert!(none.contains("Workspaces: Shop, Shipping"), "{none}");
     }
 
     #[test]
     fn terminals_resolve_by_name_prefix_and_list_choices_on_a_miss() {
         let h = harness(vec![term("api", "echo x"), term("frontend", "echo y")]);
-        assert!(call(&h, "term.logs", json!({ "app": "Shop", "terminal": "front" })).is_ok());
-        let e = call(&h, "term.logs", json!({ "app": "Shop", "terminal": "db" })).unwrap_err();
+        assert!(call(&h, "term.logs", json!({ "workspace": "Shop", "terminal": "front" })).is_ok());
+        let e = call(&h, "term.logs", json!({ "workspace": "Shop", "terminal": "db" })).unwrap_err();
         assert!(e.contains("api, frontend, console"), "{e}");
-        let e = call(&h, "term.logs", json!({ "app": "Shipping", "terminal": "x" })).unwrap_err();
+        let e = call(&h, "term.logs", json!({ "workspace": "Shipping", "terminal": "x" })).unwrap_err();
         assert!(e.contains("console"), "{e}");
     }
 
@@ -781,58 +781,58 @@ mod tests {
     #[test]
     fn start_wait_and_logs_give_clean_text_and_an_incremental_cursor() {
         let h = harness(vec![term("hello", "echo hello-from-engine")]);
-        call(&h, "term.start", json!({ "app": "Shop", "terminal": "hello" })).unwrap();
-        let w = call(&h, "term.wait", json!({ "app": "Shop", "terminal": "hello", "timeout_s": 30 })).unwrap();
+        call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "hello" })).unwrap();
+        let w = call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "hello", "timeout_s": 30 })).unwrap();
         assert_eq!((w["ok"].as_bool(), w["reason"].as_str(), w["state"].as_str()), (Some(true), Some("exited"), Some("exited:0")));
-        let l = call(&h, "term.logs", json!({ "app": "Shop", "terminal": "hello" })).unwrap();
+        let l = call(&h, "term.logs", json!({ "workspace": "Shop", "terminal": "hello" })).unwrap();
         let text = l["text"].as_str().unwrap();
         assert!(text.contains("hello-from-engine"), "{text}");
         assert!(!text.contains('\u{1b}'), "no escape codes");
         let cursor = l["cursor"].as_u64().unwrap();
         assert!(cursor > 0);
-        let again = call(&h, "term.logs", json!({ "app": "Shop", "terminal": "hello", "since": cursor })).unwrap();
+        let again = call(&h, "term.logs", json!({ "workspace": "Shop", "terminal": "hello", "since": cursor })).unwrap();
         assert_eq!(again["text"], "", "nothing new since the cursor");
     }
 
     #[test]
     fn wait_for_a_pattern_detects_readiness_without_the_process_ending() {
         let h = harness(vec![term("server", "echo Local: http://localhost:5173; ping -n 30 127.0.0.1")]);
-        call(&h, "term.start", json!({ "app": "Shop", "terminal": "server" })).unwrap();
-        let w = call(&h, "term.wait", json!({ "app": "Shop", "terminal": "server", "pattern": "localhost:5173", "timeout_s": 30 })).unwrap();
+        call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "server" })).unwrap();
+        let w = call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "server", "pattern": "localhost:5173", "timeout_s": 30 })).unwrap();
         assert_eq!((w["ok"].as_bool(), w["reason"].as_str()), (Some(true), Some("matched")));
         assert_eq!(w["state"], "running");
-        let s = call(&h, "term.stop", json!({ "app": "Shop", "terminal": "server" })).unwrap();
+        let s = call(&h, "term.stop", json!({ "workspace": "Shop", "terminal": "server" })).unwrap();
         assert_eq!(s["state"], "stopped");
     }
 
     #[test]
     fn wait_reports_timeout_and_ended_before_match() {
         let h = harness(vec![term("slow", "ping -n 30 127.0.0.1"), term("quick", "echo nothing-useful")]);
-        call(&h, "term.start", json!({ "app": "Shop", "terminal": "slow" })).unwrap();
-        let t = call(&h, "term.wait", json!({ "app": "Shop", "terminal": "slow", "timeout_s": 1 })).unwrap();
+        call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "slow" })).unwrap();
+        let t = call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "slow", "timeout_s": 1 })).unwrap();
         assert_eq!((t["ok"].as_bool(), t["reason"].as_str()), (Some(false), Some("timeout")));
         assert!(t["elapsed_ms"].as_u64().unwrap() < 5000);
-        call(&h, "term.stop", json!({ "app": "Shop", "terminal": "slow" })).unwrap();
-        call(&h, "term.start", json!({ "app": "Shop", "terminal": "quick" })).unwrap();
-        let e = call(&h, "term.wait", json!({ "app": "Shop", "terminal": "quick", "pattern": "ready", "timeout_s": 30 })).unwrap();
+        call(&h, "term.stop", json!({ "workspace": "Shop", "terminal": "slow" })).unwrap();
+        call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "quick" })).unwrap();
+        let e = call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "quick", "pattern": "ready", "timeout_s": 30 })).unwrap();
         assert_eq!((e["ok"].as_bool(), e["reason"].as_str()), (Some(false), Some("ended-before-match")));
     }
 
     #[test]
     fn a_failing_command_waits_to_ok_false_with_its_exit_code() {
         let h = harness(vec![term("bad", "exit 3")]);
-        call(&h, "term.start", json!({ "app": "Shop", "terminal": "bad" })).unwrap();
-        let w = call(&h, "term.wait", json!({ "app": "Shop", "terminal": "bad", "timeout_s": 30 })).unwrap();
+        call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "bad" })).unwrap();
+        let w = call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "bad", "timeout_s": 30 })).unwrap();
         assert_eq!((w["ok"].as_bool(), w["state"].as_str()), (Some(false), Some("exited:3")));
     }
 
     #[test]
     fn logs_can_grep_filter_errors_dedupe_and_summarise_on_the_server() {
         let h = harness(vec![term("noisy", "1..3 | % { \"GET /item/$_ 200\" }; \"ERROR db down\"; \"after the error\"; 1..4 | % { \"retry $_\" }")]);
-        call(&h, "term.start", json!({ "app": "Shop", "terminal": "noisy" })).unwrap();
-        call(&h, "term.wait", json!({ "app": "Shop", "terminal": "noisy", "timeout_s": 30 })).unwrap();
+        call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "noisy" })).unwrap();
+        call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "noisy", "timeout_s": 30 })).unwrap();
         let get = |extra: Value| {
-            let mut p = json!({ "app": "Shop", "terminal": "noisy" });
+            let mut p = json!({ "workspace": "Shop", "terminal": "noisy" });
             for (k, v) in extra.as_object().unwrap() {
                 p[k] = v.clone();
             }
@@ -855,14 +855,14 @@ mod tests {
     fn run_brief_turns_a_failing_test_run_into_counts_and_the_failures_only() {
         let h = harness(vec![]);
         let script = "1..300 | % { \"  ✓ case $_ passes 1ms\" }; \" FAIL  src/b.test.ts > b > adds numbers\"; \"AssertionError: expected 3 to be 4\"; \"      Tests  1 failed | 299 passed (300)\"; exit 1";
-        let full = call(&h, "run", json!({ "app": "Shop", "command": script, "lines": 1000 })).unwrap();
-        let brief_r = call(&h, "run", json!({ "app": "Shop", "command": script, "format": "brief" })).unwrap();
+        let full = call(&h, "run", json!({ "workspace": "Shop", "command": script, "lines": 1000 })).unwrap();
+        let brief_r = call(&h, "run", json!({ "workspace": "Shop", "command": script, "format": "brief" })).unwrap();
         assert_eq!(brief_r["exit"], 1);
         let text = brief_r["text"].as_str().unwrap();
         assert!(text.starts_with("vitest FAILED: 1 failed, 299 passed"), "{text}");
         assert!(text.contains("b > adds numbers") && text.contains("AssertionError"), "{text}");
         assert!(text.len() * 20 < full["text"].as_str().unwrap().len(), "brief {} vs full {}", text.len(), full["text"].as_str().unwrap().len());
-        let g = call(&h, "run", json!({ "app": "Shop", "command": script, "grep": "AssertionError", "lines": 5 })).unwrap();
+        let g = call(&h, "run", json!({ "workspace": "Shop", "command": script, "grep": "AssertionError", "lines": 5 })).unwrap();
         assert_eq!(g["text"], "AssertionError: expected 3 to be 4");
     }
 
@@ -876,11 +876,11 @@ mod tests {
         assert_eq!(rev.len(), 8);
         assert_eq!(first["apps"][0]["app"], "Shop");
         assert_eq!(call(&h, "status", json!({ "since": rev })).unwrap(), json!({ "unchanged": true, "rev": rev }));
-        call(&h, "term.start", json!({ "app": "Shop", "terminal": "api" })).unwrap();
+        call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "api" })).unwrap();
         let after = call(&h, "status", json!({ "since": rev })).unwrap();
         assert!(after.get("unchanged").is_none() && after["rev"] != json!(rev), "{after}");
         assert_eq!(after["apps"][0]["state"], "running");
-        call(&h, "term.stop", json!({ "app": "Shop", "terminal": "api" })).unwrap();
+        call(&h, "term.stop", json!({ "workspace": "Shop", "terminal": "api" })).unwrap();
     }
 
     #[test]
@@ -889,24 +889,24 @@ mod tests {
         a.ready_pattern = Some("LISTENING-NOW".into());
         let b = term("worker", "ping -n 30 127.0.0.1"); // no check: ready once it has stayed up for 2 s
         let h = harness(vec![a, b]);
-        let r = call(&h, "app.up", json!({ "app": "Shop", "wait": true, "timeout_s": 60 })).unwrap();
+        let r = call(&h, "workspace.up", json!({ "workspace": "Shop", "wait": true, "timeout_s": 60 })).unwrap();
         assert_eq!(r["ready"], true, "{r}");
         assert!(r["terminals"].as_array().unwrap().iter().all(|t| t["ready"] == true && t["state"] == "running"), "{r}");
         assert!(r["elapsed_ms"].as_u64().unwrap() >= 1900, "the no-check terminal needs its settle time: {r}");
-        call(&h, "app.down", json!({ "app": "Shop" })).unwrap();
+        call(&h, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
     }
 
     #[test]
     fn up_with_wait_stops_early_and_explains_when_a_terminal_fails() {
         let h = harness(vec![term("db", "ping -n 30 127.0.0.1"), term("api", "Write-Output 'ERROR: cannot connect to db'; exit 3")]);
         let start = Instant::now();
-        let r = call(&h, "app.up", json!({ "app": "Shop", "wait": true, "timeout_s": 60 })).unwrap();
+        let r = call(&h, "workspace.up", json!({ "workspace": "Shop", "wait": true, "timeout_s": 60 })).unwrap();
         assert_eq!((r["ready"].as_bool(), r["failed"].as_str()), (Some(false), Some("api")), "{r}");
         let api = r["terminals"].as_array().unwrap().iter().find(|t| t["name"] == "api").unwrap();
         assert_eq!(api["state"], "exited:3");
         assert!(api["tail"].as_str().unwrap().contains("cannot connect to db"), "{api}");
         assert!(start.elapsed() < Duration::from_secs(30), "must not wait out the timeout");
-        call(&h, "app.down", json!({ "app": "Shop" })).unwrap();
+        call(&h, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
     }
 
     #[test]
@@ -914,10 +914,10 @@ mod tests {
         let mut quiet = term("quiet", "ping -n 30 127.0.0.1 > $null");
         quiet.ready_pattern = Some("never".into());
         let h = harness(vec![quiet]);
-        let r = call(&h, "app.up", json!({ "app": "Shop", "wait": true, "timeout_s": 2 })).unwrap();
+        let r = call(&h, "workspace.up", json!({ "workspace": "Shop", "wait": true, "timeout_s": 2 })).unwrap();
         assert_eq!(r["ready"], false);
         assert!(r["terminals"][0].get("tail").is_none(), "no empty noise: {r}");
-        call(&h, "app.down", json!({ "app": "Shop" })).unwrap();
+        call(&h, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
     }
 
     #[test]
@@ -925,11 +925,11 @@ mod tests {
         let mut a = term("api", "echo starting; ping -n 30 127.0.0.1");
         a.ready_pattern = Some("never printed".into());
         let h = harness(vec![a]);
-        let r = call(&h, "app.up", json!({ "app": "Shop", "wait": true, "timeout_s": 2 })).unwrap();
+        let r = call(&h, "workspace.up", json!({ "workspace": "Shop", "wait": true, "timeout_s": 2 })).unwrap();
         assert_eq!((r["ready"].as_bool(), r["terminals"][0]["ready"].as_bool()), (Some(false), Some(false)), "{r}");
         assert!(r.get("failed").is_none());
         assert!(r["terminals"][0]["tail"].as_str().unwrap().contains("starting"), "{r}");
-        call(&h, "app.down", json!({ "app": "Shop" })).unwrap();
+        call(&h, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
     }
 
     #[test]
@@ -943,56 +943,56 @@ mod tests {
         let mut a = term("api", "ping -n 30 127.0.0.1");
         a.ready_url = Some(format!("{}/health", s.base));
         let h = harness(vec![a]);
-        let r = call(&h, "app.up", json!({ "app": "Shop", "wait": true, "timeout_s": 30 })).unwrap();
+        let r = call(&h, "workspace.up", json!({ "workspace": "Shop", "wait": true, "timeout_s": 30 })).unwrap();
         assert_eq!(r["ready"], true, "{r}");
-        call(&h, "app.down", json!({ "app": "Shop" })).unwrap();
+        call(&h, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
         let mut outside = term("api", "ping -n 30 127.0.0.1");
         outside.ready_url = Some("http://example.com/".into());
         let h2 = harness(vec![outside]);
-        let r2 = call(&h2, "app.up", json!({ "app": "Shop", "wait": true, "timeout_s": 2 })).unwrap();
+        let r2 = call(&h2, "workspace.up", json!({ "workspace": "Shop", "wait": true, "timeout_s": 2 })).unwrap();
         assert_eq!(r2["ready"], false, "a non-local URL is never requested, so it is never ready: {r2}");
-        call(&h2, "app.down", json!({ "app": "Shop" })).unwrap();
+        call(&h2, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
     }
 
     #[test]
     fn app_up_without_wait_is_unchanged() {
         let h = harness(vec![term("a", "ping -n 30 127.0.0.1")]);
-        let up = call(&h, "app.up", json!({ "app": "Shop" })).unwrap();
+        let up = call(&h, "workspace.up", json!({ "workspace": "Shop" })).unwrap();
         assert!(up.is_array() && up[0]["state"] == "running");
-        call(&h, "app.down", json!({ "app": "Shop" })).unwrap();
+        call(&h, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
     }
 
     #[test]
     fn the_console_takes_input_through_send() {
         let h = harness(vec![]);
-        assert!(call(&h, "term.send", json!({ "app": "Shop", "terminal": "console", "text": "echo x" })).unwrap_err().contains("not running"));
-        let r = call(&h, "term.start", json!({ "app": "Shop", "terminal": "console" })).unwrap();
+        assert!(call(&h, "term.send", json!({ "workspace": "Shop", "terminal": "console", "text": "echo x" })).unwrap_err().contains("not running"));
+        let r = call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "console" })).unwrap();
         assert_eq!(r["id"], "console-app-1:1");
-        call(&h, "term.wait", json!({ "app": "Shop", "terminal": "console", "until": "running", "timeout_s": 15 })).unwrap();
+        call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "console", "until": "running", "timeout_s": 15 })).unwrap();
         std::thread::sleep(Duration::from_millis(2500));
-        call(&h, "term.send", json!({ "app": "Shop", "terminal": "console", "text": "echo sent-via-engine" })).unwrap();
-        let w = call(&h, "term.wait", json!({ "app": "Shop", "terminal": "console", "pattern": "sent-via-engine", "timeout_s": 20 })).unwrap();
+        call(&h, "term.send", json!({ "workspace": "Shop", "terminal": "console", "text": "echo sent-via-engine" })).unwrap();
+        let w = call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "console", "pattern": "sent-via-engine", "timeout_s": 20 })).unwrap();
         assert_eq!(w["reason"], "matched", "{w}");
         let s = call(&h, "status", json!({})).unwrap();
         assert_eq!(s[0]["consoles"][0]["id"], "console-app-1:1");
-        call(&h, "term.stop", json!({ "app": "Shop", "terminal": "console" })).unwrap();
+        call(&h, "term.stop", json!({ "workspace": "Shop", "terminal": "console" })).unwrap();
     }
 
     #[test]
     fn a_console_can_use_another_shell_by_name() {
         let h = harness(vec![]);
-        let r = call(&h, "term.start", json!({ "app": "Shop", "terminal": "console:2", "shell": "cmd.exe" })).unwrap();
+        let r = call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "console:2", "shell": "cmd.exe" })).unwrap();
         assert_eq!(r["id"], "console-app-1:2:cmd.exe");
-        call(&h, "term.stop", json!({ "app": "Shop", "terminal": "console:2" })).unwrap();
+        call(&h, "term.stop", json!({ "workspace": "Shop", "terminal": "console:2" })).unwrap();
     }
 
     #[test]
     fn app_up_starts_everything_in_order_and_down_stops_it_all() {
         let h = harness(vec![term("a", "ping -n 30 127.0.0.1"), term("b", "ping -n 30 127.0.0.1")]);
-        let up = call(&h, "app.up", json!({ "app": "Shop" })).unwrap();
+        let up = call(&h, "workspace.up", json!({ "workspace": "Shop" })).unwrap();
         assert_eq!(up[0]["state"], "running");
         assert_eq!(call(&h, "status", json!({})).unwrap()[0]["state"], "running");
-        let down = call(&h, "app.down", json!({ "app": "Shop" })).unwrap();
+        let down = call(&h, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
         assert!(down.as_array().unwrap().iter().all(|t| t["state"] == "stopped"), "{down}");
         assert_eq!(call(&h, "status", json!({})).unwrap()[0]["state"], "stopped");
     }
@@ -1000,12 +1000,12 @@ mod tests {
     #[test]
     fn run_returns_exit_code_and_output_without_a_terminal() {
         let h = harness(vec![]);
-        let ok = call(&h, "run", json!({ "app": "Shop", "command": "echo one-shot-ok" })).unwrap();
+        let ok = call(&h, "run", json!({ "workspace": "Shop", "command": "echo one-shot-ok" })).unwrap();
         assert_eq!((ok["exit"].as_i64(), ok["timedOut"].as_bool()), (Some(0), Some(false)));
         assert!(ok["text"].as_str().unwrap().contains("one-shot-ok"));
-        let bad = call(&h, "run", json!({ "app": "Shop", "command": "exit 3" })).unwrap();
+        let bad = call(&h, "run", json!({ "workspace": "Shop", "command": "exit 3" })).unwrap();
         assert_eq!(bad["exit"], 3);
-        let missing = call(&h, "run", json!({ "app": "Shop", "command": "thiscommanddoesnotexist" })).unwrap();
+        let missing = call(&h, "run", json!({ "workspace": "Shop", "command": "thiscommanddoesnotexist" })).unwrap();
         assert_ne!(missing["exit"], 0);
         assert!(missing["text"].as_str().unwrap().contains("thiscommanddoesnotexist"));
     }
@@ -1014,18 +1014,18 @@ mod tests {
     fn run_uses_the_project_folder_a_subfolder_and_other_shells() {
         let h = harness(vec![]);
         std::fs::create_dir_all(h.root.path().join("sub")).unwrap();
-        let in_sub = call(&h, "run", json!({ "app": "Shop", "command": "(Get-Location).Path", "cwd": "sub" })).unwrap();
+        let in_sub = call(&h, "run", json!({ "workspace": "Shop", "command": "(Get-Location).Path", "cwd": "sub" })).unwrap();
         assert!(in_sub["text"].as_str().unwrap().to_lowercase().ends_with("sub"), "{in_sub}");
-        let cmd = call(&h, "run", json!({ "app": "Shop", "command": "echo from-cmd", "shell": "cmd.exe" })).unwrap();
+        let cmd = call(&h, "run", json!({ "workspace": "Shop", "command": "echo from-cmd", "shell": "cmd.exe" })).unwrap();
         assert!(cmd["text"].as_str().unwrap().contains("from-cmd"));
-        assert!(call(&h, "run", json!({ "app": "Shop", "command": "echo x", "cwd": "no\\such" })).unwrap_err().contains("does not exist"));
+        assert!(call(&h, "run", json!({ "workspace": "Shop", "command": "echo x", "cwd": "no\\such" })).unwrap_err().contains("does not exist"));
     }
 
     #[test]
     fn run_kills_the_whole_tree_on_timeout_and_reports_it() {
         let h = harness(vec![]);
         let start = Instant::now();
-        let r = call(&h, "run", json!({ "app": "Shop", "command": "ping -n 60 127.0.0.1", "timeout_s": 1 })).unwrap();
+        let r = call(&h, "run", json!({ "workspace": "Shop", "command": "ping -n 60 127.0.0.1", "timeout_s": 1 })).unwrap();
         assert_eq!(r["timedOut"], true);
         assert!(r["exit"].is_null());
         assert!(start.elapsed() < Duration::from_secs(15));
@@ -1034,7 +1034,7 @@ mod tests {
     #[test]
     fn run_output_is_capped_so_a_model_never_pays_for_a_flood() {
         let h = harness(vec![]);
-        let r = call(&h, "run", json!({ "app": "Shop", "command": "1..5000 | % { \"line $_ padding padding padding\" }", "lines": 20 })).unwrap();
+        let r = call(&h, "run", json!({ "workspace": "Shop", "command": "1..5000 | % { \"line $_ padding padding padding\" }", "lines": 20 })).unwrap();
         let text = r["text"].as_str().unwrap();
         assert!(text.lines().count() <= 20, "{}", text.lines().count());
         assert!(text.contains("line 5000"), "the end of the output is kept");
@@ -1049,25 +1049,25 @@ mod tests {
             let o = std::process::Command::new("git").args(["-c", "user.name=T", "-c", "user.email=t@e.x", "-c", "commit.gpgsign=false"]).args(args).current_dir(root).creation_flags(CREATE_NO_WINDOW).output().unwrap();
             assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         };
-        assert_eq!(call(&h, "git.status", json!({ "app": "Shop" })).unwrap()["repo"], false);
+        assert_eq!(call(&h, "git.status", json!({ "workspace": "Shop" })).unwrap()["repo"], false);
         g(&["init", "-q", "-b", "main"]);
         std::fs::write(root.join("a.txt"), "a").unwrap();
-        let st = call(&h, "git.status", json!({ "app": "Shop" })).unwrap();
+        let st = call(&h, "git.status", json!({ "workspace": "Shop" })).unwrap();
         assert_eq!((st["repo"].as_bool(), st["dirty"].as_bool(), st["branch"].as_str()), (Some(true), Some(true), Some("main")));
         assert_eq!(st["files"][0]["path"], "a.txt");
         std::fs::write(root.join("b.txt"), "b").unwrap();
-        let c = call(&h, "git.commit", json!({ "app": "Shop", "message": "first", "paths": ["a.txt"] })).unwrap();
+        let c = call(&h, "git.commit", json!({ "workspace": "Shop", "message": "first", "paths": ["a.txt"] })).unwrap();
         assert!(c["commit"].as_str().unwrap().len() >= 7);
-        let all = call(&h, "git.commit", json!({ "app": "Shop", "message": "second", "all": true })).unwrap();
+        let all = call(&h, "git.commit", json!({ "workspace": "Shop", "message": "second", "all": true })).unwrap();
         assert!(all["commit"].is_string());
-        let log = call(&h, "git.log", json!({ "app": "Shop", "limit": 5 })).unwrap();
+        let log = call(&h, "git.log", json!({ "workspace": "Shop", "limit": 5 })).unwrap();
         assert_eq!(log[0]["subject"], "second");
         assert_eq!(log[1]["subject"], "first");
         g(&["branch", "dev"]);
-        call(&h, "git.switch", json!({ "app": "Shop", "branch": "dev" })).unwrap();
-        assert_eq!(call(&h, "git.branches", json!({ "app": "Shop" })).unwrap()["current"], "dev");
-        assert!(call(&h, "git.switch", json!({ "app": "Shop", "branch": "--evil" })).is_err());
-        assert!(call(&h, "git.nope", json!({ "app": "Shop" })).unwrap_err().contains("Unknown git operation"));
+        call(&h, "git.switch", json!({ "workspace": "Shop", "branch": "dev" })).unwrap();
+        assert_eq!(call(&h, "git.branches", json!({ "workspace": "Shop" })).unwrap()["current"], "dev");
+        assert!(call(&h, "git.switch", json!({ "workspace": "Shop", "branch": "--evil" })).is_err());
+        assert!(call(&h, "git.nope", json!({ "workspace": "Shop" })).unwrap_err().contains("Unknown git operation"));
         let s = call(&h, "status", json!({ "git": true })).unwrap();
         assert_eq!(s[0]["git"]["branch"], "dev");
     }
@@ -1078,15 +1078,25 @@ mod tests {
         let proj = tempdir().unwrap();
         std::fs::write(proj.path().join("package.json"), r#"{"scripts":{"dev":"vite","build":"vite build"}}"#).unwrap();
         let p = proj.path().display().to_string();
-        let d = call(&h, "app.detect", json!({ "path": p })).unwrap();
+        let d = call(&h, "workspace.detect", json!({ "path": p })).unwrap();
         assert_eq!(d[0]["command"], "npm run dev");
-        let a = call(&h, "app.add", json!({ "path": p, "name": "Vite App" })).unwrap();
+        let a = call(&h, "workspace.add", json!({ "path": p, "name": "Vite App" })).unwrap();
         assert_eq!((a["app"].as_str(), a["existing"].as_bool()), (Some("Vite App"), Some(false)));
         assert_eq!(a["terminals"][0], proj.path().file_name().unwrap().to_string_lossy().to_string());
-        let again = call(&h, "app.add", json!({ "path": p })).unwrap();
+        let again = call(&h, "workspace.add", json!({ "path": p })).unwrap();
         assert_eq!(again["existing"], true);
         assert_eq!(call(&h, "status", json!({})).unwrap().as_array().unwrap().len(), 3);
-        assert!(call(&h, "app.add", json!({ "path": "Z:\\nope" })).unwrap_err().contains("does not exist"));
+        assert!(call(&h, "workspace.add", json!({ "path": "Z:\\nope" })).unwrap_err().contains("does not exist"));
+    }
+
+    #[test]
+    fn r7_engine_methods_and_parameters_say_workspace() {
+        let h = harness(vec![term("api", "echo hi")]);
+        assert!(call(&h, "workspace.up", json!({ "workspace": "Shop" })).is_ok());
+        assert!(call(&h, "app.up", json!({ "app": "Shop" })).unwrap_err().contains("Unknown method"));
+        let missing = call(&h, "term.logs", json!({ "app": "Shop", "terminal": "api" })).unwrap_err();
+        assert!(missing.contains("\"workspace\""), "{missing}");
+        call(&h, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
     }
 
     #[test]

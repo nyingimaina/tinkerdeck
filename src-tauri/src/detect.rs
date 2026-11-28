@@ -1,4 +1,4 @@
-//! Project detection so a novice never has to type a command: looks at a
+//! Workspace detection so a novice never has to type a command: looks at a
 //! folder and suggests terminals (npm scripts, dotnet, docker compose, ...).
 
 use serde::Serialize;
@@ -15,7 +15,7 @@ pub struct Suggestion {
     pub kind: String,
     /// Output text that means "up and listening" (vite, ASP.NET), so `up --wait` can tell.
     pub ready_pattern: Option<String>,
-    /// The single best suggestion for its folder (used by whole-project detection).
+    /// The single best suggestion for its folder (used by whole-workspace detection).
     pub primary: bool,
 }
 
@@ -153,8 +153,8 @@ pub fn folder_suggestions(dir: &Path, rel: &str) -> Vec<Suggestion> {
     out
 }
 
-/// Scan a project root (a few levels deep) and return the best suggestion per folder.
-pub fn detect_project(root: &Path) -> Vec<Suggestion> {
+/// Scan a workspace root (a few levels deep) and return the best suggestion per folder.
+pub fn detect_workspace(root: &Path) -> Vec<Suggestion> {
     let mut out = Vec::new();
     let mut visited = 0usize;
     let mut stack: Vec<(PathBuf, String, usize)> = vec![(root.to_path_buf(), ".".to_string(), 0)];
@@ -345,14 +345,14 @@ mod tests {
     }
 
     #[test]
-    fn detect_project_finds_the_qonsol_layout_and_skips_noise() {
+    fn detect_workspace_finds_the_qonsol_layout_and_skips_noise() {
         let d = tempdir().unwrap();
         write(d.path(), "docker-compose.yml", "services: {}");
         write(d.path(), "backend/Qonsol.Api/Qonsol.Api.csproj", r#"<Project Sdk="Microsoft.NET.Sdk.Web"/>"#);
         write(d.path(), "frontend/package.json", r#"{"scripts":{"dev":"vite"}}"#);
         write(d.path(), "frontend/node_modules/leftpad/package.json", r#"{"scripts":{"start":"x"}}"#);
         write(d.path(), ".git/config", "");
-        let s = detect_project(d.path());
+        let s = detect_workspace(d.path());
         let by_cwd: Vec<(&str, &str)> = s.iter().map(|x| (x.cwd.as_str(), x.command.as_str())).collect();
         assert!(by_cwd.contains(&(".", "docker compose up")), "{by_cwd:?}");
         assert!(by_cwd.contains(&("backend\\Qonsol.Api", "dotnet watch run")), "{by_cwd:?}");
@@ -365,7 +365,7 @@ mod tests {
     fn detect_respects_depth_limit() {
         let d = tempdir().unwrap();
         write(d.path(), "a/b/c/d/e/package.json", r#"{"scripts":{"dev":"x"}}"#);
-        assert!(detect_project(d.path()).is_empty());
+        assert!(detect_workspace(d.path()).is_empty());
     }
 
     #[test]
@@ -382,7 +382,7 @@ mod tests {
     #[test]
     fn missing_root_gives_empty_results() {
         let p = Path::new("Z:\\definitely\\not\\here");
-        assert!(detect_project(p).is_empty());
+        assert!(detect_workspace(p).is_empty());
         assert!(list_subfolders(p).is_empty());
     }
 }

@@ -1,0 +1,82 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { undo } from "@codemirror/commands";
+import { EditorView } from "@codemirror/view";
+import { describe, expect, it, vi } from "vitest";
+import CodeSurface from "./CodeSurface";
+
+// jsdom has no layout, so CodeMirror's measuring pass needs these Range methods to exist.
+const emptyRect = () =>
+  ({ x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) }) as DOMRect;
+Range.prototype.getClientRects = () =>
+  ({ length: 0, item: () => null, [Symbol.iterator]: function* () {} }) as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect = emptyRect;
+
+/**
+ * Render the real CodeMirror surface (not a mock) so the per-document state map in CodeSurface
+ * (undo history and caret, keyed by doc id) is exercised for real.
+ */
+function surface(docId: string, value: string, onChange = vi.fn()) {
+  return (
+    <CodeSurface
+      docId={docId}
+      value={value}
+      filename={`${docId}.txt`}
+      dark={false}
+      liveIds={["a", "b"]}
+      onChange={onChange}
+      onSave={vi.fn()}
+    />
+  );
+}
+
+async function mountedView(): Promise<EditorView> {
+  const host = await screen.findByTestId("code-surface");
+  await waitFor(() => expect(host.querySelector(".cm-content")).not.toBeNull());
+  const view = EditorView.findFromDOM(host);
+  expect(view).not.toBeNull();
+  return view as EditorView;
+}
+
+describe("CodeSurface per-document state (R6, A4)", () => {
+  it("R6/A4: each document keeps its own caret and undo history while another tab is displayed", async () => {
+    const { rerender } = render(surface("a", "alpha"));
+    const v = await mountedView();
+
+    // An edit in "a" (one undo step) with the caret left at offset 2.
+    act(() => {
+      v.dispatch({ changes: { from: 5, insert: "!" }, selection: { anchor: 2 } });
+    });
+    expect(v.state.doc.toString()).toBe("alpha!");
+    expect(v.state.selection.main.head).toBe(2);
+
+    // Switch to the other tab: the same one surface now shows "b".
+    rerender(surface("b", "beta"));
+    await waitFor(() => expect(v.state.doc.toString()).toBe("beta"));
+
+    // Switch back: "a" came back with its edit and its caret exactly where they were.
+    rerender(surface("a", "alpha"));
+    await waitFor(() => expect(v.state.doc.toString()).toBe("alpha!"));
+    expect(v.state.selection.main.head).toBe(2);
+
+    // Its undo history survived too, so the edit made before the switch can be undone.
+    let undone = false;
+    act(() => {
+      undone = undo(v);
+    });
+    expect(undone).toBe(true);
+    expect(v.state.doc.toString()).toBe("alpha");
+  });
+
+  it("R6: a document opened for the first time starts from the current value, not another tab's state", async () => {
+    const { rerender } = render(surface("a", "alpha"));
+    const v = await mountedView();
+    act(() => {
+      v.dispatch({ changes: { from: 5, insert: "!" }, selection: { anchor: 2 } });
+    });
+
+    rerender(surface("b", "beta"));
+    await waitFor(() => expect(v.state.doc.toString()).toBe("beta"));
+    expect(v.state.selection.main.head).toBe(0);
+    expect(v.state.doc.toString()).not.toContain("!");
+  });
+});

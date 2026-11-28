@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { AppHeader } from "./AppHeader";
+import { WorkspaceHeader } from "./WorkspaceHeader";
 import { Banner } from "./Banner";
 import { Dialog } from "./Dialog";
 import { EditPane } from "./EditPane";
@@ -14,7 +14,7 @@ import type { AppDef, TermState } from "../../state/model";
 vi.mock("../../api/tauri", () => ({
   pickFolder: vi.fn(async () => "E:\\picked"),
   api: {
-    detectProject: vi.fn(async () => []),
+    detectWorkspace: vi.fn(async () => []),
     suggestCommands: vi.fn(async () => []),
     listSubfolders: vi.fn(async () => []),
     dockerContainers: vi.fn(async () => []),
@@ -34,14 +34,21 @@ describe("StatusDot", () => {
     rerender(<StatusDot state={st("exited", { code: 3 })} />);
     expect(screen.getByRole("img", { name: "Exited with code 3" }).getAttribute("data-kind")).toBe("red");
   });
+
+  it("R7: a workspace roll-up is labelled as a Workspace, never an App", () => {
+    render(<StatusDot rollup="green" />);
+    const dot = screen.getByRole("img");
+    expect(dot).toHaveAttribute("aria-label", "Workspace status: green");
+    expect(dot.getAttribute("aria-label")).not.toMatch(/App status|Project status/);
+  });
 });
 
-describe("AppHeader", () => {
-  const base = { app, onStartAll: vi.fn(), onStopAll: vi.fn(), onEdit: vi.fn() };
+describe("WorkspaceHeader", () => {
+  const base = { workspace: app, onStartAll: vi.fn(), onStopAll: vi.fn(), onEdit: vi.fn() };
 
   it("shows Start all when nothing is up and calls the handler", async () => {
     const onStartAll = vi.fn();
-    render(<AppHeader {...base} onStartAll={onStartAll} states={[st("stopped"), st("exited", { code: 0 })]} />);
+    render(<WorkspaceHeader {...base} onStartAll={onStartAll} states={[st("stopped"), st("exited", { code: 0 })]} />);
     await userEvent.click(screen.getByRole("button", { name: /Start all/ }));
     expect(onStartAll).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: /Stop all/ })).toBeNull();
@@ -49,14 +56,21 @@ describe("AppHeader", () => {
 
   it("shows Stop all when at least one terminal is up (including detached)", async () => {
     const onStopAll = vi.fn();
-    render(<AppHeader {...base} onStopAll={onStopAll} states={[st("detached"), st("stopped")]} />);
+    render(<WorkspaceHeader {...base} onStopAll={onStopAll} states={[st("detached"), st("stopped")]} />);
     await userEvent.click(screen.getByRole("button", { name: /Stop all/ }));
     expect(onStopAll).toHaveBeenCalledOnce();
   });
 
-  it("disables Start all when the app has no terminals", () => {
-    render(<AppHeader {...base} app={{ ...app, terminals: [] }} states={[]} />);
+  it("disables Start all when the workspace has no terminals", () => {
+    render(<WorkspaceHeader {...base} workspace={{ ...app, terminals: [] }} states={[]} />);
     expect(screen.getByRole("button", { name: /Start all/ })).toBeDisabled();
+  });
+
+  it("R7: the header shows the workspace name unchanged and edits it as a workspace", () => {
+    render(<WorkspaceHeader {...base} workspace={{ ...app, name: "Shop App Project" }} states={[st("stopped")]} />);
+    expect(screen.getByRole("heading", { name: "Shop App Project", level: 2 })).toBeInTheDocument();
+    const edit = screen.getByRole("button", { name: "Edit Shop App Project" });
+    expect(edit).toHaveAttribute("title", "Edit this workspace");
   });
 });
 
@@ -75,7 +89,7 @@ describe("Sidebar", () => {
         onSelectTerminal={onSelectTerminal}
       />,
     );
-    expect(screen.getByRole("img", { name: "App status: green" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Workspace status: green" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /api/ }));
     expect(onSelectTerminal).toHaveBeenCalledWith("a1", "t2");
   });
@@ -101,14 +115,14 @@ describe("Sidebar", () => {
       />,
     );
     // Only the non-executable "db" is running, so bulk start/stop sees a stopped app.
-    expect(screen.getByRole("img", { name: "App status: grey" })).toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: "App status: green" })).toBeNull();
+    expect(screen.getByRole("img", { name: "Workspace status: grey" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Workspace status: green" })).toBeNull();
   });
 });
 
 describe("TabStrip", () => {
   const props = (state: TermState) => ({
-    app,
+    workspace: app,
     selectedTerminalId: "t1",
     stateOf: () => state,
     onSelect: vi.fn(),
@@ -139,7 +153,7 @@ describe("TabStrip", () => {
 
   it("R11: a terminal marked non-executable keeps its own start, stop and restart controls", () => {
     const mixed: AppDef = { ...app, terminals: [{ ...T("t1", "db"), executable: false }, T("t2", "api")] };
-    render(<TabStrip {...props(st("stopped"))} app={mixed} />);
+    render(<TabStrip {...props(st("stopped"))} workspace={mixed} />);
     expect(screen.getByRole("tab", { name: /db/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("button", { name: /Start/ })).toBeEnabled();
     expect(screen.getByRole("button", { name: /Stop/ })).toBeDisabled();
@@ -157,7 +171,7 @@ describe("TabStrip: editor tabs live in the one workspace strip (R1, R4, R5)", (
     const onCloseEditor = vi.fn();
     render(
       <TabStrip
-        app={app}
+        workspace={app}
         selectedTerminalId="t1"
         stateOf={() => st("stopped")}
         onSelect={onSelect}
@@ -359,7 +373,7 @@ describe("EditPane", () => {
   it("offers Delete only for existing apps", async () => {
     const onDelete = vi.fn();
     setup({ initial: app, isNew: false, onDelete });
-    await userEvent.click(screen.getByRole("button", { name: "Delete app" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete workspace" }));
     expect(onDelete).toHaveBeenCalled();
   });
 

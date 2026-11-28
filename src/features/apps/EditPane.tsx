@@ -24,7 +24,7 @@ import styles from "./EditPane.module.css";
 export interface Helpers {
   listShells: () => Promise<{ id: string; name: string }[]>;
   pick: (defaultPath?: string) => Promise<string | null>;
-  detectProject: (root: string) => Promise<Suggestion[]>;
+  detectWorkspace: (root: string) => Promise<Suggestion[]>;
   suggestCommands: (folder: string) => Promise<Suggestion[]>;
   listSubfolders: (root: string) => Promise<string[]>;
   dockerContainers: () => Promise<string[]>;
@@ -33,7 +33,7 @@ export interface Helpers {
 const defaultHelpers: Helpers = {
   listShells: () => api.listShells(),
   pick: pickFolder,
-  detectProject: (r) => api.detectProject(r),
+  detectWorkspace: (r) => api.detectWorkspace(r),
   suggestCommands: (f) => api.suggestCommands(f),
   listSubfolders: (r) => api.listSubfolders(r),
   dockerContainers: () => api.dockerContainers(),
@@ -96,7 +96,7 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
     };
   }, []);
 
-  // Sub-folders of the project root feed the folder dropdowns.
+  // Sub-folders of the workspace root feed the folder dropdowns.
   useEffect(() => {
     if (!root.trim()) {
       setSubfolders([]);
@@ -167,7 +167,7 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
   const detect = async (rootPath: string, announce: boolean) => {
     setDetecting(true);
     try {
-      const found = await h.detectProject(rootPath);
+      const found = await h.detectWorkspace(rootPath);
       setRows((cur) => {
         const have = new Set(cur.map((r) => `${r.cwd}|${r.command}`));
         const names = cur.map((r) => r.name);
@@ -184,7 +184,7 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
               ? `We found ${add.length} terminal${add.length === 1 ? "" : "s"} and added ${add.length === 1 ? "it" : "them"}. Remove any you do not need.`
               : found.length
                 ? "Everything we found is already in the list."
-                : "We could not recognise a project here. Use “Add a terminal” to pick one.",
+                : "We could not recognise a workspace here. Use “Add a terminal” to pick one.",
           );
         }
         return [...cur, ...add];
@@ -233,9 +233,9 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
   const heroStep = isNew && rootMissing && rows.length === 0;
 
   return (
-    <aside className={styles.pane} aria-label={isNew ? "Add app" : "Edit app"}>
+    <aside className={styles.pane} aria-label={isNew ? "Add workspace" : "Edit workspace"}>
       <div className={styles.head}>
-        <h3>{isNew ? "Add app" : "Edit app"}</h3>
+        <h3>{isNew ? "Add workspace" : "Edit workspace"}</h3>
         <button onClick={onCancel} aria-label="Close">
           ✕
         </button>
@@ -244,18 +244,18 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
       <div className={styles.scroll}>
         {heroStep && (
           <div className={styles.hero}>
-            <p className={styles.heroTitle}>1. Choose your project folder</p>
+            <p className={styles.heroTitle}>1. Choose your workspace folder</p>
             <p className={styles.hint}>
               We will look inside it and suggest the terminals to run (npm scripts, .NET, Docker…). Nothing to type.
             </p>
             <button className={styles.bigBtn} onClick={chooseRoot}>
-              📁 Choose project folder…
+              📁 Choose workspace folder…
             </button>
           </div>
         )}
 
         <label className={styles.field}>
-          <span>App name</span>
+          <span>Workspace name</span>
           <input
             value={name}
             onChange={(e) => {
@@ -268,7 +268,7 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
         </label>
 
         <div className={styles.field}>
-          <span>Project folder</span>
+          <span>Workspace folder</span>
           <div className={styles.inline}>
             <input
               aria-label="Root folder"
@@ -290,7 +290,7 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
         </div>
 
         <h4 className={styles.sub}>Terminals</h4>
-        {rows.length === 0 && <p className={styles.hint}>This app has no terminals yet.</p>}
+        {rows.length === 0 && <p className={styles.hint}>This workspace has no terminals yet.</p>}
 
         {rows.map((t, i) => {
           const options = commandOptions(suggest[t.id] ?? [], containers);
@@ -338,7 +338,7 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
                 >
                   {folderOptions(subfolders, t.cwd).map((f) => (
                     <option key={f} value={f}>
-                      {f === "." ? ". (project folder)" : f}
+                      {f === "." ? ". (workspace folder)" : f}
                     </option>
                   ))}
                   <option value={BROWSE}>Browse for another folder…</option>
@@ -383,7 +383,7 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
                     value={t.shell ?? ""}
                     onChange={(e) => update(i, { shell: e.target.value || undefined })}
                   >
-                    <option value="">Same as the app default</option>
+                    <option value="">Same as the workspace default</option>
                     {shells.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
@@ -477,11 +477,11 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
             {w}
           </p>
         ))}
-        {rootMissing && <p className={styles.warn}>Choose a project folder to continue.</p>}
+        {rootMissing && <p className={styles.warn}>Choose a workspace folder to continue.</p>}
         <div className={styles.buttons}>
           {!isNew && onDelete && (
             <button className={styles.delete} onClick={onDelete}>
-              Delete app
+              Delete workspace
             </button>
           )}
           <span className={styles.spacer} />

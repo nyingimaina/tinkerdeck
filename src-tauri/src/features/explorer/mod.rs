@@ -423,3 +423,44 @@ pub fn delete_item_with(
         "This item could not be moved to the Recycle Bin, so it was not deleted.".to_string()
     })
 }
+
+/// The one command used to reveal an item: the system `explorer.exe` at its absolute path, with
+/// `/select,` and the path as two separate arguments, so the path is never built into a shell
+/// string and a working-directory copy of `explorer.exe` can never be the program that starts
+/// (R15). The system root is resolved explicitly and a missing one is a readable error.
+pub fn reveal_command(path: &Path) -> Result<std::process::Command, String> {
+    let root = std::env::var_os("SystemRoot")
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            "Windows could not be located, so File Explorer cannot be opened.".to_string()
+        })?;
+    let program = PathBuf::from(root).join("explorer.exe");
+    let mut command = std::process::Command::new(program);
+    command.arg("/select,").arg(path);
+    Ok(command)
+}
+
+/// Reveal and select an item in File Explorer (R8). The path is validated first, so a path that is
+/// gone reports an error and opens nothing; it is then passed to `explorer.exe /select,` as its own
+/// argument, never through a shell. The launched process handle is released at once, so File
+/// Explorer keeps running on its own (R15).
+pub fn reveal_item(path: &Path) -> Result<(), String> {
+    reveal_item_with(path, |item| {
+        reveal_command(item)?
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open File Explorer: {e}"))
+    })
+}
+
+/// The same reveal with the launcher passed in, so the validation can be proven without opening a
+/// real window.
+pub fn reveal_item_with(
+    path: &Path,
+    launch: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    if !exists(path) {
+        return Err("That item is already gone.".into());
+    }
+    launch(path)
+}

@@ -25,10 +25,10 @@ export const MAX_CACHED_LEVELS = 100;
 export interface ExploreOptions {
   /** The folder to browse; null when nothing applies, so no request is made (R13). */
   root: string | null;
-  /** "misc" and "home" roots climb with Up; an "app" root is the top folder and offers no Up (R4, R5, R13). */
+  /** "misc" and "home" roots climb with Up; a "workspace" root is the top folder and offers no Up (R4, R5, R13). */
   source?: ExplorerRootSource;
   /**
-   * Changes when the view, selected app or active tab changes. Any Up navigation is discarded and
+   * Changes when the view, selected workspace or active tab changes. Any Up navigation is discarded and
    * the explorer returns to the automatic root (R4, R5). Defaults to the root itself.
    */
   resetKey?: string;
@@ -42,7 +42,7 @@ export interface ExplorerController {
   showHidden: boolean;
   /** Turn the hidden build/VCS names on or off; any level shown is refreshed (R2). */
   setShowHidden: (show: boolean) => void;
-  /** True for Misc and home roots, so an app-rooted explorer keeps the app root as its top (R4, R13). */
+  /** True for Misc and home roots, so a workspace-rooted explorer keeps the workspace root as its top (R4, R13). */
   canGoUp: boolean;
   /** Climb one folder, or to the drive list from a drive root (R5, R13). */
   up: () => void;
@@ -147,7 +147,7 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
     lastUsed.current.clear();
   }, []);
 
-  // A change of view, selected app, active tab or root discards any temporary Up navigation
+  // A change of view, selected workspace, active tab or root discards any temporary Up navigation
   // (R4, R5); the automatic root is shown again.
   const resetSignature = `${resetKey ?? ""}\u0000${root ?? ""}`;
   const lastSignature = useRef(resetSignature);

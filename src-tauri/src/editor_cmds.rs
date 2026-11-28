@@ -34,6 +34,12 @@ pub fn editor_open(s: E, path: String) -> Result<Doc, String> {
 pub fn editor_new(s: E) -> Result<Doc, String> {
     s.store.lock().new_untitled(now())
 }
+/// A new unsaved document that belongs to a workspace, remembered until its first save (R13, A2).
+/// With no home it behaves exactly like `editor_new`.
+#[tauri::command]
+pub fn editor_new_in(s: E, home: Option<String>) -> Result<Doc, String> {
+    s.store.lock().new_untitled_in(now(), home.as_deref())
+}
 #[tauri::command]
 pub fn editor_load(s: E, id: String) -> Result<Doc, String> {
     s.store.lock().load_doc(&id, now())

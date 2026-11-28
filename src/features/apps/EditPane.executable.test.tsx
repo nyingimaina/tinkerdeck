@@ -7,7 +7,7 @@ import type { AppDef, TerminalDef } from "../../state/model";
 vi.mock("../../api/tauri", () => ({
   pickFolder: vi.fn(async () => null),
   api: {
-    detectProject: vi.fn(async () => []),
+    detectWorkspace: vi.fn(async () => []),
     suggestCommands: vi.fn(async () => []),
     listSubfolders: vi.fn(async () => []),
     dockerContainers: vi.fn(async () => []),

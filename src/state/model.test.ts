@@ -119,6 +119,14 @@ describe("validation", () => {
     expect(validateApp(a).ok).toBe(true);
   });
 
+  it("R7: an empty name is reported as a Workspace, never an App or Project", () => {
+    const a = newApp();
+    a.name = "";
+    const v = validateApp(a);
+    expect(v.errors).toContain("Workspace name is required.");
+    expect(v.errors.some((e) => /App name|Project name/.test(e))).toBe(false);
+  });
+
   it("warns (does not block) on duplicate terminal names", () => {
     const a = newApp();
     a.name = "A";

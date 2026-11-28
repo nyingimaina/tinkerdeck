@@ -1,0 +1,269 @@
+{
+  "summary": "This is revision 2 of 3 of a larger feature (R6 to R10). When a file is opened, its editor should appear as a tab in the tab strip of the registered workspace that owns it - the workspace whose root folder contains the file\u0027s path, with the deepest matching root winning - beside that workspace\u0027s terminals and Console tab, while the workspace view stays on screen and the editor\u0027s old side pane is gone. Files that belong to no workspace stay in a separate global editor view whose strip lists only those unowned files, so one file is never shown in two strips. The feature also gives the explorer a keyboard-capable right-click menu with the existing file operations plus Reveal in File Explorer and Open terminal here, renames the App/Project concept to Workspace across the window, the saved configuration (version 2 with a version 1 migration), the tdk command-line tool and its MCP tool arguments, and keeps one lazily loaded editor surface reused for whichever editor tab is visible.",
+  "requirements": [
+    {
+      "id": "R6",
+      "text": "(Window) There is a single editor instance, loaded lazily: editor code is not loaded until a file is first opened, and the same one editor surface shows whichever editor tab is visible, whether in a workspace or in the global view.",
+      "acceptance": [
+        "Before the first file is opened, the editor code is not loaded.",
+        "Opening a second file reuses the existing editor surface instead of creating another.",
+        "Switching from a workspace editor tab to another editor tab or to the global view shows the selected file in the same editor surface.",
+        "Each editor tab keeps its own document state and cursor position while another tab is displayed."
+      ],
+      "rationale": "Avoids loading and keeping many editors in memory; the editor is only paid for when a file is opened.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The first file opened after launch triggers exactly one editor load.",
+        "Switching from an editor tab to a terminal tab and back does not load a second editor.",
+        "While the editor loads, the app shows the existing loading state rather than a blank pane."
+      ],
+      "pitfalls": [
+        "Do not mount a separate editor instance per tab.",
+        "Lazy loading the editor must not lose the file being opened or leave a blank editor while it loads.",
+        "Removing the grouped side pane must not drop the per-document editor state that keeps other tabs intact."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R7",
+      "text": "(Window, core and tdk) The registered-app concept is renamed to Workspace everywhere: user-facing labels and messages, the saved configuration file, the tdk command-line tool and its MCP tool arguments, the RPC method names and parameters tdk sends, and internal code identifiers all use Workspace instead of App or Project, with matching plural and possessive forms. Where \u0027app\u0027 means Tinkerdeck itself (for example \u0027restarts the app\u0027), that wording stays.",
+      "acceptance": [
+        "User-facing labels and messages for registered apps say Workspace, not App or Project; plural and possessive forms read Workspaces and Workspace\u0027s.",
+        "Messages about the saved file say workspaces, for example \u0027Your saved workspaces could not be read\u0027.",
+        "The saved configuration uses a workspaces key in place of an apps key.",
+        "tdk help text, its positional arguments and its MCP tool arguments say workspace; scripts that pass the workspace as a positional argument, such as \u0027tdk up Shop\u0027, keep working.",
+        "tdk sends workspace.add, workspace.detect, workspace.up, workspace.down and workspace command RPCs with a workspace parameter instead of app.* method names and an app parameter.",
+        "The editor-tab and context-menu text introduced by this feature uses the same Workspace wording."
+      ],
+      "rationale": "The developer wants one name for the concept, carried through the UI, stored data and command-line tooling rather than left for a separate change.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A workspace that was previously labelled Project or App in the UI is referred to as a Workspace.",
+        "Existing saved workspaces still load and appear under the new name.",
+        "A workspace whose own user-given name contains the words App or Project keeps that name unchanged.",
+        "Wording where \u0027app\u0027 means Tinkerdeck itself, such as \u0027restarts the app\u0027, stays unchanged."
+      ],
+      "pitfalls": [
+        "Renaming must not change which folder a workspace owns, its terminals, or the meaning of its saved configuration.",
+        "New text must not use App or Project as the name of the concept.",
+        "Do not rewrite a workspace\u0027s own user-given name.",
+        "Existing scripts that pass a workspace positional argument must keep working."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "registered app concept",
+          "attribute": "term",
+          "op": "equals",
+          "value": "Workspace",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tdk RPC method names",
+          "attribute": "prefix",
+          "op": "equals",
+          "value": "workspace.",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tdk RPC workspace parameter",
+          "attribute": "key",
+          "op": "equals",
+          "value": "workspace",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "(Window) Right-clicking a file, a folder or the empty area of the explorer tree opens a context menu. Files offer Open, Reveal in File Explorer, Copy path, Copy relative path, Rename, Move and Delete; folders offer New file, New folder, Reveal in File Explorer, Open terminal here only when a workspace owns the folder, Copy path, Rename, Move and Delete; empty tree space offers New file, New folder, Refresh and Show/Hide hidden files. Each action does the same as the existing toolbar or backend action, and the menu also opens with Shift\u002BF10 or the Menu key, with F2 and Del as rename and delete shortcuts on the focused item.",
+      "acceptance": [
+        "Right-clicking a file at the pointer shows a menu with Open, Reveal in File Explorer, Copy path, Copy relative path, Rename, Move and Delete.",
+        "Right-clicking a folder shows New file, New folder, Reveal in File Explorer, Copy path, Rename, Move and Delete, plus Open terminal here only when a workspace owns that folder.",
+        "Right-clicking empty tree space shows New file, New folder, Refresh and Show/Hide hidden files.",
+        "The menu opens for the item under the pointer, not for a previously selected item.",
+        "Shift\u002BF10 or the Menu key on the focused tree item opens the same menu; Escape, a click outside or choosing an action closes it and focus returns to the tree item.",
+        "F2 starts a rename and Del starts a delete on the focused tree item.",
+        "Choosing an action performs the same result as the existing explorer toolbar action of the same name, including its name validation, delete confirmation and editor-tab re-pointing.",
+        "Copy path copies the absolute path; Copy relative path copies the path relative to the owning workspace root, or to the explorer\u0027s current root when no workspace owns the file.",
+        "Reveal in File Explorer opens the operating system\u0027s file manager with the item selected."
+      ],
+      "rationale": "Right-clicking lets the developer act on the exact file or folder without hunting for a toolbar button, using operations the explorer already provides.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Renaming or deleting a file that is open in an editor leaves its tab pointing at the new path or closes it, matching the existing toolbar behaviour.",
+        "Renaming a folder re-points editor tabs for files inside it to their new paths.",
+        "Right-clicking while the explorer is still loading, or on an empty folder, still shows the menu that applies to the visible area.",
+        "Menu actions are unavailable while another explorer operation is running.",
+        "Reveal on a path that no longer exists shows an error and opens nothing."
+      ],
+      "pitfalls": [
+        "The menu must not create a second, divergent implementation of file operations; it must reuse the operations the toolbar uses.",
+        "Delete from the menu must not skip any confirmation the existing delete action already requires.",
+        "Reveal must select the item, not merely open its parent folder.",
+        "The menu must not open for the wrong item or stay open after an action, Escape or an outside click."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "context menu trigger",
+          "attribute": "keys",
+          "op": "one-of",
+          "value": "right-click, Shift\u002BF10, Menu key",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "file context menu",
+          "attribute": "items",
+          "op": "equals",
+          "value": "Open, Reveal in File Explorer, Copy path, Copy relative path, Rename, Move, Delete",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "empty-area context menu",
+          "attribute": "items",
+          "op": "equals",
+          "value": "New file, New folder, Refresh, Show/Hide hidden files",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "(Core) The saved configuration file moves to version 2, where a workspaces key replaces apps. A version 1 file is read as before and converted in memory, and is written as version 2 on the next save while the previous file is kept as a .bak. A file whose version is higher than 2 is refused as too new, and an older Tinkerdeck that opens a version 2 file refuses it with its existing \u0027written by a newer version\u0027 message and does not overwrite it.",
+      "acceptance": [
+        "A version 1 configuration containing an apps list loads and its entries appear as workspaces.",
+        "After the next save the file is version 2 with a workspaces key and no apps key.",
+        "The previous configuration is retained as a .bak file.",
+        "A version 2 file loads without being migrated a second time and survives a save-and-reload round trip.",
+        "A version 3 file is refused as too new with the existing message and is not overwritten.",
+        "A version 1 file opened by an older build still behaves as it does today."
+      ],
+      "rationale": "Existing users keep their saved workspaces, and the stored file stays consistent with the renamed concept without a separate tool or manual edit.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A version 1 file with no apps key loads with no workspaces.",
+        "A version 2 file opened by an older build is refused with the existing newer-version message and is not overwritten.",
+        "A version 1 configuration with several workspaces migrates with all entries and their user-given names intact.",
+        "If the v1 to v2 save fails, the existing configuration file is not corrupted or deleted."
+      ],
+      "pitfalls": [
+        "Conversion must not lose workspace entries or rewrite their user-given names.",
+        "A failed save must not corrupt or delete the existing configuration.",
+        "Downgrading is one-way: an older build must not silently overwrite a version 2 file."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "configuration file",
+          "attribute": "version",
+          "op": "equals",
+          "value": "2",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "configuration workspace list",
+          "attribute": "top-level key",
+          "op": "equals",
+          "value": "workspaces",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "configuration previous file",
+          "attribute": "kept as",
+          "op": "equals",
+          "value": ".bak",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "(Window and core) Right-clicking a folder inside a workspace offers \u0027Open terminal here\u0027, which opens a new Console instance in the workspace that owns that folder (the deepest matching root), starts it in the clicked folder and selects it in that workspace\u0027s tab strip, switching to that workspace first if needed. The Console is temporary and is not saved to the configuration; the item is hidden for folders that belong to no workspace.",
+      "acceptance": [
+        "Right-clicking a folder inside a workspace shows an \u0027Open terminal here\u0027 item.",
+        "Choosing it opens a new Console instance in the owning workspace\u0027s tab strip and selects it.",
+        "The new Console starts in the clicked folder rather than the workspace root.",
+        "With nested workspaces the Console is created in the deeper workspace that owns the folder.",
+        "Right-clicking a folder that belongs to no workspace shows no \u0027Open terminal here\u0027 item.",
+        "The temporary Console does not appear as a saved terminal in the workspace\u0027s Edit pane and is gone after a restart; users who want a permanent terminal add one through the Edit pane as today.",
+        "The Console uses the default console shell."
+      ],
+      "rationale": "Lets the developer open a shell for a specific folder without leaving the explorer, filed under the workspace that actually owns the folder.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Right-clicking a folder in one workspace while a different workspace\u0027s view is on screen still creates the Console in the folder\u0027s owning workspace.",
+        "Right-clicking the workspace root folder opens the Console at the root.",
+        "A folder name containing spaces or non-ASCII characters still opens the Console in that folder.",
+        "A folder that has just been deleted shows an error and opens no Console."
+      ],
+      "pitfalls": [
+        "The Console must belong to the folder\u0027s owning workspace, not to whichever workspace\u0027s view happened to be open.",
+        "The item must not create a terminal in a workspace that does not own the folder.",
+        "The start folder must stay inside the owning workspace\u0027s root.",
+        "An id format change must keep existing Console ids parsing and must not break existing consoles."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "Open terminal here console",
+          "attribute": "start folder",
+          "op": "equals",
+          "value": "the clicked folder relative to the owning workspace root",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Open terminal here console",
+          "attribute": "saved in configuration",
+          "op": "must-not",
+          "value": "be saved",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

@@ -18,6 +18,15 @@ interface Props {
   palette?: Theme;
   /** Keep the surface mounted but out of sight while a terminal tab is shown (A1). */
   hidden?: boolean;
+  /**
+   * Draw the Save/Save as/Raw/Preview toolbar (default). A workspace shows these actions in its
+   * tab strip instead, so it turns this off and no second toolbar appears (R11).
+   */
+  showActions?: boolean;
+  /** The Raw/Preview choice for the active file, when the strip owns it (R11). */
+  mode?: "raw" | "preview";
+  /** Tell the owner the Raw/Preview choice changed; supplying it makes the choice controlled (R11). */
+  onModeChange?: (mode: "raw" | "preview") => void;
 }
 
 /**
@@ -25,15 +34,19 @@ interface Props {
  * error and the language/EOL/encoding bar. It never draws a tab list or an owner side pane, so
  * both the workspace main area and the global view can show the same mounted instance.
  */
-export function EditorSurface({ editor, theme, palette, hidden = false }: Props) {
+export function EditorSurface({ editor, theme, palette, hidden = false, showActions = true, mode: controlledMode, onModeChange }: Props) {
   const [modes, setModes] = useState<Record<string, "raw" | "preview">>({});
   const activeTab = editor.tabs.find((t) => t.id === editor.activeId) ?? null;
   const a = editor.active;
   const kind = detectKind(activeTab?.title ?? "", a?.content);
   const pk = activeTab ? previewKind(activeTab.title) : null;
   const binary = !!activeTab && isBinaryPreview(activeTab.title);
-  const mode = binary ? "preview" : pk && activeTab ? (modes[activeTab.id] ?? "raw") : "raw";
-  const setMode = (m: "raw" | "preview") => activeTab && setModes((prev) => ({ ...prev, [activeTab.id]: m }));
+  const chosen = controlledMode ?? (activeTab ? (modes[activeTab.id] ?? "raw") : "raw");
+  const mode = binary ? "preview" : pk && activeTab ? chosen : "raw";
+  const setMode = (m: "raw" | "preview") => {
+    if (onModeChange) onModeChange(m);
+    else if (activeTab) setModes((prev) => ({ ...prev, [activeTab.id]: m }));
+  };
   const preview =
     pk && activeTab ? (
       <Suspense fallback={<div className={styles.loading}>Loading preview…</div>}>
@@ -43,33 +56,35 @@ export function EditorSurface({ editor, theme, palette, hidden = false }: Props)
 
   return (
     <div className={styles.root} style={hidden ? { display: "none" } : undefined} data-hidden={hidden || undefined}>
-      <div className={styles.actions} role="toolbar" aria-label="Editor actions">
-        <button
-          onClick={() => editor.activeId && void editor.save(editor.activeId)}
-          disabled={!editor.activeId || binary}
-          title="Save (Ctrl+S)"
-        >
-          Save
-        </button>
-        <button
-          onClick={() => editor.activeId && void editor.saveAs(editor.activeId)}
-          disabled={!editor.activeId || binary}
-          title="Save as (Ctrl+Shift+S)"
-        >
-          Save as…
-        </button>
-        {pk && !binary && (
-          <div className={styles.modes} role="toolbar" aria-label="View">
-            <button aria-pressed={mode === "raw"} onClick={() => setMode("raw")}>
-              Raw
-            </button>
-            <button aria-pressed={mode === "preview"} onClick={() => setMode("preview")}>
-              Preview
-            </button>
-          </div>
-        )}
-        <span className={styles.spacer} />
-      </div>
+      {showActions && (
+        <div className={styles.actions} role="toolbar" aria-label="Editor actions">
+          <button
+            onClick={() => editor.activeId && void editor.save(editor.activeId)}
+            disabled={!editor.activeId || binary}
+            title="Save (Ctrl+S)"
+          >
+            Save
+          </button>
+          <button
+            onClick={() => editor.activeId && void editor.saveAs(editor.activeId)}
+            disabled={!editor.activeId || binary}
+            title="Save as (Ctrl+Shift+S)"
+          >
+            Save as…
+          </button>
+          {pk && !binary && (
+            <div className={styles.modes} role="toolbar" aria-label="View">
+              <button aria-pressed={mode === "raw"} onClick={() => setMode("raw")}>
+                Raw
+              </button>
+              <button aria-pressed={mode === "preview"} onClick={() => setMode("preview")}>
+                Preview
+              </button>
+            </div>
+          )}
+          <span className={styles.spacer} />
+        </div>
+      )}
 
       <div className={styles.surface}>
         {a?.error ? (

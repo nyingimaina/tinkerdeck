@@ -1,0 +1,53 @@
+{
+  "findings": [
+    {
+      "cites": "R8",
+      "severity": "blocking",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "line": 131,
+      "evidence": "Every context-menu test calls openOn() only after `await flush()` on a loaded root that already has entries; the empty-space test right-clicks the body of a root holding src/README/notes. No test right-clicks while the tree is still loading, nor on a folder that lists no children ('Empty folder').",
+      "description": "R8 edge case 'Right-clicking while the explorer is still loading, or on an empty folder, still shows the menu that applies to the visible area' has no test. A regression that suppresses the menu until data arrives, or that mis-targets the body on an empty folder, would leave the suite green."
+    },
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src/App.editor.test.tsx",
+      "line": 178,
+      "evidence": "CodeSurface keeps per-document CodeMirror state (undo history + cursor) in its `states` map (src/features/editor/CodeSurface.tsx:118-125), but every editor test mocks CodeSurface with a plain div/textarea, and the tab-switch tests only assert the same DOM node and the same text (EditorStage.test.tsx:102, App.editor.test.tsx:178, App.explorer.test.tsx:196). No test asserts a caret position or an undo step survives switching tabs.",
+      "description": "R6 acceptance 'Each editor tab keeps its own document state and cursor position while another tab is displayed' (and the A4 undo-history criterion) is only half-proven: document text is covered, cursor position and undo history are not. Breaking per-document state during the editor hoist would not fail any test."
+    },
+    {
+      "cites": "R7",
+      "severity": "blocking",
+      "file": "src-tauri/src/config.rs",
+      "line": 519,
+      "evidence": "The saved-file tests assert only fragments: r9_a_version_1_file_without_an_apps_key... / invalid_json_without_bak... check `.contains(\"could not be read\")` (config.rs:403) and r9_a_version_3... checks `.contains(\"written by a newer version\")` (config.rs:519); neither asserts the word 'workspaces'. App.test.tsx:195 even supplies 'Your saved apps could not be read' as the fixture message.",
+      "description": "R7 acceptance 'Messages about the saved file say workspaces, for example Your saved workspaces could not be read' has no test that would fail if the message reverted to 'apps'. The code does say 'Your saved workspaces ...' today (config.rs:89/99/110), but nothing pins it."
+    },
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src/state/model.ts",
+      "line": 33,
+      "evidence": "The window still names the registered concept App internally: `AppDef` (model.ts:33), `Config.apps` (model.ts:62), `newApp` (:159), `validateApp` (:178), `appButton` (:144), and the api adapter comments that it maps the core's `workspaces` back to the window's `apps` (src/api/tauri.ts:14-28). R7's text requires internal code identifiers to use Workspace too.",
+      "description": "The user-facing labels, saved file and tdk are renamed, but the window's type and identifier names still use App. This is a naming/requirement-text gap rather than a behaviour or test gap, so it is advisory."
+    },
+    {
+      "cites": "R8",
+      "severity": "advisory",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "line": 173,
+      "evidence": "Menu actions are exercised only for Open, Copy path, Copy relative path, Rename and Delete. Move, New file, New folder, Refresh, the Show/Hide hidden-files toggle, and closing by an outside click are not driven from the menu (the Escape close is covered).",
+      "description": "The 'each action does the same as the existing toolbar action' and 'a click outside closes it' parts of R8 are proven only by inspection/indirect reuse; wider action coverage would strengthen them but is not blocking."
+    },
+    {
+      "cites": "R10",
+      "severity": "advisory",
+      "file": "src-tauri/tests/console_folder.rs",
+      "line": 83,
+      "evidence": "Only the core refusal for a just-deleted folder is tested. The window path (src/App.tsx:447-455) calls L.addConsole before the shell start is attempted and reports failures through the shared error banner, so no window test proves the 'shows an error and opens no Console' edge end-to-end (whether a failed Console tab is acceptable is untested).",
+      "description": "The core half of the deleted-folder edge is proven and named R10; a window-level test of the error and console-tab outcome would complete the proof, but this is advisory rather than blocking."
+    }
+  ],
+  "verifications": []
+}

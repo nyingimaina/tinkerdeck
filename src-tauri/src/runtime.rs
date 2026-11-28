@@ -31,7 +31,7 @@ pub const DEFAULT_ROWS: u16 = 30;
 #[serde(rename_all = "camelCase")]
 pub struct StatePayload {
     pub terminal_id: String,
-    pub app_id: String,
+    pub workspace_id: String,
     pub state: TermState,
 }
 
@@ -58,7 +58,7 @@ struct LaunchInfo {
 
 pub struct Terminal {
     pub id: String,
-    pub app_id: String,
+    pub workspace_id: String,
     state: Mutex<TermState>,
     bus: Mutex<OutputBus>,
     sink: Mutex<Option<Sink>>,
@@ -69,10 +69,10 @@ pub struct Terminal {
 }
 
 impl Terminal {
-    fn new(app_id: &str, id: &str) -> Terminal {
+    fn new(workspace_id: &str, id: &str) -> Terminal {
         Terminal {
             id: id.to_string(),
-            app_id: app_id.to_string(),
+            workspace_id: workspace_id.to_string(),
             state: Mutex::new(TermState::Stopped),
             bus: Mutex::new(OutputBus::default()),
             sink: Mutex::new(None),
@@ -126,9 +126,9 @@ impl Runtime {
         Arc::new(Runtime { terms: Mutex::new(HashMap::new()), emit })
     }
 
-    pub fn get_or_create(&self, app_id: &str, id: &str) -> Arc<Terminal> {
+    pub fn get_or_create(&self, workspace_id: &str, id: &str) -> Arc<Terminal> {
         let mut m = self.terms.lock();
-        m.entry(id.to_string()).or_insert_with(|| Arc::new(Terminal::new(app_id, id))).clone()
+        m.entry(id.to_string()).or_insert_with(|| Arc::new(Terminal::new(workspace_id, id))).clone()
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<Terminal>> {
@@ -154,7 +154,7 @@ impl Runtime {
             *s = next.clone();
             next
         };
-        (self.emit)(StatePayload { terminal_id: t.id.clone(), app_id: t.app_id.clone(), state: next.clone() });
+        (self.emit)(StatePayload { terminal_id: t.id.clone(), workspace_id: t.workspace_id.clone(), state: next.clone() });
         Some(next)
     }
 
@@ -164,8 +164,8 @@ impl Runtime {
 
     // ---------------------------------------------------------------- start
 
-    pub fn start(self: &Arc<Self>, app_id: &str, root: &str, def: &TerminalDef, shell: &str) {
-        let term = self.get_or_create(app_id, &def.id);
+    pub fn start(self: &Arc<Self>, workspace_id: &str, root: &str, def: &TerminalDef, shell: &str) {
+        let term = self.get_or_create(workspace_id, &def.id);
         if self.transition(&term, Event::StartRequested).is_none() {
             return; // already starting, running, detached or stopping
         }
@@ -177,7 +177,7 @@ impl Runtime {
     }
 
     fn spawn_inner(self: &Arc<Self>, term: &Arc<Terminal>, root: &str, def: &TerminalDef, shell: &str) -> Result<(), String> {
-        // a terminal's own shell wins over the app-wide default
+        // a terminal's own shell wins over the workspace-wide default
         let shell = def.shell.as_deref().filter(|s| shells::known(s).is_some()).unwrap_or(shell);
         let cwd = paths::resolve_cwd(root, &def.cwd);
         if !cwd.is_dir() {
@@ -429,8 +429,8 @@ impl Runtime {
     }
 
     /// Attach a UI sink: replay the ring buffer, then stream (BRS 6.5).
-    pub fn attach(&self, app_id: &str, id: &str, sink: Sink) {
-        let term = self.get_or_create(app_id, id);
+    pub fn attach(&self, workspace_id: &str, id: &str, sink: Sink) {
+        let term = self.get_or_create(workspace_id, id);
         *term.sink.lock() = Some(sink);
         term.bus.lock().attach();
     }
@@ -471,7 +471,7 @@ impl Runtime {
     pub fn states(&self) -> Vec<StatePayload> {
         self.all()
             .into_iter()
-            .map(|t| StatePayload { terminal_id: t.id.clone(), app_id: t.app_id.clone(), state: t.state() })
+            .map(|t| StatePayload { terminal_id: t.id.clone(), workspace_id: t.workspace_id.clone(), state: t.state() })
             .collect()
     }
 
@@ -479,9 +479,9 @@ impl Runtime {
         self.all().iter().filter(|t| t.state().is_up()).count()
     }
 
-    pub fn up_app_ids(&self) -> Vec<String> {
+    pub fn up_workspace_ids(&self) -> Vec<String> {
         let mut ids: Vec<String> =
-            self.all().iter().filter(|t| t.state().is_up()).map(|t| t.app_id.clone()).collect();
+            self.all().iter().filter(|t| t.state().is_up()).map(|t| t.workspace_id.clone()).collect();
         ids.sort();
         ids.dedup();
         ids

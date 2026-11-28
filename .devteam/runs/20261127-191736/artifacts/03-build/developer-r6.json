@@ -1,0 +1,543 @@
+{
+  "summary": "Fixed REV-1 in every in-scope file: validateApp now reports 'Workspace name is required.' (src/state/model.ts), a roll-up dot is labelled 'Workspace status: <rollup>' (src/features/terminals/StatusDot.tsx), and the Open folder… fallback workspace name is 'Workspace', not 'App' (src/App.tsx). Updated the affected existing test expectations and added three tests that fail if any of those strings revert to App. README.md and mcp/server.json still call the concept App/Project (both are cited by REV-1) but neither is in the design scope, so a scope kickback asks for them instead of editing outside scope.",
+  "tests": [
+    {
+      "name": "R6: does not load the editor until a document exists, then loads it exactly once",
+      "file": "src/features/editor/EditorStage.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: opening a second file reuses the existing editor surface instead of loading another",
+      "file": "src/features/editor/EditorStage.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: switching to a terminal tab and back keeps the same surface mounted",
+      "file": "src/features/editor/EditorStage.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: while the file loads it shows the existing loading state, not a blank pane",
+      "file": "src/features/editor/EditorStage.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: Ctrl+S/N/O/W only act while the editor view is in front, so a terminal keeps its own keys",
+      "file": "src/features/editor/EditorStage.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: Ctrl+O and Ctrl+N still work in the empty editor view before any file is open",
+      "file": "src/features/editor/EditorStage.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: Ctrl+S does nothing for a preview-only file",
+      "file": "src/features/editor/EditorStage.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "A4/R6: the same surface saves, previews and reports language, EOL and encoding",
+      "file": "src/features/editor/EditorStage.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: the workspace and the global view show the same one editor surface",
+      "file": "src/App.editor.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6/A1: switching editor tab → terminal tab → editor tab keeps the one editor surface mounted, loading it once",
+      "file": "src/App.editor.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: is one click from the header, and the heavy part is not loaded until a file is open",
+      "file": "src/App.editor.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: the chrome draws no editor body of its own; the one shared stage shows the file",
+      "file": "src/features/editor/EditorView.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R7: the registered concept is called Workspaces in the nav, the tab and the roll-up description",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: a workspace whose own name contains App or Project keeps that user-given name unchanged",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: the header shows the workspace name unchanged and edits it as a workspace",
+      "file": "src/features/apps/components.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: adding or editing calls the concept Workspace, never App or Project",
+      "file": "src/features/apps/EditPane.novice.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: an existing workspace is edited and deleted as a workspace",
+      "file": "src/features/apps/EditPane.novice.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: renaming app to workspace leaves which folder each workspace owns unchanged",
+      "file": "src/state/editorGroups.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R8 reveals an item through explorer_reveal with its path, so File Explorer selects it",
+      "file": "src/api/explorer.test.ts",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: right-clicking a file opens the menu on that file, and Escape closes it with focus back on the row",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: Shift+F10 and the Menu key open the same menu on the focused row",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: right-clicking empty tree space offers only New file, New folder, Refresh and the hidden-files toggle",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: a folder menu shows New file, New folder, Reveal, Copy path, Rename, Move and Delete",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: the menu belongs to the item under the pointer, not a previously selected row",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: Open, Copy path and Copy relative path reuse the existing open and copy paths",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: Rename and Delete reuse the toolbar prompts, and Delete keeps its confirmation",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: F2 starts a rename and Del starts a delete on the focused row",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: Reveal on a path that is gone shows the error and opens nothing",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: actions are unavailable while another explorer operation is running",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: Copy relative path is the path under the owning workspace root, ignoring case",
+      "file": "src/features/explorer/relative.test.ts",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: a workspace root folder's own relative path is empty, so it copies as the root",
+      "file": "src/features/explorer/relative.test.ts",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: a path outside the root has no relative form, and a shared prefix is not a match",
+      "file": "src/features/explorer/relative.test.ts",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: whole path components drive withinPath and samePath",
+      "file": "src/features/explorer/relative.test.ts",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R10: a folder owned by a workspace offers the item and opens its console in the deepest owning workspace",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R10: right-clicking a workspace root folder opens the console at the root",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R10: a folder that belongs to no workspace hides the item",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R10: folder names with spaces or non-ASCII characters keep their exact text",
+      "file": "src/features/explorer/relative.test.ts",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R7: the Create group adds a Workspace, never an App",
+      "file": "src/features/apps/TopBar.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: the help text calls the registered concept a Workspace, never an App or Project",
+      "file": "src/features/command-palette/CommandPalette.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: the delete and restore confirmations say Workspace, and leave Tinkerdeck's own wording alone",
+      "file": "src/features/command-palette/CommandPalette.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: the hint and add cards call the registered concept a Workspace",
+      "file": "src/features/home/HomeScreen.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: the plural warning offers to start the workspaces that were running",
+      "file": "src/features/updates/updates.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r9_a_version_1_file_migrates_every_workspace_and_saves_version_2_with_a_bak",
+      "file": "src-tauri/src/config.rs",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "r9_a_version_1_file_without_an_apps_key_loads_with_no_workspaces_and_saves_v2",
+      "file": "src-tauri/src/config.rs",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "r9_a_version_2_file_loads_without_migrating_again_and_round_trips",
+      "file": "src-tauri/src/config.rs",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "r9_a_version_3_file_is_refused_as_too_new_with_the_newer_version_message",
+      "file": "src-tauri/src/config.rs",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "r9_a_failed_save_leaves_the_existing_configuration_untouched",
+      "file": "src-tauri/src/config.rs",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "r9_workspaces_serialize_under_the_workspaces_key_and_v1_apps_still_reads",
+      "file": "src-tauri/src/model.rs",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "r9_a_version_1_file_without_an_apps_key_loads_with_no_workspaces",
+      "file": "src-tauri/src/model.rs",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "r9_the_window_still_receives_the_workspace_list_under_apps_until_its_rename",
+      "file": "src-tauri/src/commands.rs",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "a2_an_absolute_drive_or_parent_start_folder_is_refused",
+      "file": "src-tauri/tests/console_folder.rs",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "a2_a_relative_folder_under_the_root_resolves_inside_it",
+      "file": "src-tauri/tests/console_folder.rs",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "a2_existing_three_segment_console_ids_still_start_in_the_workspace_root",
+      "file": "src-tauri/tests/console_folder.rs",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "r10_a_fourth_console_id_segment_carries_the_start_folder",
+      "file": "src-tauri/src/model.rs",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "r10_a_folder_with_spaces_and_non_ascii_characters_still_opens_there",
+      "file": "src-tauri/tests/console_folder.rs",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "r10_a_folder_that_has_just_been_deleted_is_refused_before_a_shell_starts",
+      "file": "src-tauri/tests/console_folder.rs",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "r8_reveal_selects_the_item_by_passing_its_own_path_to_file_explorer",
+      "file": "src-tauri/tests/explorer_ops.rs",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "r8_reveal_of_a_missing_path_reports_an_error_and_opens_nothing",
+      "file": "src-tauri/tests/explorer_ops.rs",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R10: right-clicking a folder opens a Console in its owning workspace, at that folder, and selects it",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R10: a folder owned by a deeper workspace creates the Console there, switching to it",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R10: a start folder is carried in the fourth segment without disturbing the shell",
+      "file": "src/state/console.test.ts",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "r7_engine_methods_and_parameters_say_workspace",
+      "file": "src-tauri/src/engine.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_up_down_add_and_detect_send_workspace_rpcs_with_a_workspace_parameter",
+      "file": "src-tauri/src/bin/tdk/cli.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_mcp_tools_and_docs_speak_of_workspaces",
+      "file": "src-tauri/src/bin/tdk/mcp.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "the_guide_documents_every_tool_and_every_parameter_of_every_tool",
+      "file": "src-tauri/src/bin/tdk/mcp.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "llms_txt_and_the_server_instructions_name_every_tool",
+      "file": "src-tauri/src/bin/tdk/mcp.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "tool_calls_map_to_engine_methods",
+      "file": "src-tauri/src/bin/tdk/mcp.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R8: right-clicking while the tree is still loading offers the empty-space menu for the visible area",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: right-clicking the empty area of a folder that lists no children offers the empty-space menu",
+      "file": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R6/A4: each document keeps its own caret and undo history while another tab is displayed",
+      "file": "src/features/editor/CodeSurface.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: a document opened for the first time starts from the current value, not another tab's state",
+      "file": "src/features/editor/CodeSurface.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r7_the_saved_file_messages_say_workspaces_and_never_apps",
+      "file": "src-tauri/src/config.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: an empty name is reported as a Workspace, never an App or Project",
+      "file": "src/state/model.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: a workspace roll-up is labelled as a Workspace, never an App",
+      "file": "src/features/apps/components.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "REV-1 R7: Open folder… names a folder with no name 'Workspace', never 'App'",
+      "file": "src/App.features.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    }
+  ],
+  "kickbacks": [
+    {
+      "type": "scope",
+      "files": [
+        "README.md",
+        "mcp/server.json"
+      ],
+      "cites": [
+        "R7"
+      ],
+      "reason": "REV-1 requires R7's user-facing wording to say Workspace, and Reviewer cites README.md (lines 3, 5, 97, 99, 100, 115, 118 still say 'Save apps', 'Adding an app', 'Click + App, then Choose project folder' and 'Saved apps') and mcp/server.json line 5 (still describes 'a project's local dev terminals'). Neither file is in the design's declared scope, which lists installer/llm-readme.md, llms.txt and BRS-app-launcher.md but not README.md or mcp/server.json; editing them would break SCOPE-001, so please add these two files to scope so R7/REV-1 can be finished."
+    }
+  ]
+}

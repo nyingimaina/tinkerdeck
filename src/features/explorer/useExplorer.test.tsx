@@ -48,7 +48,7 @@ describe("useExplorer", () => {
     api.list.mockImplementation(async (path: string) =>
       listing(path, path === "C:\\proj" ? [folder("C:\\proj\\src"), file("C:\\proj\\README.md")] : []),
     );
-    const { result } = await mount({ root: "C:\\proj", source: "app" });
+    const { result } = await mount({ root: "C:\\proj", source: "workspace" });
 
     expect(api.list).toHaveBeenCalledTimes(1);
     expect(api.list).toHaveBeenCalledWith("C:\\proj", false);
@@ -59,7 +59,7 @@ describe("useExplorer", () => {
     api.list.mockImplementation(async (path: string) =>
       listing(path, path === "C:\\proj" ? [folder("C:\\proj\\src")] : [file("C:\\proj\\src\\a.ts")]),
     );
-    const { result } = await mount({ root: "C:\\proj", source: "app" });
+    const { result } = await mount({ root: "C:\\proj", source: "workspace" });
 
     expect(callsTo("C:\\proj\\src")).toHaveLength(0); // not read before the user opens it
 
@@ -80,7 +80,7 @@ describe("useExplorer", () => {
     api.list.mockImplementation(async (path: string, showHidden: boolean) =>
       listing(path, path === "C:\\proj" ? [folder("C:\\proj\\src")] : showHidden ? [folder("C:\\proj\\src\\node_modules")] : []),
     );
-    const { result } = await mount({ root: "C:\\proj", source: "app" });
+    const { result } = await mount({ root: "C:\\proj", source: "workspace" });
     act(() => result.current.toggleFolder("C:\\proj\\src"));
     act(() => result.current.ensure("C:\\proj\\src"));
     await flush();
@@ -102,7 +102,7 @@ describe("useExplorer", () => {
       if (path === "C:\\proj\\secret") throw new Error("Access denied");
       return listing(path, path === "C:\\proj" ? [folder("C:\\proj\\secret", true)] : []);
     });
-    const { result } = await mount({ root: "C:\\proj", source: "app" });
+    const { result } = await mount({ root: "C:\\proj", source: "workspace" });
 
     act(() => result.current.toggleFolder("C:\\proj\\secret"));
     act(() => result.current.ensure("C:\\proj\\secret"));
@@ -115,18 +115,18 @@ describe("useExplorer", () => {
     api.list.mockImplementation(async (path: string) =>
       listing(path, [file("C:\\proj\\a.ts")], { total: 1200, truncated: true }),
     );
-    const { result, rerender } = await mount({ root: "C:\\proj", source: "app" });
+    const { result, rerender } = await mount({ root: "C:\\proj", source: "workspace" });
     expect(result.current.rootLevel.listing?.total).toBe(1200);
     expect(result.current.rootLevel.listing?.truncated).toBe(true);
     expect(api.list).toHaveBeenCalledTimes(1);
 
-    rerender({ root: "C:\\proj", source: "app" });
+    rerender({ root: "C:\\proj", source: "workspace" });
     await flush();
     expect(api.list).toHaveBeenCalledTimes(1); // cached, not read on every render
   });
 
   it("A1 caches at most 100 levels and evicts the least recently used", async () => {
-    const { result } = await mount({ root: "C:\\proj", source: "app" });
+    const { result } = await mount({ root: "C:\\proj", source: "workspace" });
     await act(async () => {
       for (let i = 0; i < MAX_CACHED_LEVELS + 1; i += 1) result.current.ensure(`C:\\proj\\f${i}`);
       await Promise.resolve();
@@ -168,7 +168,7 @@ describe("useExplorer", () => {
   });
 
   it("R4 an app root offers no Up, so its top folder stays the app root", async () => {
-    const { result } = await mount({ root: "C:\\proj", source: "app" });
+    const { result } = await mount({ root: "C:\\proj", source: "workspace" });
     expect(result.current.canGoUp).toBe(false);
     act(() => result.current.up());
     expect(result.current.currentRoot).toBe("C:\\proj");
@@ -264,7 +264,7 @@ describe("useExplorer", () => {
     api.list.mockImplementation(async (path: string) =>
       listing(path, path === "C:\\proj" ? [folder("C:\\proj\\a"), folder("C:\\proj\\b")] : []),
     );
-    const { result } = await mount({ root: "C:\\proj", source: "app" });
+    const { result } = await mount({ root: "C:\\proj", source: "workspace" });
     act(() => result.current.toggleFolder("C:\\proj\\a"));
     act(() => result.current.ensure("C:\\proj\\a"));
     act(() => result.current.toggleFolder("C:\\proj\\b"));
@@ -306,7 +306,7 @@ describe("useExplorer", () => {
     api.list.mockImplementation(async (path: string) =>
       listing(path, path === "C:\\proj" ? [folder("C:\\proj\\lib"), folder("C:\\proj\\other")] : []),
     );
-    const { result } = await mount({ root: "C:\\proj", source: "app" });
+    const { result } = await mount({ root: "C:\\proj", source: "workspace" });
     act(() => result.current.toggleFolder("C:\\proj\\lib"));
     act(() => result.current.ensure("C:\\proj\\lib"));
     act(() => result.current.toggleFolder("C:\\proj\\other"));

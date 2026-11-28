@@ -1,0 +1,19 @@
+{
+  "findings": [
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src-tauri/src/bin/tdk/mcp.rs",
+      "line": 110,
+      "evidence": "The engine status reply and tdk's MCP status result still label the registered concept app/apps: src-tauri/src/engine.rs:209 emits \"app\": a.name per item, engine.rs:221 builds `apps` and engine.rs:228 returns \"apps\": apps; src-tauri/src/bin/tdk/mcp.rs:110 formats v[\"apps\"] straight into the td_status tool result, so a user/LLM reading it sees [{\"app\":\"Shop\",...}]; src-tauri/src/bin/tdk/cli.rs:319 reads v[\"apps\"] for --json output; and tests pin the old keys (engine.rs:877 asserts first[\"apps\"][0][\"app\"], mcp.rs:508 asserts \"apps\"/\"app\"). The window model is also still AppDef/Config.apps (src/state/model.ts:33,62) mapped back in src/api/tauri.ts:14-15. The human `tdk status` renderer is fine (it prints the workspace name, not the word app).",
+      "description": "R7 asks the registered concept to be called Workspace everywhere, including the tdk surface and internal identifiers. The saved file, tool arguments and RPC method names are renamed, but the tdk/MCP status output is user-visible and still exposes `app`/`apps`, and the window's internal type/field names still say App. Advisory: this is a naming gap in the tdk/MCP JSON surface and internal identifiers, not a broken behaviour, and R7's acceptance lines otherwise all have passing tests."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-3",
+      "status": "fixed",
+      "evidence": "src-tauri/src/config.rs:525-542 adds r7_the_saved_file_messages_say_workspaces_and_never_apps, which loads an unreadable v1 file and asserts the read-failure message contains 'Your saved workspaces could not be read', the locked-save error contains 'Your saved workspaces', the too-new (v3) message contains 'Your saved workspaces', and none contains 'saved apps'. This pins the production wording at config.rs:89/110/223. A revert to 'apps' now fails the test. Ran `cargo test --manifest-path src-tauri/Cargo.toml --lib r7_the_saved_file_messages_say_workspaces_and_never_apps`: 1 passed, 0 failed. The lib compiled, so the app builds."
+    }
+  ]
+}

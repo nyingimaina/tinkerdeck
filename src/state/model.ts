@@ -78,7 +78,7 @@ export interface ConfigView {
 
 export interface StatePayload {
   terminalId: string;
-  appId: string;
+  workspaceId: string;
   state: TermState;
 }
 
@@ -183,7 +183,7 @@ export function validateApp(app: AppDef): Validation {
     if (n === 0) errors.push(`${what} name is required.`);
     else if (n > MAX_NAME) errors.push(`${what} name must be at most ${MAX_NAME} characters.`);
   };
-  check(app.name, "App");
+  check(app.name, "Workspace");
   app.terminals.forEach((t, i) => check(t.name, `Terminal ${i + 1}`));
   for (const d of duplicateNames(app.terminals)) warnings.push(`Two terminals are called "${d}".`);
   return { ok: errors.length === 0, errors, warnings };

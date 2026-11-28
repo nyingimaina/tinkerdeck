@@ -6,13 +6,13 @@ import type { AppDef } from "../../state/model";
 
 vi.mock("../../api/tauri", () => ({
   pickFolder: vi.fn(async () => null),
-  api: { detectProject: vi.fn(async () => []), suggestCommands: vi.fn(async () => []), listSubfolders: vi.fn(async () => []), dockerContainers: vi.fn(async () => []), listShells: vi.fn(async () => []) },
+  api: { detectWorkspace: vi.fn(async () => []), suggestCommands: vi.fn(async () => []), listSubfolders: vi.fn(async () => []), dockerContainers: vi.fn(async () => []), listShells: vi.fn(async () => []) },
 }));
 
 const T = (id: string, name: string, extra: object = {}) => ({ id, name, cwd: ".", command: "npm run dev", env: {}, ...extra });
 const helpers = (detect: unknown[] = []) => ({
   pick: async () => "E:\\code\\Shop",
-  detectProject: async () => detect as never,
+  detectWorkspace: async () => detect as never,
   suggestCommands: async () => [],
   listSubfolders: async () => [],
   dockerContainers: async () => [],
@@ -66,7 +66,7 @@ describe("readiness fields (used by `tdk up --wait` and td_up)", () => {
         helpers={helpers([{ name: "web", cwd: ".", command: "npm run dev", stopCommand: null, kind: "node", readyPattern: "Local:", primary: true }])}
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: /Choose project folder/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Choose workspace folder/ }));
     await waitFor(() => expect(screen.getByLabelText("Terminal 1 ready text")).toHaveValue("Local:"));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect((onSave.mock.calls[0][0] as AppDef).terminals[0].readyPattern).toBe("Local:");

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { AppDef, TermState } from "../../state/model";
 import { StatusDot } from "../terminals/StatusDot";
-import { SidebarProjects, appRollup, projectsRollup } from "./SidebarProjects";
+import { SidebarWorkspaces, workspaceRollup, workspacesRollup } from "./SidebarWorkspaces";
 import { SidebarTabs, sidebarPanelId, sidebarTabId, type SidebarTab } from "./SidebarTabs";
 import styles from "./Sidebar.module.css";
 
-/** Id of the visually hidden roll-up line the rail's Projects button describes itself with (R7, REV-1). */
-const railProjectsStatusId = "sidebar-rail-projects-status";
+/** Id of the visually hidden roll-up line the rail's Workspaces button describes itself with (R7, REV-1). */
+const railWorkspacesStatusId = "sidebar-rail-workspaces-status";
 
 interface Props {
   apps: AppDef[];
@@ -28,7 +28,7 @@ interface Props {
   onTabChange?: (tab: SidebarTab) => void;
 }
 
-function ProjectsIcon() {
+function WorkspacesIcon() {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
       <rect x="2.5" y="2.8" width="11" height="2.4" rx="1" fill="currentColor" />
@@ -70,23 +70,24 @@ export function Sidebar({
   // The active tab is owned by the app shell when it passes one, so a tab click, a rail icon and
   // the Show Files shortcut all set the same value (R8). Without it (standalone tests) the
   // sidebar keeps its own local tab exactly as before. It is never derived from the view, the
-  // selected app or the active editor file, and it is never persisted.
-  const [localTab, setLocalTab] = useState<SidebarTab>("projects");
+  // selected workspace or the active editor file, and it is never persisted.
+  const [localTab, setLocalTab] = useState<SidebarTab>("workspaces");
   const activeTab = tab ?? localTab;
-  // The Files panel is mounted on first use and kept afterwards, so opening on Projects reads no
+  // The Files panel is mounted on first use and kept afterwards, so opening on Workspaces reads no
   // folder and coming back to Files keeps the expanded tree without a second listing (A1).
   const [filesMounted, setFilesMounted] = useState(false);
   useEffect(() => {
     if (activeTab === "files") setFilesMounted(true);
   }, [activeTab]);
-  // One roll-up for the Projects label and the rail icon, recomputed only when the apps or their
-  // live terminal states change, never on a tab switch (R7).
-  const tabRollup = useMemo(() => projectsRollup(apps, stateOf), [apps, stateOf]);
-  // The per-app fold state lives here, not in SidebarProjects, so the rail branch below does not
-  // discard it when the pane is collapsed (USR-004: folding an app must survive collapse/expand).
-  const [collapsedApps, setCollapsedApps] = useState<Record<string, boolean>>({});
-  const toggleAppCollapsed = useCallback(
-    (appId: string) => setCollapsedApps((c) => ({ ...c, [appId]: !c[appId] })),
+  // One roll-up for the Workspaces label and the rail icon, recomputed only when the workspaces or
+  // their live terminal states change, never on a tab switch (R7).
+  const tabRollup = useMemo(() => workspacesRollup(apps, stateOf), [apps, stateOf]);
+  // The per-workspace fold state lives here, not in SidebarWorkspaces, so the rail branch below
+  // does not discard it when the pane is collapsed (USR-004: folding a workspace must survive
+  // collapse/expand).
+  const [collapsedWorkspaces, setCollapsedWorkspaces] = useState<Record<string, boolean>>({});
+  const toggleWorkspaceCollapsed = useCallback(
+    (workspaceId: string) => setCollapsedWorkspaces((c) => ({ ...c, [workspaceId]: !c[workspaceId] })),
     [],
   );
 
@@ -104,19 +105,19 @@ export function Sidebar({
 
   if (paneCollapsed) {
     return (
-      <nav className={styles.rail} aria-label="Apps (collapsed)">
+      <nav className={styles.rail} aria-label="Workspaces (collapsed)">
         <button onClick={onTogglePane} aria-label="Expand sidebar" title="Expand sidebar (Ctrl+B)">
           »
         </button>
-        <button onClick={() => expandOnto("projects")} aria-label="Projects" title="Projects" aria-describedby={railProjectsStatusId} className={activeTab === "projects" ? styles.railOn : ""}>
-          <ProjectsIcon />
-          {/* The same one roll-up dot, decorative so the button's name stays "Projects" (R7). */}
+        <button onClick={() => expandOnto("workspaces")} aria-label="Workspaces" title="Workspaces" aria-describedby={railWorkspacesStatusId} className={activeTab === "workspaces" ? styles.railOn : ""}>
+          <WorkspacesIcon />
+          {/* The same one roll-up dot, decorative so the button's name stays "Workspaces" (R7). */}
           <span aria-hidden="true">
             <StatusDot rollup={tabRollup} className={styles.railDot} />
           </span>
           {/* The roll-up is announced through the button's description, not a second status image (REV-1). */}
-          <span id={railProjectsStatusId} className={styles.srOnly}>
-            App status: {tabRollup}
+          <span id={railWorkspacesStatusId} className={styles.srOnly}>
+            Workspace status: {tabRollup}
           </span>
         </button>
         <button onClick={() => expandOnto("files")} aria-label="Files" title="Files" className={activeTab === "files" ? styles.railOn : ""}>
@@ -136,7 +137,7 @@ export function Sidebar({
             className={a.id === selectedAppId ? styles.railOn : ""}
           >
             <span className={styles.railInitial}>{a.name.trim().charAt(0).toUpperCase() || "?"}</span>
-            <StatusDot rollup={appRollup(a, stateOf)} className={styles.railDot} />
+            <StatusDot rollup={workspaceRollup(a, stateOf)} className={styles.railDot} />
           </button>
         ))}
       </nav>
@@ -144,9 +145,9 @@ export function Sidebar({
   }
 
   return (
-    <nav className={styles.sidebar} aria-label="Apps">
+    <nav className={styles.sidebar} aria-label="Workspaces">
       <div className={styles.topRow}>
-        <SidebarTabs active={activeTab} onChange={chooseTab} projectsRollup={tabRollup} />
+        <SidebarTabs active={activeTab} onChange={chooseTab} workspacesRollup={tabRollup} />
         {onTogglePane && (
           <button className={styles.collapseBtn} onClick={onTogglePane} aria-label="Collapse sidebar" title="Collapse sidebar (Ctrl+B)">
             «
@@ -155,23 +156,23 @@ export function Sidebar({
       </div>
       <div
         className={styles.panel}
-        id={sidebarPanelId("projects")}
+        id={sidebarPanelId("workspaces")}
         role="tabpanel"
-        aria-label="Projects"
-        aria-labelledby={sidebarTabId("projects")}
-        hidden={activeTab !== "projects"}
+        aria-label="Workspaces"
+        aria-labelledby={sidebarTabId("workspaces")}
+        hidden={activeTab !== "workspaces"}
       >
-        <SidebarProjects
-          apps={apps}
-          selectedAppId={selectedAppId}
+        <SidebarWorkspaces
+          workspaces={apps}
+          selectedWorkspaceId={selectedAppId}
           selectedTerminalId={selectedTerminalId}
           stateOf={stateOf}
-          onSelectApp={onSelectApp}
+          onSelectWorkspace={onSelectApp}
           onSelectTerminal={onSelectTerminal}
           onHome={onHome}
           homeActive={homeActive}
-          collapsed={collapsedApps}
-          onToggleCollapsed={toggleAppCollapsed}
+          collapsed={collapsedWorkspaces}
+          onToggleCollapsed={toggleWorkspaceCollapsed}
         />
       </div>
       {explorer && filesMounted && (

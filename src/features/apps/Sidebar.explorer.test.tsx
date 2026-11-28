@@ -39,12 +39,12 @@ describe("the Files tab in the sidebar", () => {
     expect(screen.getByText("pdfer")).toBeInTheDocument();
     expect(screen.getByText("api")).toBeInTheDocument();
     expect(screen.getByText("web")).toBeInTheDocument();
-    expect(screen.getAllByRole("img", { name: "App status: grey" })).toHaveLength(2);
+    expect(screen.getAllByRole("img", { name: "Workspace status: grey" })).toHaveLength(2);
   });
 
   it("R1: the explorer sits in the Files tab, not below the last app in Projects", async () => {
     renderSidebar(<section aria-label="Files">explorer tree</section>);
-    const projects = screen.getByRole("tabpanel", { name: "Projects" });
+    const projects = screen.getByRole("tabpanel", { name: "Workspaces" });
     expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
 
     const files = await showFiles();
@@ -78,13 +78,13 @@ describe("the Files tab in the sidebar", () => {
         explorer={<section aria-label="Files">explorer tree</section>}
       />,
     );
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Home" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open Qonsol" })).toHaveTextContent("Q");
     expect(screen.getByRole("button", { name: "Open pdfer" })).toHaveTextContent("P");
-    expect(screen.getAllByRole("img", { name: "App status: grey" })).toHaveLength(2);
-    expect(screen.getByRole("button", { name: "Projects" })).toBeInTheDocument();
+    expect(screen.getAllByRole("img", { name: "Workspace status: grey" })).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Workspaces" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Files" })).toBeInTheDocument();
     // The rail still never shows the Files region itself; the pane expands to it instead.
     expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
@@ -103,8 +103,8 @@ describe("the Files tab in the sidebar", () => {
         explorer={<section aria-label="Files">loose file folder</section>}
       />,
     );
-    expect(screen.getByRole("navigation", { name: "Apps" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Projects" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Workspaces" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Files" })).toBeInTheDocument();
 
     const files = await showFiles();

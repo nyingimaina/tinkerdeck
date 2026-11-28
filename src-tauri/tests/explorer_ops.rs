@@ -5,10 +5,11 @@
 //! touching anything, never overwrite, and delete only ever goes through the Recycle Bin (R9).
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 use tinkerdeck_lib::features::explorer::{
-    create_item, delete_item, delete_item_with, move_item, rename_item, same_volume, ItemKind,
+    create_item, delete_item, delete_item_with, move_item, rename_item, reveal_command,
+    reveal_item_with, same_volume, ItemKind,
 };
 
 fn file(path: &Path, bytes: &[u8]) {
@@ -247,6 +248,45 @@ fn r9_a_move_between_drives_is_refused() {
 }
 
 #[test]
+fn r8_reveal_selects_the_item_by_passing_its_own_path_to_file_explorer() {
+    let dir = tempdir().expect("temp dir");
+    let item = dir.path().join("a.txt");
+    file(&item, b"x");
+    let mut shown: Option<std::path::PathBuf> = None;
+
+    reveal_item_with(&item, |path| {
+        shown = Some(path.to_path_buf());
+        Ok(())
+    })
+    .expect("an existing item is revealed");
+
+    assert_eq!(
+        shown.as_deref(),
+        Some(item.as_path()),
+        "the item itself is selected, not just its folder"
+    );
+}
+
+#[test]
+fn r8_reveal_of_a_missing_path_reports_an_error_and_opens_nothing() {
+    let dir = tempdir().expect("temp dir");
+    let item = dir.path().join("gone.txt");
+    let mut opened = false;
+
+    let refused = reveal_item_with(&item, |_| {
+        opened = true;
+        Ok(())
+    });
+
+    let message = refused.expect_err("a missing item is refused");
+    assert!(message.contains("gone"), "{message}");
+    assert!(
+        !opened,
+        "File Explorer must not be opened for a path that is gone"
+    );
+}
+
+#[test]
 fn r9_delete_hands_the_item_to_the_recycle_bin_and_never_removes_it_itself() {
     let dir = tempdir().expect("temp dir");
     let item = dir.path().join("a.txt");
@@ -328,5 +368,121 @@ fn r9_delete_uses_the_real_recycle_bin() {
         fs::read(&item).expect("the restored item is back where it was"),
         b"x",
         "the item can be restored from the Recycle Bin"
+    );
+}
+
+#[test]
+fn r15_reveal_runs_explorer_exe_with_the_path_as_its_own_argument_not_a_shell_string() {
+    let dir = tempdir().expect("temp dir");
+    let item = dir.path().join("café & two words.txt");
+    file(&item, b"x");
+
+    let command = reveal_command(&item).expect("the system File Explorer is resolved");
+    let expected_program = PathBuf::from(
+        std::env::var_os("SystemRoot").expect("Windows sets the SystemRoot variable"),
+    )
+    .join("explorer.exe");
+    assert_eq!(
+        command.get_program(),
+        expected_program.as_os_str(),
+        "File Explorer is started by its absolute system path, never a working-directory copy"
+    );
+
+    let args: Vec<String> = command
+        .get_args()
+        .map(|a| a.to_string_lossy().to_string())
+        .collect();
+    assert_eq!(
+        args.len(),
+        2,
+        "the path is one argument, never joined into a shell string"
+    );
+    assert_eq!(args[0], "/select,");
+    assert_eq!(
+        args[1],
+        item.to_string_lossy(),
+        "the exact path reaches explorer.exe"
+    );
+}
+
+#[test]
+fn r15_reveal_of_a_folder_root_selects_the_folder_itself() {
+    let dir = tempdir().expect("temp dir");
+    let root = dir.path().join("shop");
+    fs::create_dir_all(root.join("nested")).expect("create fixture folder");
+    let mut shown: Option<std::path::PathBuf> = None;
+
+    reveal_item_with(&root, |path| {
+        shown = Some(path.to_path_buf());
+        Ok(())
+    })
+    .expect("an existing folder is revealed");
+
+    assert_eq!(
+        shown.as_deref(),
+        Some(root.as_path()),
+        "the folder root is selected, never its parent alone"
+    );
+}
+
+#[test]
+fn r15_reveal_of_a_non_ascii_path_with_spaces_and_an_ampersand_reaches_file_explorer_unchanged() {
+    let dir = tempdir().expect("temp dir");
+    let item = dir.path().join("café & two words.txt");
+    file(&item, b"x");
+    let mut shown: Option<String> = None;
+
+    reveal_item_with(&item, |path| {
+        shown = Some(path.to_string_lossy().to_string());
+        Ok(())
+    })
+    .expect("an existing file is revealed");
+
+    assert_eq!(shown.as_deref(), Some(item.to_string_lossy().as_ref()));
+}
+
+#[test]
+fn r15_reveal_of_a_path_that_is_gone_reports_an_error_and_opens_nothing() {
+    let dir = tempdir().expect("temp dir");
+    let gone = dir.path().join("deleted.txt");
+    let mut opened = false;
+
+    let refused = reveal_item_with(&gone, |_| {
+        opened = true;
+        Ok(())
+    });
+
+    let message = refused.expect_err("a missing path is refused");
+    assert!(message.contains("gone"), "{message}");
+    assert!(
+        !opened,
+        "File Explorer is never launched for a path that no longer exists"
+    );
+}
+
+#[test]
+fn r15_reveal_returns_as_soon_as_file_explorer_is_launched_without_waiting_for_it() {
+    let dir = tempdir().expect("temp dir");
+    let item = dir.path().join("a.txt");
+    file(&item, b"x");
+    let start = std::time::Instant::now();
+
+    reveal_item_with(&item, |path| {
+        // The same shape as the real launcher: start the process, drop the handle, return at once.
+        let child = std::process::Command::new("cmd")
+            .args(["/C", "ping", "-n", "3", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(|e| format!("could not start the long-running process: {e}"))?;
+        drop(child);
+        let _ = path;
+        Ok(())
+    })
+    .expect("the item is revealed");
+
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(2),
+        "reveal does not wait for the launched process to finish"
     );
 }

@@ -14,6 +14,8 @@ export interface EditorEntry {
   encoding: string;
   lastUsed: number;
   binnedAt: number | null;
+  /** The workspace a never-saved document was started in, until its first save (R13). */
+  homeWorkspaceId?: string | null;
 }
 
 /** An editor with its text. */
@@ -25,6 +27,8 @@ export interface EditorDoc {
   dirty: boolean;
   eol: string;
   encoding: string;
+  /** The workspace a never-saved document was started in, until its first save (R13). */
+  homeWorkspaceId?: string | null;
 }
 
 export interface EditorListing {

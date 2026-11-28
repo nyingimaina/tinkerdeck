@@ -13,6 +13,8 @@ export interface EditorTab {
   dirty: boolean;
   eol: string;
   encoding: string;
+  /** The workspace a never-saved document was started in, until its first save (R13). */
+  homeWorkspaceId?: string | null;
 }
 export interface ActiveDoc {
   content: string;
@@ -31,11 +33,14 @@ export interface EditorController {
   active: ActiveDoc | null;
   bin: EditorEntry[];
   error: string | null;
+  /** The document whose save last failed, so its workspace can show only that failure (R11). */
+  saveError: { id: string; message: string } | null;
   select: (id: string) => void;
   setContent: (id: string, text: string) => void;
   openPath: (path: string) => Promise<void>;
   openDialog: () => Promise<void>;
-  newDoc: () => Promise<void>;
+  /** A new unsaved document, remembering the workspace on screen as its home until first save (R13). */
+  newDoc: (home?: string | null) => Promise<string | null>;
   save: (id: string) => Promise<void>;
   saveAs: (id: string) => Promise<void>;
   close: (id: string) => Promise<void>;
@@ -71,13 +76,14 @@ interface DocState extends EditorTab {
   error?: string | null;
 }
 
-const tabOf = (e: { id: string; title: string; path: string | null; dirty: boolean; eol: string; encoding: string }): EditorTab => ({
+const tabOf = (e: { id: string; title: string; path: string | null; dirty: boolean; eol: string; encoding: string; homeWorkspaceId?: string | null }): EditorTab => ({
   id: e.id,
   title: e.title,
   path: e.path,
   dirty: e.dirty,
   eol: e.eol,
   encoding: e.encoding,
+  homeWorkspaceId: e.homeWorkspaceId ?? null,
 });
 
 /**
@@ -98,6 +104,7 @@ export function useEditor({
   const [bin, setBin] = useState<EditorEntry[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<{ id: string; message: string } | null>(null);
 
   const docsRef = useRef(docs);
   docsRef.current = docs;
@@ -336,8 +343,10 @@ export function useEditor({
       try {
         const r = await api.save(id, text, target);
         setDocs((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], ...tabOf(r), dirty: false } } : prev));
+        setSaveError((cur) => (cur?.id === id ? null : cur));
       } catch (e) {
         fail(e);
+        setSaveError({ id, message: errorText(e) });
       }
     },
     [],
@@ -404,11 +413,14 @@ export function useEditor({
     }
   }, [openPath]);
 
-  const newDoc = useCallback(async () => {
+  const newDoc = useCallback(async (home?: string | null) => {
     try {
-      addDoc(await api.newDoc());
+      const d = await api.newDoc(home);
+      addDoc(d);
+      return d.id;
     } catch (e) {
       fail(e);
+      return null;
     }
   }, [addDoc]);
 
@@ -420,6 +432,7 @@ export function useEditor({
     active: front ? { content: front.content ?? "", loaded: front.content !== undefined || !!front.error, error: front.error ?? null } : null,
     bin,
     error,
+    saveError,
     select,
     setContent,
     openPath,
@@ -430,7 +443,10 @@ export function useEditor({
     close,
     restore,
     discard,
-    dismissError: () => setError(null),
+    dismissError: () => {
+      setError(null);
+      setSaveError(null);
+    },
     flushPending,
     applyRepaths,
     applyClosed,

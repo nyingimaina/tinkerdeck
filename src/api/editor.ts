@@ -7,7 +7,7 @@ import type { EditorDoc, EditorListing } from "../state/editor";
 export const editorApi = {
   list: () => invoke<EditorListing>("editor_list"),
   open: (path: string) => invoke<EditorDoc>("editor_open_any", { path }),
-  newDoc: () => invoke<EditorDoc>("editor_new"),
+  newDoc: (home?: string | null) => invoke<EditorDoc>("editor_new_in", { home: home ?? null }),
   load: (id: string) => invoke<EditorDoc>("editor_load_any", { id }),
   snapshot: (id: string, content: string) => invoke<void>("editor_snapshot", { id, content }),
   save: (id: string, content: string, path: string | null) => invoke<EditorDoc>("editor_save_any", { id, content, path }),

@@ -65,7 +65,7 @@ const flush = () =>
 
 const renderPanel = (props: Partial<Parameters<typeof ExplorerPanel>[0]> = {}) => {
   const onOpenFile = vi.fn();
-  const view = render(<ExplorerPanel root={ROOT} source="app" onOpenFile={onOpenFile} {...props} />);
+  const view = render(<ExplorerPanel root={ROOT} source="workspace" onOpenFile={onOpenFile} {...props} />);
   return { onOpenFile, ...view };
 };
 
@@ -236,7 +236,7 @@ describe("ExplorerPanel", () => {
 
     function Harness() {
       const editor = useEditor();
-      return <ExplorerPanel root={ROOT} source="app" onOpenFile={(path) => void editor.openPath(path)} />;
+      return <ExplorerPanel root={ROOT} source="workspace" onOpenFile={(path) => void editor.openPath(path)} />;
     }
     render(<Harness />);
     await flush();
@@ -266,25 +266,25 @@ describe("ExplorerPanel", () => {
   });
 
   it("R4 an app root offers no Up, so the top folder stays the app root", async () => {
-    renderPanel({ root: ROOT, source: "app" });
+    renderPanel({ root: ROOT, source: "workspace" });
     await flush();
     expect(screen.queryByRole("button", { name: "Up" })).toBeNull();
   });
 
   it("R4 switching the selected app or tab changes the root without touching any tab", async () => {
     api.list.mockImplementation(async (path: string) => listing(path, []));
-    const { rerender } = render(<ExplorerPanel root={"C:\\a"} source="app" resetKey="app:a" onOpenFile={vi.fn()} />);
+    const { rerender } = render(<ExplorerPanel root={"C:\\a"} source="workspace" resetKey="app:a" onOpenFile={vi.fn()} />);
     await flush();
     expect(api.list).toHaveBeenLastCalledWith("C:\\a", false);
 
-    rerender(<ExplorerPanel root={"D:\\b"} source="app" resetKey="app:b" onOpenFile={vi.fn()} />);
+    rerender(<ExplorerPanel root={"D:\\b"} source="workspace" resetKey="app:b" onOpenFile={vi.fn()} />);
     await flush();
     expect(api.list).toHaveBeenLastCalledWith("D:\\b", false);
   });
 
   it("R4 if an app's root no longer exists it shows as locked instead of raising an error", async () => {
     api.list.mockRejectedValue(new Error("The folder does not exist"));
-    renderPanel({ root: "C:\\gone", source: "app" });
+    renderPanel({ root: "C:\\gone", source: "workspace" });
     await flush();
     expect(screen.getByText(/This folder can't be read\./)).toBeInTheDocument();
   });
@@ -323,14 +323,14 @@ describe("ExplorerPanel", () => {
   it("A1 with no root it shows a hint and asks the core for nothing", async () => {
     const { rerender } = render(<ExplorerPanel root={null} onOpenFile={vi.fn()} />);
     await flush();
-    expect(screen.getByText("Open an app or a file to browse its folder.")).toBeInTheDocument();
+    expect(screen.getByText("Open a workspace or a file to browse its folder.")).toBeInTheDocument();
     expect(api.list).not.toHaveBeenCalled();
     expect(api.drives).not.toHaveBeenCalled();
 
     api.list.mockResolvedValue(listing(ROOT, [file("README.md")]));
-    rerender(<ExplorerPanel root={ROOT} source="app" onOpenFile={vi.fn()} />);
+    rerender(<ExplorerPanel root={ROOT} source="workspace" onOpenFile={vi.fn()} />);
     await flush();
-    expect(screen.queryByText("Open an app or a file to browse its folder.")).toBeNull();
+    expect(screen.queryByText("Open a workspace or a file to browse its folder.")).toBeNull();
     expect(screen.getByText("README.md")).toBeInTheDocument();
   });
 
@@ -421,7 +421,7 @@ describe("the Files tab keeps its place (R10)", () => {
     api.list.mockImplementation(async (path: string) =>
       path === ROOT ? listing(ROOT, [folder("src")]) : listing(path, [file("a.ts", path)]),
     );
-    const props = { root: ROOT, source: "app" as const, context: "Qonsol", onOpenFile: vi.fn() };
+    const props = { root: ROOT, source: "workspace" as const, context: "Qonsol", onOpenFile: vi.fn() };
     const { rerender } = render(<ExplorerPanel {...props} active />);
     await flush();
     await userEvent.click(screen.getByTitle("C:\\proj\\src"));
@@ -447,7 +447,7 @@ describe("the Files tab keeps its place (R10)", () => {
       release = resolve;
     });
     api.list.mockImplementation(async (path: string) => (path === ROOT ? listing(ROOT, [folder("many")]) : pending));
-    const props = { root: ROOT, source: "app" as const, onOpenFile: vi.fn() };
+    const props = { root: ROOT, source: "workspace" as const, onOpenFile: vi.fn() };
     const { rerender } = render(<ExplorerPanel {...props} active />);
     await flush();
     await userEvent.click(screen.getByTitle("C:\\proj\\many"));
@@ -470,13 +470,13 @@ describe("the Files tab keeps its place (R10)", () => {
       if (path === "C:/a/src") return listing(path, [{ name: "a.ts", path: "C:/a/src/a.ts", isDir: false, locked: false }]);
       return listing(path, []);
     });
-    const { rerender } = render(<ExplorerPanel root="C:/a" source="app" resetKey="app:a" active onOpenFile={vi.fn()} />);
+    const { rerender } = render(<ExplorerPanel root="C:/a" source="workspace" resetKey="app:a" active onOpenFile={vi.fn()} />);
     await flush();
     await userEvent.click(screen.getByTitle("C:/a/src"));
     await flush();
     expect(screen.getByText("a.ts")).toBeInTheDocument();
 
-    rerender(<ExplorerPanel root="D:/b" source="app" resetKey="app:b" active onOpenFile={vi.fn()} />);
+    rerender(<ExplorerPanel root="D:/b" source="workspace" resetKey="app:b" active onOpenFile={vi.fn()} />);
     await flush();
     expect(api.list).toHaveBeenLastCalledWith("D:/b", false);
     expect(screen.queryByText("a.ts")).toBeNull();
@@ -498,7 +498,7 @@ const makeEditor = (): ExplorerEditorBridge => ({
 });
 
 function renderOps(editor: ExplorerEditorBridge, onOpenFile = vi.fn()) {
-  const view = render(<ExplorerPanel root={ROOT} source="app" onOpenFile={onOpenFile} editor={editor} />);
+  const view = render(<ExplorerPanel root={ROOT} source="workspace" onOpenFile={onOpenFile} editor={editor} />);
   return { onOpenFile, ...view };
 }
 

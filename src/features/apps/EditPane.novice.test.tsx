@@ -7,7 +7,7 @@ import type { AppDef } from "../../state/model";
 vi.mock("../../api/tauri", () => ({
   pickFolder: vi.fn(async () => null),
   api: {
-    detectProject: vi.fn(async () => []),
+    detectWorkspace: vi.fn(async () => []),
     suggestCommands: vi.fn(async () => []),
     listSubfolders: vi.fn(async () => []),
     dockerContainers: vi.fn(async () => []),
@@ -36,7 +36,7 @@ const mount = (helpers: object = {}, props: Partial<React.ComponentProps<typeof 
       onCancel={vi.fn()}
       helpers={{
         pick: async () => "E:\\code\\Qonsol",
-        detectProject: async () => [],
+        detectWorkspace: async () => [],
         suggestCommands: async () => [],
         listSubfolders: async () => [],
         dockerContainers: async () => [],
@@ -55,15 +55,15 @@ const existing = (terminals = [T("1", "web")]): Partial<React.ComponentProps<typ
 
 describe("EditPane: novice flow (pickers, detection, autocomplete)", () => {
   it("first step is one big folder button; picking names the app and adds the detected terminals", async () => {
-    const detectProject = vi.fn(async () => [
+    const detectWorkspace = vi.fn(async () => [
       sug({ name: "frontend", cwd: "frontend", command: "npm run dev" }),
       sug({ name: "Qonsol.Api", cwd: "backend\\Qonsol.Api", command: "dotnet watch run", kind: "dotnet" }),
       sug({ name: "Qonsol-compose", cwd: ".", command: "docker compose up", stopCommand: "docker compose down", kind: "docker" }),
     ]);
-    const { onSave } = mount({ detectProject });
-    await userEvent.click(screen.getByRole("button", { name: /Choose project folder/ }));
+    const { onSave } = mount({ detectWorkspace });
+    await userEvent.click(screen.getByRole("button", { name: /Choose workspace folder/ }));
     await waitFor(() => expect(screen.getByLabelText("Terminal 3 name")).toBeInTheDocument());
-    expect(detectProject).toHaveBeenCalledWith("E:\\code\\Qonsol");
+    expect(detectWorkspace).toHaveBeenCalledWith("E:\\code\\Qonsol");
     expect(screen.getByPlaceholderText("Qonsol")).toHaveValue("Qonsol");
     expect(screen.getByText(/We found 3 terminals/)).toBeInTheDocument();
     expect(screen.getByLabelText("Terminal 3 stop command")).toHaveValue("docker compose down");
@@ -75,17 +75,17 @@ describe("EditPane: novice flow (pickers, detection, autocomplete)", () => {
 
   it("explains itself when nothing is recognised", async () => {
     mount();
-    await userEvent.click(screen.getByRole("button", { name: /Choose project folder/ }));
-    expect(await screen.findByText(/could not recognise a project/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Choose workspace folder/ }));
+    expect(await screen.findByText(/could not recognise a workspace/)).toBeInTheDocument();
   });
 
   it("does not duplicate on a second detect and numbers repeated names", async () => {
-    const detectProject = vi.fn(async () => [
+    const detectWorkspace = vi.fn(async () => [
       sug({ name: "web", cwd: "a" }),
       sug({ name: "web", cwd: "b", command: "npm start" }),
     ]);
-    mount({ detectProject });
-    await userEvent.click(screen.getByRole("button", { name: /Choose project folder/ }));
+    mount({ detectWorkspace });
+    await userEvent.click(screen.getByRole("button", { name: /Choose workspace folder/ }));
     await screen.findByLabelText("Terminal 2 name");
     expect(screen.getByLabelText("Terminal 1 name")).toHaveValue("web");
     expect(screen.getByLabelText("Terminal 2 name")).toHaveValue("web 2");
@@ -153,5 +153,21 @@ describe("EditPane: novice flow (pickers, detection, autocomplete)", () => {
       (o) => (o as HTMLOptionElement).value,
     );
     expect(opts).toEqual(expect.arrayContaining(["api", "frontend", "db"]));
+  });
+
+  it("R7: adding or editing calls the concept Workspace, never App or Project", () => {
+    mount();
+    expect(screen.getByRole("complementary", { name: "Add workspace" })).toBeInTheDocument();
+    expect(screen.getByText("Workspace name")).toBeInTheDocument();
+    expect(screen.getByText("Workspace folder")).toBeInTheDocument();
+    expect(screen.queryByText("App name")).toBeNull();
+    expect(screen.queryByText("Project folder")).toBeNull();
+  });
+
+  it("R7: an existing workspace is edited and deleted as a workspace", () => {
+    mount({}, { ...existing(), onDelete: vi.fn() });
+    expect(screen.getByRole("complementary", { name: "Edit workspace" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete workspace" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete app" })).toBeNull();
   });
 });

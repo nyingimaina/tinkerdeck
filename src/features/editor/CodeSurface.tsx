@@ -1,4 +1,4 @@
-// The CodeMirror surface. This file is only ever loaded through React.lazy (see EditorView), so the
+// The CodeMirror surface. This file is only ever loaded through React.lazy (see EditorStage), so the
 // editor and its language modules cost nothing until a file is opened (BRS 7.14).
 import { useEffect, useRef } from "react";
 import { Compartment, EditorState, type Text } from "@codemirror/state";

@@ -14,9 +14,15 @@ describe("console ids", () => {
   it("build and parse instance ids with and without a shell", () => {
     expect(consoleInstanceId("a1", 2)).toBe("console-a1:2");
     expect(consoleInstanceId("a1", 3, "gitbash")).toBe("console-a1:3:gitbash");
-    expect(parseConsoleId("console-a1:3:gitbash")).toEqual({ appId: "a1", n: 3, shell: "gitbash" });
-    expect(parseConsoleId("console-a1:2")).toEqual({ appId: "a1", n: 2, shell: null });
-    expect(parseConsoleId(consoleId("a1"))).toEqual({ appId: "a1", n: null, shell: null });
+    expect(parseConsoleId("console-a1:3:gitbash")).toEqual({ workspaceId: "a1", n: 3, shell: "gitbash", folder: null });
+    expect(parseConsoleId("console-a1:2")).toEqual({ workspaceId: "a1", n: 2, shell: null, folder: null });
+    expect(parseConsoleId(consoleId("a1"))).toEqual({ workspaceId: "a1", n: null, shell: null, folder: null });
+  });
+  it("R10: a start folder is carried in the fourth segment without disturbing the shell", () => {
+    expect(consoleInstanceId("a1", 4, null, "src\\api")).toBe("console-a1:4::src\\api");
+    expect(consoleInstanceId("a1", 5, "gitbash", "my folder")).toBe("console-a1:5:gitbash:my folder");
+    expect(parseConsoleId("console-a1:4::src\\api")).toEqual({ workspaceId: "a1", n: 4, shell: null, folder: "src\\api" });
+    expect(parseConsoleId("console-a1:5:gitbash:café")).toEqual({ workspaceId: "a1", n: 5, shell: "gitbash", folder: "café" });
   });
   it("reject ordinary terminal ids", () => {
     expect(parseConsoleId("2a8e1f4c-0b57-4d0e-9c1d-3e5f7a9b0c11")).toBeNull();

@@ -1,13 +1,13 @@
 //! R11: every terminal carries an executable flag, on by default, and the window's bulk actions
 //! only include the executable ones. The bulk actions (start_all / stop_all) filter through the
-//! same `AppDef::executable_terminals` set proven here.
+//! same `WorkspaceDef::executable_terminals` set proven here.
 
 use parking_lot::Mutex;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tinkerdeck_lib::commands::{self, AppState};
 use tinkerdeck_lib::config::ConfigStore;
-use tinkerdeck_lib::model::{AppDef, Config, TerminalDef};
+use tinkerdeck_lib::model::{Config, TerminalDef, WorkspaceDef};
 use tinkerdeck_lib::runtime::Runtime;
 
 fn terminal(id: &str, executable: Option<bool>) -> String {
@@ -24,7 +24,7 @@ fn r11_a_saved_terminal_without_the_flag_loads_as_executable() {
         terminal("t", None)
     ))
     .expect("config parses");
-    assert!(config.apps[0].terminals[0].executable);
+    assert!(config.workspaces[0].terminals[0].executable);
     assert!(TerminalDef::default().executable);
 }
 
@@ -37,7 +37,7 @@ fn r11_start_all_and_stop_all_skip_non_executable_terminals() {
         terminal("three", Some(true))
     ))
     .expect("config parses");
-    let included: Vec<&str> = config.apps[0]
+    let included: Vec<&str> = config.workspaces[0]
         .executable_terminals()
         .map(|t| t.id.as_str())
         .collect();
@@ -46,7 +46,7 @@ fn r11_start_all_and_stop_all_skip_non_executable_terminals() {
 
 #[test]
 fn r11_when_every_terminal_is_non_executable_the_bulk_action_has_nothing_to_do() {
-    let app = AppDef {
+    let app = WorkspaceDef {
         id: "a".into(),
         name: "A".into(),
         terminals: vec![
@@ -111,7 +111,7 @@ fn bulk_harness(terminals: Vec<TerminalDef>) -> BulkHarness {
     let root = tempfile::tempdir().expect("root temp dir");
     let mut store = ConfigStore::load(cfg.path());
     store
-        .set_apps(vec![AppDef {
+        .set_workspaces(vec![WorkspaceDef {
             id: "app-1".into(),
             name: "Shop".into(),
             root: root.path().display().to_string(),
@@ -183,7 +183,7 @@ fn r11_stop_all_command_stops_executable_terminals_and_leaves_a_hand_started_non
         let cfg = h.state.config.lock();
         let c = cfg.config();
         let app = c
-            .apps
+            .workspaces
             .iter()
             .find(|a| a.id == "app-1")
             .expect("the app is saved")

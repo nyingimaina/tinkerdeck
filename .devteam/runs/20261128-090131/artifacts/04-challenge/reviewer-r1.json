@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "USR-004",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 415,
+      "evidence": "workspaceError falls back to `onWorkspaceEditor && editor.error ? editor.error : null`, so it shows ANY editor.error, not only a failed save. editor.error is one shared string set by every open/newDoc/save failure (src/state/useEditor.ts:117,344,417) and is not cleared until Dismiss. With an editor tab in front, a failed open of a file owned by another workspace - or any unrelated editor error - therefore still renders this workspace banner at src/App.tsx:916-921. The merged REV-3 rule restricts that banner to a failed open whose path this workspace owns (workspaceOpenFailed, lines 408-412).",
+      "description": "R11 needs a failed save reported in the workspace, but surfacing every editor.error re-breaks the already-shipped REV-3 behaviour that an unrelated editor failure is never shown as this workspace's alert. Track the save failure explicitly (or the failing document id) and keep the banner limited to that failure, then add a test with a workspace editor tab in front and a failed open owned by another workspace."
+    },
+    {
+      "cites": "R14",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 467,
+      "evidence": "The ownership-change effect does `for (const m of moved) { if (m.to) next[m.to] = m.id; }`, writing every moved tab into its new owner's selection, so the last moved tab wins. When several tabs change owner in one update - a folder move, or the R14 root change that newly covers several open global files - the tab that was selected in the old strip is overwritten. Example: three unowned tabs u1,u2,u3 with u2 active become owned by the on-screen workspace; next[shop] ends as u3, and the effect at src/App.tsx:422 then selects u3 and switches the editor away from u2. The carried selection at lines 452-455 cannot help here because it reads editorSelection, which has no entry for the global strip.",
+      "description": "R14's edge case 'The tab that was selected in the old workspace becomes the selected tab in the new owner's strip' fails whenever more than one tab changes owner at once: the wrong tab is selected and the editor silently switches file (and a non-selected moved tab can also steal the destination workspace's remembered selection). Set the new owner's selection only from the tab that was actually selected (the carried id / editor.activeId), never from every moved tab."
+    }
+  ],
+  "verifications": []
+}

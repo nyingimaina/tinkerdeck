@@ -13,10 +13,10 @@ const h = vi.hoisted(() => ({
 
 vi.mock("./api/tauri", () => {
   for (const n of [
-    "saveApps", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
-    "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchApp", "setFavourite", "setUpdateSettings",
+    "saveWorkspaces", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
+    "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchWorkspace", "setFavourite", "setUpdateSettings",
   ]) h.api[n] = vi.fn(async () => undefined);
-  for (const n of ["detectProject", "suggestCommands", "listSubfolders", "dockerContainers", "listShells"]) h.api[n] = vi.fn(async () => []);
+  for (const n of ["detectWorkspace", "suggestCommands", "listSubfolders", "dockerContainers", "listShells"]) h.api[n] = vi.fn(async () => []);
   h.api.getConfig = vi.fn(async () => h.view);
   h.api.terminalStates = vi.fn(async () => []);
   h.api.pathsExist = vi.fn(async (p: string[]) => p.map(() => true));
@@ -34,7 +34,7 @@ vi.mock("./api/tauri", () => {
 });
 
 vi.mock("./api/editor", () => {
-  for (const n of ["list", "open", "newDoc", "load", "snapshot", "save", "close", "restore", "discard", "takePending", "touch", "pickOpenPaths", "pickSavePath"])
+  for (const n of ["list", "open", "newDoc", "load", "snapshot", "save", "close", "restore", "discard", "takePending", "touch", "pickOpenPaths", "pickSavePath", "readBytes"])
     h.ed[n] = vi.fn();
   h.ed.onOpen = vi.fn(async () => () => {});
   return { editorApi: h.ed };
@@ -117,17 +117,20 @@ beforeEach(() => {
   h.surface.loaded = 0;
   h.hosts.mounts = 0;
   h.hosts.unmounts = 0;
+  (URL as unknown as Record<string, unknown>).createObjectURL = () => "blob:test";
+  (URL as unknown as Record<string, unknown>).revokeObjectURL = () => {};
   for (const f of Object.values(h.ed)) f.mockReset();
   h.ed.list.mockResolvedValue({ open: [], bin: [] });
   h.ed.takePending.mockResolvedValue([]);
   h.ed.onOpen.mockImplementation(async () => () => {});
   h.ed.touch.mockResolvedValue(undefined);
   h.ed.load.mockImplementation(async (id: string) => doc(id, `C:/x/${id}.txt`));
+  h.ed.readBytes.mockImplementation(async () => new Uint8Array());
   h.api.getConfig.mockImplementation(async () => h.view);
 });
 
 describe("the editor inside the app", () => {
-  it("is one click from the header, and the heavy part is not loaded until a file is open", async () => {
+  it("R6: is one click from the header, and the heavy part is not loaded until a file is open", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     expect(h.surface.loaded).toBe(0);
@@ -150,7 +153,7 @@ describe("the editor inside the app", () => {
   it("works with no apps saved at all", async () => {
     h.view = { ...view(), config: { ...view().config, apps: [] } };
     render(<App />);
-    await screen.findByText(/No apps yet/);
+    await screen.findByText(/No workspaces yet/);
     await toggleEditor();
     expect(await screen.findByRole("button", { name: "Open…" })).toBeTruthy();
   });
@@ -175,7 +178,7 @@ describe("workspace-owned files open in their workspace strip (R1, R2, R4, R5, A
     expect(screen.getByRole("tab", { name: /api/ })).toBeInTheDocument();
   });
 
-  it("A1: switching editor tab → terminal tab → editor tab keeps the one editor surface mounted", async () => {
+  it("R6/A1: switching editor tab → terminal tab → editor tab keeps the one editor surface mounted, loading it once", async () => {
     h.ed.pickOpenPaths.mockResolvedValue(["E:/q/a.ts"]);
     h.ed.open.mockResolvedValue(doc("a", "E:/q/a.ts", "alpha", "a.ts"));
     render(<App />);
@@ -190,6 +193,38 @@ describe("workspace-owned files open in their workspace strip (R1, R2, R4, R5, A
     expect(screen.getByTestId("surface")).toBe(surface); // hidden, never re-created
 
     await userEvent.click(screen.getByRole("tab", { name: /a\.ts/ }));
+    expect(screen.getByTestId("surface")).toBe(surface);
+  });
+
+  it("R6: the workspace and the global view show the same one editor surface", async () => {
+    // One unowned tab is already open, and a workspace-owned file is opened next.
+    h.ed.list.mockResolvedValue({ open: [entry("u", "C:/tmp/u.txt", "u.txt")], bin: [] });
+    h.ed.load.mockImplementation(async () => doc("u", "C:/tmp/u.txt", "loose", "u.txt"));
+    h.ed.pickOpenPaths.mockResolvedValue(["E:/q/a.ts"]);
+    h.ed.open.mockResolvedValue(doc("a", "E:/q/a.ts", "alpha", "a.ts"));
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
+    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+
+    await openFromPalette();
+    const surface = await screen.findByTestId("surface");
+    expect(surface.textContent).toBe("alpha");
+
+    // The global view swaps the strip to the unowned file but reuses the same editor instance.
+    await toggleEditor();
+    expect(await screen.findByRole("tab", { name: /u\.txt/ })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(screen.getByTestId("surface").textContent).toBe("loose"));
+    expect(screen.getByTestId("surface")).toBe(surface);
+    expect(screen.getAllByTestId("surface"), "the global view does not mount a second editor").toHaveLength(1);
+
+    // Back to the workspace, its own editor tab shows the same instance again.
+    await toggleEditor();
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
+    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await userEvent.click(await screen.findByRole("tab", { name: /a\.ts/ }));
+    await waitFor(() => expect(screen.getByTestId("surface").textContent).toBe("alpha"));
     expect(screen.getByTestId("surface")).toBe(surface);
   });
 
@@ -282,6 +317,44 @@ describe("workspace-owned files open in their workspace strip (R1, R2, R4, R5, A
     expect(screen.queryByRole("alert")).toBeNull();
 
     // Visiting the owning workspace shows it there instead.
+    await userEvent.click(await screen.findByRole("button", { name: /^Bees/ }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("This file is too large to edit here (limit 5 MB).");
+  });
+
+  it("R11: a failed open owned by another workspace is not shown as this workspace's alert while a file tab is in front", async () => {
+    const cfg = view();
+    h.view = {
+      ...cfg,
+      config: {
+        ...cfg.config,
+        apps: [
+          ...cfg.config.apps,
+          { id: "b1", name: "Bees", root: "E:\\b", terminals: [{ id: "t2", name: "web", cwd: ".", command: "", env: {} }] },
+        ],
+      },
+    };
+    // Qonsol has one of its own editor tabs in front, so its strip is the editor view (R11).
+    h.ed.list.mockResolvedValue({ open: [entry("a", "E:/q/a.ts", "a.ts")], bin: [] });
+    h.ed.load.mockImplementation(async () => doc("a", "E:/q/a.ts", "alpha", "a.ts"));
+    // A file owned by Bees fails to open while Qonsol is on screen.
+    h.ed.pickOpenPaths.mockResolvedValue(["E:/b/x.ts"]);
+    h.ed.open.mockRejectedValue(new Error("This file is too large to edit here (limit 5 MB)."));
+
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
+    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await userEvent.click(await screen.findByRole("tab", { name: /a\.ts/ }));
+    expect(await screen.findByRole("toolbar", { name: "Editor actions" })).toBeInTheDocument();
+
+    await openFromPalette();
+    await waitFor(() => expect(h.ed.open).toHaveBeenCalled());
+
+    // The failure belongs to a Bees file, so it is not Qonsol's save alert (REV-1).
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // Visiting the owning workspace shows the failed open there instead.
     await userEvent.click(await screen.findByRole("button", { name: /^Bees/ }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("This file is too large to edit here (limit 5 MB).");
@@ -385,5 +458,268 @@ describe("a file opened before the saved workspaces load (A3)", () => {
 
     expect(await screen.findByRole("button", { name: "Open…" })).toBeInTheDocument();
     expect(await screen.findByRole("tab", { name: /notes\.txt/ })).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("the workspace strip's actions follow the tab in front (R11)", () => {
+  const openWorkspaceFile = async (path: string, opened: ReturnType<typeof doc>) => {
+    h.ed.pickOpenPaths.mockResolvedValue([path]);
+    h.ed.open.mockResolvedValue(opened);
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await toggleEditor();
+    await openFromPalette();
+    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+  };
+
+  it("R11: a previewable file tab shows Save/Save as/Raw/Preview and the status bar instead of Start/Stop/Restart", async () => {
+    h.ed.save.mockResolvedValue({ ...doc("m", "E:/q/README.md", "# Hi", "README.md"), dirty: false });
+    await openWorkspaceFile("E:/q/README.md", doc("m", "E:/q/README.md", "# Hi", "README.md"));
+
+    const strip = screen.getByRole("toolbar", { name: "Editor actions" });
+    expect(within(strip).getByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(within(strip).getByRole("button", { name: "Save as…" })).toBeInTheDocument();
+    expect(within(strip).getByRole("button", { name: "Raw" })).toBeInTheDocument();
+    expect(within(strip).getByRole("button", { name: "Preview" })).toBeInTheDocument();
+
+    // The terminal actions are gone while a file tab is in front (R11).
+    expect(screen.queryByRole("button", { name: /^▶ Start$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^■ Stop$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^↻ Restart$/ })).toBeNull();
+
+    // Only one editor action toolbar exists: the surface draws no second Save bar in a workspace.
+    expect(screen.getAllByRole("toolbar", { name: "Editor actions" })).toHaveLength(1);
+
+    // The language/EOL/encoding status bar stays with the editor tab.
+    expect(screen.getByText("Markdown", { selector: "[data-role=language]" })).toBeInTheDocument();
+    expect(screen.getByText("Unix (LF)")).toBeInTheDocument();
+    expect(screen.getByText("UTF-8")).toBeInTheDocument();
+
+    // Saving a file with no changes completes without an error.
+    await userEvent.click(within(strip).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(h.ed.save).toHaveBeenCalledWith("m", "# Hi", null));
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // Save as asks for a path through the core's existing picker.
+    h.ed.pickSavePath.mockResolvedValue("E:/q/README-copy.md");
+    await userEvent.click(within(strip).getByRole("button", { name: "Save as…" }));
+    expect(h.ed.pickSavePath).toHaveBeenCalledWith("README.md");
+    await waitFor(() => expect(h.ed.save).toHaveBeenLastCalledWith("m", "# Hi", "E:/q/README-copy.md"));
+
+    // The strip's Raw/Preview choice is what the one editor surface shows.
+    await userEvent.click(within(strip).getByRole("button", { name: "Preview" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Hi" })).toBeInTheDocument();
+    await userEvent.click(within(strip).getByRole("button", { name: "Raw" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { level: 1, name: "Hi" })).toBeNull());
+  });
+
+  it("R11: a plain file tab has Save/Save as but no Raw/Preview; a terminal tab restores Start/Stop/Restart and hides the status bar", async () => {
+    await openWorkspaceFile("E:/q/a.ts", doc("a", "E:/q/a.ts", "alpha", "a.ts"));
+
+    const strip = screen.getByRole("toolbar", { name: "Editor actions" });
+    expect(within(strip).getByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(within(strip).queryByRole("button", { name: "Raw" })).toBeNull();
+    expect(within(strip).queryByRole("button", { name: "Preview" })).toBeNull();
+    expect(screen.getByText("TypeScript", { selector: "[data-role=language]" })).toBeVisible();
+
+    await userEvent.click(screen.getByRole("tab", { name: /api/ }));
+
+    expect(screen.getByRole("button", { name: /^▶ Start$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^■ Stop$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^↻ Restart$/ })).toBeInTheDocument();
+    // Re-showing the terminal tab did not leave its controls disabled (R11).
+    expect(screen.getByRole("button", { name: /^▶ Start$/ })).toBeEnabled();
+    expect(screen.queryByRole("toolbar", { name: "Editor actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.getByText("TypeScript", { selector: "[data-role=language]" })).not.toBeVisible();
+
+    // Switching back restores the editor actions and the status bar.
+    await userEvent.click(screen.getByRole("tab", { name: /a\.ts/ }));
+    expect(screen.getByRole("toolbar", { name: "Editor actions" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^▶ Start$/ })).toBeNull();
+    expect(screen.getByText("TypeScript", { selector: "[data-role=language]" })).toBeVisible();
+  });
+
+  it("R11: a binary preview-only file disables Save and Save as and offers no Raw/Preview", async () => {
+    await openWorkspaceFile(
+      "E:/q/logo.png",
+      { ...doc("i", "E:/q/logo.png", "", "logo.png"), encoding: "binary" },
+    );
+
+    const strip = screen.getByRole("toolbar", { name: "Editor actions" });
+    expect((within(strip).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(strip).getByRole("button", { name: "Save as…" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(strip).queryByRole("button", { name: "Raw" })).toBeNull();
+    expect(within(strip).queryByRole("button", { name: "Preview" })).toBeNull();
+  });
+
+  it("R11: a failed save shows the error and leaves the tab marked as having unsaved changes", async () => {
+    const dirty = { ...entry("a", "E:/q/a.ts", "a.ts"), dirty: true };
+    h.ed.list.mockResolvedValue({ open: [dirty], bin: [] });
+    h.ed.load.mockImplementation(async () => ({ ...doc("a", "E:/q/a.ts", "alpha", "a.ts"), dirty: true }));
+    h.ed.save.mockRejectedValue(new Error("The file is locked."));
+
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
+    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await userEvent.click(await screen.findByRole("tab", { name: /a\.ts/ }));
+
+    const strip = screen.getByRole("toolbar", { name: "Editor actions" });
+    expect(screen.getByLabelText("unsaved changes kept")).toBeInTheDocument();
+
+    await userEvent.click(within(strip).getByRole("button", { name: "Save" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The file is locked.");
+    // The failed save did not clear the unsaved mark.
+    expect(screen.getByLabelText("unsaved changes kept")).toBeInTheDocument();
+  });
+});
+
+describe("a new document's home and a tab that changes owner (R13, R14)", () => {
+  const openWorkspaceFile = async (path: string, opened: ReturnType<typeof doc>) => {
+    h.ed.pickOpenPaths.mockResolvedValue([path]);
+    h.ed.open.mockResolvedValue(opened);
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await toggleEditor();
+    await openFromPalette();
+    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+  };
+
+  it("R13: Ctrl+N with a workspace editor tab visible creates the document in that workspace and selects it", async () => {
+    h.ed.newDoc.mockResolvedValue({
+      id: "n",
+      path: null,
+      title: "new 1",
+      content: "",
+      dirty: false,
+      eol: "crlf",
+      encoding: "utf-8",
+      homeWorkspaceId: "a1",
+    });
+    await openWorkspaceFile("E:/q/a.ts", doc("a", "E:/q/a.ts", "alpha", "a.ts"));
+    await screen.findByRole("tab", { name: /a\.ts/ });
+
+    fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+
+    await waitFor(() => expect(h.ed.newDoc).toHaveBeenCalledWith("a1"));
+    const created = await screen.findByRole("tab", { name: /new 1/ });
+    await waitFor(() => expect(created).toHaveAttribute("aria-selected", "true"));
+    expect(screen.getByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+  });
+
+  it("R13: Ctrl+N with a terminal tab selected creates no editor document and reaches the terminal", async () => {
+    await openWorkspaceFile("E:/q/a.ts", doc("a", "E:/q/a.ts", "alpha", "a.ts"));
+    await userEvent.click(screen.getByRole("tab", { name: /api/ }));
+
+    const notPrevented = fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+
+    expect(notPrevented, "the terminal keeps the key").toBe(true);
+    expect(h.ed.newDoc).not.toHaveBeenCalled();
+  });
+
+  it("R14: Save as into another workspace moves the tab to that strip, selected, with its text and no copy left behind", async () => {
+    const base = view();
+    h.view = {
+      ...base,
+      config: { ...base.config, apps: [...base.config.apps, { id: "a2", name: "Shop", root: "F:\\shop", terminals: [] }] },
+    };
+    h.ed.pickSavePath.mockResolvedValue("F:/shop/a.ts");
+    h.ed.save.mockResolvedValue({ ...doc("a", "F:/shop/a.ts", "alpha", "a.ts"), dirty: false });
+    await openWorkspaceFile("E:/q/a.ts", doc("a", "E:/q/a.ts", "alpha", "a.ts"));
+
+    const opened = await screen.findByRole("tab", { name: /a\.ts/ });
+    expect(opened).toHaveAttribute("aria-selected", "true");
+    const surface = await screen.findByTestId("surface");
+    const host = await screen.findByTestId("host-t1");
+    await waitFor(() => expect(h.hosts.mounts).toBe(1));
+    h.api.startTerminal.mockClear();
+    h.api.stopTerminal.mockClear();
+    h.api.restartTerminal.mockClear();
+
+    const strip = screen.getByRole("toolbar", { name: "Editor actions" });
+    await userEvent.click(within(strip).getByRole("button", { name: /Save as/ }));
+
+    await waitFor(() => expect(h.ed.save).toHaveBeenCalledWith("a", "alpha", "F:/shop/a.ts"));
+    // The tab leaves the old workspace instead of being copied there (R14).
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /a\.ts/ })).toBeNull());
+    // The terminal in the old workspace is neither restarted nor remounted by the move.
+    expect(screen.getByTestId("host-t1")).toBe(host);
+    expect(h.hosts.unmounts).toBe(0);
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+
+    // The new owner's strip has the same tab, selected, showing the same text.
+    await userEvent.click(screen.getByRole("button", { name: /^Shop/ }));
+    await screen.findByRole("heading", { name: "Shop", level: 2 });
+    const moved = await screen.findByRole("tab", { name: /a\.ts/ });
+    await waitFor(() => expect(moved).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() => expect(screen.getByTestId("surface").textContent).toBe("alpha"));
+    // The one editor surface is never remounted, so its undo history survives the move (R14).
+    expect(screen.getByTestId("surface")).toBe(surface);
+  });
+
+  it("R14: a saved document whose new path is outside every workspace moves to the global strip", async () => {
+    const base = view();
+    h.view = {
+      ...base,
+      config: { ...base.config, apps: [...base.config.apps, { id: "a2", name: "Shop", root: "F:\\shop", terminals: [] }] },
+    };
+    h.ed.pickSavePath.mockResolvedValue("C:/loose/a.ts");
+    h.ed.save.mockResolvedValue({ ...doc("a", "C:/loose/a.ts", "a draft", "a.ts"), dirty: false });
+    await openWorkspaceFile("E:/q/a.ts", { ...doc("a", "E:/q/a.ts", "a draft", "a.ts"), dirty: true });
+
+    const strip = screen.getByRole("toolbar", { name: "Editor actions" });
+    await userEvent.click(within(strip).getByRole("button", { name: /Save as/ }));
+
+    await waitFor(() => expect(h.ed.save).toHaveBeenCalledWith("a", "a draft", "C:/loose/a.ts"));
+    // No copy is left in the workspace strip.
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /a\.ts/ })).toBeNull());
+    expect(screen.queryByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+
+    // The global strip now holds that one tab, selected, with its content.
+    await toggleEditor();
+    const loose = await screen.findByRole("tab", { name: /a\.ts/ });
+    await waitFor(() => expect(loose).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() => expect(screen.getByTestId("surface").textContent).toBe("a draft"));
+  });
+
+  it("R14: when several tabs change owner at once, only the tab that was in front takes the new strip's selection", async () => {
+    const files: Record<string, string> = { u1: "one", u2: "two", u3: "three" };
+    h.ed.pickOpenPaths.mockResolvedValue(["C:/loose/u1.ts", "C:/loose/u2.ts", "C:/loose/u3.ts"]);
+    h.ed.open.mockImplementation(async (path: string) => {
+      const id = path.match(/u\d/)?.[0] ?? "u1";
+      return doc(id, path, files[id], `${id}.ts`);
+    });
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await toggleEditor();
+    await openFromPalette();
+    await screen.findByRole("tab", { name: /u1\.ts/ });
+    await screen.findByRole("tab", { name: /u3\.ts/ });
+    // u2 is the tab in front of the global strip, so it is the one that must keep the selection.
+    await userEvent.click(screen.getByRole("tab", { name: /u2\.ts/ }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /u2\.ts/ })).toHaveAttribute("aria-selected", "true"));
+
+    // Show the workspace, then widen its root so all three tabs change owner in one update.
+    await userEvent.click(screen.getByRole("button", { name: /Home/ }));
+    await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
+    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await userEvent.click(screen.getByRole("button", { name: "Edit Qonsol" }));
+    const pane = await screen.findByRole("complementary", { name: "Edit workspace" });
+    fireEvent.change(within(pane).getByLabelText("Root folder"), { target: { value: "C:/loose" } });
+    await userEvent.click(within(pane).getByRole("button", { name: "Save" }));
+
+    // All three moved to Qonsol, but the one that was in front is the selected tab there, so the
+    // editor stays on u2 instead of jumping to the last moved tab (REV-2, R14).
+    const inFront = await screen.findByRole("tab", { name: /u2\.ts/ });
+    await waitFor(() => expect(inFront).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() => expect(screen.getByTestId("surface").textContent).toBe("two"));
+    expect(screen.getByRole("tab", { name: /u1\.ts/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /u3\.ts/ })).toBeInTheDocument();
   });
 });

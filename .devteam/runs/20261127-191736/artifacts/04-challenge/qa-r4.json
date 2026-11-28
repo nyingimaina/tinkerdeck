@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src/features/editor/CodeSurface.test.tsx now drives the real CodeMirror surface (EditorView.findFromDOM) rather than a mock; 'R6/A4: each document keeps its own caret and undo history while another tab is displayed' (:41-68) types an edit in doc a, leaves the caret at offset 2, switches the one surface to doc b, switches back, then asserts the edited text 'alpha!', selection head 2, and that undo(v) still returns true and restores 'alpha'. 'R6: a document opened for the first time starts from the current value' (:70-81) asserts a fresh doc starts at head 0 with no leakage. Disabling the states map in CodeSurface.tsx:119-129 would make the switch-back show makeState('alpha') (not 'alpha!') and drop caret/undo, so both tests fail. Ran `npx vitest run src/features/editor/CodeSurface.test.tsx`: 2 passed. The R6 cursor-position and undo-history half is now proven."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "No test pins the 'workspaces' wording of the saved-file message. config.rs:403 still asserts only `.contains(\"could not be read\")` and config.rs:519 only `.contains(\"written by a newer version\")`; a search across src and src-tauri found no test containing 'workspaces could not be read'. The code does say 'Your saved workspaces ...' at config.rs:89/:99/:110, and src/App.test.tsx:188/:195 still feed the fixture 'Your saved apps could not be read.'. Reverting the production wording to 'apps' would leave the suite green, so R7 acceptance 'Messages about the saved file say workspaces' remains unproven."
+    }
+  ]
+}

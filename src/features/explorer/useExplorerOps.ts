@@ -37,6 +37,8 @@ export interface ExplorerOps {
   createFolder: (parent: string) => void;
   rename: (entry: ExplorerEntry) => void;
   remove: (entry: ExplorerEntry) => void;
+  /** Show an item in File Explorer with that item selected (R8). */
+  reveal: (path: string) => void;
   /** Ask for a destination folder with the existing folder picker. */
   move: (entry: ExplorerEntry) => void;
   /** A row dropped onto a folder: the non-drag alternative is `move`. */
@@ -202,6 +204,18 @@ export function useExplorerOps({ explorer, editor, onCommitted }: ExplorerOpsOpt
     [editor],
   );
 
+  const reveal = useCallback(
+    (path: string) => {
+      if (!editor || running.current) return;
+      // The core validates the path itself; on a failure the folder is re-read so a vanished item
+      // disappears from the tree and the error is shown by the panel (R8).
+      void run(async () => {
+        await explorerApi.reveal(path);
+      }, [parentFolder(path)]);
+    },
+    [editor, run],
+  );
+
   const move = useCallback(
     (entry: ExplorerEntry) => {
       if (!editor || running.current) return;
@@ -258,6 +272,7 @@ export function useExplorerOps({ explorer, editor, onCommitted }: ExplorerOpsOpt
     createFolder,
     rename,
     remove,
+    reveal,
     move,
     drop,
     submit,

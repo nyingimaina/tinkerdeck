@@ -10,7 +10,7 @@ pub const LLM_GUIDE: &str = include_str!("../../../../installer/llm-readme.md");
 
 const PROTOCOL: &str = "2024-11-05";
 
-const INSTRUCTIONS: &str = "Controls the user's local dev apps (Tinkerdeck). Address apps and terminals by name (or \"console\"). \
+const INSTRUCTIONS: &str = "Controls the user's local dev workspaces (Tinkerdeck). Address workspaces and terminals by name (or \"console\"). \
 Cheap workflow: td_status (note its rev; pass it as since to get \"unchanged\"), td_up (waits until every terminal is READY or one fails), \
 td_run (brief by default: counts plus only the failures; format \"full\" for everything), td_logs (new:true for only unseen output; errors, grep, dedupe, brief to narrow), \
 td_wait for a pattern, td_git for git. Every parameter is documented in README-LLM.md next to tdk.exe (run `tdk llms` to print it).";
@@ -20,21 +20,21 @@ fn tool(name: &str, description: &str, props: Value, required: &[&str]) -> Value
 }
 
 pub fn tools() -> Value {
-    let app = json!({ "type": "string", "description": "App name, unique prefix or id" });
+    let workspace = json!({ "type": "string", "description": "Workspace name, unique prefix or id" });
     let term = json!({ "type": "string", "description": "Terminal name, or \"console\" / \"console:2\"" });
     json!([
-        tool("td_status", "All apps with their terminals' states (and git branch if git=true). Start here. Reply ends with `rev`; pass it back as `since` to get just \"unchanged\".", json!({ "git": { "type": "boolean", "description": "add branch, dirty, ahead, behind" }, "since": { "type": "string", "description": "rev from the previous reply; same state returns unchanged" } }), &[]),
-        tool("td_up", "Start every terminal of an app in order and (default) wait until each is READY, or one fails.", json!({ "app": app, "wait": { "type": "boolean", "description": "default true: return when ready or failed" }, "timeout_s": { "type": "integer", "description": "wait limit, default 120" } }), &["app"]),
-        tool("td_down", "Stop every terminal of an app; returns when they are stopped.", json!({ "app": app }), &["app"]),
-        tool("td_start", "Start one terminal (or a console).", json!({ "app": app, "terminal": term, "shell": { "type": "string", "description": "Console only: powershell.exe, pwsh.exe, cmd.exe, gitbash, wsl.exe" } }), &["app", "terminal"]),
-        tool("td_stop", "Stop one terminal and everything it started.", json!({ "app": app, "terminal": term }), &["app", "terminal"]),
-        tool("td_restart", "Stop then start one terminal.", json!({ "app": app, "terminal": term }), &["app", "terminal"]),
-        tool("td_logs", "Recent plain-text output (no colour codes), filterable. `new` or `since` returns only unseen output.", json!({ "app": app, "terminal": term, "lines": { "type": "integer", "description": "default 60, max 1000" }, "since": { "type": "integer", "description": "cursor from a previous reply" }, "new": { "type": "boolean", "description": "only output since your last td_logs of this terminal" }, "grep": { "type": "string", "description": "keep lines containing this (a|b = either), case-insensitive" }, "context": { "type": "integer", "description": "lines around each grep/errors hit (max 20)" }, "errors": { "type": "boolean", "description": "only error-looking lines" }, "dedupe": { "type": "boolean", "description": "fold lines that differ only in numbers" }, "brief": { "type": "boolean", "description": "summarise test/build output" } }), &["app", "terminal"]),
-        tool("td_wait", "Wait until a terminal prints `pattern` (ready detection), exits, or is running. Prefer this over polling logs.", json!({ "app": app, "terminal": term, "pattern": { "type": "string" }, "until": { "type": "string", "enum": ["exit", "running", "match"] }, "timeout_s": { "type": "integer", "description": "default 60, max 600" } }), &["app", "terminal"]),
-        tool("td_send", "Type text into a running terminal (Enter is added unless enter=false).", json!({ "app": app, "terminal": term, "text": { "type": "string" }, "enter": { "type": "boolean" } }), &["app", "terminal", "text"]),
-        tool("td_run", "Run one command in the app's folder; returns exit code and a brief result (test/build runners become counts plus only the failures). No terminal is kept.", json!({ "app": app, "command": { "type": "string" }, "cwd": { "type": "string", "description": "Subfolder, relative to the app root" }, "shell": { "type": "string", "description": "powershell.exe, pwsh.exe, cmd.exe, gitbash, wsl.exe" }, "timeout_s": { "type": "integer", "description": "default 60, max 600" }, "lines": { "type": "integer", "description": "tail length for format full" }, "format": { "type": "string", "enum": ["brief", "full"], "description": "default brief" }, "grep": { "type": "string" }, "context": { "type": "integer" }, "errors": { "type": "boolean" }, "dedupe": { "type": "boolean" } }), &["app", "command"]),
-        tool("td_git", "Git for an app. op: status | branches | log | switch | commit | fetch | pull | push | sync. Pull is fast-forward only; push never forces.", json!({ "app": app, "op": { "type": "string", "enum": ["status", "branches", "log", "switch", "commit", "fetch", "pull", "push", "sync"] }, "branch": { "type": "string" }, "message": { "type": "string" }, "paths": { "type": "array", "items": { "type": "string" } }, "all": { "type": "boolean" }, "limit": { "type": "integer" } }), &["app", "op"]),
-        tool("td_add", "Add a project folder as an app; terminals (npm scripts, dotnet, docker compose...) are detected automatically.", json!({ "path": { "type": "string" }, "name": { "type": "string" } }), &["path"]),
+        tool("td_status", "All workspaces with their terminals' states (and git branch if git=true). Start here. Reply ends with `rev`; pass it back as `since` to get just \"unchanged\".", json!({ "git": { "type": "boolean", "description": "add branch, dirty, ahead, behind" }, "since": { "type": "string", "description": "rev from the previous reply; same state returns unchanged" } }), &[]),
+        tool("td_up", "Start every terminal of a workspace in order and (default) wait until each is READY, or one fails.", json!({ "workspace": workspace, "wait": { "type": "boolean", "description": "default true: return when ready or failed" }, "timeout_s": { "type": "integer", "description": "wait limit, default 120" } }), &["workspace"]),
+        tool("td_down", "Stop every terminal of a workspace; returns when they are stopped.", json!({ "workspace": workspace }), &["workspace"]),
+        tool("td_start", "Start one terminal (or a console).", json!({ "workspace": workspace, "terminal": term, "shell": { "type": "string", "description": "Console only: powershell.exe, pwsh.exe, cmd.exe, gitbash, wsl.exe" } }), &["workspace", "terminal"]),
+        tool("td_stop", "Stop one terminal and everything it started.", json!({ "workspace": workspace, "terminal": term }), &["workspace", "terminal"]),
+        tool("td_restart", "Stop then start one terminal.", json!({ "workspace": workspace, "terminal": term }), &["workspace", "terminal"]),
+        tool("td_logs", "Recent plain-text output (no colour codes), filterable. `new` or `since` returns only unseen output.", json!({ "workspace": workspace, "terminal": term, "lines": { "type": "integer", "description": "default 60, max 1000" }, "since": { "type": "integer", "description": "cursor from a previous reply" }, "new": { "type": "boolean", "description": "only output since your last td_logs of this terminal" }, "grep": { "type": "string", "description": "keep lines containing this (a|b = either), case-insensitive" }, "context": { "type": "integer", "description": "lines around each grep/errors hit (max 20)" }, "errors": { "type": "boolean", "description": "only error-looking lines" }, "dedupe": { "type": "boolean", "description": "fold lines that differ only in numbers" }, "brief": { "type": "boolean", "description": "summarise test/build output" } }), &["workspace", "terminal"]),
+        tool("td_wait", "Wait until a terminal prints `pattern` (ready detection), exits, or is running. Prefer this over polling logs.", json!({ "workspace": workspace, "terminal": term, "pattern": { "type": "string" }, "until": { "type": "string", "enum": ["exit", "running", "match"] }, "timeout_s": { "type": "integer", "description": "default 60, max 600" } }), &["workspace", "terminal"]),
+        tool("td_send", "Type text into a running terminal (Enter is added unless enter=false).", json!({ "workspace": workspace, "terminal": term, "text": { "type": "string" }, "enter": { "type": "boolean" } }), &["workspace", "terminal", "text"]),
+        tool("td_run", "Run one command in the workspace's folder; returns exit code and a brief result (test/build runners become counts plus only the failures). No terminal is kept.", json!({ "workspace": workspace, "command": { "type": "string" }, "cwd": { "type": "string", "description": "Subfolder, relative to the workspace root" }, "shell": { "type": "string", "description": "powershell.exe, pwsh.exe, cmd.exe, gitbash, wsl.exe" }, "timeout_s": { "type": "integer", "description": "default 60, max 600" }, "lines": { "type": "integer", "description": "tail length for format full" }, "format": { "type": "string", "enum": ["brief", "full"], "description": "default brief" }, "grep": { "type": "string" }, "context": { "type": "integer" }, "errors": { "type": "boolean" }, "dedupe": { "type": "boolean" } }), &["workspace", "command"]),
+        tool("td_git", "Git for a workspace. op: status | branches | log | switch | commit | fetch | pull | push | sync. Pull is fast-forward only; push never forces.", json!({ "workspace": workspace, "op": { "type": "string", "enum": ["status", "branches", "log", "switch", "commit", "fetch", "pull", "push", "sync"] }, "branch": { "type": "string" }, "message": { "type": "string" }, "paths": { "type": "array", "items": { "type": "string" } }, "all": { "type": "boolean" }, "limit": { "type": "integer" } }), &["workspace", "op"]),
+        tool("td_add", "Add a folder as a workspace; terminals (npm scripts, dotnet, docker compose...) are detected automatically.", json!({ "path": { "type": "string" }, "name": { "type": "string" } }), &["path"]),
         tool("td_detect", "Preview what td_add would detect in a folder.", json!({ "path": { "type": "string" } }), &["path"]),
         tool("td_shells", "Shells installed on this machine.", json!({}), &[])
     ])
@@ -48,7 +48,7 @@ pub struct Session {
 
 fn cursor_key(args: &Value) -> String {
     let get = |k: &str| args.get(k).and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
-    format!("{}|{}", get("app"), get("terminal"))
+    format!("{}|{}", get("workspace"), get("terminal"))
 }
 
 /// Engine method and params for a tool call.
@@ -68,9 +68,9 @@ pub fn route(name: &str, args: &Value) -> Result<(String, Value), String> {
             if let Some(o) = a.as_object_mut() {
                 o.entry("wait").or_insert(json!(true));
             }
-            Ok(("app.up".to_string(), a))
+            Ok(("workspace.up".to_string(), a))
         }
-        "td_down" => direct("app.down"),
+        "td_down" => direct("workspace.down"),
         "td_start" => direct("term.start"),
         "td_stop" => direct("term.stop"),
         "td_restart" => direct("term.restart"),
@@ -87,8 +87,8 @@ pub fn route(name: &str, args: &Value) -> Result<(String, Value), String> {
             }
             Ok(("run".to_string(), a))
         }
-        "td_add" => direct("app.add"),
-        "td_detect" => direct("app.detect"),
+        "td_add" => direct("workspace.add"),
+        "td_detect" => direct("workspace.detect"),
         "td_shells" => direct("shells"),
         "td_git" => {
             let op = args.get("op").and_then(|o| o.as_str()).ok_or("Missing \"op\".")?;
@@ -301,13 +301,13 @@ mod tests {
     fn tool_calls_map_to_engine_methods() {
         let cases = [
             ("td_status", json!({ "git": true }), "status"),
-            ("td_up", json!({ "app": "Shop" }), "app.up"),
-            ("td_start", json!({ "app": "Shop", "terminal": "api" }), "term.start"),
-            ("td_logs", json!({ "app": "Shop", "terminal": "api", "since": 5 }), "term.logs"),
-            ("td_wait", json!({ "app": "Shop", "terminal": "web", "pattern": "Local:" }), "term.wait"),
-            ("td_send", json!({ "app": "Shop", "terminal": "console", "text": "ls" }), "term.send"),
-            ("td_run", json!({ "app": "Shop", "command": "npm test" }), "run"),
-            ("td_add", json!({ "path": "E:\\x" }), "app.add"),
+            ("td_up", json!({ "workspace": "Shop" }), "workspace.up"),
+            ("td_start", json!({ "workspace": "Shop", "terminal": "api" }), "term.start"),
+            ("td_logs", json!({ "workspace": "Shop", "terminal": "api", "since": 5 }), "term.logs"),
+            ("td_wait", json!({ "workspace": "Shop", "terminal": "web", "pattern": "Local:" }), "term.wait"),
+            ("td_send", json!({ "workspace": "Shop", "terminal": "console", "text": "ls" }), "term.send"),
+            ("td_run", json!({ "workspace": "Shop", "command": "npm test" }), "run"),
+            ("td_add", json!({ "path": "E:\\x" }), "workspace.add"),
         ];
         for (tool, args, method) in cases {
             let (_, seen) = run(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } }), Ok(json!({})));
@@ -322,14 +322,56 @@ mod tests {
     #[test]
     fn td_git_routes_by_op_and_drops_it_from_the_params() {
         let (_, seen) = run(
-            json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "td_git", "arguments": { "app": "Shop", "op": "commit", "message": "m", "all": true } } }),
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "td_git", "arguments": { "workspace": "Shop", "op": "commit", "message": "m", "all": true } } }),
             Ok(json!({ "commit": "abc1234" })),
         );
         assert_eq!(seen[0].0, "git.commit");
-        assert_eq!(seen[0].1, json!({ "app": "Shop", "message": "m", "all": true }));
-        let (r, seen) = run(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "td_git", "arguments": { "app": "Shop" } } }), Ok(json!({})));
+        assert_eq!(seen[0].1, json!({ "workspace": "Shop", "message": "m", "all": true }));
+        let (r, seen) = run(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "td_git", "arguments": { "workspace": "Shop" } } }), Ok(json!({})));
         assert!(seen.is_empty());
         assert_eq!(r.unwrap()["error"]["code"], -32602);
+    }
+
+    /// R7: the MCP surface carries the Workspace name, not the old App/Project concept.
+    #[test]
+    fn r7_mcp_tools_and_docs_speak_of_workspaces() {
+        let list = tools();
+        let tools = list.as_array().unwrap();
+        let concept_words = |s: &str| -> Vec<String> {
+            s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| w.to_lowercase()).collect()
+        };
+        for t in tools {
+            let name = t["name"].as_str().unwrap();
+            let props = t["inputSchema"]["properties"].as_object().unwrap();
+            assert!(!props.contains_key("app"), "{name} still takes an `app` argument");
+            let description = t["description"].as_str().unwrap();
+            for w in concept_words(description) {
+                assert!(w != "app" && w != "apps" && w != "project" && w != "projects", "{name} description still names the old concept: {description}");
+            }
+        }
+        for name in ["td_up", "td_down", "td_start", "td_stop", "td_restart", "td_logs", "td_wait", "td_send", "td_run", "td_git"] {
+            let t = tools.iter().find(|t| t["name"] == name).unwrap();
+            assert!(t["inputSchema"]["properties"].get("workspace").is_some(), "{name} must take a workspace argument");
+            assert!(t["inputSchema"]["required"].as_array().unwrap().iter().any(|r| r == "workspace"), "{name} must require workspace");
+        }
+        for (tool, args, method) in [
+            ("td_up", json!({ "workspace": "Shop" }), "workspace.up"),
+            ("td_down", json!({ "workspace": "Shop" }), "workspace.down"),
+            ("td_add", json!({ "path": "E:\\x" }), "workspace.add"),
+            ("td_detect", json!({ "path": "E:\\x" }), "workspace.detect"),
+        ] {
+            let (m, p) = route(tool, &args).unwrap();
+            assert_eq!(m.as_str(), method, "{tool} routes to {m}");
+            for (k, v) in args.as_object().unwrap() {
+                assert_eq!(&p[k.as_str()], v, "{tool} sends an unchanged {k}");
+            }
+        }
+        let guide = LLM_GUIDE.to_lowercase();
+        let short = LLMS_TXT.to_lowercase();
+        for doc in [&guide, &short] {
+            assert!(doc.contains("workspace"), "the LLM docs must speak of workspaces");
+            assert!(!doc.contains("**apps**"), "the LLM docs still name the concept apps");
+        }
     }
 
     #[test]
@@ -338,10 +380,10 @@ mod tests {
         let r = r.unwrap();
         assert_eq!(r["result"]["isError"], false);
         assert_eq!(r["result"]["content"][0]["text"], "[{\"app\":\"Shop\",\"state\":\"running\"}]");
-        let (e, _) = run(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "td_up", "arguments": { "app": "zz" } } }), Err("No single app matches \"zz\".".into()));
+        let (e, _) = run(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "td_up", "arguments": { "workspace": "zz" } } }), Err("No single workspace matches \"zz\".".into()));
         let e = e.unwrap();
         assert_eq!(e["result"]["isError"], true);
-        assert!(e["result"]["content"][0]["text"].as_str().unwrap().contains("No single app"));
+        assert!(e["result"]["content"][0]["text"].as_str().unwrap().contains("No single workspace"));
         assert!(e.get("error").is_none());
     }
 
@@ -429,11 +471,11 @@ mod tests {
         let routed = |name: &str, args: Value| route(name, &args).unwrap().1;
         assert_eq!(routed("td_status", json!({}))["since"], "", "status always asks for a revision");
         assert_eq!(routed("td_status", json!({ "since": "ab" }))["since"], "ab");
-        assert_eq!(routed("td_up", json!({ "app": "Shop" }))["wait"], true);
-        assert_eq!(routed("td_up", json!({ "app": "Shop", "wait": false }))["wait"], false);
-        assert_eq!(routed("td_run", json!({ "app": "Shop", "command": "npm test" }))["format"], "brief");
-        assert_eq!(routed("td_run", json!({ "app": "Shop", "command": "x", "format": "full" }))["format"], "full");
-        assert!(routed("td_run", json!({ "app": "Shop", "command": "x", "grep": "FAIL" })).get("format").is_none(), "a filter replaces the brief default");
+        assert_eq!(routed("td_up", json!({ "workspace": "Shop" }))["wait"], true);
+        assert_eq!(routed("td_up", json!({ "workspace": "Shop", "wait": false }))["wait"], false);
+        assert_eq!(routed("td_run", json!({ "workspace": "Shop", "command": "npm test" }))["format"], "brief");
+        assert_eq!(routed("td_run", json!({ "workspace": "Shop", "command": "x", "format": "full" }))["format"], "full");
+        assert!(routed("td_run", json!({ "workspace": "Shop", "command": "x", "grep": "FAIL" })).get("format").is_none(), "a filter replaces the brief default");
     }
 
     #[test]
@@ -447,11 +489,11 @@ mod tests {
             Ok(json!({ "text": "x", "cursor": cursor, "state": "running", "truncated": false }))
         };
         let msg = |args: Value| json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "td_logs", "arguments": args } });
-        handle_with(&msg(json!({ "app": "Shop", "terminal": "api", "new": true })), &mut call, &mut session);
-        handle_with(&msg(json!({ "app": "shop", "terminal": "API", "new": true })), &mut call, &mut session);
-        handle_with(&msg(json!({ "app": "Shop", "terminal": "web", "new": true })), &mut call, &mut session);
-        handle_with(&msg(json!({ "app": "Shop", "terminal": "api", "new": true, "since": 7 })), &mut call, &mut session);
-        handle_with(&msg(json!({ "app": "Shop", "terminal": "api" })), &mut call, &mut session);
+        handle_with(&msg(json!({ "workspace": "Shop", "terminal": "api", "new": true })), &mut call, &mut session);
+        handle_with(&msg(json!({ "workspace": "shop", "terminal": "API", "new": true })), &mut call, &mut session);
+        handle_with(&msg(json!({ "workspace": "Shop", "terminal": "web", "new": true })), &mut call, &mut session);
+        handle_with(&msg(json!({ "workspace": "Shop", "terminal": "api", "new": true, "since": 7 })), &mut call, &mut session);
+        handle_with(&msg(json!({ "workspace": "Shop", "terminal": "api" })), &mut call, &mut session);
         assert_eq!(seen[0]["since"], 0, "first read starts at the beginning");
         assert_eq!(seen[1]["since"], 150, "the next read starts where the last one ended (case-insensitive key)");
         assert_eq!(seen[2]["since"], 0, "another terminal has its own cursor");

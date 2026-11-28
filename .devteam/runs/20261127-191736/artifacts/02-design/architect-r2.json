@@ -1,0 +1,173 @@
+{
+  "summary": "Revision 2 finishes the workspace-editor work revision 1 started and leaves its routing (ownerOf/groupTabs, partitionTabs, selectedWorkspaceTab) unchanged. R6: App stops mounting two editor surfaces. Today the workspace branch mounts EditorSurface (App.tsx:904) and GlobalEditorView mounts another (EditorView.tsx:257), so entering the global view destroys CodeMirror and every per-document undo cursor. App's <main> is reorganised to render, in order: the view chrome (GlobalEditorView, or the workspace header/git bar/error/strip), the terminals area (App.tsx:848-900, still always mounted so consoles survive), exactly one EditorStage, then the git drawer. EditorStage is the only mount of the existing React.lazy EditorSurface/CodeSurface pair; it is hidden with display:none whenever a terminal, Home or the empty state is on screen, so the same surface shows whichever editor tab is visible in a workspace or in the global view. The Ctrl+S/N/O/W hook moves out of EditorView into EditorStage and is bound only while the stage is visible, so a focused terminal keeps its own keys. The old grouped EditorView export is removed because it is the second, now unused surface. R7: the App/Project concept becomes Workspace in the window (types, state, hooks, component/file names SidebarProjects->SidebarWorkspaces and AppHeader->WorkspaceHeader, the Projects sidebar tab, user copy), in the Rust model/config/commands/engine/runtime/detect/legacy, and in tdk help, RPC method names (workspace.*), RPC parameters (workspace) and the MCP tool schemas; wording where 'app' means Tinkerdeck itself (App.tsx root, AppFooter, AppState, quit_app, app_config_dir, 'restarts the app') stays. R9: Config.workspaces is the only stored list and CONFIG_VERSION becomes 2; parse() checks the version first, rewrites a v1 apps key to workspaces in memory and stamps version 2, and the existing write_file still rotates the previous main file to .bak, so the migration needs no extra read or write; a version above 2 stays TooNew and permanently locked. R8: one Radix ContextMenu Root/Trigger wraps the tree body, with one capture-phase contextmenu listener and one pointer lookup instead of a listener per row; its items call the existing useExplorerOps operations, a new pure relative-path helper, a clipboard helper (navigator.clipboard with an execCommand fallback only, no plugin) and a new thin explorer_reveal command that validates the path then runs explorer.exe /select with the path as a separate argument. Empty tree space is the current root; F2/Del call the same rename/remove operations. R10: 'Open terminal here' is offered only when ownerOf(folder, workspaces) matches, computes the folder relative to that workspace root, switches to it and adds a temporary console whose id gains an optional fourth segment (console-<id>:<n>:<shell>:<folder>, existing ids still parse); the core validates the folder is relative and inside the root (A2) and the existing paths::resolve_cwd then starts the shell in it. Scale and cost: the context menu is one listener and one mounted menu, not one per row; the editor stays a single lazily loaded instance with the existing per-document state pruning; reveal spawns one process; the config migration is one in-memory parse; renames add no requests, no storage and no new capability permission, and the CSP is unchanged.",
+  "impact": {
+    "touches": [
+      "src/App.tsx view layout and the single editor host",
+      "src/features/editor GlobalEditorView, EditorSurface and the new EditorStage",
+      "src/features/explorer panel, operations and a new context menu",
+      "src/features/apps sidebar, header, edit pane and top bar copy",
+      "src/features/home, terminals, command-palette and updates UI copy",
+      "src/state model, launcher, console ids, workspace tabs and editor groups",
+      "src/api typed wrappers",
+      "src-tauri model, config, commands, engine, runtime, ipc, legacy and detect naming",
+      "src-tauri explorer commands and a new console folder module",
+      "src-tauri tdk CLI and MCP server",
+      "the saved configuration file's version 2 shape (workspaces key, no apps key)",
+      "installer/llm-readme.md, llms.txt and BRS-app-launcher.md wording"
+    ],
+    "reuses": [
+      "ownerOf/groupTabs deepest-root rule and partitionTabs/globalActiveTab from revision 1",
+      "EditorSurface + React.lazy CodeSurface and its liveIds per-document state pruning",
+      "useExplorer (refresh, setShowHidden, currentRoot, reloadFolder, forgetUnder) and useExplorerOps create/rename/move/delete",
+      "explorer_create/explorer_rename/explorer_move/explorer_delete and their repath/close results",
+      "config parse version check, write_atomic and .bak rotation",
+      "paths::resolve_cwd and Runtime::start for the console start folder",
+      "shells::known default shell selection",
+      "ZestTabs for both strips",
+      "the Radix base packages already pulled in by cmdk",
+      "ExplorerDialogs confirmation flow and the existing toolbar operations"
+    ],
+    "adds": [
+      "the context-menu primitive declared in package.json and package-lock.json (A1)",
+      "EditorStage: the single mounted editor host",
+      "ExplorerContextMenu component with a theme-variable CSS module",
+      "pure relative-path helper for Copy relative path and terminal-here folders",
+      "clipboard helper using navigator.clipboard with an execCommand fallback",
+      "explorer_reveal Tauri command and its typed window wrapper",
+      "console start-folder parsing and validation module in the Rust core",
+      "in-memory version 1 to version 2 config migration",
+      "optional fourth console-id segment carrying the start folder"
+    ]
+  },
+  "scope": [
+    "package.json",
+    "package-lock.json",
+    "src/App*.tsx",
+    "src/App*.css",
+    "src/state/**",
+    "src/api/**",
+    "src/features/apps/**",
+    "src/features/editor/**",
+    "src/features/explorer/**",
+    "src/features/home/**",
+    "src/features/terminals/**",
+    "src/features/command-palette/**",
+    "src/features/updates/**",
+    "src-tauri/src/model.rs",
+    "src-tauri/src/config.rs",
+    "src-tauri/src/commands.rs",
+    "src-tauri/src/engine.rs",
+    "src-tauri/src/runtime.rs",
+    "src-tauri/src/ipc.rs",
+    "src-tauri/src/legacy.rs",
+    "src-tauri/src/detect.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/src/features/**",
+    "src-tauri/src/bin/tdk/**",
+    "src-tauri/tests/**",
+    "installer/llm-readme.md",
+    "llms.txt",
+    "BRS-app-launcher.md"
+  ],
+  "components": [
+    { "name": "EditorStage", "path": "src/features/editor/EditorStage.tsx", "requirements": ["R6", "A4"] },
+    { "name": "GlobalEditorView", "path": "src/features/editor/EditorView.tsx", "requirements": ["R6", "R7"] },
+    { "name": "EditorSurface", "path": "src/features/editor/EditorSurface.tsx", "requirements": ["R6"] },
+    { "name": "AppShell", "path": "src/App.tsx", "requirements": ["R6", "R7", "R8", "R10"] },
+    { "name": "WorkspaceModel", "path": "src/state/model.ts", "requirements": ["R7"] },
+    { "name": "WorkspaceLauncher", "path": "src/state/useLauncher.ts", "requirements": ["R7", "R10"] },
+    { "name": "ConsoleIds", "path": "src/state/console.ts", "requirements": ["R7", "R10"] },
+    { "name": "WorkspaceTabs", "path": "src/state/workspaceTabs.ts", "requirements": ["R6", "R7"] },
+    { "name": "EditorOwnership", "path": "src/state/editorGroups.ts", "requirements": ["R7"] },
+    { "name": "CoreApi", "path": "src/api/tauri.ts", "requirements": ["R7"] },
+    { "name": "ExplorerApi", "path": "src/api/explorer.ts", "requirements": ["R8"] },
+    { "name": "WorkspaceSidebar", "path": "src/features/apps/Sidebar.tsx", "requirements": ["R7"] },
+    { "name": "SidebarWorkspaces", "path": "src/features/apps/SidebarWorkspaces.tsx", "requirements": ["R7"] },
+    { "name": "SidebarTabs", "path": "src/features/apps/SidebarTabs.tsx", "requirements": ["R7"] },
+    { "name": "WorkspaceHeader", "path": "src/features/apps/WorkspaceHeader.tsx", "requirements": ["R7"] },
+    { "name": "WorkspaceEditPane", "path": "src/features/apps/EditPane.tsx", "requirements": ["R7"] },
+    { "name": "TopBar", "path": "src/features/apps/TopBar.tsx", "requirements": ["R7"] },
+    { "name": "CommandPaletteCopy", "path": "src/features/command-palette/CommandPalette.tsx", "requirements": ["R7"] },
+    { "name": "TabStrip", "path": "src/features/terminals/TabStrip.tsx", "requirements": ["R7"] },
+    { "name": "HomeScreen", "path": "src/features/home/HomeScreen.tsx", "requirements": ["R7"] },
+    { "name": "UpdateCopy", "path": "src/features/updates/UpdateUI.tsx", "requirements": ["R7"] },
+    { "name": "ExplorerRoot", "path": "src/features/explorer/root.ts", "requirements": ["R7"] },
+    { "name": "ExplorerPanel", "path": "src/features/explorer/ExplorerPanel.tsx", "requirements": ["R7", "R8", "R10"] },
+    { "name": "ExplorerContextMenu", "path": "src/features/explorer/ExplorerContextMenu.tsx", "requirements": ["R8", "R10", "A1"] },
+    { "name": "ExplorerOps", "path": "src/features/explorer/useExplorerOps.ts", "requirements": ["R8"] },
+    { "name": "ExplorerRelativePath", "path": "src/features/explorer/relative.ts", "requirements": ["R8", "R10"] },
+    { "name": "ExplorerClipboard", "path": "src/features/explorer/clipboard.ts", "requirements": ["R8"] },
+    { "name": "ExplorerCore", "path": "src-tauri/src/features/explorer/mod.rs", "requirements": ["R8"] },
+    { "name": "ExplorerCommands", "path": "src-tauri/src/features/explorer/commands.rs", "requirements": ["R8"] },
+    { "name": "ConsoleFolder", "path": "src-tauri/src/features/console/mod.rs", "requirements": ["R10", "A2"] },
+    { "name": "WorkspaceModelCore", "path": "src-tauri/src/model.rs", "requirements": ["R7", "R9", "R10"] },
+    { "name": "ConfigStore", "path": "src-tauri/src/config.rs", "requirements": ["R7", "R9", "A3"] },
+    { "name": "CoreCommands", "path": "src-tauri/src/commands.rs", "requirements": ["R7", "R10"] },
+    { "name": "EngineRpc", "path": "src-tauri/src/engine.rs", "requirements": ["R7", "A3"] },
+    { "name": "RuntimeHost", "path": "src-tauri/src/runtime.rs", "requirements": ["R7"] },
+    { "name": "IpcRelay", "path": "src-tauri/src/ipc.rs", "requirements": ["R7"] },
+    { "name": "LegacyCarryOver", "path": "src-tauri/src/legacy.rs", "requirements": ["R7"] },
+    { "name": "ProjectDetection", "path": "src-tauri/src/detect.rs", "requirements": ["R7"] },
+    { "name": "CommandRegistration", "path": "src-tauri/src/lib.rs", "requirements": ["R7", "R8"] },
+    { "name": "TdkCli", "path": "src-tauri/src/bin/tdk/cli.rs", "requirements": ["R7"] },
+    { "name": "TdkMcp", "path": "src-tauri/src/bin/tdk/mcp.rs", "requirements": ["R7"] },
+    { "name": "LlmGuide", "path": "installer/llm-readme.md", "requirements": ["R7"] },
+    { "name": "LlmsTxt", "path": "llms.txt", "requirements": ["R7"] },
+    { "name": "BrsDoc", "path": "BRS-app-launcher.md", "requirements": ["R7"] }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Add the Radix context-menu dependency",
+      "why": "A menu that flips at screen edges, supports Shift+F10 and the Menu key, submenus, typeahead, Escape/outside closing and focus return needs a maintained primitive; no jattac package provides one, and the app already ships the Radix base packages through cmdk.",
+      "parent": "R8",
+      "kind": "enabling",
+      "touches": ["ui"],
+      "acceptance": [
+        "package.json and package-lock.json list @radix-ui/react-context-menu and npm run build succeeds with it.",
+        "The gzipped size the vite build output gains is measured and recorded next to the change.",
+        "Right-clicking the tree opens the menu at the pointer; Escape or a click outside closes it and focus returns to the item.",
+        "Shift+F10 and the Menu key open the same menu on the focused row."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Refuse a console start folder that escapes the workspace root",
+      "why": "The start folder travels in a terminal id from the window, which is untrusted input, so the core must not open a shell outside the folder the workspace owns.",
+      "parent": "R10",
+      "kind": "enabling",
+      "touches": ["security", "data"],
+      "acceptance": [
+        "A console id whose folder is absolute, a drive path, or contains a parent segment is refused with a readable error and no shell starts.",
+        "A normal folder under the workspace root starts a shell in exactly that folder.",
+        "Existing three-segment console ids still open their shell in the workspace root."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Freeze existing behaviour before renaming shipped code",
+      "why": "The rename edits files that are already released, so tests pinning what they do today must pass before and after the change.",
+      "parent": "R7",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Characterization tests for config parsing, console ids, the engine RPCs and the tdk parser pass before the rename starts and again after it.",
+        "A v1 config file loads into the same workspaces before and after the rename.",
+        "The full frontend and Rust test suites pass before the work is reported done."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Keep the editor surface behaviour pinned while it is hoisted",
+      "why": "Moving the one editor instance out of two views touches working, shipped behaviour, so what it does today is captured first.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Tests pass before the hoist for: opening a file shows its text, typing marks the tab dirty, Save writes, Preview switches, and the status bar shows language/EOL/encoding.",
+        "The same tests pass after the hoist from the one EditorStage, in both a workspace and the global view.",
+        "Switching to a terminal tab and back keeps the file, its dirty mark and its undo history."
+      ]
+    }
+  ]
+}

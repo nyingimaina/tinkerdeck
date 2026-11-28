@@ -1,0 +1,201 @@
+{
+  "summary": "This revision finishes the workspace-owned-editor feature by tying three small pieces to the ownership rule that revision 1 already ships (ownerOf/groupTabs -> partitionTabs -> selectedWorkspaceTab). (1) R11: TabStrip, which already draws terminal, Console and editor tabs from one ZestTabs strip, gains an editor mode: when the selected tab is an editor it renders Save, Save as and Raw/Preview (using the existing state/previews helpers) instead of Start/Stop/Restart; EditorSurface keeps the language/EOL/encoding status bar and stops drawing its own action bar while it is hosted inside a workspace. The Raw/Preview choice is lifted to App so the strip buttons and the shared EditorSurface cannot disagree; EditorSurface keeps its local fallback so it is still usable uncontrolled. (2) R12 is already provided by EditorStage's existing scoped shortcut hook (Ctrl+S/Ctrl+Shift+S/N/O/W bound only while `active`, which App sets only when an editor tab is visible); this revision adds no new shortcut, only Ctrl+Shift+S coverage. (3) R13: an unsaved document gains a home workspace. The Rust editor Entry/Doc gets an optional `homeWorkspaceId` (serde default, so today's editor index.json still loads) and `new_untitled_in`/`editor_new_in`; save clears the home so the path decides from then on, and because the index and the existing .buf snapshot already survive a restart, a never-saved document returns to its workspace strip with its text. On the window side useEditor.newDoc takes the home id and returns the new tab id, groupTabs/partitionTabs treat a path-less tab with a still-existing home as owned by that workspace, and App selects the new tab in that workspace; a small persisted addition is the New-file palette action so 'the New action' can create in the on-screen workspace without breaking R12. (4) R14: ownership is already derived from the tabs and workspaces each render, so a Save as/rename/move (which re-points the doc's path) or a workspace root change/deletion re-files the one tab automatically. What is missing is the deliberate hand-over: App records each tab's owner and, when it changes through a path change or root change (not a workspace deletion, which already lands on Home), makes the moved tab the selected editor tab of its new strip and routes the visible editor to its new owner with the existing routeRef (same editor id, so CodeSurface's per-doc state and undo survive; terminals are untouched because they stay mounted). (5) R15 is already built and registered at HEAD: src-tauri/src/features/explorer/mod.rs reveal_item validates with symlink_metadata and spawns explorer.exe with '/select,' and the path as separate arguments, commands.rs exposes the thin explorer_reveal command, lib.rs registers it, src/api/explorer.ts wraps it, and src-tauri/tests/explorer_ops.rs covers the missing-path refusal and separate-argument call. This revision reuses it unchanged; no new dependency, permission, CSP change or configuration version change is needed (config is already v2 with workspaces). Scale and cost: ownership stays one memoised O(open tabs x workspaces) partition per tabs/apps change; the new reconciliation is one O(open tabs + workspaces) pass per tabs/apps change with no timers, polling or listeners; the strip work is O(open tabs) and already scrolls horizontally; the home field costs one short optional string per editor index entry with no extra file read or write; no second CodeMirror instance, no extra editor load, no new process and no new network, so startup, memory, storage and idle cost are unchanged.",
+  "impact": {
+    "touches": [
+      "src/App.tsx workspace strip actions, editor mode state, new-document home and ownership hand-over",
+      "src/features/terminals/TabStrip.tsx and its CSS: editor actions instead of terminal buttons",
+      "src/features/editor/EditorStage.tsx: new-document home and controlled editor mode pass-through",
+      "src/features/editor/EditorSurface.tsx: optional controlled Raw/Preview and hide action bar inside a workspace",
+      "src/state/useEditor.ts: newDoc home argument and returned tab id",
+      "src/state/editor.ts and src/api/editor.ts: homeWorkspaceId on the typed editor document",
+      "src/state/editorGroups.ts and src/state/workspaceTabs.ts: home workspace ownership for path-less tabs",
+      "src-tauri/src/editor.rs: optional homeWorkspaceId on Entry/Doc, new_untitled_in, save clears it",
+      "src-tauri/src/editor_cmds.rs and src-tauri/src/lib.rs: the editor_new_in command",
+      "frontend tests (App, TabStrip, EditorStage, EditorSurface, useEditor, editorGroups, workspaceTabs) and a new Rust editor-home test"
+    ],
+    "reuses": [
+      "src/state/editorGroups.ts ownerOf darkest-root rule and groupTabs, extended only for a path-less tab with a home",
+      "src/state/workspaceTabs.ts partitionTabs/selectedWorkspaceTab/globalActiveTab from revision 1",
+      "src/features/editor/EditorStage.tsx single mounted editor host, its active-scoped Ctrl+S/N/O/W hook and React.lazy CodeSurface",
+      "src/features/editor/EditorSurface.tsx Save/Save as, Raw/Preview, preview pane and language/EOL/encoding status bar",
+      "src/state/previews.ts previewKind/isBinaryPreview and src/state/fileKinds.ts",
+      "src/state/useEditor.ts open/save/saveAs/close/bin, snapshot-on-type and applyRepaths/applyClosed bridge",
+      "jattac.libs.web.zest-tabs ZestTabs for the one workspace strip",
+      "existing editor index.json and .buf snapshot persistence (the never-saved text already survives a restart)",
+      "existing explorer_reveal command, reveal_item, lib.rs registration, src/api/explorer.ts wrapper and explorer_ops.rs tests for R15",
+      "src/api/tauri.ts errorText and the existing typed command boundary"
+    ],
+    "adds": [
+      "optional homeWorkspaceId field on the editor Entry/Doc (serde default, no migration script)",
+      "new_untitled_in in src-tauri/src/editor.rs and the thin editor_new_in command with its src/api/editor.ts wrapper",
+      "ownerIdOf helper in src/state/editorGroups.ts so groupTabs/partitionTabs and App share one ownership decision",
+      "editor action buttons and editor mode props on TabStrip",
+      "controlled/optional editor mode plus showActions prop on EditorSurface/EditorStage",
+      "ownership-hand-over effect in App that re-selects and routes a tab whose owner changed",
+      "New file command-palette action that creates a document in the on-screen workspace (or unowned in the global view)",
+      "src/features/terminals/TabStrip.test.tsx and src-tauri/tests/editor_home.rs"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App.editor.test.tsx",
+    "src/state/editor.ts",
+    "src/state/editorGroups.ts",
+    "src/state/editorGroups.test.ts",
+    "src/state/workspaceTabs.ts",
+    "src/state/workspaceTabs.test.ts",
+    "src/state/useEditor.ts",
+    "src/state/useEditor.test.tsx",
+    "src/api/editor.ts",
+    "src/api/explorer.ts",
+    "src/features/editor/EditorStage.tsx",
+    "src/features/editor/EditorStage.test.tsx",
+    "src/features/editor/EditorSurface.tsx",
+    "src/features/editor/EditorSurface.test.tsx",
+    "src/features/terminals/TabStrip.tsx",
+    "src/features/terminals/TabStrip.module.css",
+    "src/features/terminals/TabStrip.test.tsx",
+    "src-tauri/src/editor.rs",
+    "src-tauri/src/editor_cmds.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/src/features/explorer/mod.rs",
+    "src-tauri/src/features/explorer/commands.rs",
+    "src-tauri/tests/editor_home.rs",
+    "src-tauri/tests/explorer_ops.rs"
+  ],
+  "components": [
+    {
+      "name": "WorkspaceTabStrip",
+      "path": "src/features/terminals/TabStrip.tsx",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "WorkspaceTabStripStyles",
+      "path": "src/features/terminals/TabStrip.module.css",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "EditorSurface",
+      "path": "src/features/editor/EditorSurface.tsx",
+      "requirements": ["R11", "R12"]
+    },
+    {
+      "name": "EditorStage",
+      "path": "src/features/editor/EditorStage.tsx",
+      "requirements": ["R11", "R12", "R13"]
+    },
+    {
+      "name": "AppShell",
+      "path": "src/App.tsx",
+      "requirements": ["R11", "R12", "R13", "R14", "A3", "A4"]
+    },
+    {
+      "name": "EditorState",
+      "path": "src/state/useEditor.ts",
+      "requirements": ["R13", "R14"]
+    },
+    {
+      "name": "EditorOwnership",
+      "path": "src/state/editorGroups.ts",
+      "requirements": ["R13", "R14"]
+    },
+    {
+      "name": "WorkspaceTabSelection",
+      "path": "src/state/workspaceTabs.ts",
+      "requirements": ["R13", "R14"]
+    },
+    {
+      "name": "EditorTypes",
+      "path": "src/state/editor.ts",
+      "requirements": ["R13", "A1"]
+    },
+    {
+      "name": "EditorApi",
+      "path": "src/api/editor.ts",
+      "requirements": ["R13", "A2"]
+    },
+    {
+      "name": "EditorStore",
+      "path": "src-tauri/src/editor.rs",
+      "requirements": ["R13", "A1", "A2"]
+    },
+    {
+      "name": "EditorCommands",
+      "path": "src-tauri/src/editor_cmds.rs",
+      "requirements": ["R13", "A2"]
+    },
+    {
+      "name": "CommandRegistration",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R13", "A2"]
+    },
+    {
+      "name": "ExplorerRevealCore",
+      "path": "src-tauri/src/features/explorer/mod.rs",
+      "requirements": ["R15"]
+    },
+    {
+      "name": "ExplorerRevealCommand",
+      "path": "src-tauri/src/features/explorer/commands.rs",
+      "requirements": ["R15"]
+    },
+    {
+      "name": "ExplorerApi",
+      "path": "src/api/explorer.ts",
+      "requirements": ["R15"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Keep an editor index that has no home workspace readable",
+      "why": "The editor index.json written by today's app has no home field, and a never-saved document must come back to its workspace with its text after a restart.",
+      "parent": "R13",
+      "kind": "enabling",
+      "touches": ["data", "tests"],
+      "acceptance": [
+        "An editor index.json with no homeWorkspaceId field still loads every open and binned editor.",
+        "A document created in a workspace with unsaved text and no path returns to that workspace's strip with the same text after the store is reloaded.",
+        "Saving the document clears its home and its path decides its strip."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Create an unsaved document with a home workspace through the typed core boundary",
+      "why": "The window cannot make a document belong to a workspace unless the core records the home id where the editor state already lives.",
+      "parent": "R13",
+      "kind": "enabling",
+      "touches": ["api", "data"],
+      "acceptance": [
+        "editor_new_in accepts an optional home workspace id and returns the new document with that home.",
+        "Calling it with no home id behaves exactly like today's editor_new (an unowned new document).",
+        "The window calls it only through src/api/editor.ts, never invoke directly."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Add a New file action that creates in the on-screen workspace",
+      "why": "R13 names a New action as well as Ctrl+N; an explicit action lets a document be started in the workspace even while a terminal tab is in front, without making a shortcut hijack the terminal.",
+      "parent": "R13",
+      "kind": "behaviour",
+      "touches": ["ui"],
+      "acceptance": [
+        "Choosing New file while the Shop workspace is on screen adds an unsaved tab to the Shop strip and selects it.",
+        "Choosing New file in the global editor view adds an unowned tab to the global strip.",
+        "Ctrl+N continues to be handled by the editor only while an editor tab is visible (R12)."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Freeze existing editor and shortcut behaviour before changing it",
+      "why": "TabStrip, EditorSurface, EditorStage and the editor controller are already shipped; the change must be proven not to alter their current behaviour before the new behaviour is added.",
+      "parent": "R12",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Characterization tests for opening/saving/closing a tab, the single lazy editor and the active-only shortcuts pass before the change and again after it.",
+        "The full frontend (npm test, npm run lint) and Rust (cargo test) suites pass before the work is reported done."
+      ]
+    }
+  ]
+}

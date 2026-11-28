@@ -1,0 +1,45 @@
+{
+  "findings": [
+    {
+      "cites": "R7",
+      "severity": "blocking",
+      "file": "src/state/model.ts",
+      "line": 186,
+      "evidence": "validateApp() still builds its message from check(app.name, \"App\") at src/state/model.ts:186, so an empty name produces \"App name is required.\"; EditPane.tsx:153 calls validateApp and EditPane.tsx:470 renders validation.errors, so opening Add workspace (or clearing Workspace name) shows \"App name is required.\" under the \"Workspace name\" field. The same un-renamed concept wording is still user-facing elsewhere: src/features/terminals/StatusDot.tsx:13 sets `App status: ${rollup}` as the title/aria-label of every workspace roll-up dot (HomeScreen.tsx:43, Sidebar.tsx:116 and :140, SidebarTabs.tsx:44, SidebarWorkspaces.tsx:73); src/App.tsx:470 still names a workspace created by Open folder... \"App\" while the identical core operation now falls back to \"Workspace\" (src-tauri/src/engine.rs:389); README.md:3/5/97/99/100/115/118 still says \"Save apps\", \"Adding an app\", \"Click + App, then Choose project folder\", \"Saved apps\"; mcp/server.json:5 describes \"a project's local dev terminals\".",
+      "description": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met."
+    },
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src/state/model.ts",
+      "line": 33,
+      "evidence": "R7 also asks internal code identifiers to use Workspace, but the window model is still App-named: AppDef (src/state/model.ts:33), Config.apps (:62, and :57-64), newApp/validateApp/appButton, and ExplorerView's \"app\" value (src/features/explorer/root.ts:13). src/api/tauri.ts:16-17 documents a deliberate adapter (\"the window's model still calls them apps\") that maps the core's workspaces back to apps. Recorded as advisory because the design kept this boundary; the user-facing text above is the blocking part.",
+      "description": "Internal window identifiers still say App instead of Workspace."
+    },
+    {
+      "cites": "R10",
+      "severity": "advisory",
+      "file": "src/App.tsx",
+      "line": 447,
+      "evidence": "openTerminalHere() (src/App.tsx:447-455) calls useLauncher.addConsole(workspaceId, null, relative) immediately, which puts the console in session state and in the workspace tab strip; the shell is only started later by the effect at App.tsx:314. The core then refuses a folder that is gone (src-tauri/src/features/console/mod.rs:74-82, called from src-tauri/src/commands.rs:104-111), so a just-deleted folder leaves a selected Console tab (stopped) plus an error, whereas R10's edge case says it \"shows an error and opens no Console\".",
+      "description": "A deleted start folder still opens a Console tab before the core refuses the start."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src/features/explorer/useExplorerOps.ts",
+      "line": 51,
+      "evidence": "src/features/explorer/useExplorerOps.ts:51-68 keeps its own parts()/samePath()/withinPath(), a second implementation of the new pure helper in src/features/explorer/relative.ts:7-23 (pathParts/samePath/withinPath). Likewise src/features/explorer/ExplorerPanel.tsx:143-153 repeats rowKeyDown()'s F2/Delete body inline instead of calling rowKeyDown (defined at :86-101). Two copies of the ownership/containment comparison can drift.",
+      "description": "Needless duplicated path helpers and duplicated rename/delete key handling."
+    },
+    {
+      "cites": "USR-006",
+      "severity": "advisory",
+      "file": "src-tauri/src/config.rs",
+      "line": 223,
+      "evidence": "commit() now refuses a save with \"Saving is locked because Your saved workspaces could not be read. Press Continue first.\" (src-tauri/src/config.rs:223) - the capital \"Your\" mid-sentence is a copy regression introduced by the rename.",
+      "description": "User-facing locked-save message is ungrammatical."
+    }
+  ],
+  "verifications": []
+}

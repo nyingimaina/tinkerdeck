@@ -1,0 +1,53 @@
+{
+  "findings": [
+    {
+      "cites": "A2",
+      "severity": "blocking",
+      "file": "src/api/editor.ts",
+      "line": 10,
+      "evidence": "The new editor_new_in command and its wrapper are never exercised. src/api has no editor.test.ts; every window test mocks the wrapper (App.editor.test.tsx:37 mock includes newDoc, useEditor.test.tsx:8-20 mocks the whole editorApi), and the two tests named a2_editor_new_in_* in src-tauri/tests/editor_home.rs:150 and :201 call Store::new_untitled_in directly, not the editor_new_in command (src-tauri/src/editor_cmds.rs:40). lib.rs:172 registers editor_new_in and editor.ts:10 calls invoke(\"editor_new_in\", { home: home ?? null }).",
+      "description": "A2 acceptance 3 ('The window calls it only through src/api/editor.ts, never invoke directly') has no test, and neither does the command-name/argument contract. If the wrapper passed a wrong command name or argument key (e.g. homeWorkspaceId instead of home) every test still passes while the home is silently dropped in the real app, breaking R13's after-restart return. Add a src/api/editor test that asserts invoke(\"editor_new_in\", { home }) and invoke(\"editor_new_in\", { home: null }) for the no-home call, and exercise the command once."
+    },
+    {
+      "cites": "R11",
+      "severity": "advisory",
+      "file": "src/App.editor.test.tsx",
+      "line": 478,
+      "evidence": "The R11 action tests select only the 'api' terminal tab (App.editor.test.tsx:487); TabStrip.test.tsx never passes consoleTabId. R11 acceptance 2 and 4 name 'a terminal or Console tab', and R12 acceptance 2 also names the Console tab.",
+      "description": "The Console-tab state is never rendered in a test. A regression that treated a Console tab id as editor-active would show the editor toolbar and hide Start/Stop/Restart, and no test would notice. Add one case with consoleTabId selected while an editor tab exists, asserting Start/Stop/Restart stay and no editor actions/status bar are visible."
+    },
+    {
+      "cites": "R11",
+      "severity": "advisory",
+      "file": "src/features/terminals/TabStrip.test.tsx",
+      "line": 48,
+      "evidence": "TabStrip.test.tsx and components.test.tsx (:141-161, :205-210) only assert presence/disabled states of Start/Stop/Restart; no test clicks them from the strip and asserts the start/stop/restart handler (or startTerminal/stopTerminal/restartTerminal) fires. R11 acceptance 2 says they 'act on that terminal'.",
+      "description": "The 'act on that terminal' half of R11 acceptance 2 is unproven: only presence and disabled state are tested. With the buttons now inside a conditional branch, a handler-wiring regression would pass. Add a click test asserting onStart/onStop/onRestart are invoked when a terminal tab is selected."
+    },
+    {
+      "cites": "R12",
+      "severity": "advisory",
+      "file": "src/features/editor/EditorStage.test.tsx",
+      "line": 212,
+      "evidence": "The R12 test only checks that Ctrl+S/Shift+S/N/O/W are not defaultPrevented while inactive; the R12 edge case 'The terminal's own shortcuts, such as copy and paste, keep working' has no test anywhere.",
+      "description": "Terminal copy/paste passthrough is untested. The editor listener only intercepts S/N/O/W, so the behaviour holds by construction, but the named edge case has no test that would notice a future window-level Ctrl+C/Ctrl+V handler."
+    },
+    {
+      "cites": "R15",
+      "severity": "advisory",
+      "file": "src-tauri/tests/explorer_ops.rs",
+      "line": 456,
+      "evidence": "r15_reveal_returns_as_soon_as_file_explorer_is_launched_without_waiting_for_it passes a fake launcher that spawns and drops its own child through reveal_item_with; it never calls reveal_item (src-tauri/src/features/explorer/mod.rs:439), so it would still pass if reveal_item were changed to wait with .status()/.output().",
+      "description": "The R15 edge case 'The command releases its process handle after launching File Explorer' is only proxied by a fake launcher. The production reveal_item that actually spawns and drops the child is not exercised, so the proof cannot fail if handle release broke. A seam that calls reveal_item's real spawn/drop path (or injects the spawn into reveal_item) would close the gap."
+    },
+    {
+      "cites": "R11",
+      "severity": "advisory",
+      "file": "src/App.editor.test.tsx",
+      "line": 461,
+      "evidence": "Editor actions are only driven with fireEvent/userEvent.click (App.editor.test.tsx:461-474, TabStrip.test.tsx:33-46); no test tab-focuses into Save, Save as or Raw/Preview. The accessibility non-functional check asks that the keyboard can reach Save, Save as and Raw/Preview.",
+      "description": "Keyboard reachability of the strip-hosted editor actions is unproven; the tests use pointer clicks. Add a keyboard-focus assertion (e.g. tabbing reaches the Save/Save as/Raw/Preview buttons) so a focus/tabIndex regression is caught."
+    }
+  ],
+  "verifications": []
+}

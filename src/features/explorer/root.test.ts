@@ -1,72 +1,72 @@
 import { describe, expect, it } from "vitest";
 import { explorerRoot, isDriveRoot, parentFolder, type ExplorerRootOptions } from "./root";
 
-const APPS = [
+const workspaces = [
   { id: "outer", name: "Outer", root: "C:\\work\\proj" },
   { id: "inner", name: "Inner", root: "C:\\work\\proj\\packages\\inner" },
   { id: "other", name: "Other", root: "D:\\other" },
 ];
 
 const at = (over: Partial<ExplorerRootOptions>) =>
-  explorerRoot({ view: "home", apps: APPS, selectedAppId: null, activePath: null, ...over });
+  explorerRoot({ view: "home", workspaces, selectedWorkspaceId: null, activePath: null, ...over });
 
 describe("explorer root", () => {
   it("R4 in the app view the root is the selected app's root", () => {
-    expect(at({ view: "app", selectedAppId: "outer" })).toEqual({ root: "C:\\work\\proj", appId: "outer", source: "app" });
+    expect(at({ view: "app", selectedWorkspaceId: "outer" })).toEqual({ root: "C:\\work\\proj", workspaceId: "outer", source: "workspace" });
   });
 
   it("R4 switching to another app moves the root", () => {
-    expect(at({ view: "app", selectedAppId: "other" }).root).toBe("D:\\other");
+    expect(at({ view: "app", selectedWorkspaceId: "other" }).root).toBe("D:\\other");
   });
 
   it("R4 in the editor view the root is the app that owns the active tab", () => {
     expect(at({ view: "editor", activePath: "C:\\work\\proj\\src\\a.ts" })).toEqual({
       root: "C:\\work\\proj",
-      appId: "outer",
-      source: "app",
+      workspaceId: "outer",
+      source: "workspace",
     });
   });
 
   it("R4 with nested roots the deepest root containing the file owns it", () => {
-    expect(at({ view: "editor", activePath: "C:\\work\\proj\\packages\\inner\\src\\a.ts" }).appId).toBe("inner");
+    expect(at({ view: "editor", activePath: "C:\\work\\proj\\packages\\inner\\src\\a.ts" }).workspaceId).toBe("inner");
   });
 
   it("R4 opening a file under the current root keeps the same owning app", () => {
     expect(at({ view: "editor", activePath: "C:\\work\\proj\\README.md" })).toEqual({
       root: "C:\\work\\proj",
-      appId: "outer",
-      source: "app",
+      workspaceId: "outer",
+      source: "workspace",
     });
   });
 
   it("R4 a file outside every app root is not guessed into the nearest app", () => {
     expect(at({ view: "editor", activePath: "E:\\loose\\file.txt" })).toEqual({
       root: "E:\\loose",
-      appId: null,
+      workspaceId: null,
       source: "misc",
     });
   });
 
   it("R4 a path written with other slashes or case still finds its owner", () => {
-    expect(at({ view: "editor", activePath: "c:/WORK/proj/File.TS" }).appId).toBe("outer");
+    expect(at({ view: "editor", activePath: "c:/WORK/proj/File.TS" }).workspaceId).toBe("outer");
   });
 
   it("R4 an app with no root has nothing to show", () => {
-    const apps = [{ id: "blank", name: "Blank", root: "  " }];
-    expect(at({ view: "app", selectedAppId: "blank", apps })).toEqual({ root: null, appId: null, source: "none" });
+    const workspaces = [{ id: "blank", name: "Blank", root: "  " }];
+    expect(at({ view: "app", selectedWorkspaceId: "blank", workspaces })).toEqual({ root: null, workspaceId: null, source: "none" });
   });
 
   it("R5 a Misc file roots at its parent folder, not the home folder", () => {
     expect(at({ view: "editor", activePath: "C:\\Users\\me\\work\\loose\\notes.txt" })).toEqual({
       root: "C:\\Users\\me\\work\\loose",
-      appId: null,
+      workspaceId: null,
       source: "misc",
     });
   });
 
   it("R5 a Misc file at the root of a drive roots at that drive and Up reaches the drive list", () => {
     const result = at({ view: "editor", activePath: "D:\\file.txt" });
-    expect(result).toEqual({ root: "D:\\", appId: null, source: "misc" });
+    expect(result).toEqual({ root: "D:\\", workspaceId: null, source: "misc" });
     expect(isDriveRoot("D:\\")).toBe(true);
     expect(parentFolder("D:\\")).toBeNull();
   });
@@ -94,7 +94,7 @@ describe("explorer root", () => {
   it("R13 the home view roots at the user's home folder", () => {
     expect(at({ view: "home", homeFolder: "C:\\Users\\me" })).toEqual({
       root: "C:\\Users\\me",
-      appId: null,
+      workspaceId: null,
       source: "home",
     });
   });
@@ -102,7 +102,7 @@ describe("explorer root", () => {
   it("R13 the editor view with no tab open roots at the home folder", () => {
     expect(at({ view: "editor", activePath: null, homeFolder: "C:\\Users\\me" })).toEqual({
       root: "C:\\Users\\me",
-      appId: null,
+      workspaceId: null,
       source: "home",
     });
   });
@@ -110,32 +110,32 @@ describe("explorer root", () => {
   it("R13 an unsaved tab with no path roots at the home folder", () => {
     expect(at({ view: "editor", activePath: null, homeFolder: "D:\\Users\\other" })).toEqual({
       root: "D:\\Users\\other",
-      appId: null,
+      workspaceId: null,
       source: "home",
     });
   });
 
   it("R13 an app root still wins over the home folder", () => {
-    expect(at({ view: "app", selectedAppId: "outer", homeFolder: "C:\\Users\\me" })).toEqual({
+    expect(at({ view: "app", selectedWorkspaceId: "outer", homeFolder: "C:\\Users\\me" })).toEqual({
       root: "C:\\work\\proj",
-      appId: "outer",
-      source: "app",
+      workspaceId: "outer",
+      source: "workspace",
     });
   });
 
   it("R13 a Misc file still roots at its parent folder, not the home folder", () => {
     expect(at({ view: "editor", activePath: "E:\\loose\\file.txt", homeFolder: "C:\\Users\\me" })).toEqual({
       root: "E:\\loose",
-      appId: null,
+      workspaceId: null,
       source: "misc",
     });
   });
 
   it("A1 without a home folder from the core the home view has no root, so the panel shows its hint", () => {
-    expect(at({ view: "home", homeFolder: null })).toEqual({ root: null, appId: null, source: "none" });
+    expect(at({ view: "home", homeFolder: null })).toEqual({ root: null, workspaceId: null, source: "none" });
   });
 
   it("A1 without a home folder from the core an editor view with no path has no root", () => {
-    expect(at({ view: "editor", activePath: null, homeFolder: null })).toEqual({ root: null, appId: null, source: "none" });
+    expect(at({ view: "editor", activePath: null, homeFolder: null })).toEqual({ root: null, workspaceId: null, source: "none" });
   });
 });

@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "src/App.tsx:469-487 replaces the old 'for (const m of moved) next[m.to] = m.id' with a selectedMoved filter: a moved tab may take the selection in its new owner only when it was the remembered selection of its old workspace (selectionRef.current[from] === m.id) or, for a tab coming from the global strip, the global strip's visible document (activeIdRef.current === m.id, ref kept at src/App.tsx:448-449). Non-selected moved tabs no longer write any owner's selection, and stale entries under a workspace that no longer owns them are still deleted (lines 476-481). The multi-tab case is now proven by a real regression test at src/App.editor.test.tsx:691-724 (three unowned tabs u1/u2/u3 with u2 in front; widening the on-screen workspace root moves all three at once; it asserts u2 is aria-selected and the surface still shows u2's text 'two', not the last moved tab). I ran `npx vitest run src/App.editor.test.tsx` (25 passed) plus TabStrip/EditorStage/EditorSurface/useEditor/editorGroups/workspaceTabs (84 passed), and `cargo test --test explorer_ops` (24 passed, including the r15 reveal test that now asserts the absolute %SystemRoot%\\explorer.exe program and the two separate /select, + path args). No new blocking finding: the remaining round-7 change (reveal_command resolving SystemRoot mount + its test) matches R15 and the SEC-1 direction, and no other file regressed the R11-R15 behaviour checked above."
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText, pickFolder, type ShellInfo } from "./api/tauri";
 import { explorerApi } from "./api/explorer";
 import { AppFooter } from "./features/apps/AppFooter";
-import { AppHeader } from "./features/apps/AppHeader";
+import { WorkspaceHeader } from "./features/apps/WorkspaceHeader";
 import { Banner } from "./features/apps/Banner";
 import { Dialog } from "./features/apps/Dialog";
 import { EmptyState } from "./features/apps/EmptyState";
@@ -13,9 +13,10 @@ import { GitBar } from "./features/git/GitBar";
 import type { GitTab } from "./features/git/GitDrawer";
 import { HomeScreen } from "./features/home/HomeScreen";
 import { GlobalEditorView } from "./features/editor/EditorView";
-import { EditorSurface } from "./features/editor/EditorSurface";
+import { EditorStage } from "./features/editor/EditorStage";
 import { ExplorerPanel } from "./features/explorer/ExplorerPanel";
 import { explorerRoot } from "./features/explorer/root";
+import { relativePath } from "./features/explorer/relative";
 import { TabStrip } from "./features/terminals/TabStrip";
 import { TerminalHost } from "./features/terminals/TerminalHost";
 import { consoleExitAction, consoleId, consoleTitle, isConsoleId } from "./state/console";
@@ -35,6 +36,7 @@ import {
 import { useEditor, type OpenedFile } from "./state/useEditor";
 import { useGit } from "./state/useGit";
 import { ownerOf } from "./state/editorGroups";
+import { isBinaryPreview, previewKind } from "./state/previews";
 import { editorsOf, partitionTabs, selectedWorkspaceTab } from "./state/workspaceTabs";
 import { useThemeFinder } from "./themes/useThemeFinder";
 import { useThemes } from "./themes/useThemes";
@@ -80,6 +82,9 @@ export function App() {
   // Which editor tab each workspace last selected, for the session only. Selecting a terminal or
   // Console clears it, so a workspace always shows exactly one selected tab (R1).
   const [editorSelection, setEditorSelection] = useState<Record<string, string>>({});
+  // The Raw/Preview choice per open file, kept here so the workspace strip's toggle and the one
+  // editor surface always show the same view (R11). A file with no entry starts on Raw.
+  const [editorModes, setEditorModes] = useState<Record<string, "raw" | "preview">>({});
   // A failed open of a file, so the workspace only shows an editor error that belongs to a file
   // it owns (R1); an unrelated editor failure is never shown as a workspace "cannot read" alert.
   const [failedOpen, setFailedOpen] = useState<{ path: string; message: string } | null>(null);
@@ -103,8 +108,8 @@ export function App() {
   const [homeFolder, setHomeFolder] = useState<string | null>(null);
   const [paneCollapsed, setPaneCollapsed] = useState(readCollapsed);
   // The chosen sidebar tab lasts for the running session only, so it is plain state: it starts on
-  // Projects every launch and is never read from or written to storage (R8).
-  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("projects");
+  // Workspaces every launch and is never read from or written to storage (R8).
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("workspaces");
   const [refreshKey, setRefreshKey] = useState(0);
   const [consoleNotice, setConsoleNotice] = useState<Record<string, string>>({});
   // Start all / F5 has nothing executable to start: say so briefly instead of looking broken (A5).
@@ -172,7 +177,7 @@ export function App() {
       // global editor view for it (R1). The workspace's remembered selection points at it (R4).
       setEditorSelection((m) => ({ ...m, [owner.id]: opened.id }));
       L.selectApp(owner.id);
-      L.touchApp(owner.id);
+      L.touchWorkspace(owner.id);
       setView("app");
     } else {
       // No workspace home: the global editor view lists it (R2).
@@ -344,7 +349,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [L.states, L.consoles]);
 
-  // Split the open editors by owner once per change: the workspace strips read byApp and the
+  // Split the open editors by owner once per change: the workspace strips read byWorkspace and the
   // global view reads unowned, so an editor can only ever appear in one strip (R3, R4, A2).
   const ownership = useMemo(() => partitionTabs(editor.tabs, apps ?? []), [editor.tabs, apps]);
   const workspaceEditors = app ? editorsOf(ownership, app.id) : [];
@@ -359,6 +364,45 @@ export function App() {
       })
     : null;
   const onWorkspaceEditor = !!workspaceTabId && workspaceEditors.some((t) => t.id === workspaceTabId);
+  // The editor actions the workspace strip shows instead of Start/Stop/Restart while a file tab is
+  // in front (R11): Save and Save as always, Raw/Preview only for a previewable, editable file.
+  const activeEditorTab = onWorkspaceEditor ? (workspaceEditors.find((t) => t.id === workspaceTabId) ?? null) : null;
+  const activeEditorBinary = activeEditorTab ? isBinaryPreview(activeEditorTab.title) : false;
+  const activeEditorPreview = activeEditorTab ? previewKind(activeEditorTab.title) : null;
+  const activeEditorMode = activeEditorTab ? (editorModes[activeEditorTab.id] ?? "raw") : "raw";
+  const setEditorMode = (id: string, mode: "raw" | "preview") => setEditorModes((prev) => ({ ...prev, [id]: mode }));
+  const editorActions = activeEditorTab ? (
+    <>
+      <button onClick={() => void editor.save(activeEditorTab.id)} disabled={activeEditorBinary} title="Save (Ctrl+S)">
+        Save
+      </button>
+      <button
+        onClick={() => void editor.saveAs(activeEditorTab.id)}
+        disabled={activeEditorBinary}
+        title="Save as (Ctrl+Shift+S)"
+      >
+        Save as…
+      </button>
+      {activeEditorPreview && !activeEditorBinary && (
+        <>
+          <button aria-pressed={activeEditorMode === "raw"} onClick={() => setEditorMode(activeEditorTab.id, "raw")}>
+            Raw
+          </button>
+          <button aria-pressed={activeEditorMode === "preview"} onClick={() => setEditorMode(activeEditorTab.id, "preview")}>
+            Preview
+          </button>
+        </>
+      )}
+    </>
+  ) : null;
+  // The one editor stage (R6) is in front when the workspace shows an editor tab, or when the
+  // global view has an unowned file to show; otherwise it stays mounted but hidden so the same
+  // instance and its per-document state survive a switch to a terminal, Home or the empty state.
+  // Its shortcuts stay live whenever the editor view is in front (even empty), so Ctrl+O still
+  // opens a file there, while a focused terminal keeps its own keys.
+  const stageVisible = (view === "editor" && ownership.unowned.length > 0) || (view === "app" && onWorkspaceEditor);
+  const stageActive = view === "editor" || (view === "app" && onWorkspaceEditor);
+  const hasDocs = editor.tabs.length > 0;
   // A failed open is shown in the workspace only when the file belongs to that workspace and the
   // error on screen is still that failure's message, never for an unrelated editor error (REV-3).
   const workspaceOpenFailed =
@@ -366,6 +410,13 @@ export function App() {
     !!editor.error &&
     editor.error === failedOpen.message &&
     ownerOf(failedOpen.path, apps ?? [])?.id === app?.id;
+  // A save that failed on this workspace's file tab is shown here too (R11); it is tracked by the
+  // document that failed, so an unrelated editor error is never claimed by the workspace (REV-1).
+  // The tab keeps its unsaved mark because the editor only clears it after a successful save.
+  const failedSave = editor.saveError;
+  const workspaceSaveFailed =
+    failedSave && workspaceEditors.some((t) => t.id === failedSave.id) ? failedSave.message : null;
+  const workspaceError = workspaceOpenFailed ? editor.error : workspaceSaveFailed;
   const selectDoc = editor.select;
   const activeDocId = editor.activeId;
   // Coming back to a workspace whose editor tab is selected shows that file, whichever document
@@ -375,6 +426,68 @@ export function App() {
   useEffect(() => {
     if (view === "app" && onWorkspaceEditor && workspaceTabId && activeDocId !== workspaceTabId) selectDoc(workspaceTabId);
   }, [view, onWorkspaceEditor, workspaceTabId, activeDocId, selectDoc]);
+
+  // The owner of each open editor, so a tab that changes owner can carry its workspace's
+  // remembered selection with it (R14). The partition is already derived, so this only reads it.
+  const ownerById = useMemo(() => {
+    const by = new Map<string, string | null>();
+    for (const [workspaceId, tabs] of Object.entries(ownership.byWorkspace)) {
+      for (const tab of tabs) by.set(tab.id, workspaceId);
+    }
+    for (const tab of ownership.unowned) by.set(tab.id, null);
+    return by;
+  }, [ownership]);
+  const lastOwnerById = useRef<Map<string, string | null> | null>(null);
+  // The selection a tab carries to its new owner, so opening that workspace shows it at once (R14)
+  // instead of the calm-start terminal, which still applies to a normal visit.
+  const selectionTransfer = useRef<{ workspaceId: string; id: string } | null>(null);
+  const selectionRef = useRef(editorSelection);
+  selectionRef.current = editorSelection;
+  // The visible document, so a tab that was in front of the global strip counts as selected too
+  // when it changes owner (REV-2, R14); the global strip has no entry in editorSelection.
+  const activeIdRef = useRef(editor.activeId);
+  activeIdRef.current = editor.activeId;
+  useEffect(() => {
+    if (!workspacesLoaded) return;
+    const previous = lastOwnerById.current;
+    lastOwnerById.current = ownerById;
+    if (!previous) return;
+    const moved: { id: string; to: string | null }[] = [];
+    for (const [id, to] of ownerById) {
+      if (previous.has(id) && previous.get(id) !== to) moved.push({ id, to });
+    }
+    if (moved.length === 0) return;
+    const carried = moved.find(
+      (m) => m.to && Object.entries(selectionRef.current).some(([workspaceId, id]) => id === m.id && workspaceId !== m.to),
+    );
+    if (carried?.to) selectionTransfer.current = { workspaceId: carried.to, id: carried.id };
+    // The tab that was selected in the old workspace becomes the selected tab in the new owner's
+    // strip; a stale selection under a workspace that no longer owns it is cleared (R14).
+    // Only a tab that really was selected — the remembered tab of its old workspace, or the global
+    // strip's visible tab — may take the selection in its new owner, so several tabs moving at once
+    // never let the last one win and switch the editor away from the one in front (REV-2, R14).
+    const selectedMoved = moved.filter((m) => {
+      const from = previous.get(m.id) ?? null;
+      return from === null ? activeIdRef.current === m.id : selectionRef.current[from] === m.id;
+    });
+    setEditorSelection((sel) => {
+      let changed = false;
+      const next = { ...sel };
+      for (const [workspaceId, id] of Object.entries(next)) {
+        if (moved.some((m) => m.id === id && m.to !== workspaceId)) {
+          delete next[workspaceId];
+          changed = true;
+        }
+      }
+      for (const m of selectedMoved) {
+        if (m.to) {
+          next[m.to] = m.id;
+          changed = true;
+        }
+      }
+      return changed ? next : sel;
+    });
+  }, [ownerById, workspacesLoaded]);
 
   if (!L.loaded || !L.config || !apps) {
     return <div className={styles.loading}>{L.error ? L.error : "Loading…"}</div>;
@@ -415,13 +528,21 @@ export function App() {
   };
   const openApp = (id: string, list: AppDef[] = apps ?? []) => {
     L.selectApp(id);
-    L.touchApp(id);
+    L.touchWorkspace(id);
     hideGitTab();
     setGitTabKept(null);
     setGitToolsOpen(false);
     // A calm start (R9): open on the app's first terminal, or no tab at all when it has no
-    // terminals, so a console or drawer left open on an earlier visit is not reopened.
-    clearEditorSelection(id);
+    // terminals, so a console or drawer left open on an earlier visit is not reopened. A tab that
+    // has just moved into this workspace keeps its carried selection instead (R14).
+    const carried = selectionTransfer.current;
+    if (carried && carried.workspaceId === id) {
+      selectionTransfer.current = null;
+      if (editor.tabs.some((t) => t.id === carried.id)) setEditorSelection((m) => ({ ...m, [id]: carried.id }));
+      else clearEditorSelection(id);
+    } else {
+      clearEditorSelection(id);
+    }
     const target = list.find((a) => a.id === id);
     L.selectTerminal(id, target?.terminals[0]?.id ?? "");
     setView("app");
@@ -433,9 +554,20 @@ export function App() {
     hideGitTab();
     setView("app");
   };
+  // "Open terminal here" (R10): the menu names the folder's owning workspace, so the console is
+  // created there even when another workspace's view is on screen, then it starts in the folder.
+  const openTerminalHere = (folder: string, workspaceId: string) => {
+    const owning = apps?.find((a) => a.id === workspaceId);
+    if (!owning) return;
+    const relative = relativePath(folder, owning.root);
+    if (relative === null) return;
+    openApp(workspaceId);
+    hideGitTab();
+    L.addConsole(workspaceId, null, relative || null);
+  };
 
   const commit = async (next: AppDef[]) => {
-    if (await L.saveApps(next)) setEditing(null);
+    if (await L.saveWorkspaces(next)) setEditing(null);
   };
 
   /** One step: pick a folder, detect terminals, save and open. */
@@ -443,12 +575,12 @@ export function App() {
     const folder = await pickFolder();
     if (!folder) return;
     try {
-      const found = await api.detectProject(folder);
+      const found = await api.detectWorkspace(folder);
       const fresh = newApp();
       const terminals = found.map((s) => suggestionToTerminal(s));
       terminals.forEach((t, i) => (t.name = uniqueName(t.name, terminals.slice(0, i).map((x) => x.name))));
-      const created: AppDef = { ...fresh, name: nameFromPath(folder) || "App", root: folder, terminals };
-      if (await L.saveApps([...apps, created])) openApp(created.id);
+      const created: AppDef = { ...fresh, name: nameFromPath(folder) || "Workspace", root: folder, terminals };
+      if (await L.saveWorkspaces([...apps, created])) openApp(created.id);
     } catch (e) {
       alert(errorText(e));
     }
@@ -515,7 +647,7 @@ export function App() {
       return;
     }
     L.actions.startAll(id);
-    L.touchApp(id);
+    L.touchWorkspace(id);
   };
 
   // F5 runs exactly what the app's on-screen button would at this moment: the same appButton
@@ -553,25 +685,25 @@ export function App() {
   };
 
   // The Files explorer follows where the user is (R4, R5, R13): the selected app's root in the app
-  // view, the root of the app that owns the active editor tab, the parent folder of a Misc
-  // (app-less) file, or the user's home folder when no app root or file path applies. The same
-  // deepest-root lookup the tab groups use decides the owner.
+  // view, the root of the workspace that owns the active editor tab, the parent folder of a Misc
+  // (workspace-less) file, or the user's home folder when no workspace root or file path applies.
+  // The same deepest-root lookup the tab groups use decides the owner.
   const activePath = editor.tabs.find((t) => t.id === editor.activeId)?.path ?? null;
-  const explorer = explorerRoot({ view, apps: apps ?? [], selectedAppId: L.selectedAppId, activePath, homeFolder });
-  // A change of view, selected app or root discards any temporary Up navigation (R4, R5). The
+  const explorer = explorerRoot({ view, workspaces: apps ?? [], selectedWorkspaceId: L.selectedAppId, activePath, homeFolder });
+  // A change of view, selected workspace or root discards any temporary Up navigation (R4, R5). The
   // resolved root, not the active path, is the trigger, so re-pointing a renamed tab to a new
   // path under the same root does not throw away the tree the user was browsing (R9).
   const explorerResetKey = `${view}|${L.selectedAppId ?? ""}|${explorer.root ?? ""}`;
-  // The Files header names the context whose folder is shown: the owning app's name, "Misc" for a
-  // loose file's folder, or "Home" for the home folder (R6). It is null when no root applies, so
-  // the header never invents one. The root selection rules in root.ts are untouched.
+  // The Files header names the context whose folder is shown: the owning workspace's name, "Misc"
+  // for a loose file's folder, or "Home" for the home folder (R6). It is null when no root applies,
+  // so the header never invents one. The root selection rules in root.ts are untouched.
   const filesContext =
     explorer.source === "misc"
       ? "Misc"
       : explorer.source === "home"
         ? "Home"
-        : explorer.source === "app"
-          ? (apps?.find((a) => a.id === explorer.appId)?.name ?? null)
+        : explorer.source === "workspace"
+          ? (apps?.find((a) => a.id === explorer.workspaceId)?.name ?? null)
           : null;
 
   // The palette lists every app-level command the window offers, each with the shortcut that
@@ -594,10 +726,10 @@ export function App() {
     { id: "findThemes", label: "Find themes", run: () => setFinderOpen(true) },
     { id: "resetLayout", label: "Reset layout", run: resetLayout },
   ];
-  if (!(L.status?.locked && L.status.permanent)) paletteActions.push({ id: "addApp", label: "Add app", run: openAdd });
+  if (!(L.status?.locked && L.status.permanent)) paletteActions.push({ id: "addWorkspace", label: "Add workspace", run: openAdd });
   if (view === "app" && app) {
     paletteActions.push(
-      { id: "editApp", label: "Edit app", run: () => openEdit(app) },
+      { id: "editWorkspace", label: "Edit workspace", run: () => openEdit(app) },
       // Start all / Stop all is what F5 does, so the palette shows the real key hint (R6, R12).
       { id: "startAll", label: "Start all", shortcut: shortcutKeys("toggleApp"), run: () => startAll(app.id) },
       { id: "stopAll", label: "Stop all", shortcut: shortcutKeys("toggleApp"), run: () => L.actions.stopAll(app.id) },
@@ -636,7 +768,7 @@ export function App() {
         id: "hideConsole",
         label: "Hide console",
         disabled: onlyWorkspace,
-        disabledReason: onlyWorkspace ? "Only workspace: this app has no terminals." : undefined,
+        disabledReason: onlyWorkspace ? "Only workspace: this workspace has no terminals." : undefined,
         run: hideConsole,
       });
     }
@@ -658,7 +790,7 @@ export function App() {
         onRemoveTheme={(id) => void T.remove(id)}
         onImportTheme={T.importText}
         onFindThemes={() => setFinderOpen(true)}
-        onAddApp={openAdd}
+        onAddWorkspace={openAdd}
         addDisabled={!!L.status?.locked && L.status.permanent}
         editorActive={view === "editor"}
         onEditor={() => setView((v) => (v === "editor" ? "home" : "editor"))}
@@ -735,7 +867,7 @@ export function App() {
             onSelectTerminal={(a, t) => {
               clearEditorSelection(a);
               L.selectTerminal(a, t);
-              L.touchApp(a);
+              L.touchWorkspace(a);
               setView("app");
             }}
             explorer={
@@ -743,10 +875,12 @@ export function App() {
                 root={explorer.root}
                 source={explorer.source}
                 context={filesContext}
+                workspaces={apps ?? []}
                 active={sidebarTab === "files"}
                 resetKey={explorerResetKey}
                 onOpenFile={editor.openPath}
                 editor={editorBridge}
+                onOpenTerminalHere={openTerminalHere}
               />
             }
           />
@@ -754,16 +888,16 @@ export function App() {
 
         <main className={styles.main}>
           {view === "editor" ? (
-            <GlobalEditorView editor={editor} theme={config.theme} apps={apps} palette={T.active} />
+            <GlobalEditorView editor={editor} apps={apps} />
           ) : apps.length === 0 || (!app && !showHome) ? (
             <EmptyState
-              title="No apps yet. An app groups the terminals you run together."
-              buttonLabel="Add your first app"
+              title="No workspaces yet. A workspace groups the terminals you run together."
+              buttonLabel="Add your first workspace"
               onClick={openAdd}
             />
           ) : showHome ? (
             <HomeScreen
-              apps={apps}
+              workspaces={apps}
               stateOf={L.stateOf}
               consoleIdsOf={consoleIdsOf}
               folderExists={folderExists}
@@ -776,8 +910,8 @@ export function App() {
             />
           ) : app ? (
             <>
-              <AppHeader
-                app={app}
+              <WorkspaceHeader
+                workspace={app}
                 states={app.terminals.filter(isExecutable).map((t) => L.stateOf(t.id))}
                 onStartAll={() => startAll(app.id)}
                 onStopAll={() => L.actions.stopAll(app.id)}
@@ -794,11 +928,12 @@ export function App() {
                 open={gitToolsOpen}
                 onOpenChange={setGitToolsOpen}
               />
-              {workspaceOpenFailed && (
+              {workspaceError && (
                 // A workspace-owned file that cannot be read (too large, not found, unreadable) has
                 // no tab to sit in, so its existing message is shown here, in the workspace (R1).
+                // The same place reports a Save that failed on the file tab in front (R11).
                 <div className={styles.error} role="alert">
-                  <span>{editor.error}</span>
+                  <span>{workspaceError}</span>
                   <button
                     onClick={() => {
                       editor.dismissError();
@@ -811,13 +946,13 @@ export function App() {
               )}
               {app.terminals.length === 0 && !onConsole && !onWorkspaceEditor ? (
                 <EmptyState
-                  title="This app has no terminals."
+                  title="This workspace has no terminals."
                   buttonLabel="Add a terminal"
                   onClick={() => setEditing({ app: { ...app, terminals: [newTerminal()] }, isNew: false })}
                 />
               ) : null}
               <TabStrip
-                app={app}
+                workspace={app}
                 selectedTerminalId={L.selectedTerminalId}
                 stateOf={L.stateOf}
                 consoleTabId={consoleId(app.id)}
@@ -844,6 +979,7 @@ export function App() {
                 onStart={() => L.selectedTerminalId && L.actions.start(app.id, L.selectedTerminalId)}
                 onStop={() => L.selectedTerminalId && L.actions.stop(app.id, L.selectedTerminalId)}
                 onRestart={() => L.selectedTerminalId && L.actions.restart(app.id, L.selectedTerminalId)}
+                editorActions={editorActions}
               />
               <div className={styles.termWrap} style={onWorkspaceEditor ? { display: "none" } : undefined}>
                 <div className={styles.termArea}>
@@ -886,7 +1022,7 @@ export function App() {
                       notice={consoleNotice[app.id] || null}
                       onHide={hideConsole}
                       hideDisabledReason={
-                        app.terminals.length === 0 ? "Only workspace: this app has no terminals." : null
+                        app.terminals.length === 0 ? "Only workspace: this workspace has no terminals." : null
                       }
                       onSelect={(id) => L.selectConsole(app.id, id)}
                       onAdd={(shell) => L.addConsole(app.id, shell)}
@@ -898,22 +1034,34 @@ export function App() {
                   </Suspense>
                 )}
               </div>
-              {workspaceEditors.length > 0 && (
-                // One editor surface, kept mounted while a terminal tab is shown so the file's
-                // cursor and undo history survive the switch (R1, R5, A1).
-                <div className={styles.editorArea} style={onWorkspaceEditor ? undefined : { display: "none" }}>
-                  <EditorSurface editor={editor} theme={config.theme} palette={T.active} hidden={!onWorkspaceEditor} />
-                </div>
-              )}
-              {gitTabKept && (
-                <div hidden={gitTab === null}>
-                  <Suspense fallback={null}>
-                    <GitDrawer git={git} tab={gitTabKept} onTab={showGitTab} onClose={closeGitTab} />
-                  </Suspense>
-                </div>
-              )}
             </>
           ) : null}
+
+          {/* The one editor instance for every editor tab, workspace or global (R6). It sits after
+              the view chrome and the terminals area (which stays mounted so consoles survive). */}
+          <EditorStage
+            editor={editor}
+            theme={config.theme}
+            palette={T.active}
+            visible={stageVisible}
+            active={stageActive}
+            hasDocs={hasDocs}
+            showActions={!(view === "app" && onWorkspaceEditor)}
+            mode={view === "app" && onWorkspaceEditor && activeEditorTab ? (editorModes[activeEditorTab.id] ?? "raw") : undefined}
+            newDocHome={view === "app" && app ? app.id : null}
+            onNewDoc={(id) => {
+              // A new document started in a workspace is shown and selected in that workspace (R13).
+              if (view === "app" && app) setEditorSelection((m) => ({ ...m, [app.id]: id }));
+            }}
+          />
+
+          {view === "app" && app && gitTabKept && (
+            <div hidden={gitTab === null}>
+              <Suspense fallback={null}>
+                <GitDrawer git={git} tab={gitTabKept} onTab={showGitTab} onClose={closeGitTab} />
+              </Suspense>
+            </div>
+          )}
 
           {editing && (
             <Suspense fallback={<div className={styles.lazy}>Loading…</div>}>
@@ -973,7 +1121,7 @@ export function App() {
                   }
                 : null
             }
-            deleteApp={
+            deleteWorkspace={
               pendingDelete
                 ? {
                     name: pendingDelete.name,

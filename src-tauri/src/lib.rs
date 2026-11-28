@@ -59,10 +59,10 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_config_dir()?;
             logger::init(&dir);
-            // an installation from before the rename: carry its saved apps and editor files over (copy only)
+            // an installation from before the rename: carry its saved workspaces and editor files over (copy only)
             if let Some(old) = legacy::old_dir_beside(&dir) {
                 match legacy::migrate(&dir, &old) {
-                    Ok(true) => logger::log("carried over saved apps and editor files from the previous version's folder"),
+                    Ok(true) => logger::log("carried over saved workspaces and editor files from the previous version's folder"),
                     Ok(false) => {}
                     Err(e) => logger::log(&format!("could not carry over the previous version's data: {e}")),
                 }
@@ -127,7 +127,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
-            commands::save_apps,
+            commands::save_workspaces,
             commands::set_theme,
             commands::set_shell,
             commands::set_last_running,
@@ -143,12 +143,12 @@ pub fn run() {
             commands::attach,
             commands::open_config_folder,
             commands::quit_app,
-            commands::detect_project,
+            commands::detect_workspace,
             commands::suggest_commands,
             commands::list_subfolders,
             commands::docker_containers,
             commands::set_favourite,
-            commands::touch_app,
+            commands::touch_workspace,
             commands::paths_exist,
             commands::git_info,
             commands::git_changes,
@@ -169,6 +169,7 @@ pub fn run() {
             editor_cmds::editor_list,
             editor_cmds::editor_open,
             editor_cmds::editor_new,
+            editor_cmds::editor_new_in,
             editor_cmds::editor_load,
             editor_cmds::editor_snapshot,
             editor_cmds::editor_save,
@@ -194,6 +195,7 @@ pub fn run() {
             features::explorer::commands::explorer_rename,
             features::explorer::commands::explorer_move,
             features::explorer::commands::explorer_delete,
+            features::explorer::commands::explorer_reveal,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| {

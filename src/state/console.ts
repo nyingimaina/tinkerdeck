@@ -1,35 +1,46 @@
-// The built-in Console tab: unsaved interactive shells per app (BRS 7.8, 7.10). Mirrors model.rs.
+// The built-in Console tab: unsaved interactive shells per workspace (BRS 7.8, 7.10). Mirrors model.rs.
 //
-// `console-<appId>` is the Console tab group; instances are `console-<appId>:<n>[:<shellId>]`.
+// `console-<workspaceId>` is the Console tab group; instances are
+// `console-<workspaceId>:<n>[:<shellId>[:<startFolder>]]`. The folder is relative to the workspace
+// root and only "Open terminal here" sets it (R10).
 
 const PREFIX = "console-";
 
-/** The Console tab group of an app (never started itself). */
-export const consoleId = (appId: string) => `${PREFIX}${appId}`;
+/** The Console tab group of a workspace (never started itself). */
+export const consoleId = (workspaceId: string) => `${PREFIX}${workspaceId}`;
 
 export const isConsoleId = (terminalId: string) => terminalId.startsWith(PREFIX) && terminalId.length > PREFIX.length;
 
-export const consoleInstanceId = (appId: string, n: number, shell?: string | null) =>
-  `${PREFIX}${appId}:${n}${shell ? `:${shell}` : ""}`;
+export const consoleInstanceId = (workspaceId: string, n: number, shell?: string | null, folder?: string | null) =>
+  folder
+    ? `${PREFIX}${workspaceId}:${n}:${shell ?? ""}:${folder}`
+    : `${PREFIX}${workspaceId}:${n}${shell ? `:${shell}` : ""}`;
 
 export interface ConsoleRef {
-  appId: string;
+  workspaceId: string;
   n: number | null;
   shell: string | null;
+  folder: string | null;
 }
 
 export function parseConsoleId(id: string): ConsoleRef | null {
   if (!isConsoleId(id)) return null;
-  const [appId, n, shell] = id.slice(PREFIX.length).split(":");
-  if (!appId) return null;
+  const [workspaceId, n, shell, folder] = id.slice(PREFIX.length).split(":");
+  if (!workspaceId) return null;
   const num = n === undefined ? null : Number.parseInt(n, 10);
-  return { appId, n: Number.isFinite(num as number) ? (num as number) : null, shell: shell || null };
+  return {
+    workspaceId,
+    n: Number.isFinite(num as number) ? (num as number) : null,
+    shell: shell || null,
+    folder: folder || null,
+  };
 }
 
 export interface ConsoleEntry {
   id: string;
   n: number;
   shell: string | null;
+  folder?: string | null;
 }
 
 /** Next free number for an app's consoles (1-based, never reuses a live number). */

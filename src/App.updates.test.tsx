@@ -12,12 +12,12 @@ const h = vi.hoisted(() => ({
 
 vi.mock("./api/tauri", () => {
   const names = [
-    "saveApps", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
-    "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchApp", "setFavourite", "setUpdateSettings",
+    "saveWorkspaces", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
+    "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchWorkspace", "setFavourite", "setUpdateSettings",
     "downloadUpdate", "applyUpdate",
   ];
   for (const n of names) h.api[n] = vi.fn(async () => undefined);
-  for (const n of ["detectProject", "suggestCommands", "listSubfolders", "dockerContainers", "listShells"]) h.api[n] = vi.fn(async () => []);
+  for (const n of ["detectWorkspace", "suggestCommands", "listSubfolders", "dockerContainers", "listShells"]) h.api[n] = vi.fn(async () => []);
   h.api.getConfig = vi.fn(async () => h.view);
   h.api.terminalStates = vi.fn(async () => h.states);
   h.api.pathsExist = vi.fn(async (p: string[]) => p.map(() => true));

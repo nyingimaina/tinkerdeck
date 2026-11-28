@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/explorer/mod.rs",
+      "line": 430,
+      "evidence": "reveal_command does `std::process::Command::new(\"explorer.exe\")` with a bare program name: no absolute path and no current_dir. On Windows, CreateProcessW with an unqualified name searches the directory the app loaded from, then the parent's current directory, before %SystemRoot% (CWE-426 untrusted search path / binary planting). The app never sets its own working directory: src-tauri/src/bin/tdk/client.rs:124 (spawn_detached) starts the window with no current_dir, and installer/tinkerdeck.iss sets no WorkingDir on its shortcuts (lines 53-54, 62, 80), so an app started by the tdk CLI/MCP server or from a shell inherits that shell's working directory (commonly the developer's project folder). An explorer.exe planted in that directory therefore runs with the user's rights the first time Reveal is used. R15 makes this reachable from the explorer context menu on any listed file or folder: src/features/explorer/ExplorerContextMenu.tsx:148 and :166 -> useExplorerOps.reveal (src/features/explorer/useExplorerOps.ts:207-214) -> src/api/explorer.ts:50 -> explorer_reveal (src-tauri/src/features/explorer/commands.rs:179-184) -> reveal_item -> reveal_command. The same bare-name launch already exists at src-tauri/src/commands.rs:215 for open_config_folder, but R15 adds a second, far more frequently used launch point without fixing the search-path weakness.",
+      "description": "Resolve the system File Explorer by absolute path in reveal_command (e.g. env::var_os(\"SystemRoot\") joined with \"explorer.exe\", returning a readable error if it is unavailable) instead of the bare name, keep the current '/select,' + path split so no shell string is built, and change the R15 test to assert the resolved program path rather than the unqualified \"explorer.exe\". A cwd-relative lookup must never decide which executable is started."
+    }
+  ],
+  "verifications": []
+}

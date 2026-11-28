@@ -15,11 +15,11 @@ const h = vi.hoisted(() => ({
 
 vi.mock("./api/tauri", () => {
   for (const n of [
-    "saveApps", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
-    "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchApp", "setFavourite", "setUpdateSettings",
+    "saveWorkspaces", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
+    "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchWorkspace", "setFavourite", "setUpdateSettings",
     "downloadUpdate", "applyUpdate", "gitSwitch", "gitFetch", "gitPull", "gitPush", "gitSync",
   ]) h.api[n] = vi.fn(async () => undefined);
-  for (const n of ["detectProject", "suggestCommands", "listSubfolders", "dockerContainers", "gitChanges", "gitLog", "gitCommitFiles"])
+  for (const n of ["detectWorkspace", "suggestCommands", "listSubfolders", "dockerContainers", "gitChanges", "gitLog", "gitCommitFiles"])
     h.api[n] = vi.fn(async () => []);
   h.api.getConfig = vi.fn(async () => h.view);
   h.api.terminalStates = vi.fn(async () => []);
@@ -141,7 +141,7 @@ describe("App app-level shortcuts", () => {
     expect(within(dialog).getByRole("button", { name: /Switch light\/dark theme/ })).toHaveTextContent("Ctrl+Alt+T");
 
     await userEvent.click(within(dialog).getByRole("button", { name: /Toggle sidebar/ }));
-    expect(await screen.findByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(await screen.findByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
   });
 
@@ -153,9 +153,9 @@ describe("App app-level shortcuts", () => {
     await waitFor(() => expect(h.api.setTheme).toHaveBeenCalledWith("light"));
 
     fireEvent.keyDown(window, { key: "b", ctrlKey: true });
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "b", ctrlKey: true });
-    expect(screen.getByRole("navigation", { name: "Apps" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
 
     const shells = h.api.listShells.mock.calls.length;
     const states = h.api.terminalStates.mock.calls.length;
@@ -261,7 +261,7 @@ describe("App app-level shortcuts", () => {
     expect(within(dialog).getByRole("button", { name: /Open command palette/ })).toHaveTextContent("Ctrl+Shift+P");
     expect(within(dialog).getByRole("button", { name: /Reset layout/ })).not.toHaveTextContent("Ctrl+");
     // A command that only exists while an app is open is not offered before one is open.
-    expect(within(dialog).queryByRole("button", { name: /Edit app/ })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: /Edit workspace/ })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: /Start all/ })).toBeNull();
 
     fireEvent.keyDown(document, { key: "Escape" });
@@ -270,7 +270,7 @@ describe("App app-level shortcuts", () => {
     await openApp();
     fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
     dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
-    for (const name of [/Edit app/, /Start all/, /Stop all/, /Open console/, /New console/]) {
+    for (const name of [/Edit workspace/, /Start all/, /Stop all/, /Open console/, /New console/]) {
       expect(within(dialog).getByRole("button", { name })).toBeInTheDocument();
     }
     // Git has two entry points in the bar, but one palette command each, never a duplicate.
@@ -543,7 +543,7 @@ describe("App app-level shortcuts", () => {
     h.repo = repo();
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
 
     await openApp();
     expect(screen.getByRole("button", { name: "Show git tools" })).toHaveAttribute("aria-expanded", "false");
@@ -555,11 +555,11 @@ describe("App app-level shortcuts", () => {
     localStorage.setItem("td.sidebarCollapsed", "1");
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
 
     const e = press("E", { ctrlKey: true, shiftKey: true });
     expect(e.defaultPrevented).toBe(true);
-    expect(await screen.findByRole("navigation", { name: "Apps" })).toBeInTheDocument();
+    expect(await screen.findByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByRole("region", { name: "Files" })).toBeInTheDocument();
   });

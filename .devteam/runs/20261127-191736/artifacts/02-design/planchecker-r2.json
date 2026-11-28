@@ -1,0 +1,29 @@
+{
+  "summary": "The plan mostly holds, but R6's lazy-load requirement is defeated by the always-mounted EditorStage, R8's Radix menu conflicts with USR-001, and R9 contains an older-build acceptance no automated test can prove.",
+  "conflicts": [
+    {
+      "requirement": "R6",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "The design keeps EditorStage rendered in <main> on every view and only hides it with display:none in the empty state before any file is opened; because EditorStage is the sole mount of the React.lazy EditorSurface/CodeSurface pair, mounting it there imports the editor chunk at startup, so editor code is loaded before the first file is opened.",
+      "evidence": "R6 acceptance: \"Before the first file is opened, the editor code is not loaded.\" Design summary: \"App's <main> is reorganised to render, in order: the view chrome ..., the terminals area ..., exactly one EditorStage, then the git drawer\" and \"EditorStage is the only mount of the existing React.lazy EditorSurface/CodeSurface pair; it is hidden with display:none whenever a terminal, Home or the empty state is on screen\"."
+    },
+    {
+      "requirement": "R8",
+      "against": "USR-001",
+      "kind": "rule",
+      "owner": "requirements",
+      "why": "R8 demands a context menu, and the design satisfies it by adding a non-jattac component, @radix-ui/react-context-menu; USR-001 is blocking and requires the listed jattac menu components (including zest-sidekick-menu and overflow-menu) in preference to any other component that may perform the same menu function, and the design's claim that no jattac package provides one is not an exemption in the rule.",
+      "evidence": "R8: \"Right-clicking a file, a folder or the empty area of the explorer tree opens a context menu.\" USR-001: \"use the following ... jattac.libs.web.zest-sidekick-menu, ... jattac.libs.web.overflow-menu, and jattac-web-poller in preference of any other components or native ui elements that may perform the same function\". Design A1 acceptance: \"package.json and package-lock.json list @radix-ui/react-context-menu and npm run build succeeds with it.\""
+    },
+    {
+      "requirement": "R9",
+      "against": "TEST-001",
+      "kind": "untestable",
+      "owner": "requirements",
+      "why": "R9 makes acceptance depend on the behaviour of an older Tinkerdeck build against a v1 or v2 file; no automated test in this repository can run a previously shipped binary, so QA could never prove these acceptance lines and TEST-001 (every requirement proven by a test that names it) cannot be met for them.",
+      "evidence": "R9: \"An older Tinkerdeck that opens a version 2 file refuses it with its existing 'written by a newer version' message and does not overwrite it.\" R9 acceptance: \"A version 1 file opened by an older build still behaves as it does today.\" TEST-001: \"Every requirement is proven by at least one test that names it.\""
+    }
+  ]
+}

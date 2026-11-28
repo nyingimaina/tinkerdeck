@@ -12,12 +12,12 @@ const h = vi.hoisted(() => ({
 
 vi.mock("./api/tauri", () => {
   const names = [
-    "saveApps", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
-    "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchApp", "setFavourite", "checkUpdate",
+    "saveWorkspaces", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
+    "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchWorkspace", "setFavourite", "checkUpdate",
     "downloadUpdate", "applyUpdate", "setUpdateSettings", "gitSwitch", "gitFetch", "gitPull", "gitPush", "gitSync",
   ];
   for (const n of names) h.api[n] = vi.fn(async () => undefined);
-  for (const n of ["detectProject", "suggestCommands", "listSubfolders", "dockerContainers", "gitChanges", "gitLog", "gitCommitFiles"])
+  for (const n of ["detectWorkspace", "suggestCommands", "listSubfolders", "dockerContainers", "gitChanges", "gitLog", "gitCommitFiles"])
     h.api[n] = vi.fn(async () => []);
   h.api.getConfig = vi.fn(async () => h.view);
   h.api.terminalStates = vi.fn(async () => h.states);
@@ -92,11 +92,11 @@ describe("Palette and remembered layout", () => {
     expect(toggle()).toHaveAttribute("aria-pressed", "false");
 
     await userEvent.click(toggle());
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     expect(toggle()).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.keyDown(window, { key: "b", ctrlKey: true });
-    expect(screen.getByRole("navigation", { name: "Apps" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
     expect(toggle()).toHaveAttribute("aria-pressed", "false");
 
     await openApp();
@@ -112,7 +112,7 @@ describe("Palette and remembered layout", () => {
     await openApp();
     fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
     const dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
-    for (const name of [/Toggle sidebar/, /Reset layout/, /Edit app/, /Open console/]) {
+    for (const name of [/Toggle sidebar/, /Reset layout/, /Edit workspace/, /Open console/]) {
       expect(within(dialog).getByRole("button", { name })).toBeInTheDocument();
     }
     await userEvent.type(within(dialog).getByLabelText("Search commands"), "no-such-command");
@@ -136,7 +136,7 @@ describe("Palette and remembered layout", () => {
     const dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
     await userEvent.click(within(dialog).getByRole("button", { name: /Reset layout/ }));
 
-    expect(screen.getByRole("navigation", { name: "Apps" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByRole("complementary", { name: "Git" })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Consoles" })).toBeNull();
@@ -221,7 +221,7 @@ describe("Palette and remembered layout", () => {
     render(<App />);
     await openApp();
     await userEvent.click(screen.getByRole("button", { name: "Edit Qonsol" }));
-    const nameInput = await screen.findByLabelText("App name");
+    const nameInput = await screen.findByLabelText("Workspace name");
     await userEvent.clear(nameInput);
     await userEvent.type(nameInput, "Renamed");
 
@@ -229,20 +229,20 @@ describe("Palette and remembered layout", () => {
     const dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
     await userEvent.click(within(dialog).getByRole("button", { name: /Reset layout/ }));
 
-    expect(screen.getByRole("complementary", { name: "Edit app" })).toBeInTheDocument();
-    expect(screen.getByLabelText("App name")).toHaveValue("Renamed");
+    expect(screen.getByRole("complementary", { name: "Edit workspace" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Workspace name")).toHaveValue("Renamed");
   });
 
   it("R9: the sidebar state survives a restart and a corrupt saved value falls back to the calm default", async () => {
     const first = render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await userEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     first.unmount();
 
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -250,7 +250,7 @@ describe("Palette and remembered layout", () => {
     localStorage.setItem("td.sidebarCollapsed", "\u0000not-a-flag");
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    expect(screen.getByRole("navigation", { name: "Apps" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("aria-pressed", "false");
   });
 
@@ -286,7 +286,7 @@ describe("Palette and remembered layout", () => {
     expect(await screen.findByRole("dialog", { name: "Find themes" }, { timeout: 5000 })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Edit Qonsol" }));
-    expect(await screen.findByRole("complementary", { name: "Edit app" })).toBeInTheDocument();
+    expect(await screen.findByRole("complementary", { name: "Edit workspace" })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Utilities" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Check for updates" }));
@@ -304,7 +304,7 @@ describe("Palette and remembered layout", () => {
     expect(screen.queryByRole("dialog", { name: "Switch branch" })).toBeNull();
     expect(screen.queryByRole("dialog", { name: "Find themes" })).toBeNull();
     expect(screen.queryByRole("dialog", { name: "Help" })).toBeNull();
-    expect(screen.queryByRole("complementary", { name: "Edit app" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Edit workspace" })).toBeNull();
     expect(screen.queryByText(/You have the latest version/)).toBeNull();
   });
 
@@ -317,9 +317,9 @@ describe("Palette and remembered layout", () => {
     await userEvent.click(await screen.findByRole("button", { name: /Changes/ }));
     expect(await screen.findByRole("complementary", { name: "Git" })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "+ App" }));
-    const pane = await screen.findByRole("complementary", { name: "Add app" });
-    await userEvent.type(within(pane).getByLabelText("App name"), "Fresh");
+    await userEvent.click(screen.getByRole("button", { name: "+ Workspace" }));
+    const pane = await screen.findByRole("complementary", { name: "Add workspace" });
+    await userEvent.type(within(pane).getByLabelText("Workspace name"), "Fresh");
     await userEvent.type(within(pane).getByLabelText("Root folder"), "C:\\fresh");
     await userEvent.click(within(pane).getByRole("button", { name: "+ Add a terminal" }));
     await userEvent.click(within(pane).getByRole("button", { name: "Save" }));

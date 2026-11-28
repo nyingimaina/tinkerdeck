@@ -20,6 +20,11 @@ vi.mock("../api/editor", () => ({
   },
 }));
 
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
+
 import { editorApi } from "../api/editor";
 import { useEditor, type EditorController } from "./useEditor";
 
@@ -128,6 +133,29 @@ describe("useEditor", () => {
     expect(ctl.current.tabs[0].dirty).toBe(false);
     await flush(2000);
     expect(m.snapshot).not.toHaveBeenCalled(); // nothing left to snapshot after saving
+  });
+
+  it("R11: tracks the document whose save failed, clears it on a later save and on dismiss", async () => {
+    m.list.mockResolvedValue({ open: [entry("a")], bin: [] });
+    m.load.mockResolvedValue(doc("a", "alpha"));
+    m.save.mockRejectedValueOnce(new Error("The file is locked.")).mockResolvedValue(doc("a", "alpha"));
+    await mount();
+
+    await act(async () => ctl.current.save("a"));
+    expect(ctl.current.saveError).toEqual({ id: "a", message: "The file is locked." });
+    expect(ctl.current.error).toBe("The file is locked.");
+
+    // A later successful save of that document clears the saved failure.
+    await act(async () => ctl.current.save("a"));
+    expect(ctl.current.saveError).toBeNull();
+
+    // A fresh failure is cleared together with the other editor error when dismissed.
+    m.save.mockRejectedValueOnce(new Error("Still locked."));
+    await act(async () => ctl.current.save("a"));
+    expect(ctl.current.saveError?.message).toBe("Still locked.");
+    act(() => ctl.current.dismissError());
+    expect(ctl.current.saveError).toBeNull();
+    expect(ctl.current.error).toBeNull();
   });
 
   it("asks where to save a new document, and does nothing if the dialog is cancelled", async () => {
@@ -354,5 +382,84 @@ describe("explorer file operations keep the editor in step (R9)", () => {
     });
 
     expect(ctl.current.dirtyTitlesUnder("C:/x/lib")).toEqual(["a.ts"]);
+  });
+});
+
+describe("a new document's home workspace (R13, A2, A1)", () => {
+  it("R13: newDoc records the workspace on screen as the home and returns the new tab id", async () => {
+    m.newDoc.mockResolvedValue(doc("n", "", { path: null, title: "new 1", homeWorkspaceId: "shop" }));
+    await mount();
+
+    let created: string | null = null;
+    await act(async () => {
+      created = await ctl.current.newDoc("shop");
+    });
+
+    expect(m.newDoc).toHaveBeenCalledWith("shop");
+    expect(created).toBe("n");
+    expect(ctl.current.tabs[0]).toMatchObject({ id: "n", path: null, title: "new 1", homeWorkspaceId: "shop" });
+  });
+
+  it("A2: newDoc with no home behaves like the existing new document (unowned)", async () => {
+    m.newDoc.mockResolvedValue(doc("n", "", { path: null, title: "new 1", homeWorkspaceId: null }));
+    await mount();
+
+    await act(async () => {
+      await ctl.current.newDoc();
+    });
+
+    expect(m.newDoc).toHaveBeenCalledWith(undefined);
+    expect(ctl.current.tabs[0].homeWorkspaceId ?? null).toBeNull();
+  });
+
+  it("R13: cancelling Save as leaves the document with its home and its typed text", async () => {
+    m.newDoc.mockResolvedValue(doc("n", "", { path: null, title: "new 1", homeWorkspaceId: "shop" }));
+    m.pickSavePath.mockResolvedValue(null);
+    await mount();
+
+    await act(async () => {
+      await ctl.current.newDoc("shop");
+    });
+    act(() => ctl.current.setContent("n", "not saved yet"));
+    await act(async () => ctl.current.save("n"));
+
+    expect(m.save).not.toHaveBeenCalled();
+    expect(ctl.current.tabs[0]).toMatchObject({ id: "n", path: null, homeWorkspaceId: "shop", dirty: true });
+    expect(ctl.current.active?.content).toBe("not saved yet");
+  });
+
+  it("A1: a never-saved document remembered from last time keeps its home when the window starts", async () => {
+    m.list.mockResolvedValue({
+      open: [entry("n", { path: null, title: "new 1", homeWorkspaceId: "shop" })],
+      bin: [],
+    });
+    m.load.mockResolvedValue(doc("n", "", { path: null, title: "new 1", dirty: true, homeWorkspaceId: "shop" }));
+    await mount();
+
+    expect(ctl.current.tabs[0]).toMatchObject({ id: "n", homeWorkspaceId: "shop", dirty: true });
+  });
+});
+
+const realEditorApi = () => vi.importActual<typeof import("../api/editor")>("../api/editor");
+
+describe("the editor api boundary (A2, QA-1)", () => {
+  it("A2: newDoc calls editor_new_in with the home workspace id and returns the created document", async () => {
+    const { editorApi: real } = await realEditorApi();
+    const created = doc("n", "", { path: null, title: "new 1", homeWorkspaceId: "shop" });
+    invoke.mockResolvedValue(created);
+
+    await expect(real.newDoc("shop")).resolves.toEqual(created);
+    expect(invoke).toHaveBeenCalledWith("editor_new_in", { home: "shop" });
+  });
+
+  it("A2: newDoc sends home null when called with no workspace or an explicit null", async () => {
+    const { editorApi: real } = await realEditorApi();
+    invoke.mockResolvedValue(doc("n", "", { path: null, title: "new 1" }));
+
+    await real.newDoc();
+    expect(invoke).toHaveBeenLastCalledWith("editor_new_in", { home: null });
+
+    await real.newDoc(null);
+    expect(invoke).toHaveBeenLastCalledWith("editor_new_in", { home: null });
   });
 });

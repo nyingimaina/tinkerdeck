@@ -24,7 +24,7 @@ interface Props {
 
 /**
  * The command palette (R7/R10). cmdk 1.1.1 renders the searchable list inside the same dialog
- * shell and button rows as before: every app-level action is a real button with its name, its
+ * shell and button rows as before: every workspace-level action is a real button with its name, its
  * real shortcut or a "No shortcut" note, and a visible reason when it cannot run now. Filtering
  * stays the existing case-insensitive name match (cmdk's own filter is off, so the observable
  * behaviour is unchanged), Escape closes it, and choosing an action runs it once and closes it.
@@ -135,7 +135,7 @@ export function CommandPalette({ actions, onClose }: Props) {
 
 export interface ConfirmDialogsProps {
   save: { count: number; onConfirm: () => void; onCancel: () => void } | null;
-  deleteApp: { name: string; onConfirm: () => void; onCancel: () => void } | null;
+  deleteWorkspace: { name: string; onConfirm: () => void; onCancel: () => void } | null;
   closeConsole: { title: string; onConfirm: () => void; onCancel: () => void } | null;
   switchBranch: {
     branch: string;
@@ -153,7 +153,7 @@ export interface ConfirmDialogsProps {
  * their bodies (titles, sentences and action words) is part of the initial view (R5); a dialog
  * loads this chunk the first time one of them opens.
  */
-export function ConfirmDialogs({ save, deleteApp, closeConsole, switchBranch, restore, quit }: ConfirmDialogsProps) {
+export function ConfirmDialogs({ save, deleteWorkspace, closeConsole, switchBranch, restore, quit }: ConfirmDialogsProps) {
   return (
     <>
       {save && (
@@ -168,15 +168,15 @@ export function ConfirmDialogs({ save, deleteApp, closeConsole, switchBranch, re
         </Dialog>
       )}
 
-      {deleteApp && (
+      {deleteWorkspace && (
         <Dialog
-          title={`Delete ${deleteApp.name}?`}
+          title={`Delete ${deleteWorkspace.name}?`}
           actions={[
-            { label: "Delete", kind: "danger", onClick: deleteApp.onConfirm },
-            { label: "Cancel", onClick: deleteApp.onCancel },
+            { label: "Delete", kind: "danger", onClick: deleteWorkspace.onConfirm },
+            { label: "Cancel", onClick: deleteWorkspace.onCancel },
           ]}
         >
-          This removes the app and its terminals from Tinkerdeck. Anything running is stopped first. Your project files
+          This removes the workspace and its terminals from Tinkerdeck. Anything running is stopped first. Your files
           are not touched.
         </Dialog>
       )}
@@ -210,7 +210,7 @@ export function ConfirmDialogs({ save, deleteApp, closeConsole, switchBranch, re
 
       {restore && (
         <Dialog
-          title="Start the apps that were running last time?"
+          title="Start the workspaces that were running last time?"
           actions={[
             { label: "Start them", kind: "primary", onClick: restore.onStart },
             { label: "No, thanks", onClick: restore.onDismiss },
@@ -256,8 +256,8 @@ export function HelpDialog({ version, autoCheck, phase, upToDate, available, err
   return (
     <Dialog title="Help" actions={[{ label: "Close", onClick: onClose }]}>
       <ul className={styles.help}>
-        <li>An app is a group of terminals. Each terminal is a folder plus a command, run in the shell you choose.</li>
-        <li>Home shows your favourites (star an app), recent apps and what is running now.</li>
+        <li>A workspace is a group of terminals. Each terminal is a folder plus a command, run in the shell you choose.</li>
+        <li>Home shows your favourites (star a workspace), recent workspaces and what is running now.</li>
         <li>Stop presses Ctrl+C first, then kills the whole process tree, so ports are released.</li>
         <li>
           Commands that start something and exit (such as <code>docker start db</code>) show as <b>Detached</b> when the

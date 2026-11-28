@@ -10,30 +10,30 @@ import { isConsoleId } from "./console";
 
 export interface EditorTabOwnership<T> {
   /** Open editors per registered workspace id, in the order they were opened. */
-  byApp: Record<string, T[]>;
+  byWorkspace: Record<string, T[]>;
   /** Editors with no workspace home: unowned files and unsaved documents. */
   unowned: T[];
 }
 
 /**
- * Split the open editors by owner once: the workspace strips read `byApp` and the global strip
+ * Split the open editors by owner once: the workspace strips read `byWorkspace` and the global strip
  * reads `unowned`. Workspaces with nothing open are simply absent (look them up with `?? []`).
  */
-export function partitionTabs<T extends { path: string | null }>(
+export function partitionTabs<T extends { path: string | null; homeWorkspaceId?: string | null }>(
   tabs: T[],
-  apps: Pick<AppDef, "id" | "name" | "root">[],
+  workspaces: Pick<AppDef, "id" | "name" | "root">[],
 ): EditorTabOwnership<T> {
-  const byApp: Record<string, T[]> = {};
+  const byWorkspace: Record<string, T[]> = {};
   const unowned: T[] = [];
-  for (const group of groupTabs(tabs, apps)) {
-    if (group.appId === null) unowned.push(...group.tabs);
-    else byApp[group.appId] = group.tabs;
+  for (const group of groupTabs(tabs, workspaces)) {
+    if (group.workspaceId === null) unowned.push(...group.tabs);
+    else byWorkspace[group.workspaceId] = group.tabs;
   }
-  return { byApp, unowned };
+  return { byWorkspace, unowned };
 }
 
-export function editorsOf<T>(ownership: EditorTabOwnership<T>, appId: string): T[] {
-  return ownership.byApp[appId] ?? [];
+export function editorsOf<T>(ownership: EditorTabOwnership<T>, workspaceId: string): T[] {
+  return ownership.byWorkspace[workspaceId] ?? [];
 }
 
 export interface WorkspaceTabSelection {

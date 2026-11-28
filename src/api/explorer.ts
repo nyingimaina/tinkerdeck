@@ -46,6 +46,8 @@ export const explorerApi = {
   drives: () => invoke<ExplorerEntry[]>("explorer_drives"),
   /** The user's home folder, or null when the core cannot determine one (R13, A1). */
   home: () => invoke<string | null>("explorer_home"),
+  /** Reveal an item in File Explorer with that item selected (R8). */
+  reveal: (path: string) => invoke<void>("explorer_reveal", { path }),
   /** Create an empty file or folder inside `path`; returns the new item's path (R9). */
   create: (path: string, name: string, kind: ExplorerItemKind) =>
     invoke<string>("explorer_create", { path, name, kind }),

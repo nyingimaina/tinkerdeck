@@ -1,0 +1,31 @@
+{
+  "summary": "Slice 6 of the Workspace rename (R7): the tdk MCP server now takes a `workspace` argument on every workspace-scoped tool and routes workspace.up, workspace.down, workspace.add and workspace.detect (previously app.* with an `app` argument); its instructions, tool descriptions and log-cursor key use the Workspace name. The LLM documentation was brought to the same naming: installer/llm-readme.md documents the `workspace` parameter and <workspace> positional arguments, llms.txt uses workspace wording, and BRS-app-launcher.md names the registered concept Workspace throughout (its config example is now version 2 with a workspaces key, save_workspaces and workspace.up). Wording where 'app' means Tinkerdeck itself (for example 'restarts the app', the com.tinkerdeck.app identifier) is unchanged. Added a test that proves the MCP surface and both LLM docs use Workspace and no App/Project concept, and kept the existing tests that keep the guide, llms.txt, CLI flags and RPC names in step. Build, clippy, the full Rust suite and the full Vitest suite all pass.",
+  "tests": [
+    {
+      "name": "r7_mcp_tools_and_docs_speak_of_workspaces",
+      "file": "src-tauri/src/bin/tdk/mcp.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "r7_up_down_add_and_detect_send_workspace_rpcs_with_a_workspace_parameter",
+      "file": "src-tauri/src/bin/tdk/cli.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "the_guide_documents_every_tool_and_every_parameter_of_every_tool",
+      "file": "src-tauri/src/bin/tdk/mcp.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "llms_txt_and_the_server_instructions_name_every_tool",
+      "file": "src-tauri/src/bin/tdk/mcp.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "tool_calls_map_to_engine_methods",
+      "file": "src-tauri/src/bin/tdk/mcp.rs",
+      "requirements": ["R7"]
+    }
+  ],
+  "kickbacks": []
+}

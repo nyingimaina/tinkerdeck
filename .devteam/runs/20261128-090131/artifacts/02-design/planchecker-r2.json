@@ -1,0 +1,21 @@
+{
+  "summary": "Mostly consistent, but R13's unconditional Ctrl+N acceptance contradicts R12's editor-only shortcut scope, and R15's demand for a new Tauri command contradicts a design that deliberately builds none.",
+  "conflicts": [
+    {
+      "requirement": "R13",
+      "against": "R12",
+      "kind": "requirement",
+      "owner": "requirements",
+      "why": "R13 acceptance 1 says Ctrl+N while a workspace is on screen creates a tab in that workspace's strip, with no condition on which tab is in front; R12 says Ctrl+N is handled only while an editor tab is the visible tab, so with a terminal or Console tab selected in that same workspace Ctrl+N must reach the terminal and create nothing. Both cannot hold in that state, and the design itself already decides for R12 (A3 acceptance 3), leaving R13 acceptance 1 unmet as written.",
+      "evidence": "R13: \"Ctrl+N or New while the Shop workspace is on screen creates an unsaved editor tab in the Shop strip.\" R12: \"Editor shortcuts Ctrl+S, Ctrl+Shift+S (Save as), Ctrl+N, Ctrl+O and Ctrl+W apply only while an editor tab is the visible tab; when a terminal or Console tab is selected they are not handled by the editor and the key goes to the terminal.\" Design A3 acceptance: \"Ctrl+N continues to be handled by the editor only while an editor tab is visible (R12).\""
+    },
+    {
+      "requirement": "R15",
+      "against": "design",
+      "kind": "design",
+      "owner": "requirements",
+      "why": "R15's first clause requires a NEW Tauri command; the design builds none and states the reveal command, its core, registration and window wrapper already exist in the working tree, with this revision adding only tests. Adding a second command would duplicate the existing one (against USR-003), so the requirement's wording has to change to describe the existing command rather than a new one.",
+      "evidence": "R15: \"(Core) A new Tauri command reveals an arbitrary existing file or folder in Windows File Explorer by running explorer.exe with the path as a separate argument, and it validates that the path exists before opening anything.\" Design summary: \"R15's explorer_reveal command, reveal_item core, lib.rs registration and src/api/explorer.ts wrapper already exist in the working tree; this revision keeps them and covers them with tests.\""
+    }
+  ]
+}

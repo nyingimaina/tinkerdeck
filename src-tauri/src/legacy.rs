@@ -1,7 +1,7 @@
 //! Carrying an existing installation over from the product's earlier name ("Lite Commander").
 //!
 //! The data folder is named after the app identifier, so renaming the app moves it. The first start
-//! copies the old folder's saved apps, backup and editor store into the new one. The old folder is
+//! copies the old folder's saved workspaces, backup and editor store into the new one. The old folder is
 //! never changed or deleted, so going back to an old build still works.
 
 use std::path::Path;
@@ -20,7 +20,7 @@ pub fn migrate(new_dir: &Path, old_dir: &Path) -> Result<bool, String> {
     let (old_cfg, new_cfg) = (old_dir.join(OLD_CONFIG_FILE), new_dir.join(NEW_CONFIG_FILE));
     if old_cfg.is_file() && !new_cfg.exists() {
         std::fs::create_dir_all(new_dir).map_err(|e| e.to_string())?;
-        std::fs::copy(&old_cfg, &new_cfg).map_err(|e| format!("Could not carry over your saved apps: {e}"))?;
+        std::fs::copy(&old_cfg, &new_cfg).map_err(|e| format!("Could not carry over your saved workspaces: {e}"))?;
         let (old_bak, new_bak) = (old_dir.join(format!("{OLD_CONFIG_FILE}.bak")), new_dir.join(format!("{NEW_CONFIG_FILE}.bak")));
         if old_bak.is_file() && !new_bak.exists() {
             let _ = std::fs::copy(&old_bak, &new_bak);
@@ -93,13 +93,13 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_overwritten_once_the_new_folder_has_its_own_apps() {
+    fn nothing_is_overwritten_once_the_new_folder_has_its_own_workspaces() {
         let t = TempDir::new().unwrap();
         let (old, new) = (t.path().join(OLD_DIR_NAME), t.path().join("com.tinkerdeck.app"));
-        write(&old.join(OLD_CONFIG_FILE), "old apps");
-        write(&new.join(NEW_CONFIG_FILE), "new apps");
+        write(&old.join(OLD_CONFIG_FILE), "old workspaces");
+        write(&new.join(NEW_CONFIG_FILE), "new workspaces");
         assert!(!migrate(&new, &old).unwrap());
-        assert_eq!(std::fs::read_to_string(new.join(NEW_CONFIG_FILE)).unwrap(), "new apps");
+        assert_eq!(std::fs::read_to_string(new.join(NEW_CONFIG_FILE)).unwrap(), "new workspaces");
     }
 
     #[test]

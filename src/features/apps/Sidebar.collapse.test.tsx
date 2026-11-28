@@ -23,7 +23,7 @@ const setup = (collapsed: boolean) => {
 describe("collapsible left pane", () => {
   it("expanded: shows names and a collapse button", async () => {
     const h = setup(false);
-    expect(screen.getByRole("navigation", { name: "Apps" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
     expect(screen.getByText("Qonsol")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(h.onTogglePane).toHaveBeenCalled();
@@ -32,7 +32,7 @@ describe("collapsible left pane", () => {
   it("A2: expanded keeps the Home row and app rows beside the new Projects | Files strip", () => {
     setup(false);
     expect(screen.getByRole("tablist")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Projects" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Workspaces" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Qonsol")).toBeInTheDocument();
     expect(screen.getByText("api")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Home/ })).toBeInTheDocument();
@@ -40,16 +40,16 @@ describe("collapsible left pane", () => {
 
   it("R3: the collapsed rail marks the active tab and leaves the other one inactive", () => {
     setup(true);
-    expect(screen.getByRole("button", { name: "Projects" }).className).toContain("railOn");
+    expect(screen.getByRole("button", { name: "Workspaces" }).className).toContain("railOn");
     expect(screen.getByRole("button", { name: "Files" }).className).not.toContain("railOn");
   });
 
   it("collapsed: a narrow rail with expand, Home and one button per app with its status dot", async () => {
     const h = setup(true);
-    expect(screen.getByRole("navigation", { name: "Apps (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     expect(screen.queryByText("pdfer")).toBeNull(); // names are hidden
     expect(screen.getByRole("button", { name: "Open Qonsol" })).toHaveTextContent("Q");
-    expect(screen.getByRole("img", { name: "App status: green" })).toBeInTheDocument(); // Qonsol is running
+    expect(screen.getByRole("img", { name: "Workspace status: green" })).toBeInTheDocument(); // Qonsol is running
     await userEvent.click(screen.getByRole("button", { name: "Open pdfer" }));
     expect(h.onSelectApp).toHaveBeenCalledWith("a2");
     await userEvent.click(screen.getByRole("button", { name: "Home" }));

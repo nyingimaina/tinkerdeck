@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import ZestTabs from "jattac.libs.web.zest-tabs";
 import { canStart, canStop, type AppDef, type TermState } from "../../state/model";
 import { isConsoleId } from "../../state/console";
@@ -12,7 +13,7 @@ export interface TabStripEditor {
 }
 
 interface Props {
-  app: AppDef;
+  workspace: AppDef;
   selectedTerminalId: string | null;
   stateOf: (terminalId: string) => TermState;
   /** Called with a terminal id, `consoleTabId` for the Console, or an editor id (the parent decides). */
@@ -20,7 +21,7 @@ interface Props {
   onStart: () => void;
   onStop: () => void;
   onRestart: () => void;
-  /** The Console tab group of this app. Omit to hide the Console tab. */
+  /** The Console tab group of this workspace. Omit to hide the Console tab. */
   consoleTabId?: string;
   /** State shown by the Console tab: the worst/most-alive of its instances. */
   consoleState?: TermState;
@@ -30,6 +31,12 @@ interface Props {
   activeTabId?: string | null;
   /** Close an editor tab from the strip without selecting it first (R1, R4). */
   onCloseEditor?: (id: string) => void;
+  /**
+   * What the action slot offers while an editor tab is the selected tab: Save, Save as and
+   * Raw/Preview (R11). When omitted the terminal actions stay in place, so a strip with editor
+   * tabs still behaves as it always has.
+   */
+  editorActions?: ReactNode;
 }
 
 /**
@@ -38,7 +45,7 @@ interface Props {
  * reachable by keyboard through ZestTabs. Buttons are disabled, never hidden.
  */
 export function TabStrip({
-  app,
+  workspace,
   selectedTerminalId,
   stateOf,
   onSelect,
@@ -50,12 +57,14 @@ export function TabStrip({
   editors = [],
   activeTabId,
   onCloseEditor,
+  editorActions,
 }: Props) {
   const editorActive = !!activeTabId && editors.some((e) => e.id === activeTabId);
+  const showEditorActions = editorActive && editorActions !== undefined;
   const current = !editorActive && selectedTerminalId ? stateOf(selectedTerminalId) : null;
   const onConsole = !editorActive && !!selectedTerminalId && isConsoleId(selectedTerminalId);
   const items = [
-    ...app.terminals.map((t) => ({
+    ...workspace.terminals.map((t) => ({
       value: t.id,
       label: (
         <span className={styles.label}>
@@ -102,18 +111,26 @@ export function TabStrip({
   return (
     <div className={styles.strip}>
       <div className={styles.tabs}>
-        {items.length > 0 && <ZestTabs id={`tabs-${app.id}`} items={items} activeValue={active} onChange={onSelect} />}
+        {items.length > 0 && <ZestTabs id={`tabs-${workspace.id}`} items={items} activeValue={active} onChange={onSelect} />}
       </div>
       <div className={styles.actions}>
-        <button onClick={onStart} disabled={!current || !canStart(current)}>
-          ▶ Start
-        </button>
-        <button onClick={onStop} disabled={!current || !canStop(current)}>
-          ■ Stop
-        </button>
-        <button onClick={onRestart} disabled={!current || !(canStart(current) || canStop(current))}>
-          ↻ Restart
-        </button>
+        {showEditorActions ? (
+          <div className={styles.editorActions} role="toolbar" aria-label="Editor actions">
+            {editorActions}
+          </div>
+        ) : (
+          <>
+            <button onClick={onStart} disabled={!current || !canStart(current)}>
+              ▶ Start
+            </button>
+            <button onClick={onStop} disabled={!current || !canStop(current)}>
+              ■ Stop
+            </button>
+            <button onClick={onRestart} disabled={!current || !(canStart(current) || canStop(current))}>
+              ↻ Restart
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

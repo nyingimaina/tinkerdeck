@@ -2,8 +2,8 @@
 //! slow or large folder never holds up the window.
 
 use super::{
-    create_item, delete_item_with, drives, home_folder, list_level, move_item, rename_item, Entry,
-    ItemKind, Listing,
+    create_item, delete_item_with, drives, home_folder, list_level, move_item, rename_item,
+    reveal_item, Entry, ItemKind, Listing,
 };
 use crate::editor::{Entry as EditorEntry, Store};
 use crate::editor_cmds::{now, E};
@@ -172,6 +172,15 @@ pub async fn explorer_delete(s: E<'_>, path: String) -> Result<ExplorerOp, Strin
         Ok(op) => op,
         Err(e) => Err(format!("The item could not be deleted: {e}")),
     }
+}
+
+/// Reveal an item in File Explorer with that item selected (R8).
+#[tauri::command]
+pub async fn explorer_reveal(path: String) -> Result<(), String> {
+    let item = PathBuf::from(path);
+    tauri::async_runtime::spawn_blocking(move || reveal_item(&item))
+        .await
+        .map_err(|e| format!("File Explorer could not be opened: {e}"))?
 }
 
 #[tauri::command]

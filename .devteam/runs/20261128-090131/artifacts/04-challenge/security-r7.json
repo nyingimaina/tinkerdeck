@@ -1,0 +1,19 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src-tauri/src/commands.rs",
+      "line": 215,
+      "evidence": "open_config_folder still does std::process::Command::new(\"explorer.exe\") with the bare program name and no current_dir, so on Windows the cwd-relative search can start a planted explorer.exe (CWE-426). It is reachable from the Utilities menu: src/App.tsx:808 (\"Open folder\" -> api.openConfigFolder) -> src/api/tauri.ts:41 -> commands::open_config_folder. The window can be started with an attacker-influenced working directory because src-tauri/src/bin/tdk/client.rs:124 (spawn_detached) sets no current_dir and installer/tinkerdeck.iss sets no WorkingDir. This is the second, older location of the same root cause that SEC-1 fixed only at the R15 reveal site; commands.rs is pre-existing old code outside this revision, so it is not raised as blocking and is not required for R15.",
+      "description": "Resolve explorer.exe by its absolute system path here too (the same SystemRoot lookup now used in src-tauri/src/features/explorer/mod.rs:431), so an unqualified program name never decides which executable starts. Deferred as advisory because it predates this revision and no requirement touches it."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "src-tauri/src/features/explorer/mod.rs:431-441: reveal_command now reads env::var_os(\"SystemRoot\"), returns a readable error when it is empty or absent, and builds the program as PathBuf::from(root).join(\"explorer.exe\") (an absolute path, no bare name and no current_dir), while still passing \"/select,\" and the path as two separate arguments (:439) so no shell string is built. reveal_item (:447-454) validates via reveal_item_with -> exists() before spawning. The R15 test src-tauri/tests/explorer_ops.rs (r15_reveal_runs_explorer_exe_with_the_path_as_its_own_argument_not_a_shell_string) now asserts command.get_program() == PathBuf::from(SystemRoot).join(\"explorer.exe\") and that the args are exactly [\"/select,\", path], so the cwd-relative lookup SEC-1 described is gone from the reveal path."
+    }
+  ]
+}

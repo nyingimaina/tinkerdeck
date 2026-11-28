@@ -1,0 +1,20 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src/features/explorer/ExplorerPanel.contextmenu.test.tsx:143-155 right-clicks the tree body while the root read is still pending (api.list returns a never-settling promise), asserts the 'Loading…' status is visible, then opens the menu and checks New file/New folder/Refresh/Show hidden files are present and enabled with no Open; :157-174 expands a folder whose listing has no children, right-clicks the 'Empty folder' area and asserts the same empty-space menu with no Rename and no Open. Ran `npx vitest run src/features/explorer/ExplorerPanel.contextmenu.test.tsx`: all 15 tests pass. The R8 edge case (right-click while loading, or on an empty folder) is now covered."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "Still no test for the cursor/undo half of the R6 acceptance line 'Each editor tab keeps its own document state and cursor position while another tab is displayed'. CodeSurface still keeps per-document CodeMirror state in its `states` map (src/features/editor/CodeSurface.tsx:40, saved/restored at :118-127), but every editor test mocks CodeSurface with a plain div/textarea; EditorStage.test.tsx:68-176 and App.editor.test.tsx:178,196 only assert the same DOM node and the same text survive a tab switch. A regression that dropped the saved state map would leave the suite green. All jsx/tsx test files were searched for cursor/undo/caret/selection: no editor test asserts either."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "The saved-file message still says 'Your saved workspaces ...' in the code (src-tauri/src/config.rs:89, :99, :110), but no test pins the word. config.rs:403 asserts only `.contains(\"could not be read\")` and config.rs:519 only `.contains(\"written by a newer version\")`; src/App.test.tsx:195 supplies the fixture 'Your saved apps could not be read'. A revert of the message to 'apps' would not fail any test, so the R7 acceptance line 'Messages about the saved file say workspaces' remains unproven."
+    }
+  ]
+}

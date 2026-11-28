@@ -163,9 +163,9 @@ describe("update UI", () => {
     expect(screen.getByText(/1 terminal is running/)).toBeInTheDocument();
   });
 
-  it("plural warning mentions the restore offer", () => {
+  it("R7: the plural warning offers to start the workspaces that were running", () => {
     dialog({ runningCount: 3 });
-    expect(screen.getByText(/3 terminals are running/)).toHaveTextContent(/offers to start the apps that were running/);
+    expect(screen.getByText(/3 terminals are running/)).toHaveTextContent(/offers to start the workspaces that were running/);
   });
 
   it("while downloading it shows progress and hides the buttons; while installing it says so", () => {

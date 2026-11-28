@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src/state/useEditor.test.tsx:420-441 now loads the real src/api/editor module with vi.importActual (bypassing the module mock at lines 4-21) while @tauri-apps/api/core is mocked, then asserts newDoc('shop') calls invoke('editor_new_in', { home: 'shop' }) and newDoc()/newDoc(null) call invoke('editor_new_in', { home: null }). The test would fail if the command name or argument key changed, and src/state/useEditor.ts:413 calls api.newDoc(home), so the window's path through the wrapper is covered too. Verified locally: npx vitest run src/state/useEditor.test.tsx (26 passed) and npm run lint (clean). The Rust editor_new_in remains a one-line delegation to Store::new_untitled_in, which editor_home.rs exercises directly."
+    }
+  ]
+}

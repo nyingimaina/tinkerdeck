@@ -112,6 +112,10 @@ pub struct Entry {
     pub encoding: String,
     pub last_used: i64,
     pub binned_at: Option<i64>,
+    /// The workspace a never-saved document was created in, remembered until its first save (R13).
+    /// Older index files have no such field, so it defaults to none and they still load (A1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_workspace_id: Option<String>,
 }
 
 /// What the UI gets when it opens one editor.
@@ -125,6 +129,8 @@ pub struct Doc {
     pub dirty: bool,
     pub eol: String,
     pub encoding: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home_workspace_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -206,6 +212,7 @@ impl Store {
             dirty: e.dirty,
             eol: e.eol.clone(),
             encoding: e.encoding.clone(),
+            home_workspace_id: e.home_workspace_id.clone(),
         }
     }
 
@@ -225,6 +232,7 @@ impl Store {
             encoding: loaded.encoding.clone(),
             last_used: now,
             binned_at: None,
+            home_workspace_id: None,
         };
         let doc = Self::doc(&entry, loaded.content);
         self.entries.push(entry);
@@ -233,6 +241,12 @@ impl Store {
     }
 
     pub fn new_untitled(&mut self, now: i64) -> Result<Doc, String> {
+        self.new_untitled_in(now, None)
+    }
+
+    /// A new unsaved document that remembers the workspace it was started in (R13, A2). The home
+    /// is kept until the document has a path; after that the path decides ownership.
+    pub fn new_untitled_in(&mut self, now: i64, home: Option<&str>) -> Result<Doc, String> {
         let mut n = 1;
         while self.entries.iter().any(|e| e.path.is_none() && e.title == format!("new {n}")) {
             n += 1;
@@ -246,6 +260,7 @@ impl Store {
             encoding: "utf-8".into(),
             last_used: now,
             binned_at: None,
+            home_workspace_id: home.map(str::to_string),
         };
         let doc = Self::doc(&entry, String::new());
         self.entries.push(entry);
@@ -453,6 +468,7 @@ impl Store {
             encoding: "binary".into(),
             last_used: now,
             binned_at: None,
+            home_workspace_id: None,
         };
         let doc = Self::doc(&entry, String::new());
         self.entries.push(entry);

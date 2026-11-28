@@ -2,7 +2,7 @@
 //! problem is returned as a readable error string.
 
 use crate::config::{ConfigStatus, ConfigStore};
-use crate::model::{console_app_id, console_def_with_id, AppDef, Config, TerminalDef};
+use crate::model::{console_def_with_id, console_workspace_id, Config, TerminalDef, WorkspaceDef};
 use crate::runtime::{Runtime, StatePayload};
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -29,32 +29,36 @@ pub struct ConfigView {
     pub job_warning: Option<String>,
 }
 
-fn find(state: &AppState, app_id: &str, terminal_id: &str) -> Result<(String, TerminalDef, String), String> {
+fn find(state: &AppState, workspace_id: &str, terminal_id: &str) -> Result<(String, TerminalDef, String), String> {
     let cfg = state.config.lock();
     let c = cfg.config();
-    let app = c.apps.iter().find(|a| a.id == app_id).ok_or_else(|| "That app no longer exists.".to_string())?;
-    let t = app
+    let workspace = c.workspaces.iter().find(|w| w.id == workspace_id).ok_or_else(|| "That workspace no longer exists.".to_string())?;
+    let t = workspace
         .terminals
         .iter()
         .find(|t| t.id == terminal_id)
         .ok_or_else(|| "That terminal no longer exists.".to_string())?;
-    Ok((app.root.clone(), t.clone(), c.shell.clone()))
+    Ok((workspace.root.clone(), t.clone(), c.shell.clone()))
 }
 
-fn find_app(state: &AppState, app_id: &str) -> Result<(AppDef, String), String> {
+fn find_workspace(state: &AppState, workspace_id: &str) -> Result<(WorkspaceDef, String), String> {
     let cfg = state.config.lock();
     let c = cfg.config();
-    let app = c.apps.iter().find(|a| a.id == app_id).ok_or_else(|| "That app no longer exists.".to_string())?;
-    Ok((app.clone(), c.shell.clone()))
+    let workspace = c.workspaces.iter().find(|w| w.id == workspace_id).ok_or_else(|| "That workspace no longer exists.".to_string())?;
+    Ok((workspace.clone(), c.shell.clone()))
 }
 
-/// Like `find`, but also resolves the built-in Console of an existing app.
-fn find_terminal(state: &AppState, app_id: &str, terminal_id: &str) -> Result<(String, TerminalDef, String), String> {
-    if console_app_id(terminal_id) == Some(app_id) {
-        let (app, shell) = find_app(state, app_id)?;
-        return Ok((app.root, console_def_with_id(terminal_id), shell));
+/// Like `find`, but also resolves the built-in Console of an existing workspace. A console id's
+/// optional fourth segment is the start folder; it is validated against the workspace root before
+/// any shell is started (A2).
+fn find_terminal(state: &AppState, workspace_id: &str, terminal_id: &str) -> Result<(String, TerminalDef, String), String> {
+    if console_workspace_id(terminal_id) == Some(workspace_id) {
+        let (workspace, shell) = find_workspace(state, workspace_id)?;
+        let mut def = console_def_with_id(terminal_id);
+        def.cwd = crate::features::console::relative_start_folder(&workspace.root, terminal_id)?;
+        return Ok((workspace.root, def, shell));
     }
-    find(state, app_id, terminal_id)
+    find(state, workspace_id, terminal_id)
 }
 
 #[tauri::command]
@@ -64,9 +68,9 @@ pub fn get_config(state: S) -> ConfigView {
 }
 
 #[tauri::command]
-pub fn save_apps(state: S, apps: Vec<AppDef>) -> Result<(), String> {
-    let ids: Vec<String> = apps.iter().flat_map(|a| a.terminals.iter().map(|t| t.id.clone())).collect();
-    state.config.lock().set_apps(apps)?;
+pub fn save_workspaces(state: S, workspaces: Vec<WorkspaceDef>) -> Result<(), String> {
+    let ids: Vec<String> = workspaces.iter().flat_map(|w| w.terminals.iter().map(|t| t.id.clone())).collect();
+    state.config.lock().set_workspaces(workspaces)?;
     state.rt.prune(&ids);
     Ok(())
 }
@@ -97,16 +101,19 @@ pub fn terminal_states(state: S) -> Vec<StatePayload> {
 }
 
 #[tauri::command]
-pub fn start_terminal(state: S, app_id: String, terminal_id: String) -> Result<(), String> {
-    let (root, def, shell) = find_terminal(&state, &app_id, &terminal_id)?;
+pub fn start_terminal(state: S, workspace_id: String, terminal_id: String) -> Result<(), String> {
+    let (root, def, shell) = find_terminal(&state, &workspace_id, &terminal_id)?;
+    // Only starting needs the folder to still exist; stopping a shell whose folder vanished must
+    // keep working.
+    crate::features::console::start_folder(&root, &terminal_id)?;
     let rt = state.rt.clone();
-    std::thread::spawn(move || rt.start(&app_id, &root, &def, &shell));
+    std::thread::spawn(move || rt.start(&workspace_id, &root, &def, &shell));
     Ok(())
 }
 
 #[tauri::command]
-pub fn stop_terminal(state: S, app_id: String, terminal_id: String) -> Result<(), String> {
-    find_terminal(&state, &app_id, &terminal_id)?;
+pub fn stop_terminal(state: S, workspace_id: String, terminal_id: String) -> Result<(), String> {
+    find_terminal(&state, &workspace_id, &terminal_id)?;
     if let Some(t) = state.rt.get(&terminal_id) {
         let rt = state.rt.clone();
         std::thread::spawn(move || rt.stop(&t));
@@ -115,33 +122,34 @@ pub fn stop_terminal(state: S, app_id: String, terminal_id: String) -> Result<()
 }
 
 #[tauri::command]
-pub fn restart_terminal(state: S, app_id: String, terminal_id: String) -> Result<(), String> {
-    let (root, def, shell) = find_terminal(&state, &app_id, &terminal_id)?;
+pub fn restart_terminal(state: S, workspace_id: String, terminal_id: String) -> Result<(), String> {
+    let (root, def, shell) = find_terminal(&state, &workspace_id, &terminal_id)?;
+    crate::features::console::start_folder(&root, &terminal_id)?;
     let rt = state.rt.clone();
     std::thread::spawn(move || {
         if let Some(t) = rt.get(&def.id) {
             rt.stop(&t);
         }
-        rt.start(&app_id, &root, &def, &shell);
+        rt.start(&workspace_id, &root, &def, &shell);
     });
     Ok(())
 }
 
 #[tauri::command]
-pub fn start_all(state: S, app_id: String) -> Result<(), String> {
-    start_all_in(state.inner(), &app_id)
+pub fn start_all(state: S, workspace_id: String) -> Result<(), String> {
+    start_all_in(state.inner(), &workspace_id)
 }
 
 /// The bulk start the command runs. Kept separate from the `State` wrapper so the behaviour can be
 /// exercised without Tauri's state (the executable filter is the point of R11).
-pub fn start_all_in(state: &Arc<AppState>, app_id: &str) -> Result<(), String> {
-    let (app, shell) = find_app(state, app_id)?;
+pub fn start_all_in(state: &Arc<AppState>, workspace_id: &str) -> Result<(), String> {
+    let (workspace, shell) = find_workspace(state, workspace_id)?;
     let rt = state.rt.clone();
     // In listed order, back to back, no waiting for output (BRS 15.1). Terminals marked
     // non-executable are skipped; they can still be started on their own (R11).
     std::thread::spawn(move || {
-        for t in app.executable_terminals() {
-            rt.start(&app.id, &app.root, t, &shell);
+        for t in workspace.executable_terminals() {
+            rt.start(&workspace.id, &workspace.root, t, &shell);
         }
     });
     Ok(())
@@ -159,17 +167,17 @@ fn stop_many(rt: &Arc<Runtime>, ids: Vec<String>) -> Vec<std::thread::JoinHandle
 }
 
 #[tauri::command]
-pub fn stop_all(state: S, app_id: String) -> Result<(), String> {
-    stop_all_in(state.inner(), &app_id)
+pub fn stop_all(state: S, workspace_id: String) -> Result<(), String> {
+    stop_all_in(state.inner(), &workspace_id)
 }
 
 /// The bulk stop the command runs; only executable terminals are stopped (R11).
-pub fn stop_all_in(state: &Arc<AppState>, app_id: &str) -> Result<(), String> {
-    let (app, _) = find_app(state, app_id)?;
+pub fn stop_all_in(state: &Arc<AppState>, workspace_id: &str) -> Result<(), String> {
+    let (workspace, _) = find_workspace(state, workspace_id)?;
     let rt = state.rt.clone();
     // Only executable terminals are stopped; one marked non-executable stays running even if the
     // user started it by hand (R11).
-    let ids: Vec<String> = app.executable_terminals().map(|t| t.id.clone()).collect();
+    let ids: Vec<String> = workspace.executable_terminals().map(|t| t.id.clone()).collect();
     std::thread::spawn(move || {
         for h in stop_many(&rt, ids) {
             let _ = h.join();
@@ -191,14 +199,14 @@ pub fn resize(state: S, terminal_id: String, cols: u16, rows: u16) -> Result<(),
 #[tauri::command]
 pub fn attach(
     state: S,
-    app_id: String,
+    workspace_id: String,
     terminal_id: String,
     on_output: Channel<InvokeResponseBody>,
 ) -> Result<(), String> {
-    find_terminal(&state, &app_id, &terminal_id)?;
+    find_terminal(&state, &workspace_id, &terminal_id)?;
     state
         .rt
-        .attach(&app_id, &terminal_id, Box::new(move |bytes| on_output.send(InvokeResponseBody::Raw(bytes)).is_ok()));
+        .attach(&workspace_id, &terminal_id, Box::new(move |bytes| on_output.send(InvokeResponseBody::Raw(bytes)).is_ok()));
     Ok(())
 }
 
@@ -218,7 +226,7 @@ pub fn quit_app(app: AppHandle, state: S, stop: bool) -> Result<(), String> {
     let st = state.inner().clone();
     std::thread::spawn(move || {
         if stop {
-            let up = rt.up_app_ids();
+            let up = rt.up_workspace_ids();
             let _ = st.config.lock().set_last_running(up);
             let ids: Vec<String> = rt.all().iter().map(|t| t.id.clone()).collect();
             let handles = stop_many(&rt, ids);
@@ -238,13 +246,13 @@ pub fn quit_app(app: AppHandle, state: S, stop: bool) -> Result<(), String> {
     Ok(())
 }
 
-// ---- helpers for the add-app flow (pickers and autocomplete). Async so a slow
+// ---- helpers for the add-workspace flow (pickers and autocomplete). Async so a slow
 // disk or Docker never freezes the window.
 
 #[tauri::command]
-pub async fn detect_project(root: String) -> Vec<crate::detect::Suggestion> {
+pub async fn detect_workspace(root: String) -> Vec<crate::detect::Suggestion> {
     let root = crate::paths::normalize_slashes(&root);
-    tauri::async_runtime::spawn_blocking(move || crate::detect::detect_project(std::path::Path::new(&root)))
+    tauri::async_runtime::spawn_blocking(move || crate::detect::detect_workspace(std::path::Path::new(&root)))
         .await
         .unwrap_or_default()
 }
@@ -274,18 +282,18 @@ pub async fn docker_containers() -> Vec<String> {
 // ---- home screen helpers
 
 #[tauri::command]
-pub fn set_favourite(state: S, app_id: String, favourite: bool) -> Result<(), String> {
-    state.config.lock().set_favourite(&app_id, favourite)
+pub fn set_favourite(state: S, workspace_id: String, favourite: bool) -> Result<(), String> {
+    state.config.lock().set_favourite(&workspace_id, favourite)
 }
 
-/// Record that an app was opened or started (Recent list on the Home screen).
+/// Record that a workspace was opened or started (Recent list on the Home screen).
 #[tauri::command]
-pub fn touch_app(state: S, app_id: String) -> Result<(), String> {
+pub fn touch_workspace(state: S, workspace_id: String) -> Result<(), String> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
-    state.config.lock().touch_app(&app_id, now)
+    state.config.lock().touch_workspace(&workspace_id, now)
 }
 
 /// Which of these folders exist (for greying out recents whose folder is gone).
@@ -298,11 +306,11 @@ pub async fn paths_exist(paths: Vec<String>) -> Vec<bool> {
     .unwrap_or_default()
 }
 
-// ---- git (BRS 7.7). Every call runs on a worker thread; the folder is the app's root.
+// ---- git (BRS 7.7). Every call runs on a worker thread; the folder is the workspace's root.
 
-fn app_root(state: &AppState, app_id: &str) -> Result<PathBuf, String> {
-    let (app, _) = find_app(state, app_id)?;
-    let root = PathBuf::from(crate::paths::normalize_slashes(&app.root));
+fn workspace_root(state: &AppState, workspace_id: &str) -> Result<PathBuf, String> {
+    let (workspace, _) = find_workspace(state, workspace_id)?;
+    let root = PathBuf::from(crate::paths::normalize_slashes(&workspace.root));
     if !root.is_dir() {
         return Err(crate::paths::missing_folder_message(&root));
     }
@@ -314,68 +322,68 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
 }
 
 #[tauri::command]
-pub async fn git_info(state: S<'_>, app_id: String) -> Result<Option<crate::git::RepoInfo>, String> {
-    let root = app_root(&state, &app_id)?;
+pub async fn git_info(state: S<'_>, workspace_id: String) -> Result<Option<crate::git::RepoInfo>, String> {
+    let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::repo_info(&root)).await
 }
 
 #[tauri::command]
-pub async fn git_changes(state: S<'_>, app_id: String) -> Result<Vec<crate::git::FileChange>, String> {
-    let root = app_root(&state, &app_id)?;
+pub async fn git_changes(state: S<'_>, workspace_id: String) -> Result<Vec<crate::git::FileChange>, String> {
+    let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::changes(&root)).await
 }
 
 #[tauri::command]
-pub async fn git_branches(state: S<'_>, app_id: String) -> Result<crate::git::Branches, String> {
-    let root = app_root(&state, &app_id)?;
+pub async fn git_branches(state: S<'_>, workspace_id: String) -> Result<crate::git::Branches, String> {
+    let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::branches(&root)).await
 }
 
 #[tauri::command]
-pub async fn git_switch(state: S<'_>, app_id: String, branch: String) -> Result<(), String> {
-    let root = app_root(&state, &app_id)?;
+pub async fn git_switch(state: S<'_>, workspace_id: String, branch: String) -> Result<(), String> {
+    let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::switch_branch(&root, &branch)).await
 }
 
 #[tauri::command]
-pub async fn git_commit(state: S<'_>, app_id: String, paths: Vec<String>, message: String) -> Result<String, String> {
-    let root = app_root(&state, &app_id)?;
+pub async fn git_commit(state: S<'_>, workspace_id: String, paths: Vec<String>, message: String) -> Result<String, String> {
+    let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::commit(&root, &paths, &message)).await
 }
 
 #[tauri::command]
-pub async fn git_log(state: S<'_>, app_id: String, limit: usize) -> Result<Vec<crate::git::CommitInfo>, String> {
-    let root = app_root(&state, &app_id)?;
+pub async fn git_log(state: S<'_>, workspace_id: String, limit: usize) -> Result<Vec<crate::git::CommitInfo>, String> {
+    let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::log(&root, limit)).await
 }
 
 #[tauri::command]
-pub async fn git_commit_files(state: S<'_>, app_id: String, hash: String) -> Result<Vec<crate::git::CommitFile>, String> {
-    let root = app_root(&state, &app_id)?;
+pub async fn git_commit_files(state: S<'_>, workspace_id: String, hash: String) -> Result<Vec<crate::git::CommitFile>, String> {
+    let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::commit_files(&root, &hash)).await
 }
 
 #[tauri::command]
-pub async fn git_fetch(state: S<'_>, app_id: String) -> Result<String, String> {
-    let root = app_root(&state, &app_id)?;
+pub async fn git_fetch(state: S<'_>, workspace_id: String) -> Result<String, String> {
+    let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::fetch(&root)).await
 }
 
 #[tauri::command]
-pub async fn git_pull(state: S<'_>, app_id: String) -> Result<String, String> {
-    let root = app_root(&state, &app_id)?;
+pub async fn git_pull(state: S<'_>, workspace_id: String) -> Result<String, String> {
+    let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::pull(&root)).await
 }
 
 #[tauri::command]
-pub async fn git_push(state: S<'_>, app_id: String) -> Result<String, String> {
-    let root = app_root(&state, &app_id)?;
+pub async fn git_push(state: S<'_>, workspace_id: String) -> Result<String, String> {
+    let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::push(&root)).await
 }
 
 #[tauri::command]
-pub async fn git_sync(state: S<'_>, app_id: String) -> Result<String, String> {
-    let root = app_root(&state, &app_id)?;
+pub async fn git_sync(state: S<'_>, workspace_id: String) -> Result<String, String> {
+    let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::sync(&root)).await
 }
 
@@ -385,10 +393,10 @@ pub async fn list_shells() -> Vec<crate::shells::ShellInfo> {
     tauri::async_runtime::spawn_blocking(crate::shells::detect).await.unwrap_or_default()
 }
 
-/// Stop every running terminal (parallel, up to 10 s) after remembering which apps were up.
+/// Stop every running terminal (parallel, up to 10 s) after remembering which workspaces were up.
 pub fn stop_everything(state: &Arc<AppState>) {
     let rt = state.rt.clone();
-    let up = rt.up_app_ids();
+    let up = rt.up_workspace_ids();
     let _ = state.config.lock().set_last_running(up);
     let ids: Vec<String> = rt.all().iter().map(|t| t.id.clone()).collect();
     let handles = stop_many(&rt, ids);
@@ -492,5 +500,25 @@ pub fn apply_update(app: AppHandle, state: S) -> Result<(), String> {
     let st = state.inner().clone();
     std::thread::spawn(move || apply_and_exit(&st, &app, &path));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn r9_the_window_receives_the_workspace_list_under_the_workspaces_key() {
+        let mut config = Config::default();
+        config.workspaces.push(WorkspaceDef { id: "w".into(), name: "Shop".into(), ..Default::default() });
+        let wire = serde_json::to_value(ConfigView {
+            config,
+            status: ConfigStatus { locked: false, permanent: false, message: None, path: "C:\\tinkerdeck.json".into() },
+            job_warning: None,
+        })
+        .unwrap();
+        assert_eq!(wire["config"]["version"], 2);
+        assert_eq!(wire["config"]["workspaces"][0]["name"], "Shop");
+        assert!(wire["config"].get("apps").is_none(), "{wire}");
+    }
 }
 

@@ -1,9 +1,11 @@
-//! Saved data: apps, terminals and the config file shape (BRS 5.1, 5.2).
+//! Saved data: workspaces, terminals and the config file shape (BRS 5.1, 5.2).
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
-pub const CONFIG_VERSION: u32 = 1;
+/// Version 2 stores the workspace list under `workspaces`; version 1 files written with `apps`
+/// are still read (see the field alias below) and are rewritten as version 2 on the next save.
+pub const CONFIG_VERSION: u32 = 2;
 pub const MAX_NAME: usize = 40;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -57,7 +59,7 @@ impl Default for TerminalDef {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
-pub struct AppDef {
+pub struct WorkspaceDef {
     pub id: String,
     pub name: String,
     #[serde(default)]
@@ -67,12 +69,12 @@ pub struct AppDef {
     /// Shown as a card on the Home screen (order = order in the file).
     #[serde(default)]
     pub favourite: bool,
-    /// Unix seconds of the last time the app was opened or started.
+    /// Unix seconds of the last time the workspace was opened or started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_opened: Option<i64>,
 }
 
-impl AppDef {
+impl WorkspaceDef {
     /// The terminals Start all / Stop all and F5 include, in listed order (R11).
     ///
     /// A terminal marked non-executable is still startable and stoppable on its own; it is only left
@@ -117,8 +119,9 @@ pub struct Config {
     pub shell: String,
     #[serde(default)]
     pub last_running: Vec<String>,
-    #[serde(default)]
-    pub apps: Vec<AppDef>,
+    /// The only stored workspace list. `apps` is the version 1 key, still accepted when reading.
+    #[serde(default, alias = "apps")]
+    pub workspaces: Vec<WorkspaceDef>,
     #[serde(default)]
     pub update: UpdateSettings,
 }
@@ -137,7 +140,7 @@ impl Default for Config {
             theme: dark(),
             shell: default_shell(),
             last_running: vec![],
-            apps: vec![],
+            workspaces: vec![],
             update: UpdateSettings::default(),
         }
     }
@@ -153,12 +156,12 @@ impl Config {
             self.shell = default_shell();
         }
         // an unknown per-terminal shell means "use the default"
-        for t in self.apps.iter_mut().flat_map(|a| a.terminals.iter_mut()) {
+        for t in self.workspaces.iter_mut().flat_map(|a| a.terminals.iter_mut()) {
             if t.shell.as_deref().map(|s| crate::shells::known(s).is_none()).unwrap_or(false) {
                 t.shell = None;
             }
         }
-        let ids: HashSet<&str> = self.apps.iter().map(|a| a.id.as_str()).collect();
+        let ids: HashSet<&str> = self.workspaces.iter().map(|a| a.id.as_str()).collect();
         let keep: Vec<String> = self
             .last_running
             .iter()
@@ -169,15 +172,15 @@ impl Config {
     }
 }
 
-/// Validate apps before saving: names 1..=40 chars after trimming, ids unique.
-pub fn validate_apps(apps: &[AppDef]) -> Result<(), String> {
+/// Validate workspaces before saving: names 1..=40 chars after trimming, ids unique.
+pub fn validate_workspaces(workspaces: &[WorkspaceDef]) -> Result<(), String> {
     let mut seen: HashSet<&str> = HashSet::new();
-    for app in apps {
-        check_name(&app.name, "App")?;
-        if app.id.trim().is_empty() || !seen.insert(app.id.as_str()) {
-            return Err("Every app needs a unique id.".into());
+    for workspace in workspaces {
+        check_name(&workspace.name, "Workspace")?;
+        if workspace.id.trim().is_empty() || !seen.insert(workspace.id.as_str()) {
+            return Err("Every workspace needs a unique id.".into());
         }
-        for t in &app.terminals {
+        for t in &workspace.terminals {
             check_name(&t.name, "Terminal")?;
             if t.id.trim().is_empty() || !seen.insert(t.id.as_str()) {
                 return Err("Every terminal needs a unique id.".into());
@@ -197,41 +200,46 @@ pub fn window_title(version: &str) -> String {
     format!("Tinkerdeck {version}")
 }
 
-// ---- the built-in Console tab: unsaved interactive shells per app (BRS 7.8, 7.10, 7.11)
+// ---- the built-in Console tab: unsaved interactive shells per workspace (BRS 7.8, 7.10, 7.11)
 //
-// Ids: `console-<appId>` is the Console tab group (never started itself);
-// instances are `console-<appId>:<n>` or `console-<appId>:<n>:<shellId>`.
+// Ids: `console-<workspaceId>` is the Console tab group (never started itself);
+// instances are `console-<workspaceId>:<n>`, `console-<workspaceId>:<n>:<shellId>` or, for
+// "Open terminal here", `console-<workspaceId>:<n>:<shellId>:<folder>`. The optional fourth
+// segment is the start folder relative to the workspace root; existing three-segment ids still
+// parse exactly as before.
 
 const CONSOLE_PREFIX: &str = "console-";
 
-pub fn console_id(app_id: &str) -> String {
-    format!("{CONSOLE_PREFIX}{app_id}")
+pub fn console_id(workspace_id: &str) -> String {
+    format!("{CONSOLE_PREFIX}{workspace_id}")
 }
 
-/// The app id a console terminal id belongs to, or `None` for an ordinary terminal id.
-pub fn console_app_id(terminal_id: &str) -> Option<&str> {
+/// The workspace id a console terminal id belongs to, or `None` for an ordinary terminal id.
+pub fn console_workspace_id(terminal_id: &str) -> Option<&str> {
     terminal_id
         .strip_prefix(CONSOLE_PREFIX)
         .and_then(|rest| rest.split(':').next())
         .filter(|a| !a.is_empty())
 }
 
-fn console_parts(terminal_id: &str) -> (Option<u32>, Option<&str>) {
-    let mut it = terminal_id.strip_prefix(CONSOLE_PREFIX).unwrap_or("").split(':');
-    let _app = it.next();
+fn console_parts(terminal_id: &str) -> (Option<u32>, Option<&str>, Option<&str>) {
+    let mut it = terminal_id.strip_prefix(CONSOLE_PREFIX).unwrap_or("").splitn(4, ':');
+    let _workspace = it.next();
     let n = it.next().and_then(|n| n.parse().ok());
     let shell = it.next().filter(|s| !s.is_empty());
-    (n, shell)
+    let folder = it.next().filter(|s| !s.is_empty());
+    (n, shell, folder)
 }
 
 /// A console instance as a terminal: an empty command opens a plain interactive shell in the
-/// app's root folder, in the shell encoded in its id (if any).
+/// workspace's root folder (or the start folder carried by its id), in the shell encoded in its
+/// id (if any). The start folder is validated against the workspace root before it is started.
 pub fn console_def_with_id(terminal_id: &str) -> TerminalDef {
-    let (n, shell) = console_parts(terminal_id);
+    let (n, shell, folder) = console_parts(terminal_id);
     TerminalDef {
         id: terminal_id.to_string(),
         name: format!("Console {}", n.unwrap_or(1)),
-        cwd: ".".to_string(),
+        cwd: folder.map(String::from).unwrap_or_else(dot),
         command: String::new(),
         stop_command: None,
         env: BTreeMap::new(),
@@ -257,8 +265,8 @@ fn check_name(name: &str, what: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    fn app(id: &str, name: &str, terms: Vec<TerminalDef>) -> AppDef {
-        AppDef { id: id.into(), name: name.into(), root: "C:\\".into(), terminals: terms, ..Default::default() }
+    fn workspace(id: &str, name: &str, terms: Vec<TerminalDef>) -> WorkspaceDef {
+        WorkspaceDef { id: id.into(), name: name.into(), root: "C:\\".into(), terminals: terms, ..Default::default() }
     }
     fn term(id: &str, name: &str) -> TerminalDef {
         TerminalDef { id: id.into(), name: name.into(), cwd: ".".into(), ..Default::default() }
@@ -267,8 +275,8 @@ mod tests {
     #[test]
     fn default_config_is_dark_powershell_empty() {
         let c = Config::default();
-        assert_eq!((c.version, c.theme.as_str(), c.shell.as_str()), (1, "dark", "powershell.exe"));
-        assert!(c.apps.is_empty());
+        assert_eq!((c.version, c.theme.as_str(), c.shell.as_str()), (2, "dark", "powershell.exe"));
+        assert!(c.workspaces.is_empty());
     }
 
     #[test]
@@ -278,8 +286,36 @@ mod tests {
         )
         .unwrap();
         assert_eq!(c.theme, "dark");
-        assert_eq!(c.apps[0].terminals[0].cwd, ".");
-        assert_eq!(c.apps[0].terminals[0].command, "");
+        assert_eq!(c.workspaces[0].terminals[0].cwd, ".");
+        assert_eq!(c.workspaces[0].terminals[0].command, "");
+    }
+
+    #[test]
+    fn r9_workspaces_serialize_under_the_workspaces_key_and_v1_apps_still_reads() {
+        let v1: Config = serde_json::from_str(
+            r#"{"version":1,"apps":[{"id":"a","name":"Shop","root":"C:\\shop"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(v1.workspaces[0].name, "Shop");
+        let saved = serde_json::to_string(&v1).unwrap();
+        assert!(saved.contains("\"workspaces\""), "{saved}");
+        assert!(!saved.contains("\"apps\""), "{saved}");
+    }
+
+    #[test]
+    fn r9_a_version_1_file_without_an_apps_key_loads_with_no_workspaces() {
+        let c: Config = serde_json::from_str(r#"{"version":1}"#).unwrap();
+        assert!(c.workspaces.is_empty());
+    }
+
+    #[test]
+    fn r10_a_fourth_console_id_segment_carries_the_start_folder() {
+        let d = console_def_with_id("console-a1:2:gitbash:src\\api");
+        assert_eq!(d.cwd, "src\\api");
+        assert_eq!(d.shell.as_deref(), Some("gitbash"));
+        assert_eq!(d.name, "Console 2");
+        let three = console_def_with_id("console-a1:2:gitbash");
+        assert_eq!(three.cwd, ".", "existing three-segment ids still start in the root");
     }
 
     #[test]
@@ -288,7 +324,7 @@ mod tests {
             theme: "blue".into(),
             shell: "fish.exe".into(),
             last_running: vec!["a".into(), "gone".into()],
-            apps: vec![app("a", "A", vec![])],
+            workspaces: vec![workspace("a", "A", vec![])],
             ..Default::default()
         };
         c.normalize();
@@ -320,12 +356,12 @@ mod tests {
     #[test]
     fn favourite_and_last_opened_are_optional_additive_fields() {
         let c: Config = serde_json::from_str(r#"{"version":1,"apps":[{"id":"a","name":"A"}]}"#).unwrap();
-        assert!(!c.apps[0].favourite);
-        assert_eq!(c.apps[0].last_opened, None);
-        let a = AppDef { id: "a".into(), name: "A".into(), favourite: true, last_opened: Some(1_700_000_000), ..Default::default() };
+        assert!(!c.workspaces[0].favourite);
+        assert_eq!(c.workspaces[0].last_opened, None);
+        let a = WorkspaceDef { id: "a".into(), name: "A".into(), favourite: true, last_opened: Some(1_700_000_000), ..Default::default() };
         let text = serde_json::to_string(&a).unwrap();
         assert!(text.contains("\"favourite\":true") && text.contains("\"lastOpened\":1700000000"));
-        let none = serde_json::to_string(&AppDef { id: "b".into(), name: "B".into(), ..Default::default() }).unwrap();
+        let none = serde_json::to_string(&WorkspaceDef { id: "b".into(), name: "B".into(), ..Default::default() }).unwrap();
         assert!(!none.contains("lastOpened"));
     }
 
@@ -341,13 +377,13 @@ mod tests {
     #[test]
     fn console_ids_round_trip_and_never_collide_with_uuid_terminal_ids() {
         let app = "7b1f0c0e-4c0a-4c53-a2b5-0d3f2d6c9a11";
-        assert_eq!(console_app_id(&console_id(app)), Some(app));
-        assert_eq!(console_app_id(&format!("console-{app}:2:gitbash")), Some(app));
-        assert_eq!(console_app_id(&format!("console-{app}:1")), Some(app));
-        assert_eq!(console_app_id("2a8e1f4c-0b57-4d0e-9c1d-3e5f7a9b0c11"), None);
-        assert_eq!(console_app_id("console-"), None);
-        assert_eq!(console_app_id("console-:1"), None);
-        assert_eq!(console_app_id(""), None);
+        assert_eq!(console_workspace_id(&console_id(app)), Some(app));
+        assert_eq!(console_workspace_id(&format!("console-{app}:2:gitbash")), Some(app));
+        assert_eq!(console_workspace_id(&format!("console-{app}:1")), Some(app));
+        assert_eq!(console_workspace_id("2a8e1f4c-0b57-4d0e-9c1d-3e5f7a9b0c11"), None);
+        assert_eq!(console_workspace_id("console-"), None);
+        assert_eq!(console_workspace_id("console-:1"), None);
+        assert_eq!(console_workspace_id(""), None);
     }
 
     #[test]
@@ -359,13 +395,14 @@ mod tests {
         assert_eq!(console_def_with_id("console-a1:2").shell, None);
         assert_eq!(console_def_with_id("console-a1").name, "Console 1");
         assert_eq!(console_def_with_id("console-a1:2:fish.exe").shell, None, "unknown shells are ignored");
+        assert_eq!(console_def_with_id("console-a1:2::my folder").cwd, "my folder");
     }
 
     #[test]
     fn unknown_terminal_shells_fall_back_to_the_default_and_known_ones_stay() {
         let mut c = Config {
             shell: "gitbash".into(),
-            apps: vec![AppDef {
+            workspaces: vec![WorkspaceDef {
                 id: "a".into(),
                 name: "A".into(),
                 terminals: vec![
@@ -378,34 +415,34 @@ mod tests {
         };
         c.normalize();
         assert_eq!(c.shell, "gitbash");
-        assert_eq!(c.apps[0].terminals[0].shell.as_deref(), Some("wsl.exe"));
-        assert_eq!(c.apps[0].terminals[1].shell, None);
+        assert_eq!(c.workspaces[0].terminals[0].shell.as_deref(), Some("wsl.exe"));
+        assert_eq!(c.workspaces[0].terminals[1].shell, None);
     }
 
     #[test]
     fn validate_accepts_good_apps() {
-        assert!(validate_apps(&[app("a", "Qonsol", vec![term("t", "db")])]).is_ok());
+        assert!(validate_workspaces(&[workspace("a", "Qonsol", vec![term("t", "db")])]).is_ok());
     }
 
     #[test]
     fn validate_rejects_empty_and_long_names() {
-        assert!(validate_apps(&[app("a", "   ", vec![])]).is_err());
-        assert!(validate_apps(&[app("a", &"x".repeat(41), vec![])]).is_err());
-        assert!(validate_apps(&[app("a", "A", vec![term("t", "")])]).is_err());
-        assert!(validate_apps(&[app("a", &"x".repeat(40), vec![])]).is_ok());
+        assert!(validate_workspaces(&[workspace("a", "   ", vec![])]).is_err());
+        assert!(validate_workspaces(&[workspace("a", &"x".repeat(41), vec![])]).is_err());
+        assert!(validate_workspaces(&[workspace("a", "A", vec![term("t", "")])]).is_err());
+        assert!(validate_workspaces(&[workspace("a", &"x".repeat(40), vec![])]).is_ok());
     }
 
     #[test]
     fn validate_rejects_duplicate_ids_but_allows_duplicate_names() {
-        assert!(validate_apps(&[app("a", "A", vec![]), app("a", "B", vec![])]).is_err());
-        assert!(validate_apps(&[app("a", "A", vec![term("t", "x"), term("t", "y")])]).is_err());
-        assert!(validate_apps(&[app("a", "A", vec![term("t1", "x"), term("t2", "x")])]).is_ok());
+        assert!(validate_workspaces(&[workspace("a", "A", vec![]), workspace("a", "B", vec![])]).is_err());
+        assert!(validate_workspaces(&[workspace("a", "A", vec![term("t", "x"), term("t", "y")])]).is_err());
+        assert!(validate_workspaces(&[workspace("a", "A", vec![term("t1", "x"), term("t2", "x")])]).is_ok());
     }
 
     #[test]
     fn validate_rejects_bad_env_names() {
         let mut t = term("t", "x");
         t.env.insert("A=B".into(), "1".into());
-        assert!(validate_apps(&[app("a", "A", vec![t])]).is_err());
+        assert!(validate_workspaces(&[workspace("a", "A", vec![t])]).is_err());
     }
 }

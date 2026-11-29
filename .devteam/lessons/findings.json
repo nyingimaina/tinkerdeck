@@ -2,27 +2,29 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 5,
+      "count": 6,
       "runs": [
         "20261126-075013",
         "20261126-163957",
         "20261127-102350",
         "20261128-090131",
-        "20261129-064257"
+        "20261129-064257",
+        "20261129-085447"
       ],
-      "lastDescription": "Authorization/target is not pinned to the workspace the dialog was opened for: the branch/tag action is scoped to whichever workspace is active at confirmation time instead of the workspace whose History/label requested it, so via keyboard ",
-      "lastFile": "src/features/git/GitDialogs.tsx"
+      "lastDescription": "Untrusted repository data still reaches git\u0027s argv: an option-shaped HEAD branch name (crafted .git/HEAD \u0060ref: refs/heads/--mirror\u0060) makes the app\u0027s Push/Sync run a mirror push that deletes remote branches and force-updates them, even thoug",
+      "lastFile": "src-tauri/src/git.rs"
     },
     {
       "rule": "USR-006",
-      "count": 4,
+      "count": 5,
       "runs": [
         "20261126-115005",
         "20261127-072115",
-        "20261129-064257"
+        "20261129-064257",
+        "20261129-085447"
       ],
-      "lastDescription": "A focusable button that does nothing when activated is a dead control: the label looks and reads as actionable, but a click/Enter/Space silently no-ops, and the previous behaviour of clicking a label to expand the commit is gone. Give the l",
-      "lastFile": "src/features/git/HistoryView.tsx"
+      "lastDescription": "Escape meant to dismiss a History context menu also closes the non-blocking Git drawer, breaking R7\u0027s \u0027Escape closes the menu without doing anything\u0027 and losing the developer\u0027s place and History state. The R8 Escape-yield fix covers dialogs",
+      "lastFile": "src/features/apps/SidePane.tsx"
     },
     {
       "rule": "USR-004",
@@ -54,6 +56,15 @@
       ],
       "lastDescription": "Create_tag and delete_branch accept a branch/tag name in the core, but their refusal of a dangerous name such as \u0027--orphan\u0027 is never proven. Add core tests (real repo) asserting create_tag and delete_branch reject a bad name before git runs",
       "lastFile": "src-tauri/src/git.rs"
+    },
+    {
+      "rule": "TEST-001",
+      "count": 2,
+      "runs": [
+        "20261129-085447"
+      ],
+      "lastDescription": "R7\u0027s branch-pane right-click surface is missing and unproven: the branch pane offers the actions only as visible buttons, so a developer who right-clicks a branch in the pane gets no menu. Add the context menu to the branch-pane rows and a ",
+      "lastFile": "src/features/git/BranchMenu.tsx"
     }
   ],
   "files": [
@@ -127,11 +138,12 @@
     },
     {
       "path": "src/features/apps/SidePane.tsx",
-      "count": 1,
+      "count": 3,
       "runs": [
-        "20261126-115005"
+        "20261126-115005",
+        "20261129-085447"
       ],
-      "lastDescription": "Every dialog that moved to the side pane (confirmations, update, help, theme finder) is unreadable in the app\u0027s default dark theme: the package pane stays light while the dialog text keeps the app\u0027s light colours. USR-006 requires readable/",
+      "lastDescription": "Escape meant to dismiss a History context menu also closes the non-blocking Git drawer, breaking R7\u0027s \u0027Escape closes the menu without doing anything\u0027 and losing the developer\u0027s place and History state. The R8 Escape-yield fix covers dialogs",
       "lastRule": "USR-006"
     },
     {
@@ -272,12 +284,58 @@
     },
     {
       "path": "src-tauri/src/git.rs",
+      "count": 3,
+      "runs": [
+        "20261129-064257",
+        "20261129-085447"
+      ],
+      "lastDescription": "Untrusted repository data still reaches git\u0027s argv: an option-shaped HEAD branch name (crafted .git/HEAD \u0060ref: refs/heads/--mirror\u0060) makes the app\u0027s Push/Sync run a mirror push that deletes remote branches and force-updates them, even thoug",
+      "lastRule": "USR-003"
+    },
+    {
+      "path": "src/features/git/GitContextMenu.tsx",
       "count": 1,
       "runs": [
-        "20261129-064257"
+        "20261129-085447"
       ],
-      "lastDescription": "Create_tag and delete_branch accept a branch/tag name in the core, but their refusal of a dangerous name such as \u0027--orphan\u0027 is never proven. Add core tests (real repo) asserting create_tag and delete_branch reject a bad name before git runs",
-      "lastRule": "A1"
+      "lastDescription": "The blocking branch/tag dialog opens with focus behind it: the context menu\u0027s focus restore steals focus from the dialog, so the new tag and branch actions are not usable from the keyboard, breaking R7\u0027s requirement that the same actions ar",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/git/BranchMenu.tsx",
+      "count": 2,
+      "runs": [
+        "20261129-085447"
+      ],
+      "lastDescription": "R7\u0027s branch-pane right-click surface is missing and unproven: the branch pane offers the actions only as visible buttons, so a developer who right-clicks a branch in the pane gets no menu. Add the context menu to the branch-pane rows and a ",
+      "lastRule": "TEST-001"
+    },
+    {
+      "path": "src-tauri/tests/git_branch_tag.rs",
+      "count": 2,
+      "runs": [
+        "20261129-085447"
+      ],
+      "lastDescription": "R2 is named by tests but its core create and rename success paths are not proven, so TEST-001 is not met for R2. If create_branch ignored start_point or switchTo, or rename_branch renamed the wrong ref or detached HEAD, the whole suite woul",
+      "lastRule": "TEST-001"
+    },
+    {
+      "path": "src/features/git/git.test.tsx",
+      "count": 1,
+      "runs": [
+        "20261129-085447"
+      ],
+      "lastDescription": "R7 acceptance \u0027Right-clicking a commit row does not expand or collapse it, while Enter or Space on the focused row still toggles it\u0027 and the Enter/arrow half of \u0027Arrow keys move through the menu, Enter runs the highlighted action\u0027 have no t",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/apps/SidePane.test.tsx",
+      "count": 1,
+      "runs": [
+        "20261129-085447"
+      ],
+      "lastDescription": "R8 acceptance \u0027Dialog and the branch picker keep their blocking overlay\u0027 and \u0027the named Close control and Escape both close each migrated pane\u0027 are not proven for the actual components. Passing nonBlocking to Dialog or BranchMenu, or mounti",
+      "lastRule": ""
     }
   ],
   "absorbed": [
@@ -290,7 +348,8 @@
     "20261127-072115",
     "20261127-102350",
     "20261128-090131",
-    "20261129-064257"
+    "20261129-064257",
+    "20261129-085447"
   ],
   "promotionAsked": {}
 }

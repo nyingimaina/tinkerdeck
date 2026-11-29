@@ -15,11 +15,17 @@ pub struct EditorState {
 pub type E<'a> = State<'a, Arc<EditorState>>;
 
 pub fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 pub fn new_state(dir: &std::path::Path, args: &[String]) -> Arc<EditorState> {
-    Arc::new(EditorState { store: Mutex::new(Store::load(&dir.join("editor"))), pending: Mutex::new(files_from_args(args)) })
+    Arc::new(EditorState {
+        store: Mutex::new(Store::load(&dir.join("editor"))),
+        pending: Mutex::new(files_from_args(args)),
+    })
 }
 
 #[tauri::command]
@@ -83,8 +89,15 @@ pub fn editor_load_any(s: E, id: String) -> Result<Doc, String> {
     s.store.lock().load_any(&id, now())
 }
 #[tauri::command]
-pub fn editor_save_any(s: E, id: String, content: String, path: Option<String>) -> Result<Doc, String> {
-    s.store.lock().save_any(&id, &content, path.as_deref(), now())
+pub fn editor_save_any(
+    s: E,
+    id: String,
+    content: String,
+    path: Option<String>,
+) -> Result<Doc, String> {
+    s.store
+        .lock()
+        .save_any(&id, &content, path.as_deref(), now())
 }
 /// The raw bytes of an image or PDF, for the preview pane. Refuses anything else.
 #[tauri::command]

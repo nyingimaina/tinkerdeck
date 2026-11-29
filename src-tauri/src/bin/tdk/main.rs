@@ -41,7 +41,12 @@ fn real_main() -> i32 {
             }
         },
         Ok(Parsed::Doctor) => doctor(),
-        Ok(Parsed::Call { method, params, json, view }) => {
+        Ok(Parsed::Call {
+            method,
+            params,
+            json,
+            view,
+        }) => {
             let mut c = match client::Client::connect(method != "quit" && method != "ping") {
                 Ok(c) => c,
                 Err(e) => {
@@ -72,7 +77,11 @@ fn doctor() -> i32 {
     println!("config folder: {}", client::config_dir().display());
     match client::Client::connect(false).and_then(|mut c| c.call("ping", serde_json::json!({}))) {
         Ok(v) => {
-            println!("engine: running (version {}, pid {})", v["version"].as_str().unwrap_or("?"), v["pid"]);
+            println!(
+                "engine: running (version {}, pid {})",
+                v["version"].as_str().unwrap_or("?"),
+                v["pid"]
+            );
             0
         }
         Err(e) => {
@@ -104,7 +113,13 @@ fn mcp_admin(action: &str, wanted: &[String]) -> i32 {
     };
     if action == "status" {
         for c in register::clients() {
-            let state = if !c.present() { "not installed" } else if register::is_registered(&c) { "registered" } else { "installed, not registered" };
+            let state = if !c.present() {
+                "not installed"
+            } else if register::is_registered(&c) {
+                "registered"
+            } else {
+                "installed, not registered"
+            };
             println!("{:<18} {}", c.name, state);
         }
         return 0;
@@ -115,9 +130,18 @@ fn mcp_admin(action: &str, wanted: &[String]) -> i32 {
     }
     let mut failed = false;
     for c in chosen {
-        let r = if action == "uninstall" { register::uninstall_all(&c) } else { register::install_and_migrate(&c, &exe) };
+        let r = if action == "uninstall" {
+            register::uninstall_all(&c)
+        } else {
+            register::install_and_migrate(&c, &exe)
+        };
         match r {
-            Ok(ch) => println!("{:<18} {}  ({})", c.name, register::describe(ch), c.file.display()),
+            Ok(ch) => println!(
+                "{:<18} {}  ({})",
+                c.name,
+                register::describe(ch),
+                c.file.display()
+            ),
             Err(e) => {
                 failed = true;
                 eprintln!("{:<18} FAILED: {e}", c.name);

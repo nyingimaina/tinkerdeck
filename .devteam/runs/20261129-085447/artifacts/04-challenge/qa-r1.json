@@ -1,0 +1,69 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "line": 87,
+      "evidence": "create_branch and rename_branch are only ever called with invalid input: lines 87 and 91-95 (and 167) assert .is_err() for bad names/start points. No test calls create_branch(dir, \"feature\", <commit>, true|false) or rename_branch(dir, \"old\", \"new\") and inspects the repository. src-tauri/src/git.rs:365-403 implements both, and nothing else exercises them.",
+      "description": "R2's core half is unproven. If create_branch ignored the start point, always switched, or never switched, or if rename_branch used the wrong name or detached HEAD, the suite would still pass. Add tests for create at a past commit with switch on and off, detached HEAD, a switch refused by a dirty worktree, and rename keeping the commits and, when current, the checkout."
+    },
+    {
+      "cites": "R7",
+      "severity": "blocking",
+      "file": "src/features/git/git.test.tsx",
+      "line": 313,
+      "evidence": "The only row toggle test expands by left click (line 313). No test right-clicks a commit row and asserts it stays collapsed, and no test sends Enter or Space to a focused row and asserts it toggles. The keyboard menu tests (451-469) only open with Shift+F10 and close with Escape; they never press Arrow or Enter to run an item.",
+      "description": "R7 acceptance 'Right-clicking a commit row does not expand or collapse it, while Enter or Space on the focused row still toggles it' and the Enter/arrow half of 'Arrow keys move through the menu, Enter runs the highlighted action' have no test. A regression that made right-click toggle the row, or left keyboard-only users unable to run a menu item, would fail nothing."
+    },
+    {
+      "cites": "R8",
+      "severity": "blocking",
+      "file": "src/features/apps/SidePane.test.tsx",
+      "line": 127,
+      "evidence": "The test named '...so Dialog and the branch picker stay modal' renders a bare SidePane, not Dialog or BranchMenu. No test renders Dialog/BranchMenu and asserts the detailPane is inert/aria-hidden; the only inert assertions are lines 119-120 (nonBlocking) and 133-134 (bare SidePane). GitDrawer's only close test (git.test.tsx:506) clicks Close; no test sends Escape to it.",
+      "description": "R8 acceptance 'Dialog and the branch picker keep their blocking overlay' and 'the named Close control and Escape both close each migrated pane' are not proven for the actual components. Passing nonBlocking to Dialog or BranchMenu, or mounting GitDrawer so Escape is ignored, would leave every test green."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "line": 393,
+      "evidence": "No test creates a local tag whose name already exists, uses a very long tag name, or drives a network/sign-in failure through push_tag/delete_remote_tag; net_error is only tested in isolation at src-tauri/src/git.rs:1239.",
+      "description": "These R6 edge cases are unproven: a duplicate local tag name, a very long tag name (the shared ref-name check has no length rule), and git's sign-in message with the existing hint on a failed push or remote delete."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src-tauri/src/git.rs",
+      "line": 316,
+      "evidence": "valid_branch_name checks emptiness, leading '-', '..', trailing '/', '.lock' and a character set but no maximum length. a1 tests only '--orphan', 'a..b', '', '   ', '-f' and inline tests add 'a b', 'x~1', 'x^', 'feature/', 'a:b', 'ref.lock', 'a\\\\b', 'a*'. No test covers a very long branch name, a rename to an existing or the same name, delete in another worktree, or a create-with-switch refused by uncommitted work.",
+      "description": "R2 edge cases that a developer could hit are unproven, and 'a very long name is rejected before git runs' has neither a length rule nor a test."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src-tauri/src/git.rs",
+      "line": 857,
+      "evidence": "Inline tests cover switching success, a missing branch (867), invalid names (874) and a dirty-worktree refusal (884); useGit.test.tsx simulates a refused switch. There is no test switching to the branch already checked out and asserting it reports and changes nothing, and no test for a remote-tracking ref that disappeared after fetch.",
+      "description": "Two R1 edge cases remain unproven: re-picking the current branch, and a remote branch deleted before the switch. Refresh of status (gitInfo) after a switch is also not asserted, only branches and log."
+    },
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src/features/git/GitContextMenu.tsx",
+      "line": 69,
+      "evidence": "The Shift+F10 test (git.test.tsx:451) only asserts that some menu appears, not that it contains the label's items rather than the row's. No test covers a menu near the window edge, opening a second menu closing the first, or Shift+F10 while a terminal/other surface has focus.",
+      "description": "The remaining R7 edge cases (label-vs-row menu identity, edge placement, second-menu replacement, and no git menu from another surface) have no test."
+    },
+    {
+      "cites": "A5",
+      "severity": "advisory",
+      "file": "src/features/git/git.test.tsx",
+      "line": 529,
+      "evidence": "The drawer test only checks classes and the absence of inert. The behind-click and 360px tests (SidePane.test.tsx:104-156) render the SidePane primitive, not GitDrawer or EditPane, so no test clicks an app control behind either migrated pane or opens one at 360px. No test opens a Dialog from a non-blocking pane and checks it appears above and returns.",
+      "description": "A5's runtime claim is proven on the shared primitive but not on the two migrated panes themselves; a pane that opts in but breaks at 360px, swallows the click, or lets a Dialog fall under it could pass."
+    }
+  ],
+  "verifications": []
+}

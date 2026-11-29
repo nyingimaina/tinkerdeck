@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src-tauri/src/git.rs",
+      "line": 486,
+      "evidence": "push_tag builds `run(top, &[\"push\", &remote, &full], None, NET_TIMEOUT)` at git.rs:486 and delete_remote_tag builds `run(top, &[\"push\", &remote, \"--delete\", &full], None, NET_TIMEOUT)` at git.rs:511, with `remote` coming unvalidated from remote_name() (git.rs:578-585, the output of `git remote`). A repository's .git/config can define a remote whose name is an option: verified in the scratch folder with `git config 'remote.--receive-pack=calc.exe.url' <url>`, after which `git remote` prints `--receive-pack=calc.exe` and `git push --receive-pack=calc.exe refs/tags/nope` consumes it as an option rather than a remote. A remote named `--mirror`, `--all` or `--delete` therefore injects push options into both commands, so 'Push tag' can mirror/delete refs on the remote and 'Delete tag on remote' can run a push other than the single-tag delete.",
+      "description": "The window is an untrusted caller and the repository's own config is untrusted data: an option-shaped remote name reaches git's argv unchecked, so choosing Push tag or Delete tag on remote in a hostile repository can push or delete far more than the one chosen tag (remote data loss) and bypasses R6's 'exactly the one chosen tag' and 'never force'. Reject a remote name that starts with '-' (or otherwise prove it is a configured remote ref) before building the push argv in push_tag and delete_remote_tag; the pre-existing push/fetch helpers share this root cause."
+    }
+  ],
+  "verifications": []
+}

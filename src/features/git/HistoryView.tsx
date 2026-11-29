@@ -10,25 +10,42 @@ const COLORS = ["#38bdf8", "#34d399", "#f59e0b", "#f472b6", "#a78bfa", "#fb7185"
 const color = (i: number) => COLORS[i % COLORS.length];
 
 export type BranchAction = "switch" | "rename" | "delete";
-export type CommitAction = "branch" | "tag";
+export type CommitAction = "branch" | "branch-here" | "tag";
+export type TagAction = "push" | "delete" | "delete-remote";
 
 interface Props {
   commits: CommitInfo[] | null;
   loadFiles: (hash: string) => Promise<CommitFile[]>;
-  /** Loaded once when History opens, so a label can be told apart from a remote label (A4). */
+  /** Loaded once when History opens, so a label can be told apart from a remote label (R7). */
   branches?: Branches | null;
+  /** True in detached HEAD, so the current commit also offers "New branch here" (R2, R7). */
+  detached?: boolean;
+  /** The detached HEAD's short hash, to mark which commit is the current one (R2, R7). */
+  head?: string | null;
   onBranchAction?: (action: BranchAction, name: string) => void;
   onCommitAction?: (action: CommitAction, hash: string) => void;
+  onTagAction?: (action: TagAction, name: string) => void;
 }
 
-export function HistoryView({ commits, loadFiles, branches, onBranchAction, onCommitAction }: Props) {
+const TAG_PREFIX = "tag: ";
+
+export function HistoryView({
+  commits,
+  loadFiles,
+  branches,
+  detached = false,
+  head = null,
+  onBranchAction,
+  onCommitAction,
+  onTagAction,
+}: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [files, setFiles] = useState<Record<string, CommitFile[] | "error">>({});
   const graph = useMemo(() => graphRows(commits ?? []), [commits]);
   const local = useMemo(() => new Set(branches?.local ?? []), [branches]);
 
-  // Clicking or activating a local branch label opens the same menu as its right-click/keyboard
-  // path, so the label is a real control rather than a button that silently no-ops (REV-2).
+  // Clicking or activating a local branch or tag label opens the same menu as its right-click /
+  // keyboard path, so the label is a real control rather than a button that silently no-ops (R7).
   const openLabelMenu = (e: ReactMouseEvent<HTMLButtonElement>) => {
     const node = e.currentTarget;
     const rect = node.getBoundingClientRect();
@@ -44,10 +61,19 @@ export function HistoryView({ commits, loadFiles, branches, onBranchAction, onCo
 
   const itemsFor = (target: GitMenuTarget): GitMenuItem[] => {
     if (target.kind === "commit") {
-      return [
+      const items: GitMenuItem[] = [
         { id: "branch", label: "New branch from this commit", onSelect: () => onCommitAction?.("branch", target.name) },
         { id: "tag", label: "New tag on this commit", onSelect: () => onCommitAction?.("tag", target.name) },
       ];
+      // In detached HEAD the current commit also offers the way back onto a branch (R7).
+      if (detached && !!head && (target.name === head || target.name.startsWith(head))) {
+        items.push({
+          id: "branch-here",
+          label: "New branch here",
+          onSelect: () => onCommitAction?.("branch-here", target.name),
+        });
+      }
+      return items;
     }
     if (target.kind === "branch") {
       const items: GitMenuItem[] = [
@@ -64,6 +90,17 @@ export function HistoryView({ commits, loadFiles, branches, onBranchAction, onCo
         items.push({ id: "delete", label: "Delete", onSelect: () => onBranchAction?.("delete", target.name) });
       }
       return items;
+    }
+    if (target.kind === "tag") {
+      return [
+        { id: "push", label: "Push tag", onSelect: () => onTagAction?.("push", target.name) },
+        { id: "delete", label: "Delete tag", onSelect: () => onTagAction?.("delete", target.name) },
+        {
+          id: "delete-remote",
+          label: "Delete tag on remote",
+          onSelect: () => onTagAction?.("delete-remote", target.name),
+        },
+      ];
     }
     return [];
   };
@@ -120,26 +157,48 @@ export function HistoryView({ commits, loadFiles, branches, onBranchAction, onCo
                 </button>
                 {r.commit.refs.length > 0 && (
                   <span className={styles.refs}>
-                    {r.commit.refs.map((ref) =>
-                      isLocal(ref) ? (
-                        <button
-                          key={ref}
-                          type="button"
-                          className={styles.ref}
-                          data-git-kind="branch"
-                          data-git-name={ref}
-                          aria-label={ref}
-                          aria-haspopup="menu"
-                          onClick={openLabelMenu}
-                        >
-                          {ref}
-                        </button>
-                      ) : (
+                    {r.commit.refs.map((ref) => {
+                      if (isLocal(ref)) {
+                        return (
+                          <button
+                            key={ref}
+                            type="button"
+                            className={styles.ref}
+                            data-git-kind="branch"
+                            data-git-name={ref}
+                            aria-label={ref}
+                            aria-haspopup="menu"
+                            onClick={openLabelMenu}
+                          >
+                            {ref}
+                          </button>
+                        );
+                      }
+                      // A tag label is its own focusable control too, named without the prefix so
+                      // its actions use the tag's real name (R6, R7).
+                      if (ref.startsWith(TAG_PREFIX)) {
+                        const tag = ref.slice(TAG_PREFIX.length);
+                        return (
+                          <button
+                            key={ref}
+                            type="button"
+                            className={styles.ref}
+                            data-git-kind="tag"
+                            data-git-name={tag}
+                            aria-label={ref}
+                            aria-haspopup="menu"
+                            onClick={openLabelMenu}
+                          >
+                            {ref}
+                          </button>
+                        );
+                      }
+                      return (
                         <span key={ref} className={styles.ref}>
                           {ref}
                         </span>
-                      ),
-                    )}
+                      );
+                    })}
                   </span>
                 )}
                 <span className={styles.meta}>

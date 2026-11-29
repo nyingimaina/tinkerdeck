@@ -1,0 +1,43 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "line": 80,
+      "evidence": "a1_create_and_rename_refuse_dangerous_or_blank_names_before_git_runs (line 80) only exercises \"--orphan\", \"a..b\", \"\", \"   \" and \"-f\"; a2_other_delete_failures (line 238) only covers the current branch and a missing branch. No test renames onto an existing name, deletes a branch checked out in another worktree, uses a very long name, or creates with-switch where uncommitted work would be overwritten. valid_branch_name (src-tauri/src/git.rs:361-370) has no length cap, so a very long name is not rejected before git runs.",
+      "description": "Several R2 edge cases named in the requirements have no test that would fail if the behaviour regressed (rename-to-existing, worktree-checked-out delete, very-long-name rejection, dirty create-with-switch). Advisory coverage gap; the happy paths and bad-character paths are covered."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "line": 121,
+      "evidence": "a1_tag_and_delete_refuse_dangerous_or_blank_names_before_git_runs (line 121) checks option-shaped, \"a..b\", blank and \"-f\" names but never a tag name that already exists; the r6 suite covers the no-remote message (r6_with_no_remote..., line ~700) but no network/sign-in failure; no test uses a very long tag name, and valid_branch_name (src-tauri/src/git.rs:361-370) has no length cap.",
+      "description": "R6 edge cases for a duplicate tag name, a network/sign-in failure while pushing or deleting remotely, and a very long tag name have no test. Advisory coverage gap."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "line": 483,
+      "evidence": "r1_switching_to_a_local_branch_checks_it_out_and_keeps_the_worktree (483) and r1_a_remote_only_branch_creates_its_local_branch_and_switches_to_it (500) are the only R1 core tests and both are success paths. There is no test for a switch refused by uncommitted changes, a remote branch that has disappeared, or switching to the branch already checked out.",
+      "description": "R1's refusal and no-op edge cases (dirty worktree, vanished remote branch, already-on-that-branch) are untested. Advisory coverage gap."
+    },
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src/features/git/git.test.tsx",
+      "line": 482,
+      "evidence": "The keyboard tests at git.test.tsx:482 (label menu on click/Enter) and :516-ish (Shift+F10 on a focused label) cover one label; no test opens a menu near the window edge, opens a second row/label menu while the first is open, or presses Shift+F10 while a terminal/app surface has focus. GitContextMenu.tsx:57 suppresses an empty menu, but there is no test for that branch.",
+      "description": "R7 edge cases for a menu at the window edge, switching to a second target, and Shift+F10 outside the git pane have no test. Advisory coverage gap."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-10",
+      "status": "fixed",
+      "evidence": "BranchMenu.tsx:70-104 now wraps local branch rows in GitContextMenu label=\"Branch actions\" with data-git-kind=branch on each row and pick button, and itemsFor (35-46) returns Switch/Rename/Delete while omitting Delete for the current branch. git.test.tsx:217 right-clicks a branch row, asserts Switch/Rename/Delete, clicks Rename and checks it receives the branch, then right-clicks the current branch and asserts no Delete and a disabled Switch. I ran npx vitest run on git.test.tsx, GitDialogs.test.tsx, SidePane.test.tsx and App.version.test.tsx: 77 tests passed, including this one."
+    }
+  ]
+}

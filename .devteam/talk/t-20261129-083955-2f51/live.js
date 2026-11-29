@@ -1,1 +1,1 @@
-window.__devteamLive({"asOf":"2026-11-29T08:54:44.6374979+00:00","sessions":[{"active":true,"role":"talk","stage":"Talk","runtime":"opencode","startedAt":"2026-11-29T08:54:44.6374961+00:00","updatedAt":"2026-11-29T08:54:44.6374979+00:00","note":null,"recent":[]}]});
+window.__devteamLive({"asOf":"2026-11-29T09:24:29.0907012+00:00","sessions":[]});

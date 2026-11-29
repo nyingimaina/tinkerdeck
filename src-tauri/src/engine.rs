@@ -4,13 +4,13 @@
 
 use crate::ansi;
 use crate::brief;
-use crate::ready;
 use crate::commands::AppState;
 use crate::detect;
 use crate::git;
 use crate::job;
-use crate::model::{console_def_with_id, console_id, WorkspaceDef, TerminalDef};
+use crate::model::{console_def_with_id, console_id, TerminalDef, WorkspaceDef};
 use crate::paths;
+use crate::ready;
 use crate::shells;
 use crate::state::TermState;
 use serde_json::{json, Value};
@@ -50,7 +50,10 @@ pub fn state_str(s: &TermState) -> String {
 }
 
 fn param<'a>(p: &'a Value, key: &str) -> Option<&'a str> {
-    p.get(key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty())
+    p.get(key)
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
 }
 
 fn need<'a>(p: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -66,16 +69,27 @@ fn flag(p: &Value, key: &str, default: bool) -> bool {
 }
 
 /// Exact id, exact name (any case), or a unique name prefix.
-fn pick<'a, T>(items: &'a [T], q: &str, id: impl Fn(&T) -> &str, name: impl Fn(&T) -> &str) -> Result<&'a T, Vec<String>> {
+fn pick<'a, T>(
+    items: &'a [T],
+    q: &str,
+    id: impl Fn(&T) -> &str,
+    name: impl Fn(&T) -> &str,
+) -> Result<&'a T, Vec<String>> {
     if let Some(i) = items.iter().find(|i| id(i) == q) {
         return Ok(i);
     }
     let ql = q.to_lowercase();
-    let exact: Vec<&T> = items.iter().filter(|i| name(i).to_lowercase() == ql).collect();
+    let exact: Vec<&T> = items
+        .iter()
+        .filter(|i| name(i).to_lowercase() == ql)
+        .collect();
     if exact.len() == 1 {
         return Ok(exact[0]);
     }
-    let pre: Vec<&T> = items.iter().filter(|i| name(i).to_lowercase().starts_with(&ql)).collect();
+    let pre: Vec<&T> = items
+        .iter()
+        .filter(|i| name(i).to_lowercase().starts_with(&ql))
+        .collect();
     if exact.is_empty() && pre.len() == 1 {
         return Ok(pre[0]);
     }
@@ -84,7 +98,12 @@ fn pick<'a, T>(items: &'a [T], q: &str, id: impl Fn(&T) -> &str, name: impl Fn(&
 
 impl Engine {
     pub fn new(state: Arc<AppState>, quit: Arc<dyn Fn() + Send + Sync>) -> Engine {
-        Engine { state, quit, update_hook: parking_lot::Mutex::new(None), update_source: parking_lot::Mutex::new(None) }
+        Engine {
+            state,
+            quit,
+            update_hook: parking_lot::Mutex::new(None),
+            update_source: parking_lot::Mutex::new(None),
+        }
     }
 
     pub fn set_update_hook(&self, hook: UpdateHook) {
@@ -97,7 +116,13 @@ impl Engine {
     }
 
     fn source(&self) -> UpdateSource {
-        self.update_source.lock().clone().unwrap_or_else(|| (crate::update::base_url(), crate::update::PUBLIC_KEY_B64.to_string(), crate::update::allowed_prefixes()))
+        self.update_source.lock().clone().unwrap_or_else(|| {
+            (
+                crate::update::base_url(),
+                crate::update::PUBLIC_KEY_B64.to_string(),
+                crate::update::allowed_prefixes(),
+            )
+        })
     }
 
     // ------------------------------------------------------------ resolution
@@ -112,8 +137,13 @@ impl Engine {
         let (workspaces, shell) = self.workspaces();
         match pick(&workspaces, q, |w| w.id.as_str(), |w| w.name.as_str()) {
             Ok(w) => Ok((w.clone(), shell)),
-            Err(names) if names.is_empty() => Err("There are no workspaces yet. Add one with workspace.add.".into()),
-            Err(names) => Err(format!("No single workspace matches \"{q}\". Workspaces: {}.", names.join(", "))),
+            Err(names) if names.is_empty() => {
+                Err("There are no workspaces yet. Add one with workspace.add.".into())
+            }
+            Err(names) => Err(format!(
+                "No single workspace matches \"{q}\". Workspaces: {}.",
+                names.join(", ")
+            )),
         }
     }
 
@@ -122,17 +152,32 @@ impl Engine {
         let q = need(p, "terminal")?;
         let ql = q.to_lowercase();
         if ql == "console" || ql.starts_with("console:") {
-            let n: u32 = ql.strip_prefix("console:").and_then(|n| n.parse().ok()).unwrap_or(1);
+            let n: u32 = ql
+                .strip_prefix("console:")
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(1);
             let id = match param(p, "shell").filter(|s| shells::known(s).is_some()) {
                 Some(sh) => format!("{}:{n}:{sh}", console_id(&workspace.id)),
                 None => format!("{}:{n}", console_id(&workspace.id)),
             };
             return Ok(console_def_with_id(&id));
         }
-        match pick(&workspace.terminals, q, |t| t.id.as_str(), |t| t.name.as_str()) {
+        match pick(
+            &workspace.terminals,
+            q,
+            |t| t.id.as_str(),
+            |t| t.name.as_str(),
+        ) {
             Ok(t) => Ok(t.clone()),
-            Err(names) if names.is_empty() => Err(format!("{} has no terminals. Use \"console\" for a shell.", workspace.name)),
-            Err(names) => Err(format!("No single terminal matches \"{q}\" in {}. Terminals: {}, console.", workspace.name, names.join(", "))),
+            Err(names) if names.is_empty() => Err(format!(
+                "{} has no terminals. Use \"console\" for a shell.",
+                workspace.name
+            )),
+            Err(names) => Err(format!(
+                "No single terminal matches \"{q}\" in {}. Terminals: {}, console.",
+                workspace.name,
+                names.join(", ")
+            )),
         }
     }
 
@@ -149,9 +194,14 @@ impl Engine {
 
     pub fn call(&self, method: &str, p: &Value) -> Result<Value, String> {
         match method {
-            "ping" => Ok(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "pid": std::process::id() })),
+            "ping" => Ok(
+                json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "pid": std::process::id() }),
+            ),
             "status" => self.status(p),
-            "shells" => Ok(json!(shells::detect().into_iter().map(|s| json!({ "id": s.id, "name": s.name })).collect::<Vec<_>>())),
+            "shells" => Ok(json!(shells::detect()
+                .into_iter()
+                .map(|s| json!({ "id": s.id, "name": s.name }))
+                .collect::<Vec<_>>())),
             "workspace.up" => self.up(p),
             "workspace.down" => self.down(p),
             "workspace.add" => self.add(p),
@@ -220,7 +270,9 @@ impl Engine {
             .collect();
         let apps = json!(out);
         // with `since` present the reply carries a revision; the same revision means "nothing changed"
-        let Some(since) = p.get("since") else { return Ok(apps) };
+        let Some(since) = p.get("since") else {
+            return Ok(apps);
+        };
         let rev = revision(&apps);
         if since.as_str() == Some(rev.as_str()) {
             return Ok(json!({ "unchanged": true, "rev": rev }));
@@ -235,9 +287,15 @@ impl Engine {
         self.root(&workspace)?;
         let began = Instant::now();
         for t in &workspace.terminals {
-            self.state.rt.start(&workspace.id, &workspace.root, t, &shell); // in listed order, back to back
+            self.state
+                .rt
+                .start(&workspace.id, &workspace.root, t, &shell); // in listed order, back to back
         }
-        let _ = self.state.config.lock().touch_workspace(&workspace.id, now());
+        let _ = self
+            .state
+            .config
+            .lock()
+            .touch_workspace(&workspace.id, now());
         if !flag(p, "wait", false) {
             return Ok(self.terminal_states(&workspace));
         }
@@ -247,7 +305,12 @@ impl Engine {
 
     /// Wait until every terminal is ready: its pattern appeared, its local URL answers, or (with no
     /// check configured) it has stayed running for two seconds. A terminal that fails ends the wait at once.
-    fn wait_until_ready(&self, workspace: &WorkspaceDef, began: Instant, timeout: Duration) -> Result<Value, String> {
+    fn wait_until_ready(
+        &self,
+        workspace: &WorkspaceDef,
+        began: Instant,
+        timeout: Duration,
+    ) -> Result<Value, String> {
         const SETTLE: Duration = Duration::from_secs(2);
         let rt = &self.state.rt;
         let report = |ready: bool, failed: Option<&str>| {
@@ -256,12 +319,25 @@ impl Engine {
                 .iter()
                 .map(|t| {
                     let term = rt.get(&t.id);
-                    let st = term.as_ref().map(|x| x.state()).unwrap_or(TermState::Stopped);
-                    let text = term.as_ref().map(|x| ansi::strip_ansi(&x.output_since(0).0)).unwrap_or_default();
+                    let st = term
+                        .as_ref()
+                        .map(|x| x.state())
+                        .unwrap_or(TermState::Stopped);
+                    let text = term
+                        .as_ref()
+                        .map(|x| ansi::strip_ansi(&x.output_since(0).0))
+                        .unwrap_or_default();
                     let ok = self.is_ready(t, &st, &text, began, SETTLE).0;
                     let mut v = json!({ "name": t.name, "state": state_str(&st), "ready": ok });
                     if !ok && !text.trim().is_empty() {
-                        v["tail"] = json!(brief::brief(&text, match st { TermState::Exited { code } => Some(code), _ => None }, false));
+                        v["tail"] = json!(brief::brief(
+                            &text,
+                            match st {
+                                TermState::Exited { code } => Some(code),
+                                _ => None,
+                            },
+                            false
+                        ));
                     }
                     v
                 })
@@ -276,8 +352,14 @@ impl Engine {
             let mut all = true;
             for t in &workspace.terminals {
                 let term = rt.get(&t.id);
-                let st = term.as_ref().map(|x| x.state()).unwrap_or(TermState::Stopped);
-                let text = term.as_ref().map(|x| ansi::strip_ansi(&x.output_since(0).0)).unwrap_or_default();
+                let st = term
+                    .as_ref()
+                    .map(|x| x.state())
+                    .unwrap_or(TermState::Stopped);
+                let text = term
+                    .as_ref()
+                    .map(|x| ansi::strip_ansi(&x.output_since(0).0))
+                    .unwrap_or_default();
                 let (ok, failed) = self.is_ready(t, &st, &text, began, SETTLE);
                 if failed {
                     return Ok(report(false, Some(&t.name)));
@@ -295,7 +377,14 @@ impl Engine {
     }
 
     /// (ready, failed) for one terminal.
-    fn is_ready(&self, t: &TerminalDef, st: &TermState, text: &str, began: Instant, settle: Duration) -> (bool, bool) {
+    fn is_ready(
+        &self,
+        t: &TerminalDef,
+        st: &TermState,
+        text: &str,
+        began: Instant,
+        settle: Duration,
+    ) -> (bool, bool) {
         match st {
             TermState::FailedToStart { .. } => (false, true),
             TermState::Exited { code } if *code != 0 => (false, true),
@@ -303,7 +392,9 @@ impl Engine {
             TermState::Running => {
                 let ok = if let Some(u) = t.ready_url.as_deref().filter(|u| !u.trim().is_empty()) {
                     ready::http_answers(u.trim())
-                } else if let Some(pat) = t.ready_pattern.as_deref().filter(|x| !x.trim().is_empty()) {
+                } else if let Some(pat) =
+                    t.ready_pattern.as_deref().filter(|x| !x.trim().is_empty())
+                {
                     ready::output_has(text, pat)
                 } else {
                     began.elapsed() >= settle
@@ -358,8 +449,13 @@ impl Engine {
             return Err(paths::missing_folder_message(&path));
         }
         let (workspaces, _) = self.workspaces();
-        if let Some(w) = workspaces.iter().find(|w| paths::normalize_slashes(&w.root).eq_ignore_ascii_case(&folder)) {
-            return Ok(json!({ "app": w.name, "existing": true, "terminals": w.terminals.iter().map(|t| &t.name).collect::<Vec<_>>() }));
+        if let Some(w) = workspaces
+            .iter()
+            .find(|w| paths::normalize_slashes(&w.root).eq_ignore_ascii_case(&folder))
+        {
+            return Ok(
+                json!({ "app": w.name, "existing": true, "terminals": w.terminals.iter().map(|t| &t.name).collect::<Vec<_>>() }),
+            );
         }
         let mut terminals: Vec<TerminalDef> = detect::detect_workspace(&path)
             .into_iter()
@@ -387,7 +483,13 @@ impl Engine {
             .map(String::from)
             .or_else(|| path.file_name().map(|n| n.to_string_lossy().to_string()))
             .unwrap_or_else(|| "Workspace".into());
-        let workspace = WorkspaceDef { id: uuid::Uuid::new_v4().to_string(), name: name.clone(), root: folder, terminals, ..Default::default() };
+        let workspace = WorkspaceDef {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: name.clone(),
+            root: folder,
+            terminals,
+            ..Default::default()
+        };
         let names: Vec<String> = workspace.terminals.iter().map(|t| t.name.clone()).collect();
         let mut all = workspaces;
         all.push(workspace);
@@ -407,7 +509,10 @@ impl Engine {
             }
         }
         rt.start(&workspace.id, &workspace.root, &def, &shell);
-        let s = rt.get(&def.id).map(|t| t.state()).unwrap_or(TermState::Stopped);
+        let s = rt
+            .get(&def.id)
+            .map(|t| t.state())
+            .unwrap_or(TermState::Stopped);
         Ok(json!({ "terminal": def.name, "id": def.id, "state": state_str(&s) }))
     }
 
@@ -417,7 +522,12 @@ impl Engine {
         if let Some(t) = self.state.rt.get(&def.id) {
             self.state.rt.stop(&t);
         }
-        let s = self.state.rt.get(&def.id).map(|t| t.state()).unwrap_or(TermState::Stopped);
+        let s = self
+            .state
+            .rt
+            .get(&def.id)
+            .map(|t| t.state())
+            .unwrap_or(TermState::Stopped);
         Ok(json!({ "terminal": def.name, "state": state_str(&s) }))
     }
 
@@ -435,7 +545,9 @@ impl Engine {
             _ => None,
         };
         let (text, cut) = shape_output(&ansi::strip_ansi(&bytes), p, lines, exit, false);
-        Ok(json!({ "text": text, "cursor": cursor, "truncated": cut || dropped, "state": state_str(&t.state()) }))
+        Ok(
+            json!({ "text": text, "cursor": cursor, "truncated": cut || dropped, "state": state_str(&t.state()) }),
+        )
     }
 
     /// Wait for exit, for "running", or for text to appear (ready detection): the call an LLM needs
@@ -447,23 +559,38 @@ impl Engine {
         let pattern = param(p, "pattern").map(|s| s.to_lowercase());
         let until = param(p, "until").unwrap_or(if pattern.is_some() { "match" } else { "exit" });
         let start = Instant::now();
-        let finish = |ok: bool, reason: &str, text: String, cursor: u64, state: &str| {
-            json!({ "ok": ok, "reason": reason, "state": state, "text": text, "cursor": cursor, "elapsed_ms": start.elapsed().as_millis() as u64 })
-        };
+        let finish = |ok: bool, reason: &str, text: String, cursor: u64, state: &str| json!({ "ok": ok, "reason": reason, "state": state, "text": text, "cursor": cursor, "elapsed_ms": start.elapsed().as_millis() as u64 });
         loop {
             let term = self.state.rt.get(&def.id);
-            let state = term.as_ref().map(|t| t.state()).unwrap_or(TermState::Stopped);
-            let (bytes, cursor) = term.as_ref().map(|t| { let (b, c, _) = t.output_since(0); (b, c) }).unwrap_or((Vec::new(), 0));
+            let state = term
+                .as_ref()
+                .map(|t| t.state())
+                .unwrap_or(TermState::Stopped);
+            let (bytes, cursor) = term
+                .as_ref()
+                .map(|t| {
+                    let (b, c, _) = t.output_since(0);
+                    (b, c)
+                })
+                .unwrap_or((Vec::new(), 0));
             let text = ansi::strip_ansi(&bytes);
             let tail = || ansi::tail(&text, 15, 3000).0;
-            let done = matches!(state, TermState::Exited { .. } | TermState::FailedToStart { .. } | TermState::Detached)
-                || (matches!(state, TermState::Stopped) && term.is_some());
+            let done = matches!(
+                state,
+                TermState::Exited { .. } | TermState::FailedToStart { .. } | TermState::Detached
+            ) || (matches!(state, TermState::Stopped) && term.is_some());
             if let (Some(pat), "match") = (&pattern, until) {
                 if text.to_lowercase().contains(pat.as_str()) {
                     return Ok(finish(true, "matched", tail(), cursor, &state_str(&state)));
                 }
                 if done {
-                    return Ok(finish(false, "ended-before-match", tail(), cursor, &state_str(&state)));
+                    return Ok(finish(
+                        false,
+                        "ended-before-match",
+                        tail(),
+                        cursor,
+                        &state_str(&state),
+                    ));
                 }
             } else if until == "running" {
                 if matches!(state, TermState::Running | TermState::Detached) {
@@ -473,7 +600,10 @@ impl Engine {
                     return Ok(finish(false, "ended", tail(), cursor, &state_str(&state)));
                 }
             } else if done {
-                let ok = matches!(state, TermState::Exited { code: 0 } | TermState::Detached | TermState::Stopped);
+                let ok = matches!(
+                    state,
+                    TermState::Exited { code: 0 } | TermState::Detached | TermState::Stopped
+                );
                 return Ok(finish(ok, "exited", tail(), cursor, &state_str(&state)));
             }
             if start.elapsed() >= timeout {
@@ -486,10 +616,21 @@ impl Engine {
     fn send(&self, p: &Value) -> Result<Value, String> {
         let (workspace, _) = self.workspace(p)?;
         let def = self.terminal(&workspace, p)?;
-        let text = p.get("text").and_then(|v| v.as_str()).ok_or("Missing \"text\".")?;
-        let running = self.state.rt.get(&def.id).map(|t| t.state().can_stop()).unwrap_or(false);
+        let text = p
+            .get("text")
+            .and_then(|v| v.as_str())
+            .ok_or("Missing \"text\".")?;
+        let running = self
+            .state
+            .rt
+            .get(&def.id)
+            .map(|t| t.state().can_stop())
+            .unwrap_or(false);
         if !running {
-            return Err(format!("{} is not running. Start it first (term.start).", def.name));
+            return Err(format!(
+                "{} is not running. Start it first (term.start).",
+                def.name
+            ));
         }
         let mut data = text.as_bytes().to_vec();
         if flag(p, "enter", true) {
@@ -506,9 +647,15 @@ impl Engine {
         let current = env!("CARGO_PKG_VERSION");
         let found = crate::update::check(current, &base, &key, &prefixes)?;
         crate::update::set_cached(found.clone());
-        let _ = self.state.config.lock().set_update(|u| u.last_checked = now());
+        let _ = self
+            .state
+            .config
+            .lock()
+            .set_update(|u| u.last_checked = now());
         Ok(match found {
-            Some(i) => json!({ "current": current, "available": true, "version": i.version, "notes": i.notes, "size": i.size }),
+            Some(i) => {
+                json!({ "current": current, "available": true, "version": i.version, "notes": i.notes, "size": i.size })
+            }
             None => json!({ "current": current, "available": false }),
         })
     }
@@ -522,7 +669,8 @@ impl Engine {
         let (base, key, prefixes) = self.source();
         let info = match crate::update::cached() {
             Some(i) => i,
-            None => crate::update::check(env!("CARGO_PKG_VERSION"), &base, &key, &prefixes)?.ok_or("Already up to date.")?,
+            None => crate::update::check(env!("CARGO_PKG_VERSION"), &base, &key, &prefixes)?
+                .ok_or("Already up to date.")?,
         };
         if !crate::update::is_newer(env!("CARGO_PKG_VERSION"), &info.version) {
             return Err("Already up to date.".into());
@@ -558,8 +706,12 @@ impl Engine {
         if !cwd.is_dir() {
             return Err(paths::missing_folder_message(&cwd));
         }
-        let shell = param(p, "shell").and_then(shells::known).map(String::from).unwrap_or(default_shell);
-        let program = shells::resolve(&shell).ok_or_else(|| format!("{} is not installed.", shells::display_name(&shell)))?;
+        let shell = param(p, "shell")
+            .and_then(shells::known)
+            .map(String::from)
+            .unwrap_or(default_shell);
+        let program = shells::resolve(&shell)
+            .ok_or_else(|| format!("{} is not installed.", shells::display_name(&shell)))?;
         let spec = shells::spec(&shell, &program, command, &cwd);
         let timeout = Duration::from_secs(num(p, "timeout_s", 60).clamp(1, MAX_WAIT_S));
         let lines = (num(p, "lines", 100) as usize).clamp(1, MAX_LINES);
@@ -572,13 +724,24 @@ impl Engine {
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
-        let mut child = cmd.spawn().map_err(|e| format!("Could not start {}: {e}", shells::display_name(&shell)))?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("Could not start {}: {e}", shells::display_name(&shell)))?;
         let _ = job::assign_to_launcher(child.id()); // dies with the launcher, like every terminal
         let buf = Arc::new(parking_lot::Mutex::new(Vec::<u8>::new()));
         let mut readers = Vec::new();
-        for stream in [child.stdout.take().map(|s| Box::new(s) as Box<dyn Read + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn Read + Send>)]
-            .into_iter()
-            .flatten()
+        for stream in [
+            child
+                .stdout
+                .take()
+                .map(|s| Box::new(s) as Box<dyn Read + Send>),
+            child
+                .stderr
+                .take()
+                .map(|s| Box::new(s) as Box<dyn Read + Send>),
+        ]
+        .into_iter()
+        .flatten()
         {
             let b = buf.clone();
             readers.push(std::thread::spawn(move || {
@@ -612,7 +775,9 @@ impl Engine {
         }
         let raw = buf.lock().clone();
         let (text, cut) = shape_output(&ansi::strip_ansi(&raw), p, lines, code, timed_out);
-        Ok(json!({ "exit": code, "timedOut": timed_out, "text": text, "truncated": cut, "elapsed_ms": start.elapsed().as_millis() as u64 }))
+        Ok(
+            json!({ "exit": code, "timedOut": timed_out, "text": text, "truncated": cut, "elapsed_ms": start.elapsed().as_millis() as u64 }),
+        )
     }
 
     // --------------------------------------------------------------------- git
@@ -622,9 +787,17 @@ impl Engine {
         let root = self.root(&workspace)?;
         match op {
             "status" => {
-                let Some(i) = git::repo_info(&root)? else { return Ok(json!({ "repo": false })) };
-                let files: Vec<Value> = git::changes(&root)?.into_iter().take(200).map(|c| json!({ "path": c.path, "status": c.status, "staged": c.staged })).collect();
-                Ok(json!({ "repo": true, "branch": i.branch, "head": i.head, "detached": i.detached, "dirty": i.dirty, "ahead": i.ahead, "behind": i.behind, "upstream": i.has_upstream, "files": files }))
+                let Some(i) = git::repo_info(&root)? else {
+                    return Ok(json!({ "repo": false }));
+                };
+                let files: Vec<Value> = git::changes(&root)?
+                    .into_iter()
+                    .take(200)
+                    .map(|c| json!({ "path": c.path, "status": c.status, "staged": c.staged }))
+                    .collect();
+                Ok(
+                    json!({ "repo": true, "branch": i.branch, "head": i.head, "detached": i.detached, "dirty": i.dirty, "ahead": i.ahead, "behind": i.behind, "upstream": i.has_upstream, "files": files }),
+                )
             }
             "branches" => {
                 let b = git::branches(&root)?;
@@ -640,9 +813,21 @@ impl Engine {
             }
             "commit" => {
                 let message = need(p, "message")?;
-                let mut paths: Vec<String> = p.get("paths").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                let mut paths: Vec<String> = p
+                    .get("paths")
+                    .and_then(|v| v.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 if paths.is_empty() && flag(p, "all", false) {
-                    paths = git::changes(&root)?.into_iter().filter(|c| !c.conflict).map(|c| c.path).collect();
+                    paths = git::changes(&root)?
+                        .into_iter()
+                        .filter(|c| !c.conflict)
+                        .map(|c| c.path)
+                        .collect();
                 }
                 Ok(json!({ "commit": git::commit(&root, &paths, message)? }))
             }
@@ -656,7 +841,13 @@ impl Engine {
 }
 
 /// Filters and summaries a model can ask for, so it never pays for output it does not need.
-fn shape_output(plain: &str, p: &Value, lines: usize, exit: Option<i32>, timed_out: bool) -> (String, bool) {
+fn shape_output(
+    plain: &str,
+    p: &Value,
+    lines: usize,
+    exit: Option<i32>,
+    timed_out: bool,
+) -> (String, bool) {
     if flag(p, "brief", false) || param(p, "format") == Some("brief") {
         return (brief::brief(plain, exit, timed_out), false);
     }
@@ -683,7 +874,10 @@ fn revision(v: &Value) -> String {
 }
 
 fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -704,7 +898,13 @@ mod tests {
     }
 
     fn term(name: &str, command: &str) -> TerminalDef {
-        TerminalDef { id: format!("id-{name}"), name: name.into(), cwd: ".".into(), command: command.into(), ..Default::default() }
+        TerminalDef {
+            id: format!("id-{name}"),
+            name: name.into(),
+            cwd: ".".into(),
+            command: command.into(),
+            ..Default::default()
+        }
     }
 
     fn harness(terms: Vec<TerminalDef>) -> H {
@@ -713,15 +913,36 @@ mod tests {
         let mut store = ConfigStore::load(cfg.path());
         store
             .set_workspaces(vec![
-                WorkspaceDef { id: "app-1".into(), name: "Shop".into(), root: root.path().display().to_string(), terminals: terms, ..Default::default() },
-                WorkspaceDef { id: "app-2".into(), name: "Shipping".into(), root: root.path().display().to_string(), ..Default::default() },
+                WorkspaceDef {
+                    id: "app-1".into(),
+                    name: "Shop".into(),
+                    root: root.path().display().to_string(),
+                    terminals: terms,
+                    ..Default::default()
+                },
+                WorkspaceDef {
+                    id: "app-2".into(),
+                    name: "Shipping".into(),
+                    root: root.path().display().to_string(),
+                    ..Default::default()
+                },
             ])
             .unwrap();
         let rt = Runtime::new(Arc::new(|_| {}));
-        let state = Arc::new(AppState { config: Mutex::new(store), rt, config_dir: cfg.path().to_path_buf(), job_warning: None });
+        let state = Arc::new(AppState {
+            config: Mutex::new(store),
+            rt,
+            config_dir: cfg.path().to_path_buf(),
+            job_warning: None,
+        });
         let quit = Arc::new(AtomicBool::new(false));
         let q2 = quit.clone();
-        H { engine: Engine::new(state, Arc::new(move || q2.store(true, Ordering::SeqCst))), root, _cfg: cfg, quit }
+        H {
+            engine: Engine::new(state, Arc::new(move || q2.store(true, Ordering::SeqCst))),
+            root,
+            _cfg: cfg,
+            quit,
+        }
     }
 
     fn call(h: &H, m: &str, p: Value) -> Result<Value, String> {
@@ -739,30 +960,69 @@ mod tests {
     #[test]
     fn unknown_methods_and_missing_params_are_clear_errors() {
         let h = harness(vec![term("api", "echo x")]);
-        assert!(call(&h, "nope", json!({})).unwrap_err().contains("Unknown method"));
-        assert!(call(&h, "term.start", json!({ "workspace": "Shop" })).unwrap_err().contains("\"terminal\""));
-        assert!(call(&h, "term.start", json!({})).unwrap_err().contains("\"workspace\""));
+        assert!(call(&h, "nope", json!({}))
+            .unwrap_err()
+            .contains("Unknown method"));
+        assert!(call(&h, "term.start", json!({ "workspace": "Shop" }))
+            .unwrap_err()
+            .contains("\"terminal\""));
+        assert!(call(&h, "term.start", json!({}))
+            .unwrap_err()
+            .contains("\"workspace\""));
     }
 
     #[test]
     fn workspaces_resolve_by_id_name_or_unique_prefix_with_helpful_misses() {
         let h = harness(vec![term("api", "echo x")]);
         for q in ["app-1", "Shop", "shop", "sho"] {
-            assert!(call(&h, "term.logs", json!({ "workspace": q, "terminal": "api" })).is_ok(), "{q}");
+            assert!(
+                call(
+                    &h,
+                    "term.logs",
+                    json!({ "workspace": q, "terminal": "api" })
+                )
+                .is_ok(),
+                "{q}"
+            );
         }
-        let amb = call(&h, "term.logs", json!({ "workspace": "sh", "terminal": "api" })).unwrap_err();
+        let amb = call(
+            &h,
+            "term.logs",
+            json!({ "workspace": "sh", "terminal": "api" }),
+        )
+        .unwrap_err();
         assert!(amb.contains("Shop") && amb.contains("Shipping"), "{amb}");
-        let none = call(&h, "term.logs", json!({ "workspace": "zzz", "terminal": "api" })).unwrap_err();
+        let none = call(
+            &h,
+            "term.logs",
+            json!({ "workspace": "zzz", "terminal": "api" }),
+        )
+        .unwrap_err();
         assert!(none.contains("Workspaces: Shop, Shipping"), "{none}");
     }
 
     #[test]
     fn terminals_resolve_by_name_prefix_and_list_choices_on_a_miss() {
         let h = harness(vec![term("api", "echo x"), term("frontend", "echo y")]);
-        assert!(call(&h, "term.logs", json!({ "workspace": "Shop", "terminal": "front" })).is_ok());
-        let e = call(&h, "term.logs", json!({ "workspace": "Shop", "terminal": "db" })).unwrap_err();
+        assert!(call(
+            &h,
+            "term.logs",
+            json!({ "workspace": "Shop", "terminal": "front" })
+        )
+        .is_ok());
+        let e = call(
+            &h,
+            "term.logs",
+            json!({ "workspace": "Shop", "terminal": "db" }),
+        )
+        .unwrap_err();
         assert!(e.contains("api, frontend, console"), "{e}");
-        let e = call(&h, "term.logs", json!({ "workspace": "Shipping", "terminal": "x" })).unwrap_err();
+        let e = call(
+            &h,
+            "term.logs",
+            json!({ "workspace": "Shipping", "terminal": "x" }),
+        )
+        .unwrap_err();
         assert!(e.contains("console"), "{e}");
     }
 
@@ -772,79 +1032,191 @@ mod tests {
         let s = call(&h, "status", json!({})).unwrap();
         assert_eq!(s[0]["app"], "Shop");
         assert_eq!(s[0]["state"], "stopped");
-        assert_eq!(s[0]["terminals"][0], json!({ "name": "api", "state": "stopped" }));
+        assert_eq!(
+            s[0]["terminals"][0],
+            json!({ "name": "api", "state": "stopped" })
+        );
         assert!(s[0].get("git").is_none());
         let compact = serde_json::to_string(&s).unwrap();
-        assert!(compact.len() < 400, "status must stay cheap: {}", compact.len());
+        assert!(
+            compact.len() < 400,
+            "status must stay cheap: {}",
+            compact.len()
+        );
     }
 
     #[test]
     fn start_wait_and_logs_give_clean_text_and_an_incremental_cursor() {
         let h = harness(vec![term("hello", "echo hello-from-engine")]);
-        call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "hello" })).unwrap();
-        let w = call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "hello", "timeout_s": 30 })).unwrap();
-        assert_eq!((w["ok"].as_bool(), w["reason"].as_str(), w["state"].as_str()), (Some(true), Some("exited"), Some("exited:0")));
-        let l = call(&h, "term.logs", json!({ "workspace": "Shop", "terminal": "hello" })).unwrap();
+        call(
+            &h,
+            "term.start",
+            json!({ "workspace": "Shop", "terminal": "hello" }),
+        )
+        .unwrap();
+        let w = call(
+            &h,
+            "term.wait",
+            json!({ "workspace": "Shop", "terminal": "hello", "timeout_s": 30 }),
+        )
+        .unwrap();
+        assert_eq!(
+            (w["ok"].as_bool(), w["reason"].as_str(), w["state"].as_str()),
+            (Some(true), Some("exited"), Some("exited:0"))
+        );
+        let l = call(
+            &h,
+            "term.logs",
+            json!({ "workspace": "Shop", "terminal": "hello" }),
+        )
+        .unwrap();
         let text = l["text"].as_str().unwrap();
         assert!(text.contains("hello-from-engine"), "{text}");
         assert!(!text.contains('\u{1b}'), "no escape codes");
         let cursor = l["cursor"].as_u64().unwrap();
         assert!(cursor > 0);
-        let again = call(&h, "term.logs", json!({ "workspace": "Shop", "terminal": "hello", "since": cursor })).unwrap();
+        let again = call(
+            &h,
+            "term.logs",
+            json!({ "workspace": "Shop", "terminal": "hello", "since": cursor }),
+        )
+        .unwrap();
         assert_eq!(again["text"], "", "nothing new since the cursor");
     }
 
     #[test]
     fn wait_for_a_pattern_detects_readiness_without_the_process_ending() {
-        let h = harness(vec![term("server", "echo Local: http://localhost:5173; ping -n 30 127.0.0.1")]);
-        call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "server" })).unwrap();
+        let h = harness(vec![term(
+            "server",
+            "echo Local: http://localhost:5173; ping -n 30 127.0.0.1",
+        )]);
+        call(
+            &h,
+            "term.start",
+            json!({ "workspace": "Shop", "terminal": "server" }),
+        )
+        .unwrap();
         let w = call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "server", "pattern": "localhost:5173", "timeout_s": 30 })).unwrap();
-        assert_eq!((w["ok"].as_bool(), w["reason"].as_str()), (Some(true), Some("matched")));
+        assert_eq!(
+            (w["ok"].as_bool(), w["reason"].as_str()),
+            (Some(true), Some("matched"))
+        );
         assert_eq!(w["state"], "running");
-        let s = call(&h, "term.stop", json!({ "workspace": "Shop", "terminal": "server" })).unwrap();
+        let s = call(
+            &h,
+            "term.stop",
+            json!({ "workspace": "Shop", "terminal": "server" }),
+        )
+        .unwrap();
         assert_eq!(s["state"], "stopped");
     }
 
     #[test]
     fn wait_reports_timeout_and_ended_before_match() {
-        let h = harness(vec![term("slow", "ping -n 30 127.0.0.1"), term("quick", "echo nothing-useful")]);
-        call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "slow" })).unwrap();
-        let t = call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "slow", "timeout_s": 1 })).unwrap();
-        assert_eq!((t["ok"].as_bool(), t["reason"].as_str()), (Some(false), Some("timeout")));
+        let h = harness(vec![
+            term("slow", "ping -n 30 127.0.0.1"),
+            term("quick", "echo nothing-useful"),
+        ]);
+        call(
+            &h,
+            "term.start",
+            json!({ "workspace": "Shop", "terminal": "slow" }),
+        )
+        .unwrap();
+        let t = call(
+            &h,
+            "term.wait",
+            json!({ "workspace": "Shop", "terminal": "slow", "timeout_s": 1 }),
+        )
+        .unwrap();
+        assert_eq!(
+            (t["ok"].as_bool(), t["reason"].as_str()),
+            (Some(false), Some("timeout"))
+        );
         assert!(t["elapsed_ms"].as_u64().unwrap() < 5000);
-        call(&h, "term.stop", json!({ "workspace": "Shop", "terminal": "slow" })).unwrap();
-        call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "quick" })).unwrap();
+        call(
+            &h,
+            "term.stop",
+            json!({ "workspace": "Shop", "terminal": "slow" }),
+        )
+        .unwrap();
+        call(
+            &h,
+            "term.start",
+            json!({ "workspace": "Shop", "terminal": "quick" }),
+        )
+        .unwrap();
         let e = call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "quick", "pattern": "ready", "timeout_s": 30 })).unwrap();
-        assert_eq!((e["ok"].as_bool(), e["reason"].as_str()), (Some(false), Some("ended-before-match")));
+        assert_eq!(
+            (e["ok"].as_bool(), e["reason"].as_str()),
+            (Some(false), Some("ended-before-match"))
+        );
     }
 
     #[test]
     fn a_failing_command_waits_to_ok_false_with_its_exit_code() {
         let h = harness(vec![term("bad", "exit 3")]);
-        call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "bad" })).unwrap();
-        let w = call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "bad", "timeout_s": 30 })).unwrap();
-        assert_eq!((w["ok"].as_bool(), w["state"].as_str()), (Some(false), Some("exited:3")));
+        call(
+            &h,
+            "term.start",
+            json!({ "workspace": "Shop", "terminal": "bad" }),
+        )
+        .unwrap();
+        let w = call(
+            &h,
+            "term.wait",
+            json!({ "workspace": "Shop", "terminal": "bad", "timeout_s": 30 }),
+        )
+        .unwrap();
+        assert_eq!(
+            (w["ok"].as_bool(), w["state"].as_str()),
+            (Some(false), Some("exited:3"))
+        );
     }
 
     #[test]
     fn logs_can_grep_filter_errors_dedupe_and_summarise_on_the_server() {
         let h = harness(vec![term("noisy", "1..3 | % { \"GET /item/$_ 200\" }; \"ERROR db down\"; \"after the error\"; 1..4 | % { \"retry $_\" }")]);
-        call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "noisy" })).unwrap();
-        call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "noisy", "timeout_s": 30 })).unwrap();
+        call(
+            &h,
+            "term.start",
+            json!({ "workspace": "Shop", "terminal": "noisy" }),
+        )
+        .unwrap();
+        call(
+            &h,
+            "term.wait",
+            json!({ "workspace": "Shop", "terminal": "noisy", "timeout_s": 30 }),
+        )
+        .unwrap();
         let get = |extra: Value| {
             let mut p = json!({ "workspace": "Shop", "terminal": "noisy" });
             for (k, v) in extra.as_object().unwrap() {
                 p[k] = v.clone();
             }
-            call(&h, "term.logs", p).unwrap()["text"].as_str().unwrap().to_string()
+            call(&h, "term.logs", p).unwrap()["text"]
+                .as_str()
+                .unwrap()
+                .to_string()
         };
         assert_eq!(get(json!({ "grep": "error db" })), "ERROR db down");
         let errors = get(json!({ "errors": true }));
-        assert!(errors.contains("ERROR db down") && errors.contains("after the error") && !errors.contains("item/1"), "{errors}");
+        assert!(
+            errors.contains("ERROR db down")
+                && errors.contains("after the error")
+                && !errors.contains("item/1"),
+            "{errors}"
+        );
         let ctx = get(json!({ "grep": "ERROR", "context": 1 }));
-        assert!(ctx.contains("item/3") && ctx.contains("after the error"), "{ctx}");
+        assert!(
+            ctx.contains("item/3") && ctx.contains("after the error"),
+            "{ctx}"
+        );
         let dd = get(json!({ "dedupe": true }));
-        assert!(dd.contains("(×3 similar)") && dd.contains("(×4 similar)"), "{dd}");
+        assert!(
+            dd.contains("(×3 similar)") && dd.contains("(×4 similar)"),
+            "{dd}"
+        );
         let full = get(json!({}));
         assert!(full.lines().count() > dd.lines().count());
         let b = get(json!({ "brief": true }));
@@ -855,14 +1227,40 @@ mod tests {
     fn run_brief_turns_a_failing_test_run_into_counts_and_the_failures_only() {
         let h = harness(vec![]);
         let script = "1..300 | % { \"  ✓ case $_ passes 1ms\" }; \" FAIL  src/b.test.ts > b > adds numbers\"; \"AssertionError: expected 3 to be 4\"; \"      Tests  1 failed | 299 passed (300)\"; exit 1";
-        let full = call(&h, "run", json!({ "workspace": "Shop", "command": script, "lines": 1000 })).unwrap();
-        let brief_r = call(&h, "run", json!({ "workspace": "Shop", "command": script, "format": "brief" })).unwrap();
+        let full = call(
+            &h,
+            "run",
+            json!({ "workspace": "Shop", "command": script, "lines": 1000 }),
+        )
+        .unwrap();
+        let brief_r = call(
+            &h,
+            "run",
+            json!({ "workspace": "Shop", "command": script, "format": "brief" }),
+        )
+        .unwrap();
         assert_eq!(brief_r["exit"], 1);
         let text = brief_r["text"].as_str().unwrap();
-        assert!(text.starts_with("vitest FAILED: 1 failed, 299 passed"), "{text}");
-        assert!(text.contains("b > adds numbers") && text.contains("AssertionError"), "{text}");
-        assert!(text.len() * 20 < full["text"].as_str().unwrap().len(), "brief {} vs full {}", text.len(), full["text"].as_str().unwrap().len());
-        let g = call(&h, "run", json!({ "workspace": "Shop", "command": script, "grep": "AssertionError", "lines": 5 })).unwrap();
+        assert!(
+            text.starts_with("vitest FAILED: 1 failed, 299 passed"),
+            "{text}"
+        );
+        assert!(
+            text.contains("b > adds numbers") && text.contains("AssertionError"),
+            "{text}"
+        );
+        assert!(
+            text.len() * 20 < full["text"].as_str().unwrap().len(),
+            "brief {} vs full {}",
+            text.len(),
+            full["text"].as_str().unwrap().len()
+        );
+        let g = call(
+            &h,
+            "run",
+            json!({ "workspace": "Shop", "command": script, "grep": "AssertionError", "lines": 5 }),
+        )
+        .unwrap();
         assert_eq!(g["text"], "AssertionError: expected 3 to be 4");
     }
 
@@ -875,12 +1273,28 @@ mod tests {
         let rev = first["rev"].as_str().unwrap().to_string();
         assert_eq!(rev.len(), 8);
         assert_eq!(first["apps"][0]["app"], "Shop");
-        assert_eq!(call(&h, "status", json!({ "since": rev })).unwrap(), json!({ "unchanged": true, "rev": rev }));
-        call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "api" })).unwrap();
+        assert_eq!(
+            call(&h, "status", json!({ "since": rev })).unwrap(),
+            json!({ "unchanged": true, "rev": rev })
+        );
+        call(
+            &h,
+            "term.start",
+            json!({ "workspace": "Shop", "terminal": "api" }),
+        )
+        .unwrap();
         let after = call(&h, "status", json!({ "since": rev })).unwrap();
-        assert!(after.get("unchanged").is_none() && after["rev"] != json!(rev), "{after}");
+        assert!(
+            after.get("unchanged").is_none() && after["rev"] != json!(rev),
+            "{after}"
+        );
         assert_eq!(after["apps"][0]["state"], "running");
-        call(&h, "term.stop", json!({ "workspace": "Shop", "terminal": "api" })).unwrap();
+        call(
+            &h,
+            "term.stop",
+            json!({ "workspace": "Shop", "terminal": "api" }),
+        )
+        .unwrap();
     }
 
     #[test]
@@ -889,23 +1303,64 @@ mod tests {
         a.ready_pattern = Some("LISTENING-NOW".into());
         let b = term("worker", "ping -n 30 127.0.0.1"); // no check: ready once it has stayed up for 2 s
         let h = harness(vec![a, b]);
-        let r = call(&h, "workspace.up", json!({ "workspace": "Shop", "wait": true, "timeout_s": 60 })).unwrap();
+        let r = call(
+            &h,
+            "workspace.up",
+            json!({ "workspace": "Shop", "wait": true, "timeout_s": 60 }),
+        )
+        .unwrap();
         assert_eq!(r["ready"], true, "{r}");
-        assert!(r["terminals"].as_array().unwrap().iter().all(|t| t["ready"] == true && t["state"] == "running"), "{r}");
-        assert!(r["elapsed_ms"].as_u64().unwrap() >= 1900, "the no-check terminal needs its settle time: {r}");
+        assert!(
+            r["terminals"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|t| t["ready"] == true && t["state"] == "running"),
+            "{r}"
+        );
+        assert!(
+            r["elapsed_ms"].as_u64().unwrap() >= 1900,
+            "the no-check terminal needs its settle time: {r}"
+        );
         call(&h, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
     }
 
     #[test]
     fn up_with_wait_stops_early_and_explains_when_a_terminal_fails() {
-        let h = harness(vec![term("db", "ping -n 30 127.0.0.1"), term("api", "Write-Output 'ERROR: cannot connect to db'; exit 3")]);
+        let h = harness(vec![
+            term("db", "ping -n 30 127.0.0.1"),
+            term("api", "Write-Output 'ERROR: cannot connect to db'; exit 3"),
+        ]);
         let start = Instant::now();
-        let r = call(&h, "workspace.up", json!({ "workspace": "Shop", "wait": true, "timeout_s": 60 })).unwrap();
-        assert_eq!((r["ready"].as_bool(), r["failed"].as_str()), (Some(false), Some("api")), "{r}");
-        let api = r["terminals"].as_array().unwrap().iter().find(|t| t["name"] == "api").unwrap();
+        let r = call(
+            &h,
+            "workspace.up",
+            json!({ "workspace": "Shop", "wait": true, "timeout_s": 60 }),
+        )
+        .unwrap();
+        assert_eq!(
+            (r["ready"].as_bool(), r["failed"].as_str()),
+            (Some(false), Some("api")),
+            "{r}"
+        );
+        let api = r["terminals"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == "api")
+            .unwrap();
         assert_eq!(api["state"], "exited:3");
-        assert!(api["tail"].as_str().unwrap().contains("cannot connect to db"), "{api}");
-        assert!(start.elapsed() < Duration::from_secs(30), "must not wait out the timeout");
+        assert!(
+            api["tail"]
+                .as_str()
+                .unwrap()
+                .contains("cannot connect to db"),
+            "{api}"
+        );
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "must not wait out the timeout"
+        );
         call(&h, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
     }
 
@@ -914,9 +1369,17 @@ mod tests {
         let mut quiet = term("quiet", "ping -n 30 127.0.0.1 > $null");
         quiet.ready_pattern = Some("never".into());
         let h = harness(vec![quiet]);
-        let r = call(&h, "workspace.up", json!({ "workspace": "Shop", "wait": true, "timeout_s": 2 })).unwrap();
+        let r = call(
+            &h,
+            "workspace.up",
+            json!({ "workspace": "Shop", "wait": true, "timeout_s": 2 }),
+        )
+        .unwrap();
         assert_eq!(r["ready"], false);
-        assert!(r["terminals"][0].get("tail").is_none(), "no empty noise: {r}");
+        assert!(
+            r["terminals"][0].get("tail").is_none(),
+            "no empty noise: {r}"
+        );
         call(&h, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
     }
 
@@ -925,10 +1388,25 @@ mod tests {
         let mut a = term("api", "echo starting; ping -n 30 127.0.0.1");
         a.ready_pattern = Some("never printed".into());
         let h = harness(vec![a]);
-        let r = call(&h, "workspace.up", json!({ "workspace": "Shop", "wait": true, "timeout_s": 2 })).unwrap();
-        assert_eq!((r["ready"].as_bool(), r["terminals"][0]["ready"].as_bool()), (Some(false), Some(false)), "{r}");
+        let r = call(
+            &h,
+            "workspace.up",
+            json!({ "workspace": "Shop", "wait": true, "timeout_s": 2 }),
+        )
+        .unwrap();
+        assert_eq!(
+            (r["ready"].as_bool(), r["terminals"][0]["ready"].as_bool()),
+            (Some(false), Some(false)),
+            "{r}"
+        );
         assert!(r.get("failed").is_none());
-        assert!(r["terminals"][0]["tail"].as_str().unwrap().contains("starting"), "{r}");
+        assert!(
+            r["terminals"][0]["tail"]
+                .as_str()
+                .unwrap()
+                .contains("starting"),
+            "{r}"
+        );
         call(&h, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
     }
 
@@ -943,14 +1421,27 @@ mod tests {
         let mut a = term("api", "ping -n 30 127.0.0.1");
         a.ready_url = Some(format!("{}/health", s.base));
         let h = harness(vec![a]);
-        let r = call(&h, "workspace.up", json!({ "workspace": "Shop", "wait": true, "timeout_s": 30 })).unwrap();
+        let r = call(
+            &h,
+            "workspace.up",
+            json!({ "workspace": "Shop", "wait": true, "timeout_s": 30 }),
+        )
+        .unwrap();
         assert_eq!(r["ready"], true, "{r}");
         call(&h, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
         let mut outside = term("api", "ping -n 30 127.0.0.1");
         outside.ready_url = Some("http://example.com/".into());
         let h2 = harness(vec![outside]);
-        let r2 = call(&h2, "workspace.up", json!({ "workspace": "Shop", "wait": true, "timeout_s": 2 })).unwrap();
-        assert_eq!(r2["ready"], false, "a non-local URL is never requested, so it is never ready: {r2}");
+        let r2 = call(
+            &h2,
+            "workspace.up",
+            json!({ "workspace": "Shop", "wait": true, "timeout_s": 2 }),
+        )
+        .unwrap();
+        assert_eq!(
+            r2["ready"], false,
+            "a non-local URL is never requested, so it is never ready: {r2}"
+        );
         call(&h2, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
     }
 
@@ -965,67 +1456,162 @@ mod tests {
     #[test]
     fn the_console_takes_input_through_send() {
         let h = harness(vec![]);
-        assert!(call(&h, "term.send", json!({ "workspace": "Shop", "terminal": "console", "text": "echo x" })).unwrap_err().contains("not running"));
-        let r = call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "console" })).unwrap();
+        assert!(call(
+            &h,
+            "term.send",
+            json!({ "workspace": "Shop", "terminal": "console", "text": "echo x" })
+        )
+        .unwrap_err()
+        .contains("not running"));
+        let r = call(
+            &h,
+            "term.start",
+            json!({ "workspace": "Shop", "terminal": "console" }),
+        )
+        .unwrap();
         assert_eq!(r["id"], "console-app-1:1");
         call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "console", "until": "running", "timeout_s": 15 })).unwrap();
         std::thread::sleep(Duration::from_millis(2500));
-        call(&h, "term.send", json!({ "workspace": "Shop", "terminal": "console", "text": "echo sent-via-engine" })).unwrap();
+        call(
+            &h,
+            "term.send",
+            json!({ "workspace": "Shop", "terminal": "console", "text": "echo sent-via-engine" }),
+        )
+        .unwrap();
         let w = call(&h, "term.wait", json!({ "workspace": "Shop", "terminal": "console", "pattern": "sent-via-engine", "timeout_s": 20 })).unwrap();
         assert_eq!(w["reason"], "matched", "{w}");
         let s = call(&h, "status", json!({})).unwrap();
         assert_eq!(s[0]["consoles"][0]["id"], "console-app-1:1");
-        call(&h, "term.stop", json!({ "workspace": "Shop", "terminal": "console" })).unwrap();
+        call(
+            &h,
+            "term.stop",
+            json!({ "workspace": "Shop", "terminal": "console" }),
+        )
+        .unwrap();
     }
 
     #[test]
     fn a_console_can_use_another_shell_by_name() {
         let h = harness(vec![]);
-        let r = call(&h, "term.start", json!({ "workspace": "Shop", "terminal": "console:2", "shell": "cmd.exe" })).unwrap();
+        let r = call(
+            &h,
+            "term.start",
+            json!({ "workspace": "Shop", "terminal": "console:2", "shell": "cmd.exe" }),
+        )
+        .unwrap();
         assert_eq!(r["id"], "console-app-1:2:cmd.exe");
-        call(&h, "term.stop", json!({ "workspace": "Shop", "terminal": "console:2" })).unwrap();
+        call(
+            &h,
+            "term.stop",
+            json!({ "workspace": "Shop", "terminal": "console:2" }),
+        )
+        .unwrap();
     }
 
     #[test]
     fn app_up_starts_everything_in_order_and_down_stops_it_all() {
-        let h = harness(vec![term("a", "ping -n 30 127.0.0.1"), term("b", "ping -n 30 127.0.0.1")]);
+        let h = harness(vec![
+            term("a", "ping -n 30 127.0.0.1"),
+            term("b", "ping -n 30 127.0.0.1"),
+        ]);
         let up = call(&h, "workspace.up", json!({ "workspace": "Shop" })).unwrap();
         assert_eq!(up[0]["state"], "running");
-        assert_eq!(call(&h, "status", json!({})).unwrap()[0]["state"], "running");
+        assert_eq!(
+            call(&h, "status", json!({})).unwrap()[0]["state"],
+            "running"
+        );
         let down = call(&h, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
-        assert!(down.as_array().unwrap().iter().all(|t| t["state"] == "stopped"), "{down}");
-        assert_eq!(call(&h, "status", json!({})).unwrap()[0]["state"], "stopped");
+        assert!(
+            down.as_array()
+                .unwrap()
+                .iter()
+                .all(|t| t["state"] == "stopped"),
+            "{down}"
+        );
+        assert_eq!(
+            call(&h, "status", json!({})).unwrap()[0]["state"],
+            "stopped"
+        );
     }
 
     #[test]
     fn run_returns_exit_code_and_output_without_a_terminal() {
         let h = harness(vec![]);
-        let ok = call(&h, "run", json!({ "workspace": "Shop", "command": "echo one-shot-ok" })).unwrap();
-        assert_eq!((ok["exit"].as_i64(), ok["timedOut"].as_bool()), (Some(0), Some(false)));
+        let ok = call(
+            &h,
+            "run",
+            json!({ "workspace": "Shop", "command": "echo one-shot-ok" }),
+        )
+        .unwrap();
+        assert_eq!(
+            (ok["exit"].as_i64(), ok["timedOut"].as_bool()),
+            (Some(0), Some(false))
+        );
         assert!(ok["text"].as_str().unwrap().contains("one-shot-ok"));
-        let bad = call(&h, "run", json!({ "workspace": "Shop", "command": "exit 3" })).unwrap();
+        let bad = call(
+            &h,
+            "run",
+            json!({ "workspace": "Shop", "command": "exit 3" }),
+        )
+        .unwrap();
         assert_eq!(bad["exit"], 3);
-        let missing = call(&h, "run", json!({ "workspace": "Shop", "command": "thiscommanddoesnotexist" })).unwrap();
+        let missing = call(
+            &h,
+            "run",
+            json!({ "workspace": "Shop", "command": "thiscommanddoesnotexist" }),
+        )
+        .unwrap();
         assert_ne!(missing["exit"], 0);
-        assert!(missing["text"].as_str().unwrap().contains("thiscommanddoesnotexist"));
+        assert!(missing["text"]
+            .as_str()
+            .unwrap()
+            .contains("thiscommanddoesnotexist"));
     }
 
     #[test]
     fn run_uses_the_project_folder_a_subfolder_and_other_shells() {
         let h = harness(vec![]);
         std::fs::create_dir_all(h.root.path().join("sub")).unwrap();
-        let in_sub = call(&h, "run", json!({ "workspace": "Shop", "command": "(Get-Location).Path", "cwd": "sub" })).unwrap();
-        assert!(in_sub["text"].as_str().unwrap().to_lowercase().ends_with("sub"), "{in_sub}");
-        let cmd = call(&h, "run", json!({ "workspace": "Shop", "command": "echo from-cmd", "shell": "cmd.exe" })).unwrap();
+        let in_sub = call(
+            &h,
+            "run",
+            json!({ "workspace": "Shop", "command": "(Get-Location).Path", "cwd": "sub" }),
+        )
+        .unwrap();
+        assert!(
+            in_sub["text"]
+                .as_str()
+                .unwrap()
+                .to_lowercase()
+                .ends_with("sub"),
+            "{in_sub}"
+        );
+        let cmd = call(
+            &h,
+            "run",
+            json!({ "workspace": "Shop", "command": "echo from-cmd", "shell": "cmd.exe" }),
+        )
+        .unwrap();
         assert!(cmd["text"].as_str().unwrap().contains("from-cmd"));
-        assert!(call(&h, "run", json!({ "workspace": "Shop", "command": "echo x", "cwd": "no\\such" })).unwrap_err().contains("does not exist"));
+        assert!(call(
+            &h,
+            "run",
+            json!({ "workspace": "Shop", "command": "echo x", "cwd": "no\\such" })
+        )
+        .unwrap_err()
+        .contains("does not exist"));
     }
 
     #[test]
     fn run_kills_the_whole_tree_on_timeout_and_reports_it() {
         let h = harness(vec![]);
         let start = Instant::now();
-        let r = call(&h, "run", json!({ "workspace": "Shop", "command": "ping -n 60 127.0.0.1", "timeout_s": 1 })).unwrap();
+        let r = call(
+            &h,
+            "run",
+            json!({ "workspace": "Shop", "command": "ping -n 60 127.0.0.1", "timeout_s": 1 }),
+        )
+        .unwrap();
         assert_eq!(r["timedOut"], true);
         assert!(r["exit"].is_null());
         assert!(start.elapsed() < Duration::from_secs(15));
@@ -1046,28 +1632,76 @@ mod tests {
         let h = harness(vec![]);
         let root = h.root.path();
         let g = |args: &[&str]| {
-            let o = std::process::Command::new("git").args(["-c", "user.name=T", "-c", "user.email=t@e.x", "-c", "commit.gpgsign=false"]).args(args).current_dir(root).creation_flags(CREATE_NO_WINDOW).output().unwrap();
+            let o = std::process::Command::new("git")
+                .args([
+                    "-c",
+                    "user.name=T",
+                    "-c",
+                    "user.email=t@e.x",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .args(args)
+                .current_dir(root)
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .unwrap();
             assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         };
-        assert_eq!(call(&h, "git.status", json!({ "workspace": "Shop" })).unwrap()["repo"], false);
+        assert_eq!(
+            call(&h, "git.status", json!({ "workspace": "Shop" })).unwrap()["repo"],
+            false
+        );
         g(&["init", "-q", "-b", "main"]);
         std::fs::write(root.join("a.txt"), "a").unwrap();
         let st = call(&h, "git.status", json!({ "workspace": "Shop" })).unwrap();
-        assert_eq!((st["repo"].as_bool(), st["dirty"].as_bool(), st["branch"].as_str()), (Some(true), Some(true), Some("main")));
+        assert_eq!(
+            (
+                st["repo"].as_bool(),
+                st["dirty"].as_bool(),
+                st["branch"].as_str()
+            ),
+            (Some(true), Some(true), Some("main"))
+        );
         assert_eq!(st["files"][0]["path"], "a.txt");
         std::fs::write(root.join("b.txt"), "b").unwrap();
-        let c = call(&h, "git.commit", json!({ "workspace": "Shop", "message": "first", "paths": ["a.txt"] })).unwrap();
+        let c = call(
+            &h,
+            "git.commit",
+            json!({ "workspace": "Shop", "message": "first", "paths": ["a.txt"] }),
+        )
+        .unwrap();
         assert!(c["commit"].as_str().unwrap().len() >= 7);
-        let all = call(&h, "git.commit", json!({ "workspace": "Shop", "message": "second", "all": true })).unwrap();
+        let all = call(
+            &h,
+            "git.commit",
+            json!({ "workspace": "Shop", "message": "second", "all": true }),
+        )
+        .unwrap();
         assert!(all["commit"].is_string());
         let log = call(&h, "git.log", json!({ "workspace": "Shop", "limit": 5 })).unwrap();
         assert_eq!(log[0]["subject"], "second");
         assert_eq!(log[1]["subject"], "first");
         g(&["branch", "dev"]);
-        call(&h, "git.switch", json!({ "workspace": "Shop", "branch": "dev" })).unwrap();
-        assert_eq!(call(&h, "git.branches", json!({ "workspace": "Shop" })).unwrap()["current"], "dev");
-        assert!(call(&h, "git.switch", json!({ "workspace": "Shop", "branch": "--evil" })).is_err());
-        assert!(call(&h, "git.nope", json!({ "workspace": "Shop" })).unwrap_err().contains("Unknown git operation"));
+        call(
+            &h,
+            "git.switch",
+            json!({ "workspace": "Shop", "branch": "dev" }),
+        )
+        .unwrap();
+        assert_eq!(
+            call(&h, "git.branches", json!({ "workspace": "Shop" })).unwrap()["current"],
+            "dev"
+        );
+        assert!(call(
+            &h,
+            "git.switch",
+            json!({ "workspace": "Shop", "branch": "--evil" })
+        )
+        .is_err());
+        assert!(call(&h, "git.nope", json!({ "workspace": "Shop" }))
+            .unwrap_err()
+            .contains("Unknown git operation"));
         let s = call(&h, "status", json!({ "git": true })).unwrap();
         assert_eq!(s[0]["git"]["branch"], "dev");
     }
@@ -1076,25 +1710,56 @@ mod tests {
     fn app_add_detects_the_project_saves_it_and_is_idempotent() {
         let h = harness(vec![]);
         let proj = tempdir().unwrap();
-        std::fs::write(proj.path().join("package.json"), r#"{"scripts":{"dev":"vite","build":"vite build"}}"#).unwrap();
+        std::fs::write(
+            proj.path().join("package.json"),
+            r#"{"scripts":{"dev":"vite","build":"vite build"}}"#,
+        )
+        .unwrap();
         let p = proj.path().display().to_string();
         let d = call(&h, "workspace.detect", json!({ "path": p })).unwrap();
         assert_eq!(d[0]["command"], "npm run dev");
-        let a = call(&h, "workspace.add", json!({ "path": p, "name": "Vite App" })).unwrap();
-        assert_eq!((a["app"].as_str(), a["existing"].as_bool()), (Some("Vite App"), Some(false)));
-        assert_eq!(a["terminals"][0], proj.path().file_name().unwrap().to_string_lossy().to_string());
+        let a = call(
+            &h,
+            "workspace.add",
+            json!({ "path": p, "name": "Vite App" }),
+        )
+        .unwrap();
+        assert_eq!(
+            (a["app"].as_str(), a["existing"].as_bool()),
+            (Some("Vite App"), Some(false))
+        );
+        assert_eq!(
+            a["terminals"][0],
+            proj.path()
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .to_string()
+        );
         let again = call(&h, "workspace.add", json!({ "path": p })).unwrap();
         assert_eq!(again["existing"], true);
-        assert_eq!(call(&h, "status", json!({})).unwrap().as_array().unwrap().len(), 3);
-        assert!(call(&h, "workspace.add", json!({ "path": "Z:\\nope" })).unwrap_err().contains("does not exist"));
+        assert_eq!(
+            call(&h, "status", json!({}))
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            3
+        );
+        assert!(call(&h, "workspace.add", json!({ "path": "Z:\\nope" }))
+            .unwrap_err()
+            .contains("does not exist"));
     }
 
     #[test]
     fn r7_engine_methods_and_parameters_say_workspace() {
         let h = harness(vec![term("api", "echo hi")]);
         assert!(call(&h, "workspace.up", json!({ "workspace": "Shop" })).is_ok());
-        assert!(call(&h, "app.up", json!({ "app": "Shop" })).unwrap_err().contains("Unknown method"));
-        let missing = call(&h, "term.logs", json!({ "app": "Shop", "terminal": "api" })).unwrap_err();
+        assert!(call(&h, "app.up", json!({ "app": "Shop" }))
+            .unwrap_err()
+            .contains("Unknown method"));
+        let missing =
+            call(&h, "term.logs", json!({ "app": "Shop", "terminal": "api" })).unwrap_err();
         assert!(missing.contains("\"workspace\""), "{missing}");
         call(&h, "workspace.down", json!({ "workspace": "Shop" })).unwrap();
     }
@@ -1107,13 +1772,25 @@ mod tests {
         let installer = vec![4u8; 120_000];
         let newer = serve_release("99.0.0", &installer, &sk, false);
         let h = harness(vec![]);
-        h.engine.set_update_source(&newer.base, &pk, prefixes(&newer.base));
+        h.engine
+            .set_update_source(&newer.base, &pk, prefixes(&newer.base));
         let r = call(&h, "update.check", json!({})).unwrap();
-        assert_eq!((r["available"].as_bool(), r["version"].as_str(), r["current"].as_str()), (Some(true), Some("99.0.0"), Some(env!("CARGO_PKG_VERSION"))));
+        assert_eq!(
+            (
+                r["available"].as_bool(),
+                r["version"].as_str(),
+                r["current"].as_str()
+            ),
+            (Some(true), Some("99.0.0"), Some(env!("CARGO_PKG_VERSION")))
+        );
         assert_eq!(r["notes"], "Faster. Fixes.");
         let same = serve_release(env!("CARGO_PKG_VERSION"), &installer, &sk, false);
-        h.engine.set_update_source(&same.base, &pk, prefixes(&same.base));
-        assert_eq!(call(&h, "update.check", json!({})).unwrap()["available"], false);
+        h.engine
+            .set_update_source(&same.base, &pk, prefixes(&same.base));
+        assert_eq!(
+            call(&h, "update.check", json!({})).unwrap()["available"],
+            false
+        );
         crate::update::set_cached(None);
     }
 
@@ -1125,9 +1802,12 @@ mod tests {
         let s = serve_release("99.0.0", &[1u8; 5000], &sk, true);
         let h = harness(vec![]);
         h.engine.set_update_source(&s.base, &pk, prefixes(&s.base));
-        assert!(call(&h, "update.check", json!({})).unwrap_err().contains("signature"));
+        assert!(call(&h, "update.check", json!({}))
+            .unwrap_err()
+            .contains("signature"));
         let ok = serve_release("99.0.0", &[1u8; 5000], &sk, false);
-        h.engine.set_update_source(&ok.base, &pk, prefixes(&ok.base));
+        h.engine
+            .set_update_source(&ok.base, &pk, prefixes(&ok.base));
         call(&h, "update.check", json!({})).unwrap();
         assert!(h.engine.state.config.lock().config().update.last_checked > 0);
         crate::update::set_cached(None);
@@ -1144,7 +1824,9 @@ mod tests {
         h.engine.set_update_source(&s.base, &pk, prefixes(&s.base));
         crate::update::set_cached(None);
         // without a hook (as in tests) the verified installer is only staged
-        assert!(call(&h, "update.apply", json!({})).unwrap_err().contains("yes=true"));
+        assert!(call(&h, "update.apply", json!({}))
+            .unwrap_err()
+            .contains("yes=true"));
         let staged = call(&h, "update.apply", json!({ "yes": true })).unwrap();
         let path = std::path::PathBuf::from(staged["staged"].as_str().unwrap());
         assert_eq!(std::fs::read(&path).unwrap(), installer);
@@ -1152,12 +1834,19 @@ mod tests {
         // with a hook, it is handed over after the reply
         let got = Arc::new(Mutex::new(None));
         let g2 = got.clone();
-        h.engine.set_update_hook(Arc::new(move |p| *g2.lock() = Some(p)));
+        h.engine
+            .set_update_hook(Arc::new(move |p| *g2.lock() = Some(p)));
         let r = call(&h, "update.apply", json!({ "yes": true })).unwrap();
-        assert_eq!((r["applying"].as_bool(), r["version"].as_str()), (Some(true), Some("99.1.0")));
+        assert_eq!(
+            (r["applying"].as_bool(), r["version"].as_str()),
+            (Some(true), Some("99.1.0"))
+        );
         let start = Instant::now();
         while got.lock().is_none() {
-            assert!(start.elapsed() < Duration::from_secs(5), "hook was never called");
+            assert!(
+                start.elapsed() < Duration::from_secs(5),
+                "hook was never called"
+            );
             std::thread::sleep(Duration::from_millis(20));
         }
         assert_eq!(got.lock().clone().unwrap(), path);
@@ -1173,14 +1862,20 @@ mod tests {
         let h = harness(vec![]);
         h.engine.set_update_source(&s.base, &pk, prefixes(&s.base));
         crate::update::set_cached(None);
-        assert!(call(&h, "update.apply", json!({ "yes": true })).unwrap_err().contains("up to date"));
+        assert!(call(&h, "update.apply", json!({ "yes": true }))
+            .unwrap_err()
+            .contains("up to date"));
     }
 
     #[test]
     fn shells_lists_what_is_installed() {
         let h = harness(vec![]);
         let s = call(&h, "shells", json!({})).unwrap();
-        assert!(s.as_array().unwrap().iter().any(|x| x["id"] == "powershell.exe"));
+        assert!(s
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["id"] == "powershell.exe"));
     }
 
     #[test]
@@ -1197,7 +1892,10 @@ mod tests {
     #[test]
     fn state_strings_are_stable_and_short() {
         assert_eq!(state_str(&TermState::Exited { code: 2 }), "exited:2");
-        assert_eq!(state_str(&TermState::FailedToStart { reason: "x".into() }), "failed:x");
+        assert_eq!(
+            state_str(&TermState::FailedToStart { reason: "x".into() }),
+            "failed:x"
+        );
         assert_eq!(state_str(&TermState::Detached), "detached");
     }
 }

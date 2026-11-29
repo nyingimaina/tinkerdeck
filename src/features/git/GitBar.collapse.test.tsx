@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { RepoInfo } from "../../state/git";
@@ -34,6 +34,9 @@ const controller = (o: Partial<GitController> = {}): GitController => ({
   renameBranch: vi.fn(async () => true),
   deleteBranch: vi.fn(async () => ({ status: "deleted" as const })),
   createTag: vi.fn(async () => true),
+  deleteTag: vi.fn(async () => true),
+  pushTag: vi.fn(async () => true),
+  deleteRemoteTag: vi.fn(async () => true),
   dismiss: vi.fn(),
   ...o,
 });
@@ -109,5 +112,49 @@ describe("GitBar branch chip", () => {
     expect(chip).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: /Switch branch, current main/ })).toBeInTheDocument();
     for (const name of toolNames) expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+});
+
+describe("GitBar branch menu (R1)", () => {
+  const branches = { current: "main", local: ["main", "feature/login"], remote: ["release", "login-v2"] };
+
+  const openMenu = async () => {
+    await userEvent.click(screen.getByRole("button", { name: /Switch branch, current/ }));
+    return within(screen.getByRole("dialog", { name: "Switch branch" }));
+  };
+
+  it("R1: marks and disables the current branch, lists local and remote-only branches, and switches to a local one", async () => {
+    const h = handlers();
+    const { rerender } = render(<GitBar git={controller({ branches })} {...h} />);
+
+    const menu = await openMenu();
+    expect(menu.getByRole("button", { name: /✓ main/ })).toBeDisabled();
+    expect(menu.getByRole("button", { name: "feature/login" })).toBeEnabled();
+    expect(menu.getByText(/On the remote/)).toBeInTheDocument();
+    expect(menu.getByRole("button", { name: /release/ })).toBeInTheDocument();
+
+    await userEvent.click(menu.getByRole("button", { name: /✓ main/ }));
+    expect(h.onSwitch).not.toHaveBeenCalled();
+
+    await userEvent.click(menu.getByRole("button", { name: "feature/login" }));
+    expect(h.onSwitch).toHaveBeenCalledWith("feature/login");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // After the switch the pill shows the branch that is now checked out.
+    rerender(
+      <GitBar git={controller({ info: info({ branch: "feature/login" }), branches: { ...branches, current: "feature/login" } })} {...h} />,
+    );
+    expect(screen.getByRole("button", { name: /Switch branch, current feature\/login/ })).toBeInTheDocument();
+  });
+
+  it("R1: choosing a remote-only branch asks the parent to switch, which creates its local branch", async () => {
+    const h = handlers();
+    render(<GitBar git={controller({ branches })} {...h} />);
+
+    const menu = await openMenu();
+    await userEvent.click(menu.getByRole("button", { name: /release/ }));
+
+    expect(h.onSwitch).toHaveBeenCalledWith("release");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

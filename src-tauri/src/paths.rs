@@ -38,30 +38,51 @@ mod tests {
 
     #[test]
     fn dot_means_root() {
-        assert_eq!(resolve_cwd("E:\\code\\Q", "."), PathBuf::from("E:\\code\\Q"));
+        assert_eq!(
+            resolve_cwd("E:\\code\\Q", "."),
+            PathBuf::from("E:\\code\\Q")
+        );
         assert_eq!(resolve_cwd("E:\\code\\Q", ""), PathBuf::from("E:\\code\\Q"));
     }
 
     #[test]
     fn relative_is_joined_to_root_not_launcher_folder() {
-        assert_eq!(resolve_cwd("E:\\code\\Q", "backend\\Api"), PathBuf::from("E:\\code\\Q\\backend\\Api"));
+        assert_eq!(
+            resolve_cwd("E:\\code\\Q", "backend\\Api"),
+            PathBuf::from("E:\\code\\Q\\backend\\Api")
+        );
     }
 
     #[test]
     fn forward_slashes_are_normalised() {
-        assert_eq!(resolve_cwd("E:/code/Q", "backend/Api"), PathBuf::from("E:\\code\\Q\\backend\\Api"));
+        assert_eq!(
+            resolve_cwd("E:/code/Q", "backend/Api"),
+            PathBuf::from("E:\\code\\Q\\backend\\Api")
+        );
     }
 
     #[test]
     fn absolute_cwd_wins_over_root() {
-        assert_eq!(resolve_cwd("E:\\code\\Q", "D:\\other"), PathBuf::from("D:\\other"));
-        assert_eq!(resolve_cwd("E:\\code\\Q", "D:/other"), PathBuf::from("D:\\other"));
-        assert_eq!(resolve_cwd("E:\\code\\Q", "\\\\srv\\share"), PathBuf::from("\\\\srv\\share"));
+        assert_eq!(
+            resolve_cwd("E:\\code\\Q", "D:\\other"),
+            PathBuf::from("D:\\other")
+        );
+        assert_eq!(
+            resolve_cwd("E:\\code\\Q", "D:/other"),
+            PathBuf::from("D:\\other")
+        );
+        assert_eq!(
+            resolve_cwd("E:\\code\\Q", "\\\\srv\\share"),
+            PathBuf::from("\\\\srv\\share")
+        );
     }
 
     #[test]
     fn quotes_and_spaces_are_trimmed() {
-        assert_eq!(resolve_cwd("\"E:\\my code\"", " sub "), PathBuf::from("E:\\my code\\sub"));
+        assert_eq!(
+            resolve_cwd("\"E:\\my code\"", " sub "),
+            PathBuf::from("E:\\my code\\sub")
+        );
     }
 
     #[test]

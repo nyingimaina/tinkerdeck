@@ -383,4 +383,19 @@ describe("EditPane", () => {
     expect(onCancel).toHaveBeenCalled();
     expect(onSave).not.toHaveBeenCalled();
   });
+
+  it("A6: the shared pane's named Close control and Escape both cancel the edit", async () => {
+    const { onCancel } = setup();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    await userEvent.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledTimes(2);
+  });
+
+  it("A5: the Add/Edit pane opens non-blocking, leaving the app behind undimmed and usable", () => {
+    setup();
+    expect(document.querySelector('[class*="ZestResponsiveLayout-module_sidePane"]')).not.toBeNull();
+    expect(document.querySelector('[class*="ZestResponsiveLayout-module_detailOverlayVisible"]')).toBeNull();
+    expect(document.querySelector('[class*="ZestResponsiveLayout-module_detailPane"]')).not.toHaveAttribute("inert");
+  });
 });

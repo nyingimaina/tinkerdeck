@@ -20,6 +20,7 @@ import {
   type TerminalDef,
 } from "../../state/model";
 import styles from "./EditPane.module.css";
+import { SidePane } from "./SidePane";
 
 export interface Helpers {
   listShells: () => Promise<{ id: string; name: string }[]>;
@@ -231,17 +232,12 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
   };
 
   const heroStep = isNew && rootMissing && rows.length === 0;
+  const title = isNew ? "Add workspace" : "Edit workspace";
 
   return (
-    <aside className={styles.pane} aria-label={isNew ? "Add workspace" : "Edit workspace"}>
-      <div className={styles.head}>
-        <h3>{isNew ? "Add workspace" : "Edit workspace"}</h3>
-        <button onClick={onCancel} aria-label="Close">
-          ✕
-        </button>
-      </div>
-
-      <div className={styles.scroll}>
+    <SidePane nonBlocking title={title} onClose={onCancel} closeLabel="Close">
+      <aside className={styles.body} aria-label={title}>
+        <div className={styles.scroll}>
         {heroStep && (
           <div className={styles.hero}>
             <p className={styles.heroTitle}>1. Choose your workspace folder</p>
@@ -491,6 +487,7 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
           </button>
         </div>
       </div>
-    </aside>
+      </aside>
+    </SidePane>
   );
 }

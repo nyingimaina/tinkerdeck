@@ -24,13 +24,27 @@ fn utf16(bytes: &[u8], little: bool) -> Result<String, String> {
         return Err("This UTF-16 file is cut short, so it was not opened.".into());
     }
     let (pairs, _) = bytes.as_chunks::<2>();
-    let units: Vec<u16> = pairs.iter().map(|c| if little { u16::from_le_bytes(*c) } else { u16::from_be_bytes(*c) }).collect();
-    String::from_utf16(&units).map_err(|_| "This UTF-16 file has invalid text, so it was not opened.".to_string())
+    let units: Vec<u16> = pairs
+        .iter()
+        .map(|c| {
+            if little {
+                u16::from_le_bytes(*c)
+            } else {
+                u16::from_be_bytes(*c)
+            }
+        })
+        .collect();
+    String::from_utf16(&units)
+        .map_err(|_| "This UTF-16 file has invalid text, so it was not opened.".to_string())
 }
 
 pub fn decode(b: &[u8]) -> Result<Loaded, String> {
     let (text, encoding) = if let Some(rest) = b.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
-        (String::from_utf8(rest.to_vec()).map_err(|_| "This file is not valid UTF-8 text.".to_string())?, "utf-8-bom")
+        (
+            String::from_utf8(rest.to_vec())
+                .map_err(|_| "This file is not valid UTF-8 text.".to_string())?,
+            "utf-8-bom",
+        )
     } else if let Some(rest) = b.strip_prefix(&[0xFF, 0xFE]) {
         (utf16(rest, true)?, "utf-16le")
     } else if let Some(rest) = b.strip_prefix(&[0xFE, 0xFF]) {
@@ -46,16 +60,42 @@ pub fn decode(b: &[u8]) -> Result<Loaded, String> {
     };
     let crlf = text.matches("\r\n").count();
     let total = text.matches('\n').count();
-    let eol = if crlf > 0 && crlf * 2 >= total { "crlf" } else { "lf" };
-    Ok(Loaded { content: text.replace("\r\n", "\n"), eol: eol.into(), encoding: encoding.into() })
+    let eol = if crlf > 0 && crlf * 2 >= total {
+        "crlf"
+    } else {
+        "lf"
+    };
+    Ok(Loaded {
+        content: text.replace("\r\n", "\n"),
+        eol: eol.into(),
+        encoding: encoding.into(),
+    })
 }
 
 pub fn encode(content: &str, eol: &str, encoding: &str) -> Result<Vec<u8>, String> {
-    let text = if eol == "crlf" { content.replace('\n', "\r\n") } else { content.to_string() };
+    let text = if eol == "crlf" {
+        content.replace('\n', "\r\n")
+    } else {
+        content.to_string()
+    };
     Ok(match encoding {
         "utf-8-bom" => [&[0xEF, 0xBB, 0xBF][..], text.as_bytes()].concat(),
-        "utf-16le" => [&[0xFF, 0xFE][..], &text.encode_utf16().flat_map(|u| u.to_le_bytes()).collect::<Vec<u8>>()].concat(),
-        "utf-16be" => [&[0xFE, 0xFF][..], &text.encode_utf16().flat_map(|u| u.to_be_bytes()).collect::<Vec<u8>>()].concat(),
+        "utf-16le" => [
+            &[0xFF, 0xFE][..],
+            &text
+                .encode_utf16()
+                .flat_map(|u| u.to_le_bytes())
+                .collect::<Vec<u8>>(),
+        ]
+        .concat(),
+        "utf-16be" => [
+            &[0xFE, 0xFF][..],
+            &text
+                .encode_utf16()
+                .flat_map(|u| u.to_be_bytes())
+                .collect::<Vec<u8>>(),
+        ]
+        .concat(),
         "latin1" => {
             let mut out = Vec::with_capacity(text.len());
             for ch in text.chars() {
@@ -84,7 +124,10 @@ pub fn read_text_file(path: &Path) -> Result<Loaded, String> {
         return Err(format!("{} is a folder, not a file.", path.display()));
     }
     if meta.len() > MAX_FILE_BYTES {
-        return Err(format!("This file is too large to edit here (limit {} MB).", MAX_FILE_BYTES / 1024 / 1024));
+        return Err(format!(
+            "This file is too large to edit here (limit {} MB).",
+            MAX_FILE_BYTES / 1024 / 1024
+        ));
     }
     let bytes = std::fs::read(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
     decode(&bytes)
@@ -156,7 +199,10 @@ fn same_path(a: &str, b: &str) -> bool {
 }
 
 fn file_title(path: &str) -> String {
-    Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string())
+    Path::new(path)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.to_string())
 }
 
 impl Store {
@@ -167,14 +213,20 @@ impl Store {
             Ok(text) => match serde_json::from_str::<Vec<Entry>>(&text) {
                 Ok(e) => e,
                 Err(_) => {
-                    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+                    let secs = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
                     let _ = std::fs::rename(&index, dir.join(format!("{INDEX}.corrupt-{secs}")));
                     Vec::new()
                 }
             },
             Err(_) => Vec::new(),
         };
-        Store { dir: dir.to_path_buf(), entries }
+        Store {
+            dir: dir.to_path_buf(),
+            entries,
+        }
     }
 
     fn buf_path(&self, id: &str) -> PathBuf {
@@ -200,7 +252,10 @@ impl Store {
     }
 
     fn index_of(&self, id: &str) -> Result<usize, String> {
-        self.entries.iter().position(|e| e.id == id).ok_or_else(|| "That editor is no longer remembered.".to_string())
+        self.entries
+            .iter()
+            .position(|e| e.id == id)
+            .ok_or_else(|| "That editor is no longer remembered.".to_string())
     }
 
     fn doc(e: &Entry, content: String) -> Doc {
@@ -217,7 +272,11 @@ impl Store {
     }
 
     pub fn open_path(&mut self, path: &str, now: i64) -> Result<Doc, String> {
-        if let Some(i) = self.entries.iter().position(|e| e.path.as_deref().is_some_and(|p| same_path(p, path))) {
+        if let Some(i) = self
+            .entries
+            .iter()
+            .position(|e| e.path.as_deref().is_some_and(|p| same_path(p, path)))
+        {
             self.entries[i].binned_at = None;
             let id = self.entries[i].id.clone();
             return self.load_doc(&id, now);
@@ -248,7 +307,11 @@ impl Store {
     /// is kept until the document has a path; after that the path decides ownership.
     pub fn new_untitled_in(&mut self, now: i64, home: Option<&str>) -> Result<Doc, String> {
         let mut n = 1;
-        while self.entries.iter().any(|e| e.path.is_none() && e.title == format!("new {n}")) {
+        while self
+            .entries
+            .iter()
+            .any(|e| e.path.is_none() && e.title == format!("new {n}"))
+        {
             n += 1;
         }
         let entry = Entry {
@@ -307,11 +370,20 @@ impl Store {
         self.persist()
     }
 
-    pub fn save(&mut self, id: &str, content: &str, path: Option<&str>, now: i64) -> Result<Doc, String> {
+    pub fn save(
+        &mut self,
+        id: &str,
+        content: &str,
+        path: Option<&str>,
+        now: i64,
+    ) -> Result<Doc, String> {
         let i = self.index_of(id)?;
         let target = match path {
             Some(p) => p.to_string(),
-            None => self.entries[i].path.clone().ok_or_else(|| "Choose where to save this file first.".to_string())?,
+            None => self.entries[i]
+                .path
+                .clone()
+                .ok_or_else(|| "Choose where to save this file first.".to_string())?,
         };
         let bytes = encode(content, &self.entries[i].eol, &self.entries[i].encoding)?;
         write_atomic(Path::new(&target), &bytes)?;
@@ -371,14 +443,26 @@ impl Store {
 
     pub fn list(&mut self, now: i64) -> Listing {
         self.rotate(now);
-        let open = self.entries.iter().filter(|e| e.binned_at.is_none()).cloned().collect();
-        let mut bin: Vec<Entry> = self.entries.iter().filter(|e| e.binned_at.is_some()).cloned().collect();
+        let open = self
+            .entries
+            .iter()
+            .filter(|e| e.binned_at.is_none())
+            .cloned()
+            .collect();
+        let mut bin: Vec<Entry> = self
+            .entries
+            .iter()
+            .filter(|e| e.binned_at.is_some())
+            .cloned()
+            .collect();
         bin.sort_by_key(|e| std::cmp::Reverse(e.binned_at));
         Listing { open, bin }
     }
 
     pub fn restore(&mut self, id: &str, now: i64) -> Result<Doc, String> {
-        let i = self.index_of(id).map_err(|_| "That editor is no longer in the bin.".to_string())?;
+        let i = self
+            .index_of(id)
+            .map_err(|_| "That editor is no longer in the bin.".to_string())?;
         if self.entries[i].binned_at.is_none() {
             return Err("That editor is not in the bin.".into());
         }
@@ -414,7 +498,9 @@ pub fn files_from_args(args: &[String]) -> Vec<String> {
 // ---- preview-only files (images, PDF): shown, never read as text, never edited
 
 pub const MAX_PREVIEW_BYTES: u64 = 50 * 1024 * 1024;
-const BINARY_PREVIEW: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif", "pdf"];
+const BINARY_PREVIEW: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif", "pdf",
+];
 
 /// Whether a file can only be previewed (the text editor cannot hold it).
 pub fn is_binary_preview(path: &str) -> bool {
@@ -436,7 +522,10 @@ pub fn read_preview_bytes_capped(path: &Path, cap: u64) -> Result<Vec<u8>, Strin
         }
     })?;
     if meta.len() > cap {
-        return Err(format!("This file is too large to preview (limit {} MB).", cap / 1024 / 1024));
+        return Err(format!(
+            "This file is too large to preview (limit {} MB).",
+            cap / 1024 / 1024
+        ));
     }
     std::fs::read(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))
 }
@@ -451,7 +540,11 @@ impl Store {
         if !is_binary_preview(path) {
             return self.open_path(path, now);
         }
-        if let Some(i) = self.entries.iter().position(|e| e.path.as_deref().is_some_and(|p| same_path(p, path))) {
+        if let Some(i) = self
+            .entries
+            .iter()
+            .position(|e| e.path.as_deref().is_some_and(|p| same_path(p, path)))
+        {
             self.entries[i].binned_at = None;
             let id = self.entries[i].id.clone();
             return self.load_any(&id, now);
@@ -479,7 +572,11 @@ impl Store {
     /// Like `load_doc`, but a preview-only editor has no text to load.
     pub fn load_any(&mut self, id: &str, now: i64) -> Result<Doc, String> {
         let i = self.index_of(id)?;
-        if self.entries[i].path.as_deref().is_some_and(is_binary_preview) {
+        if self.entries[i]
+            .path
+            .as_deref()
+            .is_some_and(is_binary_preview)
+        {
             self.entries[i].last_used = now;
             self.persist()?;
             return Ok(Self::doc(&self.entries[i], String::new()));
@@ -488,9 +585,19 @@ impl Store {
     }
 
     /// Like `save`, but refuses a preview-only editor.
-    pub fn save_any(&mut self, id: &str, content: &str, path: Option<&str>, now: i64) -> Result<Doc, String> {
+    pub fn save_any(
+        &mut self,
+        id: &str,
+        content: &str,
+        path: Option<&str>,
+        now: i64,
+    ) -> Result<Doc, String> {
         let i = self.index_of(id)?;
-        if self.entries[i].path.as_deref().is_some_and(is_binary_preview) {
+        if self.entries[i]
+            .path
+            .as_deref()
+            .is_some_and(is_binary_preview)
+        {
             return Err("This file is shown as a preview only and cannot be edited here.".into());
         }
         self.save(id, content, path, now)
@@ -598,17 +705,26 @@ mod tests {
     #[test]
     fn utf8_with_lf_or_crlf_keeps_its_line_endings() {
         let a = decode(b"one\ntwo\n").unwrap();
-        assert_eq!((a.content.as_str(), a.eol.as_str(), a.encoding.as_str()), ("one\ntwo\n", "lf", "utf-8"));
+        assert_eq!(
+            (a.content.as_str(), a.eol.as_str(), a.encoding.as_str()),
+            ("one\ntwo\n", "lf", "utf-8")
+        );
         let b = decode(b"one\r\ntwo\r\n").unwrap();
         assert_eq!((b.content.as_str(), b.eol.as_str()), ("one\ntwo\n", "crlf"));
-        assert_eq!(encode(&b.content, &b.eol, &b.encoding).unwrap(), b"one\r\ntwo\r\n");
+        assert_eq!(
+            encode(&b.content, &b.eol, &b.encoding).unwrap(),
+            b"one\r\ntwo\r\n"
+        );
     }
 
     #[test]
     fn bom_and_utf16_and_latin1_round_trip_byte_for_byte() {
         let bom = [&[0xEF, 0xBB, 0xBF][..], "héllo".as_bytes()].concat();
         let l = decode(&bom).unwrap();
-        assert_eq!((l.content.as_str(), l.encoding.as_str()), ("héllo", "utf-8-bom"));
+        assert_eq!(
+            (l.content.as_str(), l.encoding.as_str()),
+            ("héllo", "utf-8-bom")
+        );
         assert_eq!(encode(&l.content, &l.eol, &l.encoding).unwrap(), bom);
 
         let mut u16 = vec![0xFF, 0xFE];
@@ -616,24 +732,36 @@ mod tests {
             u16.extend_from_slice(&c.to_le_bytes());
         }
         let l = decode(&u16).unwrap();
-        assert_eq!((l.content.as_str(), l.encoding.as_str(), l.eol.as_str()), ("hi\nyo", "utf-16le", "crlf"));
+        assert_eq!(
+            (l.content.as_str(), l.encoding.as_str(), l.eol.as_str()),
+            ("hi\nyo", "utf-16le", "crlf")
+        );
         assert_eq!(encode(&l.content, &l.eol, &l.encoding).unwrap(), u16);
 
         let latin = [b'c', b'a', b'f', 0xE9];
         let l = decode(&latin).unwrap();
-        assert_eq!((l.content.as_str(), l.encoding.as_str()), ("café", "latin1"));
+        assert_eq!(
+            (l.content.as_str(), l.encoding.as_str()),
+            ("café", "latin1")
+        );
         assert_eq!(encode(&l.content, &l.eol, &l.encoding).unwrap(), latin);
-        assert!(encode("日本", "lf", "latin1").unwrap_err().contains("Latin-1"));
+        assert!(encode("日本", "lf", "latin1")
+            .unwrap_err()
+            .contains("Latin-1"));
     }
 
     #[test]
     fn binary_and_huge_files_are_refused_in_plain_words() {
-        assert!(decode(&[0x50, 0x4B, 0x00, 0x03, 0x04]).unwrap_err().contains("binary"));
+        assert!(decode(&[0x50, 0x4B, 0x00, 0x03, 0x04])
+            .unwrap_err()
+            .contains("binary"));
         let d = TempDir::new().unwrap();
         let p = d.path().join("big.txt");
         std::fs::write(&p, vec![b'a'; (MAX_FILE_BYTES + 1) as usize]).unwrap();
         assert!(read_text_file(&p).unwrap_err().contains("too large"));
-        assert!(read_text_file(&d.path().join("missing.txt")).unwrap_err().contains("not found"));
+        assert!(read_text_file(&d.path().join("missing.txt"))
+            .unwrap_err()
+            .contains("not found"));
     }
 
     // ---- opening, saving, hot exit
@@ -654,13 +782,18 @@ mod tests {
         let (d, mut s) = store();
         let p = file(&d, "a.txt", b"disk");
         let doc = s.open_path(&p, T0).unwrap();
-        s.snapshot(&doc.id, "typed but never saved", T0 + 1).unwrap();
+        s.snapshot(&doc.id, "typed but never saved", T0 + 1)
+            .unwrap();
         drop(s);
         let mut again = Store::load(&d.path().join("editor"));
         let back = again.load_doc(&doc.id, T0 + 2).unwrap();
         assert_eq!(back.content, "typed but never saved");
         assert!(back.dirty);
-        assert_eq!(std::fs::read_to_string(&p).unwrap(), "disk", "the file itself is untouched until Save");
+        assert_eq!(
+            std::fs::read_to_string(&p).unwrap(),
+            "disk",
+            "the file itself is untouched until Save"
+        );
     }
 
     #[test]
@@ -686,7 +819,11 @@ mod tests {
         let saved = s.save(&doc.id, "one\nTWO\n", None, T0 + 2).unwrap();
         assert!(!saved.dirty);
         assert_eq!(std::fs::read(&p).unwrap(), b"one\r\nTWO\r\n");
-        assert!(!d.path().join("editor").join(format!("{}.buf", doc.id)).exists());
+        assert!(!d
+            .path()
+            .join("editor")
+            .join(format!("{}.buf", doc.id))
+            .exists());
         assert!(!s.load_doc(&doc.id, T0 + 3).unwrap().dirty);
     }
 
@@ -694,10 +831,18 @@ mod tests {
     fn save_as_gives_an_untitled_document_its_file_and_name() {
         let (d, mut s) = store();
         let doc = s.new_untitled(T0).unwrap();
-        assert!(s.save(&doc.id, "x", None, T0).unwrap_err().contains("where"), "needs a path");
+        assert!(
+            s.save(&doc.id, "x", None, T0)
+                .unwrap_err()
+                .contains("where"),
+            "needs a path"
+        );
         let target = d.path().join("notes.md").to_string_lossy().to_string();
         let saved = s.save(&doc.id, "# hi", Some(&target), T0 + 1).unwrap();
-        assert_eq!((saved.title.as_str(), saved.path.as_deref()), ("notes.md", Some(target.as_str())));
+        assert_eq!(
+            (saved.title.as_str(), saved.path.as_deref()),
+            ("notes.md", Some(target.as_str()))
+        );
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "# hi");
     }
 
@@ -707,7 +852,10 @@ mod tests {
         let p = file(&d, "a.txt", b"v1");
         let doc = s.open_path(&p, T0).unwrap();
         std::fs::write(&p, "v2 changed elsewhere").unwrap();
-        assert_eq!(s.load_doc(&doc.id, T0 + 1).unwrap().content, "v2 changed elsewhere");
+        assert_eq!(
+            s.load_doc(&doc.id, T0 + 1).unwrap().content,
+            "v2 changed elsewhere"
+        );
     }
 
     // ---- closing, bin, rotation
@@ -726,7 +874,10 @@ mod tests {
         assert_eq!(l.bin[0].id, dirty.id);
         let back = s.restore(&dirty.id, T0 + 4).unwrap();
         assert_eq!(back.content, "unsaved work");
-        assert_eq!((s.list(T0 + 4).open.len(), s.list(T0 + 4).bin.len()), (1, 0));
+        assert_eq!(
+            (s.list(T0 + 4).open.len(), s.list(T0 + 4).bin.len()),
+            (1, 0)
+        );
     }
 
     #[test]
@@ -734,11 +885,16 @@ mod tests {
         let (d, mut s) = store();
         let old = s.open_path(&file(&d, "old.txt", b"o"), T0).unwrap();
         s.snapshot(&old.id, "keep me", T0).unwrap();
-        let fresh = s.open_path(&file(&d, "new.txt", b"n"), T0 + 6 * DAY).unwrap();
+        let fresh = s
+            .open_path(&file(&d, "new.txt", b"n"), T0 + 6 * DAY)
+            .unwrap();
         let r = s.rotate(T0 + 7 * DAY + 1);
         assert_eq!((r.binned, r.forgotten), (1, 0));
         let l = s.list(T0 + 7 * DAY + 1);
-        assert_eq!(l.open.iter().map(|e| e.id.clone()).collect::<Vec<_>>(), vec![fresh.id.clone()]);
+        assert_eq!(
+            l.open.iter().map(|e| e.id.clone()).collect::<Vec<_>>(),
+            vec![fresh.id.clone()]
+        );
         assert_eq!(l.bin[0].id, old.id);
         assert_eq!(s.restore(&old.id, T0 + 8 * DAY).unwrap().content, "keep me");
     }
@@ -778,7 +934,10 @@ mod tests {
         s.close(&doc.id, T0 + 1).unwrap();
         let again = s.open_path(&p, T0 + 2).unwrap();
         assert_eq!(again.id, doc.id);
-        assert_eq!(again.content, "draft", "the unsaved draft comes back with the file");
+        assert_eq!(
+            again.content, "draft",
+            "the unsaved draft comes back with the file"
+        );
         assert_eq!(s.list(T0 + 2).bin.len(), 0);
         s.close(&doc.id, T0 + 3).unwrap();
         s.discard(&doc.id).unwrap();
@@ -793,25 +952,51 @@ mod tests {
         std::fs::write(dir.join(INDEX), "{ not json").unwrap();
         let mut s = Store::load(&dir);
         assert!(s.list(T0).open.is_empty());
-        let kept = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).any(|e| e.file_name().to_string_lossy().contains("corrupt"));
+        let kept = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .any(|e| e.file_name().to_string_lossy().contains("corrupt"));
         assert!(kept, "the unreadable index is preserved");
     }
 
     #[test]
     fn explorer_launches_name_their_files_after_edit() {
         let a = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
-        assert_eq!(files_from_args(&a(&["tinkerdeck.exe", "--edit", "C:/a b/x.txt"])), vec!["C:/a b/x.txt"]);
-        assert_eq!(files_from_args(&a(&["lc.exe", "--edit", "a.txt", "--edit", "b.txt"])), vec!["a.txt", "b.txt"]);
+        assert_eq!(
+            files_from_args(&a(&["tinkerdeck.exe", "--edit", "C:/a b/x.txt"])),
+            vec!["C:/a b/x.txt"]
+        );
+        assert_eq!(
+            files_from_args(&a(&["lc.exe", "--edit", "a.txt", "--edit", "b.txt"])),
+            vec!["a.txt", "b.txt"]
+        );
         assert!(files_from_args(&a(&["lc.exe", "--background"])).is_empty());
-        assert!(files_from_args(&a(&["lc.exe", "--edit"])).is_empty(), "a flag with no file");
-        assert!(files_from_args(&a(&["lc.exe", "--edit", "--background"])).is_empty(), "not a file");
+        assert!(
+            files_from_args(&a(&["lc.exe", "--edit"])).is_empty(),
+            "a flag with no file"
+        );
+        assert!(
+            files_from_args(&a(&["lc.exe", "--edit", "--background"])).is_empty(),
+            "not a file"
+        );
     }
 
     // ---- preview-only files (images, PDF)
 
     #[test]
     fn which_files_are_preview_only() {
-        for f in ["a.png", "A.JPG", "b.jpeg", "c.gif", "d.webp", "e.bmp", "f.ico", "g.avif", "h.pdf", "C:/x/y.PNG"] {
+        for f in [
+            "a.png",
+            "A.JPG",
+            "b.jpeg",
+            "c.gif",
+            "d.webp",
+            "e.bmp",
+            "f.ico",
+            "g.avif",
+            "h.pdf",
+            "C:/x/y.PNG",
+        ] {
             assert!(is_binary_preview(f), "{f}");
         }
         for f in ["a.svg", "a.txt", "a.html", "a.md", "png", "a.png.txt", ""] {
@@ -824,13 +1009,30 @@ mod tests {
         let (d, mut s) = store();
         let png = file(&d, "pic.png", &[0x89, 0x50, 0x4E, 0x47, 0, 0, 0, 1]);
         let doc = s.open_any(&png, T0).unwrap();
-        assert_eq!((doc.content.as_str(), doc.dirty, doc.title.as_str()), ("", false, "pic.png"));
-        assert_eq!(s.open_any(&png, T0 + 1).unwrap().id, doc.id, "same file, same editor");
+        assert_eq!(
+            (doc.content.as_str(), doc.dirty, doc.title.as_str()),
+            ("", false, "pic.png")
+        );
+        assert_eq!(
+            s.open_any(&png, T0 + 1).unwrap().id,
+            doc.id,
+            "same file, same editor"
+        );
         assert_eq!(s.load_any(&doc.id, T0 + 2).unwrap().content, "");
-        assert!(s.save_any(&doc.id, "x", None, T0 + 3).unwrap_err().contains("preview"));
-        assert_eq!(std::fs::read(&png).unwrap().len(), 8, "the file is never touched");
+        assert!(s
+            .save_any(&doc.id, "x", None, T0 + 3)
+            .unwrap_err()
+            .contains("preview"));
+        assert_eq!(
+            std::fs::read(&png).unwrap().len(),
+            8,
+            "the file is never touched"
+        );
         s.close(&doc.id, T0 + 4).unwrap();
-        assert!(s.list(T0 + 4).open.is_empty(), "nothing unsaved, so closing forgets it");
+        assert!(
+            s.list(T0 + 4).open.is_empty(),
+            "nothing unsaved, so closing forgets it"
+        );
     }
 
     #[test]
@@ -841,7 +1043,10 @@ mod tests {
         assert_eq!(doc.content, "hello");
         s.snapshot(&doc.id, "typed", T0 + 1).unwrap();
         assert_eq!(s.load_any(&doc.id, T0 + 2).unwrap().content, "typed");
-        assert_eq!(s.save_any(&doc.id, "typed", None, T0 + 3).unwrap().content, "typed");
+        assert_eq!(
+            s.save_any(&doc.id, "typed", None, T0 + 3).unwrap().content,
+            "typed"
+        );
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "typed");
     }
 
@@ -850,9 +1055,21 @@ mod tests {
         let d = TempDir::new().unwrap();
         let png = file(&d, "p.png", &[1, 2, 3, 4]);
         let txt = file(&d, "t.txt", b"secret");
-        assert_eq!(read_preview_bytes(Path::new(&png)).unwrap(), vec![1, 2, 3, 4]);
-        assert!(read_preview_bytes(Path::new(&txt)).unwrap_err().contains("preview"), "not a general file reader");
-        assert!(read_preview_bytes_capped(Path::new(&png), 3).unwrap_err().contains("too large"));
-        assert!(read_preview_bytes(&d.path().join("gone.png")).unwrap_err().contains("not found"));
+        assert_eq!(
+            read_preview_bytes(Path::new(&png)).unwrap(),
+            vec![1, 2, 3, 4]
+        );
+        assert!(
+            read_preview_bytes(Path::new(&txt))
+                .unwrap_err()
+                .contains("preview"),
+            "not a general file reader"
+        );
+        assert!(read_preview_bytes_capped(Path::new(&png), 3)
+            .unwrap_err()
+            .contains("too large"));
+        assert!(read_preview_bytes(&d.path().join("gone.png"))
+            .unwrap_err()
+            .contains("not found"));
     }
 }

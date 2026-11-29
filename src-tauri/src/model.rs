@@ -105,7 +105,11 @@ fn yes() -> bool {
 
 impl Default for UpdateSettings {
     fn default() -> Self {
-        UpdateSettings { auto_check: true, skipped_version: None, last_checked: 0 }
+        UpdateSettings {
+            auto_check: true,
+            skipped_version: None,
+            last_checked: 0,
+        }
     }
 }
 
@@ -156,8 +160,16 @@ impl Config {
             self.shell = default_shell();
         }
         // an unknown per-terminal shell means "use the default"
-        for t in self.workspaces.iter_mut().flat_map(|a| a.terminals.iter_mut()) {
-            if t.shell.as_deref().map(|s| crate::shells::known(s).is_none()).unwrap_or(false) {
+        for t in self
+            .workspaces
+            .iter_mut()
+            .flat_map(|a| a.terminals.iter_mut())
+        {
+            if t.shell
+                .as_deref()
+                .map(|s| crate::shells::known(s).is_none())
+                .unwrap_or(false)
+            {
                 t.shell = None;
             }
         }
@@ -223,7 +235,10 @@ pub fn console_workspace_id(terminal_id: &str) -> Option<&str> {
 }
 
 fn console_parts(terminal_id: &str) -> (Option<u32>, Option<&str>, Option<&str>) {
-    let mut it = terminal_id.strip_prefix(CONSOLE_PREFIX).unwrap_or("").splitn(4, ':');
+    let mut it = terminal_id
+        .strip_prefix(CONSOLE_PREFIX)
+        .unwrap_or("")
+        .splitn(4, ':');
     let _workspace = it.next();
     let n = it.next().and_then(|n| n.parse().ok());
     let shell = it.next().filter(|s| !s.is_empty());
@@ -243,7 +258,9 @@ pub fn console_def_with_id(terminal_id: &str) -> TerminalDef {
         command: String::new(),
         stop_command: None,
         env: BTreeMap::new(),
-        shell: shell.filter(|s| crate::shells::known(s).is_some()).map(String::from),
+        shell: shell
+            .filter(|s| crate::shells::known(s).is_some())
+            .map(String::from),
         ready_pattern: None,
         ready_url: None,
         executable: true,
@@ -256,7 +273,9 @@ fn check_name(name: &str, what: &str) -> Result<(), String> {
         return Err(format!("{what} name is required."));
     }
     if n > MAX_NAME {
-        return Err(format!("{what} name must be at most {MAX_NAME} characters."));
+        return Err(format!(
+            "{what} name must be at most {MAX_NAME} characters."
+        ));
     }
     Ok(())
 }
@@ -266,16 +285,30 @@ mod tests {
     use super::*;
 
     fn workspace(id: &str, name: &str, terms: Vec<TerminalDef>) -> WorkspaceDef {
-        WorkspaceDef { id: id.into(), name: name.into(), root: "C:\\".into(), terminals: terms, ..Default::default() }
+        WorkspaceDef {
+            id: id.into(),
+            name: name.into(),
+            root: "C:\\".into(),
+            terminals: terms,
+            ..Default::default()
+        }
     }
     fn term(id: &str, name: &str) -> TerminalDef {
-        TerminalDef { id: id.into(), name: name.into(), cwd: ".".into(), ..Default::default() }
+        TerminalDef {
+            id: id.into(),
+            name: name.into(),
+            cwd: ".".into(),
+            ..Default::default()
+        }
     }
 
     #[test]
     fn default_config_is_dark_powershell_empty() {
         let c = Config::default();
-        assert_eq!((c.version, c.theme.as_str(), c.shell.as_str()), (2, "dark", "powershell.exe"));
+        assert_eq!(
+            (c.version, c.theme.as_str(), c.shell.as_str()),
+            (2, "dark", "powershell.exe")
+        );
         assert!(c.workspaces.is_empty());
     }
 
@@ -315,7 +348,10 @@ mod tests {
         assert_eq!(d.shell.as_deref(), Some("gitbash"));
         assert_eq!(d.name, "Console 2");
         let three = console_def_with_id("console-a1:2:gitbash");
-        assert_eq!(three.cwd, ".", "existing three-segment ids still start in the root");
+        assert_eq!(
+            three.cwd, ".",
+            "existing three-segment ids still start in the root"
+        );
     }
 
     #[test]
@@ -336,9 +372,23 @@ mod tests {
     #[test]
     fn update_settings_default_to_checking_and_are_additive() {
         let c: Config = serde_json::from_str(r#"{"version":1,"apps":[]}"#).unwrap();
-        assert_eq!(c.update, UpdateSettings { auto_check: true, skipped_version: None, last_checked: 0 });
+        assert_eq!(
+            c.update,
+            UpdateSettings {
+                auto_check: true,
+                skipped_version: None,
+                last_checked: 0
+            }
+        );
         let c: Config = serde_json::from_str(r#"{"version":1,"update":{"autoCheck":false,"skippedVersion":"1.3.0","lastChecked":55}}"#).unwrap();
-        assert_eq!((c.update.auto_check, c.update.skipped_version.as_deref(), c.update.last_checked), (false, Some("1.3.0"), 55));
+        assert_eq!(
+            (
+                c.update.auto_check,
+                c.update.skipped_version.as_deref(),
+                c.update.last_checked
+            ),
+            (false, Some("1.3.0"), 55)
+        );
         let none = serde_json::to_string(&UpdateSettings::default()).unwrap();
         assert!(!none.contains("skippedVersion"));
     }
@@ -348,20 +398,35 @@ mod tests {
         let t: TerminalDef = serde_json::from_str(r#"{"id":"t","name":"x"}"#).unwrap();
         assert!(t.executable);
         assert!(TerminalDef::default().executable);
-        let off = TerminalDef { executable: false, ..Default::default() };
+        let off = TerminalDef {
+            executable: false,
+            ..Default::default()
+        };
         let saved = serde_json::to_string(&off).unwrap();
         assert!(saved.contains("\"executable\":false"));
     }
 
     #[test]
     fn favourite_and_last_opened_are_optional_additive_fields() {
-        let c: Config = serde_json::from_str(r#"{"version":1,"apps":[{"id":"a","name":"A"}]}"#).unwrap();
+        let c: Config =
+            serde_json::from_str(r#"{"version":1,"apps":[{"id":"a","name":"A"}]}"#).unwrap();
         assert!(!c.workspaces[0].favourite);
         assert_eq!(c.workspaces[0].last_opened, None);
-        let a = WorkspaceDef { id: "a".into(), name: "A".into(), favourite: true, last_opened: Some(1_700_000_000), ..Default::default() };
+        let a = WorkspaceDef {
+            id: "a".into(),
+            name: "A".into(),
+            favourite: true,
+            last_opened: Some(1_700_000_000),
+            ..Default::default()
+        };
         let text = serde_json::to_string(&a).unwrap();
         assert!(text.contains("\"favourite\":true") && text.contains("\"lastOpened\":1700000000"));
-        let none = serde_json::to_string(&WorkspaceDef { id: "b".into(), name: "B".into(), ..Default::default() }).unwrap();
+        let none = serde_json::to_string(&WorkspaceDef {
+            id: "b".into(),
+            name: "B".into(),
+            ..Default::default()
+        })
+        .unwrap();
         assert!(!none.contains("lastOpened"));
     }
 
@@ -378,9 +443,15 @@ mod tests {
     fn console_ids_round_trip_and_never_collide_with_uuid_terminal_ids() {
         let app = "7b1f0c0e-4c0a-4c53-a2b5-0d3f2d6c9a11";
         assert_eq!(console_workspace_id(&console_id(app)), Some(app));
-        assert_eq!(console_workspace_id(&format!("console-{app}:2:gitbash")), Some(app));
+        assert_eq!(
+            console_workspace_id(&format!("console-{app}:2:gitbash")),
+            Some(app)
+        );
         assert_eq!(console_workspace_id(&format!("console-{app}:1")), Some(app));
-        assert_eq!(console_workspace_id("2a8e1f4c-0b57-4d0e-9c1d-3e5f7a9b0c11"), None);
+        assert_eq!(
+            console_workspace_id("2a8e1f4c-0b57-4d0e-9c1d-3e5f7a9b0c11"),
+            None
+        );
         assert_eq!(console_workspace_id("console-"), None);
         assert_eq!(console_workspace_id("console-:1"), None);
         assert_eq!(console_workspace_id(""), None);
@@ -389,13 +460,28 @@ mod tests {
     #[test]
     fn console_defs_carry_their_number_and_shell() {
         let d = console_def_with_id("console-a1:3:gitbash");
-        assert_eq!((d.id.as_str(), d.name.as_str(), d.command.as_str(), d.cwd.as_str()), ("console-a1:3:gitbash", "Console 3", "", "."));
+        assert_eq!(
+            (
+                d.id.as_str(),
+                d.name.as_str(),
+                d.command.as_str(),
+                d.cwd.as_str()
+            ),
+            ("console-a1:3:gitbash", "Console 3", "", ".")
+        );
         assert_eq!(d.shell.as_deref(), Some("gitbash"));
         assert!(d.stop_command.is_none());
         assert_eq!(console_def_with_id("console-a1:2").shell, None);
         assert_eq!(console_def_with_id("console-a1").name, "Console 1");
-        assert_eq!(console_def_with_id("console-a1:2:fish.exe").shell, None, "unknown shells are ignored");
-        assert_eq!(console_def_with_id("console-a1:2::my folder").cwd, "my folder");
+        assert_eq!(
+            console_def_with_id("console-a1:2:fish.exe").shell,
+            None,
+            "unknown shells are ignored"
+        );
+        assert_eq!(
+            console_def_with_id("console-a1:2::my folder").cwd,
+            "my folder"
+        );
     }
 
     #[test]
@@ -406,8 +492,18 @@ mod tests {
                 id: "a".into(),
                 name: "A".into(),
                 terminals: vec![
-                    TerminalDef { id: "1".into(), name: "x".into(), shell: Some("wsl.exe".into()), ..Default::default() },
-                    TerminalDef { id: "2".into(), name: "y".into(), shell: Some("fish".into()), ..Default::default() },
+                    TerminalDef {
+                        id: "1".into(),
+                        name: "x".into(),
+                        shell: Some("wsl.exe".into()),
+                        ..Default::default()
+                    },
+                    TerminalDef {
+                        id: "2".into(),
+                        name: "y".into(),
+                        shell: Some("fish".into()),
+                        ..Default::default()
+                    },
                 ],
                 ..Default::default()
             }],
@@ -415,7 +511,10 @@ mod tests {
         };
         c.normalize();
         assert_eq!(c.shell, "gitbash");
-        assert_eq!(c.workspaces[0].terminals[0].shell.as_deref(), Some("wsl.exe"));
+        assert_eq!(
+            c.workspaces[0].terminals[0].shell.as_deref(),
+            Some("wsl.exe")
+        );
         assert_eq!(c.workspaces[0].terminals[1].shell, None);
     }
 
@@ -434,9 +533,20 @@ mod tests {
 
     #[test]
     fn validate_rejects_duplicate_ids_but_allows_duplicate_names() {
-        assert!(validate_workspaces(&[workspace("a", "A", vec![]), workspace("a", "B", vec![])]).is_err());
-        assert!(validate_workspaces(&[workspace("a", "A", vec![term("t", "x"), term("t", "y")])]).is_err());
-        assert!(validate_workspaces(&[workspace("a", "A", vec![term("t1", "x"), term("t2", "x")])]).is_ok());
+        assert!(
+            validate_workspaces(&[workspace("a", "A", vec![]), workspace("a", "B", vec![])])
+                .is_err()
+        );
+        assert!(
+            validate_workspaces(&[workspace("a", "A", vec![term("t", "x"), term("t", "y")])])
+                .is_err()
+        );
+        assert!(validate_workspaces(&[workspace(
+            "a",
+            "A",
+            vec![term("t1", "x"), term("t2", "x")]
+        )])
+        .is_ok());
     }
 
     #[test]

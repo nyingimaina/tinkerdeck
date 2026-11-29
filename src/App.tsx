@@ -927,6 +927,7 @@ export function App() {
               <GitBar
                 git={git}
                 onSwitch={requestSwitch}
+                onRequest={gitDialogs.request}
                 onOpenChanges={() => openGitTab("changes")}
                 onOpenHistory={() => openGitTab("history")}
                 onOpenConsole={openConsole}

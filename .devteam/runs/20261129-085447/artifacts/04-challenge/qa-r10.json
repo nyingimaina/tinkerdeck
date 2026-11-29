@@ -1,0 +1,93 @@
+{
+  "findings": [
+    {
+      "cites": "TEST-001",
+      "severity": "blocking",
+      "file": "src/features/git/BranchMenu.tsx",
+      "line": 58,
+      "evidence": "BranchMenu.tsx:56-72 renders each local branch as a plain <button> with no onContextMenu, no data-git-kind target and no GitContextMenu wrapper, and GitBar.tsx:64-104 renders BranchMenu directly with no surrounding context menu (only HistoryView.tsx:127 uses GitContextMenu), so right-clicking a branch row in the branch pane opens nothing. R7 acceptance 2 requires 'Right-clicking a branch label, or a branch in the branch pane, offers Switch, Rename and Delete'. The only branch-pane test (git.test.tsx:184-215) clicks the visible New branch/Rename/Delete controls and never right-clicks, so no test would fail if the branch-pane right-click surface stayed missing.",
+      "description": "R7's branch-pane right-click surface is missing and unproven: the branch pane offers the actions only as visible buttons, so a developer who right-clicks a branch in the pane gets no menu. Add the context menu to the branch-pane rows and a test that right-clicks a branch row and asserts Switch/Rename/Delete (and no Delete for the current branch), so TEST-001 is met for this half of R7."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/state/useGit.test.tsx",
+      "line": 42,
+      "evidence": "The test named 'R1: switching reloads the branch list, status and History so the new branch shows' asserts api.gitBranches (line 51) and api.gitLog (line 52) but never asserts api.gitInfo; useGit.ts:149 refreshes gitInfo through guarded()'s finally, so removing that status refresh would leave this test green.",
+      "description": "R1 acceptance 4 requires the status to refresh after a switch; only the branch list and History are asserted. Add an assertion that api.gitInfo is called (or that info becomes the new branch) after a successful switch."
+    },
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src/features/git/git.test.tsx",
+      "line": 496,
+      "evidence": "The Shift+F10 test only asserts that a menu appears; it never asserts the menu holds the focused label's Switch/Rename/Delete items rather than the commit row's New branch/New tag items. No test covers a menu opened at the window edge, opening a second row/label while one menu is open (acting on the second item), or Shift+F10 while a terminal or another app surface has focus.",
+      "description": "Four R7 edge cases remain unproven: label-menu vs row-menu identity on the menu key, edge placement, second-menu replacement, and no git menu from another surface. Strengthen the keyboard test to assert the item set and add the three state tests."
+    },
+    {
+      "cites": "A5",
+      "severity": "advisory",
+      "file": "src/features/git/git.test.tsx",
+      "line": 608,
+      "evidence": "A5's behind-click and 360px checks run on a bare SidePane (SidePane.test.tsx:123-146 and 190-209). git.test.tsx:608 only asserts GitDrawer uses the package pane and is not inert; components.test.tsx:395 only checks classes and inert for EditPane. No test clicks an app control behind GitDrawer or EditPane, or opens either at 360px, so a migrated pane that swallows behind clicks or breaks at a narrow width could pass.",
+      "description": "A5's runtime claim is proven on the shared primitive, not on the two migrated panes themselves. Add a behind-click and a 360px test against GitDrawer and EditPane (a real control behind each performs its action and the pane stays open)."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src-tauri/src/git.rs",
+      "line": 361,
+      "evidence": "valid_branch_name has no maximum-length check: it rejects empty, a leading '-', '..', a trailing '/', '.lock' and a character set only. create_branch, rename_branch, create_tag, delete_tag, push_tag and delete_remote_tag all reuse it, so a very long branch or tag name reaches git instead of being refused before git runs (R2 and R6 both state this edge case). No test covers a very long name.",
+      "description": "The 'very long name is rejected before git runs' edge case for R2 and R6 has neither a length rule nor a test. Add a bounded length check to valid_branch_name and a test with a very long branch and tag name asserting the Err value and an untouched repository."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "line": 383,
+      "evidence": "No test covers renaming a branch to a name that already exists or to its own name (both unchanged), deleting a branch checked out in another worktree (git refuses, branch stays), or a create-with-switch refused by uncommitted work (including the branch-created-but-not-switched message). a1/a2 only cover invalid names, a missing branch and the currently checked-out branch.",
+      "description": "These R2 edge cases are unproven by the core suite; a regression in rename/delete/create-with-switch failure handling would pass. Add the four real-repository tests and assert the branch, HEAD, worktree and commits are unchanged."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src-tauri/src/git.rs",
+      "line": 372,
+      "evidence": "switch_branch has inline tests for success, a missing branch, invalid names and a dirty worktree (git.rs:1057-1124), but no test switches to the branch already checked out (reports it and changes nothing) or to a remote-only branch that disappeared after fetch. useGit.test.tsx:55 asserts only the error message and that gitLog is not called, not that the working tree, current branch or status are unchanged.",
+      "description": "Two R1 edge cases (re-picking the current branch, a remote branch gone before the switch) have no test, and the refused-switch test does not assert the unchanged working tree/branch. Add the core cases and assert HEAD, branch and worktree stay put."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "line": 541,
+      "evidence": "No test creates a local tag whose name already exists, and no test drives a network/sign-in failure through push_tag or delete_remote_tag to assert git's message plus the existing sign-in hint while the local tag stays; net_error is only tested in isolation at git.rs:1239. Very long tag names are also untested (same missing length rule as branches).",
+      "description": "These R6 edge cases are unproven: a duplicate local tag name, and a sign-in/network failure on tag push or remote delete showing the hint with the local tag untouched. Add the core tests."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/api/tauri.ts",
+      "line": 74,
+      "evidence": "There is no src/api test for the new git wrappers: nothing pins invoke('git_create_branch', { workspaceId, name, startPoint, switchTo }), 'git_rename_branch', 'git_delete_branch', 'git_create_tag', 'git_delete_tag', 'git_push_tag' or 'git_delete_remote_tag' and their argument names. useGit.test.tsx mocks src/api and the core tests call the Rust functions directly, so a wrong command or argument name would break the feature while every test passes.",
+      "description": "The window-to-core wiring for the new branch and tag commands is unproven. Add a small src/api test (mocking the Tauri invoke) that pins each new command name and its camelCase argument names to what commands.rs and lib.rs register."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src-tauri/tests/git_branch_tag.rs:276-429 now calls create_branch with a valid name and a past commit or HEAD with switch on and off, create_branch in detached HEAD, and rename_branch for the current and another branch, then inspects the repository (branch, HEAD, worktree, rev-parse of the ref). `cargo test --manifest-path src-tauri/Cargo.toml --test git_branch_tag` compiled and passed 30 tests."
+    },
+    {
+      "id": "QA-3",
+      "status": "fixed",
+      "evidence": "src/features/apps/SidePane.test.tsx:158-174 renders the real Dialog and :176-188 the real BranchMenu and asserts the package detailOverlayVisible is present plus the detailPane is inert and aria-hidden; src/features/git/git.test.tsx:585-590 sends Escape to the real GitDrawer and asserts onClose. `npx vitest run` passed 884 tests (67 files), including 129 in the targeted git/app files."
+    },
+    {
+      "id": "QA-9",
+      "status": "fixed",
+      "evidence": "Same core proof as QA-1: create_branch/rename_branch success paths (current branch, past commit, detached HEAD, switch on/off, current and non-current rename) are exercised against a real repository at src-tauri/tests/git_branch_tag.rs:276-429 and pass, so TEST-001 is met for R2's core."
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R8",
+      "severity": "blocking",
+      "file": "src/features/apps/SidePane.tsx",
+      "line": 73,
+      "evidence": "Every mounted SidePane registers its own document keydown Escape listener (SidePane.tsx:66-75) and never checks whether another surface is on top. The migrated non-blocking panes stay mounted while a Dialog or the command palette sits above them: EditPane.tsx:238 (Add/Edit) and GitDrawer.tsx:46 both pass nonBlocking with active=true. Probe (scratch/reviewer/escape.probe.test.tsx): rendering a non-blocking SidePane under a Dialog and pressing Escape called the pane's onClose and the dialog's Cancel (paneClose calls: 1). For the Add/Edit pane this discards text already typed into the form; for the Git drawer a Delete/Push confirmation dismisses the drawer too.",
+      "description": "Escape closes both the top dialog and the non-blocking pane beneath it, because each SidePane listens on document without knowing it is not the topmost surface. This breaks R8's edge case that closing a dialog opened from a non-blocking pane returns to the pane, and the pitfall that moving the Add/Edit pane must not lose text already typed into the form."
+    },
+    {
+      "cites": "R7",
+      "severity": "blocking",
+      "file": "src/features/git/GitContextMenu.tsx",
+      "line": 89,
+      "evidence": "restore() calls node.focus() (line 89) and is wired to ContextMenu.Content onCloseAutoFocus (line 101), so focus returns to the row/label after any menu item runs. The new tag and commit items in HistoryView.tsx:65-73 and 96-101 route to GitDialogs, whose Dialog focuses its first action on mount (Dialog.tsx:24). Probe (scratch/reviewer/focus.probe.test.tsx): opening the commit-row menu with the keyboard and choosing 'New branch from this commit' left document.activeElement on the History row ('init') while the dialog was open, and the dialog did not contain focus.",
+      "description": "The blocking branch/tag dialog opens with focus behind it: the context menu's focus restore steals focus from the dialog, so the new tag and branch actions are not usable from the keyboard, breaking R7's requirement that the same actions are reachable without a mouse from the keyboard."
+    },
+    {
+      "cites": "R7",
+      "severity": "blocking",
+      "file": "src/features/git/BranchMenu.tsx",
+      "line": 57,
+      "evidence": "The branch pane renders each local branch as a plain row of buttons (BranchMenu.tsx:56-70) with no contextmenu handler, no data-git-kind target and no GitContextMenu wrapper, so right-clicking a branch row does nothing and opens no menu. R7 acceptance 2 requires 'Right-clicking a branch label, or a branch in the branch pane, offers Switch, Rename and Delete'.",
+      "description": "Right-clicking a branch in the branch pane opens no menu at all, so the branch-pane half of R7's right-click surface is missing; only the visible Rename/Delete buttons work."
+    }
+  ],
+  "verifications": []
+}

@@ -29,10 +29,18 @@ pub struct ConfigView {
     pub job_warning: Option<String>,
 }
 
-fn find(state: &AppState, workspace_id: &str, terminal_id: &str) -> Result<(String, TerminalDef, String), String> {
+fn find(
+    state: &AppState,
+    workspace_id: &str,
+    terminal_id: &str,
+) -> Result<(String, TerminalDef, String), String> {
     let cfg = state.config.lock();
     let c = cfg.config();
-    let workspace = c.workspaces.iter().find(|w| w.id == workspace_id).ok_or_else(|| "That workspace no longer exists.".to_string())?;
+    let workspace = c
+        .workspaces
+        .iter()
+        .find(|w| w.id == workspace_id)
+        .ok_or_else(|| "That workspace no longer exists.".to_string())?;
     let t = workspace
         .terminals
         .iter()
@@ -44,14 +52,22 @@ fn find(state: &AppState, workspace_id: &str, terminal_id: &str) -> Result<(Stri
 fn find_workspace(state: &AppState, workspace_id: &str) -> Result<(WorkspaceDef, String), String> {
     let cfg = state.config.lock();
     let c = cfg.config();
-    let workspace = c.workspaces.iter().find(|w| w.id == workspace_id).ok_or_else(|| "That workspace no longer exists.".to_string())?;
+    let workspace = c
+        .workspaces
+        .iter()
+        .find(|w| w.id == workspace_id)
+        .ok_or_else(|| "That workspace no longer exists.".to_string())?;
     Ok((workspace.clone(), c.shell.clone()))
 }
 
 /// Like `find`, but also resolves the built-in Console of an existing workspace. A console id's
 /// optional fourth segment is the start folder; it is validated against the workspace root before
 /// any shell is started (A2).
-fn find_terminal(state: &AppState, workspace_id: &str, terminal_id: &str) -> Result<(String, TerminalDef, String), String> {
+fn find_terminal(
+    state: &AppState,
+    workspace_id: &str,
+    terminal_id: &str,
+) -> Result<(String, TerminalDef, String), String> {
     if console_workspace_id(terminal_id) == Some(workspace_id) {
         let (workspace, shell) = find_workspace(state, workspace_id)?;
         let mut def = console_def_with_id(terminal_id);
@@ -64,12 +80,19 @@ fn find_terminal(state: &AppState, workspace_id: &str, terminal_id: &str) -> Res
 #[tauri::command]
 pub fn get_config(state: S) -> ConfigView {
     let cfg = state.config.lock();
-    ConfigView { config: cfg.config().clone(), status: cfg.status(), job_warning: state.job_warning.clone() }
+    ConfigView {
+        config: cfg.config().clone(),
+        status: cfg.status(),
+        job_warning: state.job_warning.clone(),
+    }
 }
 
 #[tauri::command]
 pub fn save_workspaces(state: S, workspaces: Vec<WorkspaceDef>) -> Result<(), String> {
-    let ids: Vec<String> = workspaces.iter().flat_map(|w| w.terminals.iter().map(|t| t.id.clone())).collect();
+    let ids: Vec<String> = workspaces
+        .iter()
+        .flat_map(|w| w.terminals.iter().map(|t| t.id.clone()))
+        .collect();
     state.config.lock().set_workspaces(workspaces)?;
     state.rt.prune(&ids);
     Ok(())
@@ -177,7 +200,10 @@ pub fn stop_all_in(state: &Arc<AppState>, workspace_id: &str) -> Result<(), Stri
     let rt = state.rt.clone();
     // Only executable terminals are stopped; one marked non-executable stays running even if the
     // user started it by hand (R11).
-    let ids: Vec<String> = workspace.executable_terminals().map(|t| t.id.clone()).collect();
+    let ids: Vec<String> = workspace
+        .executable_terminals()
+        .map(|t| t.id.clone())
+        .collect();
     std::thread::spawn(move || {
         for h in stop_many(&rt, ids) {
             let _ = h.join();
@@ -204,9 +230,11 @@ pub fn attach(
     on_output: Channel<InvokeResponseBody>,
 ) -> Result<(), String> {
     find_terminal(&state, &workspace_id, &terminal_id)?;
-    state
-        .rt
-        .attach(&workspace_id, &terminal_id, Box::new(move |bytes| on_output.send(InvokeResponseBody::Raw(bytes)).is_ok()));
+    state.rt.attach(
+        &workspace_id,
+        &terminal_id,
+        Box::new(move |bytes| on_output.send(InvokeResponseBody::Raw(bytes)).is_ok()),
+    );
     Ok(())
 }
 
@@ -252,31 +280,39 @@ pub fn quit_app(app: AppHandle, state: S, stop: bool) -> Result<(), String> {
 #[tauri::command]
 pub async fn detect_workspace(root: String) -> Vec<crate::detect::Suggestion> {
     let root = crate::paths::normalize_slashes(&root);
-    tauri::async_runtime::spawn_blocking(move || crate::detect::detect_workspace(std::path::Path::new(&root)))
-        .await
-        .unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::detect::detect_workspace(std::path::Path::new(&root))
+    })
+    .await
+    .unwrap_or_default()
 }
 
 /// Every suggestion for one folder (all npm scripts, dotnet, compose, ...).
 #[tauri::command]
 pub async fn suggest_commands(folder: String) -> Vec<crate::detect::Suggestion> {
     let folder = crate::paths::normalize_slashes(&folder);
-    tauri::async_runtime::spawn_blocking(move || crate::detect::folder_suggestions(std::path::Path::new(&folder), "."))
-        .await
-        .unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::detect::folder_suggestions(std::path::Path::new(&folder), ".")
+    })
+    .await
+    .unwrap_or_default()
 }
 
 #[tauri::command]
 pub async fn list_subfolders(root: String) -> Vec<String> {
     let root = crate::paths::normalize_slashes(&root);
-    tauri::async_runtime::spawn_blocking(move || crate::detect::list_subfolders(std::path::Path::new(&root)))
-        .await
-        .unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::detect::list_subfolders(std::path::Path::new(&root))
+    })
+    .await
+    .unwrap_or_default()
 }
 
 #[tauri::command]
 pub async fn docker_containers() -> Vec<String> {
-    tauri::async_runtime::spawn_blocking(crate::detect::docker_containers).await.unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(crate::detect::docker_containers)
+        .await
+        .unwrap_or_default()
 }
 
 // ---- home screen helpers
@@ -300,7 +336,10 @@ pub fn touch_workspace(state: S, workspace_id: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn paths_exist(paths: Vec<String>) -> Vec<bool> {
     tauri::async_runtime::spawn_blocking(move || {
-        paths.iter().map(|p| std::path::Path::new(&crate::paths::normalize_slashes(p)).is_dir()).collect()
+        paths
+            .iter()
+            .map(|p| std::path::Path::new(&crate::paths::normalize_slashes(p)).is_dir())
+            .collect()
     })
     .await
     .unwrap_or_default()
@@ -317,24 +356,37 @@ fn workspace_root(state: &AppState, workspace_id: &str) -> Result<PathBuf, Strin
     Ok(root)
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| format!("Git task failed: {e}"))?
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| format!("Git task failed: {e}"))?
 }
 
 #[tauri::command]
-pub async fn git_info(state: S<'_>, workspace_id: String) -> Result<Option<crate::git::RepoInfo>, String> {
+pub async fn git_info(
+    state: S<'_>,
+    workspace_id: String,
+) -> Result<Option<crate::git::RepoInfo>, String> {
     let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::repo_info(&root)).await
 }
 
 #[tauri::command]
-pub async fn git_changes(state: S<'_>, workspace_id: String) -> Result<Vec<crate::git::FileChange>, String> {
+pub async fn git_changes(
+    state: S<'_>,
+    workspace_id: String,
+) -> Result<Vec<crate::git::FileChange>, String> {
     let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::changes(&root)).await
 }
 
 #[tauri::command]
-pub async fn git_branches(state: S<'_>, workspace_id: String) -> Result<crate::git::Branches, String> {
+pub async fn git_branches(
+    state: S<'_>,
+    workspace_id: String,
+) -> Result<crate::git::Branches, String> {
     let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::branches(&root)).await
 }
@@ -346,19 +398,32 @@ pub async fn git_switch(state: S<'_>, workspace_id: String, branch: String) -> R
 }
 
 #[tauri::command]
-pub async fn git_commit(state: S<'_>, workspace_id: String, paths: Vec<String>, message: String) -> Result<String, String> {
+pub async fn git_commit(
+    state: S<'_>,
+    workspace_id: String,
+    paths: Vec<String>,
+    message: String,
+) -> Result<String, String> {
     let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::commit(&root, &paths, &message)).await
 }
 
 #[tauri::command]
-pub async fn git_log(state: S<'_>, workspace_id: String, limit: usize) -> Result<Vec<crate::git::CommitInfo>, String> {
+pub async fn git_log(
+    state: S<'_>,
+    workspace_id: String,
+    limit: usize,
+) -> Result<Vec<crate::git::CommitInfo>, String> {
     let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::log(&root, limit)).await
 }
 
 #[tauri::command]
-pub async fn git_commit_files(state: S<'_>, workspace_id: String, hash: String) -> Result<Vec<crate::git::CommitFile>, String> {
+pub async fn git_commit_files(
+    state: S<'_>,
+    workspace_id: String,
+    hash: String,
+) -> Result<Vec<crate::git::CommitFile>, String> {
     let root = workspace_root(&state, &workspace_id)?;
     blocking(move || crate::git::commit_files(&root, &hash)).await
 }
@@ -433,10 +498,42 @@ pub async fn git_create_tag(
     blocking(move || crate::git::create_tag(&root, &name, &commit, message.as_deref())).await
 }
 
+#[tauri::command]
+pub async fn git_delete_tag(
+    state: S<'_>,
+    workspace_id: String,
+    name: String,
+) -> Result<(), String> {
+    let root = workspace_root(&state, &workspace_id)?;
+    blocking(move || crate::git::delete_tag(&root, &name)).await
+}
+
+#[tauri::command]
+pub async fn git_push_tag(
+    state: S<'_>,
+    workspace_id: String,
+    name: String,
+) -> Result<String, String> {
+    let root = workspace_root(&state, &workspace_id)?;
+    blocking(move || crate::git::push_tag(&root, &name)).await
+}
+
+#[tauri::command]
+pub async fn git_delete_remote_tag(
+    state: S<'_>,
+    workspace_id: String,
+    name: String,
+) -> Result<String, String> {
+    let root = workspace_root(&state, &workspace_id)?;
+    blocking(move || crate::git::delete_remote_tag(&root, &name)).await
+}
+
 /// The shells installed on this machine (for the pickers).
 #[tauri::command]
 pub async fn list_shells() -> Vec<crate::shells::ShellInfo> {
-    tauri::async_runtime::spawn_blocking(crate::shells::detect).await.unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(crate::shells::detect)
+        .await
+        .unwrap_or_default()
 }
 
 /// Stop every running terminal (parallel, up to 10 s) after remembering which workspaces were up.
@@ -459,11 +556,19 @@ pub fn stop_everything(state: &Arc<AppState>) {
 // ---- self-update (BRS 7.13)
 
 fn unix_now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 #[tauri::command]
-pub fn set_update_settings(state: S, auto_check: Option<bool>, skipped_version: Option<String>, clear_skipped: Option<bool>) -> Result<(), String> {
+pub fn set_update_settings(
+    state: S,
+    auto_check: Option<bool>,
+    skipped_version: Option<String>,
+    clear_skipped: Option<bool>,
+) -> Result<(), String> {
     state.config.lock().set_update(|u| {
         if let Some(a) = auto_check {
             u.auto_check = a;
@@ -480,7 +585,10 @@ pub fn set_update_settings(state: S, auto_check: Option<bool>, skipped_version: 
 /// Look for a newer signed release. Automatic checks (`force = false`) are limited to one an hour and
 /// fail silently; a manual check always asks and reports errors.
 #[tauri::command]
-pub async fn check_update(state: S<'_>, force: bool) -> Result<Option<crate::update::UpdateInfo>, String> {
+pub async fn check_update(
+    state: S<'_>,
+    force: bool,
+) -> Result<Option<crate::update::UpdateInfo>, String> {
     let (auto, last) = {
         let c = state.config.lock();
         (c.config().update.auto_check, c.config().update.last_checked)
@@ -489,11 +597,19 @@ pub async fn check_update(state: S<'_>, force: bool) -> Result<Option<crate::upd
         return Ok(crate::update::cached());
     }
     let found = tauri::async_runtime::spawn_blocking(|| {
-        crate::update::check(env!("CARGO_PKG_VERSION"), &crate::update::base_url(), crate::update::PUBLIC_KEY_B64, &crate::update::allowed_prefixes())
+        crate::update::check(
+            env!("CARGO_PKG_VERSION"),
+            &crate::update::base_url(),
+            crate::update::PUBLIC_KEY_B64,
+            &crate::update::allowed_prefixes(),
+        )
     })
     .await
     .map_err(|e| e.to_string())?;
-    let _ = state.config.lock().set_update(|u| u.last_checked = unix_now());
+    let _ = state
+        .config
+        .lock()
+        .set_update(|u| u.last_checked = unix_now());
     match found {
         Ok(info) => {
             crate::update::set_cached(info.clone());
@@ -511,16 +627,25 @@ pub async fn check_update(state: S<'_>, force: bool) -> Result<Option<crate::upd
 #[tauri::command]
 pub async fn download_update(app: AppHandle, state: S<'_>) -> Result<String, String> {
     use tauri::Emitter;
-    let info = crate::update::cached().ok_or("There is no update to download. Check for updates first.")?;
+    let info = crate::update::cached()
+        .ok_or("There is no update to download. Check for updates first.")?;
     let dir = state.config_dir.join("updates");
     tauri::async_runtime::spawn_blocking(move || {
         let mut last = std::time::Instant::now() - Duration::from_secs(1);
-        let path = crate::update::download(&info, &dir, &crate::update::allowed_prefixes(), |done, total| {
-            if done == total || last.elapsed() >= Duration::from_millis(120) {
-                last = std::time::Instant::now();
-                let _ = app.emit("update-progress", serde_json::json!({ "done": done, "total": total }));
-            }
-        })?;
+        let path = crate::update::download(
+            &info,
+            &dir,
+            &crate::update::allowed_prefixes(),
+            |done, total| {
+                if done == total || last.elapsed() >= Duration::from_millis(120) {
+                    last = std::time::Instant::now();
+                    let _ = app.emit(
+                        "update-progress",
+                        serde_json::json!({ "done": done, "total": total }),
+                    );
+                }
+            },
+        )?;
         Ok(path.display().to_string())
     })
     .await
@@ -555,10 +680,19 @@ mod tests {
     #[test]
     fn r9_the_window_receives_the_workspace_list_under_the_workspaces_key() {
         let mut config = Config::default();
-        config.workspaces.push(WorkspaceDef { id: "w".into(), name: "Shop".into(), ..Default::default() });
+        config.workspaces.push(WorkspaceDef {
+            id: "w".into(),
+            name: "Shop".into(),
+            ..Default::default()
+        });
         let wire = serde_json::to_value(ConfigView {
             config,
-            status: ConfigStatus { locked: false, permanent: false, message: None, path: "C:\\tinkerdeck.json".into() },
+            status: ConfigStatus {
+                locked: false,
+                permanent: false,
+                message: None,
+                path: "C:\\tinkerdeck.json".into(),
+            },
             job_warning: None,
         })
         .unwrap();
@@ -567,4 +701,3 @@ mod tests {
         assert!(wire["config"].get("apps").is_none(), "{wire}");
     }
 }
-

@@ -9,8 +9,8 @@ use crate::job::{self, Job};
 use crate::logger;
 use crate::model::TerminalDef;
 use crate::paths;
-use crate::shells;
 use crate::ring::OutputBus;
+use crate::shells;
 use crate::state::{apply, Event, TermState};
 use parking_lot::Mutex;
 use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
@@ -123,12 +123,17 @@ fn crlf(bytes: &[u8]) -> Vec<u8> {
 
 impl Runtime {
     pub fn new(emit: Emitter) -> Arc<Runtime> {
-        Arc::new(Runtime { terms: Mutex::new(HashMap::new()), emit })
+        Arc::new(Runtime {
+            terms: Mutex::new(HashMap::new()),
+            emit,
+        })
     }
 
     pub fn get_or_create(&self, workspace_id: &str, id: &str) -> Arc<Terminal> {
         let mut m = self.terms.lock();
-        m.entry(id.to_string()).or_insert_with(|| Arc::new(Terminal::new(workspace_id, id))).clone()
+        m.entry(id.to_string())
+            .or_insert_with(|| Arc::new(Terminal::new(workspace_id, id)))
+            .clone()
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<Terminal>> {
@@ -141,7 +146,9 @@ impl Runtime {
 
     /// Forget terminals that were deleted from the config and are not running.
     pub fn prune(&self, keep_ids: &[String]) {
-        self.terms.lock().retain(|id, t| keep_ids.contains(id) || t.state().is_up());
+        self.terms
+            .lock()
+            .retain(|id, t| keep_ids.contains(id) || t.state().is_up());
     }
 
     fn transition(&self, t: &Arc<Terminal>, ev: Event) -> Option<TermState> {
@@ -154,7 +161,11 @@ impl Runtime {
             *s = next.clone();
             next
         };
-        (self.emit)(StatePayload { terminal_id: t.id.clone(), workspace_id: t.workspace_id.clone(), state: next.clone() });
+        (self.emit)(StatePayload {
+            terminal_id: t.id.clone(),
+            workspace_id: t.workspace_id.clone(),
+            state: next.clone(),
+        });
         Some(next)
     }
 
@@ -171,23 +182,45 @@ impl Runtime {
         }
         if let Err(reason) = self.spawn_inner(&term, root, def, shell) {
             logger::log(&format!("start failed for '{}': {reason}", def.name));
-            self.push_output(&term, format!("\x1bc\x1b[31m{reason}\x1b[0m\r\n").as_bytes());
+            self.push_output(
+                &term,
+                format!("\x1bc\x1b[31m{reason}\x1b[0m\r\n").as_bytes(),
+            );
             self.transition(&term, Event::SpawnFailed(reason));
         }
     }
 
-    fn spawn_inner(self: &Arc<Self>, term: &Arc<Terminal>, root: &str, def: &TerminalDef, shell: &str) -> Result<(), String> {
+    fn spawn_inner(
+        self: &Arc<Self>,
+        term: &Arc<Terminal>,
+        root: &str,
+        def: &TerminalDef,
+        shell: &str,
+    ) -> Result<(), String> {
         // a terminal's own shell wins over the workspace-wide default
-        let shell = def.shell.as_deref().filter(|s| shells::known(s).is_some()).unwrap_or(shell);
+        let shell = def
+            .shell
+            .as_deref()
+            .filter(|s| shells::known(s).is_some())
+            .unwrap_or(shell);
         let cwd = paths::resolve_cwd(root, &def.cwd);
         if !cwd.is_dir() {
             return Err(paths::missing_folder_message(&cwd));
         }
-        let program = shells::resolve(shell)
-            .ok_or_else(|| format!("{} is not installed on this computer. Pick another shell for this terminal.", shells::display_name(shell)))?;
+        let program = shells::resolve(shell).ok_or_else(|| {
+            format!(
+                "{} is not installed on this computer. Pick another shell for this terminal.",
+                shells::display_name(shell)
+            )
+        })?;
         let (cols, rows) = *term.size.lock();
         let pair = native_pty_system()
-            .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
+            .openpty(PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
             .map_err(|e| format!("Could not open a terminal: {e}"))?;
 
         let launch = shells::spec(shell, &program, &def.command, &cwd);
@@ -209,7 +242,9 @@ impl Runtime {
             .spawn_command(cmd)
             .map_err(|e| format!("Could not start {shell}: {e}"))?;
         drop(pair.slave);
-        let pid = child.process_id().ok_or_else(|| "The shell started but has no process id.".to_string())?;
+        let pid = child
+            .process_id()
+            .ok_or_else(|| "The shell started but has no process id.".to_string())?;
 
         if let Err(e) = job::assign_to_launcher(pid) {
             logger::log(&format!("pid {pid} not in the launcher job: {e}"));
@@ -217,14 +252,21 @@ impl Runtime {
         let job = match Job::new_kill_on_close().and_then(|j| j.assign_pid(pid).map(|_| j)) {
             Ok(j) => Some(j),
             Err(e) => {
-                logger::log(&format!("job object unavailable for pid {pid}: {e}; will use taskkill"));
+                logger::log(&format!(
+                    "job object unavailable for pid {pid}: {e}; will use taskkill"
+                ));
                 None
             }
         };
 
-        let reader_src: Box<dyn Read + Send> =
-            pair.master.try_clone_reader().map_err(|e| format!("Could not read terminal output: {e}"))?;
-        let writer = pair.master.take_writer().map_err(|e| format!("Could not write to the terminal: {e}"))?;
+        let reader_src: Box<dyn Read + Send> = pair
+            .master
+            .try_clone_reader()
+            .map_err(|e| format!("Could not read terminal output: {e}"))?;
+        let writer = pair
+            .master
+            .take_writer()
+            .map_err(|e| format!("Could not write to the terminal: {e}"))?;
 
         let generation = term.generation.fetch_add(1, Ordering::SeqCst) + 1;
         {
@@ -235,7 +277,11 @@ impl Runtime {
         *term.launch.lock() = Some(LaunchInfo {
             shell: shell.to_string(),
             cwd: cwd.clone(),
-            env: def.env.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+            env: def
+                .env
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
             stop_command: def.stop_command.clone().filter(|s| !s.trim().is_empty()),
         });
 
@@ -254,7 +300,14 @@ impl Runtime {
             })
             .map_err(|e| format!("Could not start the output reader: {e}"))?;
 
-        *term.live.lock() = Some(Live { master: pair.master, writer, pid, job, reader: Some(reader), generation });
+        *term.live.lock() = Some(Live {
+            master: pair.master,
+            writer,
+            pid,
+            job,
+            reader: Some(reader),
+            generation,
+        });
         self.transition(term, Event::Spawned);
         logger::log(&format!("started '{}' pid {pid}", def.name));
 
@@ -297,9 +350,20 @@ impl Runtime {
                 join_bounded(r, Duration::from_secs(2));
             }
         }
-        let has_stop = term.launch.lock().as_ref().map(|l| l.stop_command.is_some()).unwrap_or(false);
+        let has_stop = term
+            .launch
+            .lock()
+            .as_ref()
+            .map(|l| l.stop_command.is_some())
+            .unwrap_or(false);
         logger::log(&format!("terminal {} exited with code {code}", term.id));
-        self.transition(term, Event::ProcessExited { code, has_stop_command: has_stop });
+        self.transition(
+            term,
+            Event::ProcessExited {
+                code,
+                has_stop_command: has_stop,
+            },
+        );
     }
 
     // ----------------------------------------------------------------- stop
@@ -343,7 +407,10 @@ impl Runtime {
     fn run_stop_command(&self, term: &Arc<Terminal>, info: &LaunchInfo, cmd: &str) {
         self.push_output(term, format!("\r\n\x1b[2m$ {cmd}\x1b[0m\r\n").as_bytes());
         let Some(program) = shells::resolve(&info.shell) else {
-            self.push_output(term, b"\x1b[31mThe shell for the stop command is not installed.\x1b[0m\r\n");
+            self.push_output(
+                term,
+                b"\x1b[31mThe shell for the stop command is not installed.\x1b[0m\r\n",
+            );
             return;
         };
         let launch = shells::spec(&info.shell, &program, cmd, &info.cwd);
@@ -361,7 +428,10 @@ impl Runtime {
         let mut child = match c.spawn() {
             Ok(ch) => ch,
             Err(e) => {
-                self.push_output(term, format!("\x1b[31mCould not run the stop command: {e}\x1b[0m\r\n").as_bytes());
+                self.push_output(
+                    term,
+                    format!("\x1b[31mCould not run the stop command: {e}\x1b[0m\r\n").as_bytes(),
+                );
                 return;
             }
         };
@@ -397,14 +467,19 @@ impl Runtime {
         text.extend(h2.join().unwrap_or_default());
         self.push_output(term, &crlf(&text));
         if timed_out {
-            self.push_output(term, b"\x1b[31mThe stop command took longer than 30 seconds and was killed.\x1b[0m\r\n");
+            self.push_output(
+                term,
+                b"\x1b[31mThe stop command took longer than 30 seconds and was killed.\x1b[0m\r\n",
+            );
         }
     }
 
     // ------------------------------------------------------------ terminal IO
 
     pub fn write_input(&self, id: &str, data: &[u8]) -> Result<(), String> {
-        let term = self.get(id).ok_or_else(|| format!("Unknown terminal {id}"))?;
+        let term = self
+            .get(id)
+            .ok_or_else(|| format!("Unknown terminal {id}"))?;
         let mut live = term.live.lock();
         if let Some(l) = live.as_mut() {
             l.writer.write_all(data).map_err(|e| e.to_string())?;
@@ -417,12 +492,19 @@ impl Runtime {
         if cols == 0 || rows == 0 {
             return Ok(());
         }
-        let term = self.get(id).ok_or_else(|| format!("Unknown terminal {id}"))?;
+        let term = self
+            .get(id)
+            .ok_or_else(|| format!("Unknown terminal {id}"))?;
         *term.size.lock() = (cols, rows);
         let live = term.live.lock();
         if let Some(l) = live.as_ref() {
             l.master
-                .resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
+                .resize(PtySize {
+                    rows,
+                    cols,
+                    pixel_width: 0,
+                    pixel_height: 0,
+                })
                 .map_err(|e| e.to_string())?;
         }
         Ok(())
@@ -462,16 +544,22 @@ impl Runtime {
 
     pub fn spawn_flusher(self: &Arc<Self>) {
         let rt = self.clone();
-        let _ = std::thread::Builder::new().name("flusher".into()).spawn(move || loop {
-            std::thread::sleep(Duration::from_millis(16));
-            rt.flush_once();
-        });
+        let _ = std::thread::Builder::new()
+            .name("flusher".into())
+            .spawn(move || loop {
+                std::thread::sleep(Duration::from_millis(16));
+                rt.flush_once();
+            });
     }
 
     pub fn states(&self) -> Vec<StatePayload> {
         self.all()
             .into_iter()
-            .map(|t| StatePayload { terminal_id: t.id.clone(), workspace_id: t.workspace_id.clone(), state: t.state() })
+            .map(|t| StatePayload {
+                terminal_id: t.id.clone(),
+                workspace_id: t.workspace_id.clone(),
+                state: t.state(),
+            })
             .collect()
     }
 
@@ -480,8 +568,12 @@ impl Runtime {
     }
 
     pub fn up_workspace_ids(&self) -> Vec<String> {
-        let mut ids: Vec<String> =
-            self.all().iter().filter(|t| t.state().is_up()).map(|t| t.workspace_id.clone()).collect();
+        let mut ids: Vec<String> = self
+            .all()
+            .iter()
+            .filter(|t| t.state().is_up())
+            .map(|t| t.workspace_id.clone())
+            .collect();
         ids.sort();
         ids.dedup();
         ids
@@ -518,11 +610,22 @@ mod tests {
         let rt = Runtime::new(Arc::new(move |p| e2.lock().push(p)));
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().display().to_string();
-        Harness { rt, events, _dir: dir, root }
+        Harness {
+            rt,
+            events,
+            _dir: dir,
+            root,
+        }
     }
 
     fn def(id: &str, command: &str) -> TerminalDef {
-        TerminalDef { id: id.into(), name: id.into(), cwd: ".".into(), command: command.into(), ..Default::default() }
+        TerminalDef {
+            id: id.into(),
+            name: id.into(),
+            cwd: ".".into(),
+            command: command.into(),
+            ..Default::default()
+        }
     }
 
     fn wait_state(t: &Arc<Terminal>, pred: impl Fn(&TermState) -> bool, secs: u64) -> TermState {
@@ -532,7 +635,10 @@ mod tests {
             if pred(&s) {
                 return s;
             }
-            assert!(start.elapsed() < Duration::from_secs(secs), "timed out in state {s:?}");
+            assert!(
+                start.elapsed() < Duration::from_secs(secs),
+                "timed out in state {s:?}"
+            );
             std::thread::sleep(Duration::from_millis(50));
         }
     }
@@ -568,16 +674,27 @@ mod tests {
         let h = harness();
         h.rt.start("app", &h.root, &def("t", "exit 3"), "powershell.exe");
         let t = h.rt.get("t").unwrap();
-        assert_eq!(wait_state(&t, |s| matches!(s, TermState::Exited { .. }), 30), TermState::Exited { code: 3 });
+        assert_eq!(
+            wait_state(&t, |s| matches!(s, TermState::Exited { .. }), 30),
+            TermState::Exited { code: 3 }
+        );
     }
 
     #[test]
     fn t4_unknown_command_is_nonzero_and_error_visible() {
         let h = harness();
-        h.rt.start("app", &h.root, &def("t", "thiscommanddoesnotexist"), "powershell.exe");
+        h.rt.start(
+            "app",
+            &h.root,
+            &def("t", "thiscommanddoesnotexist"),
+            "powershell.exe",
+        );
         let t = h.rt.get("t").unwrap();
         let s = wait_state(&t, |s| matches!(s, TermState::Exited { .. }), 30);
-        assert!(matches!(s, TermState::Exited { code } if code != 0), "{s:?}");
+        assert!(
+            matches!(s, TermState::Exited { code } if code != 0),
+            "{s:?}"
+        );
         assert!(output_text(&t).contains("thiscommanddoesnotexist"));
     }
 
@@ -613,7 +730,12 @@ mod tests {
     #[test]
     fn stop_kills_the_whole_tree_and_ends_stopped_not_red() {
         let h = harness();
-        h.rt.start("app", &h.root, &def("t", "ping -t 127.0.0.1"), "powershell.exe");
+        h.rt.start(
+            "app",
+            &h.root,
+            &def("t", "ping -t 127.0.0.1"),
+            "powershell.exe",
+        );
         let t = h.rt.get("t").unwrap();
         wait_state(&t, |s| matches!(s, TermState::Running), 10);
         std::thread::sleep(Duration::from_millis(1500)); // let ping start
@@ -621,9 +743,15 @@ mod tests {
         h.rt.stop(&t);
         assert_eq!(t.state(), TermState::Stopped);
         assert!(job::wait_gone(pid, Duration::from_secs(5)));
-        assert!(t.live.lock().is_none(), "PTY, job and reader must be released");
+        assert!(
+            t.live.lock().is_none(),
+            "PTY, job and reader must be released"
+        );
         let kinds: Vec<_> = h.events.lock().iter().map(|e| e.state.clone()).collect();
-        assert!(!kinds.iter().any(|s| s.is_failed()), "stop must never look like a failure: {kinds:?}");
+        assert!(
+            !kinds.iter().any(|s| s.is_failed()),
+            "stop must never look like a failure: {kinds:?}"
+        );
     }
 
     #[test]
@@ -636,11 +764,18 @@ mod tests {
         h.rt.write_input("t", b"echo interactive-ok\r").unwrap();
         let start = Instant::now();
         while !output_text(&t).contains("interactive-ok") {
-            assert!(start.elapsed() < Duration::from_secs(15), "no echo: {}", output_text(&t));
+            assert!(
+                start.elapsed() < Duration::from_secs(15),
+                "no echo: {}",
+                output_text(&t)
+            );
             std::thread::sleep(Duration::from_millis(100));
         }
         h.rt.write_input("t", b"exit\r").unwrap();
-        assert_eq!(wait_state(&t, |s| matches!(s, TermState::Exited { .. }), 15), TermState::Exited { code: 0 });
+        assert_eq!(
+            wait_state(&t, |s| matches!(s, TermState::Exited { .. }), 15),
+            TermState::Exited { code: 0 }
+        );
     }
 
     #[test]
@@ -650,7 +785,14 @@ mod tests {
         d.stop_command = Some("echo stopped-marker".into());
         h.rt.start("app", &h.root, &d, "powershell.exe");
         let t = h.rt.get("t").unwrap();
-        assert_eq!(wait_state(&t, |s| !matches!(s, TermState::Starting | TermState::Running), 30), TermState::Detached);
+        assert_eq!(
+            wait_state(
+                &t,
+                |s| !matches!(s, TermState::Starting | TermState::Running),
+                30
+            ),
+            TermState::Detached
+        );
         h.rt.stop(&t);
         assert_eq!(t.state(), TermState::Stopped);
         assert!(output_text(&t).contains("stopped-marker"));
@@ -667,25 +809,41 @@ mod tests {
         h.rt.start("app", &h.root, &def("t", &cmd), "powershell.exe");
         let t = h.rt.get("t").unwrap();
         wait_state(&t, |s| matches!(s, TermState::Exited { .. }), 30);
-        let pid: u32 = std::fs::read_to_string(&marker).unwrap().trim().parse().unwrap();
-        assert!(job::wait_gone(pid, Duration::from_secs(5)), "leftover child still alive after the shell exited");
+        let pid: u32 = std::fs::read_to_string(&marker)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        assert!(
+            job::wait_gone(pid, Duration::from_secs(5)),
+            "leftover child still alive after the shell exited"
+        );
     }
 
     #[test]
     fn attach_replays_history_then_streams_via_the_sink() {
         let h = harness();
-        h.rt.start("app", &h.root, &def("t", "echo replay-marker"), "powershell.exe");
+        h.rt.start(
+            "app",
+            &h.root,
+            &def("t", "echo replay-marker"),
+            "powershell.exe",
+        );
         let t = h.rt.get("t").unwrap();
         wait_state(&t, |s| matches!(s, TermState::Exited { .. }), 30);
         let received = Arc::new(Mutex::new(Vec::<u8>::new()));
         let r2 = received.clone();
         let calls = Arc::new(AtomicUsize::new(0));
         let c2 = calls.clone();
-        h.rt.attach("app", "t", Box::new(move |b| {
-            r2.lock().extend(b);
-            c2.fetch_add(1, Ordering::SeqCst);
-            true
-        }));
+        h.rt.attach(
+            "app",
+            "t",
+            Box::new(move |b| {
+                r2.lock().extend(b);
+                c2.fetch_add(1, Ordering::SeqCst);
+                true
+            }),
+        );
         h.rt.flush_once();
         assert!(String::from_utf8_lossy(&received.lock()).contains("replay-marker"));
         // nothing new: a second flush sends nothing
@@ -697,19 +855,38 @@ mod tests {
     // ---- other shells (BRS 7.11): real processes, skipped quietly when a shell is not installed
 
     fn with_shell(id: &str, command: &str, shell: &str) -> TerminalDef {
-        TerminalDef { shell: Some(shell.to_string()), ..def(id, command) }
+        TerminalDef {
+            shell: Some(shell.to_string()),
+            ..def(id, command)
+        }
     }
 
     #[test]
     fn cmd_runs_a_command_and_reports_its_exit_code() {
         let h = harness();
-        h.rt.start("app", &h.root, &with_shell("t", "echo cmd-says-hi", "cmd.exe"), "powershell.exe");
+        h.rt.start(
+            "app",
+            &h.root,
+            &with_shell("t", "echo cmd-says-hi", "cmd.exe"),
+            "powershell.exe",
+        );
         let t = h.rt.get("t").unwrap();
-        assert_eq!(wait_state(&t, |s| matches!(s, TermState::Exited { .. }), 30), TermState::Exited { code: 0 });
+        assert_eq!(
+            wait_state(&t, |s| matches!(s, TermState::Exited { .. }), 30),
+            TermState::Exited { code: 0 }
+        );
         assert!(output_text(&t).contains("cmd-says-hi"));
-        h.rt.start("app", &h.root, &with_shell("t2", "exit /b 7", "cmd.exe"), "powershell.exe");
+        h.rt.start(
+            "app",
+            &h.root,
+            &with_shell("t2", "exit /b 7", "cmd.exe"),
+            "powershell.exe",
+        );
         let t2 = h.rt.get("t2").unwrap();
-        assert_eq!(wait_state(&t2, |s| matches!(s, TermState::Exited { .. }), 30), TermState::Exited { code: 7 });
+        assert_eq!(
+            wait_state(&t2, |s| matches!(s, TermState::Exited { .. }), 30),
+            TermState::Exited { code: 7 }
+        );
     }
 
     #[test]
@@ -718,25 +895,50 @@ mod tests {
             return;
         }
         let h = harness();
-        h.rt.start("app", &h.root, &with_shell("t", "echo bash-says-hi; pwd; exit 4", "gitbash"), "powershell.exe");
+        h.rt.start(
+            "app",
+            &h.root,
+            &with_shell("t", "echo bash-says-hi; pwd; exit 4", "gitbash"),
+            "powershell.exe",
+        );
         let t = h.rt.get("t").unwrap();
-        assert_eq!(wait_state(&t, |s| matches!(s, TermState::Exited { .. }), 40), TermState::Exited { code: 4 });
+        assert_eq!(
+            wait_state(&t, |s| matches!(s, TermState::Exited { .. }), 40),
+            TermState::Exited { code: 4 }
+        );
         let out = output_text(&t);
         assert!(out.contains("bash-says-hi"), "{out}");
-        let folder = std::path::Path::new(&h.root).file_name().unwrap().to_string_lossy().to_string();
-        assert!(out.contains(&folder), "bash must start in the project folder: {out}");
+        let folder = std::path::Path::new(&h.root)
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        assert!(
+            out.contains(&folder),
+            "bash must start in the project folder: {out}"
+        );
     }
 
     #[test]
     fn the_terminal_shell_overrides_the_default_and_a_missing_shell_fails_clearly() {
         let h = harness();
         // default says wsl/gitbash/etc.; the terminal's own cmd wins
-        h.rt.start("app", &h.root, &with_shell("t", "echo override-ok", "cmd.exe"), "gitbash");
+        h.rt.start(
+            "app",
+            &h.root,
+            &with_shell("t", "echo override-ok", "cmd.exe"),
+            "gitbash",
+        );
         let t = h.rt.get("t").unwrap();
         wait_state(&t, |s| matches!(s, TermState::Exited { .. }), 30);
         assert!(output_text(&t).contains("override-ok"));
         // an id that is not a shell is ignored in favour of the default
-        h.rt.start("app", &h.root, &with_shell("t2", "echo fallback-ok", "fish.exe"), "powershell.exe");
+        h.rt.start(
+            "app",
+            &h.root,
+            &with_shell("t2", "echo fallback-ok", "fish.exe"),
+            "powershell.exe",
+        );
         let t2 = h.rt.get("t2").unwrap();
         wait_state(&t2, |s| matches!(s, TermState::Exited { .. }), 30);
         assert!(output_text(&t2).contains("fallback-ok"));
@@ -748,7 +950,12 @@ mod tests {
             return;
         }
         let h = harness();
-        h.rt.start("app", &h.root, &with_shell("t", "ping -t 127.0.0.1", "gitbash"), "powershell.exe");
+        h.rt.start(
+            "app",
+            &h.root,
+            &with_shell("t", "ping -t 127.0.0.1", "gitbash"),
+            "powershell.exe",
+        );
         let t = h.rt.get("t").unwrap();
         wait_state(&t, |s| matches!(s, TermState::Running), 10);
         std::thread::sleep(Duration::from_millis(2500));
@@ -761,12 +968,20 @@ mod tests {
     #[test]
     fn a_console_shell_that_exits_ends_in_exited_so_the_ui_can_guard_it() {
         let h = harness();
-        h.rt.start("app", &h.root, &with_shell("console-app:1", "", "cmd.exe"), "powershell.exe");
+        h.rt.start(
+            "app",
+            &h.root,
+            &with_shell("console-app:1", "", "cmd.exe"),
+            "powershell.exe",
+        );
         let t = h.rt.get("console-app:1").unwrap();
         wait_state(&t, |s| matches!(s, TermState::Running), 10);
         std::thread::sleep(Duration::from_millis(1500));
         h.rt.write_input("console-app:1", b"exit\r").unwrap();
-        assert_eq!(wait_state(&t, |s| matches!(s, TermState::Exited { .. }), 20), TermState::Exited { code: 0 });
+        assert_eq!(
+            wait_state(&t, |s| matches!(s, TermState::Exited { .. }), 20),
+            TermState::Exited { code: 0 }
+        );
     }
 
     #[test]

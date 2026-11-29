@@ -6,7 +6,10 @@ use std::time::Duration;
 
 /// `http(s)://localhost|127.0.0.1|[::1]` (with optional port and path) and nothing else.
 pub fn is_loopback_url(url: &str) -> bool {
-    let rest = match url.strip_prefix("http://").or_else(|| url.strip_prefix("https://")) {
+    let rest = match url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"))
+    {
         Some(r) => r,
         None => return false,
     };
@@ -19,7 +22,10 @@ pub fn is_loopback_url(url: &str) -> bool {
     } else {
         authority.split(':').next().unwrap_or("")
     };
-    matches!(host.to_ascii_lowercase().as_str(), "localhost" | "127.0.0.1" | "::1")
+    matches!(
+        host.to_ascii_lowercase().as_str(),
+        "localhost" | "127.0.0.1" | "::1"
+    )
 }
 
 /// Does something answer at this local URL? Any HTTP answer below 500 counts: a 404 from a router
@@ -28,7 +34,11 @@ pub fn http_answers(url: &str) -> bool {
     if !is_loopback_url(url) {
         return false;
     }
-    let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_millis(800)).timeout(Duration::from_millis(1500)).redirects(0).build();
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_millis(800))
+        .timeout(Duration::from_millis(1500))
+        .redirects(0)
+        .build();
     match agent.get(url).call() {
         Ok(r) => r.status() < 500,
         Err(ureq::Error::Status(code, _)) => code < 500,
@@ -50,10 +60,28 @@ mod tests {
 
     #[test]
     fn only_loopback_urls_are_allowed() {
-        for good in ["http://localhost:5173", "http://127.0.0.1:8080/health", "https://localhost/", "http://[::1]:3000/x", "HTTP://LOCALHOST"] {
-            assert_eq!(is_loopback_url(good), good != "HTTP://LOCALHOST", "{good}"); // scheme is case-sensitive on purpose
+        for good in [
+            "http://localhost:5173",
+            "http://127.0.0.1:8080/health",
+            "https://localhost/",
+            "http://[::1]:3000/x",
+            "HTTP://LOCALHOST",
+        ] {
+            assert_eq!(is_loopback_url(good), good != "HTTP://LOCALHOST", "{good}");
+            // scheme is case-sensitive on purpose
         }
-        for bad in ["http://example.com", "http://localhost.evil.com/", "http://127.0.0.1.evil.com", "http://user@localhost/", "ftp://localhost", "localhost:5173", "", "http://", "http://192.168.1.5:80", "http://0.0.0.0:80"] {
+        for bad in [
+            "http://example.com",
+            "http://localhost.evil.com/",
+            "http://127.0.0.1.evil.com",
+            "http://user@localhost/",
+            "ftp://localhost",
+            "localhost:5173",
+            "",
+            "http://",
+            "http://192.168.1.5:80",
+            "http://0.0.0.0:80",
+        ] {
             assert!(!is_loopback_url(bad), "{bad}");
         }
     }
@@ -67,21 +95,33 @@ mod tests {
             r
         });
         assert!(http_answers(&format!("{}/ok", s.base)));
-        assert!(http_answers(&format!("{}/missing", s.base)), "404 still proves the server is up");
+        assert!(
+            http_answers(&format!("{}/missing", s.base)),
+            "404 still proves the server is up"
+        );
         assert!(!http_answers(&format!("{}/boom", s.base)));
         let dead = {
             let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             format!("http://127.0.0.1:{}/", l.local_addr().unwrap().port())
         };
         assert!(!http_answers(&dead));
-        assert!(!http_answers("http://example.com/"), "never leaves the machine");
+        assert!(
+            !http_answers("http://example.com/"),
+            "never leaves the machine"
+        );
     }
 
     #[test]
     fn output_matching_is_a_case_insensitive_substring() {
         assert!(output_has("  Local:   http://localhost:5173/", "local:"));
-        assert!(output_has("Now listening on: http://localhost:5000", "NOW LISTENING ON"));
+        assert!(output_has(
+            "Now listening on: http://localhost:5000",
+            "NOW LISTENING ON"
+        ));
         assert!(!output_has("compiling...", "ready"));
-        assert!(!output_has("anything", "  "), "an empty pattern never matches");
+        assert!(
+            !output_has("anything", "  "),
+            "an empty pattern never matches"
+        );
     }
 }

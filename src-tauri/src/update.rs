@@ -14,12 +14,15 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 /// Where the signed manifest lives (`latest` skips drafts and pre-releases).
-pub const OFFICIAL_BASE: &str = "https://github.com/nyingimaina/tinkerdeck/releases/latest/download";
+pub const OFFICIAL_BASE: &str =
+    "https://github.com/nyingimaina/tinkerdeck/releases/latest/download";
 /// Installers must come from this project's release downloads.
-pub const OFFICIAL_RELEASES_PREFIX: &str = "https://github.com/nyingimaina/tinkerdeck/releases/download/";
+pub const OFFICIAL_RELEASES_PREFIX: &str =
+    "https://github.com/nyingimaina/tinkerdeck/releases/download/";
 /// Installed copies from before the rename only know this path (GitHub redirects it to the renamed
 /// project), so manifests may still list installers under it.
-pub const LEGACY_RELEASES_PREFIX: &str = "https://github.com/nyingimaina/lite-commander/releases/download/";
+pub const LEGACY_RELEASES_PREFIX: &str =
+    "https://github.com/nyingimaina/lite-commander/releases/download/";
 /// Raw ed25519 public key (base64). The matching private key never leaves the maintainer's profile.
 pub const PUBLIC_KEY_B64: &str = "SUAQs55am0l03CpZ+VuFU+9k9Q38+mkvajCcL4iFTDc=";
 
@@ -60,7 +63,9 @@ pub fn parse_version(s: &str) -> Option<(u32, u32, u32, bool)> {
 
 /// Is `candidate` strictly newer than `current`? A pre-release is never newer than the same stable number.
 pub fn is_newer(current: &str, candidate: &str) -> bool {
-    let (Some(c), Some(n)) = (parse_version(current), parse_version(candidate)) else { return false };
+    let (Some(c), Some(n)) = (parse_version(current), parse_version(candidate)) else {
+        return false;
+    };
     if (n.0, n.1, n.2) != (c.0, c.1, c.2) {
         return (n.0, n.1, n.2) > (c.0, c.1, c.2);
     }
@@ -72,7 +77,11 @@ pub fn is_newer(current: &str, candidate: &str) -> bool {
 /// Prefixes an installer URL may start with. `TINKERDECK_UPDATE_BASE` (testing against a local
 /// server) adds its own; the signature still has to verify, so this cannot be used to inject code.
 pub fn base_url() -> String {
-    std::env::var("TINKERDECK_UPDATE_BASE").ok().filter(|s| !s.trim().is_empty()).map(|s| s.trim_end_matches('/').to_string()).unwrap_or_else(|| OFFICIAL_BASE.to_string())
+    std::env::var("TINKERDECK_UPDATE_BASE")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.trim_end_matches('/').to_string())
+        .unwrap_or_else(|| OFFICIAL_BASE.to_string())
 }
 
 pub fn allowed_prefixes() -> Vec<String> {
@@ -89,13 +98,20 @@ fn url_allowed(url: &str, prefixes: &[String]) -> bool {
     let has_prefix = prefixes.iter().any(|p| url.starts_with(p.as_str()));
     let no_tricks = !url.contains("..") && !url.contains('@') && !url.contains(char::is_whitespace);
     let official_https = url.starts_with("https://");
-    has_prefix && no_tricks && (official_https || prefixes.iter().skip(1).any(|p| url.starts_with(p.as_str()))) && url.to_lowercase().ends_with(".exe")
+    has_prefix
+        && no_tricks
+        && (official_https || prefixes.iter().skip(1).any(|p| url.starts_with(p.as_str())))
+        && url.to_lowercase().ends_with(".exe")
 }
 
 pub fn parse_manifest(bytes: &[u8], prefixes: &[String]) -> Result<UpdateInfo, String> {
-    let info: UpdateInfo = serde_json::from_slice(bytes).map_err(|e| format!("The update information is not valid ({e})."))?;
+    let info: UpdateInfo = serde_json::from_slice(bytes)
+        .map_err(|e| format!("The update information is not valid ({e})."))?;
     if parse_version(&info.version).is_none() {
-        return Err(format!("The update has an invalid version \"{}\".", info.version));
+        return Err(format!(
+            "The update has an invalid version \"{}\".",
+            info.version
+        ));
     }
     if info.sha256.len() != 64 || !info.sha256.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err("The update has an invalid checksum.".into());
@@ -109,15 +125,27 @@ pub fn parse_manifest(bytes: &[u8], prefixes: &[String]) -> Result<UpdateInfo, S
     if !url_allowed(&info.url, prefixes) {
         return Err("The update points outside this project's releases and was refused.".into());
     }
-    Ok(UpdateInfo { sha256: info.sha256.to_lowercase(), ..info })
+    Ok(UpdateInfo {
+        sha256: info.sha256.to_lowercase(),
+        ..info
+    })
 }
 
 pub fn verify_signature(data: &[u8], sig_b64: &str, pubkey_b64: &str) -> Result<(), String> {
     let bad = || "The update signature is not valid, so the update was refused.".to_string();
-    let key: [u8; 32] = B64.decode(pubkey_b64.trim()).map_err(|_| bad())?.try_into().map_err(|_| bad())?;
-    let sig: [u8; 64] = B64.decode(sig_b64.trim()).map_err(|_| bad())?.try_into().map_err(|_| bad())?;
+    let key: [u8; 32] = B64
+        .decode(pubkey_b64.trim())
+        .map_err(|_| bad())?
+        .try_into()
+        .map_err(|_| bad())?;
+    let sig: [u8; 64] = B64
+        .decode(sig_b64.trim())
+        .map_err(|_| bad())?
+        .try_into()
+        .map_err(|_| bad())?;
     let vk = VerifyingKey::from_bytes(&key).map_err(|_| bad())?;
-    vk.verify_strict(data, &Signature::from_bytes(&sig)).map_err(|_| bad())
+    vk.verify_strict(data, &Signature::from_bytes(&sig))
+        .map_err(|_| bad())
 }
 
 fn agent() -> ureq::Agent {
@@ -135,7 +163,10 @@ fn get(url: &str, max: u64) -> Result<Vec<u8>, String> {
         ureq::Error::Transport(_) => "Could not reach the update server.".to_string(),
     })?;
     let mut out = Vec::new();
-    resp.into_reader().take(max + 1).read_to_end(&mut out).map_err(|_| "The update download was interrupted.".to_string())?;
+    resp.into_reader()
+        .take(max + 1)
+        .read_to_end(&mut out)
+        .map_err(|_| "The update download was interrupted.".to_string())?;
     if out.len() as u64 > max {
         return Err("The update information is unexpectedly large and was refused.".into());
     }
@@ -143,7 +174,11 @@ fn get(url: &str, max: u64) -> Result<Vec<u8>, String> {
 }
 
 /// Fetch, verify and parse the signed manifest.
-pub fn fetch_manifest(base: &str, pubkey_b64: &str, prefixes: &[String]) -> Result<UpdateInfo, String> {
+pub fn fetch_manifest(
+    base: &str,
+    pubkey_b64: &str,
+    prefixes: &[String],
+) -> Result<UpdateInfo, String> {
     let base = base.trim_end_matches('/');
     let json = get(&format!("{base}/latest.json"), MAX_MANIFEST_BYTES)?;
     let sig = get(&format!("{base}/latest.json.sig"), 1024)?;
@@ -152,7 +187,12 @@ pub fn fetch_manifest(base: &str, pubkey_b64: &str, prefixes: &[String]) -> Resu
 }
 
 /// `Some(info)` only when the published version is newer than `current`.
-pub fn check(current: &str, base: &str, pubkey_b64: &str, prefixes: &[String]) -> Result<Option<UpdateInfo>, String> {
+pub fn check(
+    current: &str,
+    base: &str,
+    pubkey_b64: &str,
+    prefixes: &[String],
+) -> Result<Option<UpdateInfo>, String> {
     let info = fetch_manifest(base, pubkey_b64, prefixes)?;
     Ok(is_newer(current, &info.version).then_some(info))
 }
@@ -169,7 +209,8 @@ pub fn installer_path(dir: &Path, version: &str) -> PathBuf {
 
 /// Check a file against the manifest's size and SHA-256.
 pub fn verify_file(path: &Path, info: &UpdateInfo) -> Result<(), String> {
-    let meta = std::fs::metadata(path).map_err(|_| "The downloaded update is missing.".to_string())?;
+    let meta =
+        std::fs::metadata(path).map_err(|_| "The downloaded update is missing.".to_string())?;
     if meta.len() != info.size {
         return Err("The downloaded update has the wrong size and was discarded.".into());
     }
@@ -191,7 +232,12 @@ pub fn verify_file(path: &Path, info: &UpdateInfo) -> Result<(), String> {
 
 /// Download the installer into `dir`, verifying size and SHA-256 while it arrives. An already
 /// verified copy is reused. `progress(done, total)` is called as bytes arrive.
-pub fn download(info: &UpdateInfo, dir: &Path, prefixes: &[String], mut progress: impl FnMut(u64, u64)) -> Result<PathBuf, String> {
+pub fn download(
+    info: &UpdateInfo,
+    dir: &Path,
+    prefixes: &[String],
+    mut progress: impl FnMut(u64, u64),
+) -> Result<PathBuf, String> {
     if !url_allowed(&info.url, prefixes) {
         return Err("The update points outside this project's releases and was refused.".into());
     }
@@ -208,12 +254,15 @@ pub fn download(info: &UpdateInfo, dir: &Path, prefixes: &[String], mut progress
             ureq::Error::Transport(_) => "Could not reach the update server.".to_string(),
         })?;
         let mut reader = resp.into_reader();
-        let mut file = std::fs::File::create(&part).map_err(|e| format!("Could not write the update: {e}"))?;
+        let mut file =
+            std::fs::File::create(&part).map_err(|e| format!("Could not write the update: {e}"))?;
         let mut hasher = Sha256::new();
         let mut done = 0u64;
         let mut buf = vec![0u8; 64 * 1024];
         loop {
-            let n = reader.read(&mut buf).map_err(|_| "The update download was interrupted.".to_string())?;
+            let n = reader
+                .read(&mut buf)
+                .map_err(|_| "The update download was interrupted.".to_string())?;
             if n == 0 {
                 break;
             }
@@ -222,7 +271,8 @@ pub fn download(info: &UpdateInfo, dir: &Path, prefixes: &[String], mut progress
                 return Err("The update is larger than announced and was discarded.".into());
             }
             hasher.update(&buf[..n]);
-            file.write_all(&buf[..n]).map_err(|e| format!("Could not write the update: {e}"))?;
+            file.write_all(&buf[..n])
+                .map_err(|e| format!("Could not write the update: {e}"))?;
             progress(done, info.size);
         }
         file.flush().map_err(|e| e.to_string())?;
@@ -230,14 +280,17 @@ pub fn download(info: &UpdateInfo, dir: &Path, prefixes: &[String], mut progress
             return Err("The update download was incomplete and was discarded.".into());
         }
         if format!("{:x}", hasher.finalize()) != info.sha256 {
-            return Err("The downloaded update does not match its checksum and was discarded.".into());
+            return Err(
+                "The downloaded update does not match its checksum and was discarded.".into(),
+            );
         }
         Ok(())
     })();
     match result {
         Ok(()) => {
             let _ = std::fs::remove_file(&target);
-            std::fs::rename(&part, &target).map_err(|e| format!("Could not finish the update download: {e}"))?;
+            std::fs::rename(&part, &target)
+                .map_err(|e| format!("Could not finish the update download: {e}"))?;
             Ok(target)
         }
         Err(e) => {
@@ -251,7 +304,13 @@ pub fn download(info: &UpdateInfo, dir: &Path, prefixes: &[String], mut progress
 
 pub fn installer_args() -> Vec<&'static str> {
     // /update=1 makes the installer start the app again when it is done (see tinkerdeck.iss)
-    vec!["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/update=1"]
+    vec![
+        "/VERYSILENT",
+        "/SUPPRESSMSGBOXES",
+        "/NORESTART",
+        "/CLOSEAPPLICATIONS",
+        "/update=1",
+    ]
 }
 
 /// Start the (already verified) installer detached, so it outlives this process.
@@ -344,10 +403,21 @@ pub(crate) mod tests {
                         Ok(n) => req.extend_from_slice(&b[..n]),
                     }
                 }
-                let line = String::from_utf8_lossy(&req).lines().next().unwrap_or("").to_string();
+                let line = String::from_utf8_lossy(&req)
+                    .lines()
+                    .next()
+                    .unwrap_or("")
+                    .to_string();
                 let path = line.split_whitespace().nth(1).unwrap_or("/").to_string();
-                let (code, headers, body) = routes.get(&path).cloned().unwrap_or((404, vec![], b"not found".to_vec()));
-                let mut head = format!("HTTP/1.1 {code} X\r\nContent-Length: {}\r\nConnection: close\r\n", body.len());
+                let (code, headers, body) =
+                    routes
+                        .get(&path)
+                        .cloned()
+                        .unwrap_or((404, vec![], b"not found".to_vec()));
+                let mut head = format!(
+                    "HTTP/1.1 {code} X\r\nContent-Length: {}\r\nConnection: close\r\n",
+                    body.len()
+                );
                 for (k, v) in headers {
                     head.push_str(&format!("{k}: {v}\r\n"));
                 }
@@ -383,8 +453,14 @@ pub(crate) mod tests {
         for bad in ["", "x", "1", "1.2.3.4", "1.a.3", "-1.2.3"] {
             assert_eq!(parse_version(bad), None, "{bad:?}");
         }
-        assert!(is_newer("1.2.0", "1.2.1") && is_newer("1.9.9", "1.10.0") && is_newer("1.2.0", "2.0.0"));
-        assert!(!is_newer("1.2.0", "1.2.0") && !is_newer("1.2.1", "1.2.0") && !is_newer("2.0.0", "1.99.99"));
+        assert!(
+            is_newer("1.2.0", "1.2.1") && is_newer("1.9.9", "1.10.0") && is_newer("1.2.0", "2.0.0")
+        );
+        assert!(
+            !is_newer("1.2.0", "1.2.0")
+                && !is_newer("1.2.1", "1.2.0")
+                && !is_newer("2.0.0", "1.99.99")
+        );
         assert!(!is_newer("1.2.0", "1.2.0-beta") && is_newer("1.3.0-beta", "1.3.0"));
         assert!(!is_newer("junk", "1.0.0") && !is_newer("1.0.0", "junk"));
     }
@@ -410,7 +486,10 @@ pub(crate) mod tests {
     #[test]
     fn a_valid_manifest_is_accepted_and_the_checksum_normalised() {
         let p = prefixes("http://127.0.0.1:1");
-        let m = format!(r#"{{"version":"1.3.0","notes":"n","url":"{OFFICIAL_RELEASES_PREFIX}v1.3.0/Tinkerdeck-Setup-1.3.0.exe","sha256":"{}","size":123}}"#, "AB".repeat(32));
+        let m = format!(
+            r#"{{"version":"1.3.0","notes":"n","url":"{OFFICIAL_RELEASES_PREFIX}v1.3.0/Tinkerdeck-Setup-1.3.0.exe","sha256":"{}","size":123}}"#,
+            "AB".repeat(32)
+        );
         let i = parse_manifest(m.as_bytes(), &p).unwrap();
         assert_eq!((i.version.as_str(), i.size), ("1.3.0", 123));
         assert_eq!(i.sha256, "ab".repeat(32));
@@ -420,20 +499,85 @@ pub(crate) mod tests {
     fn manifests_that_could_lead_somewhere_else_are_refused() {
         let p = vec![OFFICIAL_RELEASES_PREFIX.to_string()];
         let good = |url: &str, sha: &str, size: u64, ver: &str| {
-            parse_manifest(serde_json::json!({ "version": ver, "url": url, "sha256": sha, "size": size }).to_string().as_bytes(), &p)
+            parse_manifest(
+                serde_json::json!({ "version": ver, "url": url, "sha256": sha, "size": size })
+                    .to_string()
+                    .as_bytes(),
+                &p,
+            )
         };
         let sha = "a".repeat(64);
         let u = format!("{OFFICIAL_RELEASES_PREFIX}v1/x.exe");
         assert!(good(&u, &sha, 10, "1.0.0").is_ok());
-        assert!(good("http://github.com/nyingimaina/tinkerdeck/releases/download/v1/x.exe", &sha, 10, "1.0.0").is_err(), "plain http");
-        assert!(good("https://evil.example/nyingimaina/tinkerdeck/releases/download/x.exe", &sha, 10, "1.0.0").is_err(), "other host");
-        assert!(good("https://github.com/someoneelse/tinkerdeck/releases/download/v1/x.exe", &sha, 10, "1.0.0").is_err(), "other repo");
-        assert!(good(&format!("{OFFICIAL_RELEASES_PREFIX}v1/x.msi"), &sha, 10, "1.0.0").is_err(), "not an exe");
-        assert!(good(&format!("{OFFICIAL_RELEASES_PREFIX}../../evil/x.exe"), &sha, 10, "1.0.0").is_err(), "path escape");
-        assert!(good(&format!("{OFFICIAL_RELEASES_PREFIX}v1@evil.com/x.exe"), &sha, 10, "1.0.0").is_err(), "credentials trick");
+        assert!(
+            good(
+                "http://github.com/nyingimaina/tinkerdeck/releases/download/v1/x.exe",
+                &sha,
+                10,
+                "1.0.0"
+            )
+            .is_err(),
+            "plain http"
+        );
+        assert!(
+            good(
+                "https://evil.example/nyingimaina/tinkerdeck/releases/download/x.exe",
+                &sha,
+                10,
+                "1.0.0"
+            )
+            .is_err(),
+            "other host"
+        );
+        assert!(
+            good(
+                "https://github.com/someoneelse/tinkerdeck/releases/download/v1/x.exe",
+                &sha,
+                10,
+                "1.0.0"
+            )
+            .is_err(),
+            "other repo"
+        );
+        assert!(
+            good(
+                &format!("{OFFICIAL_RELEASES_PREFIX}v1/x.msi"),
+                &sha,
+                10,
+                "1.0.0"
+            )
+            .is_err(),
+            "not an exe"
+        );
+        assert!(
+            good(
+                &format!("{OFFICIAL_RELEASES_PREFIX}../../evil/x.exe"),
+                &sha,
+                10,
+                "1.0.0"
+            )
+            .is_err(),
+            "path escape"
+        );
+        assert!(
+            good(
+                &format!("{OFFICIAL_RELEASES_PREFIX}v1@evil.com/x.exe"),
+                &sha,
+                10,
+                "1.0.0"
+            )
+            .is_err(),
+            "credentials trick"
+        );
         assert!(good(&u, "abc", 10, "1.0.0").is_err(), "short checksum");
-        assert!(good(&u, &"z".repeat(64), 10, "1.0.0").is_err(), "non-hex checksum");
-        assert!(good(&u, &sha, 0, "1.0.0").is_err() && good(&u, &sha, 400 * 1024 * 1024, "1.0.0").is_err());
+        assert!(
+            good(&u, &"z".repeat(64), 10, "1.0.0").is_err(),
+            "non-hex checksum"
+        );
+        assert!(
+            good(&u, &sha, 0, "1.0.0").is_err()
+                && good(&u, &sha, 400 * 1024 * 1024, "1.0.0").is_err()
+        );
         assert!(good(&u, &sha, 10, "banana").is_err());
         assert!(parse_manifest(b"not json", &p).is_err());
         assert!(parse_manifest(b"{}", &p).is_err());
@@ -446,11 +590,23 @@ pub(crate) mod tests {
         let data = b"{\"version\":\"1.3.0\"}";
         let sig = sign(&sk, data);
         assert!(verify_signature(data, &sig, &pk).is_ok());
-        assert!(verify_signature(data, &format!("{sig}\n"), &pk).is_ok(), "trailing newline from the file is fine");
-        assert!(verify_signature(data, &sig, &other_pk).is_err(), "wrong key");
-        assert!(verify_signature(b"{\"version\":\"9.9.9\"}", &sig, &pk).is_err(), "tampered data");
+        assert!(
+            verify_signature(data, &format!("{sig}\n"), &pk).is_ok(),
+            "trailing newline from the file is fine"
+        );
+        assert!(
+            verify_signature(data, &sig, &other_pk).is_err(),
+            "wrong key"
+        );
+        assert!(
+            verify_signature(b"{\"version\":\"9.9.9\"}", &sig, &pk).is_err(),
+            "tampered data"
+        );
         assert!(verify_signature(data, "!!!notbase64", &pk).is_err());
-        assert!(verify_signature(data, &B64.encode([0u8; 10]), &pk).is_err(), "wrong length");
+        assert!(
+            verify_signature(data, &B64.encode([0u8; 10]), &pk).is_err(),
+            "wrong length"
+        );
         assert!(verify_signature(data, &sig, "short").is_err());
     }
 
@@ -464,11 +620,23 @@ pub(crate) mod tests {
     // ---- fetching
 
     /// Serve manifest + signature + installer from one server.
-    pub(crate) fn serve_release(version: &str, installer: &[u8], sk: &SigningKey, tamper: bool) -> Server {
+    pub(crate) fn serve_release(
+        version: &str,
+        installer: &[u8],
+        sk: &SigningKey,
+        tamper: bool,
+    ) -> Server {
         serve_with(|base| {
             let m = manifest(base, version, installer);
             let sig = sign(sk, &m);
-            let served = if tamper { String::from_utf8(m.clone()).unwrap().replace(version, "9.9.9").into_bytes() } else { m };
+            let served = if tamper {
+                String::from_utf8(m.clone())
+                    .unwrap()
+                    .replace(version, "9.9.9")
+                    .into_bytes()
+            } else {
+                m
+            };
             let mut routes = HashMap::new();
             routes.insert("/latest.json".to_string(), ok(served));
             routes.insert("/latest.json.sig".to_string(), ok(sig.into_bytes()));
@@ -482,10 +650,25 @@ pub(crate) mod tests {
         let (sk, pk) = key(3);
         let installer = vec![7u8; 200_000];
         let s = serve_release("1.3.0", &installer, &sk, false);
-        let found = check("1.2.0", &s.base, &pk, &prefixes(&s.base)).unwrap().expect("an update");
-        assert_eq!((found.version.as_str(), found.size, found.notes.as_str()), ("1.3.0", 200_000, "Faster. Fixes."));
-        assert!(check("1.3.0", &s.base, &pk, &prefixes(&s.base)).unwrap().is_none(), "same version");
-        assert!(check("2.0.0", &s.base, &pk, &prefixes(&s.base)).unwrap().is_none(), "never downgrade");
+        let found = check("1.2.0", &s.base, &pk, &prefixes(&s.base))
+            .unwrap()
+            .expect("an update");
+        assert_eq!(
+            (found.version.as_str(), found.size, found.notes.as_str()),
+            ("1.3.0", 200_000, "Faster. Fixes.")
+        );
+        assert!(
+            check("1.3.0", &s.base, &pk, &prefixes(&s.base))
+                .unwrap()
+                .is_none(),
+            "same version"
+        );
+        assert!(
+            check("2.0.0", &s.base, &pk, &prefixes(&s.base))
+                .unwrap()
+                .is_none(),
+            "never downgrade"
+        );
     }
 
     #[test]
@@ -496,16 +679,22 @@ pub(crate) mod tests {
         assert!(e.contains("signature"), "{e}");
         let (_, other) = key(5);
         let s2 = serve_release("1.3.0", &[1u8; 1000], &sk, false);
-        assert!(check("1.2.0", &s2.base, &other, &prefixes(&s2.base)).unwrap_err().contains("signature"));
+        assert!(check("1.2.0", &s2.base, &other, &prefixes(&s2.base))
+            .unwrap_err()
+            .contains("signature"));
     }
 
     #[test]
     fn missing_and_unreachable_servers_give_plain_messages() {
         let (_, pk) = key(6);
         let s = serve_with(|_| HashMap::new());
-        assert!(check("1.0.0", &s.base, &pk, &prefixes(&s.base)).unwrap_err().contains("No update information"));
+        assert!(check("1.0.0", &s.base, &pk, &prefixes(&s.base))
+            .unwrap_err()
+            .contains("No update information"));
         let dead = format!("http://127.0.0.1:{}", free_port());
-        assert!(check("1.0.0", &dead, &pk, &prefixes(&dead)).unwrap_err().contains("Could not reach"));
+        assert!(check("1.0.0", &dead, &pk, &prefixes(&dead))
+            .unwrap_err()
+            .contains("Could not reach"));
     }
 
     fn free_port() -> u16 {
@@ -520,10 +709,15 @@ pub(crate) mod tests {
         let s = serve_with(|_| {
             let mut routes = HashMap::new();
             routes.insert("/latest.json".to_string(), ok(big.clone()));
-            routes.insert("/latest.json.sig".to_string(), ok(sign(&sk, &big).into_bytes()));
+            routes.insert(
+                "/latest.json.sig".to_string(),
+                ok(sign(&sk, &big).into_bytes()),
+            );
             routes
         });
-        assert!(check("1.0.0", &s.base, &pk, &prefixes(&s.base)).unwrap_err().contains("unexpectedly large"));
+        assert!(check("1.0.0", &s.base, &pk, &prefixes(&s.base))
+            .unwrap_err()
+            .contains("unexpectedly large"));
     }
 
     // ---- downloading
@@ -545,15 +739,34 @@ pub(crate) mod tests {
         let s = serve_release("1.3.0", &installer, &sk, false);
         let dir = tempdir().unwrap();
         let mut seen = Vec::new();
-        let path = download(&info_for(&s.base, "1.3.0", &installer), dir.path(), &prefixes(&s.base), |d, t| seen.push((d, t))).unwrap();
+        let path = download(
+            &info_for(&s.base, "1.3.0", &installer),
+            dir.path(),
+            &prefixes(&s.base),
+            |d, t| seen.push((d, t)),
+        )
+        .unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), installer);
         assert!(path.ends_with("Tinkerdeck-Setup-1.3.0.exe"));
-        assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0), "progress only moves forward");
+        assert!(
+            seen.windows(2).all(|w| w[0].0 <= w[1].0),
+            "progress only moves forward"
+        );
         assert_eq!(seen.last(), Some(&(400_000, 400_000)));
-        let leftovers: Vec<_> = std::fs::read_dir(dir.path()).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().ends_with(".part")).collect();
+        let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".part"))
+            .collect();
         assert!(leftovers.is_empty());
         // a verified copy is reused without downloading again
-        let again = download(&info_for("http://127.0.0.1:1", "1.3.0", &installer), dir.path(), &prefixes("http://127.0.0.1:1"), |_, _| {}).unwrap();
+        let again = download(
+            &info_for("http://127.0.0.1:1", "1.3.0", &installer),
+            dir.path(),
+            &prefixes("http://127.0.0.1:1"),
+            |_, _| {},
+        )
+        .unwrap();
         assert_eq!(again, path);
     }
 
@@ -566,14 +779,24 @@ pub(crate) mod tests {
         let p = prefixes(&s.base);
         let mut bad_hash = info_for(&s.base, "1.3.0", &installer);
         bad_hash.sha256 = "0".repeat(64);
-        assert!(download(&bad_hash, dir.path(), &p, |_, _| {}).unwrap_err().contains("checksum"));
+        assert!(download(&bad_hash, dir.path(), &p, |_, _| {})
+            .unwrap_err()
+            .contains("checksum"));
         let mut too_small = info_for(&s.base, "1.3.0", &installer);
         too_small.size = 10_000;
-        assert!(download(&too_small, dir.path(), &p, |_, _| {}).unwrap_err().contains("larger than announced"));
+        assert!(download(&too_small, dir.path(), &p, |_, _| {})
+            .unwrap_err()
+            .contains("larger than announced"));
         let mut too_big = info_for(&s.base, "1.3.0", &installer);
         too_big.size = 99_999;
-        assert!(download(&too_big, dir.path(), &p, |_, _| {}).unwrap_err().contains("incomplete"));
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "no partial or bad file may remain");
+        assert!(download(&too_big, dir.path(), &p, |_, _| {})
+            .unwrap_err()
+            .contains("incomplete"));
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            0,
+            "no partial or bad file may remain"
+        );
     }
 
     #[test]
@@ -581,7 +804,14 @@ pub(crate) mod tests {
         let dir = tempdir().unwrap();
         let mut i = info_for("https://example.com/x", "1.3.0", b"abc");
         i.url = "https://example.com/Tinkerdeck-Setup-1.3.0.exe".into();
-        assert!(download(&i, dir.path(), &[OFFICIAL_RELEASES_PREFIX.to_string()], |_, _| {}).unwrap_err().contains("outside"));
+        assert!(download(
+            &i,
+            dir.path(),
+            &[OFFICIAL_RELEASES_PREFIX.to_string()],
+            |_, _| {}
+        )
+        .unwrap_err()
+        .contains("outside"));
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
@@ -590,12 +820,25 @@ pub(crate) mod tests {
         let installer = vec![3u8; 30_000];
         let s = serve_with(|base| {
             let mut routes = HashMap::new();
-            routes.insert("/installer.exe".to_string(), (302, vec![("Location".to_string(), format!("{base}/real.bin"))], vec![]));
+            routes.insert(
+                "/installer.exe".to_string(),
+                (
+                    302,
+                    vec![("Location".to_string(), format!("{base}/real.bin"))],
+                    vec![],
+                ),
+            );
             routes.insert("/real.bin".to_string(), ok(installer.clone()));
             routes
         });
         let dir = tempdir().unwrap();
-        let p = download(&info_for(&s.base, "1.3.0", &installer), dir.path(), &prefixes(&s.base), |_, _| {}).unwrap();
+        let p = download(
+            &info_for(&s.base, "1.3.0", &installer),
+            dir.path(),
+            &prefixes(&s.base),
+            |_, _| {},
+        )
+        .unwrap();
         assert_eq!(std::fs::read(p).unwrap(), installer);
     }
 
@@ -621,7 +864,13 @@ pub(crate) mod tests {
     #[test]
     fn the_installer_runs_silently_closes_the_app_and_asks_to_relaunch() {
         let a = installer_args();
-        for flag in ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/update=1"] {
+        for flag in [
+            "/VERYSILENT",
+            "/SUPPRESSMSGBOXES",
+            "/NORESTART",
+            "/CLOSEAPPLICATIONS",
+            "/update=1",
+        ] {
             assert!(a.contains(&flag), "{flag}");
         }
     }
@@ -629,7 +878,8 @@ pub(crate) mod tests {
     #[test]
     fn the_official_base_and_prefix_point_at_this_projects_releases() {
         assert!(OFFICIAL_BASE.starts_with("https://github.com/nyingimaina/tinkerdeck/releases/"));
-        assert!(OFFICIAL_RELEASES_PREFIX.starts_with("https://github.com/nyingimaina/tinkerdeck/releases/download/"));
+        assert!(OFFICIAL_RELEASES_PREFIX
+            .starts_with("https://github.com/nyingimaina/tinkerdeck/releases/download/"));
     }
 
     #[test]
@@ -648,11 +898,26 @@ pub(crate) mod tests {
         // installed copies from before the rename only know the old path; GitHub redirects it
         let p = allowed_prefixes();
         let sha = "a".repeat(64);
-        let parse = |url: &str| parse_manifest(serde_json::json!({ "version": "2.0.0", "url": url, "sha256": sha, "size": 10 }).to_string().as_bytes(), &p);
+        let parse = |url: &str| {
+            parse_manifest(
+                serde_json::json!({ "version": "2.0.0", "url": url, "sha256": sha, "size": 10 })
+                    .to_string()
+                    .as_bytes(),
+                &p,
+            )
+        };
         assert!(parse("https://github.com/nyingimaina/lite-commander/releases/download/v2.0.0/Tinkerdeck-Setup-2.0.0.exe").is_ok());
         assert!(parse("https://github.com/nyingimaina/tinkerdeck/releases/download/v2.0.0/Tinkerdeck-Setup-2.0.0.exe").is_ok());
-        assert!(parse("https://github.com/someoneelse/lite-commander/releases/download/v2.0.0/x.exe").is_err());
-        assert!(parse("http://github.com/nyingimaina/lite-commander/releases/download/v2.0.0/x.exe").is_err());
-        assert!(LEGACY_RELEASES_PREFIX.starts_with("https://github.com/nyingimaina/lite-commander/"));
+        assert!(parse(
+            "https://github.com/someoneelse/lite-commander/releases/download/v2.0.0/x.exe"
+        )
+        .is_err());
+        assert!(parse(
+            "http://github.com/nyingimaina/lite-commander/releases/download/v2.0.0/x.exe"
+        )
+        .is_err());
+        assert!(
+            LEGACY_RELEASES_PREFIX.starts_with("https://github.com/nyingimaina/lite-commander/")
+        );
     }
 }

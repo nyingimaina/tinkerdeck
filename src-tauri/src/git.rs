@@ -75,7 +75,12 @@ struct Output {
     stderr: String,
 }
 
-fn run(dir: &Path, args: &[&str], stdin: Option<&[u8]>, timeout: Duration) -> Result<Output, String> {
+fn run(
+    dir: &Path,
+    args: &[&str],
+    stdin: Option<&[u8]>,
+    timeout: Duration,
+) -> Result<Output, String> {
     let mut cmd = Command::new("git");
     cmd.arg("--no-optional-locks")
         .args(["-c", "core.quotepath=false", "-c", "core.safecrlf=false"])
@@ -84,7 +89,11 @@ fn run(dir: &Path, args: &[&str], stdin: Option<&[u8]>, timeout: Duration) -> Re
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_EDITOR", "true")
         .creation_flags(CREATE_NO_WINDOW)
-        .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdin(if stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| {
@@ -120,7 +129,10 @@ fn run(dir: &Path, args: &[&str], stdin: Option<&[u8]>, timeout: Duration) -> Re
             Ok(None) if start.elapsed() > timeout => {
                 crate::job::taskkill_tree(child.id());
                 let _ = child.wait();
-                return Err(format!("git took longer than {} seconds and was stopped.", timeout.as_secs()));
+                return Err(format!(
+                    "git took longer than {} seconds and was stopped.",
+                    timeout.as_secs()
+                ));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(15)),
             Err(e) => return Err(e.to_string()),
@@ -129,7 +141,9 @@ fn run(dir: &Path, args: &[&str], stdin: Option<&[u8]>, timeout: Duration) -> Re
     Ok(Output {
         ok: status.success(),
         stdout: h1.join().unwrap_or_default(),
-        stderr: String::from_utf8_lossy(&h2.join().unwrap_or_default()).trim().to_string(),
+        stderr: String::from_utf8_lossy(&h2.join().unwrap_or_default())
+            .trim()
+            .to_string(),
     })
 }
 
@@ -138,7 +152,11 @@ fn text(o: &Output) -> String {
 }
 
 fn git_error(o: &Output) -> String {
-    let t = if o.stderr.is_empty() { text(o).trim().to_string() } else { o.stderr.clone() };
+    let t = if o.stderr.is_empty() {
+        text(o).trim().to_string()
+    } else {
+        o.stderr.clone()
+    };
     if t.is_empty() {
         "git failed without a message.".into()
     } else {
@@ -224,7 +242,10 @@ fn parse_status(raw: &[u8]) -> Parsed {
                     continue;
                 }
                 let xy: Vec<char> = parts[1].chars().collect();
-                let (x, y) = (xy.first().copied().unwrap_or('.'), xy.get(1).copied().unwrap_or('.'));
+                let (x, y) = (
+                    xy.first().copied().unwrap_or('.'),
+                    xy.get(1).copied().unwrap_or('.'),
+                );
                 let path = parts[n - 1].to_string();
                 if kind == b'2' {
                     let _orig = it.next(); // the old path of a rename
@@ -237,7 +258,12 @@ fn parse_status(raw: &[u8]) -> Parsed {
                 } else {
                     y
                 };
-                changes.push(FileChange { path, status: letter.to_string(), staged: x != '.' && !conflict, conflict });
+                changes.push(FileChange {
+                    path,
+                    status: letter.to_string(),
+                    staged: x != '.' && !conflict,
+                    conflict,
+                });
             }
             b'?' => changes.push(FileChange {
                 path: entry[2..].to_string(),
@@ -258,7 +284,18 @@ fn status(dir: &Path) -> Result<Option<Parsed>, String> {
         return Ok(None); // not a repository
     }
     let toplevel = text(&top).trim().replace('/', "\\");
-    let st = run(dir, &["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"], None, TIMEOUT)?;
+    let st = run(
+        dir,
+        &[
+            "status",
+            "--porcelain=v2",
+            "--branch",
+            "-z",
+            "--untracked-files=all",
+        ],
+        None,
+        TIMEOUT,
+    )?;
     if !st.ok {
         return Err(git_error(&st));
     }
@@ -281,7 +318,12 @@ pub fn changes(dir: &Path) -> Result<Vec<FileChange>, String> {
 pub fn branches(dir: &Path) -> Result<Branches, String> {
     let o = run(
         dir,
-        &["for-each-ref", "--format=%(refname)%09%(HEAD)", "refs/heads", "refs/remotes"],
+        &[
+            "for-each-ref",
+            "--format=%(refname)%09%(HEAD)",
+            "refs/heads",
+            "refs/remotes",
+        ],
         None,
         TIMEOUT,
     )?;
@@ -307,7 +349,10 @@ pub fn branches(dir: &Path) -> Result<Branches, String> {
     }
     remote.sort();
     remote.dedup();
-    b.remote = remote.into_iter().filter(|r| !b.local.contains(r)).collect();
+    b.remote = remote
+        .into_iter()
+        .filter(|r| !b.local.contains(r))
+        .collect();
     b.local.sort();
     Ok(b)
 }
@@ -319,7 +364,9 @@ pub fn valid_branch_name(name: &str) -> bool {
         && !name.contains("..")
         && !name.ends_with('/')
         && !name.ends_with(".lock")
-        && !name.chars().any(|c| c.is_control() || " ~^:?*[\\".contains(c))
+        && !name
+            .chars()
+            .any(|c| c.is_control() || " ~^:?*[\\".contains(c))
 }
 
 pub fn switch_branch(dir: &Path, name: &str) -> Result<(), String> {
@@ -362,7 +409,12 @@ fn is_unmerged(refusal: &str) -> bool {
 
 /// Create a local branch at `start_point`; `switch_to` uses `switch -c` so a refused switch cannot
 /// leave a half-created branch behind.
-pub fn create_branch(dir: &Path, name: &str, start_point: &str, switch_to: bool) -> Result<(), String> {
+pub fn create_branch(
+    dir: &Path,
+    name: &str,
+    start_point: &str,
+    switch_to: bool,
+) -> Result<(), String> {
     if !valid_branch_name(name) {
         return Err(format!("\"{name}\" is not a valid branch name."));
     }
@@ -394,7 +446,12 @@ pub fn rename_branch(dir: &Path, old_name: &str, new_name: &str) -> Result<(), S
     }
     let info = current_repo(dir)?;
     let _g = OpGuard::acquire(&info.toplevel)?;
-    let o = run(Path::new(&info.toplevel), &["branch", "-m", old_name, new_name], None, TIMEOUT)?;
+    let o = run(
+        Path::new(&info.toplevel),
+        &["branch", "-m", old_name, new_name],
+        None,
+        TIMEOUT,
+    )?;
     if o.ok {
         Ok(())
     } else {
@@ -410,11 +467,18 @@ pub fn delete_branch(dir: &Path, name: &str, force: bool) -> Result<BranchDelete
     }
     let info = current_repo(dir)?;
     if info.branch.as_deref() == Some(name) {
-        return Err(format!("You cannot delete \"{name}\" because it is the branch you have checked out."));
+        return Err(format!(
+            "You cannot delete \"{name}\" because it is the branch you have checked out."
+        ));
     }
     let _g = OpGuard::acquire(&info.toplevel)?;
     let flag = if force { "-D" } else { "-d" };
-    let o = run(Path::new(&info.toplevel), &["branch", flag, name], None, TIMEOUT)?;
+    let o = run(
+        Path::new(&info.toplevel),
+        &["branch", flag, name],
+        None,
+        TIMEOUT,
+    )?;
     if o.ok {
         return Ok(BranchDelete::Deleted);
     }
@@ -429,7 +493,12 @@ pub fn delete_branch(dir: &Path, name: &str, force: bool) -> Result<BranchDelete
 // ------------------------------------------------------------------------ tags
 
 /// A lightweight tag has no message; an annotated one must carry a non-blank message.
-pub fn create_tag(dir: &Path, name: &str, commit: &str, message: Option<&str>) -> Result<(), String> {
+pub fn create_tag(
+    dir: &Path,
+    name: &str,
+    commit: &str,
+    message: Option<&str>,
+) -> Result<(), String> {
     if !valid_branch_name(name) {
         return Err(format!("\"{name}\" is not a valid tag name."));
     }
@@ -438,7 +507,9 @@ pub fn create_tag(dir: &Path, name: &str, commit: &str, message: Option<&str>) -
     }
     if let Some(m) = message {
         if m.trim().is_empty() {
-            return Err("Write a message for an annotated tag, or create a lightweight tag instead.".into());
+            return Err(
+                "Write a message for an annotated tag, or create a lightweight tag instead.".into(),
+            );
         }
     }
     let info = current_repo(dir)?;
@@ -452,6 +523,79 @@ pub fn create_tag(dir: &Path, name: &str, commit: &str, message: Option<&str>) -
         Ok(())
     } else {
         Err(git_error(&o))
+    }
+}
+
+/// Delete a local tag. The commit it points to is never touched.
+pub fn delete_tag(dir: &Path, name: &str) -> Result<(), String> {
+    if !valid_branch_name(name) {
+        return Err(format!("\"{name}\" is not a valid tag name."));
+    }
+    let info = current_repo(dir)?;
+    let _g = OpGuard::acquire(&info.toplevel)?;
+    let o = run(
+        Path::new(&info.toplevel),
+        &["tag", "-d", name],
+        None,
+        TIMEOUT,
+    )?;
+    if o.ok {
+        Ok(())
+    } else {
+        Err(git_error(&o))
+    }
+}
+
+/// Push exactly the one chosen tag. Never force, so a same-name tag on a different commit is
+/// refused by git and its message is shown.
+pub fn push_tag(dir: &Path, name: &str) -> Result<String, String> {
+    if !valid_branch_name(name) {
+        return Err(format!("\"{name}\" is not a valid tag name."));
+    }
+    let info = current_repo(dir)?;
+    let top = Path::new(&info.toplevel);
+    let Some(remote) = remote_name(top)? else {
+        return Err("This repository has no remote to push to. Add one in the Console tab (git remote add origin <url>).".into());
+    };
+    let _g = OpGuard::acquire(&info.toplevel)?;
+    let full = format!("refs/tags/{name}");
+    let o = run(top, &["push", &remote, &full], None, NET_TIMEOUT)?;
+    if o.ok {
+        // git writes the up-to-date notice to stderr, so both streams are checked.
+        let said = format!("{}{}", text(&o), o.stderr.clone());
+        return Ok(if said.contains("Everything up-to-date") {
+            format!("The remote already has tag {name}.")
+        } else {
+            format!("Pushed tag {name}.")
+        });
+    }
+    Err(net_error(&o))
+}
+
+/// Delete one tag on the push remote; the local tag is left exactly as it was.
+pub fn delete_remote_tag(dir: &Path, name: &str) -> Result<String, String> {
+    if !valid_branch_name(name) {
+        return Err(format!("\"{name}\" is not a valid tag name."));
+    }
+    let info = current_repo(dir)?;
+    let top = Path::new(&info.toplevel);
+    let Some(remote) = remote_name(top)? else {
+        return Err("This repository has no remote to push to. Add one in the Console tab (git remote add origin <url>).".into());
+    };
+    let _g = OpGuard::acquire(&info.toplevel)?;
+    let full = format!("refs/tags/{name}");
+    let o = run(
+        top,
+        &["push", &remote, "--delete", &full],
+        None,
+        NET_TIMEOUT,
+    )?;
+    // A gone remote tag is a failure even when git reports it without a non-zero exit.
+    let said = format!("{}{}", text(&o), o.stderr.clone()).to_lowercase();
+    if o.ok && !said.contains("non-existent ref") && !said.contains("remote ref does not exist") {
+        Ok(format!("Deleted tag {name} on {remote}."))
+    } else {
+        Err(net_error(&o))
     }
 }
 
@@ -511,14 +655,29 @@ fn net_error(o: &Output) -> String {
     }
 }
 
-/// `origin` if present, otherwise the first remote.
+/// A remote name is handed to git as an argument, so an option-shaped name must never be used.
+/// The repository's own config is untrusted data: `git remote` can print a name such as
+/// `--mirror` for `remote.--mirror.url`, and git would read that as an option, not a remote.
+fn valid_remote_name(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with('-') && !name.chars().any(char::is_control)
+}
+
+/// `origin` if present, otherwise the first usable remote. Option-shaped names are skipped.
 fn remote_name(dir: &Path) -> Result<Option<String>, String> {
     let o = run(dir, &["remote"], None, TIMEOUT)?;
     if !o.ok {
         return Err(git_error(&o));
     }
-    let names: Vec<String> = text(&o).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
-    Ok(if names.iter().any(|n| n == "origin") { Some("origin".to_string()) } else { names.into_iter().next() })
+    let names: Vec<String> = text(&o)
+        .lines()
+        .map(|l| l.trim().to_string())
+        .filter(|l| valid_remote_name(l.as_str()))
+        .collect();
+    Ok(if names.iter().any(|n| n == "origin") {
+        Some("origin".to_string())
+    } else {
+        names.into_iter().next()
+    })
 }
 
 fn current_repo(dir: &Path) -> Result<RepoInfo, String> {
@@ -531,7 +690,12 @@ pub fn fetch(dir: &Path) -> Result<String, String> {
         return Err("This repository has no remote to fetch from.".into());
     }
     let _g = OpGuard::acquire(&info.toplevel)?;
-    let o = run(Path::new(&info.toplevel), &["fetch", "--prune", "--quiet"], None, NET_TIMEOUT)?;
+    let o = run(
+        Path::new(&info.toplevel),
+        &["fetch", "--prune", "--quiet"],
+        None,
+        NET_TIMEOUT,
+    )?;
     if o.ok {
         Ok("Fetched.".into())
     } else {
@@ -549,10 +713,19 @@ pub fn pull(dir: &Path) -> Result<String, String> {
         return Err("This branch has no upstream yet. Push it first, or use Sync.".into());
     }
     let _g = OpGuard::acquire(&info.toplevel)?;
-    let o = run(Path::new(&info.toplevel), &["pull", "--ff-only"], None, NET_TIMEOUT)?;
+    let o = run(
+        Path::new(&info.toplevel),
+        &["pull", "--ff-only"],
+        None,
+        NET_TIMEOUT,
+    )?;
     if o.ok {
         let t = text(&o);
-        return Ok(if t.contains("Already up to date") { "Already up to date.".into() } else { "Pulled the latest changes.".into() });
+        return Ok(if t.contains("Already up to date") {
+            "Already up to date.".into()
+        } else {
+            "Pulled the latest changes.".into()
+        });
     }
     let e = net_error(&o);
     let l = e.to_lowercase();
@@ -571,6 +744,13 @@ pub fn push(dir: &Path) -> Result<String, String> {
     let Some(branch) = info.branch.clone() else {
         return Err("You are not on a branch, so there is nothing to push.".into());
     };
+    // .git/HEAD is plain text the repository controls, so the branch name is untrusted:
+    // an option-shaped name (`--mirror`) would be read by git as a flag, not a ref.
+    if !valid_branch_name(&branch) {
+        return Err(format!(
+            "\"{branch}\" is not a valid branch name, so it cannot be pushed."
+        ));
+    }
     let top = Path::new(&info.toplevel);
     let Some(remote) = remote_name(top)? else {
         return Err("This repository has no remote to push to. Add one in the Console tab (git remote add origin <url>).".into());
@@ -582,12 +762,18 @@ pub fn push(dir: &Path) -> Result<String, String> {
         run(top, &["push", "-u", &remote, &branch], None, NET_TIMEOUT)?
     };
     if o.ok {
-        return Ok(if info.has_upstream { "Pushed.".into() } else { format!("Pushed and now tracking {branch}.") });
+        return Ok(if info.has_upstream {
+            "Pushed.".into()
+        } else {
+            format!("Pushed and now tracking {branch}.")
+        });
     }
     let e = net_error(&o);
     let l = e.to_lowercase();
     if l.contains("rejected") || l.contains("fetch first") || l.contains("non-fast-forward") {
-        Err(format!("The remote has changes you do not have. Pull first, or use the Console tab.\n\n{e}"))
+        Err(format!(
+            "The remote has changes you do not have. Pull first, or use the Console tab.\n\n{e}"
+        ))
     } else {
         Err(e)
     }
@@ -602,7 +788,14 @@ pub fn sync(dir: &Path) -> Result<String, String> {
         done.push("pulled");
     }
     push(dir).map_err(|e| {
-        format!("Sync stopped while pushing{}.\n{e}", if done.is_empty() { "" } else { " (the pull worked)" })
+        format!(
+            "Sync stopped while pushing{}.\n{e}",
+            if done.is_empty() {
+                ""
+            } else {
+                " (the pull worked)"
+            }
+        )
     })?;
     done.push("pushed");
     Ok(format!("Synced: {}.", done.join(" and ")))
@@ -616,7 +809,12 @@ const RS: char = '\u{1e}';
 pub fn log(dir: &Path, limit: usize) -> Result<Vec<CommitInfo>, String> {
     let n = limit.clamp(1, 1000).to_string();
     let fmt = format!("--format=%H{FS}%P{FS}%an{FS}%at{FS}%D{FS}%s{RS}");
-    let o = run(dir, &["log", "--all", "--date-order", "-n", &n, &fmt], None, TIMEOUT)?;
+    let o = run(
+        dir,
+        &["log", "--all", "--date-order", "-n", &n, &fmt],
+        None,
+        TIMEOUT,
+    )?;
     if !o.ok {
         let e = git_error(&o);
         // a repository with no commits yet
@@ -642,7 +840,11 @@ pub fn log(dir: &Path, limit: usize) -> Result<Vec<CommitInfo>, String> {
             parents: f[1].split_whitespace().map(String::from).collect(),
             author: f[2].to_string(),
             date: f[3].parse().unwrap_or(0),
-            refs: f[4].split(", ").filter(|r| !r.is_empty()).map(|r| r.replace("HEAD -> ", "")).collect(),
+            refs: f[4]
+                .split(", ")
+                .filter(|r| !r.is_empty())
+                .map(|r| r.replace("HEAD -> ", ""))
+                .collect(),
             subject: f[5].to_string(),
         });
     }
@@ -653,7 +855,21 @@ pub fn commit_files(dir: &Path, hash: &str) -> Result<Vec<CommitFile>, String> {
     if hash.is_empty() || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err("Not a valid commit id.".into());
     }
-    let o = run(dir, &["diff-tree", "--no-commit-id", "--name-status", "-r", "-m", "--root", "-z", hash], None, TIMEOUT)?;
+    let o = run(
+        dir,
+        &[
+            "diff-tree",
+            "--no-commit-id",
+            "--name-status",
+            "-r",
+            "-m",
+            "--root",
+            "-z",
+            hash,
+        ],
+        None,
+        TIMEOUT,
+    )?;
     if !o.ok {
         return Err(git_error(&o));
     }
@@ -669,7 +885,10 @@ pub fn commit_files(dir: &Path, hash: &str) -> Result<Vec<CommitFile>, String> {
             parts.next()
         };
         if let Some(p) = path {
-            files.push(CommitFile { status: letter.to_string(), path: p.to_string() });
+            files.push(CommitFile {
+                status: letter.to_string(),
+                path: p.to_string(),
+            });
         }
     }
     Ok(files)
@@ -682,13 +901,24 @@ mod tests {
 
     fn git(dir: &Path, args: &[&str]) {
         let o = Command::new("git")
-            .args(["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"])
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "-c",
+                "commit.gpgsign=false",
+            ])
             .args(args)
             .current_dir(dir)
             .creation_flags(CREATE_NO_WINDOW)
             .output()
             .expect("git runs");
-        assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+        assert!(
+            o.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
     }
 
     fn write(dir: &Path, rel: &str, text: &str) {
@@ -725,7 +955,13 @@ mod tests {
         assert!(!i.detached && !i.dirty && !i.has_upstream);
         assert_eq!(i.head.as_ref().map(|h| h.len()), Some(7));
         assert_eq!((i.ahead, i.behind), (0, 0));
-        assert!(i.toplevel.to_lowercase().ends_with(&d.path().file_name().unwrap().to_string_lossy().to_lowercase()));
+        assert!(i.toplevel.to_lowercase().ends_with(
+            &d.path()
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .to_lowercase()
+        ));
     }
 
     #[test]
@@ -753,11 +989,27 @@ mod tests {
         write(d.path(), "staged.txt", "s");
         git(d.path(), &["add", "staged.txt"]); // added + staged
         let c = changes(d.path()).unwrap();
-        let get = |p: &str| c.iter().find(|x| x.path == p).unwrap_or_else(|| panic!("{p} missing in {c:?}"));
-        assert_eq!((get("a.txt").status.as_str(), get("a.txt").staged), ("M", false));
-        assert_eq!((get("new file ü.txt").status.as_str(), get("new file ü.txt").staged), ("?", false));
+        let get = |p: &str| {
+            c.iter()
+                .find(|x| x.path == p)
+                .unwrap_or_else(|| panic!("{p} missing in {c:?}"))
+        };
+        assert_eq!(
+            (get("a.txt").status.as_str(), get("a.txt").staged),
+            ("M", false)
+        );
+        assert_eq!(
+            (
+                get("new file ü.txt").status.as_str(),
+                get("new file ü.txt").staged
+            ),
+            ("?", false)
+        );
         assert_eq!(get("b.txt").status, "D");
-        assert_eq!((get("staged.txt").status.as_str(), get("staged.txt").staged), ("A", true));
+        assert_eq!(
+            (get("staged.txt").status.as_str(), get("staged.txt").staged),
+            ("A", true)
+        );
         assert!(repo_info(d.path()).unwrap().unwrap().dirty);
     }
 
@@ -766,8 +1018,16 @@ mod tests {
         let d = repo();
         write(d.path(), "dir/one.txt", "1");
         write(d.path(), "dir/two.txt", "2");
-        let paths: Vec<String> = changes(d.path()).unwrap().into_iter().map(|c| c.path).collect();
-        assert!(paths.contains(&"dir/one.txt".to_string()) && paths.contains(&"dir/two.txt".to_string()), "{paths:?}");
+        let paths: Vec<String> = changes(d.path())
+            .unwrap()
+            .into_iter()
+            .map(|c| c.path)
+            .collect();
+        assert!(
+            paths.contains(&"dir/one.txt".to_string())
+                && paths.contains(&"dir/two.txt".to_string()),
+            "{paths:?}"
+        );
     }
 
     #[test]
@@ -776,7 +1036,10 @@ mod tests {
         git(d.path(), &["mv", "a.txt", "renamed.txt"]);
         let c = changes(d.path()).unwrap();
         assert_eq!(c.len(), 1, "{c:?}");
-        assert_eq!((c[0].path.as_str(), c[0].status.as_str()), ("renamed.txt", "R"));
+        assert_eq!(
+            (c[0].path.as_str(), c[0].status.as_str()),
+            ("renamed.txt", "R")
+        );
     }
 
     #[test]
@@ -795,27 +1058,45 @@ mod tests {
         let d = repo();
         git(d.path(), &["branch", "feature"]);
         switch_branch(d.path(), "feature").unwrap();
-        assert_eq!(repo_info(d.path()).unwrap().unwrap().branch.as_deref(), Some("feature"));
+        assert_eq!(
+            repo_info(d.path()).unwrap().unwrap().branch.as_deref(),
+            Some("feature")
+        );
         switch_branch(d.path(), "main").unwrap();
-        assert_eq!(repo_info(d.path()).unwrap().unwrap().branch.as_deref(), Some("main"));
+        assert_eq!(
+            repo_info(d.path()).unwrap().unwrap().branch.as_deref(),
+            Some("main")
+        );
     }
 
     #[test]
     fn switching_to_a_missing_branch_returns_gits_message() {
         let d = repo();
         let e = switch_branch(d.path(), "nope").unwrap_err();
-        assert!(e.to_lowercase().contains("nope") || e.to_lowercase().contains("invalid"), "{e}");
+        assert!(
+            e.to_lowercase().contains("nope") || e.to_lowercase().contains("invalid"),
+            "{e}"
+        );
     }
 
     #[test]
     fn dangerous_or_invalid_branch_names_are_rejected_before_git_runs() {
         let d = repo();
-        for bad in ["--orphan", "-f", "a b", "a..b", "", "x~1", "x^", "feature/", "a:b", "ref.lock", "a\\b", "a*"] {
-            assert!(switch_branch(d.path(), bad).is_err(), "{bad:?} should be rejected");
+        for bad in [
+            "--orphan", "-f", "a b", "a..b", "", "x~1", "x^", "feature/", "a:b", "ref.lock",
+            "a\\b", "a*",
+        ] {
+            assert!(
+                switch_branch(d.path(), bad).is_err(),
+                "{bad:?} should be rejected"
+            );
             assert!(!valid_branch_name(bad), "{bad:?}");
         }
         assert!(valid_branch_name("feature/ok-1_2"));
-        assert_eq!(repo_info(d.path()).unwrap().unwrap().branch.as_deref(), Some("main"));
+        assert_eq!(
+            repo_info(d.path()).unwrap().unwrap().branch.as_deref(),
+            Some("main")
+        );
     }
 
     #[test]
@@ -827,9 +1108,18 @@ mod tests {
         git(d.path(), &["checkout", "-q", "main"]);
         write(d.path(), "a.txt", "my uncommitted work\n");
         let e = switch_branch(d.path(), "other").unwrap_err();
-        assert!(e.contains("a.txt"), "git's own message should name the file: {e}");
-        assert_eq!(std::fs::read_to_string(d.path().join("a.txt")).unwrap(), "my uncommitted work\n");
-        assert_eq!(repo_info(d.path()).unwrap().unwrap().branch.as_deref(), Some("main"));
+        assert!(
+            e.contains("a.txt"),
+            "git's own message should name the file: {e}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("a.txt")).unwrap(),
+            "my uncommitted work\n"
+        );
+        assert_eq!(
+            repo_info(d.path()).unwrap().unwrap().branch.as_deref(),
+            Some("main")
+        );
     }
 
     #[test]
@@ -846,7 +1136,12 @@ mod tests {
         write(d.path(), "one.txt", "1");
         write(d.path(), "two.txt", "2");
         write(d.path(), "three.txt", "3");
-        let short = commit(d.path(), &["one.txt".into(), "two.txt".into()], "add two files").unwrap();
+        let short = commit(
+            d.path(),
+            &["one.txt".into(), "two.txt".into()],
+            "add two files",
+        )
+        .unwrap();
         assert_eq!(short.len().min(7), short.len());
         let files = commit_files(d.path(), &log(d.path(), 1).unwrap()[0].hash).unwrap();
         let mut names: Vec<_> = files.iter().map(|f| f.path.as_str()).collect();
@@ -867,7 +1162,10 @@ mod tests {
         let files = commit_files(d.path(), &log(d.path(), 1).unwrap()[0].hash).unwrap();
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].path, "picked.txt");
-        assert!(changes(d.path()).unwrap().iter().any(|c| c.path == "staged.txt" && c.staged));
+        assert!(changes(d.path())
+            .unwrap()
+            .iter()
+            .any(|c| c.path == "staged.txt" && c.staged));
     }
 
     #[test]
@@ -885,10 +1183,23 @@ mod tests {
         let d = repo();
         write(d.path(), "sub dir/ü file.txt", "u");
         std::fs::remove_file(d.path().join("a.txt")).unwrap();
-        commit(d.path(), &["sub dir/ü file.txt".into(), "a.txt".into()], "mixed").unwrap();
+        commit(
+            d.path(),
+            &["sub dir/ü file.txt".into(), "a.txt".into()],
+            "mixed",
+        )
+        .unwrap();
         let files = commit_files(d.path(), &log(d.path(), 1).unwrap()[0].hash).unwrap();
-        assert!(files.iter().any(|f| f.path == "sub dir/ü file.txt" && f.status == "A"), "{files:?}");
-        assert!(files.iter().any(|f| f.path == "a.txt" && f.status == "D"), "{files:?}");
+        assert!(
+            files
+                .iter()
+                .any(|f| f.path == "sub dir/ü file.txt" && f.status == "A"),
+            "{files:?}"
+        );
+        assert!(
+            files.iter().any(|f| f.path == "a.txt" && f.status == "D"),
+            "{files:?}"
+        );
         assert!(changes(d.path()).unwrap().is_empty());
     }
 
@@ -896,10 +1207,16 @@ mod tests {
     fn commit_needs_a_message_and_files_and_a_repository() {
         let d = repo();
         write(d.path(), "x.txt", "x");
-        assert!(commit(d.path(), &["x.txt".into()], "   ").unwrap_err().contains("message"));
-        assert!(commit(d.path(), &[], "msg").unwrap_err().contains("at least one file"));
+        assert!(commit(d.path(), &["x.txt".into()], "   ")
+            .unwrap_err()
+            .contains("message"));
+        assert!(commit(d.path(), &[], "msg")
+            .unwrap_err()
+            .contains("at least one file"));
         let plain = tempdir().unwrap();
-        assert!(commit(plain.path(), &["x".into()], "m").unwrap_err().contains("not a git repository"));
+        assert!(commit(plain.path(), &["x".into()], "m")
+            .unwrap_err()
+            .contains("not a git repository"));
         assert_eq!(log(d.path(), 10).unwrap().len(), 1, "nothing was committed");
     }
 
@@ -907,7 +1224,11 @@ mod tests {
     fn a_failing_pre_commit_hook_is_reported_with_its_output_and_nothing_is_committed() {
         let d = repo();
         let hook = d.path().join(".git").join("hooks").join("pre-commit");
-        std::fs::write(&hook, "#!/bin/sh\necho 'lint failed: no tabs allowed' >&2\nexit 1\n").unwrap();
+        std::fs::write(
+            &hook,
+            "#!/bin/sh\necho 'lint failed: no tabs allowed' >&2\nexit 1\n",
+        )
+        .unwrap();
         write(d.path(), "h.txt", "h");
         let e = commit(d.path(), &["h.txt".into()], "will fail").unwrap_err();
         assert!(e.contains("lint failed"), "{e}");
@@ -927,7 +1248,11 @@ mod tests {
         assert_eq!(l[0].subject, "second: with, comma");
         assert_eq!(l[0].parents, vec![l[1].hash.clone()]);
         assert!(l[0].refs.contains(&"main".to_string()), "{:?}", l[0].refs);
-        assert!(l[1].refs.iter().any(|r| r == "tag: v1") && l[1].refs.contains(&"side".to_string()), "{:?}", l[1].refs);
+        assert!(
+            l[1].refs.iter().any(|r| r == "tag: v1") && l[1].refs.contains(&"side".to_string()),
+            "{:?}",
+            l[1].refs
+        );
         assert_eq!(l[1].parents.len(), 0);
         assert_eq!(l[0].author, "Test");
         assert!(l[0].date > 1_600_000_000);
@@ -999,7 +1324,9 @@ mod tests {
     #[test]
     fn only_one_writing_operation_per_repository() {
         let g = OpGuard::acquire("C:\\repo-a").unwrap();
-        assert!(OpGuard::acquire("C:\\repo-a").unwrap_err().contains("already running"));
+        assert!(OpGuard::acquire("C:\\repo-a")
+            .unwrap_err()
+            .contains("already running"));
         assert!(OpGuard::acquire("C:\\repo-b").is_ok());
         drop(g);
         assert!(OpGuard::acquire("C:\\repo-a").is_ok());
@@ -1009,7 +1336,9 @@ mod tests {
     fn works_from_a_subfolder_of_the_repository() {
         let d = repo();
         write(d.path(), "deep/er/f.txt", "x");
-        let i = repo_info(&d.path().join("deep").join("er")).unwrap().unwrap();
+        let i = repo_info(&d.path().join("deep").join("er"))
+            .unwrap()
+            .unwrap();
         assert_eq!(i.branch.as_deref(), Some("main"));
         assert!(i.dirty);
     }
@@ -1019,7 +1348,15 @@ mod tests {
         let remote = tempdir().unwrap();
         git(remote.path(), &["init", "-q", "--bare", "-b", "main"]);
         let d = repo();
-        git(d.path(), &["remote", "add", "origin", &remote.path().display().to_string()]);
+        git(
+            d.path(),
+            &[
+                "remote",
+                "add",
+                "origin",
+                &remote.path().display().to_string(),
+            ],
+        );
         git(d.path(), &["push", "-q", "-u", "origin", "main"]);
         (remote, d)
     }
@@ -1042,7 +1379,10 @@ mod tests {
     fn teammate_commit(t: &TempDir, file: &str) {
         write(t.path(), file, "from teammate");
         git(t.path(), &["add", "."]);
-        git(t.path(), &["commit", "-q", "-m", &format!("teammate {file}")]);
+        git(
+            t.path(),
+            &["commit", "-q", "-m", &format!("teammate {file}")],
+        );
         git(t.path(), &["push", "-q"]);
     }
 
@@ -1088,7 +1428,10 @@ mod tests {
         teammate_commit(&t, "t.txt");
         fetch(d.path()).unwrap();
         assert_eq!(repo_info(d.path()).unwrap().unwrap().behind, 1);
-        assert!(!d.path().join("t.txt").exists(), "fetch must not touch the working tree");
+        assert!(
+            !d.path().join("t.txt").exists(),
+            "fetch must not touch the working tree"
+        );
         assert!(pull(d.path()).unwrap().contains("Pulled"));
         assert!(d.path().join("t.txt").exists());
         assert_eq!(repo_info(d.path()).unwrap().unwrap().behind, 0);
@@ -1101,12 +1444,22 @@ mod tests {
         let t = teammate(&remote);
         teammate_commit(&t, "theirs.txt");
         local_commit(&d, "mine.txt");
-        let tip = |d: &TempDir| text(&run(d.path(), &["rev-parse", "HEAD"], None, TIMEOUT).unwrap());
+        let tip =
+            |d: &TempDir| text(&run(d.path(), &["rev-parse", "HEAD"], None, TIMEOUT).unwrap());
         let before = tip(&d);
         let e = pull(d.path()).unwrap_err();
-        assert!(e.to_lowercase().contains("fast-forward") && e.contains("Console"), "{e}");
+        assert!(
+            e.to_lowercase().contains("fast-forward") && e.contains("Console"),
+            "{e}"
+        );
         assert_eq!(tip(&d), before, "the local branch must not move");
-        assert!(!log(d.path(), 10).unwrap().iter().any(|c| c.parents.len() > 1), "no merge commit");
+        assert!(
+            !log(d.path(), 10)
+                .unwrap()
+                .iter()
+                .any(|c| c.parents.len() > 1),
+            "no merge commit"
+        );
         assert!(!d.path().join("theirs.txt").exists());
     }
 
@@ -1160,7 +1513,9 @@ mod tests {
         assert!(push(d.path()).unwrap_err().contains("not on a branch"));
         assert!(pull(d.path()).unwrap_err().contains("not on a branch"));
         let plain = tempdir().unwrap();
-        assert!(push(plain.path()).unwrap_err().contains("not a git repository"));
+        assert!(push(plain.path())
+            .unwrap_err()
+            .contains("not a git repository"));
     }
 
     #[test]
@@ -1168,7 +1523,10 @@ mod tests {
         let (_r, d) = with_remote();
         let other = tempdir().unwrap();
         git(other.path(), &["init", "-q", "--bare", "-b", "main"]);
-        git(d.path(), &["remote", "add", "aaa", &other.path().display().to_string()]);
+        git(
+            d.path(),
+            &["remote", "add", "aaa", &other.path().display().to_string()],
+        );
         assert_eq!(remote_name(d.path()).unwrap().as_deref(), Some("origin"));
     }
 
@@ -1177,10 +1535,15 @@ mod tests {
         let o = Output {
             ok: false,
             stdout: vec![],
-            stderr: "fatal: could not read Username for 'https://x': terminal prompts disabled".into(),
+            stderr: "fatal: could not read Username for 'https://x': terminal prompts disabled"
+                .into(),
         };
         assert!(net_error(&o).contains("Console tab"));
-        let o = Output { ok: false, stdout: vec![], stderr: "fatal: something else".into() };
+        let o = Output {
+            ok: false,
+            stdout: vec![],
+            stderr: "fatal: something else".into(),
+        };
         assert!(!net_error(&o).contains("Console tab"));
     }
 

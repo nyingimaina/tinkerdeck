@@ -86,7 +86,10 @@ impl ConfigStore {
         let text = match std::fs::read_to_string(&main) {
             Ok(t) => t,
             Err(e) => {
-                store.fail(format!("Your saved workspaces could not be read ({e})."), None);
+                store.fail(
+                    format!("Your saved workspaces could not be read ({e})."),
+                    None,
+                );
                 return store;
             }
         };
@@ -101,10 +104,12 @@ impl ConfigStore {
             }
             Parsed::Bad(reason) => {
                 let bak = bak_path(dir);
-                let from_bak = std::fs::read_to_string(&bak).ok().and_then(|t| match parse(&t) {
-                    Parsed::Ok(c) => Some(c),
-                    _ => None,
-                });
+                let from_bak = std::fs::read_to_string(&bak)
+                    .ok()
+                    .and_then(|t| match parse(&t) {
+                        Parsed::Ok(c) => Some(c),
+                        _ => None,
+                    });
                 store.corrupt_main = true;
                 store.fail(
                     format!("Your saved workspaces could not be read ({reason})."),
@@ -142,7 +147,9 @@ impl ConfigStore {
     /// The user pressed Continue. Preserves a broken file, then allows saving.
     pub fn acknowledge(&mut self) -> Result<(), String> {
         if self.permanent {
-            return Err("This file was written by a newer version and cannot be saved over.".into());
+            return Err(
+                "This file was written by a newer version and cannot be saved over.".into(),
+            );
         }
         if self.corrupt_main {
             let main = main_path(&self.dir);
@@ -152,7 +159,8 @@ impl ConfigStore {
                     .map(|d| d.as_secs())
                     .unwrap_or(0);
                 let dest = self.dir.join(format!("{FILE_NAME}.corrupt-{stamp}"));
-                std::fs::copy(&main, &dest).map_err(|e| format!("Could not keep a copy of the broken file: {e}"))?;
+                std::fs::copy(&main, &dest)
+                    .map_err(|e| format!("Could not keep a copy of the broken file: {e}"))?;
             }
             self.corrupt_main = false;
             // Replace the broken main file with what we loaded (the good .bak, or empty),
@@ -174,7 +182,11 @@ impl ConfigStore {
 
     pub fn set_favourite(&mut self, workspace_id: &str, favourite: bool) -> Result<(), String> {
         let mut next = self.config.clone();
-        let workspace = next.workspaces.iter_mut().find(|a| a.id == workspace_id).ok_or("That workspace no longer exists.")?;
+        let workspace = next
+            .workspaces
+            .iter_mut()
+            .find(|a| a.id == workspace_id)
+            .ok_or("That workspace no longer exists.")?;
         workspace.favourite = favourite;
         self.commit(next)
     }
@@ -182,8 +194,16 @@ impl ConfigStore {
     /// Record that the workspace was opened or started. Only moves forward in time.
     pub fn touch_workspace(&mut self, workspace_id: &str, unix_seconds: i64) -> Result<(), String> {
         let mut next = self.config.clone();
-        let workspace = next.workspaces.iter_mut().find(|a| a.id == workspace_id).ok_or("That workspace no longer exists.")?;
-        if workspace.last_opened.map(|t| t >= unix_seconds).unwrap_or(false) {
+        let workspace = next
+            .workspaces
+            .iter_mut()
+            .find(|a| a.id == workspace_id)
+            .ok_or("That workspace no longer exists.")?;
+        if workspace
+            .last_opened
+            .map(|t| t >= unix_seconds)
+            .unwrap_or(false)
+        {
             return Ok(());
         }
         workspace.last_opened = Some(unix_seconds);
@@ -191,7 +211,10 @@ impl ConfigStore {
     }
 
     /// Change the update preferences (auto-check, skipped version, last check time).
-    pub fn set_update(&mut self, change: impl FnOnce(&mut crate::model::UpdateSettings)) -> Result<(), String> {
+    pub fn set_update(
+        &mut self,
+        change: impl FnOnce(&mut crate::model::UpdateSettings),
+    ) -> Result<(), String> {
         let mut next = self.config.clone();
         change(&mut next.update);
         self.commit(next)
@@ -234,7 +257,8 @@ pub fn write_atomic(dir: &Path, config: &Config) -> Result<(), String> {
 }
 
 fn write_file(dir: &Path, config: &Config, rotate_bak: bool) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(config).map_err(|e| format!("Could not serialize the config: {e}"))?;
+    let text = serde_json::to_string_pretty(config)
+        .map_err(|e| format!("Could not serialize the config: {e}"))?;
     std::fs::create_dir_all(dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
     let main = main_path(dir);
     let tmp = tmp_path(dir);
@@ -259,7 +283,13 @@ mod tests {
             id: "a1".into(),
             name: "Qonsol".into(),
             root: "C:\\code".into(),
-            terminals: vec![TerminalDef { id: "t1".into(), name: "db".into(), cwd: ".".into(), command: "docker start db".into(), ..Default::default() }],
+            terminals: vec![TerminalDef {
+                id: "t1".into(),
+                name: "db".into(),
+                cwd: ".".into(),
+                command: "docker start db".into(),
+                ..Default::default()
+            }],
             ..Default::default()
         }]
     }
@@ -269,12 +299,24 @@ mod tests {
         let d = tempdir().unwrap();
         let mut s = ConfigStore::load(d.path());
         let mut workspaces = sample_workspaces();
-        workspaces.push(WorkspaceDef { id: "a2".into(), name: "Other".into(), root: "C:\\o".into(), ..Default::default() });
+        workspaces.push(WorkspaceDef {
+            id: "a2".into(),
+            name: "Other".into(),
+            root: "C:\\o".into(),
+            ..Default::default()
+        });
         s.set_workspaces(workspaces).unwrap();
         s.set_favourite("a2", true).unwrap();
         s.touch_workspace("a1", 1_700_000_100).unwrap();
         let s2 = ConfigStore::load(d.path());
-        let by = |id: &str| s2.config().workspaces.iter().find(|a| a.id == id).unwrap().clone();
+        let by = |id: &str| {
+            s2.config()
+                .workspaces
+                .iter()
+                .find(|a| a.id == id)
+                .unwrap()
+                .clone()
+        };
         assert!(by("a2").favourite && !by("a1").favourite);
         assert_eq!(by("a1").last_opened, Some(1_700_000_100));
         assert_eq!(by("a2").last_opened, None);
@@ -307,7 +349,14 @@ mod tests {
         })
         .unwrap();
         let s2 = ConfigStore::load(d.path());
-        assert_eq!((s2.config().update.auto_check, s2.config().update.skipped_version.as_deref(), s2.config().update.last_checked), (false, Some("1.4.0"), 1234));
+        assert_eq!(
+            (
+                s2.config().update.auto_check,
+                s2.config().update.skipped_version.as_deref(),
+                s2.config().update.last_checked
+            ),
+            (false, Some("1.4.0"), 1234)
+        );
         assert_eq!(s2.config().workspaces, sample_workspaces());
     }
 
@@ -401,8 +450,14 @@ mod tests {
         assert!(s.config().workspaces.is_empty());
         assert!(s.status().locked);
         assert!(s.status().message.unwrap().contains("could not be read"));
-        assert!(s.set_workspaces(sample_workspaces()).is_err(), "saving must be refused");
-        assert_eq!(read(d.path(), FILE_NAME), "{ \"version\": 1, \"apps\": [ , ] }");
+        assert!(
+            s.set_workspaces(sample_workspaces()).is_err(),
+            "saving must be refused"
+        );
+        assert_eq!(
+            read(d.path(), FILE_NAME),
+            "{ \"version\": 1, \"apps\": [ , ] }"
+        );
     }
 
     #[test]
@@ -429,9 +484,13 @@ mod tests {
         let mut s2 = ConfigStore::load(d.path());
         s2.acknowledge().unwrap();
         // corrupt copy exists
-        let found = std::fs::read_dir(d.path()).unwrap().filter_map(|e| e.ok()).any(|e| {
-            e.file_name().to_string_lossy().contains(".corrupt-") && std::fs::read_to_string(e.path()).unwrap() == "garbage"
-        });
+        let found = std::fs::read_dir(d.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .any(|e| {
+                e.file_name().to_string_lossy().contains(".corrupt-")
+                    && std::fs::read_to_string(e.path()).unwrap() == "garbage"
+            });
         assert!(found, "the broken file must be preserved");
         // main is now a valid file again and the good bak was not replaced by "garbage"
         assert_eq!(read(d.path(), &format!("{FILE_NAME}.bak")), good_bak);
@@ -445,13 +504,20 @@ mod tests {
     #[test]
     fn newer_version_is_refused_forever() {
         let d = tempdir().unwrap();
-        write(d.path(), FILE_NAME, r#"{"version": 99, "somethingNew": true}"#);
+        write(
+            d.path(),
+            FILE_NAME,
+            r#"{"version": 99, "somethingNew": true}"#,
+        );
         let mut s = ConfigStore::load(d.path());
         let st = s.status();
         assert!(st.locked && st.permanent);
         assert!(s.acknowledge().is_err());
         assert!(s.set_theme("light").is_err());
-        assert_eq!(read(d.path(), FILE_NAME), r#"{"version": 99, "somethingNew": true}"#);
+        assert_eq!(
+            read(d.path(), FILE_NAME),
+            r#"{"version": 99, "somethingNew": true}"#
+        );
     }
 
     #[test]
@@ -461,8 +527,17 @@ mod tests {
         write(d.path(), FILE_NAME, v1);
 
         let mut s = ConfigStore::load(d.path());
-        let names: Vec<&str> = s.config().workspaces.iter().map(|w| w.name.as_str()).collect();
-        assert_eq!(names, vec!["Shop App", "Shipping Project"], "user-given names are kept");
+        let names: Vec<&str> = s
+            .config()
+            .workspaces
+            .iter()
+            .map(|w| w.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            vec!["Shop App", "Shipping Project"],
+            "user-given names are kept"
+        );
         assert_eq!(s.config().version, 2, "converted in memory");
 
         s.set_theme("light").unwrap();
@@ -471,8 +546,15 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&saved).unwrap();
         assert_eq!(value["version"], 2, "{saved}");
         assert!(value.get("workspaces").is_some(), "{saved}");
-        assert!(value.get("apps").is_none(), "the version 1 key is gone: {saved}");
-        assert_eq!(read(d.path(), &format!("{FILE_NAME}.bak")), v1, "the previous file is kept as .bak");
+        assert!(
+            value.get("apps").is_none(),
+            "the version 1 key is gone: {saved}"
+        );
+        assert_eq!(
+            read(d.path(), &format!("{FILE_NAME}.bak")),
+            v1,
+            "the previous file is kept as .bak"
+        );
     }
 
     #[test]
@@ -518,7 +600,11 @@ mod tests {
         let message = status.message.unwrap_or_default();
         assert!(message.contains("written by a newer version"), "{message}");
         assert!(s.set_theme("light").is_err());
-        assert_eq!(read(d.path(), FILE_NAME), original, "a too-new file is never overwritten");
+        assert_eq!(
+            read(d.path(), FILE_NAME),
+            original,
+            "a too-new file is never overwritten"
+        );
     }
 
     #[test]
@@ -527,16 +613,29 @@ mod tests {
         write(d.path(), FILE_NAME, "{ \"version\": 1, \"apps\": [ , ] }");
         let mut s = ConfigStore::load(d.path());
         let read_failure = s.status().message.unwrap_or_default();
-        assert!(read_failure.contains("Your saved workspaces could not be read"), "{read_failure}");
+        assert!(
+            read_failure.contains("Your saved workspaces could not be read"),
+            "{read_failure}"
+        );
         assert!(!read_failure.contains("saved apps"), "{read_failure}");
 
         let locked_save = s.set_workspaces(sample_workspaces()).unwrap_err();
-        assert!(locked_save.contains("Your saved workspaces"), "{locked_save}");
+        assert!(
+            locked_save.contains("Your saved workspaces"),
+            "{locked_save}"
+        );
         assert!(!locked_save.contains("saved apps"), "{locked_save}");
 
         let future = tempdir().unwrap();
-        write(future.path(), FILE_NAME, r#"{"version": 3, "workspaces": []}"#);
-        let too_new = ConfigStore::load(future.path()).status().message.unwrap_or_default();
+        write(
+            future.path(),
+            FILE_NAME,
+            r#"{"version": 3, "workspaces": []}"#,
+        );
+        let too_new = ConfigStore::load(future.path())
+            .status()
+            .message
+            .unwrap_or_default();
         assert!(too_new.contains("Your saved workspaces"), "{too_new}");
         assert!(!too_new.contains("saved apps"), "{too_new}");
     }
@@ -552,13 +651,21 @@ mod tests {
         let mut s = ConfigStore::load(d.path());
         assert!(s.set_theme("light").is_err(), "the save must fail");
 
-        assert_eq!(read(d.path(), FILE_NAME), original, "the configuration is not corrupted or deleted");
+        assert_eq!(
+            read(d.path(), FILE_NAME),
+            original,
+            "the configuration is not corrupted or deleted"
+        );
     }
 
     #[test]
     fn unknown_theme_in_file_loads_as_dark() {
         let d = tempdir().unwrap();
-        write(d.path(), FILE_NAME, r#"{"version":1,"theme":"neon","apps":[]}"#);
+        write(
+            d.path(),
+            FILE_NAME,
+            r#"{"version":1,"theme":"neon","apps":[]}"#,
+        );
         assert_eq!(ConfigStore::load(d.path()).config().theme, "dark");
     }
 

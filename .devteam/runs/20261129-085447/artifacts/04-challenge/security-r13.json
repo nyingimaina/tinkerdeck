@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "GitContextMenu.tsx:84-99: onCloseAutoFocus still calls preventDefault, then queries the fixed selector '[role=\"dialog\"][aria-modal=\"true\"]' and, when an action has opened a blocking dialog above the tree, focuses that dialog's first button (lines 89-93); node.focus() at line 98 is only the no-dialog fallback. git.test.tsx:545-569 ('R8: a menu action that opens a dialog leaves focus in the dialog, not on the row behind it') asserts the opened aria-modal dialog contains document.activeElement; I ran git.test.tsx and SidePane.test.tsx (61 tests, all passing)."
+    },
+    {
+      "id": "SEC-2",
+      "status": "fixed",
+      "evidence": "git.rs:749 rejects a repository-derived HEAD branch that fails valid_branch_name before any push argv is built, and the '-u <remote> <branch>' argv is only reached at git.rs:762; the branch comes from .git/HEAD, so a crafted ref: refs/heads/--mirror is refused rather than read as git's mirror flag. sync() at git.rs:783-791 routes through the same push(). The regression test r6_an_option_shaped_head_branch_never_reaches_git_push (src-tauri/tests/git_branch_tag.rs:719-748) writes '.git/HEAD -> refs/heads/--mirror', asserts push() errors, and verifies the remote's 'extra' branch survives and main is not updated; the code path and test are both present in the current tree. No other command in this revision hands an unvalidated remote-derived name to git: delete_tag/push_tag/delete_remote_tag validate the tag name with valid_branch_name and remote_name() filters option-shaped remote names with valid_remote_name before argv construction."
+    }
+  ]
+}

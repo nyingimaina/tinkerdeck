@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { GitController } from "../../state/useGit";
 import { BranchMenu } from "./BranchMenu";
+import type { GitDialogRequest } from "./GitDialogs";
 import styles from "./Git.module.css";
 
 interface Props {
@@ -10,6 +11,8 @@ interface Props {
   onOpenChanges: () => void;
   onOpenHistory: () => void;
   onOpenConsole: () => void;
+  /** Opens the shared branch dialog host, so the branch pane's visible controls create, rename and delete (R2, R7). */
+  onRequest?: (request: GitDialogRequest) => void;
   /** Manual refresh of everything now. */
   onRefresh?: () => void;
   /** When true the bar can start as a branch chip and expand the tools on demand (R5). */
@@ -23,7 +26,7 @@ interface Props {
 }
 
 /** Branch pill, fetch/pull/push/sync and links to the changes, history and console. Hidden outside a repository. */
-export function GitBar({ git, onSwitch, onOpenChanges, onOpenHistory, onOpenConsole, onRefresh, collapsible = false, defaultCollapsed = false, open, onOpenChange }: Props) {
+export function GitBar({ git, onSwitch, onOpenChanges, onOpenHistory, onOpenConsole, onRequest, onRefresh, collapsible = false, defaultCollapsed = false, open, onOpenChange }: Props) {
   const [menu, setMenu] = useState(false);
   const [ownTools, setOwnTools] = useState(() => !(collapsible && defaultCollapsed));
   const controlled = open !== undefined;
@@ -60,6 +63,7 @@ export function GitBar({ git, onSwitch, onOpenChanges, onOpenHistory, onOpenCons
           {menu && (
             <BranchMenu
               branches={git.branches}
+              head={info.detached ? info.head : null}
               onClose={() => {
                 setMenu(false);
                 git.watchBranches(false);
@@ -69,6 +73,33 @@ export function GitBar({ git, onSwitch, onOpenChanges, onOpenHistory, onOpenCons
                 git.watchBranches(false);
                 onSwitch(b);
               }}
+              onCreate={
+                onRequest
+                  ? (startPoint, label) => {
+                      setMenu(false);
+                      git.watchBranches(false);
+                      onRequest({ kind: "create-branch", startPoint, label, switchTo: !onBranch });
+                    }
+                  : undefined
+              }
+              onRename={
+                onRequest
+                  ? (name) => {
+                      setMenu(false);
+                      git.watchBranches(false);
+                      onRequest({ kind: "rename-branch", name });
+                    }
+                  : undefined
+              }
+              onDelete={
+                onRequest
+                  ? (name) => {
+                      setMenu(false);
+                      git.watchBranches(false);
+                      onRequest({ kind: "delete-branch", name });
+                    }
+                  : undefined
+              }
             />
           )}
         </div>

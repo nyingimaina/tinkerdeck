@@ -34,6 +34,9 @@ export interface GitController {
   /** Safe delete first; an unmerged answer is returned so the window can confirm, not shown as an error. */
   deleteBranch: (name: string, force?: boolean) => Promise<BranchDelete | null>;
   createTag: (name: string, commit: string, message: string | null) => Promise<boolean>;
+  deleteTag: (name: string) => Promise<boolean>;
+  pushTag: (name: string) => Promise<boolean>;
+  deleteRemoteTag: (name: string) => Promise<boolean>;
   dismiss: () => void;
 }
 
@@ -204,6 +207,7 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
       if (ok) {
         void loadBranches();
         void loadChanges();
+        void loadHistory();
       }
       return ok;
     },
@@ -258,6 +262,22 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
         () => api.gitCreateTag(appId ?? "", name, commit, message),
         `Created tag ${name}.`,
       );
+      if (ok) void loadHistory();
+      return ok;
+    },
+    deleteTag: async (name) => {
+      const ok = await guarded("Delete tag", () => api.gitDeleteTag(appId ?? "", name), `Deleted tag ${name}.`);
+      if (ok) void loadHistory();
+      return ok;
+    },
+    pushTag: async (name) => {
+      const ok = await guarded("Push tag", () => api.gitPushTag(appId ?? "", name));
+      if (ok) void loadHistory();
+      return ok;
+    },
+    deleteRemoteTag: async (name) => {
+      // A remote delete never touches the local tag; History refreshes because the message says so.
+      const ok = await guarded("Delete tag on remote", () => api.gitDeleteRemoteTag(appId ?? "", name));
       if (ok) void loadHistory();
       return ok;
     },

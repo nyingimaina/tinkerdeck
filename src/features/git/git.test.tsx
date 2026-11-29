@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { BranchMenu } from "./BranchMenu";
 import { ChangesView } from "./ChangesView";
 import { GitBar } from "./GitBar";
+import { GitDialogs, type GitDialogRequest } from "./GitDialogs";
 import { GitDrawer } from "./GitDrawer";
 import { HistoryView } from "./HistoryView";
 import type { CommitInfo, FileChange, RepoInfo } from "../../state/git";
@@ -38,6 +40,9 @@ const controller = (o: Partial<GitController> = {}): GitController => ({
   renameBranch: vi.fn(async () => true),
   deleteBranch: vi.fn(async () => ({ status: "deleted" as const })),
   createTag: vi.fn(async () => true),
+  deleteTag: vi.fn(async () => true),
+  pushTag: vi.fn(async () => true),
+  deleteRemoteTag: vi.fn(async () => true),
   dismiss: vi.fn(),
   ...o,
 });
@@ -175,6 +180,84 @@ describe("BranchMenu", () => {
     await userEvent.click(screen.getByRole("button", { name: "Close Switch branch" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("R2/R7: the branch pane offers New branch, Rename and Delete as visible controls", async () => {
+    const onPick = vi.fn();
+    const onCreate = vi.fn();
+    const onRename = vi.fn();
+    const onDelete = vi.fn();
+    render(
+      <BranchMenu
+        branches={branches}
+        onPick={onPick}
+        onClose={vi.fn()}
+        onCreate={onCreate}
+        onRename={onRename}
+        onDelete={onDelete}
+      />,
+    );
+
+    await userEvent.click(menu().getByRole("button", { name: "New branch" }));
+    expect(onCreate).toHaveBeenCalledWith("main", "New branch");
+
+    await userEvent.click(menu().getByRole("button", { name: "Rename feature/login" }));
+    expect(onRename).toHaveBeenCalledWith("feature/login");
+
+    await userEvent.click(menu().getByRole("button", { name: "Delete feature/login" }));
+    expect(onDelete).toHaveBeenCalledWith("feature/login");
+
+    // The checked-out branch can never be deleted, so it has no Delete control (R2, R7).
+    expect(menu().queryByRole("button", { name: "Delete main" })).toBeNull();
+
+    // The pick control still switches.
+    await userEvent.click(menu().getByRole("button", { name: "fix-login" }));
+    expect(onPick).toHaveBeenCalledWith("fix-login");
+  });
+
+  it("R2/R7: right-clicking a branch row offers Switch, Rename and Delete, and no Delete for the current branch", async () => {
+    const onPick = vi.fn();
+    const onRename = vi.fn();
+    const onDelete = vi.fn();
+    render(
+      <BranchMenu
+        branches={branches}
+        onPick={onPick}
+        onClose={vi.fn()}
+        onRename={onRename}
+        onDelete={onDelete}
+      />,
+    );
+
+    fireEvent.contextMenu(menu().getByRole("button", { name: "feature/login" }), { clientX: 10, clientY: 10 });
+    const open = await screen.findByRole("menu", { name: "Branch actions" });
+    for (const name of ["Switch", "Rename", "Delete"]) {
+      expect(within(open).getByRole("menuitem", { name })).toBeInTheDocument();
+    }
+    await userEvent.click(within(open).getByRole("menuitem", { name: "Rename" }));
+    expect(onRename).toHaveBeenCalledWith("feature/login");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    fireEvent.contextMenu(menu().getByRole("button", { name: /✓ main/ }), { clientX: 10, clientY: 10 });
+    const current = await screen.findByRole("menu", { name: "Branch actions" });
+    expect(within(current).queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    expect(within(current).getByRole("menuitem", { name: "Switch" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("R2: in detached HEAD the branch pane offers New branch here at the current commit", async () => {
+    const onCreate = vi.fn();
+    render(
+      <BranchMenu
+        branches={{ current: null, local: ["main"], remote: [] }}
+        onPick={vi.fn()}
+        onClose={vi.fn()}
+        head="abc1234"
+        onCreate={onCreate}
+      />,
+    );
+
+    await userEvent.click(menu().getByRole("button", { name: "New branch here" }));
+    expect(onCreate).toHaveBeenCalledWith("abc1234", "New branch here");
+  });
 });
 
 describe("ChangesView", () => {
@@ -271,6 +354,30 @@ describe("HistoryView", () => {
     expect(loadFiles).toHaveBeenCalledTimes(1);
   });
 
+  it("R7: right-clicking a commit row does not toggle it, but Enter or Space on the focused row does", async () => {
+    const loadFiles = vi.fn(async () => [{ status: "M", path: "src/x.ts" }]);
+    render(<HistoryView commits={[c("abc1234", [], "init")]} loadFiles={loadFiles} />);
+    const row = screen.getByRole("button", { name: /init/ });
+    expect(row).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.contextMenu(row, { clientX: 12, clientY: 12 });
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("src/x.ts")).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    row.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByText("src/x.ts")).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    expect(row).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.keyboard(" ");
+    expect(row).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("copes with loading, empty and failing file lists", async () => {
     const { rerender } = render(<HistoryView commits={null} loadFiles={vi.fn()} />);
     expect(screen.getByText("Loading history…")).toBeInTheDocument();
@@ -313,11 +420,63 @@ describe("HistoryView", () => {
     expect(within(current).getByRole("menuitem", { name: "Switch" })).toHaveAttribute("aria-disabled", "true");
     await userEvent.keyboard("{Escape}");
 
-    // A remote-tracking label and a tag label are not local branches, so no branch actions exist.
+    // A remote-tracking label is not a local branch and has no actions of its own.
     fireEvent.contextMenu(screen.getByText("origin/release"), { clientX: 12, clientY: 12 });
     expect(screen.queryByRole("menu")).toBeNull();
-    fireEvent.contextMenu(screen.getByText("tag: v1"), { clientX: 12, clientY: 12 });
-    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("R6/R7: a tag label offers Push tag, Delete tag and Delete tag on remote", async () => {
+    const onTagAction = vi.fn();
+    render(
+      <HistoryView
+        commits={[c("abc1234", [], "init", ["main", "tag: v1"])]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+        onTagAction={onTagAction}
+      />,
+    );
+
+    const label = screen.getByRole("button", { name: "tag: v1" });
+    expect(label).toHaveAttribute("aria-haspopup", "menu");
+    const menu = await openOn(label);
+    for (const name of ["Push tag", "Delete tag", "Delete tag on remote"]) {
+      expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+    }
+
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Delete tag on remote" }));
+    expect(onTagAction).toHaveBeenCalledWith("delete-remote", "v1");
+  });
+
+  it("R7: in detached HEAD the current commit also offers New branch here", async () => {
+    const onCommitAction = vi.fn();
+    render(
+      <HistoryView
+        commits={[c("abc1234ffff", [], "init")]}
+        loadFiles={vi.fn(async () => [])}
+        detached
+        head="abc1234"
+        onCommitAction={onCommitAction}
+      />,
+    );
+
+    const menu = await openOn(screen.getByRole("button", { name: /init/ }));
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "New branch here" }));
+    expect(onCommitAction).toHaveBeenCalledWith("branch-here", "abc1234ffff");
+  });
+
+  it("R7: a commit that is not the detached HEAD gets no New branch here", async () => {
+    render(
+      <HistoryView
+        commits={[c("bbbbbbb2", [], "newer"), c("aaaaaaa1", [], "older")]}
+        loadFiles={vi.fn(async () => [])}
+        detached
+        head="bbbbbbb"
+      />,
+    );
+
+    const menu = await openOn(screen.getByRole("button", { name: /older/ }));
+    expect(within(menu).queryByRole("menuitem", { name: "New branch here" })).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: "New branch from this commit" })).toBeInTheDocument();
   });
 
   it("A4: a local branch label opens its menu on click and Enter and says it has a menu", async () => {
@@ -344,6 +503,25 @@ describe("HistoryView", () => {
     expect(await screen.findByRole("menu")).toBeInTheDocument();
   });
 
+  it("R7: arrow keys move through the menu and Enter runs the highlighted action", async () => {
+    const onBranchAction = vi.fn();
+    render(
+      <HistoryView
+        commits={[c("abc1234", [], "init", ["feature"])]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+        onBranchAction={onBranchAction}
+      />,
+    );
+
+    const menu = await openOn(screen.getByRole("button", { name: "feature" }));
+    expect(within(menu).getByRole("menuitem", { name: "Switch" })).toBeInTheDocument();
+    await userEvent.keyboard("{ArrowDown}");
+    await userEvent.keyboard("{ArrowDown}");
+    await userEvent.keyboard("{Enter}");
+    expect(onBranchAction).toHaveBeenCalledWith("rename", "feature");
+  });
+
   it("R7: Shift+F10 opens the same menu on a focused label and Escape returns focus", async () => {
     render(
       <HistoryView
@@ -362,6 +540,33 @@ describe("HistoryView", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(label).toHaveFocus();
+  });
+
+  it("R8: a menu action that opens a dialog leaves focus in the dialog, not on the row behind it", async () => {
+    function Harness() {
+      const [request, setRequest] = useState<GitDialogRequest | null>(null);
+      return (
+        <>
+          <HistoryView
+            commits={[c("abc1234", [], "init")]}
+            loadFiles={vi.fn(async () => [])}
+            branches={branches}
+            onCommitAction={(_action, hash) =>
+              setRequest({ kind: "create-branch", startPoint: hash, label: "New branch from this commit" })
+            }
+          />
+          {request && <GitDialogs git={controller()} request={request} onClose={() => setRequest(null)} />}
+        </>
+      );
+    }
+
+    render(<Harness />);
+    fireEvent.contextMenu(screen.getByRole("button", { name: /init/ }), { clientX: 12, clientY: 12 });
+    const menu = await screen.findByRole("menu");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "New branch from this commit" }));
+
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
   });
 
   it("R7: right-clicking a commit row offers New branch and New tag on that commit", async () => {
@@ -406,6 +611,44 @@ describe("GitDrawer", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("R8/A6: Escape closes the migrated git drawer pane", async () => {
+    const onClose = vi.fn();
+    render(<GitDrawer git={controller({ changes: [] })} tab="changes" onTab={vi.fn()} onClose={onClose} />);
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("R7: Escape with a History context menu open closes only the menu and leaves the drawer open", async () => {
+    const commit: CommitInfo = {
+      hash: "abc1234",
+      short: "abc1234",
+      parents: [],
+      subject: "init",
+      author: "Nyingi",
+      date: Math.floor(Date.now() / 1000),
+      refs: ["main"],
+    };
+    const onClose = vi.fn();
+    render(
+      <GitDrawer
+        git={controller({ commits: [commit], branches: { current: "main", local: ["main"], remote: [] } })}
+        tab="history"
+        onTab={vi.fn()}
+        onClose={onClose}
+        onRequest={vi.fn()}
+      />,
+    );
+
+    const row = await screen.findByRole("button", { name: /init/ });
+    fireEvent.contextMenu(row, { clientX: 10, clientY: 10 });
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("complementary", { name: "Git" })).toBeInTheDocument();
+  });
+
   it("A4: opening History reads the branch list once, without starting the branch poll", async () => {
     const git = controller({ changes: [], commits: [], branches: { current: "main", local: ["main", "feature"], remote: ["release"] } });
     const { rerender } = render(
@@ -420,5 +663,83 @@ describe("GitDrawer", () => {
     expect(git.loadBranches).toHaveBeenCalledTimes(1);
     // The branch poll belongs to the branch pane; History never starts it.
     expect(git.watchBranches).not.toHaveBeenCalled();
+  });
+
+  it("R8/A5: the git drawer is the shared non-blocking side pane, so the app behind stays usable", async () => {
+    render(<GitDrawer git={controller({ changes: [] })} tab="changes" onTab={vi.fn()} onClose={vi.fn()} />);
+
+    expect(document.querySelector('[class*="ZestResponsiveLayout-module_sidePane"]')).not.toBeNull();
+    expect(document.querySelector('[class*="ZestResponsiveLayout-module_detailOverlayVisible"]')).toBeNull();
+    expect(document.querySelector('[class*="ZestResponsiveLayout-module_detailPane"]')).not.toHaveAttribute("inert");
+  });
+
+  it("R6/R7: a tag label's menu routes Push tag, Delete tag and Delete tag on remote to the dialog host", async () => {
+    const commit: CommitInfo = {
+      hash: "abc1234",
+      short: "abc1234",
+      parents: [],
+      subject: "init",
+      author: "Nyingi",
+      date: Math.floor(Date.now() / 1000),
+      refs: ["main", "tag: v1"],
+    };
+    const onRequest = vi.fn();
+    render(
+      <GitDrawer
+        git={controller({ commits: [commit], branches: { current: "main", local: ["main"], remote: [] } })}
+        tab="history"
+        onTab={vi.fn()}
+        onClose={vi.fn()}
+        onRequest={onRequest}
+      />,
+    );
+
+    const label = await screen.findByRole("button", { name: "tag: v1" });
+    fireEvent.contextMenu(label, { clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole("menu");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Push tag" }));
+    expect(onRequest).toHaveBeenCalledWith({ kind: "push-tag", name: "v1" });
+
+    fireEvent.contextMenu(label, { clientX: 10, clientY: 10 });
+    const again = await screen.findByRole("menu");
+    await userEvent.click(within(again).getByRole("menuitem", { name: "Delete tag" }));
+    expect(onRequest).toHaveBeenCalledWith({ kind: "delete-tag", name: "v1" });
+  });
+
+  it("R2/R7: in detached HEAD, New branch here asks for a create that switches to the new branch", async () => {
+    const commit: CommitInfo = {
+      hash: "abc1234ffff",
+      short: "abc1234",
+      parents: [],
+      subject: "init",
+      author: "Nyingi",
+      date: Math.floor(Date.now() / 1000),
+      refs: [],
+    };
+    const onRequest = vi.fn();
+    render(
+      <GitDrawer
+        git={controller({
+          info: info({ branch: null, detached: true, head: "abc1234" }),
+          commits: [commit],
+          branches: { current: null, local: [], remote: [] },
+        })}
+        tab="history"
+        onTab={vi.fn()}
+        onClose={vi.fn()}
+        onRequest={onRequest}
+      />,
+    );
+
+    const row = await screen.findByRole("button", { name: /init/ });
+    fireEvent.contextMenu(row, { clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole("menu");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "New branch here" }));
+    expect(onRequest).toHaveBeenCalledWith({
+      kind: "create-branch",
+      startPoint: "abc1234ffff",
+      label: "New branch here",
+      switchTo: true,
+    });
   });
 });

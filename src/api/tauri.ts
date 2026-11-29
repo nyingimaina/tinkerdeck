@@ -79,6 +79,12 @@ export const api = {
     invoke<BranchDelete>("git_delete_branch", { workspaceId, name, force }),
   gitCreateTag: (workspaceId: string, name: string, commit: string, message: string | null) =>
     invoke<void>("git_create_tag", { workspaceId, name, commit, message }),
+  gitDeleteTag: (workspaceId: string, name: string) =>
+    invoke<void>("git_delete_tag", { workspaceId, name }),
+  gitPushTag: (workspaceId: string, name: string) =>
+    invoke<string>("git_push_tag", { workspaceId, name }),
+  gitDeleteRemoteTag: (workspaceId: string, name: string) =>
+    invoke<string>("git_delete_remote_tag", { workspaceId, name }),
 };
 
 /** Replay the buffered output, then stream live output as raw bytes. */

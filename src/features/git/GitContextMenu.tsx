@@ -82,10 +82,19 @@ export function GitContextMenu({ label, itemsFor, children }: Props) {
   }, []);
 
   const restore = useCallback((e: Event) => {
+    e.preventDefault();
+    // An action may open a blocking dialog above the tree. Focus belongs on its default control,
+    // not on the row or label behind it, even though closing the menu tried to put it back there
+    // first (R8).
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
+    const target = dialog?.querySelector<HTMLElement>("button");
+    if (target) {
+      target.focus();
+      return;
+    }
     const node = last.current;
     if (!node?.isConnected) return;
     // Escape, an outside click or an action closes the menu; focus goes back to the tree item (R7).
-    e.preventDefault();
     node.focus();
   }, []);
 

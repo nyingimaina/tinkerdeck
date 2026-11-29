@@ -1,0 +1,40 @@
+{
+  "findings": [
+    {
+      "cites": "USR-006",
+      "severity": "blocking",
+      "file": "src/features/apps/SidePane.tsx",
+      "line": 102,
+      "evidence": "The pane's document-level Escape handler (SidePane.tsx:97-107) only yields to a [role=\"dialog\"][aria-modal=\"true\"] outside its own content (modalIsOpenAbove, lines 18-23). A Radix context menu is a [role=\"menu\"] portaled to document.body, so it is not detected: with the non-blocking Git drawer open, right-click a commit row and press Escape, and the drawer's onClose runs as well as the menu closing. Probe scratch/reviewer/menu-escape.probe.tsx (real GitDrawer + real GitContextMenu): drawer onClose calls after Escape = 1. The existing test 'R7: Shift+F10 opens the same menu on a focused label and Escape returns focus' (git.test.tsx:493-510) renders HistoryView without a SidePane, so it cannot catch this. npm test: 884 passed; npm run lint: clean.",
+      "description": "Escape meant to dismiss a History context menu also closes the non-blocking Git drawer, breaking R7's 'Escape closes the menu without doing anything' and losing the developer's place and History state. The R8 Escape-yield fix covers dialogs but not menus, so keyboard use of the new context menu is not predictable."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/features/git/GitDialogs.tsx",
+      "line": 61,
+      "evidence": "Every form submit starts with `if (git.busy) return;` (GitDialogs.tsx:61 tag, 140 create branch, 185 rename), so a click while another write is running does nothing and shows no message. DeleteBranchDialog treats the busy null answer as an error the controller already reported (lines 229-235) and closes, while useGit.deleteBranch returns null when busy without setting a message (useGit.ts:241) - so choosing Delete while a Push is running makes the confirmation vanish with the branch untouched and no 'another git operation is already running' text. GitDialogs.test.tsx:209 only asserts createBranch is not called.",
+      "description": "A submit while a write is running is silently swallowed (and the delete prompt closes as if it had run) instead of being refused with the existing 'another git operation is already running' message required by R2's pitfall for a second submit."
+    },
+    {
+      "cites": "R7",
+      "severity": "blocking",
+      "file": "src/features/git/BranchMenu.tsx",
+      "line": 57,
+      "evidence": "Each local branch in the branch pane is a plain row of buttons (BranchMenu.tsx:56-73) with no onContextMenu handler, no data-git-kind target and no GitContextMenu wrapper, so right-clicking a branch there opens nothing. The only branch context menu is on History labels (HistoryView.tsx:161-175), and git.test.tsx has right-click tests for History rows and labels only. R7 acceptance 2 requires 'Right-clicking a branch label, or a branch in the branch pane, offers Switch, Rename and Delete'.",
+      "description": "The branch-pane half of R7's right-click surface is still missing; only the visible New branch/Rename/Delete controls work there. REV-3 remains open."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "SidePane now records mounted active panes in openPanes so only the last one answers Escape (SidePane.tsx:93-114) and yields Escape when a [role=dialog][aria-modal=true] is open outside the pane's own content (modalIsOpenAbove, lines 18-23). The R8 test 'Escape closes the dialog above a non-blocking pane and leaves the pane open' (SidePane.test.tsx:211-235) passes, the Add/Edit form stays mounted so typed text survives, and the full suite passes (884 tests). The menu case above is a separate gap, not the original dialog scenario."
+    },
+    {
+      "id": "REV-3",
+      "status": "open",
+      "evidence": "BranchMenu.tsx:56-73 still renders every local branch as plain buttons with no contextmenu handler, no data-git-kind attribute and no GitContextMenu wrapper, so right-clicking a branch in the branch pane opens no menu. No test exercises that surface (git.test.tsx only covers History rows/labels), so R7 acceptance 2 remains unmet."
+    }
+  ]
+}

@@ -29,6 +29,9 @@ const controller = (o: Partial<GitController> = {}): GitController => ({
   renameBranch: vi.fn(async () => true),
   deleteBranch: vi.fn(async () => ({ status: "deleted" as const })),
   createTag: vi.fn(async () => true),
+  deleteTag: vi.fn(async () => true),
+  pushTag: vi.fn(async () => true),
+  deleteRemoteTag: vi.fn(async () => true),
   dismiss: vi.fn(),
   ...o,
 });
@@ -147,6 +150,71 @@ describe("GitDialogs branch forms (R2)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Delete anyway" }));
     expect(git.deleteBranch).toHaveBeenLastCalledWith("feature", true);
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("GitDialogs tag actions on a label (R6)", () => {
+  it("R6: Delete tag confirms and deletes only that tag locally", async () => {
+    const git = controller();
+    const onClose = vi.fn();
+    render(<GitDialogs git={git} request={{ kind: "delete-tag", name: "v1" }} onClose={onClose} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Delete tag" }));
+    expect(git.deleteTag).toHaveBeenCalledWith("v1");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("R6: Push tag sends exactly the chosen tag", async () => {
+    const git = controller();
+    const onClose = vi.fn();
+    render(<GitDialogs git={git} request={{ kind: "push-tag", name: "v1" }} onClose={onClose} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Push tag" }));
+    expect(git.pushTag).toHaveBeenCalledWith("v1");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("R6: Delete tag on remote asks first and cancelling changes nothing", async () => {
+    const git = controller();
+    const onClose = vi.fn();
+    render(<GitDialogs git={git} request={{ kind: "delete-remote-tag", name: "v1" }} onClose={onClose} />);
+
+    expect(screen.getByText(/local tag stays/i)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(git.deleteRemoteTag).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Delete on remote" }));
+    expect(git.deleteRemoteTag).toHaveBeenCalledWith("v1");
+  });
+});
+
+describe("GitDialogs branch defaults (R2, R7)", () => {
+  it("R2: New branch here starts with 'switch to it' on so the developer is back on a branch", async () => {
+    const git = controller();
+    render(
+      <GitDialogs
+        git={git}
+        request={{ kind: "create-branch", startPoint: "abc1234", label: "New branch here", switchTo: true }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("checkbox", { name: /Switch to it/ })).toBeChecked();
+    await userEvent.type(screen.getByLabelText("Branch name"), "rescued");
+    await userEvent.click(screen.getByRole("button", { name: "Create branch" }));
+    expect(git.createBranch).toHaveBeenCalledWith("rescued", "abc1234", true);
+  });
+
+  it("R2: while a write is already running the form refuses a second submit", async () => {
+    const git = controller({ busy: "Create branch" });
+    render(
+      <GitDialogs git={git} request={{ kind: "create-branch", startPoint: "HEAD", label: "New branch" }} onClose={vi.fn()} />,
+    );
+
+    await userEvent.type(screen.getByLabelText("Branch name"), "feature");
+    await userEvent.click(screen.getByRole("button", { name: "Create branch" }));
+    expect(git.createBranch).not.toHaveBeenCalled();
   });
 });
 

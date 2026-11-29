@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { GitController } from "../../state/useGit";
+import { SidePane } from "../apps/SidePane";
 import { ChangesView } from "./ChangesView";
 import type { GitDialogRequest } from "./GitDialogs";
 import { HistoryView } from "./HistoryView";
@@ -16,10 +17,16 @@ interface Props {
   active?: boolean;
   /** The parent's branch switch, so a History label switch keeps its running-terminal warning. */
   onSwitch?: (branch: string) => void;
-  /** Opens the shared git dialog host for rename, delete, create and tag. */
+  /** Opens the shared git dialog host for branch and tag requests. */
   onRequest?: (request: GitDialogRequest) => void;
 }
 
+/**
+ * The Git drawer, now on the app's shared Zest side pane in its non-blocking mode: no dimming
+ * overlay, and the app behind stays visible, undimmed and clickable (R8, A5). Its tab strip,
+ * commit form, History and Console links are unchanged, and the pane's named Close control and
+ * Escape both close it.
+ */
 export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, onRequest }: Props) {
   const { loadChanges, loadHistory, loadBranches } = git;
   useEffect(() => {
@@ -30,13 +37,14 @@ export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, o
     }
     void loadHistory();
     // One bounded for-each-ref read when History opens, so each label can be classified as a
-    // local branch or a remote/tag label. No timer: the branch poll stays with the branch pane (A4).
+    // local branch or a remote/tag label. No timer: the branch poll stays with the branch pane (R7).
     void loadBranches();
   }, [active, tab, loadChanges, loadHistory, loadBranches]);
 
   return (
-    <aside className={styles.drawer} aria-label="Git">
-      <div className={styles.drawerHead}>
+    <aside className={styles.gitPane} aria-label="Git">
+      <SidePane title="Git" onClose={onClose} closeLabel="Close git panel" nonBlocking active={active}>
+        <div className={styles.drawerBody}>
         <div role="tablist" className={styles.tabs}>
           <button role="tab" aria-selected={tab === "changes"} onClick={() => onTab("changes")}>
             Changes
@@ -45,11 +53,6 @@ export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, o
             History
           </button>
         </div>
-        <button onClick={onClose} aria-label="Close git panel">
-          ✕
-        </button>
-      </div>
-      <div className={styles.drawerBody}>
         {tab === "changes" ? (
           <ChangesView files={git.changes} busy={!!git.busy} onCommit={git.commit} />
         ) : (
@@ -57,20 +60,27 @@ export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, o
             commits={git.commits}
             loadFiles={git.loadCommitFiles}
             branches={git.branches}
+            detached={!!git.info?.detached}
+            head={git.info?.head ?? null}
             onBranchAction={(action, name) => {
               if (action === "switch") onSwitch?.(name);
               else onRequest?.({ kind: action === "rename" ? "rename-branch" : "delete-branch", name });
             }}
             onCommitAction={(action, hash) => {
-              onRequest?.(
-                action === "tag"
-                  ? { kind: "tag", commit: hash }
-                  : { kind: "create-branch", startPoint: hash, label: "New branch from this commit" },
-              );
+              if (action === "tag") onRequest?.({ kind: "tag", commit: hash });
+              else if (action === "branch-here")
+                onRequest?.({ kind: "create-branch", startPoint: hash, label: "New branch here", switchTo: true });
+              else onRequest?.({ kind: "create-branch", startPoint: hash, label: "New branch from this commit" });
+            }}
+            onTagAction={(action, name) => {
+              if (action === "push") onRequest?.({ kind: "push-tag", name });
+              else if (action === "delete") onRequest?.({ kind: "delete-tag", name });
+              else onRequest?.({ kind: "delete-remote-tag", name });
             }}
           />
         )}
-      </div>
+        </div>
+      </SidePane>
     </aside>
   );
 }

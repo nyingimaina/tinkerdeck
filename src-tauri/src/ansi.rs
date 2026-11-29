@@ -79,7 +79,11 @@ pub fn strip_ansi(bytes: &[u8]) -> String {
         }
     }
     flush(&mut lines, &mut cur);
-    let mut out = lines.into_iter().map(|l| l.trim_end().to_string()).collect::<Vec<_>>().join("\n");
+    let mut out = lines
+        .into_iter()
+        .map(|l| l.trim_end().to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
     while out.ends_with('\n') {
         out.pop();
     }
@@ -111,9 +115,15 @@ mod tests {
 
     #[test]
     fn colours_and_cursor_codes_are_removed() {
-        assert_eq!(strip_ansi(b"\x1b[31mred\x1b[0m and \x1b[1;32mgreen\x1b[0m"), "red and green");
+        assert_eq!(
+            strip_ansi(b"\x1b[31mred\x1b[0m and \x1b[1;32mgreen\x1b[0m"),
+            "red and green"
+        );
         assert_eq!(strip_ansi(b"a\x1b[2K\x1b[1Gb"), "ab");
-        assert_eq!(strip_ansi(b"\x1b[?25lhidden cursor\x1b[?25h"), "hidden cursor");
+        assert_eq!(
+            strip_ansi(b"\x1b[?25lhidden cursor\x1b[?25h"),
+            "hidden cursor"
+        );
     }
 
     #[test]

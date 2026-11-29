@@ -13,7 +13,10 @@ import styles from "./Git.module.css";
 
 export type GitDialogRequest =
   | { kind: "tag"; commit: string }
-  | { kind: "create-branch"; startPoint: string; label: string }
+  | { kind: "delete-tag"; name: string }
+  | { kind: "push-tag"; name: string }
+  | { kind: "delete-remote-tag"; name: string }
+  | { kind: "create-branch"; startPoint: string; label: string; switchTo?: boolean }
   | { kind: "rename-branch"; name: string }
   | { kind: "delete-branch"; name: string };
 
@@ -120,15 +123,17 @@ function CreateBranchDialog({
   git,
   startPoint,
   label,
+  defaultSwitch,
   onClose,
 }: {
   git: GitController;
   startPoint: string;
   label: string;
+  defaultSwitch: boolean;
   onClose: () => void;
 }) {
   const [name, setName] = useState("");
-  const [switchTo, setSwitchTo] = useState(false);
+  const [switchTo, setSwitchTo] = useState(defaultSwitch);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
@@ -278,6 +283,86 @@ function DeleteBranchDialog({ git, name, onClose }: { git: GitController; name: 
   );
 }
 
+function DeleteTagDialog({ git, name, onClose }: { git: GitController; name: string; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    if (busy || git.busy) return;
+    setBusy(true);
+    try {
+      if (await git.deleteTag(name)) onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      title={`Delete tag ${name}?`}
+      actions={[
+        { label: "Delete tag", kind: "danger", onClick: () => void run() },
+        { label: "Cancel", onClick: onClose },
+      ]}
+    >
+      <p>
+        Delete the local tag <strong>{name}</strong>? The commit it points to is not changed.
+      </p>
+    </Dialog>
+  );
+}
+
+function PushTagDialog({ git, name, onClose }: { git: GitController; name: string; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    if (busy || git.busy) return;
+    setBusy(true);
+    try {
+      if (await git.pushTag(name)) onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      title={`Push tag ${name}?`}
+      actions={[
+        { label: "Push tag", kind: "primary", onClick: () => void run() },
+        { label: "Cancel", onClick: onClose },
+      ]}
+    >
+      <p>
+        Send exactly the tag <strong>{name}</strong> to the remote. A push never forces, so a tag the
+        remote already has on another commit is refused.
+      </p>
+    </Dialog>
+  );
+}
+
+function DeleteRemoteTagDialog({ git, name, onClose }: { git: GitController; name: string; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    if (busy || git.busy) return;
+    setBusy(true);
+    try {
+      if (await git.deleteRemoteTag(name)) onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      title={`Delete tag ${name} on the remote?`}
+      actions={[
+        { label: "Delete on remote", kind: "danger", onClick: () => void run() },
+        { label: "Cancel", onClick: onClose },
+      ]}
+    >
+      <p>
+        Delete the tag <strong>{name}</strong> on the remote? The local tag stays, and nobody who has
+        already fetched it is affected.
+      </p>
+    </Dialog>
+  );
+}
+
 /** Renders the open request. App mounts this once, and passes useGitDialogs().request down. */
 export function GitDialogs({
   git,
@@ -291,12 +376,19 @@ export function GitDialogs({
   switch (request.kind) {
     case "tag":
       return <TagDialog git={git} commit={request.commit} onClose={onClose} />;
+    case "delete-tag":
+      return <DeleteTagDialog git={git} name={request.name} onClose={onClose} />;
+    case "push-tag":
+      return <PushTagDialog git={git} name={request.name} onClose={onClose} />;
+    case "delete-remote-tag":
+      return <DeleteRemoteTagDialog git={git} name={request.name} onClose={onClose} />;
     case "create-branch":
       return (
         <CreateBranchDialog
           git={git}
           startPoint={request.startPoint}
           label={request.label}
+          defaultSwitch={request.switchTo ?? false}
           onClose={onClose}
         />
       );

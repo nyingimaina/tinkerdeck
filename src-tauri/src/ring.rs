@@ -14,7 +14,11 @@ pub struct Ring {
 
 impl Ring {
     pub fn new(cap: usize) -> Ring {
-        Ring { buf: Vec::new(), cap, total: 0 }
+        Ring {
+            buf: Vec::new(),
+            cap,
+            total: 0,
+        }
     }
 
     pub fn push(&mut self, data: &[u8]) {
@@ -50,7 +54,11 @@ impl Ring {
         if cursor >= self.total {
             (Vec::new(), self.total, false)
         } else if cursor >= start {
-            (self.buf[(cursor - start) as usize..].to_vec(), self.total, false)
+            (
+                self.buf[(cursor - start) as usize..].to_vec(),
+                self.total,
+                false,
+            )
         } else {
             (self.buf.clone(), self.total, true)
         }
@@ -82,7 +90,12 @@ impl Default for OutputBus {
 
 impl OutputBus {
     pub fn new(ring_cap: usize, pending_cap: usize) -> OutputBus {
-        OutputBus { ring: Ring::new(ring_cap), pending: Vec::new(), pending_cap, attached: false }
+        OutputBus {
+            ring: Ring::new(ring_cap),
+            pending: Vec::new(),
+            pending_cap,
+            attached: false,
+        }
     }
 
     pub fn push(&mut self, data: &[u8]) {
@@ -158,7 +171,10 @@ mod tests {
         let mut r = Ring::new(10);
         r.push("日本語日本語日本語".as_bytes()); // 27 bytes, 3 per char
         let s = r.snapshot();
-        assert!(String::from_utf8(s).is_ok(), "cut must land on a character boundary");
+        assert!(
+            String::from_utf8(s).is_ok(),
+            "cut must land on a character boundary"
+        );
     }
 
     #[test]

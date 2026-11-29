@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
 use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
-    TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+    SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::Threading::{
     GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
@@ -33,7 +34,10 @@ impl Job {
         unsafe {
             let h = CreateJobObjectW(std::ptr::null(), std::ptr::null());
             if h.is_null() {
-                return Err(format!("CreateJobObject failed: {}", std::io::Error::last_os_error()));
+                return Err(format!(
+                    "CreateJobObject failed: {}",
+                    std::io::Error::last_os_error()
+                ));
             }
             let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
             info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -57,7 +61,10 @@ impl Job {
         unsafe {
             let p = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid);
             if p.is_null() {
-                return Err(format!("OpenProcess({pid}) failed: {}", std::io::Error::last_os_error()));
+                return Err(format!(
+                    "OpenProcess({pid}) failed: {}",
+                    std::io::Error::last_os_error()
+                ));
             }
             let ok = AssignProcessToJobObject(self.0, p);
             let err = std::io::Error::last_os_error();
@@ -176,7 +183,10 @@ mod tests {
                     return p;
                 }
             }
-            assert!(start.elapsed() < Duration::from_secs(20), "child pid file never appeared");
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "child pid file never appeared"
+            );
             std::thread::sleep(Duration::from_millis(50));
         }
     }
@@ -192,8 +202,14 @@ mod tests {
         let grandchild = read_pid(&file);
         assert!(is_alive(parent) && is_alive(grandchild));
         job.terminate();
-        assert!(wait_gone(parent, Duration::from_secs(5)), "parent still alive");
-        assert!(wait_gone(grandchild, Duration::from_secs(5)), "grandchild still alive");
+        assert!(
+            wait_gone(parent, Duration::from_secs(5)),
+            "parent still alive"
+        );
+        assert!(
+            wait_gone(grandchild, Duration::from_secs(5)),
+            "grandchild still alive"
+        );
         let _ = child.wait();
     }
 
@@ -208,7 +224,10 @@ mod tests {
         child.wait().unwrap();
         assert!(is_alive(leftover), "the orphan should outlive the shell");
         job.terminate();
-        assert!(wait_gone(leftover, Duration::from_secs(5)), "leftover not reaped by the job");
+        assert!(
+            wait_gone(leftover, Duration::from_secs(5)),
+            "leftover not reaped by the job"
+        );
     }
 
     #[test]
@@ -237,8 +256,14 @@ mod tests {
         let grandchild = read_pid(&file);
         assert!(is_alive(child.id()) && is_alive(grandchild));
         drop(launcher); // the launcher "crashes"
-        assert!(wait_gone(child.id(), Duration::from_secs(5)), "shell survived the launcher job closing");
-        assert!(wait_gone(grandchild, Duration::from_secs(5)), "grandchild survived the launcher job closing");
+        assert!(
+            wait_gone(child.id(), Duration::from_secs(5)),
+            "shell survived the launcher job closing"
+        );
+        assert!(
+            wait_gone(grandchild, Duration::from_secs(5)),
+            "grandchild survived the launcher job closing"
+        );
         let _ = child.wait();
         drop(terminal);
     }
@@ -257,7 +282,11 @@ mod tests {
 
     #[test]
     fn is_alive_is_false_for_a_dead_pid() {
-        let mut c = Command::new("cmd.exe").args(["/C", "exit 0"]).creation_flags(CREATE_NO_WINDOW).spawn().unwrap();
+        let mut c = Command::new("cmd.exe")
+            .args(["/C", "exit 0"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .unwrap();
         let pid = c.id();
         c.wait().unwrap();
         assert!(wait_gone(pid, Duration::from_secs(2)));

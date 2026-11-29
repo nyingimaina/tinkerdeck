@@ -20,8 +20,23 @@ pub struct Suggestion {
 }
 
 const SKIP_DIRS: &[&str] = &[
-    "node_modules", ".git", "bin", "obj", "target", "dist", "build", ".venv", "venv", "__pycache__", ".idea", ".vs",
-    ".next", ".nuxt", "out", "coverage", "packages",
+    "node_modules",
+    ".git",
+    "bin",
+    "obj",
+    "target",
+    "dist",
+    "build",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".idea",
+    ".vs",
+    ".next",
+    ".nuxt",
+    "out",
+    "coverage",
+    "packages",
 ];
 const MAX_DEPTH: usize = 3;
 const MAX_DIRS: usize = 300;
@@ -32,7 +47,9 @@ fn skip(name: &str) -> bool {
 }
 
 fn folder_label(dir: &Path) -> String {
-    dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "app".into())
+    dir.file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "app".into())
 }
 
 fn exists(dir: &Path, f: &str) -> bool {
@@ -44,7 +61,12 @@ fn first_with_ext(dir: &Path, ext: &str) -> Option<PathBuf> {
         .ok()?
         .filter_map(|e| e.ok())
         .map(|e| e.path())
-        .filter(|p| p.is_file() && p.extension().map(|x| x.eq_ignore_ascii_case(ext)).unwrap_or(false))
+        .filter(|p| {
+            p.is_file()
+                && p.extension()
+                    .map(|x| x.eq_ignore_ascii_case(ext))
+                    .unwrap_or(false)
+        })
         .collect();
     found.sort();
     found.into_iter().next()
@@ -92,13 +114,25 @@ pub fn folder_suggestions(dir: &Path, rel: &str) -> Vec<Suggestion> {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
             if let Some(scripts) = v.get("scripts").and_then(|s| s.as_object()) {
                 let pm = package_manager(dir);
-                let is_vite = text.contains("\"vite\"") || scripts.get("dev").and_then(|d| d.as_str()).map(|d| d.contains("vite")).unwrap_or(false);
+                let is_vite = text.contains("\"vite\"")
+                    || scripts
+                        .get("dev")
+                        .and_then(|d| d.as_str())
+                        .map(|d| d.contains("vite"))
+                        .unwrap_or(false);
                 let mut names: Vec<&String> = scripts.keys().collect();
                 names.sort_by_key(|k| {
-                    SCRIPT_PRIORITY.iter().position(|p| p == &k.as_str()).unwrap_or(SCRIPT_PRIORITY.len())
+                    SCRIPT_PRIORITY
+                        .iter()
+                        .position(|p| p == &k.as_str())
+                        .unwrap_or(SCRIPT_PRIORITY.len())
                 });
                 for s in names {
-                    let label = if SCRIPT_PRIORITY.contains(&s.as_str()) { name.clone() } else { format!("{name}-{s}") };
+                    let label = if SCRIPT_PRIORITY.contains(&s.as_str()) {
+                        name.clone()
+                    } else {
+                        format!("{name}-{s}")
+                    };
                     let mut sug = mk(&label, script_command(pm, s), None, "node");
                     if is_vite && (s == "dev" || s == "serve" || s == "preview") {
                         sug.ready_pattern = Some("Local:".into());
@@ -116,14 +150,29 @@ pub fn folder_suggestions(dir: &Path, rel: &str) -> Vec<Suggestion> {
             let mut watch = mk(&name, "dotnet watch run".into(), None, "dotnet");
             watch.ready_pattern = Some("Now listening on".into());
             out.push(watch);
-            out.push(mk(&format!("{name}-run"), "dotnet run".into(), None, "dotnet"));
-        } else if text.contains("<OutputType>Exe</OutputType>") || text.contains("<OutputType>WinExe</OutputType>") {
+            out.push(mk(
+                &format!("{name}-run"),
+                "dotnet run".into(),
+                None,
+                "dotnet",
+            ));
+        } else if text.contains("<OutputType>Exe</OutputType>")
+            || text.contains("<OutputType>WinExe</OutputType>")
+        {
             out.push(mk(&name, "dotnet run".into(), None, "dotnet"));
         }
     }
 
     // Docker Compose
-    if ["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"].iter().any(|f| exists(dir, f)) {
+    if [
+        "docker-compose.yml",
+        "docker-compose.yaml",
+        "compose.yml",
+        "compose.yaml",
+    ]
+    .iter()
+    .any(|f| exists(dir, f))
+    {
         out.push(mk(
             &format!("{name}-compose"),
             "docker compose up".into(),
@@ -140,7 +189,12 @@ pub fn folder_suggestions(dir: &Path, rel: &str) -> Vec<Suggestion> {
         out.push(mk(&name, "go run .".into(), None, "go"));
     }
     if exists(dir, "manage.py") {
-        out.push(mk(&name, "python manage.py runserver".into(), None, "python"));
+        out.push(mk(
+            &name,
+            "python manage.py runserver".into(),
+            None,
+            "python",
+        ));
     } else if exists(dir, "main.py") {
         out.push(mk(&name, "python main.py".into(), None, "python"));
     } else if exists(dir, "app.py") {
@@ -178,7 +232,11 @@ pub fn detect_workspace(root: &Path) -> Vec<Suggestion> {
                     .collect();
                 kids.sort_by(|a, b| b.cmp(a)); // reversed: the stack pops in alphabetical order
                 for k in kids {
-                    let child_rel = if rel == "." { k.clone() } else { format!("{rel}\\{k}") };
+                    let child_rel = if rel == "." {
+                        k.clone()
+                    } else {
+                        format!("{rel}\\{k}")
+                    };
                     stack.push((dir.join(&k), child_rel, depth + 1));
                 }
             }
@@ -196,7 +254,9 @@ pub fn list_subfolders(root: &Path) -> Vec<String> {
         if out.len() >= 200 {
             break;
         }
-        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         let mut kids: Vec<String> = rd
             .filter_map(|e| e.ok())
             .filter(|e| e.path().is_dir())
@@ -205,7 +265,11 @@ pub fn list_subfolders(root: &Path) -> Vec<String> {
             .collect();
         kids.sort_by(|a, b| b.cmp(a));
         for k in kids {
-            let r = if rel.is_empty() { k.clone() } else { format!("{rel}\\{k}") };
+            let r = if rel.is_empty() {
+                k.clone()
+            } else {
+                format!("{rel}\\{k}")
+            };
             out.push(r.clone());
             if depth + 1 < 3 {
                 stack.push((dir.join(&k), r, depth + 1));
@@ -248,7 +312,11 @@ pub fn docker_containers() -> Vec<String> {
         use std::io::Read;
         let _ = o.read_to_string(&mut text);
     }
-    let mut names: Vec<String> = text.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+    let mut names: Vec<String> = text
+        .lines()
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty())
+        .collect();
     names.sort();
     names
 }
@@ -267,7 +335,11 @@ mod tests {
     #[test]
     fn node_scripts_dev_first_and_package_manager_from_lock_file() {
         let d = tempdir().unwrap();
-        write(d.path(), "package.json", r#"{"scripts":{"build":"x","dev":"vite","test":"y"}}"#);
+        write(
+            d.path(),
+            "package.json",
+            r#"{"scripts":{"build":"x","dev":"vite","test":"y"}}"#,
+        );
         let s = folder_suggestions(d.path(), ".");
         assert_eq!(s[0].command, "npm run dev");
         assert!(s[0].primary && !s[1].primary);
@@ -280,29 +352,59 @@ mod tests {
     #[test]
     fn vite_and_aspnet_get_a_ready_pattern_and_others_do_not() {
         let d = tempdir().unwrap();
-        write(d.path(), "package.json", r#"{"devDependencies":{"vite":"^5"},"scripts":{"dev":"vite","build":"vite build","lint":"eslint ."}}"#);
+        write(
+            d.path(),
+            "package.json",
+            r#"{"devDependencies":{"vite":"^5"},"scripts":{"dev":"vite","build":"vite build","lint":"eslint ."}}"#,
+        );
         let s = folder_suggestions(d.path(), ".");
         assert_eq!(s[0].ready_pattern.as_deref(), Some("Local:"));
-        assert!(s.iter().find(|x| x.command == "npm run build").unwrap().ready_pattern.is_none());
+        assert!(s
+            .iter()
+            .find(|x| x.command == "npm run build")
+            .unwrap()
+            .ready_pattern
+            .is_none());
         let n = tempdir().unwrap();
-        write(n.path(), "package.json", r#"{"scripts":{"start":"node server.js"}}"#);
+        write(
+            n.path(),
+            "package.json",
+            r#"{"scripts":{"start":"node server.js"}}"#,
+        );
         assert!(folder_suggestions(n.path(), ".")[0].ready_pattern.is_none());
         let a = tempdir().unwrap();
-        write(a.path(), "Api.csproj", r#"<Project Sdk="Microsoft.NET.Sdk.Web"></Project>"#);
-        assert_eq!(folder_suggestions(a.path(), ".")[0].ready_pattern.as_deref(), Some("Now listening on"));
+        write(
+            a.path(),
+            "Api.csproj",
+            r#"<Project Sdk="Microsoft.NET.Sdk.Web"></Project>"#,
+        );
+        assert_eq!(
+            folder_suggestions(a.path(), ".")[0]
+                .ready_pattern
+                .as_deref(),
+            Some("Now listening on")
+        );
     }
 
     #[test]
     fn npm_start_has_no_run() {
         let d = tempdir().unwrap();
-        write(d.path(), "package.json", r#"{"scripts":{"start":"node ."}}"#);
+        write(
+            d.path(),
+            "package.json",
+            r#"{"scripts":{"start":"node ."}}"#,
+        );
         assert_eq!(folder_suggestions(d.path(), ".")[0].command, "npm start");
     }
 
     #[test]
     fn dotnet_web_project_suggests_watch_run() {
         let d = tempdir().unwrap();
-        write(d.path(), "Api.csproj", r#"<Project Sdk="Microsoft.NET.Sdk.Web"></Project>"#);
+        write(
+            d.path(),
+            "Api.csproj",
+            r#"<Project Sdk="Microsoft.NET.Sdk.Web"></Project>"#,
+        );
         let s = folder_suggestions(d.path(), "backend\\Api");
         assert_eq!(s[0].command, "dotnet watch run");
         assert_eq!(s[0].cwd, "backend\\Api");
@@ -312,7 +414,11 @@ mod tests {
     #[test]
     fn dotnet_library_is_not_suggested() {
         let d = tempdir().unwrap();
-        write(d.path(), "Lib.csproj", r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup/></Project>"#);
+        write(
+            d.path(),
+            "Lib.csproj",
+            r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup/></Project>"#,
+        );
         assert!(folder_suggestions(d.path(), ".").is_empty());
     }
 
@@ -331,7 +437,10 @@ mod tests {
         write(d.path(), "Cargo.toml", "");
         write(d.path(), "go.mod", "");
         write(d.path(), "manage.py", "");
-        let cmds: Vec<String> = folder_suggestions(d.path(), ".").into_iter().map(|s| s.command).collect();
+        let cmds: Vec<String> = folder_suggestions(d.path(), ".")
+            .into_iter()
+            .map(|s| s.command)
+            .collect();
         assert!(cmds.contains(&"cargo run".to_string()));
         assert!(cmds.contains(&"go run .".to_string()));
         assert!(cmds.contains(&"python manage.py runserver".to_string()));
@@ -348,14 +457,32 @@ mod tests {
     fn detect_workspace_finds_the_qonsol_layout_and_skips_noise() {
         let d = tempdir().unwrap();
         write(d.path(), "docker-compose.yml", "services: {}");
-        write(d.path(), "backend/Qonsol.Api/Qonsol.Api.csproj", r#"<Project Sdk="Microsoft.NET.Sdk.Web"/>"#);
-        write(d.path(), "frontend/package.json", r#"{"scripts":{"dev":"vite"}}"#);
-        write(d.path(), "frontend/node_modules/leftpad/package.json", r#"{"scripts":{"start":"x"}}"#);
+        write(
+            d.path(),
+            "backend/Qonsol.Api/Qonsol.Api.csproj",
+            r#"<Project Sdk="Microsoft.NET.Sdk.Web"/>"#,
+        );
+        write(
+            d.path(),
+            "frontend/package.json",
+            r#"{"scripts":{"dev":"vite"}}"#,
+        );
+        write(
+            d.path(),
+            "frontend/node_modules/leftpad/package.json",
+            r#"{"scripts":{"start":"x"}}"#,
+        );
         write(d.path(), ".git/config", "");
         let s = detect_workspace(d.path());
-        let by_cwd: Vec<(&str, &str)> = s.iter().map(|x| (x.cwd.as_str(), x.command.as_str())).collect();
+        let by_cwd: Vec<(&str, &str)> = s
+            .iter()
+            .map(|x| (x.cwd.as_str(), x.command.as_str()))
+            .collect();
         assert!(by_cwd.contains(&(".", "docker compose up")), "{by_cwd:?}");
-        assert!(by_cwd.contains(&("backend\\Qonsol.Api", "dotnet watch run")), "{by_cwd:?}");
+        assert!(
+            by_cwd.contains(&("backend\\Qonsol.Api", "dotnet watch run")),
+            "{by_cwd:?}"
+        );
         assert!(by_cwd.contains(&("frontend", "npm run dev")), "{by_cwd:?}");
         assert_eq!(s.len(), 3, "node_modules must be skipped: {by_cwd:?}");
         assert!(s.iter().all(|x| x.primary));
@@ -364,7 +491,11 @@ mod tests {
     #[test]
     fn detect_respects_depth_limit() {
         let d = tempdir().unwrap();
-        write(d.path(), "a/b/c/d/e/package.json", r#"{"scripts":{"dev":"x"}}"#);
+        write(
+            d.path(),
+            "a/b/c/d/e/package.json",
+            r#"{"scripts":{"dev":"x"}}"#,
+        );
         assert!(detect_workspace(d.path()).is_empty());
     }
 
@@ -376,7 +507,10 @@ mod tests {
         write(d.path(), "node_modules/x/y.txt", "");
         write(d.path(), ".git/z", "");
         let s = list_subfolders(d.path());
-        assert_eq!(s, vec!["backend", "backend\\Api", "frontend", "frontend\\src"]);
+        assert_eq!(
+            s,
+            vec!["backend", "backend\\Api", "frontend", "frontend\\src"]
+        );
     }
 
     #[test]

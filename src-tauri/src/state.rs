@@ -20,7 +20,10 @@ pub enum Event {
     Spawned,
     SpawnFailed(String),
     /// The process ended by itself. `has_stop_command` decides Detached.
-    ProcessExited { code: i32, has_stop_command: bool },
+    ProcessExited {
+        code: i32,
+        has_stop_command: bool,
+    },
     StopRequested,
     /// Stop finished (tree gone, stop command done).
     StopCompleted,
@@ -28,14 +31,20 @@ pub enum Event {
 
 impl TermState {
     pub fn can_start(&self) -> bool {
-        matches!(self, TermState::Stopped | TermState::Exited { .. } | TermState::FailedToStart { .. })
+        matches!(
+            self,
+            TermState::Stopped | TermState::Exited { .. } | TermState::FailedToStart { .. }
+        )
     }
     pub fn can_stop(&self) -> bool {
         matches!(self, TermState::Running | TermState::Detached)
     }
     /// Counts as "up" for the app button and roll-up dot.
     pub fn is_up(&self) -> bool {
-        matches!(self, TermState::Running | TermState::Starting | TermState::Detached)
+        matches!(
+            self,
+            TermState::Running | TermState::Starting | TermState::Detached
+        )
     }
     #[cfg(test)]
     pub fn is_failed(&self) -> bool {
@@ -54,7 +63,13 @@ pub fn apply(state: &TermState, event: &Event) -> Option<TermState> {
         (Starting, SpawnFailed(r)) => Some(FailedToStart { reason: r.clone() }),
         // A user stop always ends in Stopped, whatever the killed process returned.
         (Stopping, ProcessExited { .. }) => Some(Stopping),
-        (Running, ProcessExited { code: 0, has_stop_command: true }) => Some(Detached),
+        (
+            Running,
+            ProcessExited {
+                code: 0,
+                has_stop_command: true,
+            },
+        ) => Some(Detached),
         (Running, ProcessExited { code, .. }) => Some(Exited { code: *code }),
         (Running, StopRequested) | (Detached, StopRequested) => Some(Stopping),
         (Stopping, StopCompleted) => Some(Stopped),
@@ -88,16 +103,28 @@ mod tests {
     use TermState::*;
 
     fn exit(code: i32, stop: bool) -> Event {
-        ProcessExited { code, has_stop_command: stop }
+        ProcessExited {
+            code,
+            has_stop_command: stop,
+        }
     }
 
     #[test]
     fn start_is_allowed_from_stopped_exited_failed_only() {
-        for s in [Stopped, Exited { code: 0 }, Exited { code: 3 }, FailedToStart { reason: "x".into() }] {
+        for s in [
+            Stopped,
+            Exited { code: 0 },
+            Exited { code: 3 },
+            FailedToStart { reason: "x".into() },
+        ] {
             assert_eq!(apply(&s, &StartRequested), Some(Starting), "{s:?}");
         }
         for s in [Starting, Running, Detached, Stopping] {
-            assert_eq!(apply(&s, &StartRequested), None, "{s:?} must ignore a second start");
+            assert_eq!(
+                apply(&s, &StartRequested),
+                None,
+                "{s:?} must ignore a second start"
+            );
         }
     }
 
@@ -115,7 +142,9 @@ mod tests {
     fn spawn_failure_gives_failed_with_reason() {
         assert_eq!(
             apply(&Starting, &SpawnFailed("no folder".into())),
-            Some(FailedToStart { reason: "no folder".into() })
+            Some(FailedToStart {
+                reason: "no folder".into()
+            })
         );
     }
 
@@ -146,7 +175,13 @@ mod tests {
 
     #[test]
     fn stop_is_ignored_when_not_running() {
-        for s in [Stopped, Starting, Stopping, Exited { code: 0 }, FailedToStart { reason: "x".into() }] {
+        for s in [
+            Stopped,
+            Starting,
+            Stopping,
+            Exited { code: 0 },
+            FailedToStart { reason: "x".into() },
+        ] {
             assert_eq!(apply(&s, &StopRequested), None, "{s:?}");
         }
     }
@@ -166,7 +201,10 @@ mod tests {
         assert_eq!(rollup(&[Running, Running]), "green");
         assert_eq!(rollup(&[Detached, Running, Running]), "green");
         assert_eq!(rollup(&[Running, Stopped]), "amber");
-        assert_eq!(rollup(&[Running, FailedToStart { reason: "x".into() }]), "red");
+        assert_eq!(
+            rollup(&[Running, FailedToStart { reason: "x".into() }]),
+            "red"
+        );
         assert_eq!(rollup(&[Exited { code: 2 }, Stopped]), "red");
         assert_eq!(rollup(&[Exited { code: 0 }, Stopped]), "grey");
     }

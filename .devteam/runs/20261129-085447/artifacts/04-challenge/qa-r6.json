@@ -1,0 +1,24 @@
+{
+  "findings": [
+    {
+      "cites": "TEST-001",
+      "severity": "blocking",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "line": 87,
+      "evidence": "Every create_branch/rename_branch call in the suite uses invalid input and asserts is_err: line 87 (bad name), lines 91-95 (bad rename names), line 167 (bad start point). No test calls create_branch(dir, \"feature\", <valid commit>, true|false) or rename_branch(dir, \"old\", \"new\") and then inspects the repository. src-tauri/src/git.rs:365-403 implements both. The window tests that name R2 (src/state/useGit.test.tsx:129 and src/features/git/GitDialogs.test.tsx:91-121) mock src/api, so they would pass even if the core create/rename did nothing.",
+      "description": "R2 is named by tests but its core create and rename success paths are not proven, so TEST-001 is not met for R2. If create_branch ignored start_point or switchTo, or rename_branch renamed the wrong ref or detached HEAD, the whole suite would still pass. Add core tests against a real repo for create at the current branch and at a past commit with switch on and off, create in detached HEAD, and rename keeping the same commits and, when current, the checkout."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src/features/git/git.test.tsx:328 'R7: right-clicking a commit row does not toggle it, but Enter or Space on the focused row does' asserts aria-expanded stays false and no file list opens after fireEvent.contextMenu, then Enter toggles open/closed and Space toggles again. src/features/git/git.test.tsx:477 'R7: arrow keys move through the menu and Enter runs the highlighted action' opens the branch menu, presses ArrowDown twice and Enter, and asserts Rename fired. Both pass: npx vitest run src/features/git/git.test.tsx src/features/apps/SidePane.test.tsx -> 55 tests passed (43 in git.test.tsx)."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "src/features/apps/SidePane.test.tsx:128 'A5: blocking panes still dim and disable the app behind, so Dialog and the branch picker stay modal' still renders a bare <SidePane> and asserts only at line 134 that the package detail pane is inert; it never renders Dialog or BranchMenu. No test in src/features/apps or src/features/git renders Dialog/BranchMenu and checks the detail pane is inert/aria-hidden, so passing nonBlocking to either would fail nothing. GitDrawer still has no Escape test: its only close test (src/features/git/git.test.tsx:578 'closes') clicks Close, so mounting it with an ignored onClose/active would leave every test green."
+    }
+  ]
+}

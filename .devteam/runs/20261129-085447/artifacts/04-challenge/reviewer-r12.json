@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-3",
+      "status": "fixed",
+      "evidence": "BranchMenu.tsx:71-103 now wraps the local branch rows in a GitContextMenu labelled 'Branch actions', with data-git-kind=\"branch\" and data-git-name on both the row div (74-79) and the pick button (80-83), so right-clicking a branch in the branch pane opens Switch/Rename/Delete (Delete omitted for the current branch, lines 42-44). The new regression test git.test.tsx:217-244 fires contextMenu on the 'feature/login' row, finds the 'Branch actions' menu with all three menuitems, runs Rename, and separately checks the current branch gets no Delete and a disabled Switch; it passes in the targeted run (61 passed across git.test.tsx and SidePane.test.tsx) and in the full suite."
+    },
+    {
+      "id": "REV-4",
+      "status": "fixed",
+      "evidence": "SidePane.tsx:19-27 surfaceIsOpenAbove() now also returns true for any [role=\"menu\"] rendered outside the pane's own content, not just a [role=dialog][aria-modal=true], so the capture-phase Escape handler (lines 101-111) yields to a portaled Radix context menu instead of closing the pane. The new regression test git.test.tsx:621-650 renders the real GitDrawer (real SidePane) + HistoryView, right-clicks a commit row, presses Escape, and asserts the menu is gone, onClose was not called and the Git complementary pane is still mounted; it passes. SidePane.test.tsx still passes all 15 Escape/dialog/modal cases; full suite: 885 passed with 1 unrelated load timeout in components.test.tsx that passes when that file is run alone (36/36), and npm run lint is clean."
+    }
+  ]
+}

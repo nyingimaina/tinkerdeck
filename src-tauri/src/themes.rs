@@ -13,18 +13,29 @@ fn empty() -> Value {
 }
 
 fn check(v: &Value) -> Result<(), String> {
-    let obj = v.as_object().ok_or("The theme settings must be an object.")?;
+    let obj = v
+        .as_object()
+        .ok_or("The theme settings must be an object.")?;
     match obj.get("active") {
         None | Some(Value::Null) => {}
         Some(Value::String(s)) if s.len() <= 200 => {}
         _ => return Err("The chosen theme is not valid.".into()),
     }
-    let list = obj.get("imported").and_then(|i| i.as_array()).ok_or("The imported themes must be a list.")?;
+    let list = obj
+        .get("imported")
+        .and_then(|i| i.as_array())
+        .ok_or("The imported themes must be a list.")?;
     if list.len() > MAX_THEMES {
-        return Err(format!("At most {MAX_THEMES} imported themes can be kept. Remove some first."));
+        return Err(format!(
+            "At most {MAX_THEMES} imported themes can be kept. Remove some first."
+        ));
     }
     for t in list {
-        let ok = t.get("id").and_then(|x| x.as_str()).is_some_and(|s| !s.is_empty() && s.len() <= 120) && t.get("name").and_then(|x| x.as_str()).is_some();
+        let ok = t
+            .get("id")
+            .and_then(|x| x.as_str())
+            .is_some_and(|s| !s.is_empty() && s.len() <= 120)
+            && t.get("name").and_then(|x| x.as_str()).is_some();
         if !ok {
             return Err("An imported theme is missing its id or name.".into());
         }
@@ -34,11 +45,16 @@ fn check(v: &Value) -> Result<(), String> {
 
 pub fn load(dir: &Path) -> Value {
     let path = dir.join(FILE);
-    let Ok(text) = std::fs::read_to_string(&path) else { return empty() };
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return empty();
+    };
     match serde_json::from_str::<Value>(&text) {
         Ok(v) if check(&v).is_ok() => v,
         _ => {
-            let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
             let _ = std::fs::rename(&path, dir.join(format!("{FILE}.corrupt-{secs}")));
             empty()
         }
@@ -49,7 +65,9 @@ pub fn save(dir: &Path, v: &Value) -> Result<(), String> {
     check(v)?;
     let bytes = serde_json::to_vec_pretty(v).map_err(|e| e.to_string())?;
     if bytes.len() > MAX_BYTES {
-        return Err("The theme settings are too large to save. Remove some imported themes.".into());
+        return Err(
+            "The theme settings are too large to save. Remove some imported themes.".into(),
+        );
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let (path, tmp) = (dir.join(FILE), dir.join(format!("{FILE}.tmp")));
@@ -84,7 +102,11 @@ mod tests {
     #[test]
     fn a_choice_with_no_imports_is_fine() {
         let d = TempDir::new().unwrap();
-        save(d.path(), &json!({ "active": "tinkerdeck-light", "imported": [] })).unwrap();
+        save(
+            d.path(),
+            &json!({ "active": "tinkerdeck-light", "imported": [] }),
+        )
+        .unwrap();
         assert_eq!(load(d.path())["active"], "tinkerdeck-light");
     }
 
@@ -110,7 +132,9 @@ mod tests {
     #[test]
     fn there_is_a_limit_on_how_much_can_be_stored() {
         let d = TempDir::new().unwrap();
-        let many: Vec<_> = (0..61).map(|i| json!({ "id": format!("t{i}"), "name": "n" })).collect();
+        let many: Vec<_> = (0..61)
+            .map(|i| json!({ "id": format!("t{i}"), "name": "n" }))
+            .collect();
         assert!(save(d.path(), &json!({ "active": null, "imported": many })).is_err());
         let big = json!({ "active": null, "imported": [{ "id": "t", "name": "n", "blob": "x".repeat(4 * 1024 * 1024) }] });
         assert!(save(d.path(), &big).unwrap_err().contains("too large"));
@@ -121,7 +145,10 @@ mod tests {
         let d = TempDir::new().unwrap();
         std::fs::write(d.path().join("themes.json"), "{ nope").unwrap();
         assert_eq!(load(d.path()), json!({ "active": null, "imported": [] }));
-        let aside = std::fs::read_dir(d.path()).unwrap().filter_map(|e| e.ok()).any(|e| e.file_name().to_string_lossy().contains("corrupt"));
+        let aside = std::fs::read_dir(d.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .any(|e| e.file_name().to_string_lossy().contains("corrupt"));
         assert!(aside);
     }
 }

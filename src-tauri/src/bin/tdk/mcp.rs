@@ -20,8 +20,10 @@ fn tool(name: &str, description: &str, props: Value, required: &[&str]) -> Value
 }
 
 pub fn tools() -> Value {
-    let workspace = json!({ "type": "string", "description": "Workspace name, unique prefix or id" });
-    let term = json!({ "type": "string", "description": "Terminal name, or \"console\" / \"console:2\"" });
+    let workspace =
+        json!({ "type": "string", "description": "Workspace name, unique prefix or id" });
+    let term =
+        json!({ "type": "string", "description": "Terminal name, or \"console\" / \"console:2\"" });
     json!([
         tool("td_status", "All workspaces with their terminals' states (and git branch if git=true). Start here. Reply ends with `rev`; pass it back as `since` to get just \"unchanged\".", json!({ "git": { "type": "boolean", "description": "add branch, dirty, ahead, behind" }, "since": { "type": "string", "description": "rev from the previous reply; same state returns unchanged" } }), &[]),
         tool("td_up", "Start every terminal of a workspace in order and (default) wait until each is READY, or one fails.", json!({ "workspace": workspace, "wait": { "type": "boolean", "description": "default true: return when ready or failed" }, "timeout_s": { "type": "integer", "description": "wait limit, default 120" } }), &["workspace"]),
@@ -47,7 +49,12 @@ pub struct Session {
 }
 
 fn cursor_key(args: &Value) -> String {
-    let get = |k: &str| args.get(k).and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+    let get = |k: &str| {
+        args.get(k)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_lowercase()
+    };
     format!("{}|{}", get("workspace"), get("terminal"))
 }
 
@@ -81,7 +88,12 @@ pub fn route(name: &str, args: &Value) -> Result<(String, Value), String> {
             // brief by default: the cheapest honest answer; `format: "full"` opts out
             let mut a = args.clone();
             if let Some(o) = a.as_object_mut() {
-                if !o.contains_key("format") && !o.contains_key("brief") && !o.contains_key("grep") && !o.contains_key("errors") && !o.contains_key("dedupe") {
+                if !o.contains_key("format")
+                    && !o.contains_key("brief")
+                    && !o.contains_key("grep")
+                    && !o.contains_key("errors")
+                    && !o.contains_key("dedupe")
+                {
                     o.insert("format".into(), json!("brief"));
                 }
             }
@@ -91,7 +103,10 @@ pub fn route(name: &str, args: &Value) -> Result<(String, Value), String> {
         "td_detect" => direct("workspace.detect"),
         "td_shells" => direct("shells"),
         "td_git" => {
-            let op = args.get("op").and_then(|o| o.as_str()).ok_or("Missing \"op\".")?;
+            let op = args
+                .get("op")
+                .and_then(|o| o.as_str())
+                .ok_or("Missing \"op\".")?;
             let mut a = args.clone();
             if let Some(o) = a.as_object_mut() {
                 o.remove("op");
@@ -106,13 +121,26 @@ pub fn route(name: &str, args: &Value) -> Result<(String, Value), String> {
 pub fn format_result(name: &str, v: &Value) -> String {
     let str_of = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("");
     match name {
-        "td_status" if v.get("unchanged").is_some() => format!("unchanged (rev {})", v["rev"].as_str().unwrap_or("")),
-        "td_status" if v.get("apps").is_some() => format!("{}\n-- rev {}", v["apps"], v["rev"].as_str().unwrap_or("")),
+        "td_status" if v.get("unchanged").is_some() => {
+            format!("unchanged (rev {})", v["rev"].as_str().unwrap_or(""))
+        }
+        "td_status" if v.get("apps").is_some() => {
+            format!("{}\n-- rev {}", v["apps"], v["rev"].as_str().unwrap_or(""))
+        }
         "td_up" if v.get("ready").is_some() => {
             let secs = v["elapsed_ms"].as_f64().unwrap_or(0.0) / 1000.0;
             let terms = v["terminals"].as_array().cloned().unwrap_or_default();
             if v["ready"] == true {
-                let names: Vec<String> = terms.iter().map(|t| format!("{} {}", t["name"].as_str().unwrap_or(""), t["state"].as_str().unwrap_or(""))).collect();
+                let names: Vec<String> = terms
+                    .iter()
+                    .map(|t| {
+                        format!(
+                            "{} {}",
+                            t["name"].as_str().unwrap_or(""),
+                            t["state"].as_str().unwrap_or("")
+                        )
+                    })
+                    .collect();
                 format!("READY in {secs:.1}s: {}", names.join(", "))
             } else {
                 let mut out = match v.get("failed").and_then(|f| f.as_str()) {
@@ -120,8 +148,18 @@ pub fn format_result(name: &str, v: &Value) -> String {
                     None => format!("NOT READY after {secs:.1}s (timed out)"),
                 };
                 for t in terms.iter().filter(|t| t["ready"] != true) {
-                    out.push_str(&format!("\n- {} [{}]", t["name"].as_str().unwrap_or(""), t["state"].as_str().unwrap_or("")));
-                    for l in t.get("tail").and_then(|x| x.as_str()).unwrap_or("").lines().take(6) {
+                    out.push_str(&format!(
+                        "\n- {} [{}]",
+                        t["name"].as_str().unwrap_or(""),
+                        t["state"].as_str().unwrap_or("")
+                    ));
+                    for l in t
+                        .get("tail")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .lines()
+                        .take(6)
+                    {
                         out.push_str(&format!("\n    {l}"));
                     }
                 }
@@ -144,8 +182,20 @@ pub fn format_result(name: &str, v: &Value) -> String {
             str_of("text")
         ),
         "td_run" => {
-            let head = if v["timedOut"] == true { "timed out".to_string() } else { format!("exit {}", v["exit"]) };
-            format!("{head}{}\n{}", if v["truncated"] == true { " (output cut)" } else { "" }, str_of("text"))
+            let head = if v["timedOut"] == true {
+                "timed out".to_string()
+            } else {
+                format!("exit {}", v["exit"])
+            };
+            format!(
+                "{head}{}\n{}",
+                if v["truncated"] == true {
+                    " (output cut)"
+                } else {
+                    ""
+                },
+                str_of("text")
+            )
         }
         _ => v.to_string(),
     }
@@ -157,18 +207,27 @@ fn error(id: &Value, code: i64, message: &str) -> Value {
 
 /// Handle one JSON-RPC message with a fresh session (used by the tests); `call` runs an engine method.
 #[cfg(test)]
-pub fn handle(msg: &Value, call: &mut dyn FnMut(&str, Value) -> Result<Value, String>) -> Option<Value> {
+pub fn handle(
+    msg: &Value,
+    call: &mut dyn FnMut(&str, Value) -> Result<Value, String>,
+) -> Option<Value> {
     handle_with(msg, call, &mut Session::default())
 }
 
 /// Like `handle`, with per-connection state (log cursors for `new: true`).
-pub fn handle_with(msg: &Value, call: &mut dyn FnMut(&str, Value) -> Result<Value, String>, session: &mut Session) -> Option<Value> {
+pub fn handle_with(
+    msg: &Value,
+    call: &mut dyn FnMut(&str, Value) -> Result<Value, String>,
+    session: &mut Session,
+) -> Option<Value> {
     let id = msg.get("id").cloned();
     let method = msg.get("method").and_then(|m| m.as_str()).unwrap_or("");
     let id = id?; // a notification has no id and gets no reply
     match method {
         "initialize" => {
-            let want = msg["params"]["protocolVersion"].as_str().unwrap_or(PROTOCOL);
+            let want = msg["params"]["protocolVersion"]
+                .as_str()
+                .unwrap_or(PROTOCOL);
             Some(json!({ "jsonrpc": "2.0", "id": id, "result": {
                 "protocolVersion": want,
                 "capabilities": { "tools": {} },
@@ -180,7 +239,10 @@ pub fn handle_with(msg: &Value, call: &mut dyn FnMut(&str, Value) -> Result<Valu
         "tools/list" => Some(json!({ "jsonrpc": "2.0", "id": id, "result": { "tools": tools() } })),
         "tools/call" => {
             let name = msg["params"]["name"].as_str().unwrap_or("");
-            let args = msg["params"].get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let args = msg["params"]
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
             let (m, mut params) = match route(name, &args) {
                 Ok(r) => r,
                 Err(e) => return Some(error(&id, -32602, &e)),
@@ -190,7 +252,10 @@ pub fn handle_with(msg: &Value, call: &mut dyn FnMut(&str, Value) -> Result<Valu
                 if let Some(o) = params.as_object_mut() {
                     let wants_new = o.remove("new").and_then(|n| n.as_bool()).unwrap_or(false);
                     if wants_new && !o.contains_key("since") {
-                        o.insert("since".into(), json!(session.cursors.get(&key).copied().unwrap_or(0)));
+                        o.insert(
+                            "since".into(),
+                            json!(session.cursors.get(&key).copied().unwrap_or(0)),
+                        );
                     }
                 }
             }
@@ -205,7 +270,9 @@ pub fn handle_with(msg: &Value, call: &mut dyn FnMut(&str, Value) -> Result<Valu
                 }
                 Err(e) => (e, true),
             };
-            Some(json!({ "jsonrpc": "2.0", "id": id, "result": { "content": [{ "type": "text", "text": text }], "isError": is_error } }))
+            Some(
+                json!({ "jsonrpc": "2.0", "id": id, "result": { "content": [{ "type": "text", "text": text }], "isError": is_error } }),
+            )
         }
         other => Some(error(&id, -32601, &format!("Method not found: {other}"))),
     }
@@ -224,20 +291,27 @@ pub fn run_stdio() -> i32 {
         }
         let reply = match serde_json::from_str::<Value>(&line) {
             Err(e) => Some(error(&Value::Null, -32700, &format!("Parse error: {e}"))),
-            Ok(msg) => handle_with(&msg, &mut |method, params| {
-                if client.is_none() {
-                    client = Some(crate::client::Client::connect(true)?);
-                }
-                match client.as_mut().map(|c| c.call(method, params.clone())) {
-                    Some(Err(e)) if e.starts_with("Lost the connection") || e.contains("closed the connection") => {
-                        // the app restarted: reconnect once
+            Ok(msg) => handle_with(
+                &msg,
+                &mut |method, params| {
+                    if client.is_none() {
                         client = Some(crate::client::Client::connect(true)?);
-                        client.as_mut().ok_or("not connected")?.call(method, params)
                     }
-                    Some(r) => r,
-                    None => Err("not connected".into()),
-                }
-            }, &mut session),
+                    match client.as_mut().map(|c| c.call(method, params.clone())) {
+                        Some(Err(e))
+                            if e.starts_with("Lost the connection")
+                                || e.contains("closed the connection") =>
+                        {
+                            // the app restarted: reconnect once
+                            client = Some(crate::client::Client::connect(true)?);
+                            client.as_mut().ok_or("not connected")?.call(method, params)
+                        }
+                        Some(r) => r,
+                        None => Err("not connected".into()),
+                    }
+                },
+                &mut session,
+            ),
         };
         if let Some(r) = reply {
             if writeln!(out, "{r}").is_err() || out.flush().is_err() {
@@ -263,38 +337,91 @@ mod tests {
 
     #[test]
     fn initialize_announces_tools_and_cheap_usage_instructions() {
-        let (r, _) = run(json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-03-26" } }), Ok(json!(null)));
+        let (r, _) = run(
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-03-26" } }),
+            Ok(json!(null)),
+        );
         let r = r.unwrap();
         assert_eq!(r["result"]["protocolVersion"], "2025-03-26");
         assert!(r["result"]["capabilities"]["tools"].is_object());
         assert_eq!(r["result"]["serverInfo"]["name"], "tinkerdeck");
-        assert!(r["result"]["instructions"].as_str().unwrap().contains("td_wait"));
+        assert!(r["result"]["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("td_wait"));
     }
 
     #[test]
     fn notifications_get_no_reply_and_ping_works() {
-        assert!(run(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }), Ok(json!(null))).0.is_none());
-        assert_eq!(run(json!({ "jsonrpc": "2.0", "id": 5, "method": "ping" }), Ok(json!(null))).0.unwrap()["result"], json!({}));
+        assert!(run(
+            json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+            Ok(json!(null))
+        )
+        .0
+        .is_none());
+        assert_eq!(
+            run(
+                json!({ "jsonrpc": "2.0", "id": 5, "method": "ping" }),
+                Ok(json!(null))
+            )
+            .0
+            .unwrap()["result"],
+            json!({})
+        );
     }
 
     #[test]
     fn the_tool_list_is_small_valid_and_cheap() {
-        let (r, _) = run(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }), Ok(json!(null)));
+        let (r, _) = run(
+            json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }),
+            Ok(json!(null)),
+        );
         let list = r.unwrap()["result"]["tools"].clone();
-        let names: Vec<&str> = list.as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-        for n in ["td_status", "td_up", "td_down", "td_start", "td_stop", "td_restart", "td_logs", "td_wait", "td_send", "td_run", "td_git", "td_add", "td_detect", "td_shells"] {
+        let names: Vec<&str> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        for n in [
+            "td_status",
+            "td_up",
+            "td_down",
+            "td_start",
+            "td_stop",
+            "td_restart",
+            "td_logs",
+            "td_wait",
+            "td_send",
+            "td_run",
+            "td_git",
+            "td_add",
+            "td_detect",
+            "td_shells",
+        ] {
             assert!(names.contains(&n), "missing {n}");
         }
         for t in list.as_array().unwrap() {
             assert_eq!(t["inputSchema"]["type"], "object");
-            assert!(t["description"].as_str().unwrap().len() < 260, "{}", t["name"]);
+            assert!(
+                t["description"].as_str().unwrap().len() < 260,
+                "{}",
+                t["name"]
+            );
             let props = t["inputSchema"]["properties"].as_object().unwrap();
             for req in t["inputSchema"]["required"].as_array().unwrap() {
-                assert!(props.contains_key(req.as_str().unwrap()), "{} requires an undeclared property", t["name"]);
+                assert!(
+                    props.contains_key(req.as_str().unwrap()),
+                    "{} requires an undeclared property",
+                    t["name"]
+                );
             }
         }
         let size = serde_json::to_string(&list).unwrap().len();
-        assert!(size < 9000, "the tool list must stay cheap, got {size} bytes");
+        assert!(
+            size < 9000,
+            "the tool list must stay cheap, got {size} bytes"
+        );
     }
 
     #[test]
@@ -302,15 +429,38 @@ mod tests {
         let cases = [
             ("td_status", json!({ "git": true }), "status"),
             ("td_up", json!({ "workspace": "Shop" }), "workspace.up"),
-            ("td_start", json!({ "workspace": "Shop", "terminal": "api" }), "term.start"),
-            ("td_logs", json!({ "workspace": "Shop", "terminal": "api", "since": 5 }), "term.logs"),
-            ("td_wait", json!({ "workspace": "Shop", "terminal": "web", "pattern": "Local:" }), "term.wait"),
-            ("td_send", json!({ "workspace": "Shop", "terminal": "console", "text": "ls" }), "term.send"),
-            ("td_run", json!({ "workspace": "Shop", "command": "npm test" }), "run"),
+            (
+                "td_start",
+                json!({ "workspace": "Shop", "terminal": "api" }),
+                "term.start",
+            ),
+            (
+                "td_logs",
+                json!({ "workspace": "Shop", "terminal": "api", "since": 5 }),
+                "term.logs",
+            ),
+            (
+                "td_wait",
+                json!({ "workspace": "Shop", "terminal": "web", "pattern": "Local:" }),
+                "term.wait",
+            ),
+            (
+                "td_send",
+                json!({ "workspace": "Shop", "terminal": "console", "text": "ls" }),
+                "term.send",
+            ),
+            (
+                "td_run",
+                json!({ "workspace": "Shop", "command": "npm test" }),
+                "run",
+            ),
             ("td_add", json!({ "path": "E:\\x" }), "workspace.add"),
         ];
         for (tool, args, method) in cases {
-            let (_, seen) = run(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } }), Ok(json!({})));
+            let (_, seen) = run(
+                json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } }),
+                Ok(json!({})),
+            );
             assert_eq!(seen[0].0, method, "{tool}");
             // the engine receives everything the caller sent (defaults may be added on top)
             for (k, v) in args.as_object().unwrap() {
@@ -326,8 +476,14 @@ mod tests {
             Ok(json!({ "commit": "abc1234" })),
         );
         assert_eq!(seen[0].0, "git.commit");
-        assert_eq!(seen[0].1, json!({ "workspace": "Shop", "message": "m", "all": true }));
-        let (r, seen) = run(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "td_git", "arguments": { "workspace": "Shop" } } }), Ok(json!({})));
+        assert_eq!(
+            seen[0].1,
+            json!({ "workspace": "Shop", "message": "m", "all": true })
+        );
+        let (r, seen) = run(
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "td_git", "arguments": { "workspace": "Shop" } } }),
+            Ok(json!({})),
+        );
         assert!(seen.is_empty());
         assert_eq!(r.unwrap()["error"]["code"], -32602);
     }
@@ -338,21 +494,51 @@ mod tests {
         let list = tools();
         let tools = list.as_array().unwrap();
         let concept_words = |s: &str| -> Vec<String> {
-            s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| w.to_lowercase()).collect()
+            s.split(|c: char| !c.is_alphanumeric())
+                .filter(|w| !w.is_empty())
+                .map(|w| w.to_lowercase())
+                .collect()
         };
         for t in tools {
             let name = t["name"].as_str().unwrap();
             let props = t["inputSchema"]["properties"].as_object().unwrap();
-            assert!(!props.contains_key("app"), "{name} still takes an `app` argument");
+            assert!(
+                !props.contains_key("app"),
+                "{name} still takes an `app` argument"
+            );
             let description = t["description"].as_str().unwrap();
             for w in concept_words(description) {
-                assert!(w != "app" && w != "apps" && w != "project" && w != "projects", "{name} description still names the old concept: {description}");
+                assert!(
+                    w != "app" && w != "apps" && w != "project" && w != "projects",
+                    "{name} description still names the old concept: {description}"
+                );
             }
         }
-        for name in ["td_up", "td_down", "td_start", "td_stop", "td_restart", "td_logs", "td_wait", "td_send", "td_run", "td_git"] {
+        for name in [
+            "td_up",
+            "td_down",
+            "td_start",
+            "td_stop",
+            "td_restart",
+            "td_logs",
+            "td_wait",
+            "td_send",
+            "td_run",
+            "td_git",
+        ] {
             let t = tools.iter().find(|t| t["name"] == name).unwrap();
-            assert!(t["inputSchema"]["properties"].get("workspace").is_some(), "{name} must take a workspace argument");
-            assert!(t["inputSchema"]["required"].as_array().unwrap().iter().any(|r| r == "workspace"), "{name} must require workspace");
+            assert!(
+                t["inputSchema"]["properties"].get("workspace").is_some(),
+                "{name} must take a workspace argument"
+            );
+            assert!(
+                t["inputSchema"]["required"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|r| r == "workspace"),
+                "{name} must require workspace"
+            );
         }
         for (tool, args, method) in [
             ("td_up", json!({ "workspace": "Shop" }), "workspace.up"),
@@ -369,34 +555,75 @@ mod tests {
         let guide = LLM_GUIDE.to_lowercase();
         let short = LLMS_TXT.to_lowercase();
         for doc in [&guide, &short] {
-            assert!(doc.contains("workspace"), "the LLM docs must speak of workspaces");
-            assert!(!doc.contains("**apps**"), "the LLM docs still name the concept apps");
+            assert!(
+                doc.contains("workspace"),
+                "the LLM docs must speak of workspaces"
+            );
+            assert!(
+                !doc.contains("**apps**"),
+                "the LLM docs still name the concept apps"
+            );
         }
     }
 
     #[test]
     fn results_are_compact_text_and_engine_errors_are_tool_errors_not_protocol_errors() {
-        let (r, _) = run(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "td_status", "arguments": {} } }), Ok(json!([{ "app": "Shop", "state": "running" }])));
+        let (r, _) = run(
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "td_status", "arguments": {} } }),
+            Ok(json!([{ "app": "Shop", "state": "running" }])),
+        );
         let r = r.unwrap();
         assert_eq!(r["result"]["isError"], false);
-        assert_eq!(r["result"]["content"][0]["text"], "[{\"app\":\"Shop\",\"state\":\"running\"}]");
-        let (e, _) = run(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "td_up", "arguments": { "workspace": "zz" } } }), Err("No single workspace matches \"zz\".".into()));
+        assert_eq!(
+            r["result"]["content"][0]["text"],
+            "[{\"app\":\"Shop\",\"state\":\"running\"}]"
+        );
+        let (e, _) = run(
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "td_up", "arguments": { "workspace": "zz" } } }),
+            Err("No single workspace matches \"zz\".".into()),
+        );
         let e = e.unwrap();
         assert_eq!(e["result"]["isError"], true);
-        assert!(e["result"]["content"][0]["text"].as_str().unwrap().contains("No single workspace"));
+        assert!(e["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("No single workspace"));
         assert!(e.get("error").is_none());
     }
 
     #[test]
     fn logs_wait_and_run_have_short_plain_forms() {
-        assert_eq!(format_result("td_logs", &json!({ "text": "a\nb", "cursor": 42, "state": "running", "truncated": false })), "a\nb\n-- cursor 42, running");
-        assert!(format_result("td_logs", &json!({ "text": "x", "cursor": 1, "state": "running", "truncated": true })).ends_with("earlier output cut"));
         assert_eq!(
-            format_result("td_wait", &json!({ "ok": true, "reason": "matched", "state": "running", "text": "Local: http://x", "elapsed_ms": 1500 })),
+            format_result(
+                "td_logs",
+                &json!({ "text": "a\nb", "cursor": 42, "state": "running", "truncated": false })
+            ),
+            "a\nb\n-- cursor 42, running"
+        );
+        assert!(format_result(
+            "td_logs",
+            &json!({ "text": "x", "cursor": 1, "state": "running", "truncated": true })
+        )
+        .ends_with("earlier output cut"));
+        assert_eq!(
+            format_result(
+                "td_wait",
+                &json!({ "ok": true, "reason": "matched", "state": "running", "text": "Local: http://x", "elapsed_ms": 1500 })
+            ),
             "ok: matched (running) 1.5s\nLocal: http://x"
         );
-        assert_eq!(format_result("td_run", &json!({ "exit": 0, "timedOut": false, "text": "done", "truncated": false })), "exit 0\ndone");
-        assert!(format_result("td_run", &json!({ "exit": null, "timedOut": true, "text": "", "truncated": false })).starts_with("timed out"));
+        assert_eq!(
+            format_result(
+                "td_run",
+                &json!({ "exit": 0, "timedOut": false, "text": "done", "truncated": false })
+            ),
+            "exit 0\ndone"
+        );
+        assert!(format_result(
+            "td_run",
+            &json!({ "exit": null, "timedOut": true, "text": "", "truncated": false })
+        )
+        .starts_with("timed out"));
     }
 
     // ---- documentation must keep up with the functionality (BRS 7.12)
@@ -407,18 +634,30 @@ mod tests {
     fn the_guide_documents_every_tool_and_every_parameter_of_every_tool() {
         for t in tools().as_array().unwrap() {
             let name = t["name"].as_str().unwrap();
-            assert!(LLM_GUIDE.contains(&format!("`{name}`")), "README-LLM.md does not mention the tool {name}");
+            assert!(
+                LLM_GUIDE.contains(&format!("`{name}`")),
+                "README-LLM.md does not mention the tool {name}"
+            );
             for key in t["inputSchema"]["properties"].as_object().unwrap().keys() {
-                assert!(LLM_GUIDE.contains(&format!("`{key}`")), "README-LLM.md does not document `{key}` (a parameter of {name})");
+                assert!(
+                    LLM_GUIDE.contains(&format!("`{key}`")),
+                    "README-LLM.md does not document `{key}` (a parameter of {name})"
+                );
             }
             if let Some(e) = t["inputSchema"]["properties"]["format"]["enum"].as_array() {
                 for v in e {
-                    assert!(LLM_GUIDE.contains(v.as_str().unwrap()), "enum value {v} of {name} is undocumented");
+                    assert!(
+                        LLM_GUIDE.contains(v.as_str().unwrap()),
+                        "enum value {v} of {name} is undocumented"
+                    );
                 }
             }
             if let Some(e) = t["inputSchema"]["properties"]["op"]["enum"].as_array() {
                 for v in e {
-                    assert!(LLM_GUIDE.contains(&format!("`{}`", v.as_str().unwrap())), "git op {v} is undocumented");
+                    assert!(
+                        LLM_GUIDE.contains(&format!("`{}`", v.as_str().unwrap())),
+                        "git op {v} is undocumented"
+                    );
                 }
             }
         }
@@ -432,25 +671,85 @@ mod tests {
             .filter(|w| w.starts_with("--") && w.len() > 2)
             .map(String::from)
             .collect();
-        assert!(flags.len() >= 15, "expected to find the flags in the help text, found {flags:?}");
+        assert!(
+            flags.len() >= 15,
+            "expected to find the flags in the help text, found {flags:?}"
+        );
         for f in &flags {
-            assert!(LLM_GUIDE.contains(f.as_str()), "README-LLM.md does not mention the flag {f}");
+            assert!(
+                LLM_GUIDE.contains(f.as_str()),
+                "README-LLM.md does not mention the flag {f}"
+            );
         }
-        for cmd in ["status", "up", "down", "add", "detect", "start", "stop", "restart", "logs", "wait", "send", "run", "git", "shells", "doctor", "ping", "update", "ui", "quit", "mcp install", "mcp status", "mcp config", "mcp uninstall", "llms", "version", "help"] {
-            assert!(LLM_GUIDE.contains(&format!("tdk {cmd}")) || LLM_GUIDE.contains(&format!("{cmd} ")) || LLM_GUIDE.contains(&format!("`{cmd}`")), "README-LLM.md does not mention the command {cmd}");
-            assert!(crate::cli::HELP.contains(cmd), "tdk help does not mention {cmd}");
+        for cmd in [
+            "status",
+            "up",
+            "down",
+            "add",
+            "detect",
+            "start",
+            "stop",
+            "restart",
+            "logs",
+            "wait",
+            "send",
+            "run",
+            "git",
+            "shells",
+            "doctor",
+            "ping",
+            "update",
+            "ui",
+            "quit",
+            "mcp install",
+            "mcp status",
+            "mcp config",
+            "mcp uninstall",
+            "llms",
+            "version",
+            "help",
+        ] {
+            assert!(
+                LLM_GUIDE.contains(&format!("tdk {cmd}"))
+                    || LLM_GUIDE.contains(&format!("{cmd} "))
+                    || LLM_GUIDE.contains(&format!("`{cmd}`")),
+                "README-LLM.md does not mention the command {cmd}"
+            );
+            assert!(
+                crate::cli::HELP.contains(cmd),
+                "tdk help does not mention {cmd}"
+            );
         }
     }
 
     #[test]
     fn the_guide_covers_discovery_ready_checks_and_the_token_saving_rules() {
         for needle in [
-            "tdk help", "tdk status", "tdk mcp install", "tdk mcp config", "tdk doctor", "opencode", "README-LLM.md",
-            "readyPattern", "readyUrl", "READY", "rev", "unchanged", "cursor", "new: true", "format: \"full\"", "fast-forward", "never force",
+            "tdk help",
+            "tdk status",
+            "tdk mcp install",
+            "tdk mcp config",
+            "tdk doctor",
+            "opencode",
+            "README-LLM.md",
+            "readyPattern",
+            "readyUrl",
+            "READY",
+            "rev",
+            "unchanged",
+            "cursor",
+            "new: true",
+            "format: \"full\"",
+            "fast-forward",
+            "never force",
         ] {
             assert!(LLM_GUIDE.contains(needle), "guide is missing {needle}");
         }
-        assert!(LLM_GUIDE.len() < 16_000, "keep the guide cheap to read, now {} bytes", LLM_GUIDE.len());
+        assert!(
+            LLM_GUIDE.len() < 16_000,
+            "keep the guide cheap to read, now {} bytes",
+            LLM_GUIDE.len()
+        );
     }
 
     #[test]
@@ -461,21 +760,57 @@ mod tests {
         }
         assert!(LLMS_TXT.contains("README-LLM.md") && LLMS_TXT.contains("tdk llms"));
         for word in ["td_status", "td_up", "td_run", "td_logs"] {
-            assert!(INSTRUCTIONS.contains(word), "server instructions do not mention {word}");
+            assert!(
+                INSTRUCTIONS.contains(word),
+                "server instructions do not mention {word}"
+            );
         }
-        assert!(INSTRUCTIONS.contains("README-LLM.md") || INSTRUCTIONS.contains("tdk llms"), "instructions must say where the full guide is");
+        assert!(
+            INSTRUCTIONS.contains("README-LLM.md") || INSTRUCTIONS.contains("tdk llms"),
+            "instructions must say where the full guide is"
+        );
     }
 
     #[test]
     fn token_saving_defaults_are_applied_unless_the_model_overrides_them() {
         let routed = |name: &str, args: Value| route(name, &args).unwrap().1;
-        assert_eq!(routed("td_status", json!({}))["since"], "", "status always asks for a revision");
+        assert_eq!(
+            routed("td_status", json!({}))["since"],
+            "",
+            "status always asks for a revision"
+        );
         assert_eq!(routed("td_status", json!({ "since": "ab" }))["since"], "ab");
-        assert_eq!(routed("td_up", json!({ "workspace": "Shop" }))["wait"], true);
-        assert_eq!(routed("td_up", json!({ "workspace": "Shop", "wait": false }))["wait"], false);
-        assert_eq!(routed("td_run", json!({ "workspace": "Shop", "command": "npm test" }))["format"], "brief");
-        assert_eq!(routed("td_run", json!({ "workspace": "Shop", "command": "x", "format": "full" }))["format"], "full");
-        assert!(routed("td_run", json!({ "workspace": "Shop", "command": "x", "grep": "FAIL" })).get("format").is_none(), "a filter replaces the brief default");
+        assert_eq!(
+            routed("td_up", json!({ "workspace": "Shop" }))["wait"],
+            true
+        );
+        assert_eq!(
+            routed("td_up", json!({ "workspace": "Shop", "wait": false }))["wait"],
+            false
+        );
+        assert_eq!(
+            routed(
+                "td_run",
+                json!({ "workspace": "Shop", "command": "npm test" })
+            )["format"],
+            "brief"
+        );
+        assert_eq!(
+            routed(
+                "td_run",
+                json!({ "workspace": "Shop", "command": "x", "format": "full" })
+            )["format"],
+            "full"
+        );
+        assert!(
+            routed(
+                "td_run",
+                json!({ "workspace": "Shop", "command": "x", "grep": "FAIL" })
+            )
+            .get("format")
+            .is_none(),
+            "a filter replaces the brief default"
+        );
     }
 
     #[test]
@@ -489,37 +824,91 @@ mod tests {
             Ok(json!({ "text": "x", "cursor": cursor, "state": "running", "truncated": false }))
         };
         let msg = |args: Value| json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "td_logs", "arguments": args } });
-        handle_with(&msg(json!({ "workspace": "Shop", "terminal": "api", "new": true })), &mut call, &mut session);
-        handle_with(&msg(json!({ "workspace": "shop", "terminal": "API", "new": true })), &mut call, &mut session);
-        handle_with(&msg(json!({ "workspace": "Shop", "terminal": "web", "new": true })), &mut call, &mut session);
-        handle_with(&msg(json!({ "workspace": "Shop", "terminal": "api", "new": true, "since": 7 })), &mut call, &mut session);
-        handle_with(&msg(json!({ "workspace": "Shop", "terminal": "api" })), &mut call, &mut session);
+        handle_with(
+            &msg(json!({ "workspace": "Shop", "terminal": "api", "new": true })),
+            &mut call,
+            &mut session,
+        );
+        handle_with(
+            &msg(json!({ "workspace": "shop", "terminal": "API", "new": true })),
+            &mut call,
+            &mut session,
+        );
+        handle_with(
+            &msg(json!({ "workspace": "Shop", "terminal": "web", "new": true })),
+            &mut call,
+            &mut session,
+        );
+        handle_with(
+            &msg(json!({ "workspace": "Shop", "terminal": "api", "new": true, "since": 7 })),
+            &mut call,
+            &mut session,
+        );
+        handle_with(
+            &msg(json!({ "workspace": "Shop", "terminal": "api" })),
+            &mut call,
+            &mut session,
+        );
         assert_eq!(seen[0]["since"], 0, "first read starts at the beginning");
-        assert_eq!(seen[1]["since"], 150, "the next read starts where the last one ended (case-insensitive key)");
+        assert_eq!(
+            seen[1]["since"], 150,
+            "the next read starts where the last one ended (case-insensitive key)"
+        );
         assert_eq!(seen[2]["since"], 0, "another terminal has its own cursor");
         assert_eq!(seen[3]["since"], 7, "an explicit since wins");
-        assert!(seen[4].get("since").is_none(), "without new or since the whole recent output is returned");
-        assert!(seen.iter().all(|p| p.get("new").is_none()), "`new` is a client-side switch and is never sent to the engine");
+        assert!(
+            seen[4].get("since").is_none(),
+            "without new or since the whole recent output is returned"
+        );
+        assert!(
+            seen.iter().all(|p| p.get("new").is_none()),
+            "`new` is a client-side switch and is never sent to the engine"
+        );
     }
 
     #[test]
     fn status_and_up_results_have_short_plain_forms() {
-        assert_eq!(format_result("td_status", &json!({ "unchanged": true, "rev": "ab12cd34" })), "unchanged (rev ab12cd34)");
-        let s = format_result("td_status", &json!({ "rev": "ab12cd34", "apps": [{ "app": "Shop", "state": "running" }] }));
-        assert_eq!(s, "[{\"app\":\"Shop\",\"state\":\"running\"}]\n-- rev ab12cd34");
+        assert_eq!(
+            format_result(
+                "td_status",
+                &json!({ "unchanged": true, "rev": "ab12cd34" })
+            ),
+            "unchanged (rev ab12cd34)"
+        );
+        let s = format_result(
+            "td_status",
+            &json!({ "rev": "ab12cd34", "apps": [{ "app": "Shop", "state": "running" }] }),
+        );
+        assert_eq!(
+            s,
+            "[{\"app\":\"Shop\",\"state\":\"running\"}]\n-- rev ab12cd34"
+        );
         let ready = json!({ "ready": true, "elapsed_ms": 4200, "terminals": [{ "name": "api", "state": "running", "ready": true }] });
         assert_eq!(format_result("td_up", &ready), "READY in 4.2s: api running");
         let bad = json!({ "ready": false, "failed": "api", "elapsed_ms": 900, "terminals": [{ "name": "api", "state": "exited:3", "ready": false, "tail": "exit 3\nERROR: boom" }] });
         let f = format_result("td_up", &bad);
-        assert!(f.starts_with("NOT READY after 0.9s: api failed") && f.contains("ERROR: boom"), "{f}");
-        assert!(format_result("td_up", &json!([{ "name": "api", "state": "running" }])).starts_with('['), "a non-wait up keeps the plain list");
+        assert!(
+            f.starts_with("NOT READY after 0.9s: api failed") && f.contains("ERROR: boom"),
+            "{f}"
+        );
+        assert!(
+            format_result("td_up", &json!([{ "name": "api", "state": "running" }]))
+                .starts_with('['),
+            "a non-wait up keeps the plain list"
+        );
     }
 
     #[test]
     fn unknown_tools_and_methods_are_protocol_errors() {
-        let (r, _) = run(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "td_nope" } }), Ok(json!({})));
+        let (r, _) = run(
+            json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "td_nope" } }),
+            Ok(json!({})),
+        );
         assert_eq!(r.unwrap()["error"]["code"], -32602);
-        let (r, _) = run(json!({ "jsonrpc": "2.0", "id": 4, "method": "resources/list" }), Ok(json!({})));
+        let (r, _) = run(
+            json!({ "jsonrpc": "2.0", "id": 4, "method": "resources/list" }),
+            Ok(json!({})),
+        );
         assert_eq!(r.unwrap()["error"]["code"], -32601);
     }
 }

@@ -1,0 +1,19 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/git.rs",
+      "line": 656,
+      "evidence": "push() takes the current branch straight from the repository and builds `run(top, &[\"push\", \"-u\", &remote, &branch], None, NET_TIMEOUT)` at git.rs:656. `branch` comes from info.branch, parsed unvalidated from git status `# branch.head` (git.rs:191-196). Git itself refuses to create a branch whose name starts with '-', but a repository's .git/HEAD is plain text the repository controls: writing `ref: refs/heads/--mirror` (and refs/heads/--mirror) makes `git status --porcelain=v2 --branch` print `# branch.head --mirror`, which the parser stores as the branch name. git then reads `--mirror` as an option rather than a ref. Verified in scratch with real git: `git push -u origin --mirror` on such a repo deleted the remote branch `extra` and force-updated `main` (output: `- [deleted] extra`, `+ ... main -> main (forced update)`), i.e. it mirrored all refs instead of pushing one safe branch. The remote name is now filtered (valid_remote_name, git.rs:580-596) but the branch name on the same `-u` push is not, so the shared push path SEC-1 pointed at is only half closed.",
+      "description": "Untrusted repository data still reaches git's argv: an option-shaped HEAD branch name (crafted .git/HEAD `ref: refs/heads/--mirror`) makes the app's Push/Sync run a mirror push that deletes remote branches and force-updates them, even though the plain push is documented as never forcing. Validate info.branch with valid_branch_name (rejecting a leading '-' and ':' etc.) before the `-u` push, or pass an explicit `refs/heads/<branch>` refspec."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "remote_name() now drops empty, leading-'-' and control-character names via valid_remote_name (src-tauri/src/git.rs:580-596) before push_tag/delete_remote_tag build argv (git.rs:481-486, 506-511) and before fetch/push use it, so an option-shaped remote (e.g. --mirror from remote.--mirror.url) yields the existing 'no remote to push to' error and nothing is run. The added integration test r6_an_option_shaped_remote_name_never_reaches_git in src-tauri/tests/git_branch_tag.rs sets remote.--mirror.url, confirms `git remote` lists it, and asserts both push_tag and delete_remote_tag error with 'no remote' and leave the remote untouched. The separate option-shaped HEAD-branch vector in push() is raised as the new finding above, not a regression here."
+    }
+  ]
+}

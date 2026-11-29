@@ -10,7 +10,7 @@ mod editor_cmds;
 mod engine;
 pub mod features;
 mod gallery;
-mod git;
+pub mod git;
 mod ipc;
 mod job;
 mod legacy;
@@ -161,6 +161,10 @@ pub fn run() {
             commands::git_pull,
             commands::git_push,
             commands::git_sync,
+            commands::git_create_branch,
+            commands::git_rename_branch,
+            commands::git_delete_branch,
+            commands::git_create_tag,
             commands::list_shells,
             commands::set_update_settings,
             commands::check_update,

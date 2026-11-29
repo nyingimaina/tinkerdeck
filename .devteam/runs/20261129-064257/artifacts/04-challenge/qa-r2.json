@@ -1,0 +1,19 @@
+{
+  "findings": [
+    {
+      "cites": "A1",
+      "severity": "advisory",
+      "file": "src-tauri/src/git.rs",
+      "line": 408,
+      "evidence": "a1_tag_and_delete_refuse_dangerous_or_blank_names_before_git_runs now exercises delete_branch's valid_branch_name check (git.rs:408-410), but none of its inputs distinguish that check from git's own refusal: '--orphan' ('error: unknown option'), 'a..b'/''/'   ' ('not found'), and '-f' with -d/-D ('branch name required') are all rejected by `git branch -d|-D <name>` anyway, so removing just the delete-name check would leave the test green. The tag half is load-bearing: without create_tag's check, `git tag -f HEAD` succeeds and creates a tag named HEAD, failing the 'no tag may appear' assertion.",
+      "description": "Delete-name validation is proven only at the outcome level (refused + untouched), not as the thing that stops git; the branch/tag-target safety is still upheld because a leading-dash operand to `git branch -d/-D` cannot name a branch. No action strictly required; noted so the residual proof gap is on record."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src-tauri/tests/git_branch_tag.rs:118-151 adds a1_tag_and_delete_refuse_dangerous_or_blank_names_before_git_runs, which calls create_tag and delete_branch (both safe and force) with '--orphan', 'a..b', '', '   ' and '-f', asserts each returns Err, then asserts HEAD is unchanged, the local branch list is unchanged, and `git tag --list` is empty. The tag-name check (git.rs:433-435) is now proven load-bearing: if it were removed, `git tag -f HEAD` would create a tag named HEAD and the 'no tag may appear' assertion would fail. The delete-name check (git.rs:408-410) is exercised and asserted at outcome level."
+    }
+  ]
+}

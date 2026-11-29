@@ -3,7 +3,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { AppDef, Config, ConfigView, StatePayload, Suggestion, UpdateInfo } from "../state/model";
-import type { Branches, CommitFile, CommitInfo, FileChange, RepoInfo } from "../state/git";
+import type { BranchDelete, Branches, CommitFile, CommitInfo, FileChange, RepoInfo } from "../state/git";
 
 export interface ShellInfo {
   id: string;
@@ -71,6 +71,14 @@ export const api = {
   gitPull: (workspaceId: string) => invoke<string>("git_pull", { workspaceId }),
   gitPush: (workspaceId: string) => invoke<string>("git_push", { workspaceId }),
   gitSync: (workspaceId: string) => invoke<string>("git_sync", { workspaceId }),
+  gitCreateBranch: (workspaceId: string, name: string, startPoint: string, switchTo: boolean) =>
+    invoke<void>("git_create_branch", { workspaceId, name, startPoint, switchTo }),
+  gitRenameBranch: (workspaceId: string, oldName: string, newName: string) =>
+    invoke<void>("git_rename_branch", { workspaceId, oldName, newName }),
+  gitDeleteBranch: (workspaceId: string, name: string, force: boolean) =>
+    invoke<BranchDelete>("git_delete_branch", { workspaceId, name, force }),
+  gitCreateTag: (workspaceId: string, name: string, commit: string, message: string | null) =>
+    invoke<void>("git_create_tag", { workspaceId, name, commit, message }),
 };
 
 /** Replay the buffered output, then stream live output as raw bytes. */

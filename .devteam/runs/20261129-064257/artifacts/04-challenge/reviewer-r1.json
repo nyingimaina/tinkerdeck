@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "USR-006",
+      "severity": "blocking",
+      "file": "src/features/git/GitDialogs.tsx",
+      "line": 40,
+      "evidence": "FormPane (lines 40-50) hand-builds a SidePane + heading + actions shell, and Git.module.css:336-397 adds .dialog/.dialogTitle/.dialogActions/.field/.input/.check/.formError/.primary/.danger that duplicate the existing shared Dialog shell (src/features/apps/Dialog.tsx, Dialog.module.css) and the explorer form styles (ExplorerPanel.module.css). Dialog.tsx is already the app's shared dialog and is used for exactly this kind of prompt by ExplorerDialogs.tsx:90 and :126, and the design's reuse list names Dialog.tsx.",
+      "description": "The new branch/tag forms reinvent the shared dialog and its visual conventions instead of composing Dialog, so the app now carries a second dialog shell that will drift (FormPane also loses Dialog's aria-modal and first-action focus) and a second copy of the field/button CSS. This is the 'reuse before reinventing' breach in USR-006 and the code duplication USR-003 forbids. Compose Dialog (or move the shared shell/styles to one component) and keep only the field layout inside GitDialogs."
+    },
+    {
+      "cites": "USR-006",
+      "severity": "blocking",
+      "file": "src/features/git/HistoryView.tsx",
+      "line": 110,
+      "evidence": "The local branch label is a <button> (lines 110-119) with no onClick and no aria-haspopup/aria-controls; left-click, Enter and Space do nothing (Radix ContextMenu.Trigger opens only on contextmenu). Because the refs moved out of the commit row button (line 80), clicking a branch, tag or remote label also no longer expands the commit, while button.ref:hover and :focus-visible (Git.module.css:301-303) style it as clickable.",
+      "description": "A focusable button that does nothing when activated is a dead control: the label looks and reads as actionable, but a click/Enter/Space silently no-ops, and the previous behaviour of clicking a label to expand the commit is gone. Give the label an activation that opens the same menu (and aria-haspopup=\"menu\"), or render it as a non-button menu target / keep the label inside the row toggle so clicking still expands the commit."
+    },
+    {
+      "cites": "A1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "line": 78,
+      "evidence": "The A1 bad-name loop at lines 78-95 only calls create_branch and rename_branch; every create_tag call (lines 130, 240, 260, 272) passes a valid name, so no test proves that an invalid tag name (e.g. '--orphan', 'a..b' or blank) is refused before git runs.",
+      "description": "A1 names branch, tag and start-point names. The tag-name check exists in create_tag but is unproven; add the bad name to the A1 loop with create_tag so the requirement is evidenced."
+    }
+  ],
+  "verifications": []
+}

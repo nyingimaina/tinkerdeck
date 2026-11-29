@@ -337,6 +337,124 @@ pub fn switch_branch(dir: &Path, name: &str) -> Result<(), String> {
     }
 }
 
+// ------------------------------------------------------- create / rename / delete
+
+/// A commit id shape (short or full) or a valid ref name; anything else never reaches git.
+fn valid_start_point(value: &str) -> bool {
+    let len = value.len();
+    let commit = (4..=40).contains(&len) && value.chars().all(|c| c.is_ascii_hexdigit());
+    commit || valid_branch_name(value)
+}
+
+/// The typed answer a safe branch delete can give: a merged branch is gone, an unmerged one stays
+/// so the window can warn and ask before force-deleting.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum BranchDelete {
+    Deleted,
+    Unmerged { message: String },
+}
+
+fn is_unmerged(refusal: &str) -> bool {
+    let l = refusal.to_lowercase();
+    l.contains("not fully merged") || l.contains("not merged") || l.contains("unmerged")
+}
+
+/// Create a local branch at `start_point`; `switch_to` uses `switch -c` so a refused switch cannot
+/// leave a half-created branch behind.
+pub fn create_branch(dir: &Path, name: &str, start_point: &str, switch_to: bool) -> Result<(), String> {
+    if !valid_branch_name(name) {
+        return Err(format!("\"{name}\" is not a valid branch name."));
+    }
+    if !valid_start_point(start_point) {
+        return Err(format!("\"{start_point}\" is not a valid starting point."));
+    }
+    let info = current_repo(dir)?;
+    let _g = OpGuard::acquire(&info.toplevel)?;
+    let top = Path::new(&info.toplevel);
+    let o = if switch_to {
+        run(top, &["switch", "-c", name, start_point], None, TIMEOUT)?
+    } else {
+        run(top, &["branch", name, start_point], None, TIMEOUT)?
+    };
+    if o.ok {
+        Ok(())
+    } else {
+        Err(git_error(&o))
+    }
+}
+
+/// Rename a local branch; never touches a remote branch or upstream.
+pub fn rename_branch(dir: &Path, old_name: &str, new_name: &str) -> Result<(), String> {
+    if !valid_branch_name(old_name) {
+        return Err(format!("\"{old_name}\" is not a valid branch name."));
+    }
+    if !valid_branch_name(new_name) {
+        return Err(format!("\"{new_name}\" is not a valid branch name."));
+    }
+    let info = current_repo(dir)?;
+    let _g = OpGuard::acquire(&info.toplevel)?;
+    let o = run(Path::new(&info.toplevel), &["branch", "-m", old_name, new_name], None, TIMEOUT)?;
+    if o.ok {
+        Ok(())
+    } else {
+        Err(git_error(&o))
+    }
+}
+
+/// Safe delete first. An unmerged refusal is a typed answer, not an error; any other failure is an
+/// error. The checked-out branch can never be deleted.
+pub fn delete_branch(dir: &Path, name: &str, force: bool) -> Result<BranchDelete, String> {
+    if !valid_branch_name(name) {
+        return Err(format!("\"{name}\" is not a valid branch name."));
+    }
+    let info = current_repo(dir)?;
+    if info.branch.as_deref() == Some(name) {
+        return Err(format!("You cannot delete \"{name}\" because it is the branch you have checked out."));
+    }
+    let _g = OpGuard::acquire(&info.toplevel)?;
+    let flag = if force { "-D" } else { "-d" };
+    let o = run(Path::new(&info.toplevel), &["branch", flag, name], None, TIMEOUT)?;
+    if o.ok {
+        return Ok(BranchDelete::Deleted);
+    }
+    let message = git_error(&o);
+    if !force && is_unmerged(&message) {
+        Ok(BranchDelete::Unmerged { message })
+    } else {
+        Err(message)
+    }
+}
+
+// ------------------------------------------------------------------------ tags
+
+/// A lightweight tag has no message; an annotated one must carry a non-blank message.
+pub fn create_tag(dir: &Path, name: &str, commit: &str, message: Option<&str>) -> Result<(), String> {
+    if !valid_branch_name(name) {
+        return Err(format!("\"{name}\" is not a valid tag name."));
+    }
+    if !valid_start_point(commit) {
+        return Err(format!("\"{commit}\" is not a valid commit."));
+    }
+    if let Some(m) = message {
+        if m.trim().is_empty() {
+            return Err("Write a message for an annotated tag, or create a lightweight tag instead.".into());
+        }
+    }
+    let info = current_repo(dir)?;
+    let _g = OpGuard::acquire(&info.toplevel)?;
+    let top = Path::new(&info.toplevel);
+    let o = match message {
+        Some(m) => run(top, &["tag", "-a", name, "-m", m, commit], None, TIMEOUT)?,
+        None => run(top, &["tag", name, commit], None, TIMEOUT)?,
+    };
+    if o.ok {
+        Ok(())
+    } else {
+        Err(git_error(&o))
+    }
+}
+
 // ---------------------------------------------------------------------- commit
 
 pub fn commit(dir: &Path, paths: &[String], message: &str) -> Result<String, String> {

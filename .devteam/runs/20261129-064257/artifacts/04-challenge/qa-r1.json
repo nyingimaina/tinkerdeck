@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "A1",
+      "severity": "blocking",
+      "file": "src-tauri/src/git.rs",
+      "line": 433,
+      "evidence": "A1 says branch, tag and start-point names are checked in the core, but no test exercises the tag-name (git.rs:433-435) or delete-name (git.rs:408-410) checks. src-tauri/tests/git_branch_tag.rs's A1 test only calls create_branch/rename_branch (lines 78-116); its bad start-point test passes the valid tag name \"v1\" (lines 118-150); the A3 tests use \"v1\"/\"v2\" (lines 234-282); the one blank-tag-name test is form-level (src/features/git/GitDialogs.test.tsx:77-84, refused in GitDialogs.tsx:59-63) and never reaches the core. Removing either core check would leave every test green.",
+      "description": "Create_tag and delete_branch accept a branch/tag name in the core, but their refusal of a dangerous name such as '--orphan' is never proven. Add core tests (real repo) asserting create_tag and delete_branch reject a bad name before git runs and leave branches/tags/HEAD untouched. Without them the A1 guarantee for tag names can ship broken."
+    },
+    {
+      "cites": "A2",
+      "severity": "advisory",
+      "file": "src/api/tauri.ts",
+      "line": 74,
+      "evidence": "The four new wrappers (src/api/tauri.ts:74-81) call invoke(\"git_create_branch\"/\"git_rename_branch\"/\"git_delete_branch\"/\"git_create_tag\", ...), but no test asserts those command or argument names: src/state/useGit.test.tsx:5-17 mocks the whole api module, and only src/api/explorer.test.ts follows the project convention of mocking @tauri-apps/api/core and checking the invoke call. Likewise the BranchDelete wire shape (src-tauri/src/git.rs:351-356) is never serialised in a test; the window type src/state/git.ts:28 is only checked against a hand-written mock (useGit.test.tsx:35-53).",
+      "description": "The core-to-window boundary is not covered. A typo in an invoke command/arg name or a change to the BranchDelete serde tag/values would leave the suite green and break the feature at runtime. Covered at the controller level, so this is thoroughness, not a broken acceptance line; a small git api test mirroring explorer.test.ts would close it."
+    }
+  ],
+  "verifications": []
+}

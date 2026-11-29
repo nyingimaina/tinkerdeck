@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "src/features/git/GitDialogs.tsx:11 now imports the shared Dialog, and all five renders compose it with a title and actions (lines 56, 129, 174, 233, 249), so the forms inherit SidePane, aria-modal, the named Close control, Escape and first-action focus. The duplicated shell/button CSS is gone from src/features/git/Git.module.css: no .dialog/.dialogTitle/.dialogActions/.primary/.danger remain; only the field layout (.field/.input/.check/.formError/.msgBox/.muted) is kept, matching the fix REV-1 asked for."
+    },
+    {
+      "id": "REV-2",
+      "status": "open",
+      "evidence": "src/features/git/HistoryView.tsx:110-119 still renders each local branch label as a <button type=\"button\" data-git-kind=\"branch\"> with no onClick and no aria-haspopup/aria-controls. GitContextMenu only opens its menu on a contextmenu event (GitContextMenu.tsx capture/captureKey), so left-click, Enter and Space on a focused label still silently do nothing, while button.ref (Git.module.css:293) with button.ref:hover/:focus-visible (Git.module.css:303-304) still styles it as clickable. The developer's r3 report only claims REV-1, and git.test.tsx asserts contextmenu/Shift+F10 but no click/Enter/Space activation on a label."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "../api/tauri";
-import type { Branches, CommitFile, CommitInfo, FileChange, RepoInfo } from "./git";
+import type { BranchDelete, Branches, CommitFile, CommitInfo, FileChange, RepoInfo } from "./git";
 import { usePoller } from "./usePoller";
 
 export interface GitMessage {
@@ -29,6 +29,11 @@ export interface GitController {
   sync: () => Promise<void>;
   switchBranch: (name: string) => Promise<boolean>;
   commit: (paths: string[], message: string) => Promise<boolean>;
+  createBranch: (name: string, startPoint: string, switchTo: boolean) => Promise<boolean>;
+  renameBranch: (oldName: string, newName: string) => Promise<boolean>;
+  /** Safe delete first; an unmerged answer is returned so the window can confirm, not shown as an error. */
+  deleteBranch: (name: string, force?: boolean) => Promise<BranchDelete | null>;
+  createTag: (name: string, commit: string, message: string | null) => Promise<boolean>;
   dismiss: () => void;
 }
 
@@ -171,6 +176,12 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
     }
   }, [appId]);
 
+  const reloadLists = useCallback(() => {
+    void loadBranches();
+    void loadChanges();
+    void loadHistory();
+  }, [loadBranches, loadChanges, loadHistory]);
+
   return {
     info,
     busy,
@@ -202,6 +213,52 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
         void loadChanges();
         void loadHistory();
       }
+      return ok;
+    },
+    createBranch: async (name, startPoint, switchTo) => {
+      const ok = await guarded(
+        "Create branch",
+        () => api.gitCreateBranch(appId ?? "", name, startPoint, switchTo),
+        switchTo ? `Created and switched to ${name}.` : `Created branch ${name}.`,
+      );
+      if (ok) reloadLists();
+      return ok;
+    },
+    renameBranch: async (oldName, newName) => {
+      const ok = await guarded(
+        "Rename branch",
+        () => api.gitRenameBranch(appId ?? "", oldName, newName),
+        `Renamed ${oldName} to ${newName}.`,
+      );
+      if (ok) reloadLists();
+      return ok;
+    },
+    deleteBranch: async (name, force = false) => {
+      if (!appId || busy) return null;
+      setBusy("Delete branch");
+      setMessage(null);
+      try {
+        const answer = await api.gitDeleteBranch(appId, name, force);
+        if (answer.status === "deleted") {
+          setMessage({ kind: "ok", text: `Deleted branch ${name}.` });
+          await refresh();
+          reloadLists();
+        }
+        return answer;
+      } catch (e) {
+        setMessage({ kind: "error", text: errorText(e) });
+        return null;
+      } finally {
+        setBusy(null);
+      }
+    },
+    createTag: async (name, commit, message) => {
+      const ok = await guarded(
+        "Create tag",
+        () => api.gitCreateTag(appId ?? "", name, commit, message),
+        `Created tag ${name}.`,
+      );
+      if (ok) void loadHistory();
       return ok;
     },
     dismiss: () => setMessage(null),

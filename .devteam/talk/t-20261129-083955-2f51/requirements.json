@@ -1,0 +1,178 @@
+{
+  "summary": "Adds a Generate control to the commit screen of Tinkerdeck (lite-commander) that asks a locally installed Hakiri sidecar (`hakiri --stdio`) to propose a commit message from the diff of the changed files, then puts that text into the existing editable commit message box. The developer still edits and commits the message the way they do today; the app never stages or commits on its own. It exists because every commit message is currently typed by hand and nothing in the app looks at what actually changed.",
+  "roles": [
+    "Developer using Tinkerdeck locally: selects changed files, writes or generates the commit message, and commits."
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "On the git Changes screen, a Generate control beside the commit message box fills that box with a commit message proposed from the diff of the changed files.",
+      "rationale": "The developer asked for commit messages to be composed automatically by looking at the changed files and the patterns they introduce, instead of typing each one.",
+      "acceptance": [
+        "With changed files present and Hakiri ready, activating Generate puts a non-empty proposed message into the commit message box",
+        "The proposed text stays in the box as ordinary text so the developer can edit it before committing"
+      ],
+      "edgeCases": [
+        "With no changed files, Generate leaves the message box unchanged and reports that there is nothing to describe",
+        "If the box already contains text, Generate replaces it and the developer can retype or clear it as before"
+      ],
+      "pitfalls": [
+        "Generating must not stage files, create a commit, or change the git index",
+        "A failed generation must not clear or corrupt text already in the box"
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R2",
+      "text": "A generated message is ordinary editable text and is committed exactly as it appears in the box through the existing git_commit path.",
+      "rationale": "The developer must stay in control of what is recorded in history, and the commit flow already sends the box contents verbatim to `git commit -F -`.",
+      "acceptance": [
+        "Editing a generated message and then committing records the edited text",
+        "An empty message is still refused with the existing empty-message behaviour"
+      ],
+      "edgeCases": [
+        "If the developer clears a generated message completely, the commit is refused rather than committing an empty message",
+        "Whitespace-only text is treated the same way as empty text"
+      ],
+      "pitfalls": [
+        "No hidden copy, formatting or trailing wrapper text may be added to what is committed"
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R3",
+      "text": "The app reaches Hakiri as a separate child process, `hakiri --stdio`, and speaks newline-delimited JSON-RPC 2.0 over its stdin and stdout for the hello, setup, ask and shutdown/ping methods it needs.",
+      "rationale": "Hakiri is a .NET library and this app is Rust + React with no .NET project, so the sidecar protocol is the only supported way to use it from here.",
+      "acceptance": [
+        "Generating starts the sidecar, sends an `ask` request carrying the diff prompt, and reads the reply's `result.text` as the proposed message",
+        "The sidecar process is shut down or ended when it is no longer needed"
+      ],
+      "edgeCases": [
+        "If the executable cannot be found, the app says Hakiri is missing and that it was looked for on PATH or through HAKIRI_BIN",
+        "Output written to the sidecar's stderr is logged or surfaced as diagnostics, never used as the commit message"
+      ],
+      "pitfalls": [
+        "Do not add a .NET package or .NET project to this app",
+        "Do not bundle Hakiri into the app as part of this change"
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R4",
+      "text": "The app calls the sidecar's `setup` and, when it reports that Hakiri is not ready, shows the returned readiness details and nextSteps to the developer.",
+      "rationale": "Hakiri depends on an AI tool the user must install and sign in to; the sidecar is designed to tell the host what is missing.",
+      "acceptance": [
+        "When `setup` says Hakiri is not ready, the UI shows the returned nextSteps",
+        "When `setup` says Hakiri is ready, generation proceeds without that message"
+      ],
+      "edgeCases": [
+        "A missing or signed-out AI tool is reported through its nextSteps rather than as an unexplained failure"
+      ],
+      "pitfalls": [
+        "Do not report a not-ready result as a successful generation"
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R5",
+      "text": "The app builds the diff for the changed files itself, sends it in the prompt, and truncates it so the prompt stays within Hakiri's 200,000-character limit; the sidecar is not expected to read the repository.",
+      "rationale": "The sidecar runs read-only and caps the prompt length, so whatever the model is to see must already be inside the prompt the app sends.",
+      "acceptance": [
+        "A diff larger than the limit is truncated to fit and generation still returns a proposed message",
+        "An ordinary small diff is sent whole"
+      ],
+      "edgeCases": [
+        "Very large or binary files do not break prompt construction or the JSON-RPC exchange",
+        "A diff that is empty after filtering still produces the no-changes behaviour from R1"
+      ],
+      "pitfalls": [
+        "Do not depend on structured output: `ask` sets no response schema, `structured` is always null, and the message must be trimmed and cleaned from free text"
+      ],
+      "rules": [],
+      "facts": [
+        { "subject": "Hakiri prompt", "attribute": "length", "op": "at-most", "value": "200000", "unit": "characters" }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "While a generation is in progress the Generate control shows a busy state and cannot start a second request; a failure shows an error and leaves the message box usable.",
+      "rationale": "Asking an AI tool can take seconds or fail; the screen must not look frozen, duplicate requests, or block manual committing.",
+      "acceptance": [
+        "Activating Generate repeatedly while a request is running starts only one request",
+        "When a request times out or the sidecar fails, an error is shown and the developer can still type a message and commit"
+      ],
+      "edgeCases": [
+        "Leaving or closing the commit view while a request is running does not leave a sidecar process or pending state behind",
+        "A failure never replaces existing message text with partial output"
+      ],
+      "pitfalls": [
+        "A busy control must still allow the developer to edit the message box"
+      ],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "outOfScope": [
+    "Building, publishing or bundling the hakiri binary, or changing the Inno Setup installer to ship it",
+    "Structured or schema-constrained output from the sidecar",
+    "Changing how git_commit or `git commit -F -` works",
+    "Generating or committing a message without the developer activating a control"
+  ],
+  "nonFunctional": [
+    {
+      "area": "security",
+      "statement": "Only the selected changed files' diff is sent, and only after the developer activates Generate; the exchange is local stdin/stdout with the sidecar process.",
+      "acceptance": "No request leaves the app before Generate is activated, and no file outside the selected changes is read for the prompt."
+    },
+    {
+      "area": "reliability",
+      "statement": "A missing, broken or unconfigured Hakiri never prevents the developer from typing a message and committing manually.",
+      "acceptance": "With Hakiri absent, the commit screen still opens, the message box still accepts typing, and committing still works."
+    },
+    {
+      "area": "performance",
+      "statement": "Generation runs asynchronously so the commit screen stays responsive while waiting.",
+      "acceptance": "The message box accepts typing and the busy state is visible while a generation is pending."
+    }
+  ],
+  "risks": [
+    "Hakiri publishes no binary or NuGet package yet, so the feature cannot run until someone builds the sidecar from source and installs it or points HAKIRI_BIN at it.",
+    "Sending a source diff to an external AI tool can expose secrets or proprietary code.",
+    "Free-text replies may come back wrapped in markdown fences or quotes and need cleaning before use."
+  ],
+  "tensions": [
+    {
+      "requirements": ["R1", "R5"],
+      "scenario": "A change touches thousands of lines, so the diff has to be truncated to stay under 200,000 characters. The developer expects a message that describes the whole change, but the proposed message can only reflect the part of the diff that survived truncation."
+    }
+  ],
+  "glossary": [
+    "Hakiri: the AI commit-message library this app can only reach through its sidecar, not as a package.",
+    "Sidecar: the separate `hakiri` executable the app starts and talks to over stdin/stdout.",
+    "JSON-RPC 2.0: the newline-delimited request/response protocol spoken with the sidecar.",
+    "Diff: the textual list of changed lines for the selected files in the working tree.",
+    "Generate: the control that asks Hakiri for a message and fills the commit message box."
+  ],
+  "questions": [],
+  "coverage": [
+    { "topic": "users", "status": "answered", "note": "A developer using Tinkerdeck on their own Windows machine; the app has no accounts." },
+    { "topic": "data", "status": "answered", "note": "The changed files' diff (transient, sent to Hakiri) and the commit message text, which already exists in the box and is not newly stored." },
+    { "topic": "permissions", "status": "not-applicable", "note": "Tinkerdeck is a local single-user desktop app with no sign-in or roles; whoever runs it can use the commit screen." },
+    { "topic": "validation", "status": "open", "note": "The existing empty-message refusal is known; nothing was said about validating generated text." },
+    { "topic": "states", "status": "open", "note": "Busy, empty-diff, missing-Hakiri and not-ready behaviour is proposed above but not yet confirmed by the developer." },
+    { "topic": "duplicates", "status": "open", "note": "Double activation and overlapping generations are handled as one in-flight request; not confirmed." },
+    { "topic": "volume", "status": "assumed", "note": "Diffs are bounded by Hakiri's 200,000-character prompt cap and must be truncated to fit." },
+    { "topic": "deletion", "status": "not-applicable", "note": "Nothing is deleted; the message exists only in the commit box until the developer commits or clears it." },
+    { "topic": "privacy", "status": "open", "note": "Diffs may contain secrets and are sent to an external AI tool; consent, filtering and retention were not discussed." },
+    { "topic": "quality", "status": "open", "note": "Security and reliability expectations are listed above, but shipping the binary, timing, and accessibility were not settled." }
+  ],
+  "assumptions": [
+    "Hakiri is found on PATH or through HAKIRI_BIN, as its docs describe; getting a built sidecar onto the machine is outside this change.",
+    "Activating Generate replaces whatever is currently in the message box; no confirmation prompt is required because the text stays editable.",
+    "The message is taken from the sidecar's `result.text` after trimming surrounding whitespace and code fences."
+  ]
+}

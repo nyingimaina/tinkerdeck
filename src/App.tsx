@@ -11,6 +11,7 @@ import type { SidebarTab } from "./features/apps/SidebarTabs";
 import { TopBar } from "./features/apps/TopBar";
 import { GitBar } from "./features/git/GitBar";
 import type { GitTab } from "./features/git/GitDrawer";
+import { GitDialogs, useGitDialogs } from "./features/git/GitDialogs";
 import { HomeScreen } from "./features/home/HomeScreen";
 import { GlobalEditorView } from "./features/editor/EditorView";
 import { EditorStage } from "./features/editor/EditorStage";
@@ -128,11 +129,17 @@ export function App() {
   const apps = L.config?.apps;
   const app = apps?.find((a) => a.id === L.selectedAppId) ?? null;
   const showHome = view === "home" && (apps?.length ?? 0) > 0;
-  const git = useGit(view === "app" ? (app?.id ?? null) : null, {
+  // The workspace the git controller (and any branch or tag dialog it opens) belongs to.
+  const gitAppId = view === "app" ? (app?.id ?? null) : null;
+  const git = useGit(gitAppId, {
     changes: gitTab === "changes",
     history: gitTab === "history",
     refreshKey,
   });
+  // One git dialog host for every branch and tag request from the History view or branch pane.
+  // It is pinned to the workspace it was opened for, so a pending action cannot follow a workspace
+  // switch onto another repository (SEC-1).
+  const gitDialogs = useGitDialogs(gitAppId);
   const resync = L.resync;
   const U = useUpdates({
     autoCheck: L.loaded && (L.config?.update?.autoCheck ?? true), // never before the saved choice is known
@@ -1058,7 +1065,15 @@ export function App() {
           {view === "app" && app && gitTabKept && (
             <div hidden={gitTab === null}>
               <Suspense fallback={null}>
-                <GitDrawer git={git} tab={gitTabKept} onTab={showGitTab} onClose={closeGitTab} />
+                <GitDrawer
+                  git={git}
+                  tab={gitTabKept}
+                  active={gitTab !== null}
+                  onTab={showGitTab}
+                  onClose={closeGitTab}
+                  onSwitch={requestSwitch}
+                  onRequest={gitDialogs.request}
+                />
               </Suspense>
             </div>
           )}
@@ -1097,6 +1112,10 @@ export function App() {
             <ThemeFinder finder={finder} />
           </Suspense>
         </Dialog>
+      )}
+
+      {gitDialogs.dialog && (
+        <GitDialogs git={git} request={gitDialogs.dialog} onClose={gitDialogs.close} />
       )}
 
       {(pendingSave ||

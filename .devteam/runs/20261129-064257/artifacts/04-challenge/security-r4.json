@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src/features/git/GitDialogs.tsx",
+      "line": 207,
+      "evidence": "The dialog request carries no workspace identity (src/features/git/GitDialogs.tsx:14-18 only kind/name/commit) and every form acts through the controller it was handed (DeleteBranchDialog safe()/force() at GitDialogs.tsx:207/224, plus create/rename/tag at 52, 125, 170). App renders that host with the *currently selected* workspace's controller (src/App.tsx:1113-1115 passes `git`, bound at App.tsx:132 to `app?.id`), while openApp/hideGitTab (App.tsx:528-536) clears the drawer but never clears `gitDialogs`. The dialog stays mounted and visible. Switching workspace while it is open rebinds it to the new controller: useGit is re-called with the new appId, and deleteBranch then calls api.gitDeleteBranch(newAppId, name, ...) (src/state/useGit.ts:223-238). The full-window overlay only blocks pointer clicks (SidePane.module.css:3-7); neither Dialog/SidePane nor the Zest pane traps focus or makes the background inert (only the package's own empty detail pane is inerted), so Tab leaves the dialog for the still-focusable sidebar workspace buttons (src/features/apps/Sidebar.tsx:131-142) and Enter switches workspace. Confirming then runs `git branch -d/-D` / `-m` / `git tag` against the other workspace's repository (src-tauri/src/git.rs:404, 397, 448-449), so a same-named unmerged branch in the wrong repo can be force-deleted and a branch/tag can be created or renamed there.",
+      "description": "Authorization/target is not pinned to the workspace the dialog was opened for: the branch/tag action is scoped to whichever workspace is active at confirmation time instead of the workspace whose History/label requested it, so via keyboard workspace switching a pending Delete/Rename/Create/Tag can be executed against the wrong repository (data loss for Delete). Capture the workspace id in the GitDialogRequest and pass it back to the core, or close/clear gitDialogs whenever the active workspace changes, so an action always targets the workspace it was opened for."
+    }
+  ],
+  "verifications": []
+}

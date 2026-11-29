@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { relativeTime } from "../../state/home";
-import { graphRows, statusWord, type CommitFile, type CommitInfo } from "../../state/git";
+import { graphRows, statusWord, type Branches, type CommitFile, type CommitInfo } from "../../state/git";
+import { GitContextMenu, type GitMenuItem, type GitMenuTarget } from "./GitContextMenu";
 import styles from "./Git.module.css";
 
 const LANE = 14;
@@ -8,15 +9,64 @@ const ROW = 34;
 const COLORS = ["#38bdf8", "#34d399", "#f59e0b", "#f472b6", "#a78bfa", "#fb7185", "#22d3ee", "#a3e635"];
 const color = (i: number) => COLORS[i % COLORS.length];
 
+export type BranchAction = "switch" | "rename" | "delete";
+export type CommitAction = "branch" | "tag";
+
 interface Props {
   commits: CommitInfo[] | null;
   loadFiles: (hash: string) => Promise<CommitFile[]>;
+  /** Loaded once when History opens, so a label can be told apart from a remote label (A4). */
+  branches?: Branches | null;
+  onBranchAction?: (action: BranchAction, name: string) => void;
+  onCommitAction?: (action: CommitAction, hash: string) => void;
 }
 
-export function HistoryView({ commits, loadFiles }: Props) {
+export function HistoryView({ commits, loadFiles, branches, onBranchAction, onCommitAction }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [files, setFiles] = useState<Record<string, CommitFile[] | "error">>({});
   const graph = useMemo(() => graphRows(commits ?? []), [commits]);
+  const local = useMemo(() => new Set(branches?.local ?? []), [branches]);
+
+  // Clicking or activating a local branch label opens the same menu as its right-click/keyboard
+  // path, so the label is a real control rather than a button that silently no-ops (REV-2).
+  const openLabelMenu = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    const node = e.currentTarget;
+    const rect = node.getBoundingClientRect();
+    node.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + 8,
+        clientY: rect.top + 8,
+      }),
+    );
+  };
+
+  const itemsFor = (target: GitMenuTarget): GitMenuItem[] => {
+    if (target.kind === "commit") {
+      return [
+        { id: "branch", label: "New branch from this commit", onSelect: () => onCommitAction?.("branch", target.name) },
+        { id: "tag", label: "New tag on this commit", onSelect: () => onCommitAction?.("tag", target.name) },
+      ];
+    }
+    if (target.kind === "branch") {
+      const items: GitMenuItem[] = [
+        {
+          id: "switch",
+          label: "Switch",
+          disabled: target.name === branches?.current,
+          onSelect: () => onBranchAction?.("switch", target.name),
+        },
+        { id: "rename", label: "Rename", onSelect: () => onBranchAction?.("rename", target.name) },
+      ];
+      // The checked-out branch can never be deleted, so it is not offered (R2, R7).
+      if (target.name !== branches?.current) {
+        items.push({ id: "delete", label: "Delete", onSelect: () => onBranchAction?.("delete", target.name) });
+      }
+      return items;
+    }
+    return [];
+  };
 
   if (!commits) return <p className={styles.muted}>Loading history…</p>;
   if (commits.length === 0) return <p className={styles.muted}>No commits yet.</p>;
@@ -37,56 +87,84 @@ export function HistoryView({ commits, loadFiles }: Props) {
   };
 
   return (
-    <ol className={styles.history} aria-label="Commit history">
-      {graph.rows.map((r) => {
-        const mid = ROW / 2;
-        return (
-          <li key={r.commit.hash}>
-            <button className={styles.commitRow} onClick={() => toggle(r.commit.hash)} aria-expanded={open === r.commit.hash}>
-              <svg width={width} height={ROW} className={styles.graph} aria-hidden="true">
-                {r.before.map((h, i) =>
-                  h ? <line key={`t${i}`} x1={x(i)} y1={0} x2={x(i)} y2={mid} stroke={color(i)} strokeWidth={2} /> : null,
-                )}
-                {r.after.map((h, i) =>
-                  h && !r.parentCols.includes(i) ? (
-                    <line key={`b${i}`} x1={x(i)} y1={mid} x2={x(i)} y2={ROW} stroke={color(i)} strokeWidth={2} />
-                  ) : null,
-                )}
-                {r.parentCols.map((c, i) => (
-                  <line key={`p${i}`} x1={x(r.col)} y1={mid} x2={x(c)} y2={ROW} stroke={color(c)} strokeWidth={2} />
-                ))}
-                <circle cx={x(r.col)} cy={mid} r={r.commit.parents.length > 1 ? 4 : 5} fill={color(r.col)} stroke="var(--panel)" strokeWidth={2} />
-              </svg>
-              <span className={styles.subject}>
-                {r.commit.subject}
-                {r.commit.refs.map((ref) => (
-                  <span key={ref} className={styles.ref}>
-                    {ref}
+    <GitContextMenu label="Git actions" itemsFor={itemsFor}>
+      <ol className={styles.history} aria-label="Commit history">
+        {graph.rows.map((r) => {
+          const mid = ROW / 2;
+          const isLocal = (ref: string) => local.has(ref) && !ref.startsWith("tag: ");
+          return (
+            <li key={r.commit.hash}>
+              <div className={styles.commitLine}>
+                <button
+                  className={styles.commitRow}
+                  data-git-kind="commit"
+                  data-git-name={r.commit.hash}
+                  onClick={() => toggle(r.commit.hash)}
+                  aria-expanded={open === r.commit.hash}
+                >
+                  <svg width={width} height={ROW} className={styles.graph} aria-hidden="true">
+                    {r.before.map((h, i) =>
+                      h ? <line key={`t${i}`} x1={x(i)} y1={0} x2={x(i)} y2={mid} stroke={color(i)} strokeWidth={2} /> : null,
+                    )}
+                    {r.after.map((h, i) =>
+                      h && !r.parentCols.includes(i) ? (
+                        <line key={`b${i}`} x1={x(i)} y1={mid} x2={x(i)} y2={ROW} stroke={color(i)} strokeWidth={2} />
+                      ) : null,
+                    )}
+                    {r.parentCols.map((c, i) => (
+                      <line key={`p${i}`} x1={x(r.col)} y1={mid} x2={x(c)} y2={ROW} stroke={color(c)} strokeWidth={2} />
+                    ))}
+                    <circle cx={x(r.col)} cy={mid} r={r.commit.parents.length > 1 ? 4 : 5} fill={color(r.col)} stroke="var(--panel)" strokeWidth={2} />
+                  </svg>
+                  <span className={styles.subject}>{r.commit.subject}</span>
+                </button>
+                {r.commit.refs.length > 0 && (
+                  <span className={styles.refs}>
+                    {r.commit.refs.map((ref) =>
+                      isLocal(ref) ? (
+                        <button
+                          key={ref}
+                          type="button"
+                          className={styles.ref}
+                          data-git-kind="branch"
+                          data-git-name={ref}
+                          aria-label={ref}
+                          aria-haspopup="menu"
+                          onClick={openLabelMenu}
+                        >
+                          {ref}
+                        </button>
+                      ) : (
+                        <span key={ref} className={styles.ref}>
+                          {ref}
+                        </span>
+                      ),
+                    )}
                   </span>
-                ))}
-              </span>
-              <span className={styles.meta}>
-                {r.commit.short} · {r.commit.author} · {relativeTime(r.commit.date)}
-              </span>
-            </button>
-            {open === r.commit.hash && (
-              <ul className={styles.commitFiles}>
-                {!files[r.commit.hash] && <li className={styles.muted}>Loading files…</li>}
-                {files[r.commit.hash] === "error" && <li className={styles.muted}>Could not read the files.</li>}
-                {Array.isArray(files[r.commit.hash]) &&
-                  (files[r.commit.hash] as CommitFile[]).map((f) => (
-                    <li key={`${f.status}${f.path}`}>
-                      <span className={styles.badge} title={statusWord(f.status)}>
-                        {f.status}
-                      </span>{" "}
-                      {f.path}
-                    </li>
-                  ))}
-              </ul>
-            )}
-          </li>
-        );
-      })}
-    </ol>
+                )}
+                <span className={styles.meta}>
+                  {r.commit.short} · {r.commit.author} · {relativeTime(r.commit.date)}
+                </span>
+              </div>
+              {open === r.commit.hash && (
+                <ul className={styles.commitFiles}>
+                  {!files[r.commit.hash] && <li className={styles.muted}>Loading files…</li>}
+                  {files[r.commit.hash] === "error" && <li className={styles.muted}>Could not read the files.</li>}
+                  {Array.isArray(files[r.commit.hash]) &&
+                    (files[r.commit.hash] as CommitFile[]).map((f) => (
+                      <li key={`${f.status}${f.path}`}>
+                        <span className={styles.badge} title={statusWord(f.status)}>
+                          {f.status}
+                        </span>{" "}
+                        {f.path}
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </GitContextMenu>
   );
 }

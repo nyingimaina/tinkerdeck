@@ -15,7 +15,12 @@ path = "src/bin/tdk/main.rs"
 
 [lib]
 name = "tinkerdeck_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop builds only link the rlib. `staticlib` and `cdylib` exist for tauri's
+# ios/android targets and make every build of this crate ~1.25 GB of
+# .lib/.rlib/.pdb, a fresh copy of which cargo keeps per fingerprint under
+# target/<profile>/build/tinkerdeck/<hash>/out. Put them back alongside `rlib`
+# when mobile targets are added.
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -50,6 +55,16 @@ windows-sys = { version = "0.59", features = [
 
 [dev-dependencies]
 tempfile = "3"
+
+[profile.dev]
+# Full debuginfo is what made target/ grow past 60 GB: every build wrote a
+# ~840 MB staticlib plus rlib and pdb. Line tables keep backtraces readable.
+debug = 1
+# Cargo never prunes incremental caches; this one alone reached 12.7 GB.
+incremental = false
+
+[profile.dev.package."*"]
+debug = false
 
 [profile.release]
 panic = "unwind"

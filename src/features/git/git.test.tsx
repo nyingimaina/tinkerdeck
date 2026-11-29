@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { BranchMenu } from "./BranchMenu";
@@ -34,6 +34,10 @@ const controller = (o: Partial<GitController> = {}): GitController => ({
   sync: vi.fn(async () => {}),
   switchBranch: vi.fn(async () => true),
   commit: vi.fn(async () => true),
+  createBranch: vi.fn(async () => true),
+  renameBranch: vi.fn(async () => true),
+  deleteBranch: vi.fn(async () => ({ status: "deleted" as const })),
+  createTag: vi.fn(async () => true),
   dismiss: vi.fn(),
   ...o,
 });
@@ -276,6 +280,109 @@ describe("HistoryView", () => {
     await userEvent.click(screen.getByRole("button", { name: /init/ }));
     expect(await screen.findByText("Could not read the files.")).toBeInTheDocument();
   });
+
+  const branches = { current: "main", local: ["main", "feature"], remote: ["release"] };
+  const openOn = async (el: Element) => {
+    fireEvent.contextMenu(el, { clientX: 12, clientY: 12 });
+    return screen.findByRole("menu");
+  };
+
+  it("A4: a local branch label offers Switch, Rename and Delete; a remote label offers none", async () => {
+    const onBranchAction = vi.fn();
+    render(
+      <HistoryView
+        commits={[c("abc1234", [], "init", ["main", "feature", "origin/release", "tag: v1"])]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+        onBranchAction={onBranchAction}
+      />,
+    );
+
+    // "feature" is local and not checked out, so all three actions are offered.
+    const menu = await openOn(screen.getByRole("button", { name: "feature" }));
+    for (const name of ["Switch", "Rename", "Delete"]) {
+      expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+    }
+
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Rename" }));
+    expect(onBranchAction).toHaveBeenCalledWith("rename", "feature");
+
+    // The current branch is local but cannot be deleted (R2, R7).
+    const current = await openOn(screen.getByRole("button", { name: "main" }));
+    expect(within(current).queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    expect(within(current).getByRole("menuitem", { name: "Switch" })).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Escape}");
+
+    // A remote-tracking label and a tag label are not local branches, so no branch actions exist.
+    fireEvent.contextMenu(screen.getByText("origin/release"), { clientX: 12, clientY: 12 });
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.contextMenu(screen.getByText("tag: v1"), { clientX: 12, clientY: 12 });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("A4: a local branch label opens its menu on click and Enter and says it has a menu", async () => {
+    const onBranchAction = vi.fn();
+    render(
+      <HistoryView
+        commits={[c("abc1234", [], "init", ["feature"])]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+        onBranchAction={onBranchAction}
+      />,
+    );
+    const label = screen.getByRole("button", { name: "feature" });
+    expect(label).toHaveAttribute("aria-haspopup", "menu");
+
+    await userEvent.click(label);
+    const menu = await screen.findByRole("menu");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Rename" }));
+    expect(onBranchAction).toHaveBeenCalledWith("rename", "feature");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    label.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+  });
+
+  it("R7: Shift+F10 opens the same menu on a focused label and Escape returns focus", async () => {
+    render(
+      <HistoryView
+        commits={[c("abc1234", [], "init", ["feature"])]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+        onBranchAction={vi.fn()}
+      />,
+    );
+
+    const label = screen.getByRole("button", { name: "feature" });
+    label.focus();
+    fireEvent.keyDown(label, { key: "F10", shiftKey: true });
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(label).toHaveFocus();
+  });
+
+  it("R7: right-clicking a commit row offers New branch and New tag on that commit", async () => {
+    const onCommitAction = vi.fn();
+    render(
+      <HistoryView
+        commits={[c("abc1234", [], "init")]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+        onCommitAction={onCommitAction}
+      />,
+    );
+
+    const menu = await openOn(screen.getByRole("button", { name: /init/ }));
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "New branch from this commit" }));
+    expect(onCommitAction).toHaveBeenCalledWith("branch", "abc1234");
+
+    const again = await openOn(screen.getByRole("button", { name: /init/ }));
+    await userEvent.click(within(again).getByRole("menuitem", { name: "New tag on this commit" }));
+    expect(onCommitAction).toHaveBeenCalledWith("tag", "abc1234");
+  });
 });
 
 describe("GitDrawer", () => {
@@ -297,5 +404,21 @@ describe("GitDrawer", () => {
     render(<GitDrawer git={controller({ changes: [] })} tab="changes" onTab={vi.fn()} onClose={onClose} />);
     await userEvent.click(screen.getByRole("button", { name: "Close git panel" }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("A4: opening History reads the branch list once, without starting the branch poll", async () => {
+    const git = controller({ changes: [], commits: [], branches: { current: "main", local: ["main", "feature"], remote: ["release"] } });
+    const { rerender } = render(
+      <GitDrawer git={git} tab="history" active={false} onTab={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(git.loadBranches).not.toHaveBeenCalled();
+
+    rerender(<GitDrawer git={git} tab="history" active onTab={vi.fn()} onClose={vi.fn()} />);
+    await waitFor(() => expect(git.loadBranches).toHaveBeenCalledTimes(1));
+
+    rerender(<GitDrawer git={git} tab="history" active onTab={vi.fn()} onClose={vi.fn()} />);
+    expect(git.loadBranches).toHaveBeenCalledTimes(1);
+    // The branch poll belongs to the branch pane; History never starts it.
+    expect(git.watchBranches).not.toHaveBeenCalled();
   });
 });

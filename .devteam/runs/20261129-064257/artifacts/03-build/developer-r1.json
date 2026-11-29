@@ -1,0 +1,22 @@
+{
+  "summary": "Slice 2 of the git branch/tag UI. GitContextMenu gives the History tree one Radix context menu over data-git-kind targets (right-click and Shift+F10/Menu; no empty menu on a remote or tag label). HistoryView now takes the branch list loaded when History opens, renders local branch labels as their own focusable buttons and offers Switch/Rename/Delete for them while remote-tracking and tag labels offer no branch actions, and offers New branch from this commit / New tag on this commit on a commit row. GitDrawer gates all reads behind an active flag and loads the branch list once when the History tab opens, without starting the branch poll. GitDialogs adds the one dialog host and useGitDialogs hook: the New tag form refuses a blank or whitespace-only message for an annotated tag before calling the controller, a lightweight tag needs none, and the host also carries the create-branch, rename and safe-then-force delete forms used by the menu. App creates the dialog host once and passes the request callback and the existing branch-switch handler into GitDrawer. All window tests, the type check and the production build pass.",
+  "tests": [
+    { "name": "a3_an_annotated_tag_refuses_a_blank_message_and_creates_nothing", "file": "src-tauri/tests/git_branch_tag.rs", "requirements": ["A3"] },
+    { "name": "a3_a_lightweight_tag_needs_no_message_and_appears_on_its_commit", "file": "src-tauri/tests/git_branch_tag.rs", "requirements": ["A3"] },
+    { "name": "a3_an_annotated_tag_stores_its_message_on_the_commit", "file": "src-tauri/tests/git_branch_tag.rs", "requirements": ["A3"] },
+    { "name": "A3: an annotated tag with a blank message is refused before git runs", "file": "src/features/git/GitDialogs.test.tsx", "requirements": ["A3"] },
+    { "name": "A3: a lightweight tag needs no message and is created on the chosen commit", "file": "src/features/git/GitDialogs.test.tsx", "requirements": ["A3"] },
+    { "name": "A3: an annotated tag with a message stores that message", "file": "src/features/git/GitDialogs.test.tsx", "requirements": ["A3"] },
+    { "name": "A3: a blank tag name is refused before git runs", "file": "src/features/git/GitDialogs.test.tsx", "requirements": ["A3"] },
+    { "name": "A3: a tag is created through the core and history reloads so its label appears", "file": "src/state/useGit.test.tsx", "requirements": ["A3"] },
+    { "name": "A4: a local branch label offers Switch, Rename and Delete; a remote label offers none", "file": "src/features/git/git.test.tsx", "requirements": ["A4"] },
+    { "name": "A4: opening History reads the branch list once, without starting the branch poll", "file": "src/features/git/git.test.tsx", "requirements": ["A4"] },
+    { "name": "R7: Shift+F10 opens the same menu on a focused label and Escape returns focus", "file": "src/features/git/git.test.tsx", "requirements": ["R7"] },
+    { "name": "R7: right-clicking a commit row offers New branch and New tag on that commit", "file": "src/features/git/git.test.tsx", "requirements": ["R7"] },
+    { "name": "R2: creating a branch passes the start point and the switch choice", "file": "src/features/git/GitDialogs.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: renaming a branch defaults to its name and passes the new name", "file": "src/features/git/GitDialogs.test.tsx", "requirements": ["R2"] },
+    { "name": "R2/A2: a merged branch is deleted on the safe attempt", "file": "src/features/git/GitDialogs.test.tsx", "requirements": ["R2", "A2"] },
+    { "name": "R2/A2: an unmerged answer warns with git's message before the force delete", "file": "src/features/git/GitDialogs.test.tsx", "requirements": ["R2", "A2"] }
+  ],
+  "kickbacks": []
+}

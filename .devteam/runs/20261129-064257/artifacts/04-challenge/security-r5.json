@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "The pending branch/tag request is now bound to the workspace that opened it. src/features/git/GitDialogs.tsx:27-48 stores workspaceId with the request, clears it in an effect whenever workspaceId changes, and returns the dialog only while pending.workspaceId still equals the live workspaceId (so the render after a workspace change already yields null before the effect runs). src/App.tsx:133-142 computes one gitAppId (the same id useGit is bound to) and passes it to both useGit and useGitDialogs, and the host at src/App.tsx:1117-1119 renders GitDialogs with that same controller, so confirming can only reach the workspace it was opened for. Tests confirm it: src/features/git/GitDialogs.test.tsx:163-177 (request dropped on a1->a2 and not resurrected on return) and src/App.features.test.tsx:266-297 (Delete opened from History, switch workspace, dialog gone and api.gitDeleteBranch never called). Both passed in this round (vitest: 2 files, 45 tests passed, including 'SEC-1/R2: switching workspace drops a pending branch delete instead of retargeting it'). The core also re-resolves the repository from that workspace id on every call (git_create_branch/git_rename_branch/git_delete_branch/git_create_tag in src-tauri/src/commands.rs:390-435 via workspace_root), so no code path uses a stale root."
+    }
+  ]
+}

@@ -1,0 +1,146 @@
+{
+  "summary": "Fixed the single open finding QA-1 by adding a real-repository core test (a1_tag_and_delete_refuse_dangerous_or_blank_names_before_git_runs) that proves create_tag and delete_branch reject dangerous or blank names such as '--orphan', 'a..b', '', '   ' and '-f' before any git process runs, and leave HEAD, branches and tags untouched. No production code changed; all previously reported branch/tag tests still pass.",
+  "tests": [
+    {
+      "name": "a1_create_and_rename_refuse_dangerous_or_blank_names_before_git_runs",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "a1_tag_and_delete_refuse_dangerous_or_blank_names_before_git_runs",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "a1_bad_start_points_and_commits_never_reach_git",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "a2_a_safe_delete_of_an_unmerged_branch_answers_unmerged_and_keeps_it",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "a2_a_safe_delete_of_a_merged_branch_answers_deleted_and_removes_it",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "a2_other_delete_failures_are_ordinary_errors_and_the_branch_stays",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "a2_a_confirmed_force_delete_removes_an_unmerged_branch",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "a3_an_annotated_tag_refuses_a_blank_message_and_creates_nothing",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "a3_a_lightweight_tag_needs_no_message_and_appears_on_its_commit",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "a3_an_annotated_tag_stores_its_message_on_the_commit",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "A2: a safe delete refused as unmerged is returned to the window, not shown as an error",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "A2: a merged branch is deleted, reported, and the branch list and history reload",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "A2: a confirmed force delete passes force through to the core",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "A2: any other delete failure is an ordinary red message and returns no answer",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "A1: create and rename go through the core and reload the lists",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "A3: a tag is created through the core and history reloads so its label appears",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "A3: an annotated tag with a blank message is refused before git runs",
+      "file": "src/features/git/GitDialogs.test.tsx",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "A3: a lightweight tag needs no message and is created on the chosen commit",
+      "file": "src/features/git/GitDialogs.test.tsx",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "A3: an annotated tag with a message stores that message",
+      "file": "src/features/git/GitDialogs.test.tsx",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "A3: a blank tag name is refused before git runs",
+      "file": "src/features/git/GitDialogs.test.tsx",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "A4: a local branch label offers Switch, Rename and Delete; a remote label offers none",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": ["A4"]
+    },
+    {
+      "name": "A4: opening History reads the branch list once, without starting the branch poll",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": ["A4"]
+    },
+    {
+      "name": "R7: Shift+F10 opens the same menu on a focused label and Escape returns focus",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "R7: right-clicking a commit row offers New branch and New tag on that commit",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "R2: creating a branch passes the start point and the switch choice",
+      "file": "src/features/git/GitDialogs.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "R2: renaming a branch defaults to its name and passes the new name",
+      "file": "src/features/git/GitDialogs.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "R2/A2: a merged branch is deleted on the safe attempt",
+      "file": "src/features/git/GitDialogs.test.tsx",
+      "requirements": ["R2", "A2"]
+    },
+    {
+      "name": "R2/A2: an unmerged answer warns with git's message before the force delete",
+      "file": "src/features/git/GitDialogs.test.tsx",
+      "requirements": ["R2", "A2"]
+    }
+  ],
+  "kickbacks": []
+}

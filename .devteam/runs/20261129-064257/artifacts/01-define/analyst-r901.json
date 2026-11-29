@@ -1,0 +1,71 @@
+{
+  "summary": "This revision adds the first half of the larger git feature: local branch management (create from the current branch, from detached HEAD and from a History commit, with an optional switch; rename; safe-then-force delete), tag management (create a lightweight or annotated tag on any commit, list tags as the labels on their commits in History, delete a tag locally, push one tag to the remote and delete a tag on the remote after confirmation), right-click and keyboard access to those actions in the History graph and the branch pane, and the move of the hand-built Git drawer and Add/Edit app pane onto the app\u0027s shared Zest SidePane in a new non-blocking mode. The person is a single developer working in their own repository on their own machine. Merge, conflict resolution and Hakiri-generated commit messages (the agreed R3, R4 and R5) are later revisions and are not built here.",
+  "requirements": [
+    {
+      "id": "A1",
+      "text": "Check branch, tag and start-point names in the core. So a name such as \u0027--orphan\u0027 or \u0027a..b\u0027, or a made-up commit id, can never reach git as an option or a bad ref, and the repository is untouched.",
+      "acceptance": [
+        "Creating or renaming with a name such as \u0027--orphan\u0027, \u0027a..b\u0027 or a blank name is refused before git runs, and branches, HEAD and the working tree are unchanged.",
+        "A tag or branch request whose start point or commit is not a hexadecimal commit id or a valid ref name is refused before git runs."
+      ],
+      "rationale": "So a name such as \u0027--orphan\u0027 or \u0027a..b\u0027, or a made-up commit id, can never reach git as an option or a bad ref, and the repository is untouched.",
+      "derivedFrom": "R2",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "A typed answer for a safe branch delete that git refuses as unmerged. So the window can ask the developer to confirm before force-deleting, instead of treating the safe-delete refusal as a dead end or as an ordinary red error.",
+      "acceptance": [
+        "A safe delete of an unmerged branch returns an \u0027unmerged\u0027 answer that carries git\u0027s message and leaves the branch and its commits in place.",
+        "A safe delete of a merged branch returns a \u0027deleted\u0027 answer and the branch is gone.",
+        "Any other delete failure is an ordinary error carrying git\u0027s message, and the branch stays."
+      ],
+      "rationale": "So the window can ask the developer to confirm before force-deleting, instead of treating the safe-delete refusal as a dead end or as an ordinary red error.",
+      "derivedFrom": "R2",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "An annotated tag must carry a message. So an annotated tag is never created with an empty message, while a lightweight tag still needs none.",
+      "acceptance": [
+        "Creating an annotated tag with an empty or whitespace-only message is refused before git runs and no tag is created.",
+        "Creating a lightweight tag with no message succeeds and the tag appears on its commit."
+      ],
+      "rationale": "So an annotated tag is never created with an empty message, while a lightweight tag still needs none.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A4",
+      "text": "Load the branch list once when History opens. So a branch label in the graph can be told apart from a remote label and can offer Switch, Rename and Delete, without guessing from the ref text.",
+      "acceptance": [
+        "With History open, a local branch label offers Switch, Rename and Delete, while a remote-tracking label offers no branch actions.",
+        "Opening History adds one bounded branch read (the existing for-each-ref) and no timer; the branch poll still runs only while the branch pane is open."
+      ],
+      "rationale": "So a branch label in the graph can be told apart from a remote label and can offer Switch, Rename and Delete, without guessing from the ref text.",
+      "derivedFrom": "R7",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

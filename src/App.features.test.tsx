@@ -16,7 +16,7 @@ vi.mock("./api/tauri", () => {
   const names = [
     "saveWorkspaces", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
     "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchWorkspace", "setFavourite", "checkUpdate", "downloadUpdate", "applyUpdate", "setUpdateSettings",
-    "gitSwitch", "gitFetch", "gitPull", "gitPush", "gitSync",
+    "gitSwitch", "gitFetch", "gitPull", "gitPush", "gitSync", "gitDeleteBranch",
   ];
   for (const n of names) h.api[n] = vi.fn(async () => undefined);
   for (const n of ["detectWorkspace", "suggestCommands", "listSubfolders", "dockerContainers", "gitChanges", "gitLog", "gitCommitFiles"])
@@ -31,6 +31,7 @@ vi.mock("./api/tauri", () => {
     { id: "gitbash", name: "Git Bash", path: "c" },
   ]);
   h.api.gitBranches = vi.fn(async () => ({ current: "main", local: ["main", "feature"], remote: [] }));
+  h.api.gitDeleteBranch = vi.fn(async () => ({ status: "deleted" }));
   return {
     api: h.api,
     attachTerminal: vi.fn(async () => undefined),
@@ -260,6 +261,39 @@ describe("Git in the app", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Close git panel" }));
     await waitFor(() => expect(screen.queryByRole("complementary", { name: "Git" })).toBeNull());
+  });
+
+  it("SEC-1/R2: switching workspace drops a pending branch delete instead of retargeting it", async () => {
+    h.view = view([
+      { id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api")] },
+      { id: "a2", name: "Other", root: "E:\\o", terminals: [T("t2", "api")] },
+    ]);
+    h.repo = repo();
+    h.api.gitLog = vi.fn(async () => [
+      {
+        hash: "abc1234",
+        short: "abc1234",
+        parents: [],
+        subject: "init",
+        author: "Nyingi",
+        date: 0,
+        refs: ["feature"],
+      },
+    ]);
+    render(<App />);
+    await openApp();
+    await expandGit();
+    await userEvent.click(await screen.findByRole("button", { name: /History/ }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "feature" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    expect(await screen.findByRole("dialog", { name: "Delete feature?" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /^Other/ }));
+    await screen.findByRole("heading", { name: "Other", level: 2 });
+
+    expect(screen.queryByRole("dialog", { name: "Delete feature?" })).toBeNull();
+    expect(h.api.gitDeleteBranch).not.toHaveBeenCalled();
   });
 });
 

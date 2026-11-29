@@ -10,9 +10,9 @@ const raw = import.meta.glob(
 const file = (suffix: string) => Object.entries(raw).find(([path]) => path.endsWith(suffix))?.[1] ?? "";
 
 describe("the app version", () => {
-  it("the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.4.2", () => {
+  it("the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.5.1", () => {
     const version = (JSON.parse(file("package.json")) as { version: string }).version;
-    expect(version).toBe("2.4.2");
+    expect(version).toBe("2.5.1");
 
     const lock = JSON.parse(file("package-lock.json")) as { version: string; packages: Record<string, { version?: string }> };
     expect(lock.version).toBe(version);

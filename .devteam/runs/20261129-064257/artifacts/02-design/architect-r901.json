@@ -1,0 +1,222 @@
+{
+  "summary": "The change stays inside the existing git slice instead of growing a second one. The core gets new plain functions in the old git module (create_branch, rename_branch, delete_branch, create_tag, delete_tag, push_tag, delete_remote_tag) that reuse run(), OpGuard, valid_branch_name, remote_name, net_error and the 15s/120s timeouts; thin async #[tauri::command] shells in commands.rs are registered in lib.rs exactly like the existing git commands, and src/api/tauri.ts gets one typed wrapper per command. The window gets the methods on the existing useGit controller, which keeps the existing guarded()/message/refresh behaviour and adds the required refresh of branches, status and History after an action. Branch creation is one action with one backend command, invoked by three entry points: BranchMenu \u0027New branch\u0027 (current branch), BranchMenu \u0027New branch here\u0027 when detached, and the History commit row; a \u0027switch to it\u0027 checkbox covers the optional switch, and create-with-switch uses git switch -c so a refused switch cannot leave a half-created branch. Delete is safe first: the backend returns a typed \u0027deleted\u0027 or \u0027unmerged\u0027 answer, and only the unmerged answer opens the blocking confirmation that carries git\u0027s own message before the force delete runs. Tags are created on the chosen History commit (lightweight, or annotated with a required message), deleted locally, pushed with refs/tags/\u003Cname\u003E or deleted on the remote with --delete, never forced. There is no separate tag screen or tag list command: the existing \u0027tag: \u003Cname\u003E\u0027 decorations on History commits are the tag list, so nothing extra is read. Right-click and keyboard access reuse the app\u0027s existing Radix context-menu pattern (one Root per panel, target resolved from data-* attributes, Portal, focus restore); ref labels become their own focusable buttons beside the row toggle so a label menu never nests inside the row button, and Radix\u0027s Trigger already turns Shift\u002BF10/the menu key into the same menu. A single GitDialogs host, created once in App and passed as a request callback into GitBar/BranchMenu/GitDrawer/HistoryView, owns the create/rename/tag forms and the two confirmations so no dialog logic is duplicated. SidePane gets an opt-in nonBlocking prop that skips its full-window overlay div, sets enableDesktopOverlay=false and sidePane.nonModal, plus an active flag so a mounted-but-hidden GitDrawer cannot react to Escape; blocking behaviour is untouched. GitDrawer and EditPane move onto SidePane in that mode, their hand-made aside/.drawer/.pane styles are removed, and the existing tab, commit, form, close and Escape behaviour is preserved. No new package, permission, CSP change, timer or unbounded read is added; every list is the existing bounded one (200 commits, for-each-ref at open/action).",
+  "impact": {
+    "touches": [
+      "src-tauri/src/git.rs (old git module extended with the branch and tag functions and a public module for integration tests)",
+      "src-tauri/src/commands.rs (thin async command shells)",
+      "src-tauri/src/lib.rs (command registration and pub mod git)",
+      "src/api/tauri.ts (typed invoke wrappers)",
+      "src/state/git.ts (types and ref-label classification)",
+      "src/state/useGit.ts (controller methods and refreshes)",
+      "src/App.tsx (per-command action callback wiring, GitDrawer visibility)",
+      "src/features/git/GitBar.tsx, BranchMenu.tsx, GitDrawer.tsx, HistoryView.tsx, Git.module.css",
+      "src/features/apps/SidePane.tsx, SidePane.module.css, EditPane.tsx, EditPane.module.css",
+      "src/features/apps and src/features/git test files whose pane or GitController queries change",
+      "package.json, package-lock.json, src-tauri/Cargo.toml, src-tauri/Cargo.lock, src-tauri/tauri.conf.json (single version bump)"
+    ],
+    "reuses": [
+      "src-tauri/src/git.rs run(), OpGuard, valid_branch_name, git_error, remote_name, net_error, TIMEOUT/COMMIT_TIMEOUT/NET_TIMEOUT and the job-object timeout kill",
+      "src-tauri/src/commands.rs workspace_root() and blocking() spawn_blocking helper",
+      "the existing async git command registration pattern and its src/api typed invoke wrappers",
+      "src/state/useGit.ts guarded(), message state and refresh behaviour; src/state/usePoller.ts for all live data (no new timer)",
+      "src/features/apps/SidePane.tsx, Dialog.tsx and their Escape/close handling",
+      "@radix-ui/react-context-menu and the ExplorerContextMenu.tsx one-Root-per-panel pattern, including Radix\u0027s Shift\u002BF10/Menu-key opening",
+      "src/features/git/Git.module.css menu, badge, ref and history styles",
+      "the existing log() decorations as the tag list and the existing 200-commit History cap"
+    ],
+    "adds": [
+      "src-tauri/tests/git_branch_tag.rs integration tests for the new core functions",
+      "src/features/git/GitContextMenu.tsx (shared git context menu over data-git-* targets)",
+      "src/features/git/GitDialogs.tsx (one dialog host plus the useGitDialogs hook for create, rename, tag and confirmations)",
+      "src/state/useGit.test.tsx and src/features/git/GitDialogs.test.tsx tests",
+      "nonBlocking and active props on SidePane",
+      "a typed BranchDelete answer across Rust and TypeScript"
+    ]
+  },
+  "scope": [
+    "package.json",
+    "package-lock.json",
+    "src-tauri/Cargo.toml",
+    "src-tauri/Cargo.lock",
+    "src-tauri/tauri.conf.json",
+    "src-tauri/src/git.rs",
+    "src-tauri/src/commands.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/git_branch_tag.rs",
+    "src/api/tauri.ts",
+    "src/state/git.ts",
+    "src/state/useGit.ts",
+    "src/state/useGit.test.tsx",
+    "src/App.tsx",
+    "src/App.*.test.tsx",
+    "src/features/git/**",
+    "src/features/apps/SidePane.tsx",
+    "src/features/apps/SidePane.module.css",
+    "src/features/apps/SidePane.test.tsx",
+    "src/features/apps/EditPane.tsx",
+    "src/features/apps/EditPane.module.css",
+    "src/features/apps/EditPane.*.test.tsx",
+    "src/features/apps/components.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "GitBranchTagCore",
+      "path": "src-tauri/src/git.rs",
+      "requirements": [
+        "A1",
+        "A2",
+        "A3"
+      ]
+    },
+    {
+      "name": "GitCommandShell",
+      "path": "src-tauri/src/commands.rs",
+      "requirements": []
+    },
+    {
+      "name": "GitCommandRegistration",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": []
+    },
+    {
+      "name": "GitBranchTagCoreTests",
+      "path": "src-tauri/tests/git_branch_tag.rs",
+      "requirements": [
+        "A1",
+        "A2",
+        "A3"
+      ]
+    },
+    {
+      "name": "GitApiBoundary",
+      "path": "src/api/tauri.ts",
+      "requirements": []
+    },
+    {
+      "name": "GitSharedTypes",
+      "path": "src/state/git.ts",
+      "requirements": []
+    },
+    {
+      "name": "GitController",
+      "path": "src/state/useGit.ts",
+      "requirements": []
+    },
+    {
+      "name": "GitControllerTests",
+      "path": "src/state/useGit.test.tsx",
+      "requirements": [
+        "A2"
+      ]
+    },
+    {
+      "name": "GitContextMenu",
+      "path": "src/features/git/GitContextMenu.tsx",
+      "requirements": []
+    },
+    {
+      "name": "GitDialogs",
+      "path": "src/features/git/GitDialogs.tsx",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "HistoryView",
+      "path": "src/features/git/HistoryView.tsx",
+      "requirements": [
+        "A4"
+      ]
+    },
+    {
+      "name": "BranchMenu",
+      "path": "src/features/git/BranchMenu.tsx",
+      "requirements": []
+    },
+    {
+      "name": "GitBar",
+      "path": "src/features/git/GitBar.tsx",
+      "requirements": []
+    },
+    {
+      "name": "GitDrawer",
+      "path": "src/features/git/GitDrawer.tsx",
+      "requirements": [
+        "A4"
+      ]
+    },
+    {
+      "name": "GitPanelStyles",
+      "path": "src/features/git/Git.module.css",
+      "requirements": []
+    },
+    {
+      "name": "GitPanelTests",
+      "path": "src/features/git/git.test.tsx",
+      "requirements": []
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Check branch, tag and start-point names in the core",
+      "why": "So a name such as \u0027--orphan\u0027 or \u0027a..b\u0027, or a made-up commit id, can never reach git as an option or a bad ref, and the repository is untouched.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": [
+        "security",
+        "api"
+      ],
+      "acceptance": [
+        "Creating or renaming with a name such as \u0027--orphan\u0027, \u0027a..b\u0027 or a blank name is refused before git runs, and branches, HEAD and the working tree are unchanged.",
+        "A tag or branch request whose start point or commit is not a hexadecimal commit id or a valid ref name is refused before git runs."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "A typed answer for a safe branch delete that git refuses as unmerged",
+      "why": "So the window can ask the developer to confirm before force-deleting, instead of treating the safe-delete refusal as a dead end or as an ordinary red error.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": [
+        "api",
+        "ui"
+      ],
+      "acceptance": [
+        "A safe delete of an unmerged branch returns an \u0027unmerged\u0027 answer that carries git\u0027s message and leaves the branch and its commits in place.",
+        "A safe delete of a merged branch returns a \u0027deleted\u0027 answer and the branch is gone.",
+        "Any other delete failure is an ordinary error carrying git\u0027s message, and the branch stays."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "An annotated tag must carry a message",
+      "why": "So an annotated tag is never created with an empty message, while a lightweight tag still needs none.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": [
+        "api",
+        "ui"
+      ],
+      "acceptance": [
+        "Creating an annotated tag with an empty or whitespace-only message is refused before git runs and no tag is created.",
+        "Creating a lightweight tag with no message succeeds and the tag appears on its commit."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Load the branch list once when History opens",
+      "why": "So a branch label in the graph can be told apart from a remote label and can offer Switch, Rename and Delete, without guessing from the ref text.",
+      "parent": "R7",
+      "kind": "enabling",
+      "touches": [
+        "ui",
+        "api"
+      ],
+      "acceptance": [
+        "With History open, a local branch label offers Switch, Rename and Delete, while a remote-tracking label offers no branch actions.",
+        "Opening History adds one bounded branch read (the existing for-each-ref) and no timer; the branch poll still runs only while the branch pane is open."
+      ]
+    }
+  ]
+}

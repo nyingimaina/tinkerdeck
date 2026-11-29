@@ -1,0 +1,84 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "R6 says a new tag should appear \"in the History view and in the tag list\", but the detailed plan only describes tag labels on commits. Where should that tag list be, for example after creating v1.2 on a commit?",
+    "why": "It decides whether we build a separate tag list surface at all, and how the tester checks that a created or deleted tag is really gone; choosing a new screen adds work in both the window and the refresh flow.",
+    "topic": "states",
+    "options": [
+      {
+        "label": "No separate screen - the tag labels on commits in History are the tag list",
+        "consequence": "Smallest build, matching the detailed plan; R6's wording drops \"and in the tag list\".",
+        "recommended": true
+      },
+      {
+        "label": "A Tags section inside the branch pane, beside Local and Remote branches",
+        "consequence": "One extra list to render, refresh and keep in step with History, but tags are findable without scanning the graph.",
+        "recommended": false
+      },
+      {
+        "label": "A Tags tab in the Git panel, next to Changes and History",
+        "consequence": "A full extra screen with its own empty, loading and error states; most work, but the cleanest place for a long tag list.",
+        "recommended": false
+      }
+    ]
+  },
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "not-applicable",
+      "note": "A local single-developer desktop app: the person uses their own repository on their own machine, and there are no accounts or roles."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "Branch names and start points (current branch, detached HEAD, a History commit), the switch-to-it choice, tag names, lightweight versus annotated with a message, and the target commit are all fixed by the request."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "No accounts, ownership or sharing: the operating-system user who owns the folder is the only actor, and git's own access rules apply."
+    },
+    {
+      "topic": "validation",
+      "status": "answered",
+      "note": "Branch names reuse valid_branch_name; tag names use the same ref-name check; duplicate names are rejected before anything changes; an annotated tag needs a message; any other refusal shows git's own text."
+    },
+    {
+      "topic": "states",
+      "status": "open",
+      "note": "Where the tag list named in R6 lives (only the labels in History, or a separate section or tab) is not settled by the detailed plan."
+    },
+    {
+      "topic": "duplicates",
+      "status": "assumed",
+      "note": "The existing per-repository OpGuard serialises writes, so a double submit runs once and the second attempt reports git's own already-exists/not-found message; there is one local user, not two."
+    },
+    {
+      "topic": "volume",
+      "status": "assumed",
+      "note": "Expect hundreds of local branches and tags, not tens of thousands; the existing History list already caps at 200 rows and no new unbounded read is added."
+    },
+    {
+      "topic": "deletion",
+      "status": "answered",
+      "note": "Safe delete first, force only after warning that commits are unmerged and the developer confirms; the checked-out branch can never be deleted; deleting a tag never touches commits; remote tag delete asks first and leaves the local tag in place."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "Only repository refs (branch and tag names, optional tag message, commit ids) are handled; no personal data is collected, and pushing a tag is an explicit action to the configured remote."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "House rules TAU-012 (keyboard, visible focus, honest empty/loading/error states) and PERF-001 (no needless work, bounded lists) set the bar; a failed action must leave branch, tag and working tree as they were."
+    }
+  ],
+  "assumptions": [
+    "Double-clicking a create, rename, delete or push action cannot run it twice: the per-repository OpGuard lets one write run and the second attempt shows git's message.",
+    "The repository has hundreds of local branches and tags; lists stay responsive without paging beyond today's 200-commit History cap.",
+    "Keyboard access, visible focus and honest empty/loading/error text follow TAU-012, and no action does needless repeated work, per PERF-001."
+  ]
+}

@@ -1,0 +1,632 @@
+{
+  "summary": "This revision adds the first half of the larger git feature: local branch management (create from the current branch, from detached HEAD and from a History commit, with an optional switch; rename; safe-then-force delete), tag management (create a lightweight or annotated tag on any commit, list tags as the labels on their commits in History, delete a tag locally, push one tag to the remote and delete a tag on the remote after confirmation), right-click and keyboard access to those actions in the History graph and the branch pane, and the move of the hand-built Git drawer and Add/Edit app pane onto the app\u0027s shared Zest SidePane in a new non-blocking mode. The person is a single developer working in their own repository on their own machine. Merge, conflict resolution and Hakiri-generated commit messages (the agreed R3, R4 and R5) are later revisions and are not built here.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "(Window and core) A developer can switch the repository to any local branch from the branch menu, and choosing a remote branch that has no matching local branch creates that local branch and switches to it. The branch menu keeps showing the current branch, the local branches and the remote-only branches, and marks the current one.",
+      "acceptance": [
+        "With at least two local branches, opening the branch pill and choosing another local branch makes it the checked-out branch shown in the pill and on its History label.",
+        "Choosing a remote-only branch (shown under the remote section) creates a local branch of that name, checks it out, and the new local branch appears under Local.",
+        "The current branch is marked and cannot be picked again.",
+        "After a switch, the branch list, the status and the History refresh and show the new branch.",
+        "Outside a git repository the git bar and its branch menu are not offered."
+      ],
+      "rationale": "Switching already exists and is the main way into a repository; the new branch and tag work must keep it intact instead of replacing it.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "When uncommitted changes would be overwritten by the switch, git refuses; the developer sees git\u0027s message naming the file, and the working tree and current branch are unchanged.",
+        "When the chosen remote branch has disappeared from the remote before the switch, the app reports the failure and leaves the current branch unchanged.",
+        "A name that is not a valid branch name is rejected before git runs and the repository is untouched.",
+        "Switching to the branch that is already checked out changes nothing and reports it."
+      ],
+      "pitfalls": [
+        "A failed switch must not leave the repository on a half-created local branch.",
+        "A refresh after a mistake must not swallow the git error before the developer can read it.",
+        "Adding the new branch actions must not change how switching to a remote-only branch creates its local branch."
+      ],
+      "rules": [
+        "USR-004",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "branch switch",
+          "attribute": "remote branch with no local branch",
+          "op": "must",
+          "value": "create the local branch and check it out",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "(Window and core) A developer can create a new local branch from the current branch, from the current commit in detached HEAD, or from a past commit chosen in the History view, and choose whether to switch to it; rename a local branch; and delete a local branch other than the one currently checked out. Deleting a branch whose commits are not merged anywhere first warns that the work is unmerged and deletes it only after the developer confirms.",
+      "acceptance": [
+        "From the branch pane, New branch with a valid unused name adds the branch to Local; with \u0027switch to it\u0027 on it becomes the current branch, and with it off the current branch stays.",
+        "In detached HEAD the pill reads \u0027detached @ \u003Chash\u003E\u0027 and Pull, Push and Sync are disabled; New branch here on the current commit, and in the branch pane, creates the branch at that commit and, when chosen, switches to it so the developer is back on a branch at the same commit.",
+        "Right-clicking a History commit offers New branch from this commit; the new branch starts at that commit and not at the current branch tip, with the same \u0027switch to it\u0027 choice.",
+        "Creating a branch from a past History commit without switching leaves the current branch, HEAD and working tree unchanged.",
+        "Renaming a local branch from the branch pane or from a History branch label changes its name there and keeps exactly the same commits; renaming the current branch keeps it checked out under the new name.",
+        "Deleting a branch whose commits are already merged removes it from the branch menu and History without an unmerged-work warning.",
+        "Deleting a branch whose commits are not merged warns that its commits are unmerged; confirming force-deletes it, and cancelling leaves the branch and its commits in place.",
+        "The current branch offers no Delete action in the window, and the core refuses a request to delete it with an explanation.",
+        "An invalid or already-used branch name is rejected before anything changes, with the reason shown; any other refusal shows git\u0027s own message.",
+        "After a create, rename or delete the branch list, the status and the History refresh."
+      ],
+      "rationale": "Creating, renaming and deleting local branches are the missing everyday operations; they need no AI, and the developer chose the safe-then-force delete and the two extra create entry points themselves.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A failed create, rename or delete leaves the branch, HEAD, working tree and commits exactly as they were.",
+        "Declining to switch after creating a branch leaves the current branch, HEAD and working tree unchanged.",
+        "In detached HEAD, declining to switch still creates the branch at the current commit and leaves the repository detached.",
+        "Renaming to a name that already exists is refused and both branches are unchanged; renaming to the same name changes nothing.",
+        "Deleting a branch that is already gone reports the failure and leaves the other branches unchanged.",
+        "Deleting a branch that is checked out in another worktree is refused by git; the message is shown and the branch stays.",
+        "A name containing a space or an invalid character, or a very long name, is rejected before git runs.",
+        "If uncommitted work would be overwritten by a create-with-switch, git refuses and nothing is lost; if git created the branch before refusing the switch, the app tells the developer the branch exists but was not switched to."
+      ],
+      "pitfalls": [
+        "Creating from a History row must start at that row\u0027s commit, never at the current branch tip.",
+        "An unmerged branch must never be force-deleted without the developer\u0027s explicit confirmation.",
+        "A failed rename must not detach HEAD or lose the branch\u0027s commits.",
+        "A failed or cancelled delete must not remove the branch or its commits.",
+        "A second submit while a write is running must not create a second branch or run a second write; it is refused with the existing \u0027another git operation is already running\u0027 message.",
+        "Creating a branch from a past commit and switching must let git refuse when the working tree would be overwritten, instead of forcing the switch."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004",
+        "TAU-012",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "local branch name",
+          "attribute": "validation",
+          "op": "must",
+          "value": "pass the existing branch-name check (not empty, no leading dash, no \u0027..\u0027, no trailing \u0027/\u0027, no trailing \u0027.lock\u0027, and no control, space, \u0027~\u0027, \u0027^\u0027, \u0027:\u0027, \u0027?\u0027, \u0027*\u0027, \u0027[\u0027 or backslash character)",
+          "unit": "",
+          "scope": "create and rename"
+        },
+        {
+          "subject": "branch creation",
+          "attribute": "starting point",
+          "op": "one-of",
+          "value": "current branch tip, current commit in detached HEAD, a past History commit",
+          "unit": "",
+          "scope": "all three entry points"
+        },
+        {
+          "subject": "branch creation",
+          "attribute": "switch afterwards",
+          "op": "one-of",
+          "value": "switch to it, or stay on the current branch",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "current branch",
+          "attribute": "delete",
+          "op": "must-not",
+          "value": "be deleted",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "local branch delete",
+          "attribute": "first attempt",
+          "op": "must",
+          "value": "be the safe delete",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "unmerged branch",
+          "attribute": "force delete",
+          "op": "must",
+          "value": "happen only after the developer confirms an unmerged-work warning",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "local branch rename",
+          "attribute": "remote branch or upstream",
+          "op": "must-not",
+          "value": "be changed",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "git write operation",
+          "attribute": "concurrency",
+          "op": "at-most",
+          "value": "1",
+          "unit": "",
+          "scope": "per repository at a time"
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "(Window and core) A developer can create a tag on any commit, either a lightweight tag or an annotated tag carrying a message, see tags as the labels on their commits in the History view (those labels are the tag list), delete a tag locally, push a single tag to the remote, and delete a tag on the remote after confirming. A remote delete leaves the local tag in place, and a tag push never forces.",
+      "acceptance": [
+        "New tag on this commit with a valid unused name and no message creates a lightweight tag, shown as \u0027tag: \u003Cname\u003E\u0027 on that commit in History.",
+        "New tag on this commit with a message creates an annotated tag, stores that message and shows the tag on that commit.",
+        "A tag can be created on any commit picked in History, whichever branch currently contains it.",
+        "Delete tag removes the tag\u0027s label from History without changing any commit.",
+        "Push tag sends exactly that one tag to the remote and leaves local commits and the other tags unchanged.",
+        "With no remote configured, Push tag shows the existing \u0027no remote to push to\u0027 message and the local tag stays.",
+        "When the remote already has a tag of the same name on a different commit, the push is refused because it never forces; git\u0027s message is shown and both the local and the remote tag stay unchanged.",
+        "Delete tag on remote asks the developer to confirm first; confirming removes it from the remote and leaves the local tag and its History label, and cancelling changes nothing.",
+        "After a tag create, delete, push or remote delete, History refreshes so the labels update.",
+        "A tag name is checked before anything changes, and any refusal shows the reason or git\u0027s own message."
+      ],
+      "rationale": "Tags are the only part of the git panel that is still read-only, and the developer asked for full local support plus pushing and deleting a single tag on the remote. The builder chose that the labels on commits in History are the tag list, so no separate screen is built.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A tag name that already exists, or is not a valid ref name, is rejected before anything is created.",
+        "An annotated tag with an empty or whitespace-only message is refused, while a lightweight tag needs no message.",
+        "Deleting a tag that is no longer present locally reports the failure and leaves the other tags unchanged.",
+        "Pushing a tag that the remote already has on the same commit reports there is nothing to do and changes nothing.",
+        "A network or sign-in failure while pushing or deleting on the remote shows git\u0027s message (with the existing sign-in hint) and leaves the local tag untouched.",
+        "Deleting a tag on the remote that is no longer there reports the failure and leaves the other tags unchanged.",
+        "A very long tag name is rejected by the same ref-name check as branches.",
+        "A commit that has both a branch and a tag shows both labels without the tag disappearing."
+      ],
+      "pitfalls": [
+        "A failed tag creation must not leave a partial tag behind.",
+        "Deleting a tag must never delete or alter the commit it points to.",
+        "A failed push or remote delete must not remove or alter the local tag.",
+        "A remote delete must not delete the local tag.",
+        "A tag push must never use force.",
+        "A tag must be created on the commit that was chosen, not on the current branch tip."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004",
+        "TAU-012",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "tag name",
+          "attribute": "validation",
+          "op": "must",
+          "value": "pass the same git ref-name check used for branch names",
+          "unit": "",
+          "scope": "create"
+        },
+        {
+          "subject": "annotated tag",
+          "attribute": "message",
+          "op": "must",
+          "value": "be provided",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tag list",
+          "attribute": "surface",
+          "op": "equals",
+          "value": "the tag labels on commits in the History view",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tag push",
+          "attribute": "force",
+          "op": "must-not",
+          "value": "force",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tag push",
+          "attribute": "tags sent",
+          "op": "equals",
+          "value": "exactly the one chosen tag",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tag push and remote tag delete",
+          "attribute": "remote",
+          "op": "must",
+          "value": "use the existing push remote lookup (origin, otherwise the first remote)",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "remote tag delete",
+          "attribute": "confirmation",
+          "op": "must",
+          "value": "be asked before the delete runs",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "remote tag delete",
+          "attribute": "local tag",
+          "op": "must",
+          "value": "remain in place",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "(Window) Branch, commit and tag actions are reachable by right-clicking the relevant row or label in the History graph (\u0027git tree\u0027) and from the branch pane, and the same actions are reachable without a mouse from the keyboard and from visible controls. Escape closes a menu and changes nothing.",
+      "acceptance": [
+        "Right-clicking a commit row offers New branch from this commit and New tag on this commit; in detached HEAD the current commit\u0027s menu also offers New branch here.",
+        "Right-clicking a branch label, or a branch in the branch pane, offers Switch, Rename and Delete; Delete is absent or disabled for the current branch.",
+        "Right-clicking a tag label offers Push tag, Delete tag and Delete tag on remote.",
+        "With focus on a commit row, a branch label or a tag label, the menu key or Shift\u002BF10 opens the same menu as the right-click.",
+        "Arrow keys move through the menu, Enter runs the highlighted action, and Escape closes the menu without doing anything.",
+        "The branch pane offers the same branch actions as visible controls, so a keyboard-only developer can reach them without opening a menu.",
+        "Right-clicking a commit row does not expand or collapse it, while Enter or Space on the focused row still toggles it."
+      ],
+      "rationale": "The developer explicitly confirmed that the git actions should be available by right-click in the git tree, and no context menu exists there today, so this is new work rather than an implementation detail; the keyboard path keeps every action usable without a mouse.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A menu opened near the window edge stays fully visible.",
+        "A row or label with no applicable action shows no empty menu.",
+        "Opening the menu on a second row or label closes the first menu and acts on the second item.",
+        "Focus on a label inside a commit row and the menu key opens the label\u0027s menu, not the row\u0027s menu.",
+        "The current branch\u0027s menu omits Delete, and the core still refuses it if it were somehow requested.",
+        "Shift\u002BF10 while a terminal or another app surface has focus does not open a git menu."
+      ],
+      "pitfalls": [
+        "Right-clicking must not also fire the row\u0027s existing expand or collapse action.",
+        "A menu action must act on the row or label under the pointer or focus, never on a previously used one.",
+        "A menu action must fire once, not twice.",
+        "Making the ref labels focusable must not break the commit row\u0027s keyboard expand and collapse."
+      ],
+      "rules": [
+        "USR-004",
+        "USR-005",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "History commit row",
+          "attribute": "context actions",
+          "op": "one-of",
+          "value": "New branch from this commit; New tag on this commit",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "detached HEAD current commit",
+          "attribute": "context actions",
+          "op": "must",
+          "value": "also offer New branch here",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "branch label and branch-pane entry",
+          "attribute": "context actions",
+          "op": "one-of",
+          "value": "Switch; Rename; Delete",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tag label",
+          "attribute": "context actions",
+          "op": "one-of",
+          "value": "Push tag; Delete tag; Delete tag on remote",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "context menu",
+          "attribute": "keyboard open",
+          "op": "must",
+          "value": "respond to the menu key and Shift\u002BF10 on the focused row or label",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "context menu",
+          "attribute": "closing",
+          "op": "must",
+          "value": "close on Escape or a click elsewhere without changing anything",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "(Window) As part of the branch and tag feature, the hand-built Git drawer and the Add/Edit app pane move onto the app\u0027s shared Zest SidePane in a new non-blocking mode, so they keep the shared look and theme colours while the rest of the app stays visible, undimmed and usable behind them. Dialog and the branch picker stay blocking and unchanged.",
+      "acceptance": [
+        "The Git drawer opens through the shared Zest side pane with no full-window dimming overlay, and the app behind stays visible and can be clicked and used while it is open.",
+        "The Add/Edit app pane opens the same way; its fields, Save, Cancel, Delete (when editing) and Close all work as before.",
+        "Both migrated panes keep the app\u0027s panel, text and border theme colours and follow the shared pane\u0027s responsive behaviour, including at a narrow window.",
+        "The pane\u0027s named Close control and Escape both close each migrated pane, as today.",
+        "Dialog and the branch picker keep their blocking overlay and their existing close and Escape behaviour.",
+        "The now-unused hand-made drawer and pane styles are removed, leaving no second hand-built right-edge panel.",
+        "Every existing Git drawer action still works: fetch, pull, push, sync, commit, switch, Changes, History and Console."
+      ],
+      "rationale": "The developer asked for the remaining side panes to share the app\u0027s one Zest layout so the UI stays consistent, and chose a non-blocking mode for these two panes while dialogs and the branch picker stay blocking; folding it into this feature means the git work and the pane work ship together.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A Dialog opened from a non-blocking pane appears above it, and closing the dialog returns to the pane.",
+        "At a narrow window the non-blocking pane follows the shared pane\u0027s mobile presentation and remains usable.",
+        "With a non-blocking pane open, clicking an app control behind performs that control\u0027s action rather than closing the pane.",
+        "If the shared package\u0027s non-blocking mode cannot keep the app behind clickable or usable at a narrow width, this is raised with the builder instead of silently falling back to the blocking overlay."
+      ],
+      "pitfalls": [
+        "The non-blocking mode must not be applied to Dialog or the branch picker, which stay blocking.",
+        "Moving the Add/Edit pane must not lose text already typed into the form.",
+        "The move must not break or remove any existing Git drawer action.",
+        "The shared pane\u0027s theme colours must not be lost when the panes move.",
+        "Removing the old styles must not remove styles still used by other parts of the Git panel."
+      ],
+      "rules": [
+        "USR-001",
+        "USR-002",
+        "USR-004",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "non-blocking side pane",
+          "attribute": "app behind",
+          "op": "must",
+          "value": "stay visible, undimmed and clickable",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Dialog and branch picker",
+          "attribute": "blocking",
+          "op": "must",
+          "value": "stay blocking",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Git drawer and Add/Edit app pane",
+          "attribute": "layout",
+          "op": "must",
+          "value": "use the app\u0027s shared Zest responsive side pane",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "text": "Check branch, tag and start-point names in the core. So a name such as \u0027--orphan\u0027 or \u0027a..b\u0027, or a made-up commit id, can never reach git as an option or a bad ref, and the repository is untouched.",
+      "acceptance": [
+        "Creating or renaming with a name such as \u0027--orphan\u0027, \u0027a..b\u0027 or a blank name is refused before git runs, and branches, HEAD and the working tree are unchanged.",
+        "A tag or branch request whose start point or commit is not a hexadecimal commit id or a valid ref name is refused before git runs."
+      ],
+      "rationale": "So a name such as \u0027--orphan\u0027 or \u0027a..b\u0027, or a made-up commit id, can never reach git as an option or a bad ref, and the repository is untouched.",
+      "derivedFrom": "R2",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "A typed answer for a safe branch delete that git refuses as unmerged. So the window can ask the developer to confirm before force-deleting, instead of treating the safe-delete refusal as a dead end or as an ordinary red error.",
+      "acceptance": [
+        "A safe delete of an unmerged branch returns an \u0027unmerged\u0027 answer that carries git\u0027s message and leaves the branch and its commits in place.",
+        "A safe delete of a merged branch returns a \u0027deleted\u0027 answer and the branch is gone.",
+        "Any other delete failure is an ordinary error carrying git\u0027s message, and the branch stays."
+      ],
+      "rationale": "So the window can ask the developer to confirm before force-deleting, instead of treating the safe-delete refusal as a dead end or as an ordinary red error.",
+      "derivedFrom": "R2",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "An annotated tag must carry a message. So an annotated tag is never created with an empty message, while a lightweight tag still needs none.",
+      "acceptance": [
+        "Creating an annotated tag with an empty or whitespace-only message is refused before git runs and no tag is created.",
+        "Creating a lightweight tag with no message succeeds and the tag appears on its commit."
+      ],
+      "rationale": "So an annotated tag is never created with an empty message, while a lightweight tag still needs none.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A4",
+      "text": "Load the branch list once when History opens. So a branch label in the graph can be told apart from a remote label and can offer Switch, Rename and Delete, without guessing from the ref text.",
+      "acceptance": [
+        "With History open, a local branch label offers Switch, Rename and Delete, while a remote-tracking label offers no branch actions.",
+        "Opening History adds one bounded branch read (the existing for-each-ref) and no timer; the branch poll still runs only while the branch pane is open."
+      ],
+      "rationale": "So a branch label in the graph can be told apart from a remote label and can offer Switch, Rename and Delete, without guessing from the ref text.",
+      "derivedFrom": "R7",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A5",
+      "text": "Confirm the shared package\u0027s non-blocking mode at runtime. So the migrated panes really leave the app behind visible, undimmed and clickable, and a narrow window stays usable, instead of shipping a pane that only looks non-blocking.",
+      "acceptance": [
+        "With the migrated Git panel open at a desktop window size, clicking an app control behind it performs that control\u0027s action and does not close the pane.",
+        "At a 360px-wide window the migrated pane is still usable and follows the shared pane\u0027s presentation.",
+        "If the package cannot do this, the builder raises it with the developer instead of returning the two panes to the blocking overlay."
+      ],
+      "rationale": "So the migrated panes really leave the app behind visible, undimmed and clickable, and a narrow window stays usable, instead of shipping a pane that only looks non-blocking.",
+      "derivedFrom": "R8",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A6",
+      "text": "Freeze the two hand-built panes\u0027 behaviour in tests before moving them. So moving the Git drawer and the Add/Edit pane onto the shared pane cannot quietly break an action, a field, Close or Escape.",
+      "acceptance": [
+        "Tests that pin today\u0027s Git drawer close, tab loading and pane actions exist before the move and still pass after it.",
+        "Tests that pin today\u0027s Add/Edit field editing, Save, Cancel and Delete exist before the move and still pass after it, with only the pane query updated."
+      ],
+      "rationale": "So moving the Git drawer and the Add/Edit pane onto the shared pane cannot quietly break an action, a field, Close or Escape.",
+      "derivedFrom": "R8",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A7",
+      "text": "Keep the single version number in step. Because the app ships one version and its three manifests must agree whenever the feature lands.",
+      "acceptance": [
+        "package.json, src-tauri/Cargo.toml and src-tauri/tauri.conf.json report the same new version, with package-lock.json and Cargo.lock updated to match."
+      ],
+      "rationale": "Because the app ships one version and its three manifests must agree whenever the feature lands.",
+      "derivedFrom": "R2",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "not-applicable",
+      "note": "A local single-developer desktop app: the person uses their own repository on their own machine, and there are no accounts or roles."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "Branch names and start points (current branch, detached HEAD, a History commit); the switch-to-it choice; tag names; lightweight versus annotated with a message; the target commit; and the tags shown as labels in History. Remote tag actions use the existing remote lookup."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "No accounts, ownership or sharing: the operating-system user who owns the folder is the only actor, and git\u0027s own access rules apply."
+    },
+    {
+      "topic": "validation",
+      "status": "answered",
+      "note": "Branch names pass the existing branch-name check; tag names pass the same ref-name check; duplicate and invalid names are rejected before anything changes; an annotated tag needs a message; any other refusal shows git\u0027s own text."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "The builder chose that the tag labels on commits in History are the tag list, so there is no separate tag screen. Empty (No commits yet, No branch matches), loading, failed (git\u0027s message) and success (refresh) states follow TAU-012."
+    },
+    {
+      "topic": "duplicates",
+      "status": "assumed",
+      "note": "The existing per-repository write lock lets one write run at a time, so a double submit runs once and the second attempt reports the existing \u0027another git operation is already running\u0027 or git\u0027s already-exists/not-found message; there is one local user, not two."
+    },
+    {
+      "topic": "volume",
+      "status": "assumed",
+      "note": "Expect hundreds of local branches and tags, not tens of thousands; the existing History list stays capped at 200 rows and no new unbounded read or polling is added."
+    },
+    {
+      "topic": "deletion",
+      "status": "answered",
+      "note": "Safe delete first, force only after warning that commits are unmerged and the developer confirms; the checked-out branch can never be deleted; deleting a tag never touches commits; remote tag delete asks first and leaves the local tag in place."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "Only repository refs (branch and tag names, an optional tag message and commit ids) are handled; no personal data is collected, and pushing a tag is an explicit action to the configured remote."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "House rules TAU-012 (keyboard, visible focus, honest empty/loading/error states), PERF-001 (no needless work, bounded lists) and USR-003 (no shortcuts that create debt or leaks) set the bar; a failed action must leave branches, tags and the working tree as they were."
+    }
+  ],
+  "assumptions": [
+    "There is one developer per machine and no roles, sign-in or sharing beyond the operating system\u0027s own file access.",
+    "Double-submitting a create, rename, delete or push action cannot run it twice: the per-repository write lock lets one write run and the second attempt shows the existing \u0027another git operation is already running\u0027 or git\u0027s own message.",
+    "A repository has hundreds of local branches and tags; lists stay responsive without paging beyond today\u0027s 200-commit History cap.",
+    "Tag names use the same ref-name rules as branch names, and an annotated tag needs a non-empty message while a lightweight tag needs none.",
+    "Keyboard access, visible focus and honest empty/loading/error text follow TAU-012, and no action does needless repeated work or adds a polling timer, per PERF-001."
+  ],
+  "roles": [
+    "Developer: the single local user of the app on their own machine, who opens a repository in Tinkerdeck and manages its branches, tags and history"
+  ],
+  "outOfScope": [
+    "Merge (the agreed R3), conflict resolution with Hakiri proposals (the agreed R4) and Hakiri-generated commit messages (the agreed R5); they are later revisions and wait for the Hakiri JSON-over-stdin/stdout wrapper",
+    "Pushing a branch, deleting a branch on the remote, or setting a branch\u0027s upstream",
+    "Fetching tags from the remote, pulling them, or automatically syncing tags between local and remote",
+    "Stash-and-switch when uncommitted changes block a switch; git refuses and nothing is lost, as today",
+    "Changing pull from fast-forward-only to creating merge commits",
+    "Conflict resolution outside the merge flow, such as pull or rebase conflicts",
+    "Making Dialog or the branch picker non-blocking",
+    "Redesigning app surfaces beyond moving the Git drawer and the Add/Edit app pane onto the shared pane",
+    "A separate tag screen or tab; the builder chose the History labels as the tag list"
+  ],
+  "nonFunctional": [
+    {
+      "area": "reliability",
+      "statement": "Every branch, tag and pane action either completes or leaves the repository exactly as it was, and the developer always sees git\u0027s message when git refuses.",
+      "acceptance": "Deleting the current branch, pushing with no remote, cancelling an unmerged delete and renaming to an existing name each show a clear message and leave branches, tags, HEAD and the working tree unchanged."
+    },
+    {
+      "area": "performance",
+      "statement": "Branch and tag work stays responsive with hundreds of branches and tags, adds no new polling timer, reuses the existing 15-second local and 120-second network limits, and never reads an unbounded list.",
+      "acceptance": "In a repository with about 300 branches and 300 tags the branch pane and the 200-commit History open without a noticeable delay, and git is called only on open, on the existing refresh cycle and after an action."
+    },
+    {
+      "area": "accessibility",
+      "statement": "Every new action is reachable by keyboard with a visible focus, each menu has an accessible name, and loading, empty and error states are announced instead of being colour-only.",
+      "acceptance": "A keyboard-only developer can create a branch from the branch pane, create a tag from a focused History row, rename a branch and delete an unmerged branch by confirming, without using a mouse; the focus is always visible and errors appear in the existing live status message."
+    },
+    {
+      "area": "security",
+      "statement": "Branch and tag names are checked before git runs, user text is passed to git as separate arguments (never as a shell string), the existing hidden-window git runner with prompts disabled is reused, and no new dependency, permission or stored secret is introduced.",
+      "acceptance": "A name such as \u0027--orphan\u0027 or \u0027a..b\u0027 is refused before git is called, ordinary git output is shown on other failures, and no new package is added to the project."
+    },
+    {
+      "area": "privacy",
+      "statement": "Tag data leaves the machine only when the developer explicitly pushes a tag or deletes one on the remote; nothing else is sent, and no new personal data is stored by the branch, tag or pane work.",
+      "acceptance": "Creating, renaming and deleting branches and creating or deleting tags locally performs no network call; only Push tag and Delete tag on remote contact the configured remote."
+    }
+  ],
+  "risks": [
+    "The shared Zest package\u0027s non-blocking mode has not been seen at runtime; if clicks cannot reach the app behind it, or the narrow-window layout is unusable, the builder must be told rather than falling back to the blocking overlay.",
+    "Force-deleting an unmerged branch after confirmation can still remove work that exists nowhere else; the warning and confirmation reduce but do not remove this risk.",
+    "A tag push is refused when the remote already holds a different commit under the same name, so the developer must resolve that mismatch outside the app.",
+    "Which remote receives a tag push or remote delete is fixed by the existing single-remote lookup; with several remotes configured the developer cannot choose one in this feature.",
+    "The History row is currently one button that toggles expand/collapse, so making ref labels separately targetable must not break the row\u0027s own keyboard and mouse behaviour.",
+    "Creating a branch from a past commit and switching can be refused by git when uncommitted work would be overwritten; this is the intended safety behaviour, not a defect.",
+    "Deleting a branch that is checked out in another worktree is refused by git; this feature does not add worktree handling."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Branch: a movable line of commits in the local git repository.",
+    "Detached HEAD: a state where the checked-out commit is not the tip of any local branch, shown in the app as \u0027detached @ \u003Chash\u003E\u0027.",
+    "Starting point: the commit a new branch is created from - the current branch tip, the current detached-HEAD commit, or a past commit picked in History.",
+    "History view: the screen that lists the repository\u0027s commits in a graph, where a commit row, branch label or tag label can now be right-clicked.",
+    "Git tree: the History graph together with the branch pane, where the branch, commit and tag actions are offered.",
+    "Tag: a named pointer to one commit, either lightweight or annotated with a message; tags appear as labels on their commits in History.",
+    "Annotated tag: a tag that stores a message alongside the commit it points to.",
+    "Tag list: the tag labels on commits in the History view; there is no separate tag screen.",
+    "Tag push: sending exactly one local tag to the configured remote; it never forces.",
+    "Remote tag delete: deleting a tag on the remote, after confirmation, without deleting the local tag.",
+    "Unmerged branch: a local branch whose commits are not contained in another branch, so deleting it would lose work.",
+    "Safe delete and force delete: the safe delete refuses an unmerged branch; the force delete removes it, and is used only after the developer confirms the unmerged-work warning.",
+    "Context menu: the menu opened by right-clicking a row or label, whose actions are also reachable from the keyboard.",
+    "Side pane: a panel that slides in from the side of the app window, such as the Git drawer, the Add/Edit app pane, the branch picker and dialogs.",
+    "Non-blocking side pane: a side pane that leaves the app behind it visible, undimmed and usable while it is open; the Git drawer and Add/Edit app pane use it, while dialogs and the branch picker do not."
+  ]
+}

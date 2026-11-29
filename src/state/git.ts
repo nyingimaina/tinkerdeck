@@ -24,6 +24,9 @@ export interface Branches {
   remote: string[];
 }
 
+/** A safe branch delete: gone, or refused because the branch still has unmerged commits. */
+export type BranchDelete = { status: "deleted" } | { status: "unmerged"; message: string };
+
 export interface CommitInfo {
   hash: string;
   short: string;

@@ -387,6 +387,52 @@ pub async fn git_sync(state: S<'_>, workspace_id: String) -> Result<String, Stri
     blocking(move || crate::git::sync(&root)).await
 }
 
+#[tauri::command]
+pub async fn git_create_branch(
+    state: S<'_>,
+    workspace_id: String,
+    name: String,
+    start_point: String,
+    switch_to: bool,
+) -> Result<(), String> {
+    let root = workspace_root(&state, &workspace_id)?;
+    blocking(move || crate::git::create_branch(&root, &name, &start_point, switch_to)).await
+}
+
+#[tauri::command]
+pub async fn git_rename_branch(
+    state: S<'_>,
+    workspace_id: String,
+    old_name: String,
+    new_name: String,
+) -> Result<(), String> {
+    let root = workspace_root(&state, &workspace_id)?;
+    blocking(move || crate::git::rename_branch(&root, &old_name, &new_name)).await
+}
+
+#[tauri::command]
+pub async fn git_delete_branch(
+    state: S<'_>,
+    workspace_id: String,
+    name: String,
+    force: bool,
+) -> Result<crate::git::BranchDelete, String> {
+    let root = workspace_root(&state, &workspace_id)?;
+    blocking(move || crate::git::delete_branch(&root, &name, force)).await
+}
+
+#[tauri::command]
+pub async fn git_create_tag(
+    state: S<'_>,
+    workspace_id: String,
+    name: String,
+    commit: String,
+    message: Option<String>,
+) -> Result<(), String> {
+    let root = workspace_root(&state, &workspace_id)?;
+    blocking(move || crate::git::create_tag(&root, &name, &commit, message.as_deref())).await
+}
+
 /// The shells installed on this machine (for the pickers).
 #[tauri::command]
 pub async fn list_shells() -> Vec<crate::shells::ShellInfo> {

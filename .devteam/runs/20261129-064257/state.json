@@ -1,0 +1,1076 @@
+{
+  "runId": "20261129-064257",
+  "options": {
+    "browser": "end",
+    "visible": false,
+    "document": false,
+    "referenceFolders": [],
+    "grantedFolders": []
+  },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "0C8732DB46BB36106ADD955F38059F8C6D1C66F04A4D6F5B98F850C02BB99936",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
+  "isVerification": false,
+  "stageSeconds": {
+    "define": 521.8399318,
+    "design": 642.8433965,
+    "build": 2758.9233560000002,
+    "challenge": 3120.9242995000004
+  },
+  "timeCapExtensions": {},
+  "stageClockStart": {
+    "design": 0,
+    "build": 2292.8087521,
+    "challenge": 2747.3182821000005,
+    "prove": 0
+  },
+  "featureRequest": "# Shared create-branch action with three entry points (and 8 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nThe Git features can switch branches, but they cannot create, rename or delete local branches, and they cannot do anything with tags except show them in History. The developer wants local branch operations (including a new branch from detached HEAD and from a History commit), full tagging (local tags plus pushing a tag and deleting a tag on the remote), and right-click menus in the History graph (\u0027git tree\u0027) with a keyboard path for every action. In the same feature, the Git drawer and the Add/Edit app pane move onto the shared Zest-based SidePane. SidePane gets a new non-blocking mode for these two panes so the app keeps one consistent look and the app behind the panes stays usable.\r\n\r\n## What to build or fix\r\n\r\n### 1. Shared create-branch action with three entry points (confirmed)\r\nAdd one backend command that creates a local branch from a given start point (a branch name or commit hash), with an option to switch to it afterwards. Check the name with the existing valid_branch_name, take the per-repo OpGuard lock the way switch_branch does, and show git\u0027s error text when it fails (for example, the name already exists). There are three entry points, all using this one action. (1) \u0027New branch\u0027 from the current branch, in the branch pane (BranchMenu), with a \u0027switch to it\u0027 option. (2) \u0027New branch here\u0027 when HEAD is detached. The GitBar shows \u0027detached @ \u003Chash\u003E\u0027 there and Pull/Push/Sync are disabled. This creates the branch at the current HEAD and switches to it, so the user gets back onto a branch without losing their place. Offer it on the current commit\u0027s right-click menu in History and in the branch pane. (3) \u0027New branch from this commit\u0027 on a History commit row, starting from that commit, with the same \u0027switch to it\u0027 option. After a create or switch, refresh the branch list, the status and History.\r\n\r\nEvidence:\r\n- src-tauri/src/git.rs:316-323 valid_branch_name\r\n- src-tauri/src/git.rs:325-338 switch_branch runs \u0060git switch \u003Cname\u003E\u0060 under OpGuard::acquire (line 330)\r\n- src-tauri/src/git.rs:281-313 branches() lists refs/heads and refs/remotes via for-each-ref, with the current branch\r\n- src-tauri/src/git.rs:192-193 detached flag\r\n- src/features/git/GitBar.tsx:58 shows \u0027detached @ \u003Chash\u003E\u0027\r\n- src/features/git/GitBar.tsx:103-111 Pull/Push/Sync disabled={off || !onBranch}\r\n- src/features/git/HistoryView.tsx:45 rows only toggle expand/collapse\r\n- src/features/git/BranchMenu.tsx:8, 26, 39-49 title \u0027Switch branch\u0027, only an onPick action per branch\r\n- Developer: \u0027Both: new branch from detached HEAD and from a History commit\u0027\r\n\r\n### 2. Rename a local branch (confirmed)\r\nAdd a backend command to rename a local branch (git branch -m \u003Cold\u003E \u003Cnew\u003E). Check the new name with valid_branch_name and run it under the OpGuard lock. If git refuses (for example, the target name exists), show git\u0027s message. Reach it from the branch pane and from the right-click menu on a branch label in History. Refresh the branch list and History afterwards. Local only: this does not rename or touch any remote branch or upstream.\r\n\r\nEvidence:\r\n- src-tauri/src/git.rs:316-323 valid_branch_name\r\n- src-tauri/src/git.rs:330 OpGuard::acquire\r\n- src/features/git/BranchMenu.tsx:39-49 only switching is offered today\r\n- Developer accepted create/rename/delete scope\r\n\r\n### 3. Delete a local branch: safe first, force only after confirmation (confirmed)\r\nAdd a backend command to delete a local branch. The current branch can never be deleted: refuse it in the backend and hide or disable it in the UI. First run a safe delete (git branch -d \u003Cname\u003E). If git refuses because the branch is not fully merged, do not delete anything yet. Warn the user that the branch has unmerged commits and ask them to confirm. Only after they confirm, run git branch -D \u003Cname\u003E. Run it under the OpGuard lock and show git\u0027s message for any other failure. Reach it from the branch pane and the right-click menu on a branch label in History. Local only: deleting on the remote is not part of this.\r\n\r\nEvidence:\r\n- src-tauri/src/git.rs:330 OpGuard::acquire\r\n- src-tauri/src/git.rs:281-313 branches() already knows the current branch\r\n- Developer: \u0027Warn it\u0027s unmerged, then force delete if you confirm\u0027\r\n\r\n### 4. Local tags: create (lightweight or annotated), list, delete (confirmed)\r\nThe app has no tag support beyond showing \u0027tag: \u003Cname\u003E\u0027 in History decorations. branches() reads only refs/heads and refs/remotes. Add backend commands to list tags, create a tag on any commit (lightweight, or annotated with a message: git tag \u003Cname\u003E \u003Ccommit\u003E or git tag -a \u003Cname\u003E -m \u003Cmsg\u003E \u003Ccommit\u003E), and delete a local tag (git tag -d \u003Cname\u003E). Validate the tag name: reuse valid_branch_name or an equivalent ref-name check (git check-ref-format style). Run the commands under the OpGuard lock. Reach \u0027New tag on this commit\u0027 from the History commit-row right-click menu, and \u0027Delete tag\u0027 from the right-click menu on a tag label. Refresh History afterwards so the labels update.\r\n\r\nEvidence:\r\n- src-tauri/src/git.rs:527 refs parsed from log decorations only\r\n- src-tauri/src/git.rs:812 test expects \u0027tag: v1\u0027 in refs\r\n- src-tauri/src/git.rs:284 for-each-ref refs/heads refs/remotes only\r\n- Developer: \u0027Also add full tagging support\u0027\r\n\r\n### 5. Remote tags: push one tag, delete a tag on the remote (confirmed)\r\nAdd \u0027Push tag\u0027 (git push \u003Cremote\u003E refs/tags/\u003Cname\u003E) and \u0027Delete tag on remote\u0027 (git push \u003Cremote\u003E --delete refs/tags/\u003Cname\u003E), both on the right-click menu of a tag label. Reuse the existing push plumbing: remote_name() and its clear \u0027no remote\u0027 error, OpGuard, NET_TIMEOUT and net_error(). Never force: if the remote already has a same-name tag on a different commit, git refuses, and the app shows git\u0027s message. Deleting a tag on the remote must ask for confirmation first, because others may already have fetched it. Plain \u0060git push\u0060 does not send tags today, and this does not change that.\r\n\r\nEvidence:\r\n- src-tauri/src/git.rs:450 \u0027/// Never forces.\u0027\r\n- src-tauri/src/git.rs:457-460 remote_name, no-remote message, OpGuard::acquire\r\n- src-tauri/src/git.rs:462 run(top, \u0026[\u0022push\u0022] ...) with NET_TIMEOUT; line 469 net_error\r\n- Developer: \u0027Local, plus push and delete-on-remote for tags\u0027\r\n\r\n### 6. Right-click menus in the History graph and branch pane, with keyboard access (confirmed)\r\nThere is no context menu anywhere in the app today, so build a small reusable one. In the History graph (\u0027git tree\u0027, HistoryView.tsx): a commit row gets \u0027New branch from this commit\u0027 and \u0027New tag on this commit\u0027, and the current commit also gets \u0027New branch here\u0027 when HEAD is detached. A branch label gets Switch, Rename and Delete. A tag label gets Push tag, Delete tag and Delete tag on remote. Branch entries in the branch pane get the same branch actions. Today each History row is one button that only toggles open/closed, and ref names are plain \u003Cspan className={styles.ref}\u003E labels. They need to become targetable (focusable) so a label can have its own menu without breaking row expand/collapse. Keyboard: the menu key and Shift\u002BF10 on a focused row or label open the same menu, and the branch pane offers the same actions, so nothing is mouse-only. Escape closes the menu.\r\n\r\nEvidence:\r\n- Grep \u0027onContextMenu|contextmenu|ContextMenu\u0027 in src/: no matches\r\n- src/features/git/HistoryView.tsx:45 onClick={() =\u003E toggle(r.commit.hash)}\r\n- src/features/git/HistoryView.tsx:62-66 refs rendered as \u003Cspan className={styles.ref}\u003E\r\n- Developer: \u0027you didn\u0027t confirm if the git features shall be available in gittree via right click context menu\u0027 (confirmed yes)\r\n\r\n### 7. Non-blocking mode for SidePane (confirmed)\r\nSidePane always wraps ZestResponsiveLayout in its own full-window overlay (position: fixed; inset: 0; z-index: 50), which dims and blocks the app on purpose. Add an opt-in non-blocking mode (for example a prop) that skips this overlay div, turns off the package\u0027s desktop overlay (enableDesktopOverlay false) and sets sidePane.nonModal. The pane keeps the Zest look and theme colours. Close and Escape work as before. The app behind it stays clickable and usable. Default behaviour must not change: Dialog and BranchMenu stay blocking. Check at runtime how the package\u0027s nonModal behaves: that clicks reach the app behind the pane on desktop, and how it looks on narrow/mobile widths.\r\n\r\nEvidence:\r\n- src/features/apps/SidePane.tsx:2 import { ZestResponsiveLayout } from \u0027jattac.libs.web.zest-responsive-layout\u0027\r\n- src/features/apps/SidePane.tsx:31-37 comment: keeps the desktop overlay purely dimming\r\n- src/features/apps/SidePane.tsx:52-72 overlay div always wraps ZestResponsiveLayout\r\n- src/features/apps/SidePane.module.css:1-7 .overlay position: fixed; inset: 0; z-index: 50 (\u0027it blocks the app behind it\u0027)\r\n- node_modules/jattac.libs.web.zest-responsive-layout/dist/UI/ZestResponsiveLayout.d.ts:16 nonModal?: boolean\r\n- node_modules/jattac.libs.web.zest-responsive-layout/dist/UI/ZestResponsiveLayout.d.ts:24-25 enableDesktopOverlay, closeOnDesktopOverlayClick\r\n- Developer: \u0027Add a non-blocking SidePane mode for these two panes\u0027\r\n\r\n### 8. Move the Git drawer onto SidePane (non-blocking) (confirmed)\r\nGitDrawer is a hand-made \u003Caside\u003E styled as an absolute right-edge panel (min(560px, 100%)). Move it onto SidePane in the new non-blocking mode, so it looks like the other Zest panes while the rest of the app stays usable as it is today. Keep its current contents, open/close behaviour and Escape handling. Remove the now-unused .drawer styles.\r\n\r\nEvidence:\r\n- src/features/git/GitDrawer.tsx:24 \u003Caside className={styles.drawer}\u003E\r\n- src/features/git/Git.module.css:131-137 .drawer position: absolute; right: 0; width: min(560px, 100%)\r\n- src/features/git/BranchMenu.tsx:3, 26 and src/features/apps/Dialog.tsx:2, 27 already use SidePane\r\n- Developer: \u0027for all those other sidepanes e.g the one used by git and app addition, migrate them to use zest responsive layout\u0027; \u0027Fold it into the branch/tag feature\u0027\r\n\r\n### 9. Move the Add/Edit app pane onto SidePane (non-blocking) (confirmed)\r\nEditPane is a hand-made \u003Caside\u003E styled as an absolute right-edge panel (min(460px, 100%)). Move it onto SidePane in the new non-blocking mode, keeping its fields, save/cancel, Close and Escape behaviour, and keeping the app behind it usable. Remove the now-unused .pane styles.\r\n\r\nEvidence:\r\n- src/features/apps/EditPane.tsx:236 \u003Caside className={styles.pane}\u003E\r\n- src/features/apps/EditPane.module.css:1-7 .pane position: absolute; right: 0; width: min(460px, 100%)\r\n- Developer: \u0027Add a non-blocking SidePane mode for these two panes\u0027\r\n\r\n## Not part of this\r\n- Remote branch operations: pushing a branch, deleting a branch on the remote, setting an upstream\r\n- Stash-and-switch when uncommitted changes block a switch. Today git refuses and nothing is lost (src-tauri/src/git.rs:704-716), and that stays as is\r\n- Merge. Pull stays fast-forward only (src-tauri/src/git.rs:424, 443)\r\n- Conflict resolution, including Hakiri-suggested resolutions with rationale and human override (conflicts are detected at src-tauri/src/git.rs:232 and block the commit at src/state/git.ts:64-65). This is a separate later feature and waits for the Hakiri JSON stdin/stdout wrapper\r\n- Hakiri-generated default commit message (src/features/git/ChangesView.tsx:13, 58). This is a separate later feature and waits for the Hakiri JSON stdin/stdout wrapper\r\n- Any bridge to Hakiri, a .NET 10 library. Lite-commander has no .NET code or sidecar, and the bridge design is deferred until Hakiri\u0027s developer ships the wrapper\r\n- Changing Dialog or BranchMenu: they stay blocking\r\n\r\n## Not settled yet (do not treat as fact)\r\n- How the Zest package\u0027s sidePane.nonModal behaves at runtime (desktop click-through to the app behind it, narrow/mobile layout) has not been seen. Check it during the build, and if it cannot give a usable non-blocking pane, raise it with the developer rather than falling back to the blocking overlay\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: A developer can switch the repository to any local branch from the branch menu, and choosing a remote branch with no matching local branch creates that local branch and switches to it.\r\n  - Done when: Choosing a local branch in the branch menu makes that branch the checked-out branch\r\n  - Done when: Choosing a remote branch with no matching local branch creates the local branch and checks it out\r\n- **R2**: A developer can create a new local branch from a starting point - the current branch, the current commit in detached HEAD, or a past commit chosen in the History view - and choose whether to switch to it; rename a local branch; and delete a local branch other than the one currently checked out. Deleting a branch whose commits are not merged anywhere first warns the developer that the work is unmerged and deletes it only after the developer confirms.\r\n  - Done when: Creating a branch from the current branch with a valid unused name adds it to the branch menu and it can be checked out\r\n  - Done when: When creating a branch the developer can choose whether to switch to it right away\r\n  - Done when: In detached HEAD, creating a branch here starts it at the current HEAD commit and can switch to it, putting the developer back on a branch at that commit\r\n  - Done when: From a History row, creating a branch from this commit starts it at that commit, with the option to switch to it\r\n  - Done when: Renaming a local branch changes its name in the branch menu without changing its commits\r\n  - Done when: Deleting a local branch removes it from the branch menu\r\n  - Done when: Deleting a branch whose work is not merged warns that its commits are unmerged and deletes it only after the developer confirms\r\n  - Done when: Deleting a branch whose work is already merged deletes it without an unmerged-work warning\r\n- **R3**: A developer can merge a chosen branch into the currently checked-out branch from inside the app.\r\n  - Done when: Merging a branch that is ahead fast-forwards the current branch without creating a merge commit\r\n  - Done when: Merging diverged branches creates a merge commit when there are no conflicts, or stops in a clear conflict state when there are\r\n  - Done when: A merge that is already in progress is shown when the app or git view opens\r\n- **R4**: For each conflict produced by a merge, the app asks Hakiri for a proposed resolution and shows a brief rationale, and the developer can accept it, edit it, or reject it before anything is committed.\r\n  - Done when: Each conflicted file shows Hakiri\u0027s proposed resolution and a short rationale\r\n  - Done when: The developer can accept the proposal, edit the resolved content, or reject it and resolve manually\r\n  - Done when: No conflict resolution is committed until the developer explicitly commits\r\n- **R5**: On the commit screen, the developer can ask Hakiri to fill the commit message box with a default message based on the files and changes observed in the working tree; the generated message stays editable.\r\n  - Done when: Requesting a default message fills the commit message box with text derived from the observed changes\r\n  - Done when: The developer can edit the generated message before committing\r\n  - Done when: Committing uses the text currently in the box\r\n- **R6**: A developer can create a tag on any commit - either a lightweight tag or an annotated tag carrying a message - see the tags listed on their commits in the History view, delete a tag locally, push a single tag to the remote, and delete a tag on the remote.\r\n  - Done when: Creating a lightweight tag on a commit makes it appear on that commit in the History view and in the tag list\r\n  - Done when: Creating an annotated tag with a message stores that message and shows the tag on the commit\r\n  - Done when: Deleting a tag locally removes it from the History view and the tag list without changing any commits\r\n  - Done when: Pushing a tag sends that single tag to the remote without changing any commits\r\n  - Done when: Deleting a tag on the remote removes it from the remote after the developer confirms, and leaves the local tag in place\r\n- **R7**: The branch, commit and tag actions are reachable by right-clicking the relevant row or label in the git tree, and the same actions are reachable without a mouse from the keyboard and from visible controls.\r\n  - Done when: Right-clicking a commit row offers New branch from this commit and New tag on this commit\r\n  - Done when: Right-clicking a branch label or a branch in the branch pane offers Switch, Rename and Delete\r\n  - Done when: Right-clicking a tag label offers Push tag, Delete tag locally and Delete tag on remote\r\n  - Done when: The same actions are reachable from the keyboard (menu key or Shift\u002BF10 on the focused row) and from visible controls in the branch pane\r\n  - Done when: In detached HEAD, the current commit\u0027s menu offers New branch here\r\n- **R8**: As part of the branch and tag feature, the side panes that are still hand-built - the Git panel and the Add/Edit app pane - move onto the app\u0027s shared Zest responsive layout in a non-blocking mode, so they keep the shared look and theme colours while the rest of the app stays usable behind them. Dialogs and the branch picker stay blocking as they are now. They are delivered together with the branch and tag work, not as a separate feature.\r\n  - Done when: The Git panel uses the shared Zest side-pane layout instead of its hand-made panel\r\n  - Done when: The Add/Edit app pane uses the shared Zest side-pane layout instead of its hand-made panel\r\n  - Done when: The Git panel and the Add/Edit app pane open in a non-blocking mode, so the rest of the app stays visible, does not dim, and can still be clicked and used while the pane is open\r\n  - Done when: The branch picker and dialogs stay blocking as they are today\r\n  - Done when: The migrated panes keep the shared pane\u0027s theme colours, open and close the same way, and still respond to Escape\r\n  - Done when: All existing actions in the Git panel and the Add/Edit app pane still work after the move\r\n\r\nNot part of this: Changing pull from fast-forward-only to creating merge commits; Automatically committing merge results or Hakiri-proposed resolutions; Creating, renaming or deleting branches on the remote, and setting branch upstreams; Fetching tags from the remote or automatically syncing tags between local and remote; Conflict resolution outside the merge flow, such as pull or rebase conflicts; Push, fetch or history rewriting beyond the branch, merge, tag and commit operations above; Building the Hakiri JSON-over-stdin/stdout/stderr wrapper, which Hakiri\u0027s developer is providing; Switching branches with uncommitted changes by stashing and carrying the work across, which was raised and deferred as its own feature; Redesigning app surfaces beyond moving the Git panel and the Add/Edit app pane onto the shared Zest layout; Making dialogs or the branch picker non-blocking, which stays as it is today\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiVGhlIGFwcFx1MDAyN3MgZ2l0IHBhbmVsIHdpbGwgZ3JvdyBmcm9tIHN3aXRjaGluZyBicmFuY2hlcyBpbnRvIGZ1bGxlciBpbi1hcHAgYnJhbmNoLCB0YWcgYW5kIHJpZ2h0LWNsaWNrIHdvcms6IGZpcnN0IGNyZWF0aW5nLCByZW5hbWluZyBhbmQgZGVsZXRpbmcgbG9jYWwgYnJhbmNoZXMsIGFuZCBjcmVhdGluZyBsaWdodHdlaWdodCBvciBhbm5vdGF0ZWQgdGFncyBvbiBhbnkgY29tbWl0LCBsaXN0aW5nIHRoZW0sIGRlbGV0aW5nIHRoZW0gbG9jYWxseSwgcHVzaGluZyBhIHNpbmdsZSB0YWcgdG8gdGhlIHJlbW90ZSBhbmQgZGVsZXRpbmcgYSB0YWcgb24gdGhlIHJlbW90ZSAoYWxsIG9mIHdoaWNoIG5lZWRzIG5vIEFJKSwgdGhlbiBtZXJnaW5nIG9uZSBicmFuY2ggaW50byBhbm90aGVyIHdpdGggSGFraXJpIHJlc29sdmluZyBjb25mbGljdHMsIGFuZCBmaW5hbGx5IGNvbXBvc2luZyBkZWZhdWx0IGNvbW1pdCBtZXNzYWdlcyB3aXRoIEhha2lyaS4gTG9jYWwgYnJhbmNoIHdvcmsgaXMgZnVsbHkgc3BlY2lmaWVkOiBhIG5ldyBicmFuY2ggY2FuIGJlIGNyZWF0ZWQgZnJvbSB0aGUgY3VycmVudCBicmFuY2gsIGZyb20gdGhlIGN1cnJlbnQgY29tbWl0IGluIGRldGFjaGVkIEhFQUQsIG9yIGZyb20gYSBwYXN0IGNvbW1pdCBjaG9zZW4gaW4gdGhlIEhpc3RvcnkgdmlldywgZWFjaCB3aXRoIGFuIG9wdGlvbiB0byBzd2l0Y2ggdG8gaXQ7IGJyYW5jaGVzIGNhbiBiZSByZW5hbWVkLCBhbmQgYSBicmFuY2ggY2FuIGJlIGRlbGV0ZWQgZXhjZXB0IHdoZW4gaXQgaXMgY2hlY2tlZCBvdXQuIERlbGV0aW5nIGEgYnJhbmNoIHdob3NlIHdvcmsgaXMgbm90IG1lcmdlZCBmaXJzdCB3YXJucyB0aGUgZGV2ZWxvcGVyIGFuZCBmb3JjZS1kZWxldGVzIG9ubHkgYWZ0ZXIgdGhleSBjb25maXJtLiBUYWdnaW5nIGlzIG5vdyBsb2NhbCBwbHVzIHJlbW90ZTogY3JlYXRlIGEgbGlnaHR3ZWlnaHQgb3IgYW5ub3RhdGVkIHRhZyBvbiBhbnkgY29tbWl0LCBsaXN0IHRhZ3MsIGRlbGV0ZSBhIHRhZyBsb2NhbGx5LCBwdXNoIGEgc2luZ2xlIHRhZyB0byBhIHJlbW90ZSwgYW5kIGRlbGV0ZSBhIHRhZyBvbiB0aGUgcmVtb3RlIGFmdGVyIGNvbmZpcm1hdGlvbi4gUHVzaGVzIG5ldmVyIGZvcmNlLCBzbyBhIHRhZyBwdXNoIGlzIHJlZnVzZWQgd2hlbiB0aGUgcmVtb3RlIGFscmVhZHkgaG9sZHMgYSBkaWZmZXJlbnQgY29tbWl0IHVuZGVyIHRoZSBzYW1lIG5hbWUuIEFsbCBicmFuY2gsIGNvbW1pdCBhbmQgdGFnIGFjdGlvbnMgYXJlIHRvIGJlIHJlYWNoYWJsZSBieSByaWdodC1jbGlja2luZyBpbiB0aGUgZ2l0IHRyZWUgYW5kIGVxdWFsbHkgZnJvbSB0aGUga2V5Ym9hcmQgYW5kIHZpc2libGUgY29udHJvbHMuIEZvciBlYWNoIG1lcmdlIGNvbmZsaWN0IEhha2lyaSBwcm9wb3NlcyBhIHJlc29sdXRpb24gd2l0aCBhIGJyaWVmIHJhdGlvbmFsZSwgYW5kIHRoZSBkZXZlbG9wZXIgY2FuIGFjY2VwdCBpdCwgZWRpdCBpdCBvciByZWplY3QgaXQ7IHRoZSBjb21taXQgbWVzc2FnZSBIYWtpcmkgc3VnZ2VzdHMgc3RheXMgZWRpdGFibGUuIEFsb25nc2lkZSB0aGUgZ2l0IHdvcmssIHRoZSB0d28gc2lkZSBwYW5lcyB0aGF0IGFyZSBzdGlsbCBoYW5kLWJ1aWx0IC0gdGhlIEdpdCBwYW5lbCBhbmQgdGhlIEFkZC9FZGl0IGFwcCBwYW5lIC0gbW92ZSBvbnRvIHRoZSBhcHBcdTAwMjdzIHNoYXJlZCBaZXN0IHJlc3BvbnNpdmUgbGF5b3V0IGluIGEgbm9uLWJsb2NraW5nIG1vZGUgc28gdGhlIHJlc3Qgb2YgdGhlIGFwcCBzdGF5cyB1c2FibGUgd2hpbGUgdGhleSBhcmUgb3Blbiwgd2hpbGUgZGlhbG9ncyBhbmQgdGhlIGJyYW5jaCBwaWNrZXIgc3RheSBibG9ja2luZzsgdGhpcyBwYW5lIG1pZ3JhdGlvbiBpcyBmb2xkZWQgaW50byB0aGUgYnJhbmNoL3RhZyBmZWF0dXJlIHJhdGhlciB0aGFuIHNoaXBwZWQgc2VwYXJhdGVseS4gVGhlIGFpbSBpcyB0byBsZXQgYSBkZXZlbG9wZXIgZmluaXNoIGNvbW1vbiBicmFuY2gsIHRhZyBhbmQgbWVyZ2Ugd29yayBpbnNpZGUgdGhlIGFwcCBpbnN0ZWFkIG9mIGRyb3BwaW5nIHRvIHRoZSBDb25zb2xlLCB3aGlsZSBrZWVwaW5nIGEgaHVtYW4gaW4gY29udHJvbCBvZiBldmVyeSBjb21taXQuIFRoZSBicmFuY2gtbWFuYWdlbWVudCBhbmQgdGFnZ2luZyBmZWF0dXJlcyBzaGlwIGZpcnN0LCB0b2dldGhlciB3aXRoIHRoZSBwYW5lIG1pZ3JhdGlvbjsgdGhlIHR3byBIYWtpcmkgZmVhdHVyZXMgd2FpdCBmb3IgdGhlIEpTT04gd3JhcHBlciBIYWtpcmlcdTAwMjdzIGRldmVsb3BlciBpcyBwcm92aWRpbmcuIiwicmVxdWlyZW1lbnRzIjpbeyJpZCI6IlIxIiwidGV4dCI6IkEgZGV2ZWxvcGVyIGNhbiBzd2l0Y2ggdGhlIHJlcG9zaXRvcnkgdG8gYW55IGxvY2FsIGJyYW5jaCBmcm9tIHRoZSBicmFuY2ggbWVudSwgYW5kIGNob29zaW5nIGEgcmVtb3RlIGJyYW5jaCB3aXRoIG5vIG1hdGNoaW5nIGxvY2FsIGJyYW5jaCBjcmVhdGVzIHRoYXQgbG9jYWwgYnJhbmNoIGFuZCBzd2l0Y2hlcyB0byBpdC4iLCJhY2NlcHRhbmNlIjpbIkNob29zaW5nIGEgbG9jYWwgYnJhbmNoIGluIHRoZSBicmFuY2ggbWVudSBtYWtlcyB0aGF0IGJyYW5jaCB0aGUgY2hlY2tlZC1vdXQgYnJhbmNoIiwiQ2hvb3NpbmcgYSByZW1vdGUgYnJhbmNoIHdpdGggbm8gbWF0Y2hpbmcgbG9jYWwgYnJhbmNoIGNyZWF0ZXMgdGhlIGxvY2FsIGJyYW5jaCBhbmQgY2hlY2tzIGl0IG91dCJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIGFza2VkIGZvciBicmFuY2ggc3dpdGNoaW5nLiBJdCBhbHJlYWR5IGV4aXN0cywgc28gdGhlIHJlcXVpcmVtZW50IGlzIHRvIGtlZXAgaXQgd29ya2luZyB3aGlsZSB0aGUgcmVzdCBvZiB0aGUgYnJhbmNoIHdvcmsgaXMgYWRkZWQuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiSWYgdW5jb21taXR0ZWQgY2hhbmdlcyB3b3VsZCBiZSBvdmVyd3JpdHRlbiBieSB0aGUgc3dpdGNoLCB0aGUgc3dpdGNoIGlzIHJlZnVzZWQgYW5kIHRoZSBkZXZlbG9wZXIgaXMgdG9sZCB3aHkiLCJJZiB0aGUgY2hvc2VuIHJlbW90ZSBicmFuY2ggZGlzYXBwZWFycyBiZWZvcmUgdGhlIHN3aXRjaCwgdGhlIGFwcCByZXBvcnRzIHRoZSBmYWlsdXJlIGFuZCBsZWF2ZXMgdGhlIGN1cnJlbnQgYnJhbmNoIHVuY2hhbmdlZCJdLCJwaXRmYWxscyI6WyJBIGZhaWxlZCBzd2l0Y2ggbXVzdCBub3QgbGVhdmUgdGhlIHJlcG9zaXRvcnkgb24gYSBoYWxmLWNyZWF0ZWQgbG9jYWwgYnJhbmNoIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjIiLCJ0ZXh0IjoiQSBkZXZlbG9wZXIgY2FuIGNyZWF0ZSBhIG5ldyBsb2NhbCBicmFuY2ggZnJvbSBhIHN0YXJ0aW5nIHBvaW50IC0gdGhlIGN1cnJlbnQgYnJhbmNoLCB0aGUgY3VycmVudCBjb21taXQgaW4gZGV0YWNoZWQgSEVBRCwgb3IgYSBwYXN0IGNvbW1pdCBjaG9zZW4gaW4gdGhlIEhpc3RvcnkgdmlldyAtIGFuZCBjaG9vc2Ugd2hldGhlciB0byBzd2l0Y2ggdG8gaXQ7IHJlbmFtZSBhIGxvY2FsIGJyYW5jaDsgYW5kIGRlbGV0ZSBhIGxvY2FsIGJyYW5jaCBvdGhlciB0aGFuIHRoZSBvbmUgY3VycmVudGx5IGNoZWNrZWQgb3V0LiBEZWxldGluZyBhIGJyYW5jaCB3aG9zZSBjb21taXRzIGFyZSBub3QgbWVyZ2VkIGFueXdoZXJlIGZpcnN0IHdhcm5zIHRoZSBkZXZlbG9wZXIgdGhhdCB0aGUgd29yayBpcyB1bm1lcmdlZCBhbmQgZGVsZXRlcyBpdCBvbmx5IGFmdGVyIHRoZSBkZXZlbG9wZXIgY29uZmlybXMuIiwiYWNjZXB0YW5jZSI6WyJDcmVhdGluZyBhIGJyYW5jaCBmcm9tIHRoZSBjdXJyZW50IGJyYW5jaCB3aXRoIGEgdmFsaWQgdW51c2VkIG5hbWUgYWRkcyBpdCB0byB0aGUgYnJhbmNoIG1lbnUgYW5kIGl0IGNhbiBiZSBjaGVja2VkIG91dCIsIldoZW4gY3JlYXRpbmcgYSBicmFuY2ggdGhlIGRldmVsb3BlciBjYW4gY2hvb3NlIHdoZXRoZXIgdG8gc3dpdGNoIHRvIGl0IHJpZ2h0IGF3YXkiLCJJbiBkZXRhY2hlZCBIRUFELCBjcmVhdGluZyBhIGJyYW5jaCBoZXJlIHN0YXJ0cyBpdCBhdCB0aGUgY3VycmVudCBIRUFEIGNvbW1pdCBhbmQgY2FuIHN3aXRjaCB0byBpdCwgcHV0dGluZyB0aGUgZGV2ZWxvcGVyIGJhY2sgb24gYSBicmFuY2ggYXQgdGhhdCBjb21taXQiLCJGcm9tIGEgSGlzdG9yeSByb3csIGNyZWF0aW5nIGEgYnJhbmNoIGZyb20gdGhpcyBjb21taXQgc3RhcnRzIGl0IGF0IHRoYXQgY29tbWl0LCB3aXRoIHRoZSBvcHRpb24gdG8gc3dpdGNoIHRvIGl0IiwiUmVuYW1pbmcgYSBsb2NhbCBicmFuY2ggY2hhbmdlcyBpdHMgbmFtZSBpbiB0aGUgYnJhbmNoIG1lbnUgd2l0aG91dCBjaGFuZ2luZyBpdHMgY29tbWl0cyIsIkRlbGV0aW5nIGEgbG9jYWwgYnJhbmNoIHJlbW92ZXMgaXQgZnJvbSB0aGUgYnJhbmNoIG1lbnUiLCJEZWxldGluZyBhIGJyYW5jaCB3aG9zZSB3b3JrIGlzIG5vdCBtZXJnZWQgd2FybnMgdGhhdCBpdHMgY29tbWl0cyBhcmUgdW5tZXJnZWQgYW5kIGRlbGV0ZXMgaXQgb25seSBhZnRlciB0aGUgZGV2ZWxvcGVyIGNvbmZpcm1zIiwiRGVsZXRpbmcgYSBicmFuY2ggd2hvc2Ugd29yayBpcyBhbHJlYWR5IG1lcmdlZCBkZWxldGVzIGl0IHdpdGhvdXQgYW4gdW5tZXJnZWQtd29yayB3YXJuaW5nIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgYXNrZWQgZm9yIGJyYW5jaCBvcGVyYXRpb25zLCBhbmQgdG9kYXkgb25seSBzd2l0Y2hpbmcgZXhpc3RzOyBjcmVhdGluZywgcmVuYW1pbmcgYW5kIGRlbGV0aW5nIGFyZSB0aGUgbWlzc2luZyBsb2NhbCBicmFuY2ggb3BlcmF0aW9ucy4gVGhpcyBpcyBzZXF1ZW5jZWQgZmlyc3QgYmVjYXVzZSBpdCBuZWVkcyBubyBIYWtpcmkuIFRoZSBkZXZlbG9wZXIgc2V0dGxlZCB0aGUgdW5tZXJnZWQtZGVsZXRlIGJlaGF2aW91ciAod2FybiwgdGhlbiBmb3JjZSBkZWxldGUgb25seSBvbiBjb25maXJtYXRpb24pIGFuZCBjaG9zZSB0byBhZGQgYm90aCBleHRyYSBjcmVhdGUgZW50cnkgcG9pbnRzIC0gbmV3IGJyYW5jaCBoZXJlIGluIGRldGFjaGVkIEhFQUQgYW5kIG5ldyBicmFuY2ggZnJvbSBhIEhpc3RvcnkgY29tbWl0IC0gdG8gdGhpcyBzYW1lIGZlYXR1cmUuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiRGVsZXRpbmcgdGhlIGJyYW5jaCB0aGF0IGlzIGN1cnJlbnRseSBjaGVja2VkIG91dCBpcyByZWZ1c2VkIHdpdGggYW4gZXhwbGFuYXRpb24iLCJBIG5hbWUgdGhhdCBhbHJlYWR5IGV4aXN0cywgb3IgaXMgbm90IGEgdmFsaWQgYnJhbmNoIG5hbWUsIGlzIHJlamVjdGVkIGJlZm9yZSBhbnl0aGluZyBjaGFuZ2VzIiwiRGVjbGluaW5nIHRoZSB1bm1lcmdlZC13b3JrIGNvbmZpcm1hdGlvbiBsZWF2ZXMgdGhlIGJyYW5jaCBhbmQgaXRzIGNvbW1pdHMgaW4gcGxhY2UiLCJBIGJyYW5jaCB0aGF0IGlzIHVubWVyZ2VkIGJlY2F1c2UgaXQgaXMgY2hlY2tlZCBvdXQgbm93aGVyZSBidXQgaGFzIHVuaXF1ZSBjb21taXRzIGdldHMgdGhlIHVubWVyZ2VkIHdhcm5pbmcsIHdoaWxlIGEgYnJhbmNoIGZ1bGx5IG1lcmdlZCBlbHNld2hlcmUgaXMgZGVsZXRlZCB3aXRob3V0IGl0IiwiQ3JlYXRpbmcgYSBicmFuY2ggZnJvbSBhIHBhc3QgSGlzdG9yeSBjb21taXQgd2l0aG91dCBzd2l0Y2hpbmcgbGVhdmVzIHRoZSBjdXJyZW50IGJyYW5jaCwgSEVBRCBhbmQgd29ya2luZyB0cmVlIHVuY2hhbmdlZCIsIkluIGRldGFjaGVkIEhFQUQsIGRlY2xpbmluZyB0byBzd2l0Y2ggYWZ0ZXIgY3JlYXRpbmcgYSBicmFuY2ggaGVyZSBzdGlsbCBjcmVhdGVzIHRoZSBicmFuY2ggYXQgdGhlIGN1cnJlbnQgY29tbWl0IGFuZCBsZWF2ZXMgdGhlIHJlcG9zaXRvcnkgZGV0YWNoZWQiXSwicGl0ZmFsbHMiOlsiQSBmYWlsZWQgZGVsZXRlIG11c3Qgbm90IHJlbW92ZSB0aGUgYnJhbmNoIG9yIGl0cyBjb21taXRzIiwiUmVuYW1pbmcgbXVzdCBub3QgZGV0YWNoIG9yIGxvc2UgdGhlIGJyYW5jaFx1MDAyN3MgY29tbWl0cyIsIkEgYnJhbmNoIHdpdGggdW5tZXJnZWQgY29tbWl0cyBtdXN0IG5ldmVyIGJlIGZvcmNlLWRlbGV0ZWQgd2l0aG91dCB0aGUgZGV2ZWxvcGVyXHUwMDI3cyBleHBsaWNpdCBjb25maXJtYXRpb24iLCJDcmVhdGluZyBhIGJyYW5jaCBmcm9tIGEgSGlzdG9yeSBjb21taXQgbXVzdCBzdGFydCBhdCB0aGF0IGNvbW1pdCwgbm90IGF0IHRoZSBjdXJyZW50IGJyYW5jaCB0aXAiXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSMyIsInRleHQiOiJBIGRldmVsb3BlciBjYW4gbWVyZ2UgYSBjaG9zZW4gYnJhbmNoIGludG8gdGhlIGN1cnJlbnRseSBjaGVja2VkLW91dCBicmFuY2ggZnJvbSBpbnNpZGUgdGhlIGFwcC4iLCJhY2NlcHRhbmNlIjpbIk1lcmdpbmcgYSBicmFuY2ggdGhhdCBpcyBhaGVhZCBmYXN0LWZvcndhcmRzIHRoZSBjdXJyZW50IGJyYW5jaCB3aXRob3V0IGNyZWF0aW5nIGEgbWVyZ2UgY29tbWl0IiwiTWVyZ2luZyBkaXZlcmdlZCBicmFuY2hlcyBjcmVhdGVzIGEgbWVyZ2UgY29tbWl0IHdoZW4gdGhlcmUgYXJlIG5vIGNvbmZsaWN0cywgb3Igc3RvcHMgaW4gYSBjbGVhciBjb25mbGljdCBzdGF0ZSB3aGVuIHRoZXJlIGFyZSIsIkEgbWVyZ2UgdGhhdCBpcyBhbHJlYWR5IGluIHByb2dyZXNzIGlzIHNob3duIHdoZW4gdGhlIGFwcCBvciBnaXQgdmlldyBvcGVucyJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIG5hbWVkIG1lcmdpbmcgYXMgYSBicmFuY2ggb3BlcmF0aW9uLiBUb2RheSB0aGUgYXBwIHNlbmRzIHVzZXJzIHRvIHRoZSBDb25zb2xlIHdoZW4gYnJhbmNoZXMgaGF2ZSBkaXZlcmdlZCwgc28gdGhpcyBjbG9zZXMgdGhhdCBnYXAuIEl0IG5lZWRzIHRoZSBIYWtpcmkgd3JhcHBlciBmb3IgY29uZmxpY3QgcmVzb2x1dGlvbiBhbmQgaXMgdGhlcmVmb3JlIHNlcXVlbmNlZCBhZnRlciB0aGUgd3JhcHBlciBleGlzdHMuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiTWVyZ2luZyBhIGJyYW5jaCB0aGF0IGlzIGFscmVhZHkgZnVsbHkgY29udGFpbmVkIGluIHRoZSBjdXJyZW50IGJyYW5jaCByZXBvcnRzIHRoYXQgdGhlcmUgaXMgbm90aGluZyB0byBtZXJnZSIsIk1lcmdpbmcgd2l0aCBhIGRpcnR5IHdvcmtpbmcgdHJlZSBpcyByZWZ1c2VkIGJlZm9yZSB0aGUgbWVyZ2Ugc3RhcnRzIiwiU3RhcnRpbmcgYSBzZWNvbmQgbWVyZ2Ugd2hpbGUgb25lIGlzIGluIHByb2dyZXNzIGlzIHJlZnVzZWQiXSwicGl0ZmFsbHMiOlsiQSBmYWlsZWQgb3IgYWJvcnRlZCBtZXJnZSBtdXN0IGxlYXZlIHRoZSByZXBvc2l0b3J5IGluIGl0cyBwcmUtbWVyZ2Ugc3RhdGUiLCJUaGUgYXBwIG11c3Qgbm90IGNvbW1pdCBhIG1lcmdlIHJlc3VsdCBhdXRvbWF0aWNhbGx5Il0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjQiLCJ0ZXh0IjoiRm9yIGVhY2ggY29uZmxpY3QgcHJvZHVjZWQgYnkgYSBtZXJnZSwgdGhlIGFwcCBhc2tzIEhha2lyaSBmb3IgYSBwcm9wb3NlZCByZXNvbHV0aW9uIGFuZCBzaG93cyBhIGJyaWVmIHJhdGlvbmFsZSwgYW5kIHRoZSBkZXZlbG9wZXIgY2FuIGFjY2VwdCBpdCwgZWRpdCBpdCwgb3IgcmVqZWN0IGl0IGJlZm9yZSBhbnl0aGluZyBpcyBjb21taXR0ZWQuIiwiYWNjZXB0YW5jZSI6WyJFYWNoIGNvbmZsaWN0ZWQgZmlsZSBzaG93cyBIYWtpcmlcdTAwMjdzIHByb3Bvc2VkIHJlc29sdXRpb24gYW5kIGEgc2hvcnQgcmF0aW9uYWxlIiwiVGhlIGRldmVsb3BlciBjYW4gYWNjZXB0IHRoZSBwcm9wb3NhbCwgZWRpdCB0aGUgcmVzb2x2ZWQgY29udGVudCwgb3IgcmVqZWN0IGl0IGFuZCByZXNvbHZlIG1hbnVhbGx5IiwiTm8gY29uZmxpY3QgcmVzb2x1dGlvbiBpcyBjb21taXR0ZWQgdW50aWwgdGhlIGRldmVsb3BlciBleHBsaWNpdGx5IGNvbW1pdHMiXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciB3YW50cyBIYWtpcmkgdG8gZGV0ZXJtaW5lIHRoZSBiZXN0IHBvc3NpYmxlIHJlc29sdXRpb24sIGV4cGxhaW4gaXQgYnJpZWZseSwgYW5kIGxlYXZlIHRoZSBodW1hbiBhYmxlIHRvIG92ZXJyaWRlIGl0LiBJdCB3YWl0cyBmb3IgdGhlIEhha2lyaSBKU09OIHdyYXBwZXIuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiSWYgSGFraXJpIHJldHVybnMgbm8gcHJvcG9zYWwgb3IgZmFpbHMsIHRoZSBmaWxlIHJlbWFpbnMgY29uZmxpY3RlZCBhbmQgbWFudWFsIHJlc29sdXRpb24gaXMgc3RpbGwgYXZhaWxhYmxlIiwiSWYgdGhlIGRldmVsb3BlciBlZGl0cyBhIHByb3Bvc2FsLCB0aGUgZWRpdGVkIGNvbnRlbnQgaXMgd2hhdCBpcyBjb21taXR0ZWQsIG5vdCBIYWtpcmlcdTAwMjdzIG9yaWdpbmFsIHByb3Bvc2FsIl0sInBpdGZhbGxzIjpbIkEgSGFraXJpIGZhaWx1cmUgbXVzdCBub3QgZGlzY2FyZCBjb25mbGljdCBtYXJrZXJzIG9yIG1hbnVhbCBlZGl0cyIsIkFjY2VwdGluZyBhIHByb3Bvc2FsIG11c3Qgbm90IHNpbGVudGx5IGNvbW1pdCBvciBjb21wbGV0ZSB0aGUgbWVyZ2UiXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNSIsInRleHQiOiJPbiB0aGUgY29tbWl0IHNjcmVlbiwgdGhlIGRldmVsb3BlciBjYW4gYXNrIEhha2lyaSB0byBmaWxsIHRoZSBjb21taXQgbWVzc2FnZSBib3ggd2l0aCBhIGRlZmF1bHQgbWVzc2FnZSBiYXNlZCBvbiB0aGUgZmlsZXMgYW5kIGNoYW5nZXMgb2JzZXJ2ZWQgaW4gdGhlIHdvcmtpbmcgdHJlZTsgdGhlIGdlbmVyYXRlZCBtZXNzYWdlIHN0YXlzIGVkaXRhYmxlLiIsImFjY2VwdGFuY2UiOlsiUmVxdWVzdGluZyBhIGRlZmF1bHQgbWVzc2FnZSBmaWxscyB0aGUgY29tbWl0IG1lc3NhZ2UgYm94IHdpdGggdGV4dCBkZXJpdmVkIGZyb20gdGhlIG9ic2VydmVkIGNoYW5nZXMiLCJUaGUgZGV2ZWxvcGVyIGNhbiBlZGl0IHRoZSBnZW5lcmF0ZWQgbWVzc2FnZSBiZWZvcmUgY29tbWl0dGluZyIsIkNvbW1pdHRpbmcgdXNlcyB0aGUgdGV4dCBjdXJyZW50bHkgaW4gdGhlIGJveCJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHdhbnRzIEhha2lyaSB0byBxdWlja2x5IGNvbXBvc2UgZGVmYXVsdCBjb21taXQgbWVzc2FnZXMgZnJvbSBvYnNlcnZlZCBmaWxlIGNoYW5nZXMuIEl0IHdhaXRzIGZvciB0aGUgSGFraXJpIEpTT04gd3JhcHBlci4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJJZiB0aGVyZSBhcmUgbm8gY2hhbmdlcyB0byBkZXNjcmliZSwgdGhlIGFwcCBkb2VzIG5vdCBnZW5lcmF0ZSBhbiBlbXB0eSBvciBtaXNsZWFkaW5nIG1lc3NhZ2UiLCJJZiBIYWtpcmkgaXMgdW5hdmFpbGFibGUgb3Igc2xvdywgdGhlIGRldmVsb3BlciBjYW4gc3RpbGwgdHlwZSBhbmQgY29tbWl0IGEgbWVzc2FnZSBtYW51YWxseSJdLCJwaXRmYWxscyI6WyJBIGdlbmVyYXRlZCBtZXNzYWdlIG11c3Qgbm90IG92ZXJ3cml0ZSB0ZXh0IHRoZSBkZXZlbG9wZXIgaGFzIGFscmVhZHkgdHlwZWQgd2l0aG91dCBjb25maXJtYXRpb24iLCJBIGZhaWxlZCBnZW5lcmF0aW9uIG11c3Qgbm90IGJsb2NrIHRoZSBjb21taXQiXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNiIsInRleHQiOiJBIGRldmVsb3BlciBjYW4gY3JlYXRlIGEgdGFnIG9uIGFueSBjb21taXQgLSBlaXRoZXIgYSBsaWdodHdlaWdodCB0YWcgb3IgYW4gYW5ub3RhdGVkIHRhZyBjYXJyeWluZyBhIG1lc3NhZ2UgLSBzZWUgdGhlIHRhZ3MgbGlzdGVkIG9uIHRoZWlyIGNvbW1pdHMgaW4gdGhlIEhpc3RvcnkgdmlldywgZGVsZXRlIGEgdGFnIGxvY2FsbHksIHB1c2ggYSBzaW5nbGUgdGFnIHRvIHRoZSByZW1vdGUsIGFuZCBkZWxldGUgYSB0YWcgb24gdGhlIHJlbW90ZS4iLCJhY2NlcHRhbmNlIjpbIkNyZWF0aW5nIGEgbGlnaHR3ZWlnaHQgdGFnIG9uIGEgY29tbWl0IG1ha2VzIGl0IGFwcGVhciBvbiB0aGF0IGNvbW1pdCBpbiB0aGUgSGlzdG9yeSB2aWV3IGFuZCBpbiB0aGUgdGFnIGxpc3QiLCJDcmVhdGluZyBhbiBhbm5vdGF0ZWQgdGFnIHdpdGggYSBtZXNzYWdlIHN0b3JlcyB0aGF0IG1lc3NhZ2UgYW5kIHNob3dzIHRoZSB0YWcgb24gdGhlIGNvbW1pdCIsIkRlbGV0aW5nIGEgdGFnIGxvY2FsbHkgcmVtb3ZlcyBpdCBmcm9tIHRoZSBIaXN0b3J5IHZpZXcgYW5kIHRoZSB0YWcgbGlzdCB3aXRob3V0IGNoYW5naW5nIGFueSBjb21taXRzIiwiUHVzaGluZyBhIHRhZyBzZW5kcyB0aGF0IHNpbmdsZSB0YWcgdG8gdGhlIHJlbW90ZSB3aXRob3V0IGNoYW5naW5nIGFueSBjb21taXRzIiwiRGVsZXRpbmcgYSB0YWcgb24gdGhlIHJlbW90ZSByZW1vdmVzIGl0IGZyb20gdGhlIHJlbW90ZSBhZnRlciB0aGUgZGV2ZWxvcGVyIGNvbmZpcm1zLCBhbmQgbGVhdmVzIHRoZSBsb2NhbCB0YWcgaW4gcGxhY2UiXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBhc2tlZCBmb3IgZnVsbCB0YWdnaW5nIHN1cHBvcnQgYW5kIHRoZW4gc3BlY2lmaWVkIHRoYXQgdGFncyBhcmUgbG9jYWwgcGx1cyBwdXNoIGFuZCBkZWxldGUtb24tcmVtb3RlLiBUb2RheSB0YWdzIG9ubHkgYXBwZWFyIGFzIHJlYWQtb25seSBsYWJlbHMgaW4gdGhlIEhpc3Rvcnkgdmlldywgc28gY3JlYXRpbmcsIGxpc3RpbmcsIGRlbGV0aW5nLCBwdXNoaW5nIGFuZCByZW1vdGUtZGVsZXRpbmcgdGhlbSBhcmUgdGhlIG1pc3NpbmcgdGFnIG9wZXJhdGlvbnMuIFRoZSBhc3Npc3RhbnQgY29uZmlybWVkIHRoZSBleGlzdGluZyBwdXNoIGNvZGUgYWxyZWFkeSBkb2VzIHJlbW90ZSBsb29rdXAsIG5ldHdvcmsgdGltZW91dHMgYW5kIGVycm9yIGhhbmRsaW5nLCBhbmQgbmV2ZXIgZm9yY2VzLCBzbyB0YWcgcHVzaCBhbmQgcmVtb3RlIGRlbGV0ZSBjYW4gcmV1c2UgaXQuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQSB0YWcgbmFtZSB0aGF0IGFscmVhZHkgZXhpc3RzLCBvciBpcyBub3QgYSB2YWxpZCB0YWcgbmFtZSwgaXMgcmVqZWN0ZWQgYmVmb3JlIGFueXRoaW5nIGNoYW5nZXMiLCJBIHRhZyBjYW4gYmUgY3JlYXRlZCBvbiBhIGNvbW1pdCBpbiB0aGUgSGlzdG9yeSB2aWV3IHJlZ2FyZGxlc3Mgb2Ygd2hpY2ggYnJhbmNoIGN1cnJlbnRseSBjb250YWlucyB0aGF0IGNvbW1pdCIsIkRlbGV0aW5nIGEgdGFnIHRoYXQgbm8gbG9uZ2VyIGV4aXN0cyBsb2NhbGx5IHJlcG9ydHMgdGhlIGZhaWx1cmUgYW5kIGxlYXZlcyB0aGUgcmVtYWluaW5nIHRhZ3MgdW5jaGFuZ2VkIiwiQW4gYW5ub3RhdGVkIHRhZyB3aXRoIG5vIG1lc3NhZ2UgaXMgcmVmdXNlZCwgd2hpbGUgYSBsaWdodHdlaWdodCB0YWcgbmVlZHMgbm8gbWVzc2FnZSIsIlB1c2hpbmcgYSB0YWcgd2hlbiBubyByZW1vdGUgaXMgY29uZmlndXJlZCByZXBvcnRzIHRoZSBmYWlsdXJlIGFuZCBsZWF2ZXMgdGhlIGxvY2FsIHRhZyBpbnRhY3QiLCJQdXNoaW5nIGEgdGFnIHdob3NlIG5hbWUgYWxyZWFkeSBleGlzdHMgb24gdGhlIHJlbW90ZSBhdCBhIGRpZmZlcmVudCBjb21taXQgaXMgcmVmdXNlZCBiZWNhdXNlIHB1c2hlcyBuZXZlciBmb3JjZTsgdGhlIGRldmVsb3BlciBzZWVzIGdpdFx1MDAyN3MgbWVzc2FnZSBhbmQgYm90aCB0aGUgbG9jYWwgYW5kIHJlbW90ZSB0YWdzIGFyZSB1bmNoYW5nZWQiLCJEZWxldGluZyBhIHRhZyBvbiB0aGUgcmVtb3RlIHRoYXQgbm8gbG9uZ2VyIGV4aXN0cyB0aGVyZSByZXBvcnRzIHRoZSBmYWlsdXJlIGFuZCBsZWF2ZXMgdGhlIG90aGVyIHRhZ3MgdW5jaGFuZ2VkIiwiRGVjbGluaW5nIHRoZSByZW1vdGUtZGVsZXRlIGNvbmZpcm1hdGlvbiBsZWF2ZXMgYm90aCB0aGUgbG9jYWwgYW5kIHRoZSByZW1vdGUgdGFnIGluIHBsYWNlIl0sInBpdGZhbGxzIjpbIkEgZmFpbGVkIHRhZyBjcmVhdGlvbiBtdXN0IG5vdCBsZWF2ZSBhIHBhcnRpYWwgdGFnIGJlaGluZCIsIkRlbGV0aW5nIGEgdGFnIG11c3Qgbm90IGRlbGV0ZSBvciBhbHRlciB0aGUgY29tbWl0IGl0IHBvaW50cyB0byIsIkEgZmFpbGVkIHB1c2ggb3IgcmVtb3RlIGRlbGV0ZSBtdXN0IG5vdCByZW1vdmUgb3IgYWx0ZXIgdGhlIGxvY2FsIHRhZyIsIkEgcmVtb3RlIGRlbGV0ZSBtdXN0IG5vdCBkZWxldGUgdGhlIGxvY2FsIHRhZyJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI3IiwidGV4dCI6IlRoZSBicmFuY2gsIGNvbW1pdCBhbmQgdGFnIGFjdGlvbnMgYXJlIHJlYWNoYWJsZSBieSByaWdodC1jbGlja2luZyB0aGUgcmVsZXZhbnQgcm93IG9yIGxhYmVsIGluIHRoZSBnaXQgdHJlZSwgYW5kIHRoZSBzYW1lIGFjdGlvbnMgYXJlIHJlYWNoYWJsZSB3aXRob3V0IGEgbW91c2UgZnJvbSB0aGUga2V5Ym9hcmQgYW5kIGZyb20gdmlzaWJsZSBjb250cm9scy4iLCJhY2NlcHRhbmNlIjpbIlJpZ2h0LWNsaWNraW5nIGEgY29tbWl0IHJvdyBvZmZlcnMgTmV3IGJyYW5jaCBmcm9tIHRoaXMgY29tbWl0IGFuZCBOZXcgdGFnIG9uIHRoaXMgY29tbWl0IiwiUmlnaHQtY2xpY2tpbmcgYSBicmFuY2ggbGFiZWwgb3IgYSBicmFuY2ggaW4gdGhlIGJyYW5jaCBwYW5lIG9mZmVycyBTd2l0Y2gsIFJlbmFtZSBhbmQgRGVsZXRlIiwiUmlnaHQtY2xpY2tpbmcgYSB0YWcgbGFiZWwgb2ZmZXJzIFB1c2ggdGFnLCBEZWxldGUgdGFnIGxvY2FsbHkgYW5kIERlbGV0ZSB0YWcgb24gcmVtb3RlIiwiVGhlIHNhbWUgYWN0aW9ucyBhcmUgcmVhY2hhYmxlIGZyb20gdGhlIGtleWJvYXJkIChtZW51IGtleSBvciBTaGlmdFx1MDAyQkYxMCBvbiB0aGUgZm9jdXNlZCByb3cpIGFuZCBmcm9tIHZpc2libGUgY29udHJvbHMgaW4gdGhlIGJyYW5jaCBwYW5lIiwiSW4gZGV0YWNoZWQgSEVBRCwgdGhlIGN1cnJlbnQgY29tbWl0XHUwMDI3cyBtZW51IG9mZmVycyBOZXcgYnJhbmNoIGhlcmUiXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBleHBlY3RzIGFsbCBvZiB0aGlzIHRvIGJlIHJlYWNoYWJsZSBieSByaWdodC1jbGlja2luZyBpbiB0aGUgZ2l0IHRyZWUsIGluY2x1ZGluZyB0aGUgcmVtb3RlIHRhZyBhY3Rpb25zLCBhbmQgcHJlc3NlZCBmb3IgZXhwbGljaXQgY29uZmlybWF0aW9uIHRoYXQgdGhlIG1lbnVzIGV4aXN0OyB0aGUgYXNzaXN0YW50IGNvbmZpcm1lZCBldmVyeSBicmFuY2ggYW5kIHRhZyBhY3Rpb24gaXMgb24gdGhlbS4gVGhlIGFwcCBoYXMgbm8gY29udGV4dCBtZW51IGFueXdoZXJlIHRvZGF5LCBzbyB0aGlzIGlzIG5ldyB3b3JrLCBhbmQgdGhlIGRldmVsb3Blclx1MDAyN3MgdHJ1c3QgaW4gcmlnaHQtY2xpY2sgYWNjZXNzIG1ha2VzIGl0IGFuIGV4cGxpY2l0IHJlcXVpcmVtZW50IHJhdGhlciB0aGFuIGFuIGltcGxlbWVudGF0aW9uIGRldGFpbC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJSaWdodC1jbGlja2luZyB0aGUgY3VycmVudGx5IGNoZWNrZWQtb3V0IGJyYW5jaCBkb2VzIG5vdCBvZmZlciBEZWxldGUiLCJBIGNvbnRleHQgbWVudSBvcGVuZWQgbmVhciB0aGUgd2luZG93IGVkZ2Ugc3RheXMgZnVsbHkgdmlzaWJsZSIsIkRpc21pc3NpbmcgdGhlIG1lbnUgd2l0aCBFc2NhcGUgb3IgYSBjbGljayBlbHNld2hlcmUgY2hhbmdlcyBub3RoaW5nIiwiUmlnaHQtY2xpY2tpbmcgYSByb3cgdGhhdCBoYXMgbm8gYXBwbGljYWJsZSBhY3Rpb25zIHNob3dzIG5vIGVtcHR5IG1lbnUiXSwicGl0ZmFsbHMiOlsiUmlnaHQtY2xpY2tpbmcgbXVzdCBub3QgYWxzbyB0cmlnZ2VyIHRoZSByb3dcdTAwMjdzIGV4aXN0aW5nIGV4cGFuZCBvciBjb2xsYXBzZSBhY3Rpb24iLCJBIGNvbnRleHQtbWVudSBhY3Rpb24gbXVzdCBub3QgZmlyZSB0d2ljZSBvciBhY3Qgb24gdGhlIHdyb25nIHJvdyJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI4IiwidGV4dCI6IkFzIHBhcnQgb2YgdGhlIGJyYW5jaCBhbmQgdGFnIGZlYXR1cmUsIHRoZSBzaWRlIHBhbmVzIHRoYXQgYXJlIHN0aWxsIGhhbmQtYnVpbHQgLSB0aGUgR2l0IHBhbmVsIGFuZCB0aGUgQWRkL0VkaXQgYXBwIHBhbmUgLSBtb3ZlIG9udG8gdGhlIGFwcFx1MDAyN3Mgc2hhcmVkIFplc3QgcmVzcG9uc2l2ZSBsYXlvdXQgaW4gYSBub24tYmxvY2tpbmcgbW9kZSwgc28gdGhleSBrZWVwIHRoZSBzaGFyZWQgbG9vayBhbmQgdGhlbWUgY29sb3VycyB3aGlsZSB0aGUgcmVzdCBvZiB0aGUgYXBwIHN0YXlzIHVzYWJsZSBiZWhpbmQgdGhlbS4gRGlhbG9ncyBhbmQgdGhlIGJyYW5jaCBwaWNrZXIgc3RheSBibG9ja2luZyBhcyB0aGV5IGFyZSBub3cuIFRoZXkgYXJlIGRlbGl2ZXJlZCB0b2dldGhlciB3aXRoIHRoZSBicmFuY2ggYW5kIHRhZyB3b3JrLCBub3QgYXMgYSBzZXBhcmF0ZSBmZWF0dXJlLiIsImFjY2VwdGFuY2UiOlsiVGhlIEdpdCBwYW5lbCB1c2VzIHRoZSBzaGFyZWQgWmVzdCBzaWRlLXBhbmUgbGF5b3V0IGluc3RlYWQgb2YgaXRzIGhhbmQtbWFkZSBwYW5lbCIsIlRoZSBBZGQvRWRpdCBhcHAgcGFuZSB1c2VzIHRoZSBzaGFyZWQgWmVzdCBzaWRlLXBhbmUgbGF5b3V0IGluc3RlYWQgb2YgaXRzIGhhbmQtbWFkZSBwYW5lbCIsIlRoZSBHaXQgcGFuZWwgYW5kIHRoZSBBZGQvRWRpdCBhcHAgcGFuZSBvcGVuIGluIGEgbm9uLWJsb2NraW5nIG1vZGUsIHNvIHRoZSByZXN0IG9mIHRoZSBhcHAgc3RheXMgdmlzaWJsZSwgZG9lcyBub3QgZGltLCBhbmQgY2FuIHN0aWxsIGJlIGNsaWNrZWQgYW5kIHVzZWQgd2hpbGUgdGhlIHBhbmUgaXMgb3BlbiIsIlRoZSBicmFuY2ggcGlja2VyIGFuZCBkaWFsb2dzIHN0YXkgYmxvY2tpbmcgYXMgdGhleSBhcmUgdG9kYXkiLCJUaGUgbWlncmF0ZWQgcGFuZXMga2VlcCB0aGUgc2hhcmVkIHBhbmVcdTAwMjdzIHRoZW1lIGNvbG91cnMsIG9wZW4gYW5kIGNsb3NlIHRoZSBzYW1lIHdheSwgYW5kIHN0aWxsIHJlc3BvbmQgdG8gRXNjYXBlIiwiQWxsIGV4aXN0aW5nIGFjdGlvbnMgaW4gdGhlIEdpdCBwYW5lbCBhbmQgdGhlIEFkZC9FZGl0IGFwcCBwYW5lIHN0aWxsIHdvcmsgYWZ0ZXIgdGhlIG1vdmUiXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBzYWlkIHRoZSByZW1haW5pbmcgc2lkZSBwYW5lcywgbmFtaW5nIHRoZSBvbmVzIHVzZWQgYnkgZ2l0IGFuZCBieSBhZGRpbmcgYW4gYXBwLCBzaG91bGQgdXNlIHRoZSBzaGFyZWQgWmVzdCByZXNwb25zaXZlIGxheW91dCBzbyB0aGUgYXBwXHUwMDI3cyBVSSBsYW5ndWFnZSBpcyBjb25zaXN0ZW50LCB0aGVuIGNob3NlIHRvIGZvbGQgdGhpcyBtaWdyYXRpb24gaW50byB0aGUgYnJhbmNoL3RhZyBmZWF0dXJlIGluc3RlYWQgb2Ygc2hpcHBpbmcgaXQgc2VwYXJhdGVseSwgYW5kIGZpbmFsbHkgY2hvc2UgYSBub24tYmxvY2tpbmcgbW9kZSBmb3IgdGhlc2UgdHdvIHBhbmVzIG9ubHkgd2hpbGUgZGlhbG9ncyBhbmQgdGhlIGJyYW5jaCBwaWNrZXIgc3RheSBibG9ja2luZy4gVGhlIGFzc2lzdGFudCBmb3VuZCB0aGUgWmVzdCBwYWNrYWdlIGFscmVhZHkgZXhwb3NlcyBub25Nb2RhbCBhbmQgZGVza3RvcC1vdmVybGF5IG9wdGlvbnMgdGhlIHNoYXJlZCB3cmFwcGVyIGNhbiB1c2UuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiT24gYSBuYXJyb3cgd2luZG93IHRoZSBub24tYmxvY2tpbmcgcGFuZXMgc3RheSB1c2FibGUgYW5kIGZvbGxvdyB0aGUgc2FtZSByZXNwb25zaXZlIGJlaGF2aW91ciBhcyB0aGUgcGFuZXMgYWxyZWFkeSBvbiB0aGUgc2hhcmVkIGxheW91dCIsIldpdGggYSBub24tYmxvY2tpbmcgcGFuZSBvcGVuLCBjbGlja2luZyBhbiBhcHAgY29udHJvbCBiZWhpbmQgaXQgcGVyZm9ybXMgdGhhdCBjb250cm9sXHUwMDI3cyBhY3Rpb24gcmF0aGVyIHRoYW4gY2xvc2luZyB0aGUgcGFuZSIsIkEgZGlhbG9nIG9wZW5lZCBmcm9tIGEgbWlncmF0ZWQgcGFuZSBzdGlsbCBhcHBlYXJzIGFib3ZlIGl0IGFuZCBjbG9zZXMgYmFjayB0byBpdCIsIkVzY2FwZSBzdGlsbCBjbG9zZXMgdGhlIG1pZ3JhdGVkIHBhbmUgYXMgaXQgZG9lcyB0b2RheSJdLCJwaXRmYWxscyI6WyJUaGUgbW92ZSBtdXN0IG5vdCBicmVhayBvciByZW1vdmUgZXhpc3RpbmcgR2l0IHBhbmVsIGFjdGlvbnMgc3VjaCBhcyBicmFuY2ggc3dpdGNoLCBjb21taXQsIHB1bGwsIHB1c2ggYW5kIHN5bmMiLCJUaGUgbW92ZSBtdXN0IG5vdCBsb3NlIHRleHQgYWxyZWFkeSB0eXBlZCBpbnRvIHRoZSBBZGQvRWRpdCBhcHAgZm9ybSIsIlRoZSBub24tYmxvY2tpbmcgbW9kZSBtdXN0IG5vdCBiZSBhcHBsaWVkIHRvIGRpYWxvZ3Mgb3IgdGhlIGJyYW5jaCBwaWNrZXIsIHdoaWNoIHN0YXkgYmxvY2tpbmciLCJUaGUgbWlncmF0aW9uIG11c3Qgbm90IGxlYXZlIG9uZSBwYW5lIG9uIHRoZSBvbGQgbGF5b3V0IHdoaWxlIGFub3RoZXIgdXNlcyB0aGUgbmV3IG9uZSJdLCJydWxlcyI6W10sImZhY3RzIjpbXX1dLCJxdWVzdGlvbnMiOltdLCJjb3ZlcmFnZSI6W3sidG9waWMiOiJ1c2VycyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiTm8gcm9sZXMsIGFjY291bnRzIG9yIHNoYXJpbmcgd2VyZSBkaXNjdXNzZWQ7IGEgc2luZ2xlIGRldmVsb3BlciB3b3JraW5nIGluIHRoZSBhcHAgaXMgaW1wbGllZC4ifSx7InRvcGljIjoiZGF0YSIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiVGhlIGRldmVsb3BlciBuYW1lZCBicmFuY2ggbmFtZXMsIHN0YXJ0aW5nIHBvaW50cyAoY3VycmVudCBicmFuY2gsIGRldGFjaGVkIEhFQUQgY29tbWl0LCBhIEhpc3RvcnkgY29tbWl0KSwgb2JzZXJ2ZWQgZmlsZSBjaGFuZ2VzLCBjb25mbGljdCByZXNvbHV0aW9ucywgY29tbWl0IG1lc3NhZ2VzIGFuZCB0YWdzOiB0YWcgbmFtZXMsIG9wdGlvbmFsIGFubm90YXRlZC10YWcgbWVzc2FnZXMsIHRoZSBjb21taXQgZWFjaCB0YWcgcG9pbnRzIHRvLCBhbmQgd2hpY2ggcmVtb3RlIGEgdGFnIHdhcyBwdXNoZWQgdG8gb3IgZGVsZXRlZCBmcm9tLiBIYWtpcmkgY291bGQgcmVjZWl2ZSBmaWxlIGNvbnRlbnRzLCBkaWZmcyBhbmQgY29tbWl0IGNvbnRleHQsIGJ1dCBmb3JtYXRzLCBsaW1pdHMsIHJldGVudGlvbiBhbmQgc3RvcmFnZSBhcmUgbm90IGFncmVlZC4gVGhlIHNpZGUtcGFuZSBtaWdyYXRpb24gc3RvcmVzIG5vdGhpbmcgbmV3LiJ9LHsidG9waWMiOiJwZXJtaXNzaW9ucyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiTm8gb3duZXJzaGlwIG9yIHNoYXJpbmcgcnVsZXMgd2VyZSBkaXNjdXNzZWQgZm9yIGJyYW5jaGVzLCB0YWdzLCBtZXJnZXMsIGNvbW1pdCBtZXNzYWdlcywgcmVtb3RlIHRhZyBvcGVyYXRpb25zIG9yIHRoZSBzaWRlIHBhbmVzLiJ9LHsidG9waWMiOiJ2YWxpZGF0aW9uIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJCcmFuY2gtbmFtZSB2YWxpZGF0aW9uIGV4aXN0cyBpbiB0aGUgY29kZSBhbmQgaXMgcmV1c2VkIGZvciBhbGwgY3JlYXRlIGFuZCByZW5hbWUgZW50cnkgcG9pbnRzOyB0YWcgbmFtZXMgYXJlIGV4cGVjdGVkIHRvIHJldXNlIHRoZSBzYW1lIGNoZWNrIGFuZCBhbm5vdGF0ZWQgdGFncyBuZWVkIGEgbWVzc2FnZS4gQSB0YWcgcHVzaCBpcyByZWZ1c2VkIHdoZW4gdGhlIHJlbW90ZSBhbHJlYWR5IGhhcyBhIGRpZmZlcmVudCBjb21taXQgdW5kZXIgdGhlIHNhbWUgbmFtZSwgYW5kIHRoZSBydWxlcyBmb3IgZW1wdHkgY29tbWl0IG1lc3NhZ2VzIGFuZCBpbnZhbGlkIG1lcmdlIHRhcmdldHMgYXJlIG5vdCBhZ3JlZWQuIFRoZSBzaWRlLXBhbmUgbWlncmF0aW9uIGludHJvZHVjZXMgbm8gbmV3IGlucHV0IHZhbGlkYXRpb24uIn0seyJ0b3BpYyI6InN0YXRlcyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiTWVyZ2UtaW4tcHJvZ3Jlc3MsIGNvbmZsaWN0LCBlbXB0eS1jaGFuZ2UsIEhha2lyaS1mYWlsdXJlIGFuZCBhIFx1MDAyN0hha2lyaSBub3QgcmVhZHlcdTAwMjcgc3RhdGUgKG5vIHdyYXBwZXIsIG5vIGNvbmZpZ3VyZWQgQUkgdG9vbCwgbm8gc2lnbi1pbiBvciBrZXkpIHdlcmUgcmFpc2VkIGJ1dCBub3QgYWdyZWVkLiBUaGUgdW5tZXJnZWQtYnJhbmNoIGNvbmZpcm1hdGlvbiBpcyBhZ3JlZWQuIERldGFjaGVkIEhFQUQgaGFzIGFuIGFncmVlZCBcdTAwMjduZXcgYnJhbmNoIGhlcmVcdTAwMjcgYWN0aW9uLCBIaXN0b3J5IHJvd3MgaGF2ZSBhbiBhZ3JlZWQgXHUwMDI3bmV3IGJyYW5jaCBmcm9tIHRoaXMgY29tbWl0XHUwMDI3IGFjdGlvbiwgYW5kIHRhZyBjcmVhdGUvbGlzdC9kZWxldGUgcGx1cyBwdXNoL3JlbW90ZS1kZWxldGUgd2l0aCBhIHJlbW90ZS1kZWxldGUgY29uZmlybWF0aW9uIGFuZCBhIFx1MDAyN3RhZyBub3QgcHVzaGVkXHUwMDI3IHN0YXRlIGFyZSBleHBlY3RlZDsgbm8tcmVtb3RlLCByZWZ1c2VkIG5vbi1mb3JjaW5nIHB1c2ggYW5kIHJlbW90ZS1kZWxldGUgZmFpbHVyZSBzdGF0ZXMgbmVlZCBhZ3JlZW1lbnQuIENvbnRleHQtbWVudSBvcGVuLCBlbXB0eSBhbmQgZGlzbWlzc2VkIGJlaGF2aW91ciBpcyBuZXcgYW5kIG5vdCBhZ3JlZWQuIFRoZSBHaXQgcGFuZWwgYW5kIGFwcCBlZGl0b3Igbm93IGhhdmUgYW4gYWdyZWVkIG5vbi1ibG9ja2luZyBvcGVuIHN0YXRlLCBidXQgdGhlIHNoYXJlZCBwYWNrYWdlXHUwMDI3cyBub24tYmxvY2tpbmcgYmVoYXZpb3VyIGhhcyBub3QgYmVlbiBvYnNlcnZlZCBhdCBydW50aW1lLCBzbyBpdHMgYmVoYXZpb3VyIG9uIG5hcnJvdyB3aW5kb3dzIGFuZCB3aGV0aGVyIHRoZSBhcHAgYmVoaW5kIGlzIHRydWx5IGNsaWNrYWJsZSBzdGlsbCBuZWVkcyBjaGVja2luZy4ifSx7InRvcGljIjoiZHVwbGljYXRlcyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiUmVwZWF0ZWQgbWVyZ2VzLCBkb3VibGUgY29tbWl0cyBhbmQgdHdvIHBlb3BsZSBjaGFuZ2luZyB0aGUgc2FtZSBicmFuY2ggd2VyZSBub3QgZGlzY3Vzc2VkLiBDcmVhdGluZyBhIGJyYW5jaCBvciB0YWcgd2l0aCBhbiBleGlzdGluZyBuYW1lIGlzIHJlamVjdGVkIGJlZm9yZSBhbnl0aGluZyBjaGFuZ2VzLiBQdXNoaW5nIHRoZSBzYW1lIHRhZyB0d2ljZSwgb3IgdHdvIHBlb3BsZSBkZWxldGluZyB0aGUgc2FtZSByZW1vdGUgdGFnLCB3YXMgbm90IGRpc2N1c3NlZC4ifSx7InRvcGljIjoidm9sdW1lIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJObyBleHBlY3RlZCBudW1iZXIgb2YgYnJhbmNoZXMsIHRhZ3MsIGNvbmZsaWN0ZWQgZmlsZXMgb3IgY2hhbmdlZCBmaWxlcyB3YXMgZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJkZWxldGlvbiIsInN0YXR1cyI6ImFuc3dlcmVkIiwibm90ZSI6IkRlbGV0aW5nIGEgbG9jYWwgYnJhbmNoIHRyaWVzIGEgc2FmZSBkZWxldGU7IGlmIHRoZSBicmFuY2hcdTAwMjdzIGNvbW1pdHMgYXJlIG5vdCBtZXJnZWQgYW55d2hlcmUsIHRoZSBkZXZlbG9wZXIgaXMgd2FybmVkIGFuZCBhIGZvcmNlIGRlbGV0ZSBoYXBwZW5zIG9ubHkgYWZ0ZXIgdGhleSBjb25maXJtLiBUaGUgY2hlY2tlZC1vdXQgYnJhbmNoIGNhbiBuZXZlciBiZSBkZWxldGVkLiBSZW5hbWluZyBrZWVwcyB0aGUgY29tbWl0czsgYSBmYWlsZWQgZGVsZXRlIGxlYXZlcyB0aGUgYnJhbmNoIGFuZCBpdHMgY29tbWl0cyBpbiBwbGFjZS4gRGVsZXRpbmcgYSB0YWcgbG9jYWxseSByZW1vdmVzIG9ubHkgdGhlIHRhZyBhbmQgbmV2ZXIgdGhlIGNvbW1pdCBpdCBwb2ludHMgdG8uIERlbGV0aW5nIGEgdGFnIG9uIHRoZSByZW1vdGUgcmVtb3ZlcyBpdCBmcm9tIHRoZSByZW1vdGUgYWZ0ZXIgY29uZmlybWF0aW9uIGFuZCBsZWF2ZXMgdGhlIGxvY2FsIHRhZyBpbiBwbGFjZTsgd2hldGhlciBlaXRoZXIgdGFnIGRlbGV0aW9uIGlzIHJlY292ZXJhYmxlIHdhcyBub3QgZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJwcml2YWN5Iiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJIYWtpcmkgaGFzIG5vIEFJIG9mIGl0cyBvd246IGl0IGRyaXZlcyBDbGF1ZGUgQ29kZSwgb3BlbmNvZGUsIENvZGV4LCBHZW1pbmksIGFuIE9wZW5BSS1jb21wYXRpYmxlIEFQSSBvciBPbGxhbWEuIE9ubHkgT2xsYW1hIGtlZXBzIHRoZSBkaWZmIG9uIHRoZSBtYWNoaW5lOyB0aGUgb3RoZXJzIHNlbmQgaXQgdG8gdGhlaXIgcHJvdmlkZXIuIEhha2lyaSBzdG9yZXMgbm8ga2V5cyBhbmQgcmVsaWVzIG9uIGVhY2ggdG9vbFx1MDAyN3Mgc2lnbi1pbiBvciBPUEVOQUlfQVBJX0tFWS4gV2hpY2ggcHJvdmlkZXIgaXMgdXNlZCwgd2hlcmUgZGF0YSBnb2VzIGFuZCBob3cgbG9uZyBpdCBpcyBrZXB0IGlzIG5vdCBhZ3JlZWQuIFB1c2hpbmcgYSB0YWcgY2FuIHB1Ymxpc2ggaXRzIG5hbWUgYW5kIGFubm90YXRlZCBtZXNzYWdlIHRvIHRoZSByZW1vdGUgYW5kIHRvIGFueW9uZSB3aG8gZmV0Y2hlcyBpdCwgYW5kIHRoYXQgZXhwb3N1cmUgaXMgbm90IGFncmVlZC4ifSx7InRvcGljIjoicXVhbGl0eSIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiVGhlIGRldmVsb3BlciBhc2tlZCBmb3IgdGhlIGJlc3QgcG9zc2libGUgcmVzb2x1dGlvbiB3aXRoIGEgcmF0aW9uYWxlIGFuZCBodW1hbiBvdmVycmlkZSwgZm9yIGV2ZXJ5IGFjdGlvbiB0byBiZSByZWFjaGFibGUgYnkgcmlnaHQtY2xpY2sgYXMgd2VsbCBhcyB3aXRob3V0IGEgbW91c2UsIGFuZCBmb3IgdGhlIHJlbWFpbmluZyBzaWRlIHBhbmVzIHRvIHNoYXJlIHRoZSBhcHBcdTAwMjdzIFplc3QgcmVzcG9uc2l2ZSBsYXlvdXQgc28gdGhlIFVJIGxhbmd1YWdlIGlzIGNvbnNpc3RlbnQsIGRlbGl2ZXJlZCB3aXRoIHRoZSBicmFuY2gvdGFnIGZlYXR1cmU7IHRob3NlIHR3byBwYW5lcyBub3cgdXNlIGl0cyBhZ3JlZWQgbm9uLWJsb2NraW5nIG1vZGUuIEhha2lyaVx1MDAyN3Mgb3duIHJ1bGVzIGFyZSByZWFkLW9ubHkgYnkgZGVmYXVsdCwgbW9kZWwgb3V0cHV0IHRyZWF0ZWQgYXMgdW50cnVzdGVkLCBodW1hbiBhcHByb3ZhbCBmb3IgaXJyZXZlcnNpYmxlIGFjdGlvbnMgYW5kIHJlZGFjdGVkIHRyYW5zY3JpcHRzLCBidXQgYXBwLWxldmVsIHNlY3VyaXR5LCBhY2Nlc3NpYmlsaXR5LCBwZXJmb3JtYW5jZSBhbmQgcmVsaWFiaWxpdHkgdGFyZ2V0cyBhcmUgbm90IGFncmVlZC4ifV0sImFzc3VtcHRpb25zIjpbIkJyYW5jaCBvcGVyYXRpb25zIGJleW9uZCBtZXJnaW5nIGFyZSByZWFkIGFzIGNyZWF0aW5nLCByZW5hbWluZyBhbmQgZGVsZXRpbmcgbG9jYWwgYnJhbmNoZXMsIHNpbmNlIHRob3NlIGFyZSBtaXNzaW5nIHRvZGF5IGFuZCB0aGUgZGV2ZWxvcGVyIG5hbWVkIGJyYW5jaCBvcGVyYXRpb25zIGdlbmVyYWxseS4iLCJIYWtpcmkgaXMgYSAuTkVUIDEwIGxpYnJhcnkgKEhha2lyaS5Ub29sa2l0IGFuZCByZWxhdGVkIHBhY2thZ2VzLCBub3cgcHVibGlzaGVkIG9uIE51R2V0KSwgbm90IGEgY29tbWFuZC1saW5lIHRvb2wgb3Igc2VydmljZS4gSXRzIGVudHJ5IHBvaW50IGlzIEhha2lyaUJvb3RzdHJhcC5TZXR1cEFzeW5jKCkgcmV0dXJuaW5nIGEgSGFraXJpQ2xpZW50IHdpdGggQXNrQXN5bmMvUnVuQXN5bmMuIiwiSGFraXJpXHUwMDI3cyBkZXZlbG9wZXIgd2lsbCBpbXBsZW1lbnQgYSBKU09OLW92ZXItc3RkaW4vc3Rkb3V0L3N0ZGVyciB3cmFwcGVyIGFyb3VuZCB0aGUgbGlicmFyeTsgdGhlIGFwcC1zaWRlIGJyaWRnZSB3aWxsIGJlIGRlc2lnbmVkIGFnYWluc3QgdGhhdCB3cmFwcGVyIG9uY2UgaXQgZXhpc3RzLCBhbmQgdGhlIGJyaWRnZSBkZXNpZ24gaXMgZGVmZXJyZWQgdW50aWwgdGhlbi4iLCJIYWtpcmkgaGFzIG5vIEFJIG9mIGl0cyBvd24gYW5kIHdpbGwgdXNlIHdoaWNoZXZlciB0b29sIG9yIHByb3ZpZGVyIGlzIGNvbmZpZ3VyZWQgKENsYXVkZSBDb2RlLCBvcGVuY29kZSwgQ29kZXgsIEdlbWluaSwgYW4gT3BlbkFJLWNvbXBhdGlibGUgQVBJIG9yIE9sbGFtYSk7IGNvZGUgbGVhdmVzIHRoZSBtYWNoaW5lIHVubGVzcyBPbGxhbWEgaXMgY2hvc2VuLiBJdCBob2xkcyBubyBrZXlzIGFuZCBuZXZlciBzaWducyBpbiBzaWxlbnRseS4iLCJUaGUgZmVhdHVyZXMgd2lsbCBiZSBkZWxpdmVyZWQgaW4gc2VxdWVuY2U6IGxvY2FsIGJyYW5jaCBjcmVhdGUvcmVuYW1lL2RlbGV0ZSBhbmQgdGFnZ2luZyAoY3JlYXRlL2xpc3QvZGVsZXRlIGxvY2FsbHkgcGx1cyBwdXNoL2RlbGV0ZSBvbiB0aGUgcmVtb3RlKSB3aXRoIHRoZSBzaWRlLXBhbmUgbWlncmF0aW9uIGZvbGRlZCBpbiBmaXJzdCwgdGhlbiB0aGUgSGFraXJpIGRlZmF1bHQgY29tbWl0IG1lc3NhZ2UsIHRoZW4gbWVyZ2Ugd2l0aCBjb25mbGljdCByZXNvbHV0aW9uLiIsIlJlbW90ZSB0YWcgd29yayBjb3ZlcnMgcHVzaGluZyBhIHNpbmdsZSB0YWcgYW5kIGRlbGV0aW5nIGEgdGFnIG9uIHRoZSByZW1vdGUgb25seTsgZmV0Y2hpbmcgdGFncywgcHVsbGluZyB0aGVtIGFuZCBhdXRvbWF0aWMgc3luYyBhcmUgbm90IGluY2x1ZGVkIGJlY2F1c2UgdGhleSB3ZXJlIG5vdCBtZW50aW9uZWQuIiwiRGVsZXRpbmcgYSB0YWcgb24gdGhlIHJlbW90ZSBhc2tzIHRoZSBkZXZlbG9wZXIgdG8gY29uZmlybSBmaXJzdCwgYmVjYXVzZSBvdGhlcnMgbWF5IGFscmVhZHkgaGF2ZSBmZXRjaGVkIGl0OyB0aGlzIG1pcnJvcnMgdGhlIGFncmVlZCB1bm1lcmdlZC1icmFuY2ggY29uZmlybWF0aW9uIGFuZCBpcyBhIHNhZmV0eSBkZWZhdWx0IHRoZSBkZXZlbG9wZXIgZGlkIG5vdCBzZXBhcmF0ZWx5IHNwZWxsIG91dC4iLCJUaGUgZ2l0IHRyZWUgaXMgcmVhZCBhcyB0aGUgSGlzdG9yeSBncmFwaCAoSGlzdG9yeVZpZXcudHN4KSBwbHVzIHRoZSBicmFuY2ggcGFuZSwgd2hlcmUgY29tbWl0cywgYnJhbmNoIGxhYmVscyBhbmQgdGFnIGxhYmVscyBjYW4gYmUgcmlnaHQtY2xpY2tlZDsgdGhlIGFzc2lzdGFudCBhc2tlZCB0aGUgZGV2ZWxvcGVyIHRvIGNvcnJlY3QgdGhpcyBpZiBpdCBtZWFucyBzb21ldGhpbmcgZWxzZS4iLCJUaGUgWmVzdCBsYXlvdXQgaXMgdGhlIGFwcFx1MDAyN3MgZXhpc3Rpbmcgc2hhcmVkIHNpZGUtcGFuZSB3cmFwcGVyIChTaWRlUGFuZS50c3gpIGFscmVhZHkgdXNlZCBieSB0aGUgYnJhbmNoIHBpY2tlciBhbmQgZGlhbG9nczsgbWlncmF0aW5nIHRoZSBHaXQgcGFuZWwgYW5kIGFwcCBlZGl0b3IgbWVhbnMgcmV1c2luZyB0aGF0IHdyYXBwZXIgcmF0aGVyIHRoYW4gYnVpbGRpbmcgYSBuZXcgb25lLiIsIlRoZSBHaXQgcGFuZWwgYW5kIGFwcCBlZGl0b3Iga2VlcCB0aGVpciBjdXJyZW50IG5vbi1ibG9ja2luZyBiZWhhdmlvdXIsIG5vdyB0aHJvdWdoIHRoZSBzaGFyZWQgd3JhcHBlclx1MDAyN3Mgbm9uLWJsb2NraW5nIG1vZGU7IGRpYWxvZ3MgYW5kIHRoZSBicmFuY2ggcGlja2VyIHJlbWFpbiBibG9ja2luZy4iLCJBIG5vbi1ibG9ja2luZyBwYW5lIHNpdHMgb3ZlciB0aGUgYXBwIHdpdGhvdXQgY292ZXJpbmcgb3IgZGltbWluZyB0aGUgd2hvbGUgd2luZG93LCBhbmQgY2xvc2UgYW5kIEVzY2FwZSBjb250aW51ZSB0byBiZWhhdmUgYXMgdGhleSBkbyB0b2RheSBmb3IgdGhvc2UgdHdvIHBhbmVzLiJdLCJyb2xlcyI6WyJEZXZlbG9wZXI6IHVzZXMgdGhlIGFwcFx1MDAyN3MgZ2l0IHBhbmVsIHRvIG1hbmFnZSBhIGxvY2FsIHJlcG9zaXRvcnkiXSwib3V0T2ZTY29wZSI6WyJDaGFuZ2luZyBwdWxsIGZyb20gZmFzdC1mb3J3YXJkLW9ubHkgdG8gY3JlYXRpbmcgbWVyZ2UgY29tbWl0cyIsIkF1dG9tYXRpY2FsbHkgY29tbWl0dGluZyBtZXJnZSByZXN1bHRzIG9yIEhha2lyaS1wcm9wb3NlZCByZXNvbHV0aW9ucyIsIkNyZWF0aW5nLCByZW5hbWluZyBvciBkZWxldGluZyBicmFuY2hlcyBvbiB0aGUgcmVtb3RlLCBhbmQgc2V0dGluZyBicmFuY2ggdXBzdHJlYW1zIiwiRmV0Y2hpbmcgdGFncyBmcm9tIHRoZSByZW1vdGUgb3IgYXV0b21hdGljYWxseSBzeW5jaW5nIHRhZ3MgYmV0d2VlbiBsb2NhbCBhbmQgcmVtb3RlIiwiQ29uZmxpY3QgcmVzb2x1dGlvbiBvdXRzaWRlIHRoZSBtZXJnZSBmbG93LCBzdWNoIGFzIHB1bGwgb3IgcmViYXNlIGNvbmZsaWN0cyIsIlB1c2gsIGZldGNoIG9yIGhpc3RvcnkgcmV3cml0aW5nIGJleW9uZCB0aGUgYnJhbmNoLCBtZXJnZSwgdGFnIGFuZCBjb21taXQgb3BlcmF0aW9ucyBhYm92ZSIsIkJ1aWxkaW5nIHRoZSBIYWtpcmkgSlNPTi1vdmVyLXN0ZGluL3N0ZG91dC9zdGRlcnIgd3JhcHBlciwgd2hpY2ggSGFraXJpXHUwMDI3cyBkZXZlbG9wZXIgaXMgcHJvdmlkaW5nIiwiU3dpdGNoaW5nIGJyYW5jaGVzIHdpdGggdW5jb21taXR0ZWQgY2hhbmdlcyBieSBzdGFzaGluZyBhbmQgY2FycnlpbmcgdGhlIHdvcmsgYWNyb3NzLCB3aGljaCB3YXMgcmFpc2VkIGFuZCBkZWZlcnJlZCBhcyBpdHMgb3duIGZlYXR1cmUiLCJSZWRlc2lnbmluZyBhcHAgc3VyZmFjZXMgYmV5b25kIG1vdmluZyB0aGUgR2l0IHBhbmVsIGFuZCB0aGUgQWRkL0VkaXQgYXBwIHBhbmUgb250byB0aGUgc2hhcmVkIFplc3QgbGF5b3V0IiwiTWFraW5nIGRpYWxvZ3Mgb3IgdGhlIGJyYW5jaCBwaWNrZXIgbm9uLWJsb2NraW5nLCB3aGljaCBzdGF5cyBhcyBpdCBpcyB0b2RheSJdLCJub25GdW5jdGlvbmFsIjpbeyJhcmVhIjoicmVsaWFiaWxpdHkiLCJzdGF0ZW1lbnQiOiJBIGZhaWxlZCBnaXQgYWN0aW9uIG9yIEhha2lyaSBjYWxsIGlzIHNob3duIHRvIHRoZSBkZXZlbG9wZXIgYW5kIGxlYXZlcyB0aGUgcmVwb3NpdG9yeSBpbiBpdHMgcHJldmlvdXMgc3RhdGU7IG1hbnVhbCBnaXQgd29yayBpbiB0aGUgQ29uc29sZSByZW1haW5zIGF2YWlsYWJsZSB0aHJvdWdob3V0LiIsImFjY2VwdGFuY2UiOiJXaGVuIGEgYnJhbmNoLCB0YWcgb3IgbWVyZ2Ugb3BlcmF0aW9uIG9yIGEgSGFraXJpIGNhbGwgZmFpbHMsIHRoZSBlcnJvciBpcyB2aXNpYmxlIGFuZCB0aGUgcmVwb3NpdG9yeSBpcyBzdGlsbCBpbiB0aGUgc3RhdGUgaXQgd2FzIGluIGJlZm9yZSB0aGUgYWN0aW9uLiJ9LHsiYXJlYSI6InF1YWxpdHkiLCJzdGF0ZW1lbnQiOiJFdmVyeSBIYWtpcmktcHJvcG9zZWQgY29uZmxpY3QgcmVzb2x1dGlvbiBjYW4gYmUgb3ZlcnJpZGRlbiBieSB0aGUgZGV2ZWxvcGVyLCBhbmQgbm90aGluZyBpcyBjb21taXR0ZWQgd2l0aG91dCBhbiBleHBsaWNpdCB1c2VyIGFjdGlvbi4iLCJhY2NlcHRhbmNlIjoiV2l0aCBhIGNvbmZsaWN0IHByZXNlbnQsIHRoZSBkZXZlbG9wZXIgY2FuIHJlamVjdCBIYWtpcmlcdTAwMjdzIHByb3Bvc2FsIGFuZCByZXNvbHZlIG1hbnVhbGx5LCBhbmQgbm8gY29tbWl0IGV4aXN0cyB1bnRpbCB0aGUgZGV2ZWxvcGVyIGNvbW1pdHMuIn0seyJhcmVhIjoiYWNjZXNzaWJpbGl0eSIsInN0YXRlbWVudCI6Ik5vIGFjdGlvbiBpcyBtb3VzZS1vbmx5OiBldmVyeSBjb250ZXh0LW1lbnUgYWN0aW9uIGluIHRoZSBnaXQgdHJlZSBpcyBhbHNvIHJlYWNoYWJsZSBmcm9tIHRoZSBrZXlib2FyZCBhbmQgZnJvbSBhIHZpc2libGUgY29udHJvbC4iLCJhY2NlcHRhbmNlIjoiV2l0aCB0aGUga2V5Ym9hcmQgYWxvbmUsIHRoZSBkZXZlbG9wZXIgY2FuIG9wZW4gdGhlIG1lbnUgb24gYSBmb2N1c2VkIHJvdyB3aXRoIHRoZSBtZW51IGtleSBvciBTaGlmdFx1MDAyQkYxMCBhbmQgcmVhY2ggdGhlIHNhbWUgYWN0aW9ucyBhcyBieSByaWdodC1jbGlja2luZy4ifSx7ImFyZWEiOiJjb25zaXN0ZW5jeSIsInN0YXRlbWVudCI6IkV2ZXJ5IHNpZGUgcGFuZSBpbiB0aGUgYXBwIHVzZXMgdGhlIHNhbWUgc2hhcmVkIFplc3QgcmVzcG9uc2l2ZSBsYXlvdXQsIHdpdGggdGhlIEdpdCBwYW5lbCBhbmQgdGhlIEFkZC9FZGl0IGFwcCBwYW5lIGluIGEgbm9uLWJsb2NraW5nIG1vZGUgdGhhdCBsZWF2ZXMgdGhlIHJlc3Qgb2YgdGhlIGFwcCB1c2FibGUsIHdoaWxlIHRoZSBicmFuY2ggcGlja2VyIGFuZCBkaWFsb2dzIHN0YXkgYmxvY2tpbmc7IHRoYXQgbWlncmF0aW9uIHNoaXBzIHdpdGggdGhlIGJyYW5jaC90YWcgZmVhdHVyZS4iLCJhY2NlcHRhbmNlIjoiVGhlIEdpdCBwYW5lbCBhbmQgdGhlIEFkZC9FZGl0IGFwcCBwYW5lIG9wZW4gYW5kIGNsb3NlIHRocm91Z2ggdGhlIHNoYXJlZCBzaWRlLXBhbmUgbGF5b3V0IHdpdGhvdXQgYmxvY2tpbmcgdGhlIGFwcCBiZWhpbmQgdGhlbSwgYW5kIHRoZSBicmFuY2ggcGlja2VyIGFuZCBkaWFsb2dzIGtlZXAgYmxvY2tpbmcgYXMgYmVmb3JlLiJ9XSwicmlza3MiOlsiSGFraXJpXHUwMDI3cyBkZXZlbG9wZXIgd2lsbCBwcm92aWRlIHRoZSBKU09OLW92ZXItc3RkaW4vc3Rkb3V0L3N0ZGVyciB3cmFwcGVyLCBidXQgdGhlIGFwcC1zaWRlIGJyaWRnZSB0byBpdCBzdGlsbCBoYXMgdG8gYmUgYnVpbHQ7IGl0cyBwYWNrYWdpbmcsIHZlcnNpb25pbmcgYW5kIGZhaWx1cmUgYmVoYXZpb3VyIGFyZSBub3QgYWdyZWVkLCBhbmQgYm90aCBIYWtpcmkgZmVhdHVyZXMgYXJlIGJsb2NrZWQgdW50aWwgaXQgZXhpc3RzLiIsIkhha2lyaSBoYXMgbm8gQUkgb2YgaXRzIG93biBhbmQgbm9uZSBvZiBpdHMgcHJvdmlkZXJzIGlzIGNvbmZpZ3VyZWQgYnkgdGhlIGFwcC4gVW5sZXNzIE9sbGFtYSBpcyBjaG9zZW4sIHRoZSBkaWZmIGFuZCBmaWxlIGNvbnRlbnRzIGFyZSBzZW50IHRvIENsYXVkZSBDb2RlLCBvcGVuY29kZSwgQ29kZXgsIEdlbWluaSBvciBhbiBPcGVuQUktY29tcGF0aWJsZSBwcm92aWRlciwgYW5kIEhha2lyaSBzdG9yZXMgbm8ga2V5cywgcmVseWluZyBvbiB0aGUgdG9vbFx1MDAyN3Mgb3duIHNpZ24taW4gb3IgT1BFTkFJX0FQSV9LRVkuIFByaXZhY3kgYW5kIHNlY3JldC1zdG9yYWdlIGRlY2lzaW9ucywgcGx1cyBhIGNsZWFyIFx1MDAyN0hha2lyaSBub3QgcmVhZHlcdTAwMjcgc3RhdGUsIGFyZSBuZWVkZWQgYmVmb3JlIHRob3NlIGZlYXR1cmVzIGFyZSBidWlsdC4iLCJBIHdyb25nIEhha2lyaSByZXNvbHV0aW9uIGFjY2VwdGVkIHdpdGhvdXQgY2FyZSBjYW4gcHJvZHVjZSBhIGJyb2tlbiBtZXJnZTsgc2hvd2luZyB0aGUgcmF0aW9uYWxlIGFuZCBhbGxvd2luZyBvdmVycmlkZSByZWR1Y2VzIGJ1dCBkb2VzIG5vdCByZW1vdmUgdGhpcyByaXNrLiIsIkEgbWVyZ2UgbGVmdCBpbiBwcm9ncmVzcyBieSBhIGNyYXNoLCBvciBzdGFydGVkIG91dHNpZGUgdGhlIGFwcCwgY291bGQgY29uZnVzZSB0aGUgZGV2ZWxvcGVyIGlmIHRoZSBhcHAgZG9lcyBub3QgZGV0ZWN0IGFuZCBkaXNwbGF5IGl0IGNsZWFybHkuIiwiR2VuZXJhdGVkIGNvbW1pdCBtZXNzYWdlcyBtYXkgZGVzY3JpYmUgdGhlIGNoYW5nZXMgaW5hY2N1cmF0ZWx5LiIsIkZvcmNlLWRlbGV0aW5nIGFuIHVubWVyZ2VkIGJyYW5jaCBhZnRlciBjb25maXJtYXRpb24gY2FuIHN0aWxsIHJlbW92ZSB3b3JrIHRoYXQgZXhpc3RzIG5vd2hlcmUgZWxzZTsgdGhlIHdhcm5pbmcgYW5kIGNvbmZpcm1hdGlvbiByZWR1Y2UgYnV0IGRvIG5vdCByZW1vdmUgdGhpcyByaXNrLiIsIkNyZWF0aW5nIGEgYnJhbmNoIGZyb20gYSBwYXN0IEhpc3RvcnkgY29tbWl0IGFuZCBzd2l0Y2hpbmcgdG8gaXQgbW92ZXMgdGhlIHdvcmtpbmcgdHJlZSB0byB0aGF0IG9sZGVyIGNvbW1pdDsgdW5jb21taXR0ZWQgd29yayBjb3VsZCBjb25mbGljdCB3aXRoIHRoZSBzd2l0Y2gsIHNvIHRoZSBhcHAgbXVzdCByZWZ1c2UgYSBzd2l0Y2ggdGhhdCB3b3VsZCBvdmVyd3JpdGUgb3IgbG9zZSBjaGFuZ2VzLiIsIkRlbGV0aW5nIGEgdGFnIG9uIHRoZSByZW1vdGUgYWZmZWN0cyBhbnlvbmUgd2hvIGhhcyBhbHJlYWR5IGZldGNoZWQgb3IgY2xvbmVkIGl0OyB0aGUgY29uZmlybWF0aW9uIHJlZHVjZXMgYnV0IGRvZXMgbm90IHJlbW92ZSB0aGlzIHJpc2suIiwiQSB0YWcgcHVzaCBpcyByZWZ1c2VkIHJhdGhlciB0aGFuIGZvcmNlZCB3aGVuIHRoZSByZW1vdGUgYWxyZWFkeSBob2xkcyBhIGRpZmZlcmVudCBjb21taXQgdW5kZXIgdGhlIHNhbWUgbmFtZSwgc28gdGhlIGRldmVsb3BlciBtdXN0IHJlc29sdmUgdGhlIG1pc21hdGNoIG91dHNpZGUgdGhlIGFwcC4iLCJUaGUgYXBwIHBpY2tzIGEgcmVtb3RlIHRocm91Z2ggaXRzIGV4aXN0aW5nIHNpbmdsZS1yZW1vdGUgbG9va3VwOyB3aXRoIG1vcmUgdGhhbiBvbmUgcmVtb3RlIGNvbmZpZ3VyZWQsIHdoaWNoIHJlbW90ZSByZWNlaXZlcyBhIHB1c2hlZCBvciByZW1vdGUtZGVsZXRlZCB0YWcgaXMgbm90IGFncmVlZC4iLCJSaWdodC1jbGljayBtZW51cyBhcmUgbmV3IHRvIHRoZSBhcHAgYW5kIHRoZSBpbnRlbmRlZCBcdTAwMjdnaXQgdHJlZVx1MDAyNyBzdXJmYWNlIGlzIG5vdCBmdWxseSBjb25maXJtZWQsIHNvIHRoZSBleGFjdCByb3dzIGFuZCBhdmFpbGFibGUgYWN0aW9ucyBjb3VsZCBjaGFuZ2UuIiwiVGhlIFplc3QgcGFja2FnZVx1MDAyN3Mgbm9uLWJsb2NraW5nIG1vZGUgaGFzIG5vdCBiZWVuIG9ic2VydmVkIGF0IHJ1bnRpbWUsIHNvIGl0IG1heSBiZWhhdmUgdW5leHBlY3RlZGx5IG9uIG5hcnJvdyB3aW5kb3dzIG9yIGZhaWwgdG8ga2VlcCB0aGUgYXBwIGJlaGluZCBjbGlja2FibGUgb24gZGVza3RvcDsgdGhlIGJ1aWxkIG11c3QgdmVyaWZ5IHRoaXMgYWZ0ZXIgbW92aW5nIHRoZSB0d28gcGFuZXMuIl0sInRlbnNpb25zIjpbXSwiZ2xvc3NhcnkiOlsiQnJhbmNoOiBhIG1vdmFibGUgbGluZSBvZiBjb21taXRzIGluIHRoZSBsb2NhbCBnaXQgcmVwb3NpdG9yeS4iLCJCcmFuY2ggb3BlcmF0aW9uOiBjcmVhdGluZywgcmVuYW1pbmcsIGRlbGV0aW5nLCBzd2l0Y2hpbmcgb3IgbWVyZ2luZyBicmFuY2hlcy4iLCJTdGFydGluZyBwb2ludDogdGhlIGNvbW1pdCBhIG5ldyBicmFuY2ggaXMgY3JlYXRlZCBmcm9tIC0gdGhlIGN1cnJlbnQgYnJhbmNoIHRpcCwgdGhlIGN1cnJlbnQgZGV0YWNoZWQgSEVBRCBjb21taXQsIG9yIGEgcGFzdCBjb21taXQgY2hvc2VuIGluIHRoZSBIaXN0b3J5IHZpZXcuIiwiTWVyZ2U6IGNvbWJpbmluZyB0aGUgY29tbWl0cyBvZiBvbmUgYnJhbmNoIGludG8gYW5vdGhlci4iLCJGYXN0LWZvcndhcmQ6IGEgbWVyZ2UgdGhhdCBvbmx5IG1vdmVzIHRoZSBjdXJyZW50IGJyYW5jaCBmb3J3YXJkIGJlY2F1c2UgaXQgaGFzIG5vIGNvbW1pdHMgb2YgaXRzIG93biBzaW5jZSB0aGUgb3RoZXIgYnJhbmNoLiIsIk1lcmdlIGNvbmZsaWN0OiBhIG1lcmdlIHRoYXQgc3RvcHMgYmVjYXVzZSB0aGUgc2FtZSBsaW5lcyB3ZXJlIGNoYW5nZWQgaW4gYm90aCBicmFuY2hlcyBhbmQgZ2l0IGNhbm5vdCBjaG9vc2UgYXV0b21hdGljYWxseS4iLCJVbm1lcmdlZCBicmFuY2g6IGEgbG9jYWwgYnJhbmNoIHdob3NlIGNvbW1pdHMgYXJlIG5vdCBjb250YWluZWQgaW4gYW55IG90aGVyIGJyYW5jaCwgc28gZGVsZXRpbmcgaXQgd291bGQgbG9zZSB3b3JrLiIsIkRldGFjaGVkIEhFQUQ6IGEgcmVwb3NpdG9yeSBzdGF0ZSB3aGVyZSB0aGUgY2hlY2tlZC1vdXQgY29tbWl0IGlzIG5vdCB0aGUgdGlwIG9mIGFueSBsb2NhbCBicmFuY2gsIHNob3duIGluIHRoZSBhcHAgYXMgXHUwMDI3ZGV0YWNoZWQgQCBcdTAwM0NoYXNoXHUwMDNFXHUwMDI3LiIsIkhpc3RvcnkgdmlldzogdGhlIGFwcCBzY3JlZW4gdGhhdCBsaXN0cyB0aGUgcmVwb3NpdG9yeVx1MDAyN3MgY29tbWl0cywgd2hlcmUgYSByb3cgY2FuIG5vdyBiZSB1c2VkIHRvIHN0YXJ0IGEgbmV3IGJyYW5jaCBvciBjcmVhdGUgYSB0YWcgZnJvbSB0aGF0IGNvbW1pdC4iLCJUYWc6IGEgbmFtZWQgcG9pbnRlciB0byBhIHNpbmdsZSBjb21taXQsIGVpdGhlciBsaWdodHdlaWdodCBvciBhbm5vdGF0ZWQgd2l0aCBhIG1lc3NhZ2U7IGl0IGNhbiBiZSBwdXNoZWQgdG8gYW5kIGRlbGV0ZWQgZnJvbSB0aGUgcmVtb3RlLiIsIkFubm90YXRlZCB0YWc6IGEgdGFnIHRoYXQgc3RvcmVzIGEgbWVzc2FnZSBhbG9uZ3NpZGUgdGhlIGNvbW1pdCBpdCBwb2ludHMgdG8uIiwiVGFnIHB1c2g6IHNlbmRpbmcgYSBzaW5nbGUgbG9jYWwgdGFnIHRvIHRoZSByZW1vdGUgd2l0aCBnaXQgcHVzaCAobmV2ZXIgZm9yY2VkKS4iLCJSZW1vdGUgdGFnIGRlbGV0ZTogZGVsZXRpbmcgYSB0YWcgb24gdGhlIHJlbW90ZSwgc2VwYXJhdGUgZnJvbSBkZWxldGluZyB0aGUgbG9jYWwgdGFnLiIsIkdpdCB0cmVlOiB0aGUgSGlzdG9yeSBncmFwaCB0b2dldGhlciB3aXRoIHRoZSBicmFuY2ggcGFuZSwgd2hlcmUgY29tbWl0IHJvd3MsIGJyYW5jaCBsYWJlbHMgYW5kIHRhZyBsYWJlbHMgYXJlIGFjdGVkIG9uLiIsIkNvbnRleHQgbWVudTogdGhlIG1lbnUgb3BlbmVkIGJ5IHJpZ2h0LWNsaWNraW5nIGEgcm93IG9yIGxhYmVsLCB3aG9zZSBhY3Rpb25zIGFyZSBhbHNvIHJlYWNoYWJsZSBmcm9tIHRoZSBrZXlib2FyZC4iLCJIYWtpcmk6IGEgLk5FVCBsaWJyYXJ5IChIYWtpcmkuVG9vbGtpdCkgdGhlIGRldmVsb3BlciB3YW50cyB0byB1c2UgdG8gcHJvcG9zZSBjb25mbGljdCByZXNvbHV0aW9ucyBhbmQgY29tcG9zZSBkZWZhdWx0IGNvbW1pdCBtZXNzYWdlczsgaXQgZHJpdmVzIGFuIGV4dGVybmFsIEFJIHRvb2wgb3IgbW9kZWwgYW5kIHN0b3JlcyBubyBrZXlzLiIsIkhha2lyaSBKU09OIHdyYXBwZXI6IGEgc21hbGwgcHJvZ3JhbSBIYWtpcmlcdTAwMjdzIGRldmVsb3BlciBpcyBwcm92aWRpbmcgdGhhdCBleHBvc2VzIHRoZSBIYWtpcmkgbGlicmFyeSBvdmVyIEpTT04gb24gc3RkaW4vc3Rkb3V0L3N0ZGVyciBzbyB0aGUgYXBwIGNhbiBjYWxsIGl0LiIsIkh1bWFuIG92ZXJyaWRlOiB0aGUgZGV2ZWxvcGVyIGFjY2VwdGluZywgZWRpdGluZyBvciByZWplY3RpbmcgYSBIYWtpcmkgcHJvcG9zYWwgYmVmb3JlIGFueXRoaW5nIGlzIGNvbW1pdHRlZC4iLCJEZWZhdWx0IGNvbW1pdCBtZXNzYWdlOiBhbiBlZGl0YWJsZSBjb21taXQgbWVzc2FnZSBzdWdnZXN0ZWQgZnJvbSB0aGUgb2JzZXJ2ZWQgd29ya2luZy10cmVlIGNoYW5nZXMuIiwiU2lkZSBwYW5lOiBhIHBhbmVsIHRoYXQgc2xpZGVzIGluIGZyb20gdGhlIHNpZGUgb2YgdGhlIGFwcCB3aW5kb3csIHN1Y2ggYXMgdGhlIEdpdCBwYW5lbCwgdGhlIEFkZC9FZGl0IGFwcCBwYW5lLCB0aGUgYnJhbmNoIHBpY2tlciBhbmQgZGlhbG9ncy4iLCJaZXN0IGxheW91dDogdGhlIGFwcFx1MDAyN3Mgc2hhcmVkIHJlc3BvbnNpdmUgc2lkZS1wYW5lIHdyYXBwZXIgKFNpZGVQYW5lKSB0aGF0IG1ha2VzIGV2ZXJ5IHNpZGUgcGFuZSBvcGVuLCBjbG9zZSBhbmQgcmVzcG9uZCB0byB0aGUgd2luZG93IHRoZSBzYW1lIHdheS4iLCJOb24tYmxvY2tpbmcgc2lkZSBwYW5lOiBhIHNpZGUgcGFuZSB0aGF0IGxlYXZlcyB0aGUgYXBwIGJlaGluZCBpdCB2aXNpYmxlLCB1bmRpbW1lZCBhbmQgdXNhYmxlIHdoaWxlIGl0IGlzIG9wZW47IHRoZSBHaXQgcGFuZWwgYW5kIHRoZSBBZGQvRWRpdCBhcHAgcGFuZSB1c2UgdGhpcyBtb2RlLCB3aGlsZSBkaWFsb2dzIGFuZCB0aGUgYnJhbmNoIHBpY2tlciBkbyBub3QuIiwiR2l0IHBhbmVsOiB0aGUgc2lkZSBwYW5lIHNob3dpbmcgYnJhbmNoLCBjb21taXQgYW5kIHJlcG9zaXRvcnkgYWN0aW9ucywgdG9kYXkgYSBoYW5kLW1hZGUgcGFuZWwuIiwiQWRkL0VkaXQgYXBwIHBhbmU6IHRoZSBzaWRlIHBhbmUgdXNlZCB0byBhZGQgb3IgZWRpdCBhbiBhcHAsIHRvZGF5IGEgaGFuZC1tYWRlIHBhbmVsLiJdfQ==--\u003E",
+  "packId": "tauri-desktop-app",
+  "status": "running",
+  "currentStage": "prove",
+  "stages": {
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "running"
+  },
+  "defineRound": 3,
+  "designRound": 1,
+  "buildRound": 5,
+  "sliceHash": "BDE9021181B2555E",
+  "slicesDone": 2,
+  "sliceReports": [
+    {
+      "summary": "Built the branch/tag core and its window boundary for this slice. Added create_branch, rename_branch, delete_branch (safe delete returning a typed BranchDelete::Deleted/Unmerged answer, with the checked-out branch refused in the core) and create_tag (lightweight or annotated with a required non-blank message) in src-tauri/src/git.rs, all validating branch/tag names and start points/commits before any git process runs. Exposed them through the existing async command pattern in commands.rs and lib.rs, typed wrappers in src/api/tauri.ts, the BranchDelete type in src/state/git.ts, and createBranch/renameBranch/deleteBranch/createTag on the useGit controller with the required branch/status/History reloads; an unmerged delete answer is returned to the window instead of being shown as a red error. Added reference tests in src-tauri/tests/git_branch_tag.rs and src/state/useGit.test.tsx, and updated the two hand-written GitController test helpers. Also corrected the stale literal in src/App.version.test.tsx (it still expected 2.4.2 while the shipped manifests are 2.5.1), which was failing the full window suite before this change.",
+      "tests": [
+        {
+          "name": "a1_create_and_rename_refuse_dangerous_or_blank_names_before_git_runs",
+          "file": "src-tauri/tests/git_branch_tag.rs",
+          "requirements": [
+            "A1"
+          ]
+        },
+        {
+          "name": "a1_bad_start_points_and_commits_never_reach_git",
+          "file": "src-tauri/tests/git_branch_tag.rs",
+          "requirements": [
+            "A1"
+          ]
+        },
+        {
+          "name": "a2_a_safe_delete_of_an_unmerged_branch_answers_unmerged_and_keeps_it",
+          "file": "src-tauri/tests/git_branch_tag.rs",
+          "requirements": [
+            "A2"
+          ]
+        },
+        {
+          "name": "a2_a_safe_delete_of_a_merged_branch_answers_deleted_and_removes_it",
+          "file": "src-tauri/tests/git_branch_tag.rs",
+          "requirements": [
+            "A2"
+          ]
+        },
+        {
+          "name": "a2_other_delete_failures_are_ordinary_errors_and_the_branch_stays",
+          "file": "src-tauri/tests/git_branch_tag.rs",
+          "requirements": [
+            "A2"
+          ]
+        },
+        {
+          "name": "a2_a_confirmed_force_delete_removes_an_unmerged_branch",
+          "file": "src-tauri/tests/git_branch_tag.rs",
+          "requirements": [
+            "A2"
+          ]
+        },
+        {
+          "name": "a3_an_annotated_tag_refuses_a_blank_message_and_creates_nothing",
+          "file": "src-tauri/tests/git_branch_tag.rs",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "a3_a_lightweight_tag_needs_no_message_and_appears_on_its_commit",
+          "file": "src-tauri/tests/git_branch_tag.rs",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "a3_an_annotated_tag_stores_its_message_on_the_commit",
+          "file": "src-tauri/tests/git_branch_tag.rs",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "A2: a safe delete refused as unmerged is returned to the window, not shown as an error",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "A2"
+          ]
+        },
+        {
+          "name": "A2: a merged branch is deleted, reported, and the branch list and history reload",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "A2"
+          ]
+        },
+        {
+          "name": "A2: a confirmed force delete passes force through to the core",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "A2"
+          ]
+        },
+        {
+          "name": "A2: any other delete failure is an ordinary red message and returns no answer",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "A2"
+          ]
+        },
+        {
+          "name": "A1: create and rename go through the core and reload the lists",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "A1"
+          ]
+        },
+        {
+          "name": "A3: a tag is created through the core and history reloads so its label appears",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Slice 2 of the git branch/tag UI. GitContextMenu gives the History tree one Radix context menu over data-git-kind targets (right-click and Shift\u002BF10/Menu; no empty menu on a remote or tag label). HistoryView now takes the branch list loaded when History opens, renders local branch labels as their own focusable buttons and offers Switch/Rename/Delete for them while remote-tracking and tag labels offer no branch actions, and offers New branch from this commit / New tag on this commit on a commit row. GitDrawer gates all reads behind an active flag and loads the branch list once when the History tab opens, without starting the branch poll. GitDialogs adds the one dialog host and useGitDialogs hook: the New tag form refuses a blank or whitespace-only message for an annotated tag before calling the controller, a lightweight tag needs none, and the host also carries the create-branch, rename and safe-then-force delete forms used by the menu. App creates the dialog host once and passes the request callback and the existing branch-switch handler into GitDrawer. All window tests, the type check and the production build pass.",
+      "tests": [
+        {
+          "name": "a3_an_annotated_tag_refuses_a_blank_message_and_creates_nothing",
+          "file": "src-tauri/tests/git_branch_tag.rs",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "a3_a_lightweight_tag_needs_no_message_and_appears_on_its_commit",
+          "file": "src-tauri/tests/git_branch_tag.rs",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "a3_an_annotated_tag_stores_its_message_on_the_commit",
+          "file": "src-tauri/tests/git_branch_tag.rs",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "A3: an annotated tag with a blank message is refused before git runs",
+          "file": "src/features/git/GitDialogs.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "A3: a lightweight tag needs no message and is created on the chosen commit",
+          "file": "src/features/git/GitDialogs.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "A3: an annotated tag with a message stores that message",
+          "file": "src/features/git/GitDialogs.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "A3: a blank tag name is refused before git runs",
+          "file": "src/features/git/GitDialogs.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "A3: a tag is created through the core and history reloads so its label appears",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "A4: a local branch label offers Switch, Rename and Delete; a remote label offers none",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "A4"
+          ]
+        },
+        {
+          "name": "A4: opening History reads the branch list once, without starting the branch poll",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "A4"
+          ]
+        },
+        {
+          "name": "R7: Shift\u002BF10 opens the same menu on a focused label and Escape returns focus",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: right-clicking a commit row offers New branch and New tag on that commit",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R2: creating a branch passes the start point and the switch choice",
+          "file": "src/features/git/GitDialogs.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: renaming a branch defaults to its name and passes the new name",
+          "file": "src/features/git/GitDialogs.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2/A2: a merged branch is deleted on the safe attempt",
+          "file": "src/features/git/GitDialogs.test.tsx",
+          "requirements": [
+            "R2",
+            "A2"
+          ]
+        },
+        {
+          "name": "R2/A2: an unmerged answer warns with git\u0027s message before the force delete",
+          "file": "src/features/git/GitDialogs.test.tsx",
+          "requirements": [
+            "R2",
+            "A2"
+          ]
+        }
+      ],
+      "kickbacks": []
+    }
+  ],
+  "revisionsUsed": 4,
+  "requirementKickbacks": 0,
+  "planReviewRounds": 0,
+  "planConflictHashes": [],
+  "sizeApproved": false,
+  "lastPlanConflicts": [],
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2026-11-29T07:14:20.5475586+00:00",
+      "outcome": "consistent",
+      "conflicts": [],
+      "resolution": ""
+    }
+  ],
+  "planCheck": "consistent",
+  "planWaivedRules": [],
+  "setAsideRequirements": [],
+  "reusedChecks": {},
+  "tensionPair": [],
+  "tensionDiagnoses": {},
+  "specialists": [],
+  "specialistsDone": [],
+  "specialistCallbacks": 0,
+  "specialistHashes": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r901.json",
+    "design/architect": "artifacts/02-design/architect-r901.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r1.json",
+    "design/arbiter": "artifacts/02-design/arbiter-r1.json",
+    "build/developer": "artifacts/03-build/developer-r5.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r2.json",
+    "challenge/security": "artifacts/04-challenge/security-r5.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r4.json"
+  },
+  "extraRounds": 3,
+  "queueIds": [
+    "QA-1",
+    "REV-1",
+    "REV-2",
+    "SEC-1"
+  ],
+  "focusFindingId": "SEC-1",
+  "itemShift": 3,
+  "passStamps": {
+    "src-tauri/Cargo.toml": "2006:639315346247817951",
+    "src-tauri/src/commands.rs": "21627:639315335977060030",
+    "src-tauri/src/git.rs": "47288:639315335919119510",
+    "src-tauri/src/lib.rs": "8514:639315336025417242",
+    "src-tauri/tests/git_branch_tag.rs": "9253:639315369342671827",
+    "src/api/tauri.ts": "6687:639315336082626822",
+    "src/App.features.test.tsx": "30251:639315387295838099",
+    "src/App.tsx": "57189:639315385755410563",
+    "src/App.version.test.tsx": "1404:639315339400072964",
+    "src/features/git/Git.module.css": "6735:639315373188058967",
+    "src/features/git/git.test.tsx": "21165:639315378413676198",
+    "src/features/git/GitBar.collapse.test.tsx": "5953:639315336292007234",
+    "src/features/git/GitContextMenu.tsx": "3921:639315347436129436",
+    "src/features/git/GitDialogs.test.tsx": "7394:639315385897112208",
+    "src/features/git/GitDialogs.tsx": "9343:639315385698919559",
+    "src/features/git/GitDrawer.tsx": "2833:639315345370168231",
+    "src/features/git/HistoryView.tsx": "7244:639315378199680374",
+    "src/state/git.ts": "4474:639315336091719235",
+    "src/state/useGit.test.tsx": "4539:639315336823175693",
+    "src/state/useGit.ts": "8738:639315336232775335"
+  },
+  "scopeRestored": [],
+  "configStamp": "639315317846056665",
+  "scopePush": false,
+  "acceptCut": false,
+  "hostStamps": {
+    "REV-1": "9371:639315345291421942",
+    "REV-2": "6574:639315345139242298",
+    "QA-1": "47288:639315335919119510",
+    "SEC-1": "8488:639315373024216530"
+  },
+  "verifying": [],
+  "settled": 0,
+  "confirmedSettles": 0,
+  "falseSettles": 0,
+  "preflightCalls": 0,
+  "groupRiders": [],
+  "groupHits": 0,
+  "groupMisses": 0,
+  "fullChecksRequired": [],
+  "scopedChecks": [],
+  "scopedFiles": 0,
+  "provedChecks": [],
+  "buildRanSincePass": false,
+  "fixFiles": {
+    "QA-1": [
+      "src-tauri/tests/git_branch_tag.rs"
+    ],
+    "REV-1": [
+      "src/features/git/Git.module.css",
+      "src/features/git/GitDialogs.tsx"
+    ],
+    "REV-2": [
+      "src/features/git/git.test.tsx",
+      "src/features/git/HistoryView.tsx"
+    ],
+    "SEC-1": [
+      "src/App.features.test.tsx",
+      "src/App.tsx",
+      "src/features/git/GitDialogs.test.tsx",
+      "src/features/git/GitDialogs.tsx"
+    ]
+  },
+  "acceptedByYou": [],
+  "appAcceptsLoaded": true,
+  "claimedBuilt": [],
+  "confirmedBuilt": 0,
+  "builtWrong": 0,
+  "canaryPasses": 2,
+  "parked": [],
+  "reviewPasses": 5,
+  "costUsd": 0.5965514939999998,
+  "budgetUsd": 10,
+  "agentCalls": 23,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 23
+  },
+  "startedAt": "2026-11-29T06:42:57.8381773+00:00",
+  "updatedAt": "2026-11-29T08:54:23.9014853+00:00",
+  "findings": [
+    {
+      "id": "SCOPE",
+      "source": "engine",
+      "cites": "SCOPE-001",
+      "severity": "advisory",
+      "description": "Files outside the design\u0027s declared scope were changed.",
+      "file": "",
+      "evidence": "Accepted into the scope:\nscripts/prune-target.ps1",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "Scope growth is advisory in this project, so the files were accepted into the scope. They are listed in the proof report.",
+      "repeats": 0
+    },
+    {
+      "id": "REV-1",
+      "source": "reviewer",
+      "cites": "USR-006",
+      "severity": "blocking",
+      "description": "The new branch/tag forms reinvent the shared dialog and its visual conventions instead of composing Dialog, so the app now carries a second dialog shell that will drift (FormPane also loses Dialog\u0027s aria-modal and first-action focus) and a second copy of the field/button CSS. This is the \u0027reuse before reinventing\u0027 breach in USR-006 and the code duplication USR-003 forbids. Compose Dialog (or move the shared shell/styles to one component) and keep only the field layout inside GitDialogs.",
+      "file": "src/features/git/GitDialogs.tsx",
+      "line": 40,
+      "evidence": "FormPane (lines 40-50) hand-builds a SidePane \u002B heading \u002B actions shell, and Git.module.css:336-397 adds .dialog/.dialogTitle/.dialogActions/.field/.input/.check/.formError/.primary/.danger that duplicate the existing shared Dialog shell (src/features/apps/Dialog.tsx, Dialog.module.css) and the explorer form styles (ExplorerPanel.module.css). Dialog.tsx is already the app\u0027s shared dialog and is used for exactly this kind of prompt by ExplorerDialogs.tsx:90 and :126, and the design\u0027s reuse list names Dialog.tsx.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 3,
+      "note": "src/features/git/GitDialogs.tsx:11 now imports the shared Dialog, and all five renders compose it with a title and actions (lines 56, 129, 174, 233, 249), so the forms inherit SidePane, aria-modal, the named Close control, Escape and first-action focus. The duplicated shell/button CSS is gone from src/features/git/Git.module.css: no .dialog/.dialogTitle/.dialogActions/.primary/.danger remain; only the field layout (.field/.input/.check/.formError/.msgBox/.muted) is kept, matching the fix REV-1 asked for.",
+      "repeats": 0
+    },
+    {
+      "id": "REV-2",
+      "source": "reviewer",
+      "cites": "USR-006",
+      "severity": "blocking",
+      "description": "A focusable button that does nothing when activated is a dead control: the label looks and reads as actionable, but a click/Enter/Space silently no-ops, and the previous behaviour of clicking a label to expand the commit is gone. Give the label an activation that opens the same menu (and aria-haspopup=\u0022menu\u0022), or render it as a non-button menu target / keep the label inside the row toggle so clicking still expands the commit.",
+      "file": "src/features/git/HistoryView.tsx",
+      "line": 110,
+      "evidence": "The local branch label is a \u003Cbutton\u003E (lines 110-119) with no onClick and no aria-haspopup/aria-controls; left-click, Enter and Space do nothing (Radix ContextMenu.Trigger opens only on contextmenu). Because the refs moved out of the commit row button (line 80), clicking a branch, tag or remote label also no longer expands the commit, while button.ref:hover and :focus-visible (Git.module.css:301-303) style it as clickable.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 4,
+      "note": "The local branch label is no longer a dead control. It is a \u003Cbutton type=\u0022button\u0022\u003E with aria-haspopup=\u0022menu\u0022 whose onClick={openLabelMenu} dispatches the same contextmenu event the keyboard path already uses, so left-click, Enter and Space open the Switch/Rename/Delete menu (src/features/git/HistoryView.tsx:32-43 and 125-136). Remote/tag labels stay non-interactive \u003Cspan\u003Es and the hover affordance now only applies to button.ref (Git.module.css), so nothing else looks clickable but is not. A test asserts the aria-haspopup contract and proves both click and Enter open the menu and select an action (src/features/git/git.test.tsx:323-345); \u0060npx vitest run src/features/git/git.test.tsx\u0060 reports 32/32 passing and \u0060npm run lint\u0060 (tsc --noEmit) is clean.",
+      "repeats": 0
+    },
+    {
+      "id": "REV-3",
+      "source": "reviewer",
+      "cites": "A1",
+      "severity": "advisory",
+      "description": "A1 names branch, tag and start-point names. The tag-name check exists in create_tag but is unproven; add the bad name to the A1 loop with create_tag so the requirement is evidenced.",
+      "file": "src-tauri/tests/git_branch_tag.rs",
+      "line": 78,
+      "evidence": "The A1 bad-name loop at lines 78-95 only calls create_branch and rename_branch; every create_tag call (lines 130, 240, 260, 272) passes a valid name, so no test proves that an invalid tag name (e.g. \u0027--orphan\u0027, \u0027a..b\u0027 or blank) is refused before git runs.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "A1",
+      "severity": "blocking",
+      "description": "Create_tag and delete_branch accept a branch/tag name in the core, but their refusal of a dangerous name such as \u0027--orphan\u0027 is never proven. Add core tests (real repo) asserting create_tag and delete_branch reject a bad name before git runs and leave branches/tags/HEAD untouched. Without them the A1 guarantee for tag names can ship broken.",
+      "file": "src-tauri/src/git.rs",
+      "line": 433,
+      "evidence": "A1 says branch, tag and start-point names are checked in the core, but no test exercises the tag-name (git.rs:433-435) or delete-name (git.rs:408-410) checks. src-tauri/tests/git_branch_tag.rs\u0027s A1 test only calls create_branch/rename_branch (lines 78-116); its bad start-point test passes the valid tag name \u0022v1\u0022 (lines 118-150); the A3 tests use \u0022v1\u0022/\u0022v2\u0022 (lines 234-282); the one blank-tag-name test is form-level (src/features/git/GitDialogs.test.tsx:77-84, refused in GitDialogs.tsx:59-63) and never reaches the core. Removing either core check would leave every test green.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 2,
+      "note": "src-tauri/tests/git_branch_tag.rs:118-151 adds a1_tag_and_delete_refuse_dangerous_or_blank_names_before_git_runs, which calls create_tag and delete_branch (both safe and force) with \u0027--orphan\u0027, \u0027a..b\u0027, \u0027\u0027, \u0027   \u0027 and \u0027-f\u0027, asserts each returns Err, then asserts HEAD is unchanged, the local branch list is unchanged, and \u0060git tag --list\u0060 is empty. The tag-name check (git.rs:433-435) is now proven load-bearing: if it were removed, \u0060git tag -f HEAD\u0060 would create a tag named HEAD and the \u0027no tag may appear\u0027 assertion would fail. The delete-name check (git.rs:408-410) is exercised and asserted at outcome level.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-2",
+      "source": "qa",
+      "cites": "A2",
+      "severity": "advisory",
+      "description": "The core-to-window boundary is not covered. A typo in an invoke command/arg name or a change to the BranchDelete serde tag/values would leave the suite green and break the feature at runtime. Covered at the controller level, so this is thoroughness, not a broken acceptance line; a small git api test mirroring explorer.test.ts would close it.",
+      "file": "src/api/tauri.ts",
+      "line": 74,
+      "evidence": "The four new wrappers (src/api/tauri.ts:74-81) call invoke(\u0022git_create_branch\u0022/\u0022git_rename_branch\u0022/\u0022git_delete_branch\u0022/\u0022git_create_tag\u0022, ...), but no test asserts those command or argument names: src/state/useGit.test.tsx:5-17 mocks the whole api module, and only src/api/explorer.test.ts follows the project convention of mocking @tauri-apps/api/core and checking the invoke call. Likewise the BranchDelete wire shape (src-tauri/src/git.rs:351-356) is never serialised in a test; the window type src/state/git.ts:28 is only checked against a hand-written mock (useGit.test.tsx:35-53).",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-3",
+      "source": "qa",
+      "cites": "A1",
+      "severity": "advisory",
+      "description": "Delete-name validation is proven only at the outcome level (refused \u002B untouched), not as the thing that stops git; the branch/tag-target safety is still upheld because a leading-dash operand to \u0060git branch -d/-D\u0060 cannot name a branch. No action strictly required; noted so the residual proof gap is on record.",
+      "file": "src-tauri/src/git.rs",
+      "line": 408,
+      "evidence": "a1_tag_and_delete_refuse_dangerous_or_blank_names_before_git_runs now exercises delete_branch\u0027s valid_branch_name check (git.rs:408-410), but none of its inputs distinguish that check from git\u0027s own refusal: \u0027--orphan\u0027 (\u0027error: unknown option\u0027), \u0027a..b\u0027/\u0027\u0027/\u0027   \u0027 (\u0027not found\u0027), and \u0027-f\u0027 with -d/-D (\u0027branch name required\u0027) are all rejected by \u0060git branch -d|-D \u003Cname\u003E\u0060 anyway, so removing just the delete-name check would leave the test green. The tag half is load-bearing: without create_tag\u0027s check, \u0060git tag -f HEAD\u0060 succeeds and creates a tag named HEAD, failing the \u0027no tag may appear\u0027 assertion.",
+      "status": "advisory",
+      "raisedRound": 2,
+      "repeats": 0
+    },
+    {
+      "id": "SEC-1",
+      "source": "security",
+      "cites": "USR-003",
+      "severity": "blocking",
+      "description": "Authorization/target is not pinned to the workspace the dialog was opened for: the branch/tag action is scoped to whichever workspace is active at confirmation time instead of the workspace whose History/label requested it, so via keyboard workspace switching a pending Delete/Rename/Create/Tag can be executed against the wrong repository (data loss for Delete). Capture the workspace id in the GitDialogRequest and pass it back to the core, or close/clear gitDialogs whenever the active workspace changes, so an action always targets the workspace it was opened for.",
+      "file": "src/features/git/GitDialogs.tsx",
+      "line": 207,
+      "evidence": "The dialog request carries no workspace identity (src/features/git/GitDialogs.tsx:14-18 only kind/name/commit) and every form acts through the controller it was handed (DeleteBranchDialog safe()/force() at GitDialogs.tsx:207/224, plus create/rename/tag at 52, 125, 170). App renders that host with the *currently selected* workspace\u0027s controller (src/App.tsx:1113-1115 passes \u0060git\u0060, bound at App.tsx:132 to \u0060app?.id\u0060), while openApp/hideGitTab (App.tsx:528-536) clears the drawer but never clears \u0060gitDialogs\u0060. The dialog stays mounted and visible. Switching workspace while it is open rebinds it to the new controller: useGit is re-called with the new appId, and deleteBranch then calls api.gitDeleteBranch(newAppId, name, ...) (src/state/useGit.ts:223-238). The full-window overlay only blocks pointer clicks (SidePane.module.css:3-7); neither Dialog/SidePane nor the Zest pane traps focus or makes the background inert (only the package\u0027s own empty detail pane is inerted), so Tab leaves the dialog for the still-focusable sidebar workspace buttons (src/features/apps/Sidebar.tsx:131-142) and Enter switches workspace. Confirming then runs \u0060git branch -d/-D\u0060 / \u0060-m\u0060 / \u0060git tag\u0060 against the other workspace\u0027s repository (src-tauri/src/git.rs:404, 397, 448-449), so a same-named unmerged branch in the wrong repo can be force-deleted and a branch/tag can be created or renamed there.",
+      "status": "fixed",
+      "raisedRound": 4,
+      "fixedRound": 5,
+      "note": "The pending branch/tag request is now bound to the workspace that opened it. src/features/git/GitDialogs.tsx:27-48 stores workspaceId with the request, clears it in an effect whenever workspaceId changes, and returns the dialog only while pending.workspaceId still equals the live workspaceId (so the render after a workspace change already yields null before the effect runs). src/App.tsx:133-142 computes one gitAppId (the same id useGit is bound to) and passes it to both useGit and useGitDialogs, and the host at src/App.tsx:1117-1119 renders GitDialogs with that same controller, so confirming can only reach the workspace it was opened for. Tests confirm it: src/features/git/GitDialogs.test.tsx:163-177 (request dropped on a1-\u003Ea2 and not resurrected on return) and src/App.features.test.tsx:266-297 (Delete opened from History, switch workspace, dialog gone and api.gitDeleteBranch never called). Both passed in this round (vitest: 2 files, 45 tests passed, including \u0027SEC-1/R2: switching workspace drops a pending branch delete instead of retargeting it\u0027). The core also re-resolves the repository from that workspace id on every call (git_create_branch/git_rename_branch/git_delete_branch/git_create_tag in src-tauri/src/commands.rs:390-435 via workspace_root), so no code path uses a stale root.",
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.1961199,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.0690188,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.0628822,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.059017,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0681425,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0648373,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.0970688,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.2165636,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 2.5.1 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 8.6043461,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@2.5.1 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.2617176,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No new unformatted files (29 old one(s) are in the baseline and are not judged).",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 20.5018768,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\ndist/assets/crystal-SjHAIU92.js            5.13 kB \u2502 gzip:   2.07 kB\r\ndist/assets/ruby-BK5aLJev.js               5.21 kB \u2502 gzip:   2.16 kB\r\ndist/assets/julia-DuME0IfC.js              5.39 kB \u2502 gzip:   2.14 kB\r\ndist/assets/vbscript-BuJXcnF6.js           5.82 kB \u2502 gzip:   2.57 kB\r\ndist/assets/mirc-CjQqDB4T.js               5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/cobol-CWcv1MsR.js              6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js             6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js             6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js             6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js            6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js               7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/GitDrawer-BTggbbo6.js          7.07 kB \u2502 gzip:   2.71 kB\r\ndist/assets/nginx-DdIZxoE0.js              7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js         7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js               7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js            7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js             8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js            8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-Ien2tl9a.js              8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js               9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-nhXZ54DX.js          10.58 kB \u2502 gzip:   3.83 kB\r\ndist/assets/clojure-BMjYHr_A.js           10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js               11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-DyXuV5B_.js              12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-_t8SRP-1.js              14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-CHi6W7fT.js              16.34 kB \u2502 gzip:   7.46 kB\r\ndist/assets/javascript-qCveANmP.js        17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-DgRE6Aqg.js              20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-C1iIGkY8.js              22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js             22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-B2JPViak.js              23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js            25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-Ddxl45Md.js             26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js               27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-e02POAYR.js              28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-BrzqIO2u.js              28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-p_yxRPvW.js              30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js         31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-mxQ63fS2.js              32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/sql-D0XecflT.js               37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-CPR44cye.js              45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-Cp3hV8cg.js              45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/CommandPalette-DlW_3iKp.js    49.80 kB \u2502 gzip:  17.27 kB\r\ndist/assets/dist-G48Xpz8F.js              50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js        55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-fTqceyJp.js              83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-C-zIS4lL.js              87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-DWDxehAA.js              98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-Cg51exh3.js             103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-CTnw7oJI.js      364.45 kB \u2502 gzip: 117.40 kB\r\ndist/assets/index-P1qqYkMh.js            821.02 kB \u2502 gzip: 246.25 kB\r\n\u2713 built in 11.05s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 2.4182153,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": true,
+      "seconds": 21.6070709,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\ntest r9_delete_is_refused_when_the_recycle_bin_cannot_take_the_item ... ok\r\ntest r9_delete_hands_the_item_to_the_recycle_bin_and_never_removes_it_itself ... ok\r\ntest r15_reveal_runs_explorer_exe_with_the_path_as_its_own_argument_not_a_shell_string ... ok\r\ntest r9_rename_of_a_missing_item_reports_it_is_gone ... ok\r\ntest r9_rename_refuses_an_invalid_name_and_changes_nothing ... ok\r\ntest r9_move_refuses_a_destination_that_is_not_a_folder ... ok\r\ntest r9_rename_refuses_a_clash_and_leaves_both_items_untouched ... ok\r\ntest r9_move_refuses_a_name_clash_in_the_destination ... ok\r\ntest r9_move_moves_a_file_and_a_folder_into_another_folder ... ok\r\ntest r9_rename_renames_a_file_and_a_folder ... ok\r\ntest r9_move_refuses_to_put_a_folder_inside_itself_or_a_descendant ... ok\r\ntest r15_reveal_returns_as_soon_as_file_explorer_is_launched_without_waiting_for_it ... ok\r\ntest r9_delete_uses_the_real_recycle_bin ... ok\r\n\r\ntest result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s\r\n\r\n\r\nrunning 10 tests\r\ntest a3_an_annotated_tag_refuses_a_blank_message_and_creates_nothing ... ok\r\ntest a1_tag_and_delete_refuse_dangerous_or_blank_names_before_git_runs ... ok\r\ntest a2_a_safe_delete_of_a_merged_branch_answers_deleted_and_removes_it ... ok\r\ntest a3_a_lightweight_tag_needs_no_message_and_appears_on_its_commit ... ok\r\ntest a1_bad_start_points_and_commits_never_reach_git ... ok\r\ntest a3_an_annotated_tag_stores_its_message_on_the_commit ... ok\r\ntest a1_create_and_rename_refuse_dangerous_or_blank_names_before_git_runs ... ok\r\ntest a2_other_delete_failures_are_ordinary_errors_and_the_branch_stays ... ok\r\ntest a2_a_confirmed_force_delete_removes_an_unmerged_branch ... ok\r\ntest a2_a_safe_delete_of_an_unmerged_branch_answers_unmerged_and_keeps_it ... ok\r\n\r\ntest result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.73s\r\n\r\n\r\nrunning 6 tests\r\ntest r11_when_every_terminal_is_non_executable_the_bulk_action_has_nothing_to_do ... ok\r\ntest r11_a_saved_terminal_without_the_flag_loads_as_executable ... ok\r\ntest r11_the_flag_is_saved_so_it_survives_a_restart ... ok\r\ntest r11_start_all_and_stop_all_skip_non_executable_terminals ... ok\r\ntest r11_stop_all_command_stops_executable_terminals_and_leaves_a_hand_started_non_executable_one_running ... ok\r\ntest r11_start_all_command_starts_executable_terminals_and_skips_non_executable_ones ... ok\r\n\r\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s\r\n\r\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.17s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/3360e1b5249117ef\\out\\tinkerdeck_lib-3360e1b5249117ef.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/14d5d11332a29155\\out\\tdk-14d5d11332a29155.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/6cd13bc32e441be3\\out\\tinkerdeck-6cd13bc32e441be3.exe)\r\n     Running tests\\console_folder.rs (src-tauri\\target\\debug\\build\\tinkerdeck/b78870fbe18ef929\\out\\console_folder-b78870fbe18ef929.exe)\r\n     Running tests\\editor_home.rs (src-tauri\\target\\debug\\build\\tinkerdeck/80ba4f01debb26fe\\out\\editor_home-80ba4f01debb26fe.exe)\r\n     Running tests\\editor_repath.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ec3a78943a056916\\out\\editor_repath-ec3a78943a056916.exe)\r\n     Running tests\\explorer.rs (src-tauri\\target\\debug\\build\\tinkerdeck/68dbd79f7669aee5\\out\\explorer-68dbd79f7669aee5.exe)\r\n     Running tests\\explorer_ops.rs (src-tauri\\target\\debug\\build\\tinkerdeck/b4630949896db583\\out\\explorer_ops-b4630949896db583.exe)\r\n     Running tests\\git_branch_tag.rs (src-tauri\\target\\debug\\build\\tinkerdeck/c25767229eafa0cc\\out\\git_branch_tag-c25767229eafa0cc.exe)\r\n     Running tests\\terminal_executable.rs (src-tauri\\target\\debug\\build\\tinkerdeck/4dd031f50419d307\\out\\terminal_executable-4dd031f50419d307.exe)\r\n   Doc-tests tinkerdeck_lib",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 1.2498421,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.01s",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": true,
+      "seconds": 39.9381464,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\n    text-align: center;\r\n    flex: none;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    white-space: nowrap;\r\n    min-width: max-content;\r\n    scroll-snap-align: start;\r\n  }\r\n\r\n  .ZestTabs-module_activeBackgroundBare__-4iBK {\r\n    position: absolute;\r\n    top: 0;\r\n    left: 0;\r\n    width: 100%;\r\n    height: 100%;\r\n    z-index: -1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "fullGreenHash": "0C8732DB46BB36106ADD955F38059F8C6D1C66F04A4D6F5B98F850C02BB99936",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.3588916,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.0555738,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.091277,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.0585186,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0385806,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0483992,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.0833851,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.2478402,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 2.5.1 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 18.072786,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@2.5.1 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.4608336,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No new unformatted files (29 old one(s) are in the baseline and are not judged).",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 108.3882261,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.4.2\r\nAssertionError: expected \u00272.5.1\u0027 to be \u00272.4.2\u0027 // Object.is equality\r\n\r\nExpected: \u00222.4.2\u0022\r\nReceived: \u00222.5.1\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022the shipped version is one number: package.json, package-lock.js\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.4.2\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 20.7201956,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\ndist/assets/ecl-Cabwm37j.js                5.13 kB \u2502 gzip:   2.31 kB\r\ndist/assets/crystal-SjHAIU92.js            5.13 kB \u2502 gzip:   2.07 kB\r\ndist/assets/ruby-BK5aLJev.js               5.21 kB \u2502 gzip:   2.16 kB\r\ndist/assets/julia-DuME0IfC.js              5.39 kB \u2502 gzip:   2.14 kB\r\ndist/assets/vbscript-BuJXcnF6.js           5.82 kB \u2502 gzip:   2.57 kB\r\ndist/assets/mirc-CjQqDB4T.js               5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/cobol-CWcv1MsR.js              6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js             6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js             6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js             6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js            6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js               7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js              7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js         7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js               7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js            7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js             8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js            8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-CtPRUPZ0.js              8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js               9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-DoEuSlKp.js          10.58 kB \u2502 gzip:   3.83 kB\r\ndist/assets/clojure-BMjYHr_A.js           10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js               11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-DAZghsI9.js              12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-Boy3Gh6S.js              14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-BOKUkT3f.js              16.34 kB \u2502 gzip:   7.46 kB\r\ndist/assets/javascript-qCveANmP.js        17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-C7LX7eBK.js              20.98 kB \u2502 gzip:   9.37 kB\r\ndist/assets/dist-CijwAfg8.js              22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js             22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-q_hDciQ_.js              23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js            25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-SWoPGUTv.js             26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js               27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-BVJ6rkkX.js              28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-DrLtBDjo.js              28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-BdP6-Kzb.js              30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js         31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-BVaipXzS.js              32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/sql-D0XecflT.js               37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-CLwqLI1H.js              45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-Dxk8w_cH.js              45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/CommandPalette-DVwzpbKp.js    49.80 kB \u2502 gzip:  17.27 kB\r\ndist/assets/dist-B3oX8_Fd.js              50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js        55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-D1Dz0AbA.js              83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-6X84K--R.js              87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-BOGC_o2X.js              98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-bL0jFO4q.js             103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-Dhd28ngX.js      364.45 kB \u2502 gzip: 117.39 kB\r\ndist/assets/index-CIq605AX.js            815.49 kB \u2502 gzip: 244.75 kB\r\n\u2713 built in 11.85s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 33.3304581,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": true,
+      "seconds": 395.2927235,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\ntest result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.51s\r\n\r\n\r\nrunning 24 tests\r\ntest r9_a_move_between_drives_is_refused ... ok\r\ntest r15_reveal_of_a_path_that_is_gone_reports_an_error_and_opens_nothing ... ok\r\ntest r8_reveal_of_a_missing_path_reports_an_error_and_opens_nothing ... ok\r\ntest r9_create_refuses_empty_whitespace_and_windows_invalid_names ... ok\r\ntest r15_reveal_of_a_folder_root_selects_the_folder_itself ... ok\r\ntest r9_create_makes_a_new_file_and_a_new_folder ... ok\r\ntest r8_reveal_selects_the_item_by_passing_its_own_path_to_file_explorer ... ok\r\ntest r15_reveal_of_a_non_ascii_path_with_spaces_and_an_ampersand_reaches_file_explorer_unchanged ... ok\r\ntest r15_reveal_runs_explorer_exe_with_the_path_as_its_own_argument_not_a_shell_string ... ok\r\ntest r9_delete_hands_the_item_to_the_recycle_bin_and_never_removes_it_itself ... ok\r\ntest r9_delete_is_refused_when_the_recycle_bin_cannot_take_the_item ... ok\r\ntest r9_move_onto_the_folder_it_is_already_in_changes_nothing ... ok\r\ntest r9_rename_of_a_missing_item_reports_it_is_gone ... ok\r\ntest r9_deleting_the_same_item_twice_reports_it_is_already_gone ... ok\r\ntest r9_move_refuses_to_put_a_folder_inside_itself_or_a_descendant ... ok\r\ntest r9_rename_refuses_an_invalid_name_and_changes_nothing ... ok\r\ntest r9_move_refuses_a_destination_that_is_not_a_folder ... ok\r\ntest r9_rename_refuses_a_clash_and_leaves_both_items_untouched ... ok\r\ntest r9_rename_renames_a_file_and_a_folder ... ok\r\ntest r9_move_moves_a_file_and_a_folder_into_another_folder ... ok\r\ntest r9_create_refuses_a_name_clash_and_leaves_the_existing_file_untouched ... ok\r\ntest r15_reveal_returns_as_soon_as_file_explorer_is_launched_without_waiting_for_it ... ok\r\ntest r9_move_refuses_a_name_clash_in_the_destination ... ok\r\ntest r9_delete_uses_the_real_recycle_bin ... ok\r\n\r\ntest result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.78s\r\n\r\n\r\nrunning 6 tests\r\ntest r11_when_every_terminal_is_non_executable_the_bulk_action_has_nothing_to_do ... ok\r\ntest r11_the_flag_is_saved_so_it_survives_a_restart ... ok\r\ntest r11_a_saved_terminal_without_the_flag_loads_as_executable ... ok\r\ntest r11_start_all_and_stop_all_skip_non_executable_terminals ... ok\r\ntest r11_stop_all_command_stops_executable_terminals_and_leaves_a_hand_started_non_executable_one_running ... ok\r\ntest r11_start_all_command_starts_executable_terminals_and_skips_non_executable_ones ... ok\r\n\r\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s\r\n\r\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\n   Compiling tinkerdeck v2.5.1 (D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri)\r\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 5m 53s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/7d9eb19615ef2a28\\out\\tinkerdeck_lib-7d9eb19615ef2a28.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/479666b2a884f1f6\\out\\tdk-479666b2a884f1f6.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/be4d013dc561be7b\\out\\tinkerdeck-be4d013dc561be7b.exe)\r\n     Running tests\\console_folder.rs (src-tauri\\target\\debug\\build\\tinkerdeck/021d0b750b84e649\\out\\console_folder-021d0b750b84e649.exe)\r\n     Running tests\\editor_home.rs (src-tauri\\target\\debug\\build\\tinkerdeck/3a1a73052fd96e03\\out\\editor_home-3a1a73052fd96e03.exe)\r\n     Running tests\\editor_repath.rs (src-tauri\\target\\debug\\build\\tinkerdeck/9a23f7bc03e290ce\\out\\editor_repath-9a23f7bc03e290ce.exe)\r\n     Running tests\\explorer.rs (src-tauri\\target\\debug\\build\\tinkerdeck/877dd5000b5a2702\\out\\explorer-877dd5000b5a2702.exe)\r\n     Running tests\\explorer_ops.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e179e432422fed5c\\out\\explorer_ops-e179e432422fed5c.exe)\r\n     Running tests\\terminal_executable.rs (src-tauri\\target\\debug\\build\\tinkerdeck/13ad0e81d862436e\\out\\terminal_executable-13ad0e81d862436e.exe)\r\n   Doc-tests tinkerdeck_lib",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 3.0693629,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 2.68s",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "C7926FD63A5367A0C4BD174FE7011038DDD012B5D0DD67222FCDA37DB1F57C50",
+    "tauri-web-typecheck": "7C9F7227CA08A77B2B85CACD70B6FE4C2F1F806EC674631D883AAC407DE8A8B1",
+    "tauri-rust-format": "E5C89B7B0EB14394EA5CF5DE2C5B0740ADB9EED00820AB5F416A587473BCFCFE",
+    "tauri-web-build": "A848B365FAFFE990A99C1EB510B6ABB50B4275DC7AC0F398EE32E4090BFC2A31",
+    "tauri-rust-lints": "788EC26BBB665A7C713A138AB57E99393D55A53FE874DAE3FCC1B93A9A837846",
+    "tauri-rust-tests": "738DCBBD2161DAD5BBB7AAA379EC1DACB5DB7846D5633BDA7457DB0B63C6A10D",
+    "tauri-rust-build": "9DD3A93DF78646738C251557ECF3A06FED220E8C89E6C0F722FEF53FE4458898",
+    "tauri-web-tests": "960C93A185F05EAB527984AADE1BF7ABD4791123D29BA6CD2DE36385905CE009"
+  },
+  "checkFailedOn": {},
+  "generatedByChecks": [
+    "scripts/prune-target.tests.ps1"
+  ],
+  "ignoredPaths": [
+    "scripts/prune-target.ps1"
+  ],
+  "acceptedGaps": [],
+  "convertedFindings": [],
+  "scopeExtensions": [
+    "scripts/prune-target.ps1"
+  ],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    }
+  ],
+  "shortcuts": 0,
+  "routeHistory": [],
+  "amendments": [],
+  "scopeSeen": {},
+  "scopeRequestsMade": 0,
+  "skippedFolders": [],
+  "skippedFiles": [],
+  "skippedWhy": [],
+  "blockerRepeats": 0,
+  "additionsJudgedFor": "670FC70FAF570B92",
+  "pendingAdditionIds": [],
+  "acceptedAdditions": [
+    {
+      "id": "A1",
+      "title": "Check branch, tag and start-point names in the core",
+      "parent": "R2",
+      "why": "So a name such as \u0027--orphan\u0027 or \u0027a..b\u0027, or a made-up commit id, can never reach git as an option or a bad ref, and the repository is untouched.",
+      "decidedBy": "arbiter",
+      "reason": "A1: Refusing fake names and made-up commit references before git is asked to act is a safety check the branch request already implies, and it changes nothing for anyone who enters a real name or picks a real commit.; A2: Telling the window that a branch has unmerged work is simply how the already-agreed warn-then-delete-only-on-confirmation step reaches the developer, who sees exactly that warning.; A3: It only enforces what the tag request already says - an annotated tag carries a message - so the only thing a person notices is that an empty one is refused.; A4: Reading the branch list once when History opens is what lets only real local branches offer Switch, Rename and Delete, which is the right-click behaviour already required, and it adds nothing a person would see."
+    },
+    {
+      "id": "A2",
+      "title": "A typed answer for a safe branch delete that git refuses as unmerged",
+      "parent": "R2",
+      "why": "So the window can ask the developer to confirm before force-deleting, instead of treating the safe-delete refusal as a dead end or as an ordinary red error.",
+      "decidedBy": "arbiter",
+      "reason": "A1: Refusing fake names and made-up commit references before git is asked to act is a safety check the branch request already implies, and it changes nothing for anyone who enters a real name or picks a real commit.; A2: Telling the window that a branch has unmerged work is simply how the already-agreed warn-then-delete-only-on-confirmation step reaches the developer, who sees exactly that warning.; A3: It only enforces what the tag request already says - an annotated tag carries a message - so the only thing a person notices is that an empty one is refused.; A4: Reading the branch list once when History opens is what lets only real local branches offer Switch, Rename and Delete, which is the right-click behaviour already required, and it adds nothing a person would see."
+    },
+    {
+      "id": "A3",
+      "title": "An annotated tag must carry a message",
+      "parent": "R6",
+      "why": "So an annotated tag is never created with an empty message, while a lightweight tag still needs none.",
+      "decidedBy": "arbiter",
+      "reason": "A1: Refusing fake names and made-up commit references before git is asked to act is a safety check the branch request already implies, and it changes nothing for anyone who enters a real name or picks a real commit.; A2: Telling the window that a branch has unmerged work is simply how the already-agreed warn-then-delete-only-on-confirmation step reaches the developer, who sees exactly that warning.; A3: It only enforces what the tag request already says - an annotated tag carries a message - so the only thing a person notices is that an empty one is refused.; A4: Reading the branch list once when History opens is what lets only real local branches offer Switch, Rename and Delete, which is the right-click behaviour already required, and it adds nothing a person would see."
+    },
+    {
+      "id": "A4",
+      "title": "Load the branch list once when History opens",
+      "parent": "R7",
+      "why": "So a branch label in the graph can be told apart from a remote label and can offer Switch, Rename and Delete, without guessing from the ref text.",
+      "decidedBy": "arbiter",
+      "reason": "A1: Refusing fake names and made-up commit references before git is asked to act is a safety check the branch request already implies, and it changes nothing for anyone who enters a real name or picks a real commit.; A2: Telling the window that a branch has unmerged work is simply how the already-agreed warn-then-delete-only-on-confirmation step reaches the developer, who sees exactly that warning.; A3: It only enforces what the tag request already says - an annotated tag carries a message - so the only thing a person notices is that an empty one is refused.; A4: Reading the branch list once when History opens is what lets only real local branches offer Switch, Rename and Delete, which is the right-click behaviour already required, and it adds nothing a person would see."
+    },
+    {
+      "id": "A5",
+      "title": "Confirm the shared package\u0027s non-blocking mode at runtime",
+      "parent": "R8",
+      "why": "So the migrated panes really leave the app behind visible, undimmed and clickable, and a narrow window stays usable, instead of shipping a pane that only looks non-blocking.",
+      "decidedBy": "arbiter",
+      "reason": "A1: Refusing fake names and made-up commit references before git is asked to act is a safety check the branch request already implies, and it changes nothing for anyone who enters a real name or picks a real commit.; A2: Telling the window that a branch has unmerged work is simply how the already-agreed warn-then-delete-only-on-confirmation step reaches the developer, who sees exactly that warning.; A3: It only enforces what the tag request already says - an annotated tag carries a message - so the only thing a person notices is that an empty one is refused.; A4: Reading the branch list once when History opens is what lets only real local branches offer Switch, Rename and Delete, which is the right-click behaviour already required, and it adds nothing a person would see."
+    },
+    {
+      "id": "A6",
+      "title": "Freeze the two hand-built panes\u0027 behaviour in tests before moving them",
+      "parent": "R8",
+      "why": "So moving the Git drawer and the Add/Edit pane onto the shared pane cannot quietly break an action, a field, Close or Escape.",
+      "decidedBy": "arbiter",
+      "reason": "A1: Refusing fake names and made-up commit references before git is asked to act is a safety check the branch request already implies, and it changes nothing for anyone who enters a real name or picks a real commit.; A2: Telling the window that a branch has unmerged work is simply how the already-agreed warn-then-delete-only-on-confirmation step reaches the developer, who sees exactly that warning.; A3: It only enforces what the tag request already says - an annotated tag carries a message - so the only thing a person notices is that an empty one is refused.; A4: Reading the branch list once when History opens is what lets only real local branches offer Switch, Rename and Delete, which is the right-click behaviour already required, and it adds nothing a person would see."
+    },
+    {
+      "id": "A7",
+      "title": "Keep the single version number in step",
+      "parent": "R2",
+      "why": "Because the app ships one version and its three manifests must agree whenever the feature lands.",
+      "decidedBy": "arbiter",
+      "reason": "A1: Refusing fake names and made-up commit references before git is asked to act is a safety check the branch request already implies, and it changes nothing for anyone who enters a real name or picks a real commit.; A2: Telling the window that a branch has unmerged work is simply how the already-agreed warn-then-delete-only-on-confirmation step reaches the developer, who sees exactly that warning.; A3: It only enforces what the tag request already says - an annotated tag carries a message - so the only thing a person notices is that an empty one is refused.; A4: Reading the branch list once when History opens is what lets only real local branches offer Switch, Rename and Delete, which is the right-click behaviour already required, and it adds nothing a person would see."
+    }
+  ],
+  "designSeeded": false,
+  "preflightAnswered": false,
+  "analystQuestions": 1,
+  "analysisClosed": false,
+  "youDecided": 0,
+  "requirementsApproved": true,
+  "seriesProposed": true,
+  "seriesDeclined": false,
+  "seriesId": "3ad69a0b",
+  "revisionNumber": 1,
+  "title": "Shared create-branch action with three entry points (and 8 more)",
+  "subtitle": "Revision 1 of 1 \u00B7 part of: Shared create-branch action with three entry points (and 8 more)",
+  "seriesBoundaryAnswered": false,
+  "signOffRounds": 1,
+  "changedFiles": [
+    "src-tauri/Cargo.toml",
+    "src-tauri/src/commands.rs",
+    "src-tauri/src/git.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/git_branch_tag.rs",
+    "src/api/tauri.ts",
+    "src/App.features.test.tsx",
+    "src/App.tsx",
+    "src/App.version.test.tsx",
+    "src/features/git/Git.module.css",
+    "src/features/git/git.test.tsx",
+    "src/features/git/GitBar.collapse.test.tsx",
+    "src/features/git/GitContextMenu.tsx",
+    "src/features/git/GitDialogs.test.tsx",
+    "src/features/git/GitDialogs.tsx",
+    "src/features/git/GitDrawer.tsx",
+    "src/features/git/HistoryView.tsx",
+    "src/state/git.ts",
+    "src/state/useGit.test.tsx",
+    "src/state/useGit.ts"
+  ]
+}

@@ -30,6 +30,10 @@ const controller = (o: Partial<GitController> = {}): GitController => ({
   sync: vi.fn(async () => {}),
   switchBranch: vi.fn(async () => true),
   commit: vi.fn(async () => true),
+  createBranch: vi.fn(async () => true),
+  renameBranch: vi.fn(async () => true),
+  deleteBranch: vi.fn(async () => ({ status: "deleted" as const })),
+  createTag: vi.fn(async () => true),
   dismiss: vi.fn(),
   ...o,
 });

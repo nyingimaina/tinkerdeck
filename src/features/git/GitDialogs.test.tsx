@@ -1,0 +1,178 @@
+import { act, render, renderHook, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { GitController } from "../../state/useGit";
+import { GitDialogs, useGitDialogs } from "./GitDialogs";
+
+vi.mock("../../api/tauri", () => ({ api: {}, errorText: (e: unknown) => String(e) }));
+
+const controller = (o: Partial<GitController> = {}): GitController => ({
+  info: null,
+  busy: null,
+  message: null,
+  branches: null,
+  changes: null,
+  commits: null,
+  refresh: vi.fn(async () => {}),
+  watchBranches: vi.fn(),
+  loadBranches: vi.fn(async () => {}),
+  loadChanges: vi.fn(async () => {}),
+  loadHistory: vi.fn(async () => {}),
+  loadCommitFiles: vi.fn(async () => []),
+  fetch: vi.fn(async () => {}),
+  pull: vi.fn(async () => {}),
+  push: vi.fn(async () => {}),
+  sync: vi.fn(async () => {}),
+  switchBranch: vi.fn(async () => true),
+  commit: vi.fn(async () => true),
+  createBranch: vi.fn(async () => true),
+  renameBranch: vi.fn(async () => true),
+  deleteBranch: vi.fn(async () => ({ status: "deleted" as const })),
+  createTag: vi.fn(async () => true),
+  dismiss: vi.fn(),
+  ...o,
+});
+
+describe("GitDialogs tag form (A3)", () => {
+  it("A3: an annotated tag with a blank message is refused before git runs", async () => {
+    const git = controller();
+    const onClose = vi.fn();
+    render(<GitDialogs git={git} request={{ kind: "tag", commit: "abc1234" }} onClose={onClose} />);
+
+    await userEvent.type(screen.getByLabelText("Tag name"), "v1");
+    await userEvent.click(screen.getByRole("checkbox", { name: /Annotated tag/ }));
+    await userEvent.type(screen.getByLabelText("Tag message"), "   ");
+    await userEvent.click(screen.getByRole("button", { name: "Create tag" }));
+
+    expect(git.createTag).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(/message/i);
+    expect(screen.getByRole("dialog", { name: "New tag" })).toBeInTheDocument();
+  });
+
+  it("A3: a lightweight tag needs no message and is created on the chosen commit", async () => {
+    const git = controller();
+    const onClose = vi.fn();
+    render(<GitDialogs git={git} request={{ kind: "tag", commit: "abc1234" }} onClose={onClose} />);
+
+    await userEvent.type(screen.getByLabelText("Tag name"), "v1");
+    await userEvent.click(screen.getByRole("button", { name: "Create tag" }));
+
+    expect(git.createTag).toHaveBeenCalledWith("v1", "abc1234", null);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("A3: an annotated tag with a message stores that message", async () => {
+    const git = controller();
+    render(<GitDialogs git={git} request={{ kind: "tag", commit: "abc1234" }} onClose={vi.fn()} />);
+
+    await userEvent.type(screen.getByLabelText("Tag name"), "v1");
+    await userEvent.click(screen.getByRole("checkbox", { name: /Annotated tag/ }));
+    await userEvent.type(screen.getByLabelText("Tag message"), "release 1");
+    await userEvent.click(screen.getByRole("button", { name: "Create tag" }));
+
+    expect(git.createTag).toHaveBeenCalledWith("v1", "abc1234", "release 1");
+  });
+
+  it("A3: a blank tag name is refused before git runs", async () => {
+    const git = controller();
+    render(<GitDialogs git={git} request={{ kind: "tag", commit: "abc1234" }} onClose={vi.fn()} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Create tag" }));
+    expect(git.createTag).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(/tag name/i);
+  });
+});
+
+describe("GitDialogs branch forms (R2)", () => {
+  it("R2: creating a branch passes the start point and the switch choice", async () => {
+    const git = controller();
+    const onClose = vi.fn();
+    render(
+      <GitDialogs
+        git={git}
+        request={{ kind: "create-branch", startPoint: "abc1234", label: "New branch from this commit" }}
+        onClose={onClose}
+      />,
+    );
+
+    await userEvent.type(screen.getByLabelText("Branch name"), "feature");
+    await userEvent.click(screen.getByRole("checkbox", { name: /Switch to it/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Create branch" }));
+
+    expect(git.createBranch).toHaveBeenCalledWith("feature", "abc1234", true);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("R2: renaming a branch defaults to its name and passes the new name", async () => {
+    const git = controller();
+    const onClose = vi.fn();
+    render(<GitDialogs git={git} request={{ kind: "rename-branch", name: "feature" }} onClose={onClose} />);
+
+    const input = screen.getByLabelText("New branch name");
+    expect(input).toHaveValue("feature");
+    await userEvent.clear(input);
+    await userEvent.type(input, "feature-2");
+    await userEvent.click(screen.getByRole("button", { name: "Rename" }));
+
+    expect(git.renameBranch).toHaveBeenCalledWith("feature", "feature-2");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("R2/A2: a merged branch is deleted on the safe attempt", async () => {
+    const git = controller();
+    const onClose = vi.fn();
+    render(<GitDialogs git={git} request={{ kind: "delete-branch", name: "merged" }} onClose={onClose} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Delete branch" }));
+    expect(git.deleteBranch).toHaveBeenCalledWith("merged");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("R2/A2: an unmerged answer warns with git's message before the force delete", async () => {
+    const message = "error: The branch 'feature' is not fully merged.";
+    const git = controller({
+      deleteBranch: vi
+        .fn()
+        .mockResolvedValueOnce({ status: "unmerged", message })
+        .mockResolvedValueOnce({ status: "deleted" }),
+    });
+    const onClose = vi.fn();
+    render(<GitDialogs git={git} request={{ kind: "delete-branch", name: "feature" }} onClose={onClose} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Delete branch" }));
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Delete anyway" }));
+    expect(git.deleteBranch).toHaveBeenLastCalledWith("feature", true);
+    expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("useGitDialogs", () => {
+  it("opens one request at a time and closes it", () => {
+    const { result } = renderHook(() => useGitDialogs("a1"));
+    expect(result.current.dialog).toBeNull();
+    act(() => result.current.request({ kind: "tag", commit: "abc1234" }));
+    expect(result.current.dialog).toEqual({ kind: "tag", commit: "abc1234" });
+    act(() => result.current.close());
+    expect(result.current.dialog).toBeNull();
+  });
+
+  it("SEC-1/R2: a pending request is dropped once the active workspace changes", () => {
+    const { result, rerender } = renderHook(({ id }: { id: string | null }) => useGitDialogs(id), {
+      initialProps: { id: "a1" },
+    });
+
+    act(() => result.current.request({ kind: "delete-branch", name: "feature" }));
+    expect(result.current.dialog).toEqual({ kind: "delete-branch", name: "feature" });
+
+    rerender({ id: "a2" });
+    expect(result.current.dialog).toBeNull();
+
+    // Going back does not resurrect a request the user has already left behind.
+    rerender({ id: "a1" });
+    expect(result.current.dialog).toBeNull();
+  });
+});

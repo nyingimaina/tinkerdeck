@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-6",
+      "status": "fixed",
+      "evidence": "The listing child is now put in a kill-on-close Job right after spawn (models.rs:121-124). After the wait loop, the code calls job.terminate() on every exit path (success and timeout/error) at models.rs:151-153, which ends any surviving descendant that holds the inherited stdout/stderr pipes, and then joins the two reader threads through join_bounded with a 2s deadline (JOIN_GRACE, models.rs:27,154-158,163-171) instead of an unbounded join. So a pipe-holding descendant can no longer block the join or keep the process-wide listing permit held; the extra call in the meanwhile falls back to listed:false. The regression test sec6_a_listing_whose_child_leaves_a_pipe_holding_descendant_still_returns_and_frees_the_gate (src-tauri/tests/hakiri.rs:1506-1547) spawns a child that writes a valid listing, leaves a live descendant inheriting stdout and exits 0, then asserts the listing returns promptly, is still usable, and the descendant is gone."
+    }
+  ]
+}

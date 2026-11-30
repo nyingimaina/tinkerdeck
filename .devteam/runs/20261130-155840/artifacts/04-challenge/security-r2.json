@@ -1,0 +1,24 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/commands.rs",
+      "line": 196,
+      "evidence": "hakiri_models() still resolves the executable and runs models::list on spawn_blocking for every invocation with no permit, gate or shared in-flight cache (commands.rs:196-204). models::list -> run spawns a real `hakiri --models` child plus two reader threads, bounded only per-child by the 15s timeout and 2MiB stdout cap (models.rs:92-137). Nothing limits how many run at once: a window (which the stack guidance treats as an untrusted caller of the core) invoking hakiri_models in a loop, or several Changes-drawer mounts, keeps many Hakiri processes, pipe threads and Tokio blocking-pool threads alive concurrently for up to 15 seconds each. The single-permit generation_gate()/try_enter already used for generation (session.rs:154/174, generate.rs:129) is not taken here, so the unbounded-process/resource-hog class described as SEC-2 is unchanged in this revision.",
+      "description": "hakiri_models starts an unbounded number of concurrent `hakiri --models` child processes (no single-permit gate or coalescing), so a caller can exhaust processes, handles and blocking threads on the low-spec machines USR-003 names; SEC-2 remains open."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "run_diff now passes the global --literal-pathspecs option before the pathspecs (diff.rs:331-347; the option is added at diff.rs:335), so each selected path matches exactly and a name like a[1].txt can no longer glob-match an unselected sibling. Regression test r7_a_glob_like_selected_path_never_pulls_in_an_unselected_sibling (src-tauri/tests/hakiri.rs:412-428) asserts the unselected sibling's SIBLING-SECRET body is absent from the built diff; I ran `cargo test --test hakiri r7_a_glob_like_selected_path_never_pulls_in_an_unselected_sibling` and it passed (1 passed; 61 filtered out)."
+    },
+    {
+      "id": "SEC-2",
+      "status": "open",
+      "evidence": "commands.rs:196-204 still resolves and runs models::list via spawn_blocking per invocation with no single-permit gate or in-flight cache; models.rs:92-137 runs a real child with two reader threads bounded only by a per-child 15s timeout. Concurrent callers therefore create unbounded concurrent processes and threads; session::generation_gate() is not taken in hakiri_models."
+    }
+  ]
+}

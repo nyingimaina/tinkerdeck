@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 
 pub const FILE_NAME: &str = "tinkerdeck.json";
 
+/// The longest commit-message model identifier kept, so a paste cannot bloat the config (A2).
+pub const MAX_HAKIRI_MODEL_CHARS: usize = 200;
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigStatus {
@@ -220,6 +223,16 @@ impl ConfigStore {
         self.commit(next)
     }
 
+    /// Save the commit-message model choice, trimmed and length-capped; blank clears it (R10, A2).
+    ///
+    /// Only `hakiri.commit_message.model` changes: the rest of the config, including the version,
+    /// is copied through untouched, and the usual lock/`.bak`/atomic-write rules still apply.
+    pub fn set_hakiri_commit_message_model(&mut self, model: Option<String>) -> Result<(), String> {
+        let mut next = self.config.clone();
+        next.hakiri.commit_message.model = clean_model(model);
+        self.commit(next)
+    }
+
     pub fn set_theme(&mut self, theme: &str) -> Result<(), String> {
         let mut next = self.config.clone();
         next.theme = theme.to_string();
@@ -249,6 +262,16 @@ impl ConfigStore {
         self.config = next;
         Ok(())
     }
+}
+
+/// Trim, drop a blank choice and cap the length on a character boundary (A2).
+fn clean_model(model: Option<String>) -> Option<String> {
+    let text = model?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    Some(trimmed.chars().take(MAX_HAKIRI_MODEL_CHARS).collect())
 }
 
 /// Serialize first, write a temp file, keep `.bak`, then rename over the real file.
@@ -674,5 +697,93 @@ mod tests {
         let d = tempdir().unwrap();
         write(d.path(), FILE_NAME, r#"{"version":1,"apps":[]}"#);
         assert_eq!(ConfigStore::load(d.path()).config().theme, "dark");
+    }
+
+    #[test]
+    fn r10_saving_a_model_persists_it_without_touching_other_fields_or_the_version() {
+        let d = tempdir().unwrap();
+        write(
+            d.path(),
+            FILE_NAME,
+            r#"{"version":2,"theme":"light","workspaces":[{"id":"a1","name":"Shop","root":"C:\\shop"}]}"#,
+        );
+        let mut s = ConfigStore::load(d.path());
+        s.set_hakiri_commit_message_model(Some("  claude-3-5-sonnet  ".into()))
+            .unwrap();
+
+        let s2 = ConfigStore::load(d.path());
+        let c = s2.config();
+        assert_eq!(
+            c.hakiri.commit_message.model.as_deref(),
+            Some("claude-3-5-sonnet"),
+            "the model is trimmed and survives a restart"
+        );
+        assert_eq!(c.theme, "light", "an unrelated setting is unchanged");
+        assert_eq!(c.workspaces.len(), 1);
+        assert_eq!(c.version, 2, "saving must not bump the config version");
+
+        let value: serde_json::Value = serde_json::from_str(&read(d.path(), FILE_NAME)).unwrap();
+        assert_eq!(
+            value["hakiri"]["commitMessage"]["model"],
+            "claude-3-5-sonnet"
+        );
+    }
+
+    #[test]
+    fn r10_a_blank_choice_clears_the_model_and_writes_no_model_key() {
+        let d = tempdir().unwrap();
+        let mut s = ConfigStore::load(d.path());
+        s.set_hakiri_commit_message_model(Some("claude-3-5-sonnet".into()))
+            .unwrap();
+        s.set_hakiri_commit_message_model(Some("   \t".into()))
+            .unwrap();
+        let s2 = ConfigStore::load(d.path());
+        assert_eq!(s2.config().hakiri.commit_message.model, None);
+        let text = read(d.path(), FILE_NAME);
+        assert!(!text.contains("\"model\""), "{text}");
+    }
+
+    #[test]
+    fn r10_a_long_model_is_length_capped_and_saving_respects_the_lock() {
+        let d = tempdir().unwrap();
+        let mut s = ConfigStore::load(d.path());
+        s.set_hakiri_commit_message_model(Some("x".repeat(500)))
+            .unwrap();
+        assert_eq!(
+            s.config()
+                .hakiri
+                .commit_message
+                .model
+                .as_deref()
+                .map(str::len),
+            Some(MAX_HAKIRI_MODEL_CHARS)
+        );
+
+        write(d.path(), FILE_NAME, "broken");
+        let mut locked = ConfigStore::load(d.path());
+        assert!(locked
+            .set_hakiri_commit_message_model(Some("m".into()))
+            .is_err());
+        assert_eq!(read(d.path(), FILE_NAME), "broken");
+    }
+
+    #[test]
+    fn a2_a_file_written_before_this_feature_still_loads_and_saves_the_model() {
+        let d = tempdir().unwrap();
+        write(
+            d.path(),
+            FILE_NAME,
+            r#"{"version":1,"apps":[{"id":"a1","name":"Shop","root":"C:\\shop"}]}"#,
+        );
+        let mut s = ConfigStore::load(d.path());
+        assert_eq!(s.config().hakiri.commit_message.model, None);
+        s.set_hakiri_commit_message_model(Some("gpt-5".into()))
+            .unwrap();
+        let saved = ConfigStore::load(d.path());
+        assert_eq!(
+            saved.config().hakiri.commit_message.model.as_deref(),
+            Some("gpt-5")
+        );
+        assert_eq!(saved.config().workspaces.len(), 1);
     }
 }

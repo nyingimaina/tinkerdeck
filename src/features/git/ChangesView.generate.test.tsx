@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CommitMessageSuggestion } from "../../api/tauri";
@@ -8,6 +8,9 @@ const { api } = vi.hoisted(() => ({
   api: {
     hakiriGenerateCommitMessage: vi.fn(),
     hakiriCancelGenerate: vi.fn(),
+    hakiriStatus: vi.fn(),
+    hakiriModels: vi.fn(),
+    setHakiriCommitMessageModel: vi.fn(),
   },
 }));
 vi.mock("../../api/tauri", () => ({ api, errorText: (e: unknown) => String(e) }));
@@ -36,10 +39,16 @@ beforeEach(() => {
   api.hakiriGenerateCommitMessage.mockReset();
   api.hakiriCancelGenerate.mockReset();
   api.hakiriCancelGenerate.mockResolvedValue(undefined);
+  api.hakiriStatus.mockReset();
+  api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: null });
+  api.hakiriModels.mockReset();
+  api.hakiriModels.mockResolvedValue({ listed: false, tools: [] });
+  api.setHakiriCommitMessageModel.mockReset();
+  api.setHakiriCommitMessageModel.mockResolvedValue(undefined);
 });
 
 describe("ChangesView characterization (A5)", () => {
-  it("A5 keeps the default selection, toggling, commit rule and exact committed text", async () => {
+  it("A3/A5 keeps the default selection, toggling, commit rule and exact committed text", async () => {
     const onCommit = vi.fn(async () => true);
     renderView(onCommit);
 
@@ -61,6 +70,7 @@ describe("ChangesView Generate", () => {
   it("R1 fills the box with the proposed message for the selected files and keeps it editable", async () => {
     api.hakiriGenerateCommitMessage.mockResolvedValue(suggestion({ text: "feat: proposed" }));
     renderView();
+    await screen.findByRole("button", { name: "Generate" });
 
     await userEvent.click(screen.getByRole("button", { name: "Generate" }));
 
@@ -78,11 +88,12 @@ describe("ChangesView Generate", () => {
     expect(box).toHaveValue("feat: edited by hand");
   });
 
-  it("R1 a failed generation leaves existing text intact and shows the error", async () => {
+  it("R6/R1 a failed generation leaves existing text intact and shows the error", async () => {
     api.hakiriGenerateCommitMessage.mockResolvedValue(
       suggestion({ status: "failed", message: "Hakiri exited before replying." }),
     );
     renderView();
+    await screen.findByRole("button", { name: "Generate" });
     const box = screen.getByLabelText("Commit message");
     await userEvent.type(box, "keep me");
 
@@ -97,6 +108,7 @@ describe("ChangesView Generate", () => {
       suggestion({ status: "noChanges", message: "There is nothing to describe in the selected files." }),
     );
     renderView();
+    await screen.findByRole("button", { name: "Generate" });
     const box = screen.getByLabelText("Commit message");
     await userEvent.type(box, "draft");
 
@@ -109,7 +121,7 @@ describe("ChangesView Generate", () => {
     expect(box).toHaveValue("draft");
   });
 
-  it("R4 shows readiness details and nextSteps instead of putting them in the box", async () => {
+  it("R4/R9 shows readiness details and nextSteps instead of putting them in the box", async () => {
     api.hakiriGenerateCommitMessage.mockResolvedValue(
       suggestion({
         status: "notReady",
@@ -118,6 +130,7 @@ describe("ChangesView Generate", () => {
       }),
     );
     renderView();
+    await screen.findByRole("button", { name: "Generate" });
     const box = screen.getByLabelText("Commit message");
 
     await userEvent.click(screen.getByRole("button", { name: "Generate" }));
@@ -131,7 +144,7 @@ describe("ChangesView Generate", () => {
     expect(box).toHaveValue("");
   });
 
-  it("A1 Cancel on the secret warning sends nothing and leaves the box unchanged", async () => {
+  it("R7/A1 Cancel on the secret warning sends nothing and leaves the box unchanged", async () => {
     api.hakiriGenerateCommitMessage.mockResolvedValue(
       suggestion({
         status: "needsConfirmation",
@@ -140,6 +153,7 @@ describe("ChangesView Generate", () => {
       }),
     );
     renderView();
+    await screen.findByRole("button", { name: "Generate" });
     const box = screen.getByLabelText("Commit message");
     await userEvent.type(box, "typed first");
 
@@ -154,7 +168,7 @@ describe("ChangesView Generate", () => {
     expect(box).toHaveValue("typed first");
   });
 
-  it("A1 Send anyway re-sends with acceptSecrets=true and fills the box", async () => {
+  it("R7/A1 Send anyway re-sends with acceptSecrets=true and fills the box", async () => {
     api.hakiriGenerateCommitMessage
       .mockResolvedValueOnce(
         suggestion({
@@ -165,6 +179,7 @@ describe("ChangesView Generate", () => {
       )
       .mockResolvedValueOnce(suggestion({ text: "feat: sent anyway" }));
     renderView();
+    await screen.findByRole("button", { name: "Generate" });
 
     await userEvent.click(screen.getByRole("button", { name: "Generate" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Send anyway" })).toBeInTheDocument());
@@ -175,7 +190,27 @@ describe("ChangesView Generate", () => {
     expect(api.hakiriGenerateCommitMessage.mock.calls[1][3]).toBe(true);
   });
 
-  it("REV-2 Send anyway re-sends the screened selection after the developer changes it", async () => {
+  it("R7 names every flagged file while the warning never repeats secret values", async () => {
+    api.hakiriGenerateCommitMessage.mockResolvedValue(
+      suggestion({
+        status: "needsConfirmation",
+        message: "These changes look like they may contain secrets (.env, key files, id_rsa).",
+        files: [".env", "deploy/key.pem", "config/id_rsa"],
+      }),
+    );
+    renderView();
+    await screen.findByRole("button", { name: "Generate" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Generate" }));
+
+    await waitFor(() => expect(screen.getByText("deploy/key.pem")).toBeInTheDocument());
+    expect(screen.getByText(".env")).toBeInTheDocument();
+    expect(screen.getByText("config/id_rsa")).toBeInTheDocument();
+    expect(screen.queryByText(/sk-live-|BEGIN [A-Z ]*PRIVATE KEY/)).not.toBeInTheDocument();
+    expect(api.hakiriGenerateCommitMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("R7/REV-2 Send anyway re-sends the screened selection after the developer changes it", async () => {
     api.hakiriGenerateCommitMessage
       .mockResolvedValueOnce(
         suggestion({
@@ -186,6 +221,7 @@ describe("ChangesView Generate", () => {
       )
       .mockResolvedValueOnce(suggestion({ text: "feat: sent anyway" }));
     renderView();
+    await screen.findByRole("button", { name: "Generate" });
 
     await userEvent.click(screen.getByRole("button", { name: "Generate" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Send anyway" })).toBeInTheDocument());
@@ -213,6 +249,7 @@ describe("ChangesView Generate", () => {
       }),
     );
     renderView();
+    await screen.findByRole("button", { name: "Generate" });
     const generate = screen.getByRole("button", { name: "Generate" });
 
     await userEvent.click(generate);
@@ -227,6 +264,7 @@ describe("ChangesView Generate", () => {
     const onCommit = vi.fn(async () => true);
     api.hakiriGenerateCommitMessage.mockResolvedValue(suggestion({ text: "feat: generated" }));
     renderView(onCommit);
+    await screen.findByRole("button", { name: "Generate" });
 
     await userEvent.click(screen.getByRole("button", { name: "Generate" }));
     const box = screen.getByLabelText("Commit message");
@@ -245,6 +283,7 @@ describe("ChangesView Generate", () => {
   it("R2 clearing a generated message to whitespace is still refused", async () => {
     api.hakiriGenerateCommitMessage.mockResolvedValue(suggestion({ text: "feat: generated" }));
     renderView();
+    await screen.findByRole("button", { name: "Generate" });
 
     await userEvent.click(screen.getByRole("button", { name: "Generate" }));
     const box = screen.getByLabelText("Commit message");
@@ -255,5 +294,218 @@ describe("ChangesView Generate", () => {
 
     expect(screen.getByText("Write a commit message.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Commit 3 files" })).toBeDisabled();
+  });
+});
+
+describe("ChangesView Hakiri controls (R6, R9, R10)", () => {
+  it("R9 hides Generate and the picker when no hakiri is found but leaves manual commit usable", async () => {
+    api.hakiriStatus.mockResolvedValue({ available: false, commitMessageModel: null });
+    const onCommit = vi.fn(async () => true);
+    renderView(onCommit);
+    await waitFor(() => expect(api.hakiriStatus).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByRole("button", { name: "Generate" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Hakiri model")).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText("Commit message"), "fix: manual");
+    await userEvent.click(screen.getByRole("button", { name: "Commit 3 files" }));
+    expect(onCommit).toHaveBeenCalledWith(["src/a.ts", "new file.txt", "gone.txt"], "fix: manual");
+  });
+
+  it("R9 shows Generate and the picker beside the box when hakiri is available", async () => {
+    renderView();
+    await screen.findByRole("button", { name: "Generate" });
+    expect(screen.getByLabelText("Hakiri model")).toBeInTheDocument();
+  });
+
+  it("R10 groups the reported models by tool and saves the selected one before Generate uses it", async () => {
+    api.hakiriModels.mockResolvedValue({
+      listed: true,
+      tools: [
+        { id: "claude", title: "Claude", found: true, ready: true, listsModels: true, models: ["sonnet", "opus"], error: null },
+        { id: "codex", title: "Codex", found: true, ready: false, listsModels: true, models: ["gpt-5"], error: null },
+      ],
+    });
+    renderView();
+    const select = await screen.findByLabelText("Hakiri model");
+    await waitFor(() => expect(screen.getByRole("option", { name: "gpt-5" })).toBeInTheDocument());
+
+    expect(screen.getAllByRole("group").map((group) => group.getAttribute("label"))).toEqual([
+      "Claude",
+      "Codex",
+    ]);
+
+    await userEvent.selectOptions(select, "opus");
+    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("opus"));
+  });
+
+  it("R10 clearing the choice saves null so generation uses Hakiri's configured model", async () => {
+    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus" });
+    api.hakiriModels.mockResolvedValue({
+      listed: true,
+      tools: [
+        { id: "claude", title: "Claude", found: true, ready: true, listsModels: true, models: ["opus"], error: null },
+      ],
+    });
+    renderView();
+    const select = await screen.findByLabelText("Hakiri model");
+    await waitFor(() => expect(select).toHaveValue("opus"));
+
+    await userEvent.selectOptions(select, "");
+    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith(null));
+  });
+
+  it("R10 falls back to a typed identifier when Hakiri cannot list models and generation still works", async () => {
+    api.hakiriModels.mockResolvedValue({ listed: false, tools: [] });
+    api.hakiriGenerateCommitMessage.mockResolvedValue(suggestion({ text: "feat: typed model" }));
+    renderView();
+    await screen.findByRole("button", { name: "Generate" });
+
+    const input = await screen.findByLabelText("Model identifier");
+    await userEvent.type(input, "my-model{enter}");
+    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("my-model"));
+
+    await userEvent.click(screen.getByRole("button", { name: "Generate" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Commit message")).toHaveValue("feat: typed model"),
+    );
+  });
+
+  it("R10 opens the typed fallback when a saved model is no longer reported", async () => {
+    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "retired-model" });
+    api.hakiriModels.mockResolvedValue({
+      listed: true,
+      tools: [
+        { id: "claude", title: "Claude", found: true, ready: true, listsModels: true, models: ["opus"], error: null },
+      ],
+    });
+    renderView();
+
+    const input = await screen.findByLabelText("Model identifier");
+    await waitFor(() => expect(input).toHaveValue("retired-model"));
+  });
+
+  it("R10 a tool that errors while the listing succeeds offers a typed identifier and still generates", async () => {
+    api.hakiriModels.mockResolvedValue({
+      listed: true,
+      tools: [
+        {
+          id: "claude",
+          title: "Claude",
+          found: true,
+          ready: false,
+          listsModels: false,
+          models: [],
+          error: "sign in to Claude first",
+        },
+      ],
+    });
+    api.hakiriGenerateCommitMessage.mockResolvedValue(suggestion({ text: "feat: typed after error" }));
+    renderView();
+    const select = await screen.findByLabelText("Hakiri model");
+    expect(screen.queryByRole("option", { name: "sign in to Claude first" })).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(select, "__typed__");
+    const input = screen.getByLabelText("Model identifier");
+    await userEvent.type(input, "claude-custom{enter}");
+    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("claude-custom"));
+
+    await userEvent.click(screen.getByRole("button", { name: "Generate" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Commit message")).toHaveValue("feat: typed after error"),
+    );
+  });
+
+  it("R6 a pending generation disables only Generate and keeps typing and committing usable", async () => {
+    let resolve!: (s: CommitMessageSuggestion) => void;
+    api.hakiriGenerateCommitMessage.mockReturnValue(
+      new Promise<CommitMessageSuggestion>((r) => {
+        resolve = r;
+      }),
+    );
+    const onCommit = vi.fn(async () => true);
+    renderView(onCommit);
+    await screen.findByRole("button", { name: "Generate" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Generate" }));
+    expect(api.hakiriGenerateCommitMessage).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Generating…" })).toBeDisabled();
+
+    const box = screen.getByLabelText("Commit message");
+    await userEvent.type(box, "fix: typed while busy");
+    expect(box).toHaveValue("fix: typed while busy");
+    const commit = screen.getByRole("button", { name: "Commit 3 files" });
+    expect(commit).not.toBeDisabled();
+    await userEvent.click(commit);
+    expect(onCommit).toHaveBeenCalledWith(
+      ["src/a.ts", "new file.txt", "gone.txt"],
+      "fix: typed while busy",
+    );
+
+    await act(async () => {
+      resolve(suggestion({ text: "feat: later" }));
+    });
+  });
+
+  it("R10 saving a model does not block typing or committing", async () => {
+    let resolveSave!: () => void;
+    api.setHakiriCommitMessageModel.mockReturnValue(
+      new Promise<void>((r) => {
+        resolveSave = r;
+      }),
+    );
+    api.hakiriModels.mockResolvedValue({
+      listed: true,
+      tools: [
+        { id: "claude", title: "Claude", found: true, ready: true, listsModels: true, models: ["opus"], error: null },
+      ],
+    });
+    const onCommit = vi.fn(async () => true);
+    renderView(onCommit);
+    const select = await screen.findByLabelText("Hakiri model");
+    await waitFor(() => expect(screen.getByRole("option", { name: "opus" })).toBeInTheDocument());
+
+    await userEvent.selectOptions(select, "opus");
+    const box = screen.getByLabelText("Commit message");
+    await userEvent.type(box, "fix: manual");
+    await userEvent.click(screen.getByRole("button", { name: "Commit 3 files" }));
+    expect(onCommit).toHaveBeenCalledWith(["src/a.ts", "new file.txt", "gone.txt"], "fix: manual");
+
+    await act(async () => {
+      resolveSave();
+    });
+  });
+
+  it("R6 keeps the selection a running request started with while a later Generate uses the new one", async () => {
+    let resolveFirst!: (s: CommitMessageSuggestion) => void;
+    api.hakiriGenerateCommitMessage
+      .mockReturnValueOnce(
+        new Promise<CommitMessageSuggestion>((r) => {
+          resolveFirst = r;
+        }),
+      )
+      .mockResolvedValueOnce(suggestion({ text: "feat: second" }));
+    renderView();
+    await screen.findByRole("button", { name: "Generate" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Generate" }));
+    const firstPaths = api.hakiriGenerateCommitMessage.mock.calls[0][2];
+    expect(firstPaths).toEqual(["src/a.ts", "new file.txt", "gone.txt"]);
+
+    // Change the live selection while the first request is still running.
+    await userEvent.click(screen.getByLabelText("new file.txt"));
+    expect(screen.getByText("2 of 3 selected")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveFirst(suggestion({ text: "feat: first" }));
+    });
+    expect(api.hakiriGenerateCommitMessage.mock.calls[0][2]).toEqual(firstPaths);
+
+    await userEvent.click(screen.getByRole("button", { name: "Generate" }));
+    await waitFor(() => expect(api.hakiriGenerateCommitMessage).toHaveBeenCalledTimes(2));
+    expect(api.hakiriGenerateCommitMessage.mock.calls[1][2]).toEqual(["src/a.ts", "gone.txt"]);
   });
 });

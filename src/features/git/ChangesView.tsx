@@ -13,10 +13,20 @@ interface Props {
   active?: boolean;
 }
 
+/** The picker value that switches to a typed identifier when Hakiri cannot offer a list (R10). */
+const TYPED = "__typed__";
+
 export function ChangesView({ files, busy, onCommit, repoPath = null, active = true }: Props) {
   const [selected, setSelected] = useState<string[]>([]);
   const [message, setMessage] = useState("");
+  const [typedMode, setTypedMode] = useState(false);
+  const [draft, setDraft] = useState("");
   const generate = useCommitMessageGenerate({ repoPath, active });
+
+  // Keep the typed identifier in step with the saved model without fighting the developer's typing.
+  useEffect(() => {
+    setDraft(generate.model ?? "");
+  }, [generate.model]);
 
   // when the list changes, keep the user's picks that still exist and select new non-conflicting files
   useEffect(() => {
@@ -39,6 +49,30 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
   // notice beside it, so a failure never clears or corrupts text the developer already typed.
   const applyIfReady = (outcome: Awaited<ReturnType<typeof generate.run>>) => {
     if (outcome?.status === "ready" && outcome.text) setMessage(outcome.text);
+  };
+
+  // A saved model that Hakiri no longer reports also opens the typed input, so a removed model can
+  // be replaced rather than shown as a broken option (R10).
+  const currentModel = generate.model;
+  const modelInList =
+    currentModel === null || generate.models.some((tool) => tool.models.includes(currentModel));
+  const showTyped =
+    typedMode || (generate.modelsLoaded && (!generate.listed || !modelInList));
+  const selectValue = showTyped ? TYPED : generate.model ?? "";
+
+  const pickModel = (value: string) => {
+    if (value === TYPED) {
+      setTypedMode(true);
+      setDraft(generate.model ?? "");
+      return;
+    }
+    setTypedMode(false);
+    void generate.chooseModel(value === "" ? null : value);
+  };
+  const saveDraft = () => {
+    const next = draft.trim();
+    if (next === (generate.model ?? "")) return;
+    void generate.chooseModel(next === "" ? null : next);
   };
 
   return (
@@ -74,15 +108,62 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
           value={message}
           onChange={(e) => setMessage(e.target.value)}
         />
-        <button
-          type="button"
-          className={styles.generate}
-          disabled={generate.pending}
-          onClick={async () => applyIfReady(await generate.run(selected))}
-        >
-          Generate
-        </button>
+        {generate.available === true && (
+          <div className={styles.modelPicker}>
+            <select
+              className={styles.modelSelect}
+              aria-label="Hakiri model"
+              value={selectValue}
+              disabled={generate.savingModel}
+              onChange={(e) => pickModel(e.target.value)}
+            >
+              <option value="">Hakiri default</option>
+              {generate.models.map((tool) => (
+                <optgroup key={tool.id} label={tool.title || tool.id}>
+                  {tool.models.map((model) => (
+                    <option key={`${tool.id}:${model}`} value={model}>
+                      {model}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+              <option value={TYPED}>Type a model…</option>
+            </select>
+            {showTyped && (
+              <input
+                className={styles.modelInput}
+                aria-label="Model identifier"
+                placeholder="Model identifier"
+                value={draft}
+                disabled={generate.savingModel}
+                onChange={(e) => setDraft(e.target.value)}
+                onBlur={saveDraft}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    saveDraft();
+                  }
+                }}
+              />
+            )}
+          </div>
+        )}
+        {generate.available === true && (
+          <button
+            type="button"
+            className={styles.generate}
+            disabled={generate.pending || generate.savingModel}
+            onClick={async () => applyIfReady(await generate.run(selected))}
+          >
+            {generate.pending ? "Generating…" : "Generate"}
+          </button>
+        )}
       </div>
+      {generate.available === true && generate.modelError && (
+        <p className={styles.modelError} role="alert">
+          {generate.modelError}
+        </p>
+      )}
       {generate.status === "needsConfirmation" && (
         <div className={styles.noticeConfirm} role="alert">
           {generate.message && <p className={styles.noticeText}>{generate.message}</p>}

@@ -1,0 +1,24 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/models.rs",
+      "line": 145,
+      "evidence": "models::run stops a hung or errored parent with taskkill_tree only inside the timeout arm (models.rs:123-131) and the try_wait error arm (models.rs:133-141). On the normal path, once try_wait returns Some(status) the code calls stdout_reader.join() at models.rs:145 and stderr_reader.join() at models.rs:146-148 with no deadline, and it never taskkills the tree. On Windows the piped stdio handles are inheritable, so any process Hakiri spawned and left running keeps the write end open: the reader thread never gets EOF, the join blocks indefinitely, the Tokio blocking thread and the two reader threads (models.rs:116-117) leak, and because the listing gate permit is held across the await at commands.rs:201 it is never released, so every later hakiri_models call returns ModelListing::unlisted() for the rest of the session. The generation sidecar already assigns its child to a kill-on-close job for exactly this reason (sidecar.rs:93-94); the listing path creates no job and has no cleanup on success. This unbounded work/process is the class A1 and USR-003 forbid.",
+      "description": "After `hakiri --models` exits normally, models::run joins its inherited stdout/stderr pipes with no timeout; if a surviving descendant holds those pipes open the join never returns, leaking threads and permanently starving the process-wide listing permit so model discovery degrades to listed:false for the rest of the session. Bound the join (and end the tree / use a kill-on-close job) on the success path too."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "SEC-2",
+      "status": "fixed",
+      "evidence": "hakiri_models now takes a single-permit gate before it does anything: commands.rs:200-210 calls models::listing_gate().try_enter() first and a concurrent call hits the None arm and returns ModelListing::unlisted() without resolving or spawning. The gate is a process-wide static (models.rs:86-89) built on session::Gate, whose Permit releases on Drop including on panic (session.rs:146-171). I ran `cargo test --manifest-path src-tauri/Cargo.toml --test hakiri a1_a_second_model_listing_is_refused_while_one_is_in_progress` and it passed (1 passed; 62 filtered out)."
+    },
+    {
+      "id": "SEC-5",
+      "status": "fixed",
+      "evidence": "Same unbounded-concurrency root cause as SEC-2 and closed by the same change: the only production caller that spawns `hakiri --models` is hakiri_models, and it holds models::listing_gate() across resolve and the spawn_blocking listing (commands.rs:201, :207), so no code path runs two listing children at once (the added gate test a1_a_second_model_listing_is_refused_while_one_is_in_progress passes). The workspace-authorization ordering is also intact: hakiri_generate_commit_message authorizes before reading the worktree through authorize_then_capture (commands.rs:98-109, called at :145), and `cargo test --test hakiri r5_the_repository_is_authorized_before_its_worktree_is_read` passed (1 passed; 62 filtered out)."
+    }
+  ]
+}

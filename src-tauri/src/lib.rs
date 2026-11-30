@@ -205,6 +205,9 @@ pub fn run() {
             features::explorer::commands::explorer_reveal,
             features::hakiri::commands::hakiri_generate_commit_message,
             features::hakiri::commands::hakiri_cancel_generate,
+            features::hakiri::commands::hakiri_status,
+            features::hakiri::commands::hakiri_models,
+            features::hakiri::commands::set_hakiri_commit_message_model,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| {

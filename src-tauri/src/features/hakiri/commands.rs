@@ -5,9 +5,14 @@
 //! registered session's flag so the sidecar's whole process tree is ended.
 
 use super::diff::{probe_toplevel, Snapshot};
-use super::generate::{generate as run_generate, Suggestion};
-use super::session;
+use super::generate::{generate_captured, in_progress, no_hakiri, Suggestion};
+use super::models::{self, ModelListing};
+use super::sidecar::Spawner;
+use super::{resolve, session};
 use crate::commands::AppState;
+use crate::config::ConfigStore;
+use parking_lot::Mutex;
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::State;
@@ -131,15 +136,119 @@ pub async fn hakiri_generate_commit_message(
     // Authorize the folder first, then capture the repository once; the worktree is never read
     // before the folder is confirmed to be one of the developer's workspaces (SEC-5, USR-003).
     let snapshot = authorize_then_capture(&workspace_roots, &repo_path)?;
+    // Only one generation at a time; an extra activation is refused before it resolves or spawns.
+    let Some(permit) = session::generation_gate().try_enter() else {
+        return Ok(in_progress());
+    };
+    let state = Arc::clone(state.inner());
 
     let result = tauri::async_runtime::spawn_blocking(move || {
-        run_generate(&request_id, &snapshot, &paths, accept_secrets)
+        let _permit = permit;
+        let Some(executable) = resolve::resolve() else {
+            return no_hakiri();
+        };
+        let spawner = Spawner::hakiri(&executable);
+        // The saved commit-message model is read from the core, not taken from the window, so the
+        // window cannot smuggle a different model than the one the developer chose (R10, A2).
+        generate_with_saved_model(
+            &state.config,
+            &request_id,
+            &snapshot,
+            &paths,
+            accept_secrets,
+            &spawner,
+        )
     })
     .await;
     match result {
         Ok(outcome) => Ok(outcome),
         Err(e) => Err(format!("The commit message could not be generated: {e}")),
     }
+}
+
+/// Ask Hakiri for a commit message over an already-captured snapshot, using the model saved in the
+/// core (R10, A2).
+///
+/// The window never supplies a model: the only value that can reach the `ask` request is the one
+/// stored under `hakiri.commit_message.model`, read here from the same [`ConfigStore`] the rest of
+/// the app saves to. Plain Rust so this read-then-generate step is proven without a window by
+/// saving a model and asserting the stub sidecar receives exactly it. The caller holds the
+/// generation gate, so this never spawns a second sidecar (R6).
+pub fn generate_with_saved_model(
+    config: &Mutex<ConfigStore>,
+    request_id: &str,
+    snapshot: &Snapshot,
+    selected: &[String],
+    accept_secrets: bool,
+    spawner: &Spawner,
+) -> Suggestion {
+    let model = config.lock().config().hakiri.commit_message.model.clone();
+    generate_captured(
+        request_id,
+        snapshot,
+        selected,
+        accept_secrets,
+        model.as_deref(),
+        spawner,
+    )
+}
+
+/// Whether the commit screen may show Generate, plus the saved commit-message model (R9, R10).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HakiriStatus {
+    pub available: bool,
+    pub commit_message_model: Option<String>,
+}
+
+/// Report whether a Hakiri executable can be found and which commit-message model is saved.
+///
+/// This is a handful of file checks (no sidecar is started) so the commit screen can hide Generate
+/// and its picker when Hakiri is not installed, while everything else stays usable (R9).
+#[tauri::command]
+pub fn hakiri_status(state: State<'_, Arc<AppState>>) -> HakiriStatus {
+    let available = resolve::resolve().is_some();
+    let commit_message_model = state
+        .config
+        .lock()
+        .config()
+        .hakiri
+        .commit_message
+        .model
+        .clone();
+    HakiriStatus {
+        available,
+        commit_message_model,
+    }
+}
+
+/// List the models Hakiri reports, once, for the commit-message picker (R10).
+///
+/// The blocking one-shot child runs on a worker so the window never waits on it. When no executable
+/// is found, or the listing fails, this is `listed:false` and the window offers a typed identifier.
+/// A single-permit gate is taken before anything is resolved or spawned, so concurrent calls share
+/// one listing at a time and an extra call returns `listed:false` instead of starting another child
+/// (SEC-2, USR-003). The permit is released when the listing returns, including on a panic.
+#[tauri::command]
+pub async fn hakiri_models() -> ModelListing {
+    let Some(_permit) = models::listing_gate().try_enter() else {
+        return ModelListing::unlisted();
+    };
+    let Some(executable) = resolve::resolve() else {
+        return ModelListing::unlisted();
+    };
+    tauri::async_runtime::spawn_blocking(move || models::list(&executable))
+        .await
+        .unwrap_or_default()
+}
+
+/// Save (or clear, when blank) the commit-message model choice in the core (R10, A2).
+#[tauri::command]
+pub fn set_hakiri_commit_message_model(
+    state: State<'_, Arc<AppState>>,
+    model: Option<String>,
+) -> Result<(), String> {
+    state.config.lock().set_hakiri_commit_message_model(model)
 }
 
 /// Cancel a generation by request id. A cancel that arrives before the request registered is

@@ -6,6 +6,9 @@ const { api } = vi.hoisted(() => ({
   api: {
     hakiriGenerateCommitMessage: vi.fn(),
     hakiriCancelGenerate: vi.fn(),
+    hakiriStatus: vi.fn(),
+    hakiriModels: vi.fn(),
+    setHakiriCommitMessageModel: vi.fn(),
   },
 }));
 vi.mock("../../api/tauri", () => ({ api, errorText: (e: unknown) => String(e) }));
@@ -31,6 +34,12 @@ beforeEach(() => {
   api.hakiriGenerateCommitMessage.mockReset();
   api.hakiriCancelGenerate.mockReset();
   api.hakiriCancelGenerate.mockResolvedValue(undefined);
+  api.hakiriStatus.mockReset();
+  api.hakiriStatus.mockResolvedValue({ available: false, commitMessageModel: null });
+  api.hakiriModels.mockReset();
+  api.hakiriModels.mockResolvedValue({ listed: false, tools: [] });
+  api.setHakiriCommitMessageModel.mockReset();
+  api.setHakiriCommitMessageModel.mockResolvedValue(undefined);
 });
 
 describe("useCommitMessageGenerate", () => {
@@ -101,7 +110,7 @@ describe("useCommitMessageGenerate", () => {
     expect(result.current.message).toMatch(/not a git repository/i);
   });
 
-  it("A4 cancels an in-flight request when the drawer hides and ignores its late reply", async () => {
+  it("R6/A4 cancels an in-flight request when the drawer hides and ignores its late reply", async () => {
     let resolve!: (s: CommitMessageSuggestion) => void;
     api.hakiriGenerateCommitMessage.mockReturnValue(
       new Promise<CommitMessageSuggestion>((r) => {
@@ -150,5 +159,99 @@ describe("useCommitMessageGenerate", () => {
     const second = api.hakiriGenerateCommitMessage.mock.calls[1][1];
     unmount();
     await waitFor(() => expect(api.hakiriCancelGenerate).toHaveBeenCalledWith(second));
+  });
+
+  it("R9 reports availability without listing models when Hakiri cannot be found", async () => {
+    api.hakiriStatus.mockResolvedValue({ available: false, commitMessageModel: null });
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
+
+    await waitFor(() => expect(result.current.available).toBe(false));
+    expect(api.hakiriModels).not.toHaveBeenCalled();
+  });
+
+  it("R9 and R10 list the reported models once and expose the saved model", async () => {
+    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "claude-3-5-sonnet" });
+    api.hakiriModels.mockResolvedValue({
+      listed: true,
+      tools: [
+        { id: "claude", title: "Claude", found: true, ready: true, listsModels: true, models: ["claude-3-5-sonnet", "claude-3-opus"], error: null },
+        { id: "codex", title: "Codex", found: true, ready: false, listsModels: true, models: ["gpt-5"], error: null },
+      ],
+    });
+    const { result, rerender } = renderHook(
+      ({ active }: { active: boolean }) => useCommitMessageGenerate({ repoPath: "C:\\r", active }),
+      { initialProps: { active: true } },
+    );
+
+    await waitFor(() => expect(result.current.modelsLoaded).toBe(true));
+    expect(result.current.available).toBe(true);
+    expect(result.current.model).toBe("claude-3-5-sonnet");
+    expect(result.current.listed).toBe(true);
+    expect(result.current.models.map((tool) => tool.id)).toEqual(["claude", "codex"]);
+
+    // Hiding and re-showing the drawer keeps the listing instead of running the command again.
+    rerender({ active: false });
+    rerender({ active: true });
+    expect(api.hakiriModels).toHaveBeenCalledTimes(1);
+  });
+
+  it("R10 saves a trimmed model identifier and clears a blank choice to null", async () => {
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
+
+    await act(async () => {
+      await result.current.chooseModel("  gpt-5  ");
+    });
+    expect(api.setHakiriCommitMessageModel).toHaveBeenLastCalledWith("gpt-5");
+    expect(result.current.model).toBe("gpt-5");
+    expect(result.current.savingModel).toBe(false);
+
+    await act(async () => {
+      await result.current.chooseModel("   ");
+    });
+    expect(api.setHakiriCommitMessageModel).toHaveBeenLastCalledWith(null);
+    expect(result.current.model).toBeNull();
+  });
+
+  it("R10 a failed save keeps the previous model and shows the error without blocking generation", async () => {
+    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "gpt-5" });
+    api.setHakiriCommitMessageModel.mockRejectedValue("could not save");
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
+
+    await waitFor(() => expect(result.current.model).toBe("gpt-5"));
+    await act(async () => {
+      await result.current.chooseModel("gpt-6");
+    });
+
+    expect(result.current.model).toBe("gpt-5");
+    expect(result.current.modelError).toBe("could not save");
+    expect(result.current.savingModel).toBe(false);
+  });
+
+  it("A1 a failed model listing is not a generation failure and offers the typed fallback", async () => {
+    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: null });
+    api.hakiriModels.mockResolvedValue({ listed: false, tools: [] });
+    api.hakiriGenerateCommitMessage.mockResolvedValue(ready("feat: still works"));
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
+
+    await waitFor(() => expect(result.current.modelsLoaded).toBe(true));
+    expect(result.current.listed).toBe(false);
+
+    await act(async () => {
+      await result.current.run(["a.txt"]);
+    });
+    expect(result.current.status).toBe("ready");
+    expect(result.current.text).toBe("feat: still works");
+  });
+
+  it("A1 a status check that fails hides the controls but leaves generation usable", async () => {
+    api.hakiriStatus.mockRejectedValue("ipc down");
+    api.hakiriGenerateCommitMessage.mockResolvedValue(ready("feat: fallback"));
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
+
+    await waitFor(() => expect(result.current.available).toBe(false));
+    await act(async () => {
+      await result.current.run(["a.txt"]);
+    });
+    expect(result.current.status).toBe("ready");
   });
 });

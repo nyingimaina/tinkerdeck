@@ -1,0 +1,269 @@
+{
+  "summary": "Revision 2 keeps revision 1's Generate screen and adds the two missing halves without restructuring anything. The Rust core already owns generation, the admission gate, cancellation, the bounded diff and the secret screen; this revision extends the existing src-tauri/src/features/hakiri/ folder with one new plain module, models.rs, that runs the one-shot `hakiri --models` CLI (bounded by the same try_wait/taskkill_tree pattern diff.rs already uses), parses and bounds the reported tools/models, and degrades to `listed:false` on any failure or old Hakiri instead of surfacing a generation error. resolve.rs already checks HAKIRI_BIN, the app folder, the two %LOCALAPPDATA% Hakiri folders and PATH; a new thin hakiri_status command reuses resolve() (a file-existence check only, never a sidecar spawn) to report availability plus the saved commit-message model, and a hakiri_models command runs the listing once when the commit screen is active. The per-use setting is two additive serde fields (HakiriSettings -> commitMessage -> model) on the existing Config with a small ConfigStore copy-modify-write setter, exactly like set_update, so the config version stays 2 and older files load with no model. The generate command reads that saved model under the config lock before it spawns, and generate.rs adds a model-aware entry point that only inserts the ask `model` field when it is non-blank; the existing generate/generate_with signatures are kept as thin delegations with no model so revision 1's behaviour is frozen by characterization tests. On the window side the existing useCommitMessageGenerate hook gains availability, the saved model and the reported model list and falls back to a typed identifier when Hakiri reports no list, while ChangesView renders Generate and the picker only when available is true and keeps the existing textarea, warning box, Commit button and empty-message check untouched. R6 and R7 are already implemented (single-permit generation gate, bounded 30s per-call waits, cancel-on-close, needsConfirmation with the same selection re-sent only on explicit Continue); this revision carries their components forward and proves them unchanged with tests. Scale and cost: availability is a handful of is_file checks; the model list is one bounded one-shot child per commit-screen activation with a 2 MiB stdout cap, a 15s kill and no timer; the picker builds small optgroups from that list; typed identifiers save on blur/Enter rather than per keystroke; generation still reads the worktree once, sends at most a 200,000-character prompt and leaves no child behind.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/features/hakiri/commands.rs",
+      "src-tauri/src/features/hakiri/generate.rs",
+      "src-tauri/src/features/hakiri/mod.rs",
+      "src-tauri/src/model.rs",
+      "src-tauri/src/config.rs",
+      "src-tauri/src/lib.rs",
+      "src/api/tauri.ts",
+      "src/features/git/useCommitMessageGenerate.ts",
+      "src/features/git/ChangesView.tsx",
+      "src/features/git/Git.module.css",
+      "src-tauri/tests/hakiri.rs",
+      "src/features/git/useCommitMessageGenerate.test.tsx",
+      "src/features/git/ChangesView.generate.test.tsx"
+    ],
+    "reuses": [
+      "src-tauri/src/features/hakiri/resolve.rs resolve()/resolve_with()/Sources for the fixed executable lookup order (HAKIRI_BIN, current_exe parent, %LOCALAPPDATA%\\Programs\\Hakiri, %LOCALAPPDATA%\\Hakiri\\bin, PATH)",
+      "src-tauri/src/features/hakiri/diff.rs try_wait timeout loop plus crate::job::taskkill_tree for a bounded one-shot child",
+      "src-tauri/src/features/hakiri/sidecar.rs CREATE_NO_WINDOW spawn and stderr-to-logger pattern, and session::generation_gate()/Registry cancel for R6",
+      "src-tauri/src/features/hakiri/secrets.rs scan and generate.rs needsConfirmation flow for R7 (unchanged)",
+      "src-tauri/src/config.rs copy-modify-write setters and commit() lock/atomic write (set_update pattern)",
+      "src-tauri/src/model.rs serde default/skip_serializing_if additive fields on Config",
+      "src/features/git/useCommitMessageGenerate.ts existing request-id/stale-response/cancel machinery",
+      "src/features/git/ChangesView.tsx existing message state, canCommit check, Generate/Commit controls and notice area",
+      "src/api/tauri.ts one typed invoke wrapper per command (the only Tauri import, TAU-002)",
+      "existing dev-dependency tempfile PowerShell stub sidecar in src-tauri/tests/hakiri.rs for model and ask assertions"
+    ],
+    "adds": [
+      "src-tauri/src/features/hakiri/models.rs (bounded `hakiri --models` runner, parser and serializable model listing)",
+      "HakiriStatus, HakiriToolModels and ModelListing Rust/TypeScript types plus a commit-message model setting shape",
+      "hakiri_status, hakiri_models and set_hakiri_commit_message_model thin commands registered in lib.rs",
+      "a grouped model picker with blank/typed fallbacks beside Generate, and its API/hook/tests"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/features/hakiri/**",
+    "src-tauri/src/lib.rs",
+    "src-tauri/src/model.rs",
+    "src-tauri/src/config.rs",
+    "src-tauri/tests/hakiri.rs",
+    "src/api/tauri.ts",
+    "src/features/git/useCommitMessageGenerate.ts",
+    "src/features/git/useCommitMessageGenerate.test.tsx",
+    "src/features/git/ChangesView.tsx",
+    "src/features/git/ChangesView.generate.test.tsx",
+    "src/features/git/Git.module.css"
+  ],
+  "components": [
+    {
+      "name": "HakiriResolver",
+      "path": "src-tauri/src/features/hakiri/resolve.rs",
+      "requirements": [
+        "R9"
+      ],
+      "notes": "Unchanged. resolve() already returns Option<PathBuf> after checking HAKIRI_BIN, the running app's folder and the two %LOCALAPPDATA% Hakiri folders before PATH; it only tests is_file, so it can answer R9 without starting a sidecar or asking Hakiri to be ready. hakiri_status calls it."
+    },
+    {
+      "name": "HakiriModelDiscovery",
+      "path": "src-tauri/src/features/hakiri/models.rs",
+      "requirements": [
+        "R10",
+        "A1"
+      ],
+      "notes": "New plain module. list(executable) runs `hakiri --models` once with CREATE_NO_WINDOW, empty stdin, piped stdout/stderr and the diff.rs try_wait/taskkill_tree timeout pattern (15s); stdout is read on a thread and capped at 2 MiB, stderr is drained to the logger and never parsed. A helper list_with(program, args) lets tests point at a PowerShell script. JSON is parsed into serde structs with defaults (version, model, tools[id,title,found,ready,listsModels,models,error]), normalized (trim, drop empty ids/models, cap tools at 64 and models per tool at 500, de-duplicate) and returned as ModelListing { listed, tools }. Any spawn failure, non-zero exit, timeout, malformed JSON or pre-0.3.1 unknown argument returns listed:false with no tools, never an error, so R10's typed fallback is used instead of a generation failure."
+    },
+    {
+      "name": "HakiriSettingsModel",
+      "path": "src-tauri/src/model.rs",
+      "requirements": [
+        "R10",
+        "A2"
+      ],
+      "notes": "Adds additive serde types only: HakiriSettings { #[serde(default)] commit_message: HakiriCommitMessage } and HakiriCommitMessage { #[serde(default, skip_serializing_if = Option::is_none)] model: Option<String> }, then `#[serde(default)] pub hakiri: HakiriSettings` on Config. CONFIG_VERSION stays 2; a file written before this feature loads with no model, and serialization writes hakiri.commitMessage.model only when a model is chosen. Inline tests pin the old-file default, the camelCase key and the blank/None serialization."
+    },
+    {
+      "name": "HakiriSettingsStore",
+      "path": "src-tauri/src/config.rs",
+      "requirements": [
+        "R10",
+        "A2"
+      ],
+      "notes": "Adds one method to ConfigStore following set_update: clone the Config, trim the supplied model, map an empty string to None, set next.hakiri.commit_message.model, then self.commit(next) so the lock refusal, .bak rotation and atomic write are unchanged. It touches no other field and does not bump the version. Inline tests prove an old config still loads, saving a model persists it, clearing writes no model, a second field (theme/workspaces) is untouched, and a locked store still refuses."
+    },
+    {
+      "name": "HakiriCommands",
+      "path": "src-tauri/src/features/hakiri/commands.rs",
+      "requirements": [
+        "R6",
+        "R7",
+        "R9",
+        "R10",
+        "A2"
+      ],
+      "notes": "Keeps the existing thin hakiri_generate_commit_message/hakiri_cancel_generate shells (authorization then capture, spawn_blocking, cancel). Adds three shells with no logic: hakiri_status(state) -> HakiriStatus { available, commitMessageModel } reading resolve() and the config lock (no child process); hakiri_models() -> ModelListing resolving the executable itself and returning listed:false when none is found, with the blocking run on spawn_blocking (TAU-007); set_hakiri_commit_message_model(state, model) -> Result<(),String> calling the ConfigStore setter. The generate shell reads hakiri.commitMessage.model from the config lock before spawn_blocking and passes it to the new model-aware generate entry, so the window cannot smuggle a different model than the one saved."
+    },
+    {
+      "name": "GenerateCommitMessage",
+      "path": "src-tauri/src/features/hakiri/generate.rs",
+      "requirements": [
+        "R6",
+        "R7",
+        "R10"
+      ],
+      "notes": "The admission gate (generation_gate().try_enter) stays first, so a second activation returns failed without resolving, diffing or spawning. Adds pub generate_with_model(request_id, snapshot, selected, accept_secrets, model) that is otherwise the existing dialogue; run_sidecar gains a model argument and builds ask params as prompt+system, inserting `model` only when Some(non-empty). The existing generate and generate_with signatures keep delegating with model=None so revision 1 tests and behaviour stay intact. The secrets::scan -> needsConfirmation step remains before session::begin, and every failure/timeout still returns a failed Suggestion with no text, leaving the window's box untouched. Per-call waits stay 30s, so a full generation stays under the 120s R6 bound without a new timer."
+    },
+    {
+      "name": "SidecarSession",
+      "path": "src-tauri/src/features/hakiri/session.rs",
+      "requirements": [
+        "R6"
+      ],
+      "notes": "Unchanged. Gate/Permit and the per-request id Registry already implement one-generation-at-a-time, cancel-before-begin, and job-based tree termination; the window's cancel on hide/close already reaches it through hakiri_cancel_generate. The revision adds tests that these still hold while the new controls exist."
+    },
+    {
+      "name": "SecretGuard",
+      "path": "src-tauri/src/features/hakiri/secrets.rs",
+      "requirements": [
+        "R7"
+      ],
+      "notes": "Unchanged. scan(paths, bounded diff) names risky files and diff ranges without echoing secret values; generate.rs runs it before any sidecar starts. Tests continue to prove Cancel sends nothing and Continue sends the same screened selection."
+    },
+    {
+      "name": "FeatureRegistration",
+      "path": "src-tauri/src/features/hakiri/mod.rs",
+      "requirements": [
+        "R10"
+      ],
+      "notes": "Adds `pub mod models;` beside the existing submodules and re-exports nothing new; the new types stay reachable through features::hakiri::models."
+    },
+    {
+      "name": "CommandRegistration",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": [
+        "R9",
+        "R10"
+      ],
+      "notes": "Appends features::hakiri::commands::hakiri_status, hakiri_models and set_hakiri_commit_message_model beside the existing two Hakiri entries in generate_handler!. No other registration or permission changes; commands are ordinary Tauri commands, so no capability scope is added."
+    },
+    {
+      "name": "TauriApiHakiri",
+      "path": "src/api/tauri.ts",
+      "requirements": [
+        "R6",
+        "R9",
+        "R10"
+      ],
+      "notes": "Adds typed mirrors beside the existing Generate wrappers: HakiriStatus { available, commitMessageModel }, HakiriToolModels { id, title, found, ready, listsModels, models, error } and ModelListing { listed, tools }, plus api.hakiriStatus(), api.hakiriModels() and api.setHakiriCommitMessageModel(model: string | null). Stays the only Tauri import; the core re-validates/observes every value."
+    },
+    {
+      "name": "CommitGenerateHook",
+      "path": "src/features/git/useCommitMessageGenerate.ts",
+      "requirements": [
+        "R6",
+        "R7",
+        "R9",
+        "R10"
+      ],
+      "notes": "Extends the existing hook instead of adding another state layer. On the first activation it calls api.hakiriStatus() (file check, fast) and exposes available; only when available does it call api.hakiriModels() once per mounted hook (no timer, guarded by a ref against repeated activation and StrictMode), keeping the last listing while the drawer is hidden. It exposes models/listed, the saved model, a saving flag and chooseModel(model), which trims, awaits api.setHakiriCommitMessageModel and updates state only on success (blank -> null). Fetch/save results after unmount/repo change are ignored, generation still cancels on hide/repo change/unmount, and run() remains single-flight with the existing request-id stale guard so R6/R7 behaviour is preserved."
+    },
+    {
+      "name": "ChangesViewControls",
+      "path": "src/features/git/ChangesView.tsx",
+      "requirements": [
+        "R6",
+        "R7",
+        "R9",
+        "R10"
+      ],
+      "notes": "Renders the msgRow controls only when generate.available === true, so Generate and the picker are both absent when Hakiri is missing and appear beside the existing textarea when it is present; nothing else on the screen is conditioned on availability. Generate shows 'Generating...' and is disabled while pending or a model save is in flight, while the textarea, canCommit reason and Commit button keep working. The picker is a native select styled with the screen's existing controls: a blank 'Hakiri default' option, one optgroup per reported tool (title fallback id) containing models[]. A 'Type a model...' option and an empty/failed listing reveal a text input that saves on blur/Enter (never per keystroke); tools that report listsModels:false or an error therefore still accept a typed identifier. The existing needsConfirmation box (Send anyway / Cancel), notReady/failed notices and noChanges text are unchanged."
+    },
+    {
+      "name": "ChangesScreenStyles",
+      "path": "src/features/git/Git.module.css",
+      "requirements": [
+        "R9",
+        "R10"
+      ],
+      "notes": "Additive classes only for the picker row, grouped select and typed fallback, reusing --border/--bg/--text/--muted and the current control sizing so it matches every theme and the existing Generate button. No existing selector is restyled or reordered, and the layout wraps on narrow panes (USR-002/006)."
+    },
+    {
+      "name": "HakiriRustTests",
+      "path": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R6",
+        "R7",
+        "R9",
+        "R10",
+        "A1",
+        "A2",
+        "A3"
+      ],
+      "notes": "Keeps the revision 1 resolver/diff/prompt/secret/gate/cancel tests and adds: ask params carry model only when set, absent when blank (capture-file stub); generate_with_model returns the same ready outcome with a model; model listing parses the documented multi-tool JSON grouped by tool, drops empty entries, and returns listed:false on non-zero exit, malformed JSON, a missing executable and a hung --models that is killed with no process left; resolve_with availability remains a file check that never spawns. Config/model serde assertions stay inline in their modules."
+    },
+    {
+      "name": "HookTests",
+      "path": "src/features/git/useCommitMessageGenerate.test.tsx",
+      "requirements": [
+        "R6",
+        "R7",
+        "R9",
+        "R10"
+      ],
+      "notes": "Mocks src/api/tauri to prove availability false means no Generate/picker, availability true loads the model list once and the saved model, model save is called with the trimmed id or null for blank, a failed listing still yields typed fallback, a failed save surfaces an error without changing the saved selection, pending generation still starts only one request and sends the same screened selection on confirm, and hide/unmount still cancels."
+    },
+    {
+      "name": "WindowGenerateTests",
+      "path": "src/features/git/ChangesView.generate.test.tsx",
+      "requirements": [
+        "R6",
+        "R7",
+        "R9",
+        "R10",
+        "A3"
+      ],
+      "notes": "Keeps the characterization block and revision 1 Generate/secret tests, then adds: no hakiri -> no Generate and no picker but the textarea and Commit button behave exactly as before; available -> Generate and picker appear; models grouped under their tool labels and selecting one is saved before Generate uses it; clearing sends null; listsModels:false/error/old-Hakiri shows the typed input and Generate still requests a message; a pending request disables only Generate and keeps typing/committing possible."
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Bound and isolate the model-listing process",
+      "why": "A locally installed command must never freeze the commit screen, grow memory without limit, or leave a process running if it hangs.",
+      "parent": "R10",
+      "kind": "enabling",
+      "touches": [
+        "api",
+        "security"
+      ],
+      "acceptance": [
+        "A hung `hakiri --models` is stopped within 15 seconds and its whole tree is gone; no process is left behind.",
+        "A chatty or oversized listing is read only up to 2 MiB and the parsed tools/models are capped, so memory and UI work stay bounded.",
+        "A missing executable, non-zero exit, unknown argument or malformed JSON returns listed:false and the typed fallback is shown, not a generation failure."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Validate and save the model choice in the core",
+      "why": "The chosen model is stored data that must survive a restart without corrupting or overwriting the rest of the settings file.",
+      "parent": "R10",
+      "kind": "enabling",
+      "touches": [
+        "data",
+        "security"
+      ],
+      "acceptance": [
+        "A typed or selected model is trimmed and length-capped before saving, and blank or whitespace-only input clears the choice to None.",
+        "Saving the commit-message model changes no other config field, keeps the config version unchanged, and is refused while saving is locked.",
+        "Generation reads the saved value from the core rather than trusting a model supplied by the window."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Characterize revision 1 before extending it",
+      "why": "The Generate and secret-warning behaviour is already merged, so the new controls must prove they did not change it.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": [
+        "tests"
+      ],
+      "acceptance": [
+        "Existing Generate, failure, secret Cancel/Continue, single-request and cancel-on-close tests still run and pass unchanged.",
+        "The new availability/model tests are added on top of those tests, not in place of them."
+      ]
+    }
+  ]
+}

@@ -329,6 +329,10 @@ fn run_diff(
     let mut command = Command::new("git");
     command
         .arg("--no-optional-locks")
+        // Each selected path is a git pathspec, and a Windows file name may contain glob
+        // characters such as `[`. Without this, selecting `a[1].txt` also pulls in an unselected
+        // sibling like `a1.txt` and sends its content to Hakiri (SEC-1, R7).
+        .arg("--literal-pathspecs")
         .args(["-c", "core.quotepath=false", "-c", "core.safecrlf=false"])
         .args(["diff", "--no-color", "--no-ext-diff"]);
     if has_head {

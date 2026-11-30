@@ -29,6 +29,29 @@ export interface CommitMessageSuggestion {
   files: string[];
 }
 
+/** Whether the commit screen may show Generate, plus the saved commit-message model (R9, R10). */
+export interface HakiriStatus {
+  available: boolean;
+  commitMessageModel: string | null;
+}
+
+/** One AI tool and the models Hakiri reports for it (R10). */
+export interface HakiriToolModels {
+  id: string;
+  title: string;
+  found: boolean;
+  ready: boolean;
+  listsModels: boolean;
+  models: string[];
+  error: string | null;
+}
+
+/** The models Hakiri reports grouped by tool; `listed:false` means the window types one (R10). */
+export interface ModelListing {
+  listed: boolean;
+  tools: HakiriToolModels[];
+}
+
 /** Rust stores and serialises the saved list as `workspaces`; the window's model still calls them apps. */
 interface WorkspaceConfig extends Omit<Config, "apps"> {
   workspaces: AppDef[];
@@ -96,6 +119,10 @@ export const api = {
     }),
   hakiriCancelGenerate: (requestId: string) =>
     invoke<void>("hakiri_cancel_generate", { requestId }),
+  hakiriStatus: () => invoke<HakiriStatus>("hakiri_status"),
+  hakiriModels: () => invoke<ModelListing>("hakiri_models"),
+  setHakiriCommitMessageModel: (model: string | null) =>
+    invoke<void>("set_hakiri_commit_message_model", { model }),
   gitLog: (workspaceId: string, limit: number) => invoke<CommitInfo[]>("git_log", { workspaceId, limit }),
   gitCommitFiles: (workspaceId: string, hash: string) =>
     invoke<CommitFile[]>("git_commit_files", { workspaceId, hash }),

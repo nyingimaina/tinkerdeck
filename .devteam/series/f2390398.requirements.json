@@ -355,6 +355,50 @@
           "scope": ""
         }
       ]
+    },
+    {
+      "id": "A1",
+      "text": "Bound and isolate the model-listing process. A locally installed command must never freeze the commit screen, grow memory without limit, or leave a process running if it hangs.",
+      "acceptance": [
+        "A hung \u0060hakiri --models\u0060 is stopped within 15 seconds and its whole tree is gone; no process is left behind.",
+        "A chatty or oversized listing is read only up to 2 MiB and the parsed tools/models are capped, so memory and UI work stay bounded.",
+        "A missing executable, non-zero exit, unknown argument or malformed JSON returns listed:false and the typed fallback is shown, not a generation failure."
+      ],
+      "rationale": "A locally installed command must never freeze the commit screen, grow memory without limit, or leave a process running if it hangs.",
+      "derivedFrom": "R10",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Validate and save the model choice in the core. The chosen model is stored data that must survive a restart without corrupting or overwriting the rest of the settings file.",
+      "acceptance": [
+        "A typed or selected model is trimmed and length-capped before saving, and blank or whitespace-only input clears the choice to None.",
+        "Saving the commit-message model changes no other config field, keeps the config version unchanged, and is refused while saving is locked.",
+        "Generation reads the saved value from the core rather than trusting a model supplied by the window."
+      ],
+      "rationale": "The chosen model is stored data that must survive a restart without corrupting or overwriting the rest of the settings file.",
+      "derivedFrom": "R10",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "Characterize revision 1 before extending it. The Generate and secret-warning behaviour is already merged, so the new controls must prove they did not change it.",
+      "acceptance": [
+        "Existing Generate, failure, secret Cancel/Continue, single-request and cancel-on-close tests still run and pass unchanged.",
+        "The new availability/model tests are added on top of those tests, not in place of them."
+      ],
+      "rationale": "The Generate and secret-warning behaviour is already merged, so the new controls must prove they did not change it.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
     }
   ],
   "questions": [],

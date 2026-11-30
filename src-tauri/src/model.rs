@@ -113,6 +113,24 @@ impl Default for UpdateSettings {
     }
 }
 
+/// Hakiri settings (R10). Additive: the config version stays 2, and a file written before this
+/// feature loads with no model chosen.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct HakiriSettings {
+    #[serde(default)]
+    pub commit_message: HakiriCommitMessage,
+}
+
+/// The commit-message model choice, saved per use as `hakiri.commitMessage.model` (R10).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct HakiriCommitMessage {
+    /// A model identifier reported by Hakiri, or `None` to use Hakiri's configured model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {
@@ -128,6 +146,9 @@ pub struct Config {
     pub workspaces: Vec<WorkspaceDef>,
     #[serde(default)]
     pub update: UpdateSettings,
+    /// Per-use Hakiri settings; additive and absent in older files (R10).
+    #[serde(default)]
+    pub hakiri: HakiriSettings,
 }
 
 fn dark() -> String {
@@ -146,6 +167,7 @@ impl Default for Config {
             last_running: vec![],
             workspaces: vec![],
             update: UpdateSettings::default(),
+            hakiri: HakiriSettings::default(),
         }
     }
 }
@@ -554,5 +576,39 @@ mod tests {
         let mut t = term("t", "x");
         t.env.insert("A=B".into(), "1".into());
         assert!(validate_workspaces(&[workspace("a", "A", vec![t])]).is_err());
+    }
+
+    #[test]
+    fn r10_a_file_written_before_the_feature_loads_with_no_commit_message_model() {
+        let c: Config = serde_json::from_str(r#"{"version":2,"workspaces":[]}"#).unwrap();
+        assert_eq!(c.hakiri.commit_message.model, None);
+        assert_eq!(c.hakiri, HakiriSettings::default());
+        assert_eq!(c.version, CONFIG_VERSION, "the version is unchanged");
+    }
+
+    #[test]
+    fn r10_the_model_is_saved_under_hakiri_commit_message_model_and_only_when_chosen() {
+        let c: Config = serde_json::from_str(
+            r#"{"version":2,"hakiri":{"commitMessage":{"model":"claude-3-5-sonnet"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            c.hakiri.commit_message.model.as_deref(),
+            Some("claude-3-5-sonnet")
+        );
+
+        let saved = serde_json::to_string(&c).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        assert_eq!(
+            value["hakiri"]["commitMessage"]["model"],
+            "claude-3-5-sonnet"
+        );
+
+        let blank = Config::default();
+        let text = serde_json::to_string(&blank).unwrap();
+        assert!(
+            !text.contains("\"model\""),
+            "no model key is written when nothing is chosen: {text}"
+        );
     }
 }

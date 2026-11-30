@@ -1,0 +1,77 @@
+{
+  "findings": [
+    {
+      "cites": "A1",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/models.rs",
+      "line": 24,
+      "evidence": "MAX_STDOUT_BYTES (2 MiB) and read_capped (models.rs:139-171) are never exercised: no test writes more than 2 MiB of stdout or asserts truncation. r10_a_long_listing_is_grouped_deduplicated_and_capped (tests/hakiri.rs:1327-1349) only feeds a tiny JSON and asserts the parsed tool/model caps (64/500). An unbounded stdout read would still pass every test, so the A1 acceptance line 'read only up to 2 MiB' is unproven.",
+      "description": "A1 acceptance 2 requires the listing to be read only up to 2 MiB; there is no test with an oversized/chatty listing, so the byte cap could regress silently."
+    },
+    {
+      "cites": "R7",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/secrets.rs",
+      "line": 51,
+      "evidence": "scan returns only Vec<String> paths (secrets.rs:51-76); Suggestion::needs_confirmation carries one generic sentence plus files (generate.rs:73-84); ChangesView renders only generate.message and generate.files (ChangesView.tsx:167-183). No producer ever names the kind of secret (private key, API key, .env, etc.). The UI test 'R7 names every flagged file while the warning never repeats secret values' (ChangesView.generate.test.tsx:193-211) supplies its own fabricated message containing kinds, so it cannot fail when the app names no kind.",
+      "description": "The R7 edge case requires the warning to name files AND the kind of secret detected; the app names only files and no test covers the kind, so a diff-line secret is reported only as e.g. 'config.txt may contain secrets'."
+    },
+    {
+      "cites": "A2",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/commands.rs",
+      "line": 135,
+      "evidence": "The only model-carrying tests call generate_with_model_spawner with an explicit Some(...) argument (tests/hakiri.rs:1396-1448); nothing saves a model through ConfigStore/set_hakiri_commit_message_model and then generates. Grep for set_hakiri_commit_message_model in tests/hakiri.rs returns no hits, and hakiri_generate_commit_message (commands.rs:117-161), which reads hakiri.commit_message.model from the config lock, is never invoked by a test. A regression that ignored the saved model, or trusted a model supplied by the window, would pass every test.",
+      "description": "A2 acceptance 3 ('Generation reads the saved value from the core rather than trusting a model supplied by the window') has no test at the point where config is read and generation is started."
+    },
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "line": 193,
+      "evidence": "'R7 names every flagged file while the warning never repeats secret values' uses exactly three flagged files and asserts each is rendered. secrets::scan has no path cap (secrets.rs:55-59) and the warning maps every file into a <ul> (ChangesView.tsx:170-174), so the R7 edge 'the list remains readable for a large selection' is only proven at trivial size.",
+      "description": "No test exercises a very large flagged selection for the warning list, so truncation or an unusable list at scale would not be caught."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "line": 91,
+      "evidence": "'R6/R1 a failed generation leaves existing text intact and shows the error' types 'keep me' before clicking Generate, asserts the error, and asserts the box still holds 'keep me'. It never types or commits after the failure. No test fails if Commit were disabled or the box read-only once generate.status is 'failed'; the 'commit while pending' test (line 422) covers only the pending state.",
+      "description": "R6 acceptance 2's 'the developer can still type a message and commit' after a timeout/failure is not asserted in the failed state (stronger assertion only)."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src-tauri/tests/hakiri.rs",
+      "line": 813,
+      "evidence": "a4_cancelling_a_session_ends_a_blocked_sidecar_call only asserts the call errors and session.is_cancelled(); unlike a3_a_finished/failed_generation_leaves_no_sidecar_process (lines 1052-1098), it never reads the stub pid and waits for it to be gone. A cancel that set the flag but left the child tree alive would still satisfy this test (it could hang, but nothing asserts the process is gone).",
+      "description": "R6 acceptance 4's 'leaves no sidecar process' on cancel/close is not directly proven, only the call ending and the flag."
+    },
+    {
+      "cites": "R9",
+      "severity": "advisory",
+      "file": "src-tauri/tests/hakiri.rs",
+      "line": 1475,
+      "evidence": "r9_availability_is_only_a_file_check_so_a_found_but_unlaunchable_hakiri_still_shows_generate asserts only that resolve_with returns Some for an empty exe file (the visibility half). No test starts generation against a present-but-unlaunchable executable and asserts a visible error, so the second half of the R9 edge ('the launch failure is shown as an error after activation') is unproven; the only failure tests use a missing path (line 944) or a stub that misbehaves after spawning.",
+      "description": "R9 edge case second half (a found executable that cannot launch must surface a launch error after activation) has no test."
+    },
+    {
+      "cites": "R10",
+      "severity": "advisory",
+      "file": "src/api/tauri.ts",
+      "line": 122,
+      "evidence": "Both UI test files replace '../../api/tauri' with a mock (ChangesView.generate.test.tsx:7-16, useCommitMessageGenerate.test.tsx:5-14), so the new invokes 'hakiri_status', 'hakiri_models' and 'set_hakiri_commit_message_model' (tauri.ts:122-125) are never checked against the Rust command names/argument keys registered in lib.rs:206-210. A typo in either side would ship with all tests green; there is no src/api/tauri.test.ts (only explorer.test.ts exists).",
+      "description": "The three new commands have no api-level test of the invoke name/argument keys the core expects, so the window-to-core wiring for R9/R10/A2 is untested."
+    },
+    {
+      "cites": "A1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/hakiri.rs",
+      "line": 1361,
+      "evidence": "a1_a_hung_model_listing_is_stopped_and_leaves_no_process calls list_with_timeout(..., Duration::from_secs(2)) and reads only the stub's own pid. It never exercises the production LIST_TIMEOUT (models.rs:22, 15s) and the stub has no child process, so raising LIST_TIMEOUT above 15s or killing only the root of a tree would still pass.",
+      "description": "A1 acceptance 1's production 15-second bound and 'whole tree is gone' are only approximated by an injected 2s single-process test."
+    }
+  ],
+  "verifications": []
+}

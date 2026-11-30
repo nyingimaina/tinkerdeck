@@ -13,13 +13,20 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 use tempfile::{tempdir, TempDir};
+use tinkerdeck_lib::config::ConfigStore;
+use tinkerdeck_lib::features::hakiri::commands::generate_with_saved_model;
 use tinkerdeck_lib::features::hakiri::diff::{
     collect_diff, collect_diff_from, Snapshot, MAX_DIFF_CHARS,
 };
-use tinkerdeck_lib::features::hakiri::generate::{generate, generate_with};
+use tinkerdeck_lib::features::hakiri::generate::{
+    generate, generate_with, generate_with_model_spawner,
+};
+use tinkerdeck_lib::features::hakiri::models::{
+    list_with, list_with_timeout, listing_gate, ModelListing,
+};
 use tinkerdeck_lib::features::hakiri::prompt::{clean_reply, compose, SYSTEM_PROMPT};
 use tinkerdeck_lib::features::hakiri::resolve::{resolve_with, Sources};
-use tinkerdeck_lib::features::hakiri::secrets::scan;
+use tinkerdeck_lib::features::hakiri::secrets::{scan, SecretKind};
 use tinkerdeck_lib::features::hakiri::session::{generation_gate, Gate, Registry, Session};
 use tinkerdeck_lib::features::hakiri::sidecar::{Sidecar, Spawner};
 
@@ -407,6 +414,24 @@ fn r5_only_selected_changed_paths_are_read_and_included() {
 }
 
 #[test]
+fn r7_a_glob_like_selected_path_never_pulls_in_an_unselected_sibling() {
+    let d = repo();
+    write(d.path(), "a1.txt", "SIBLING-BODY\n");
+    write(d.path(), "a[1].txt", "SELECTED-BODY\n");
+    git(d.path(), &["add", "."]);
+    git(d.path(), &["commit", "-q", "-m", "second"]);
+    write(d.path(), "a1.txt", "SIBLING-SECRET\n");
+    write(d.path(), "a[1].txt", "SELECTED-CHANGED\n");
+    let diff = collect_diff(d.path(), &["a[1].txt".to_string()]).expect("diff");
+    assert!(diff.text.contains("SELECTED-CHANGED"), "{}", diff.text);
+    assert!(
+        !diff.text.contains("SIBLING-SECRET"),
+        "an unselected sibling leaked: {}",
+        diff.text
+    );
+}
+
+#[test]
 fn r5_selected_untracked_files_are_included() {
     let d = repo();
     write(d.path(), "new file.txt", "hello-new\n");
@@ -585,20 +610,47 @@ fn r5_a_plain_reply_is_trimmed_and_a_fence_is_unwrapped() {
 // -------------------------------------------------------------------------------- secrets
 
 #[test]
-fn a1_likely_secret_files_and_lines_are_detected() {
+fn r7_a1_likely_secret_files_and_lines_are_detected() {
     let paths = vec![
         "src/.env".to_string(),
         "README.md".to_string(),
         "deploy/key.pem".to_string(),
     ];
     let hits = scan(&paths, "");
-    assert!(hits.contains(&"src/.env".to_string()), "{hits:?}");
-    assert!(hits.contains(&"deploy/key.pem".to_string()), "{hits:?}");
-    assert!(!hits.contains(&"README.md".to_string()), "{hits:?}");
+    let env = hits
+        .iter()
+        .find(|hit| hit.path == "src/.env")
+        .expect(".env");
+    assert_eq!(env.kinds, vec![SecretKind::EnvironmentFile], "{hits:?}");
+    let key = hits
+        .iter()
+        .find(|hit| hit.path == "deploy/key.pem")
+        .expect("key.pem");
+    assert_eq!(key.kinds, vec![SecretKind::PrivateKey], "{hits:?}");
+    assert!(!hits.iter().any(|hit| hit.path == "README.md"), "{hits:?}");
 
     let diff = "diff --git a/config.txt b/config.txt\n+API_KEY=sk-live-abc123\n";
     let hits = scan(&["config.txt".to_string()], diff);
-    assert!(hits.contains(&"config.txt".to_string()), "{hits:?}");
+    let config = hits
+        .iter()
+        .find(|hit| hit.path == "config.txt")
+        .expect("config.txt");
+    assert_eq!(config.kinds, vec![SecretKind::ApiKey], "{hits:?}");
+}
+
+#[test]
+fn r7_the_warning_names_the_kind_of_secret_it_detected() {
+    // A diff-line secret must name its kind too, not just the file (R7).
+    let diff = format!(
+        "diff --git a/deploy.txt b/deploy.txt\n+{}RSA PRIVATE KEY-----\n",
+        "-----BEGIN "
+    );
+    let hits = scan(&["deploy.txt".to_string()], &diff);
+    let hit = hits
+        .iter()
+        .find(|hit| hit.path == "deploy.txt")
+        .expect("deploy.txt");
+    assert_eq!(hit.kinds, vec![SecretKind::PrivateKey], "{hits:?}");
 }
 
 #[test]
@@ -619,7 +671,7 @@ fn r5_a_secret_after_large_multibyte_content_is_still_screened() {
     diff.push_str("diff --git a/leak.txt b/leak.txt\n");
     diff.push_str("+password=hunter2\n");
     let hits = scan(&["leak.txt".to_string()], &diff);
-    assert!(hits.contains(&"leak.txt".to_string()), "{hits:?}");
+    assert!(hits.iter().any(|hit| hit.path == "leak.txt"), "{hits:?}");
 }
 
 #[test]
@@ -629,7 +681,7 @@ fn r5_a_risky_path_beyond_the_old_path_cap_is_still_checked() {
     let mut paths: Vec<String> = (0..10_000).map(|i| format!("src/file-{i}.rs")).collect();
     paths.push("config/.env".to_string());
     let hits = scan(&paths, "");
-    assert!(hits.contains(&"config/.env".to_string()), "{hits:?}");
+    assert!(hits.iter().any(|hit| hit.path == "config/.env"), "{hits:?}");
 }
 
 // -------------------------------------------------------------------------------- session
@@ -977,7 +1029,7 @@ fn r3_a_sidecar_failure_is_reported_as_a_failed_generation() {
 }
 
 #[test]
-fn a1_a_likely_secret_selection_needs_confirmation_and_sends_nothing() {
+fn r7_a1_a_likely_secret_selection_needs_confirmation_and_sends_nothing() {
     let repo_dir = repo();
     write(repo_dir.path(), ".env", "API_KEY=sk-live-secret\n");
     let stub = Stub::new();
@@ -997,6 +1049,15 @@ fn a1_a_likely_secret_selection_needs_confirmation_and_sends_nothing() {
         suggestion.files.contains(&".env".to_string()),
         "{suggestion:?}"
     );
+    let message = suggestion.message.clone().unwrap_or_default();
+    assert!(
+        message.contains("environment file"),
+        "the warning must name the kind of secret: {message}"
+    );
+    assert!(
+        !message.contains("sk-live-secret"),
+        "the warning must never repeat the secret value: {message}"
+    );
     assert!(
         stub.captured().is_empty(),
         "nothing may be sent before confirming"
@@ -1004,7 +1065,7 @@ fn a1_a_likely_secret_selection_needs_confirmation_and_sends_nothing() {
 }
 
 #[test]
-fn a1_accepting_the_secret_warning_generates_the_message() {
+fn r7_a1_accepting_the_secret_warning_generates_the_message() {
     let repo_dir = repo();
     write(repo_dir.path(), ".env", "API_KEY=sk-live-secret\n");
     let stub = Stub::new();
@@ -1225,4 +1286,438 @@ fn r2_a_generated_message_commits_only_the_selected_files() {
     assert_eq!(committed, "a.txt");
     let status = git_out(d.path(), &["status", "--porcelain"]);
     assert!(status.contains("?? b.txt"), "{status}");
+}
+
+// --------------------------------------------------------------------- model listing (R10, A1)
+
+fn model_script(dir: &Path, body: &str) -> PathBuf {
+    let script = dir.join("models.ps1");
+    fs::write(&script, body).expect("models script");
+    script
+}
+
+fn powershell_script_args<'a>(script: &'a str, extra: &[&'a str]) -> Vec<&'a str> {
+    let mut args = vec![
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        script,
+    ];
+    args.extend_from_slice(extra);
+    args
+}
+
+/// Run a listing that reads a JSON file, so each test can vary the reported body.
+fn listing_for(dir: &Path, json: &str) -> ModelListing {
+    let data = dir.join("models.json");
+    fs::write(&data, json).expect("models json");
+    let script = model_script(
+        dir,
+        r#"param([string]$Path)
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::Out.Write((Get-Content -Raw -LiteralPath $Path))
+[Console]::Out.Flush()
+"#,
+    );
+    let script = script.to_string_lossy().to_string();
+    let data = data.to_string_lossy().to_string();
+    list_with(
+        Path::new("powershell.exe"),
+        &powershell_script_args(&script, &[data.as_str()]),
+    )
+}
+
+#[test]
+fn r10_the_model_listing_parses_tools_grouped_with_their_models() {
+    let d = tempdir().expect("dir");
+    let listing = listing_for(
+        d.path(),
+        r#"{"version":"0.3.1","model":"default","tools":[
+            {"id":"claude-code","title":"Claude Code","found":true,"ready":true,"listsModels":true,"models":["claude-3-5-sonnet","claude-3-haiku"]},
+            {"id":"codex","title":"Codex","found":true,"ready":false,"listsModels":false,"models":[],"error":"No Codex login found."}
+        ]}"#,
+    );
+    assert!(listing.listed);
+    assert_eq!(listing.tools.len(), 2);
+    assert_eq!(listing.tools[0].id, "claude-code");
+    assert_eq!(listing.tools[0].title, "Claude Code");
+    assert_eq!(
+        listing.tools[0].models,
+        vec![
+            "claude-3-5-sonnet".to_string(),
+            "claude-3-haiku".to_string()
+        ]
+    );
+    assert!(
+        !listing.tools[1].lists_models,
+        "a tool that cannot enumerate models is reported as such"
+    );
+    assert_eq!(
+        listing.tools[1].error.as_deref(),
+        Some("No Codex login found."),
+        "a tool-level error is carried so the picker can fall back to a typed id"
+    );
+}
+
+#[test]
+fn a1_a_missing_executable_unknown_argument_or_bad_json_lists_nothing() {
+    let missing = list_with(Path::new("no-such-hakiri-models.exe"), &["--models"]);
+    assert!(!missing.listed && missing.tools.is_empty());
+
+    let d = tempdir().expect("dir");
+    let unknown = model_script(
+        d.path(),
+        "[Console]::Out.WriteLine('unknown argument --models')\nexit 1\n",
+    );
+    let unknown = unknown.to_string_lossy().to_string();
+    let stopping = list_with(
+        Path::new("powershell.exe"),
+        &powershell_script_args(&unknown, &[]),
+    );
+    assert!(!stopping.listed && stopping.tools.is_empty());
+
+    let bad = listing_for(d.path(), "{ this is not json");
+    assert!(!bad.listed && bad.tools.is_empty());
+}
+
+#[test]
+fn r10_a_long_listing_is_grouped_deduplicated_and_capped() {
+    let d = tempdir().expect("dir");
+    let tools = (0..80)
+        .map(|i| {
+            format!(
+                r#"{{"id":"tool-{i}","title":"Tool {i}","found":true,"ready":true,"listsModels":true,"models":["m1","m2","m1","  "]}}"#
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let listing = listing_for(
+        d.path(),
+        &format!(r#"{{"version":"0.3.1","tools":[{tools}]}}"#),
+    );
+    assert!(listing.listed);
+    assert_eq!(listing.tools.len(), 64, "the reported tools are capped");
+    assert_eq!(
+        listing.tools[0].models,
+        vec!["m1".to_string(), "m2".to_string()],
+        "models are trimmed and de-duplicated"
+    );
+}
+
+/// A listing whose JSON carries `pad` spaces inside an ignored field, so the tools only follow
+/// after `pad` bytes of output. Used to pin the stdout cap: everything past the cap is discarded.
+fn padded_listing_script(dir: &Path, pad: usize) -> String {
+    let body = format!(
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n\
+         $json = '{{\"pad\":\"' + (' ' * {pad}) + '\",\"tools\":[{{\"id\":\"claude-code\",\"title\":\"Claude Code\",\"found\":true,\"ready\":true,\"listsModels\":true,\"models\":[\"claude-3-5-sonnet\"]}}]}}'\n\
+         [Console]::Out.Write($json)\n\
+         [Console]::Out.Flush()\n"
+    );
+    model_script(dir, &body).to_string_lossy().to_string()
+}
+
+#[test]
+fn a1_a_listing_over_two_mebibytes_is_read_only_up_to_the_cap() {
+    let d = tempdir().expect("dir");
+
+    // Valid JSON whose model data sits beyond the 2 MiB stdout cap: only discarding the bytes past
+    // the cap makes it unparseable, so an unbounded read would wrongly list a model here.
+    let over = padded_listing_script(d.path(), 2 * 1024 * 1024 + 128 * 1024);
+    let start = std::time::Instant::now();
+    let capped = list_with_timeout(
+        Path::new("powershell.exe"),
+        &powershell_script_args(&over, &[]),
+        Duration::from_secs(10),
+    );
+    assert!(
+        start.elapsed() < Duration::from_secs(5),
+        "the over-cap listing must finish by draining the child, not by hitting the timeout"
+    );
+    assert!(
+        !capped.listed && capped.tools.is_empty(),
+        "stdout beyond 2 MiB is discarded, so a chatty listing cannot grow memory without limit"
+    );
+
+    // The same JSON just under the cap is read in full and parsed, so the cap is a boundary and not
+    // a reader that drops data early.
+    let under = padded_listing_script(d.path(), 1024 * 1024);
+    let listed = list_with(
+        Path::new("powershell.exe"),
+        &powershell_script_args(&under, &[]),
+    );
+    assert!(
+        listed.listed && listed.tools.len() == 1,
+        "a listing inside the cap is read and parsed in full"
+    );
+    assert_eq!(
+        listed.tools[0].models,
+        vec!["claude-3-5-sonnet".to_string()]
+    );
+}
+
+#[test]
+fn a1_a_listing_with_no_usable_tools_falls_back_to_a_typed_identifier() {
+    let d = tempdir().expect("dir");
+    let listing = listing_for(d.path(), r#"{"tools":[{"id":"  ","models":["x"]}]}"#);
+    assert!(
+        !listing.listed && listing.tools.is_empty(),
+        "a listing with no usable tool is treated as no list"
+    );
+}
+
+#[test]
+fn a1_a_hung_model_listing_is_stopped_and_leaves_no_process() {
+    let d = tempdir().expect("dir");
+    let pidfile = d.path().join("models.pid");
+    let script = model_script(
+        d.path(),
+        r#"param([string]$PidFile)
+[System.IO.File]::WriteAllText($PidFile, [string]$PID)
+Start-Sleep -Seconds 60
+"#,
+    );
+    let script = script.to_string_lossy().to_string();
+    let pidfile = pidfile.to_string_lossy().to_string();
+    let start = std::time::Instant::now();
+    let listing = list_with_timeout(
+        Path::new("powershell.exe"),
+        &powershell_script_args(&script, &[pidfile.as_str()]),
+        Duration::from_secs(2),
+    );
+    assert!(!listing.listed);
+    assert!(
+        start.elapsed() < Duration::from_secs(15),
+        "the listing must be stopped well inside the 15s bound"
+    );
+    let pid = fs::read_to_string(&pidfile)
+        .expect("the stub wrote its pid")
+        .trim()
+        .parse::<u32>()
+        .expect("a pid");
+    assert!(
+        wait_gone(pid, Duration::from_secs(5)),
+        "a hung listing must leave no process behind"
+    );
+}
+
+#[test]
+fn sec6_a_listing_whose_child_leaves_a_pipe_holding_descendant_still_returns_and_frees_the_gate() {
+    let d = tempdir().expect("dir");
+    let pidfile = d.path().join("descendant.pid");
+    // The parent writes a valid listing, leaves a descendant alive that inherits the stdout pipe,
+    // then exits 0. Without a job and a bounded join the reader would wait on the descendant
+    // forever, starving the listing gate (SEC-6).
+    let script = model_script(
+        d.path(),
+        r#"param([string]$PidFile)
+[Console]::Out.Write('{"tools":[{"id":"claude-code","title":"Claude Code","found":true,"ready":true,"listsModels":true,"models":["claude-3-5-sonnet"]}]}')
+[Console]::Out.Flush()
+$p = Start-Process -FilePath cmd.exe -ArgumentList '/c','ping -n 60 127.0.0.1 >nul' -PassThru -NoNewWindow
+[System.IO.File]::WriteAllText($PidFile, [string]$p.Id)
+exit 0
+"#,
+    );
+    let script = script.to_string_lossy().to_string();
+    let pidfile_arg = pidfile.to_string_lossy().to_string();
+    let start = std::time::Instant::now();
+    let listing = list_with_timeout(
+        Path::new("powershell.exe"),
+        &powershell_script_args(&script, &[pidfile_arg.as_str()]),
+        Duration::from_secs(20),
+    );
+    assert!(
+        start.elapsed() < Duration::from_secs(10),
+        "the listing must return promptly after the parent exits, not block on the inherited pipe"
+    );
+    assert!(
+        listing.listed,
+        "a listing the parent wrote before exiting is still usable"
+    );
+    let pid = fs::read_to_string(&pidfile)
+        .expect("the stub wrote the descendant pid")
+        .trim()
+        .parse::<u32>()
+        .expect("a pid");
+    assert!(
+        wait_gone(pid, Duration::from_secs(5)),
+        "a descendant left holding the pipes must be ended with the listing"
+    );
+}
+
+#[test]
+fn a1_a_second_model_listing_is_refused_while_one_is_in_progress() {
+    let gate = listing_gate();
+    let first = gate
+        .try_enter()
+        .expect("the first model listing takes the permit");
+    assert!(
+        gate.try_enter().is_none(),
+        "a second model listing must be refused while one is in progress, so no extra child spawns"
+    );
+    drop(first);
+    assert!(
+        gate.try_enter().is_some(),
+        "the permit is reusable once the listing returns"
+    );
+}
+
+#[test]
+fn r10_a_chosen_model_rides_on_the_ask_request() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nmodeled\n");
+    let stub = Stub::new();
+    ready_config(&stub, "feat: modeled\n");
+
+    let suggestion = generate_with_model_spawner(
+        "r10-model",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        Some("claude-3-5-sonnet"),
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "ready", "{suggestion:?}");
+    let ask = stub
+        .captured()
+        .into_iter()
+        .find(|request| request.get("method").and_then(Value::as_str) == Some("ask"))
+        .expect("an ask was sent");
+    assert_eq!(
+        ask["params"].get("model").and_then(Value::as_str),
+        Some("claude-3-5-sonnet")
+    );
+}
+
+#[test]
+fn r10_a_blank_model_choice_sends_no_model_field() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nmodeled\n");
+    let stub = Stub::new();
+    ready_config(&stub, "feat: default model\n");
+
+    let suggestion = generate_with_model_spawner(
+        "r10-blank",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        Some("   "),
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "ready", "{suggestion:?}");
+    let ask = stub
+        .captured()
+        .into_iter()
+        .find(|request| request.get("method").and_then(Value::as_str) == Some("ask"))
+        .expect("an ask was sent");
+    assert!(
+        ask["params"].get("model").is_none(),
+        "a blank choice must leave Hakiri's configured model in charge"
+    );
+}
+
+#[test]
+fn r10_a_rejected_model_is_a_visible_failure_with_no_text() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nmodeled\n");
+    let stub = Stub::new();
+    stub.configure(json!({
+        "hello": "ok",
+        "setup": { "mode": "ready" },
+        "ask": { "mode": "error" },
+    }));
+
+    let suggestion = generate_with_model_spawner(
+        "r10-rejected",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        Some("removed-model"),
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "failed", "{suggestion:?}");
+    assert!(suggestion.text.is_none(), "no partial message is proposed");
+    let message = suggestion.message.unwrap_or_default();
+    assert!(message.contains("ask failed"), "{message}");
+}
+
+#[test]
+fn a2_generation_uses_the_model_saved_in_the_core_and_reads_it_each_time() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nmodeled\n");
+    let stub = Stub::new();
+    ready_config(&stub, "feat: from the saved model\n");
+
+    // Save the choice through the core, exactly as the commit screen does.
+    let config_dir = tempdir().expect("config dir");
+    let mut store = ConfigStore::load(config_dir.path());
+    store
+        .set_hakiri_commit_message_model(Some("saved-claude".into()))
+        .expect("the chosen model is saved");
+    let config = parking_lot::Mutex::new(store);
+
+    let snapshot = Snapshot::capture(repo_dir.path())
+        .expect("snapshot")
+        .expect("a repository");
+    let selected = ["a.txt".to_string()];
+
+    let first = generate_with_saved_model(
+        &config,
+        "a2-saved-model",
+        &snapshot,
+        &selected,
+        false,
+        &stub.spawner(),
+    );
+    assert_eq!(first.status, "ready", "{first:?}");
+
+    // Changing the saved choice is picked up by the next generation (read per use).
+    config
+        .lock()
+        .set_hakiri_commit_message_model(Some("   ".into()))
+        .expect("clearing the choice is saved");
+    let second = generate_with_saved_model(
+        &config,
+        "a2-cleared-model",
+        &snapshot,
+        &selected,
+        false,
+        &stub.spawner(),
+    );
+    assert_eq!(second.status, "ready", "{second:?}");
+
+    let asks: Vec<Value> = stub
+        .captured()
+        .into_iter()
+        .filter(|request| request.get("method").and_then(Value::as_str) == Some("ask"))
+        .collect();
+    assert_eq!(asks.len(), 2, "one ask per generation");
+    assert_eq!(
+        asks[0]["params"].get("model").and_then(Value::as_str),
+        Some("saved-claude"),
+        "the model must come from the core setting, not the window"
+    );
+    assert!(
+        asks[1]["params"].get("model").is_none(),
+        "clearing the saved model leaves Hakiri's configured one in charge"
+    );
+}
+
+#[test]
+fn r9_availability_is_only_a_file_check_so_a_found_but_unlaunchable_hakiri_still_shows_generate() {
+    let d = tempdir().expect("dir");
+    let found = d.path().join("hakiri.exe");
+    touch(&found); // a real file that could not actually launch
+    let sources = Sources {
+        hakiri_bin: Some(found.clone()),
+        app_dir: None,
+        local_appdata: None,
+        path: None,
+    };
+    assert_eq!(
+        resolve_with(&sources),
+        Some(found),
+        "being present is enough to show the control; a launch failure is reported after activation"
+    );
 }

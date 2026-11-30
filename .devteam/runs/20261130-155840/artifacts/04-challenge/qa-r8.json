@@ -1,0 +1,37 @@
+{
+  "findings": [
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "line": 193,
+      "evidence": "The R7 edge case 'When several files are flagged, all affected file paths are named and the list remains readable for a large selection' is only exercised with three fabricated files (ChangesView.generate.test.tsx:193-211 asserts .env, deploy/key.pem, config/id_rsa). The core secret tests (src-tauri/tests/hakiri.rs:1032-1065, 641-654) flag one file each, and r5_a_risky_path_beyond_the_old_path_cap_is_still_checked (hakiri.rs:678-685) feeds 10,000 paths but expects only one hit. No test flags a large number of selected paths and asserts every affected path is still named, so the at-scale 'all paths named and readable' guarantee could regress unnoticed. ChangesView renders generate.files into an uncapped <ul> (ChangesView.tsx:170-174) inside the scrolling drawer body (Git.module.css:162-170), so the behaviour exists but is unproven at volume.",
+      "description": "Add one test that flags a large selection (many likely-secret paths) and asserts every affected file path is named, so the R7 large-selection edge case is proven rather than assumed."
+    },
+    {
+      "cites": "R10",
+      "severity": "advisory",
+      "file": "src/api/tauri.ts",
+      "line": 108,
+      "evidence": "The window-to-core command contract for the new controls is untested: hakiriGenerateCommitMessage / hakiriCancelGenerate / hakiriStatus / hakiriModels / setHakiriCommitMessageModel (src/api/tauri.ts:108-125) are only exercised through vi.mock('../../api/tauri') in ChangesView.generate.test.tsx and useCommitMessageGenerate.test.tsx, which replace the wrappers wholesale. No src/api test asserts the invoke command names or argument names the Rust side expects (hakiri_generate_commit_message with repoPath/requestId/paths/acceptSecrets, hakiri_models, set_hakiri_commit_message_model with model). A wrong invoke name or argument key would pass every frontend and core test while R10's saved model silently never reaches the core.",
+      "description": "Add an src/api test that checks the command and argument names of the new Hakiri wrappers, so a window/core contract mismatch cannot pass unnoticed."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "a1_a_listing_over_two_mebibytes_is_read_only_up_to_the_cap (src-tauri/tests/hakiri.rs:1421-1458) now writes a valid listing whose model data sits past MAX_STDOUT_BYTES (2 MiB) and asserts listed:false/tools empty, then writes an under-cap listing and asserts it parses in full. An unbounded read would parse the over-cap model, and a reader that dropped data early would break the under-cap case, so read_capped (models.rs:173-205, MAX_STDOUT_BYTES at :29) is now pinned. The test also asserts the over-cap run finishes under 5s, proving it drains rather than times out."
+    },
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "scan now returns Hit { path, kinds } (src-tauri/src/features/hakiri/secrets.rs:41-48, 76-114) and Suggestion::needs_confirmation composes the fixed SecretKind labels into the warning (src-tauri/src/features/hakiri/generate.rs:73-101), which ChangesView renders via generate.message (ChangesView.tsx:167-169). r7_a1_a_likely_secret_selection_needs_confirmation_and_sends_nothing asserts the warning contains 'environment file' and not the secret value 'sk-live-secret' and sends nothing (hakiri.rs:1032-1065); r7_the_warning_names_the_kind_of_secret_it_detected covers a diff-line private key (hakiri.rs:641-654). A regression that named only files would fail the 'environment file' assertion."
+    },
+    {
+      "id": "QA-3",
+      "status": "fixed",
+      "evidence": "a2_generation_uses_the_model_saved_in_the_core_and_reads_it_each_time (src-tauri/tests/hakiri.rs:1645-1705) saves 'saved-claude' through ConfigStore::set_hakiri_commit_message_model, generates via generate_with_saved_model, and asserts the captured ask request's model is exactly 'saved-claude'; clearing the choice then yields no model field. Production uses that same path: hakiri_generate_commit_message calls generate_with_saved_model (src-tauri/src/features/hakiri/commands.rs:145-161), which reads hakiri.commit_message.model from the ConfigStore (commands.rs:177-194), and the command signature takes no model from the window (commands.rs:120-126). A regression that trusted a window model or ignored the saved one would fail the ask assertion."
+    }
+  ]
+}

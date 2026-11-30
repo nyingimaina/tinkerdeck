@@ -1,0 +1,37 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/diff.rs",
+      "line": 342,
+      "evidence": "run_diff passes each selected changed path to git as a bare pathspec after `--` (diff.rs:340-343) with no `--literal-pathspecs` and no `:(literal)` prefix, so git treats `[...]` in a Windows file name as a glob. Reproduced in .devteam/runs/20261130-155840/scratch/security/gitglob2: with both `a1.txt` and `a[1].txt` changed, the exact command run_diff builds (`git --no-optional-locks -c core.quotepath=false -c core.safecrlf=false diff --no-color --no-ext-diff HEAD -- 'a[1].txt'`) emits the diff of BOTH files, including `+SECRET-OF-UNSELECTED-a1` from the file the developer never selected. `git status --porcelain=v2 --untracked-files=all` lists `a[1].txt` unquoted, and collect_diff copies change.path straight into the pathspec list (diff.rs:187, 196-200), so selecting one changed file can pull another changed file's contents into the prompt sent to the external Hakiri process. The pre-send secret screen only name-checks the selected `built.paths`, not the leaked sibling's path (secrets.rs:55-59), so ordinary-looking leaked content (for example `DATABASE_URL=...`) is sent with no warning. This is data the developer did not select leaving the machine, the exact leak R7 exists to prevent.",
+      "description": "Run git with `--literal-pathspecs` (or prefix every path with `:(literal)`) when building the tracked diff, so each selected path matches exactly the change the developer selected and never a glob-matching sibling file."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/commands.rs",
+      "line": 197,
+      "evidence": "hakiri_models resolves the executable and runs the listing on `spawn_blocking` for every invocation (commands.rs:196-204), and models::list -> run spawns a real `hakiri --models` child plus two reader threads bounded only by a 15-second timeout (models.rs:92-137). Nothing caps or coalesces concurrent calls: the single-permit generation_gate() that already stopped the same class of finding on hakiri_generate_commit_message (session.rs:130-177) is not taken here. A webview caller that invokes `hakiri_models` in a loop, or several Changes-drawer mounts at once, keeps many Hakiri processes, pipes, stdin/stdout threads and blocking-pool threads alive for up to 15 seconds each, which is unbounded process, handle and CPU work on the low-spec machines USR-003 names.",
+      "description": "Put the model listing behind a single-permit gate (its own permit or a shared in-flight cache) taken before the child is spawned and released when it returns, so at most one `hakiri --models` runs at a time and extra calls share that result or return listed:false instead of spawning more processes."
+    },
+    {
+      "cites": "A1",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/models.rs",
+      "line": 100,
+      "evidence": "run spawns the listing child at models.rs:100 but never assigns it to the process-wide launcher job (`crate::job::assign_to_launcher(pid)`, job.rs:111), unlike the generation sidecar which does so at sidecar.rs:93. The 15-second taskkill happens only while `list` is still executing, so if the app exits or is killed while a `hakiri --models` is hung, nothing owns or kills that child and it can outlive the app, defeating A1's 'never leave a process running' promise outside the happy path.",
+      "description": "Assign the listing child to the launcher job immediately after spawn (as the sidecar does) so exiting the app also ends a hung model-listing child."
+    },
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/generate.rs",
+      "line": 209,
+      "evidence": "generate_snapshot returns needsConfirmation only when the window-supplied `accept_secrets` is false (generate.rs:207-211); the core keeps no record that a warning was produced for the request id. A caller that invokes `hakiri_generate_commit_message` directly with `acceptSecrets=true` (commands.rs:117-123) therefore sends a secret-looking diff to Hakiri with no warning at all. The wait-for-the-developer decision is enforced only by the window hook (useCommitMessageGenerate.ts:158-179, 223), i.e. on the side this review treats as untrusted, so the 'sends nothing and waits until the developer explicitly chooses to continue' half of R7 is not enforced by the core.",
+      "description": "Remember on the core side that a needsConfirmation result was produced for this request id (or require a core-held confirmation token) so an untrusted window cannot fabricate acceptSecrets=true and skip the warning."
+    }
+  ],
+  "verifications": []
+}

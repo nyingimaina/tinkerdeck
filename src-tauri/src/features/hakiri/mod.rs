@@ -11,6 +11,7 @@
 pub mod commands;
 pub mod diff;
 pub mod generate;
+pub mod models;
 pub mod prompt;
 pub mod resolve;
 pub mod secrets;

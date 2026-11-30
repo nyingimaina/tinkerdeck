@@ -70,16 +70,33 @@ impl Suggestion {
         }
     }
 
-    fn needs_confirmation(files: Vec<String>) -> Suggestion {
+    fn needs_confirmation(hits: Vec<secrets::Hit>) -> Suggestion {
+        // Name the kinds of likely secret alongside the files, so the developer knows what was
+        // spotted; the labels are fixed and never repeat the matched values (R7).
+        let mut kinds: Vec<&str> = Vec::new();
+        for hit in &hits {
+            for kind in &hit.kinds {
+                let label = kind.label();
+                if !kinds.contains(&label) {
+                    kinds.push(label);
+                }
+            }
+        }
+        let message = if kinds.is_empty() {
+            "These changes look like they may contain secrets. Send them to Hakiri anyway?"
+                .to_string()
+        } else {
+            format!(
+                "These changes may contain secrets ({}). Send them to Hakiri anyway?",
+                kinds.join(", ")
+            )
+        };
         Suggestion {
             status: "needsConfirmation".into(),
             text: None,
-            message: Some(
-                "These changes look like they may contain secrets. Send them to Hakiri anyway?"
-                    .into(),
-            ),
+            message: Some(message),
             next_steps: None,
-            files,
+            files: hits.into_iter().map(|hit| hit.path).collect(),
         }
     }
 
@@ -109,26 +126,76 @@ pub fn generate(
     selected: &[String],
     accept_secrets: bool,
 ) -> Suggestion {
+    generate_with_model(request_id, snapshot, selected, accept_secrets, None)
+}
+
+/// The generation with an optional commit-message model chosen by the developer (R10).
+///
+/// The admission gate is taken first, exactly as [`generate`] does, so a second activation is
+/// refused before anything is resolved or spawned. The model is only put on the `ask` request when
+/// it is a non-blank identifier; a blank choice leaves Hakiri's configured model in charge.
+pub fn generate_with_model(
+    request_id: &str,
+    snapshot: &diff::Snapshot,
+    selected: &[String],
+    accept_secrets: bool,
+    model: Option<&str>,
+) -> Suggestion {
     // Admission is checked before anything is resolved, diffed or spawned, so extra calls are
     // refused instead of starting another sidecar (SEC-4). The permit is released on every return.
     let _permit = match session::generation_gate().try_enter() {
         Some(permit) => permit,
-        None => {
-            return Suggestion::failed(
-                "A commit message generation is already in progress. Wait for it to finish and try again.",
-            )
-        }
+        None => return in_progress(),
     };
     let executable = match resolve::resolve() {
         Some(executable) => executable,
-        None => {
-            return Suggestion::failed(
-                "Hakiri was not found. Install it or set HAKIRI_BIN to its executable.",
-            )
-        }
+        None => return no_hakiri(),
     };
     let spawner = sidecar::Spawner::hakiri(&executable);
-    generate_snapshot(request_id, snapshot, selected, accept_secrets, &spawner)
+    generate_snapshot(
+        request_id,
+        snapshot,
+        selected,
+        accept_secrets,
+        model,
+        &spawner,
+    )
+}
+
+/// The outcome when a generation is already running, so only one may run at a time (R6).
+pub fn in_progress() -> Suggestion {
+    Suggestion::failed(
+        "A commit message generation is already in progress. Wait for it to finish and try again.",
+    )
+}
+
+/// The outcome when no Hakiri executable can be found (R9).
+pub fn no_hakiri() -> Suggestion {
+    Suggestion::failed("Hakiri was not found. Install it or set HAKIRI_BIN to its executable.")
+}
+
+/// The dialogue over an already-captured snapshot with a prepared sidecar command (R10, A2).
+///
+/// The production command takes the admission gate, resolves the executable and captures the
+/// worktree once before it calls this, then reads the saved commit-message model from the core and
+/// passes it here, so no second `git status` is needed and the window cannot supply a model
+/// (USR-003, A2). Tests pass a scripted stub spawner to prove that saved value is what is sent.
+pub fn generate_captured(
+    request_id: &str,
+    snapshot: &diff::Snapshot,
+    selected: &[String],
+    accept_secrets: bool,
+    model: Option<&str>,
+    spawner: &sidecar::Spawner,
+) -> Suggestion {
+    generate_snapshot(
+        request_id,
+        snapshot,
+        selected,
+        accept_secrets,
+        model,
+        spawner,
+    )
 }
 
 /// The same generation with the sidecar spawner injected, so the full dialogue can be tested
@@ -140,12 +207,32 @@ pub fn generate_with(
     accept_secrets: bool,
     spawner: &sidecar::Spawner,
 ) -> Suggestion {
+    generate_with_model_spawner(request_id, root, selected, accept_secrets, None, spawner)
+}
+
+/// The model-aware dialogue with the sidecar spawner injected, so tests can prove the `ask`
+/// request carries the chosen model without a real Hakiri install.
+pub fn generate_with_model_spawner(
+    request_id: &str,
+    root: &Path,
+    selected: &[String],
+    accept_secrets: bool,
+    model: Option<&str>,
+    spawner: &sidecar::Spawner,
+) -> Suggestion {
     let snapshot = match diff::Snapshot::capture(root) {
         Ok(Some(snapshot)) => snapshot,
         Ok(None) => return Suggestion::failed("This folder is not a git repository."),
         Err(e) => return Suggestion::failed(e),
     };
-    generate_snapshot(request_id, &snapshot, selected, accept_secrets, spawner)
+    generate_snapshot(
+        request_id,
+        &snapshot,
+        selected,
+        accept_secrets,
+        model,
+        spawner,
+    )
 }
 
 /// The shared dialogue over an already-derived snapshot: validation, secret screen, sidecar
@@ -155,6 +242,7 @@ fn generate_snapshot(
     snapshot: &diff::Snapshot,
     selected: &[String],
     accept_secrets: bool,
+    model: Option<&str>,
     spawner: &sidecar::Spawner,
 ) -> Suggestion {
     let (built, repo_name) = match prepare(snapshot, selected) {
@@ -171,7 +259,7 @@ fn generate_snapshot(
         Ok(session) => session,
         Err(e) => return Suggestion::failed(e),
     };
-    let outcome = run_sidecar(&session, spawner, &built.text, &repo_name);
+    let outcome = run_sidecar(&session, spawner, &built.text, &repo_name, model);
     session::global().finish(request_id);
     outcome
 }
@@ -210,6 +298,7 @@ fn run_sidecar(
     spawner: &sidecar::Spawner,
     diff_text: &str,
     repo_name: &str,
+    model: Option<&str>,
 ) -> Suggestion {
     if session.is_cancelled() {
         return Suggestion::cancelled();
@@ -239,10 +328,17 @@ fn run_sidecar(
     }
 
     let composed = prompt::compose(diff_text, repo_name);
-    let answer = match sidecar.call(
-        "ask",
-        json!({ "prompt": composed, "system": prompt::SYSTEM_PROMPT }),
-    ) {
+    let mut ask = serde_json::Map::new();
+    ask.insert("prompt".into(), Value::String(composed));
+    ask.insert(
+        "system".into(),
+        Value::String(prompt::SYSTEM_PROMPT.to_string()),
+    );
+    // A blank choice means "use Hakiri's configured model", so no model field is sent (R10).
+    if let Some(model) = model.map(str::trim).filter(|model| !model.is_empty()) {
+        ask.insert("model".into(), Value::String(model.to_string()));
+    }
+    let answer = match sidecar.call("ask", Value::Object(ask)) {
         Ok(answer) => answer,
         Err(e) => return cancelled_or_failed(session, e),
     };

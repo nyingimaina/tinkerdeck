@@ -2,7 +2,7 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 11,
+      "count": 15,
       "runs": [
         "20261126-075013",
         "20261126-163957",
@@ -10,10 +10,11 @@
         "20261128-090131",
         "20261129-064257",
         "20261129-085447",
-        "20261130-085504"
+        "20261130-085504",
+        "20261130-155840"
       ],
-      "lastDescription": "Take the workspace id from the caller and resolve the root through workspace_root (or verify repo_path equals the toplevel of a configured workspace) before building the diff, so this endpoint keeps the same authorization scoping as the oth",
-      "lastFile": "src-tauri/src/features/hakiri/commands.rs"
+      "lastDescription": "After \u0060hakiri --models\u0060 exits normally, models::run joins its inherited stdout/stderr pipes with no timeout; if a surviving descendant holds those pipes open the join never returns, leaking threads and permanently starving the process-wide ",
+      "lastFile": "src-tauri/src/features/hakiri/models.rs"
     },
     {
       "rule": "USR-006",
@@ -41,23 +42,25 @@
     },
     {
       "rule": "A2",
-      "count": 2,
+      "count": 3,
       "runs": [
         "20261127-102350",
-        "20261128-090131"
+        "20261128-090131",
+        "20261130-155840"
       ],
-      "lastDescription": "A2 acceptance 3 (\u0027The window calls it only through src/api/editor.ts, never invoke directly\u0027) has no test, and neither does the command-name/argument contract. If the wrapper passed a wrong command name or argument key (e.g. homeWorkspaceId",
-      "lastFile": "src/api/editor.ts"
+      "lastDescription": "A2 acceptance 3 (\u0027Generation reads the saved value from the core rather than trusting a model supplied by the window\u0027) has no test at the point where config is read and generation is started.",
+      "lastFile": "src-tauri/src/features/hakiri/commands.rs"
     },
     {
       "rule": "A1",
-      "count": 2,
+      "count": 3,
       "runs": [
         "20261127-102350",
-        "20261129-064257"
+        "20261129-064257",
+        "20261130-155840"
       ],
-      "lastDescription": "Create_tag and delete_branch accept a branch/tag name in the core, but their refusal of a dangerous name such as \u0027--orphan\u0027 is never proven. Add core tests (real repo) asserting create_tag and delete_branch reject a bad name before git runs",
-      "lastFile": "src-tauri/src/git.rs"
+      "lastDescription": "A1 acceptance 2 requires the listing to be read only up to 2 MiB; there is no test with an oversized/chatty listing, so the byte cap could regress silently.",
+      "lastFile": "src-tauri/src/features/hakiri/models.rs"
     },
     {
       "rule": "TEST-001",
@@ -406,11 +409,12 @@
     },
     {
       "path": "src-tauri/src/features/hakiri/commands.rs",
-      "count": 2,
+      "count": 5,
       "runs": [
-        "20261130-085504"
+        "20261130-085504",
+        "20261130-155840"
       ],
-      "lastDescription": "Take the workspace id from the caller and resolve the root through workspace_root (or verify repo_path equals the toplevel of a configured workspace) before building the diff, so this endpoint keeps the same authorization scoping as the oth",
+      "lastDescription": "hakiri_models starts an unbounded number of concurrent \u0060hakiri --models\u0060 child processes (no single-permit gate or coalescing), so a caller can exhaust processes, handles and blocking threads on the low-spec machines USR-003 names; SEC-2 re",
       "lastRule": "USR-003"
     },
     {
@@ -433,20 +437,31 @@
     },
     {
       "path": "src-tauri/src/features/hakiri/diff.rs",
-      "count": 2,
+      "count": 3,
       "runs": [
-        "20261130-085504"
+        "20261130-085504",
+        "20261130-155840"
       ],
-      "lastDescription": "Build a normalized-path-to-\u0026FileChange map once (O(N)) and look each selected path up instead of a linear scan with per-comparison replace() allocations, and cap or reject an unreasonably large selection before doing the scan, so Generate s",
+      "lastDescription": "Run git with \u0060--literal-pathspecs\u0060 (or prefix every path with \u0060:(literal)\u0060) when building the tracked diff, so each selected path matches exactly the change the developer selected and never a glob-matching sibling file.",
       "lastRule": "USR-003"
     },
     {
       "path": "src-tauri/src/features/hakiri/secrets.rs",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261130-085504"
+        "20261130-085504",
+        "20261130-155840"
       ],
-      "lastDescription": "Scan the entire already-bounded diff by character count (the diff is already limited, so no byte cap is needed) and name-check every selected path the diff actually covers, or reject selections above the path cap, so the secret warning cann",
+      "lastDescription": "The R7 edge case requires the warning to name files AND the kind of secret detected; the app names only files and no test covers the kind, so a diff-line secret is reported only as e.g. \u0027config.txt may contain secrets\u0027.",
+      "lastRule": "USR-003"
+    },
+    {
+      "path": "src-tauri/src/features/hakiri/models.rs",
+      "count": 2,
+      "runs": [
+        "20261130-155840"
+      ],
+      "lastDescription": "After \u0060hakiri --models\u0060 exits normally, models::run joins its inherited stdout/stderr pipes with no timeout; if a surviving descendant holds those pipes open the join never returns, leaking threads and permanently starving the process-wide ",
       "lastRule": "USR-003"
     }
   ],
@@ -466,7 +481,8 @@
     "20261127-191736",
     "20261128-083853",
     "20261130-073608",
-    "20261130-085504"
+    "20261130-085504",
+    "20261130-155840"
   ],
   "promotionAsked": {}
 }

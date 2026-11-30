@@ -1,0 +1,200 @@
+{
+  "id": "t-20261130-070820-fd44",
+  "created": "2026-11-30T07:08:20.7649942Z",
+  "updated": "2026-11-30T07:34:36.6310819Z",
+  "turns": [
+    {
+      "who": "you",
+      "text": "Is there a real reason why the console tabs are not closable?",
+      "at": "2026-11-30T07:10:29.7166522Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Partly yes, and it depends which tabs you mean.\n\nThe \u003E_ Console tab in the workspace strip is meant to be hidden, not closed. It has no x, while editor tabs do (TabStrip.tsx:76-88 vs 95-104). You hide it by picking another tab or using Hide console, and the shell keeps running with its scrollback (App.tsx:674-679; docs/ui-tidy-up-plan.md:303). The stated reason is R8: closing a running console would stop it or ask for confirmation, but the design wants to return to a calm view without losing output (.devteam/runs/20261125-153618/feature-request.md:18,104). The BRS even calls Console the last fixed tab (BRS-app-launcher.md:305-306).\n\nSeparately, the first console instance (Console 1) in the side list deliberately cannot be closed: its x is disabled with \u0022The first console always stays open\u0022 (ConsoleNav.tsx:85-87). Console 2 and up close fine. That split is because the first one is the primary shell that gets restarted rather than removed (state/console.ts:58-71).\n\nSo there is a real reason for both rules. Which of these do you want changed?",
+      "at": "2026-11-30T07:10:29.7166549Z",
+      "seconds": 128
+    },
+    {
+      "who": "you",
+      "text": "The \u003E_ Console tab in the workspace strip",
+      "at": "2026-11-30T07:18:37.1546709Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Yes, and for that tab the reason is different from Console 1. The \u003E_ Console tab is the tab group, not a shell: the code calls it \u0022never started itself\u0022 (src/state/console.ts:9). Selecting it just opens/focuses the group (src/App.tsx:983), and the actual shells are closed one by one in the side list, with the running-confirmation (src/features/terminals/ConsoleNav.tsx:82-90). Hiding is done by selecting another tab or Hide console, and the xterms stay mounted (src/App.tsx:674-679, 1009-1021). So an x on the group could only mean \u0022close every instance\u0022 (stops/asks first) or \u0022hide the group\u0022 (what selecting a terminal already does). There is no single shell to close. What should an x on that tab do?",
+      "at": "2026-11-30T07:18:37.154676Z",
+      "seconds": 74
+    },
+    {
+      "who": "you",
+      "text": "Hide the console and keep shells running",
+      "at": "2026-11-30T07:21:04.627081Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Got it: hide, don\u0027t close. That is exactly what the existing Hide console button already does \u2014 it selects a terminal and the shells keep running and keep their scrollback (App.tsx:674-679; App.tsx:1009-1021). So the x on the \u003E_ Console tab would take that same hide path, and would not close, stop or prompt anything.\n\nOne snag I can see in the code: hide works by selecting a terminal, so in a workspace with no terminals there is nothing to select and Hide console is disabled with \u0027Only workspace: this workspace has no terminals.\u0027 (App.tsx:1032-1034; useLauncher.ts:128-134). In that case the x would do nothing. That is the only decision left; the question is below.",
+      "at": "2026-11-30T07:21:04.6270846Z",
+      "seconds": 90
+    },
+    {
+      "who": "you",
+      "text": "Hide it anyway, showing the empty-workspace state",
+      "at": "2026-11-30T07:34:36.6310326Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "That works. So the \u00D7 on the \u003E_ Console tab will hide the console group \u2014 the same thing Hide console does \u2014 leaving every shell mounted and running, and it will also work when the workspace has no terminals: the console goes away and the existing \u0022This workspace has no terminals.\u0022 empty state shows (App.tsx:955-961; EmptyState.tsx:9-16).\n\nOne code detail worth knowing: today hiding works by selecting the first terminal (App.tsx:674-679), so with zero terminals there is nothing to select and Hide console is disabled (App.tsx:1032-1034). To hide anyway, the selection has to be cleared rather than moved to a terminal. The launcher already treats an empty selection as \u0022no terminal\u0022 (useLauncher.ts:128-134, 164-168), so clearing it makes selectedTerminalId null and onConsole false (App.tsx:506) \u2014 which is exactly what reveals the empty state. The consoles stay mounted either way, so nothing stops running (App.tsx:1009-1021).\n\nSo the build is: put an \u00D7 on the Console tab like editor tabs have (TabStrip.tsx:76-88 vs 95-104), and give the hide path a no-terminal branch that clears the selection. I\u0027ll also enable the existing Hide console button in an empty workspace so the two hide paths agree \u2014 tell me if you\u0027d rather leave that button disabled.\n\nEverything else stays as it is: no shell is closed, stopped or prompted, and Console 1 keeps its disabled \u00D7 in the side list. Ready to build whenever you say.",
+      "at": "2026-11-30T07:34:36.6310358Z",
+      "seconds": 124
+    }
+  ],
+  "notes": [
+    {
+      "id": "N1",
+      "kind": "observation",
+      "text": "The \u003E_ Console tab in the workspace strip has no close control, while editor tabs in the same strip do have an x.",
+      "evidence": [
+        "src/features/terminals/TabStrip.tsx:76-88",
+        "src/features/terminals/TabStrip.tsx:95-104"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N2",
+      "kind": "observation",
+      "text": "Hiding the console is implemented by selecting a terminal; the console xterms stay mounted and running, only visually hidden.",
+      "evidence": [
+        "src/App.tsx:674-679",
+        "src/App.tsx:1009-1021",
+        "docs/ui-tidy-up-plan.md:303"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N3",
+      "kind": "observation",
+      "text": "In the side list, the first console\u0027s close button is deliberately disabled with the title \u0027The first console always stays open\u0027; every later console closes normally.",
+      "evidence": [
+        "src/features/terminals/ConsoleNav.tsx:82-90",
+        "src/features/terminals/ConsoleNav.test.tsx:54-59"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N4",
+      "kind": "observation",
+      "text": "The BRS specifies Console as the last fixed tab of a workspace and says console instances close with x (asking first if running), but says nothing about closing the Console tab group itself.",
+      "evidence": [
+        "BRS-app-launcher.md:305-306"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N5",
+      "kind": "hypothesis",
+      "text": "The Console group has no x because hiding, not closing, is the intended behaviour; the developer confirmed hide-and-keep-running.",
+      "evidence": [
+        ".devteam/runs/20261125-153618/feature-request.md:18",
+        ".devteam/runs/20261125-153618/feature-request.md:104",
+        "src/state/console.ts:58-71",
+        "Developer: \u0022Hide the console and keep shells running\u0022",
+        "src/App.tsx:674-679"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N6",
+      "kind": "observation",
+      "text": "The \u003E_ Console tab in the strip is the tab group, not a shell: it is \u0027never started itself\u0027 and selecting it only opens/focuses the group; individual consoles are closed from ConsoleNav, not the strip.",
+      "evidence": [
+        "src/state/console.ts:9",
+        "src/App.tsx:983",
+        "src/features/terminals/ConsoleNav.tsx:82-90",
+        "src/features/terminals/TabStrip.tsx:76-88"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N7",
+      "kind": "observation",
+      "text": "Hiding the strip Console group is a separate mechanism from closing: selecting another tab or Hide console hides it while the xterms stay mounted and running (R8); selecting a terminal is the documented hide path.",
+      "evidence": [
+        "src/App.tsx:674-679",
+        "src/App.tsx:1009-1021",
+        "docs/ui-tidy-up-plan.md:303",
+        ".devteam/runs/20261125-153618/feature-request.md:18"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N8",
+      "kind": "observation",
+      "text": "Hiding the console works by selecting a terminal; in a workspace with zero terminals there is no target, so Hide console is disabled and the console cannot currently be hidden.",
+      "evidence": [
+        "src/App.tsx:674-679",
+        "src/App.tsx:1032-1034",
+        "src/state/useLauncher.ts:128-134"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N9",
+      "kind": "observation",
+      "text": "Selecting an editor tab also visually hides the console while the console stays the selected terminal underneath, because the editor takes tab priority.",
+      "evidence": [
+        "src/state/workspaceTabs.ts:61",
+        "src/App.tsx:974-985"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N10",
+      "kind": "observation",
+      "text": "The empty-workspace state is the EmptyState \u0027This workspace has no terminals.\u0027 with an \u0027Add a terminal\u0027 button, rendered only when the workspace has zero terminals, the console is not selected, and no workspace editor is active.",
+      "evidence": [
+        "src/App.tsx:955-961",
+        "src/features/apps/EmptyState.tsx:9-16"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N11",
+      "kind": "observation",
+      "text": "Hiding the console currently works by selecting the workspace\u0027s first terminal; with zero terminals hideConsole does nothing and the ConsoleNav Hide console button is disabled with \u0027Only workspace: this workspace has no terminals.\u0027",
+      "evidence": [
+        "src/App.tsx:674-679",
+        "src/App.tsx:1032-1034"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N12",
+      "kind": "observation",
+      "text": "To hide with zero terminals the selection must be cleared, not moved to a terminal: selectedTerminalId falls back to terminals[0] ?? null, and the code already uses an empty string to mean no selection, so clearing yields null and onConsole becomes false.",
+      "evidence": [
+        "src/state/useLauncher.ts:128-134",
+        "src/state/useLauncher.ts:164-168",
+        "src/App.tsx:506"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N13",
+      "kind": "observation",
+      "text": "Console shells stay mounted and running while hidden: every console instance\u0027s TerminalHost is rendered regardless of selection and only its visible flag changes, so hiding in an empty workspace would also keep them running.",
+      "evidence": [
+        "src/App.tsx:1009-1021"
+      ],
+      "status": "confirmed"
+    }
+  ],
+  "needs": [],
+  "warnings": [],
+  "issue": "The workspace tab strip\u0027s \u003E_ Console tab should get an \u00D7 that hides the console group (keeping all shells running) instead of closing anything, and hiding must also work in a workspace with no terminals by clearing the selection so the existing empty-workspace state appears.",
+  "ready": true,
+  "missing": []
+}

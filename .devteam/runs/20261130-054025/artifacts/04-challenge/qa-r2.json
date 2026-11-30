@@ -1,0 +1,19 @@
+{
+  "findings": [
+    {
+      "cites": "USR-006",
+      "severity": "blocking",
+      "file": "src/styles/global.css",
+      "line": 12,
+      "evidence": "The destructive confirm sets color: var(--on-danger) (Dialog.module.css:54-58), and --on-danger is a single fixed dark value #14110a (global.css:12) that themeVars/applyTheme never override (src/themes/apply.ts:15-34). The fill is the theme's --red, written inline per theme by applyTheme: tinkerdeck-light #c0392b (src/themes/builtin.ts:72), classic-light #dc2626 (builtin.ts:168). WCAG contrast of #14110a is only 3.47:1 and 3.90:1 on those reds, below the 4.5:1 floor (dark themes pass: #f87171 6.81:1, #ef4444 5.01:1). The only contrast test, src/features/apps/components.test.tsx:363-373, reads global.css's fallback --red #ef4444 (the :root[data-theme=light] block never overrides --red), so it reports 5.01:1 and stays green while the rendered light-theme confirm fails. I re-ran the suite: it passes (only the pre-existing App.version failure remains).",
+      "description": "R2 acceptance 4 (confirm label meets 4.5:1 in both themes) and the accessibility NFR are broken at runtime in both light themes: the danger label drops to 3.47:1 / 3.90:1, and the test that claims to check both themes cannot fail because it validates a fallback colour that is never on screen. The label token needs to be theme-aware (white passes in light: 5.44:1 / 4.83:1) and the assertion must read the applied theme red (builtin.ts/themeVars), not global.css's fallback."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src/features/apps/SidePane.test.tsx:316-329 now reads the raw .close rule and asserts border 1px solid var(--border), background var(--panel-2), no width declaration, min-height 32px, no var(--accent)/var(--red) fill, plus a var(--accent) focus outline. Demoting the pane Close to a full-width filled block would fail these, so R1's 'Close stays normal and quieter than confirm' is now proven; the suite run confirms this test passes."
+    }
+  ]
+}

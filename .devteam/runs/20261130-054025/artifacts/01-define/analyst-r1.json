@@ -1,0 +1,257 @@
+{
+  "summary": "Side-pane confirmations in Tinkerdeck currently make the destructive confirm the faintest of three look-alike controls inside a plain, motionless pane, so people take a long time to notice them and the app behind still looks usable. This change makes the confirm action the one loud, full-width control, demotes the dismiss action (Cancel, Keep running, No thanks) to plain text, presents the confirmation on a raised card, slides the whole pane in with a short fade, and adds a frosted blur to the shared overlay so the app behind reads as temporarily unavailable. It is presentation-only: what each confirmation does, its permissions, its data and its focus behaviour stay unchanged.",
+  "roles": [
+    "Person using the app: triggers a side-pane confirmation (for example Stop and quit, Delete workspace, Delete branch, or Update and restart) and must notice, understand and be able to act on the confirm action.",
+    "Keyboard-only or reduced-motion user: does the same tasks without relying on animation or on colour alone."
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "In a side-pane confirmation with two or more actions, the first (confirm) action is the loudest control: a full-width, solid-filled button, while the last (dismiss) action is plain text with no border and no background, and the pane's own Close control stays clearly quieter than confirm.",
+      "rationale": "Today the confirm, the dismiss action and the pane Close all look about the same, and the destructive confirm is the faintest, so nothing singles out the action the user must take.",
+      "acceptance": [
+        "On opening a confirmation, the confirm action is a filled block spanning the pane's content width.",
+        "The dismiss action has no border and no background and uses muted text, and it is visibly less prominent than the confirm.",
+        "The pane's Close control keeps normal button styling but does not compete with the confirm for attention.",
+        "Each control keeps its role and accessible name, and the action order stays confirm first, dismiss last."
+      ],
+      "edgeCases": [
+        "A destructive confirmation (for example Delete workspace, Delete branch) is at least as prominent as a primary one, using a solid danger fill with a readable label.",
+        "With a genuine middle action (the switch-branch dialog's Switch anyway), only the last action becomes plain; the middle action keeps normal button styling.",
+        "A single-action information pane (Help, Find themes) has no confirm/dismiss pair, so its only Close button keeps normal button styling and is not demoted.",
+        "A long confirm label such as Stop all, switch, Start all wraps or fits and stays fully readable inside the full-width button.",
+        "The last-action Close/Escape behaviour and the first-action focus behaviour are unchanged."
+      ],
+      "pitfalls": [
+        "Do not demote a button merely because it is last in the markup: that would demote the only Close button in single-action panes and the middle action in three-action dialogs.",
+        "Do not make the dismiss action or the Close control equally loud as confirm, which would recreate the same ambiguity.",
+        "Do not rely on colour alone to distinguish the confirm action.",
+        "Do not let the danger fill make its label hard to read."
+      ],
+      "rules": ["USR-002", "USR-005", "USR-006", "TAU-012"],
+      "facts": [
+        { "subject": "confirm action", "attribute": "width", "op": "equals", "value": "100", "unit": "percent" },
+        { "subject": "confirm action", "attribute": "min-height", "op": "at-least", "value": "44", "unit": "px" },
+        { "subject": "dismiss action", "attribute": "border", "op": "equals", "value": "none" },
+        { "subject": "dismiss action", "attribute": "background", "op": "equals", "value": "transparent" }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "The confirm action reads as the button the user is expected to click, not as passive body text or a secondary option, at a glance and without hovering or focusing it.",
+      "rationale": "Users currently take a long time to know which control to press because the confirm looks like the quiet controls around it.",
+      "acceptance": [
+        "A first-time user can point at the confirm control without hovering or reading help text.",
+        "The confirm action is a full-width block with a minimum height of about 44px, a solid fill and a readable label.",
+        "A long label such as Delete workspace remains fully readable within the button.",
+        "The confirm label has at least 4.5:1 contrast against its fill in both themes."
+      ],
+      "edgeCases": [
+        "In a narrow pane the confirm remains a full-width, recognisable block and the label is not cut off.",
+        "In light and dark themes the confirm stays distinguishable from the pane and from the dismiss action.",
+        "While a confirm is busy (for example the label changes to Deleting…), it keeps the same loud appearance and stays identifiable as the action in progress.",
+        "The control looks clickable when it is neither hovered nor focused."
+      ],
+      "pitfalls": [
+        "Do not use a disabled-looking or very low-contrast style for the confirm action.",
+        "Do not let the label be the only thing showing that the control can be clicked; the shape and fill carry that too.",
+        "Do not rely on hover to reveal that this is the action to take."
+      ],
+      "rules": ["USR-002", "USR-006", "TAU-012"],
+      "facts": [
+        { "subject": "confirm action label", "attribute": "contrast ratio against its fill", "op": "at-least", "value": "4.5", "unit": ":1" }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "When a side-pane confirmation opens, the whole pane slides in with a short fade, on the desktop side panel and when the pane is full-width on a narrow window, so the user does not have to search the window edge for it.",
+      "rationale": "The pane opens silently at the window edge with no cue that something has appeared, after the old centred modal and its backdrop were removed.",
+      "acceptance": [
+        "A user who triggers a confirmation can tell that it has appeared without scanning the whole window.",
+        "The slide and fade complete in well under a quarter of a second and do not delay reading or acting on the confirmation.",
+        "The motion is the whole pane entering, on both the desktop side panel and the full-width pane at a narrow window.",
+        "With reduced motion enabled, the confirmation appears in place with no slide, while the card, the frosted dim and the loud confirm are still present."
+      ],
+      "edgeCases": [
+        "At a narrow window the pane is full-width; the slide still reads as an arrival rather than a wipe or a flicker.",
+        "The pane's own header, its content column and the dialog card do not animate separately from the pane surface.",
+        "The arrival never blocks or swallows a click on the confirm action while it is running.",
+        "The package's existing pane transition does not fight the new arrival effect or leave the pane in the wrong position."
+      ],
+      "pitfalls": [
+        "Do not animate the content column or the full-window overlay instead of the pane surface.",
+        "Do not let the header or content animate as separate elements, which would double the motion.",
+        "Do not make the arrival so subtle that it is effectively invisible, nor so long that a watching user has to wait.",
+        "Do not leave a second, slower pane transition running against the new one."
+      ],
+      "rules": ["PERF-001", "USR-001", "USR-003", "USR-006", "TAU-012"],
+      "facts": [
+        { "subject": "pane arrival animation", "attribute": "duration", "op": "equals", "value": "140", "unit": "ms" },
+        { "subject": "pane arrival animation", "attribute": "easing", "op": "equals", "value": "ease-out" },
+        { "subject": "pane arrival animation", "attribute": "slide", "op": "must-not", "value": "run when the user prefers reduced motion" }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "A side-pane confirmation is presented on a framed card: a bordered, rounded, raised surface with inner padding and a background that contrasts with the pane, so the confirmation reads as one self-contained thing to deal with.",
+      "rationale": "The pane is a flat, borderless column at the window edge, so a confirmation has no visual boundary; a card groups the heading, message and actions into a single raised object that needs attention.",
+      "acceptance": [
+        "The confirmation has a visible boundary, rounded corners, a raised look, inner padding and a background distinct from the pane.",
+        "The heading, the message and the actions sit together inside the frame.",
+        "The frame and its contents stay legible in both light and dark themes.",
+        "The pane's own Close control stays outside and above the card, unchanged in name and place."
+      ],
+      "edgeCases": [
+        "A long message or long action labels wrap or scroll inside the frame instead of overflowing or clipping it.",
+        "A narrow pane keeps the frame and its padding without crushing the full-width confirm button.",
+        "A one-line confirmation still shows the frame, so it is not mistaken for loose text.",
+        "If the package's pane already draws its own rounded, shadowed edge at the window, the card must not read as a distracting box within a box; it still reads as one distinct raised surface."
+      ],
+      "pitfalls": [
+        "Do not let the frame's border or shadow outshout the confirm action.",
+        "Do not move the pane's Close control inside the frame.",
+        "Do not clip, hide or overlap the confirmation's text and actions."
+      ],
+      "rules": ["USR-005", "USR-006", "TAU-012"],
+      "facts": [
+        { "subject": "confirmation card", "attribute": "padding", "op": "between", "value": "18-20", "unit": "px" },
+        { "subject": "confirmation card", "attribute": "border width", "op": "equals", "value": "1", "unit": "px" },
+        { "subject": "confirmation card", "attribute": "width", "op": "equals", "value": "100", "unit": "percent" },
+        { "subject": "confirmation card", "attribute": "background", "op": "equals", "value": "var(--panel-2)" }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "When a side-pane confirmation opens, a frosted overlay sits between the pane and the rest of the window, dimming and blurring the app content behind the pane while the pane, its card and its controls stay sharp and undimmed, and clicks aimed at the content behind do not reach it.",
+      "rationale": "The pane currently opens over fully lit, apparently usable app content; a frosted dim communicates that the components underneath are temporarily unavailable, and the side-pane package's own overlay already supplies the dim.",
+      "acceptance": [
+        "Opening a confirmation blurs and dims the app content behind the pane, while the pane, its card and its controls stay sharp and undimmed.",
+        "The frosted dim covers the window behind the pane, including at a narrow window where the pane is full-width.",
+        "The confirm, dismiss and Close controls remain visible, readable and clickable while the frosted overlay is shown, and clicks aimed at the dimmed content behind do not reach it.",
+        "The frosted dim is legible in both light and dark themes."
+      ],
+      "edgeCases": [
+        "The app adds no second dark tint by default; the result is the package's existing dim plus the frost, not a darker or murkier window.",
+        "The frost appears with the confirmation and disappears with it; it never lingers over the app after the pane closes.",
+        "A confirmation never sits underneath the command palette, because the palette closes before a confirming action runs.",
+        "At a narrow window the full-width pane still sits above the frost and stays sharp while the content around it is dimmed.",
+        "Because the frost is on the shared overlay, the other blocking panes (Help, Find themes, update progress, the branch picker and the git confirmations) are frosted too; this is accepted."
+      ],
+      "pitfalls": [
+        "Do not blur or dim the pane or the confirmation card itself.",
+        "Do not let the overlay swallow clicks aimed at the confirm, dismiss or Close controls.",
+        "Do not choose a blur so strong or a dim so dark that the app behind looks broken rather than temporarily unavailable.",
+        "Do not stack an extra tint on top of the package's existing dim without confirming the built window is too weak."
+      ],
+      "rules": ["PERF-001", "USR-001", "USR-003", "USR-006", "TAU-012"],
+      "facts": [
+        { "subject": "overlay backdrop blur", "attribute": "radius", "op": "between", "value": "2-3", "unit": "px" }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "The new visual behaviour is proven by automated checks that read the stylesheets directly, because the test renderer does not paint CSS, and the existing dialog behaviour tests stay in place and pass unchanged.",
+      "rationale": "Shadows, animation and backdrop-filter are invisible to the DOM test renderer, so without stylesheet-level checks a regression in the very thing this change is about would go unnoticed.",
+      "acceptance": [
+        "Automated checks assert the confirm action's full width and minimum height, the solid danger fill with a readable foreground, and the plain dismiss styling (no border, transparent background).",
+        "Automated checks assert the card's border, radius, shadow, padding and panel-2 background.",
+        "Automated checks assert that the pane arrival animation is declared at 140ms with the pane selector and that a reduced-motion block turns it off.",
+        "Automated checks assert that the shared overlay carries a backdrop blur with the webkit-prefixed form.",
+        "Existing role/name, focus, Escape and close/cancel tests still pass, and tests that freeze current behaviour exist before the styles change."
+      ],
+      "edgeCases": [
+        "The stylesheet check fails if a declaration is removed, not only if the file is missing.",
+        "Both stylesheets are covered: the confirmation card/actions and the shared overlay/pane animation.",
+        "A check that only looks for a class name, without the declarations, does not count as proving the visual behaviour."
+      ],
+      "pitfalls": [
+        "Do not weaken, rewrite or delete existing role/name or Escape tests to make the change pass.",
+        "Do not rely on jsdom to compute layout, shadows or animation; it paints none of them.",
+        "Do not test only the component markup while the actual visual rules go unchecked."
+      ],
+      "rules": ["USR-004", "USR-003"],
+      "facts": []
+    }
+  ],
+  "outOfScope": [
+    "Changing which action receives focus when a confirmation opens, including Enter triggering a destructive action.",
+    "Trapping or containing keyboard focus inside the pane, or making the content behind the pane inert for assistive technology, while a confirmation is open.",
+    "Adding a second dark tint on top of the side-pane package's existing overlay dim.",
+    "Changing what any confirmation does, its permissions or the underlying data.",
+    "Redesigning side-pane parts other than confirmation presentation, the frosted overlay and the pane's arrival animation.",
+    "Moving the pane's Close control inside the new card.",
+    "Changing the package's own pane styling beyond the arrival animation.",
+    "Changing Help, Find themes or the update progress content beyond whatever the shared overlay does to them.",
+    "Restyling the non-blocking panes (the add/edit workspace form and the git drawer), which do not render the shared blocking overlay.",
+    "Changing the command palette or its backdrop."
+  ],
+  "nonFunctional": [
+    {
+      "area": "accessibility",
+      "statement": "Keyboard and assistive-technology users keep every control reachable and identifiable, the confirm has a full 44px target and a readable label, colour is never the only signal, and the arrival motion is suppressed for users who prefer reduced motion.",
+      "acceptance": "With reduced motion enabled the confirmation appears with no slide but keeps the card, frost and loud confirm; each control keeps its accessible name and visible focus; the confirm label meets 4.5:1 contrast in both themes."
+    },
+    {
+      "area": "performance",
+      "statement": "The change adds no continuous animation, timer or polling, and the one-off 140ms slide plus a small fixed blur stay responsive on the lowest-spec machine the app runs on.",
+      "acceptance": "Opening a confirmation completes its arrival in under 250ms without blocking reading or clicking; no repeating animation or new timer/listener is introduced; the blur radius stays between 2 and 3px."
+    },
+    {
+      "area": "reliability",
+      "statement": "The card, the dim and the confirm styling render correctly in both light and dark themes and at narrow widths, and the existing Escape, close and dismiss behaviour is unchanged.",
+      "acceptance": "In both themes the confirm and card stay distinct from the pane background; at a 360px-wide window the full-width pane still shows the card, the frost and the controls; Escape, Close and the dismiss action behave as before."
+    }
+  ],
+  "risks": [
+    "Making destructive confirmations louder can make accidental confirmation easier; the dismiss action must stay easy to reach and clearly distinct.",
+    "A strong arrival effect may be unwelcome to users who open confirmations often; reduced motion must remove the slide.",
+    "The slide must target the package's generated pane class, while the package already applies a 0.5s bounce transition and injects its stylesheet at runtime, so specificity and timing must be handled carefully.",
+    "A broad class-substring selector for the pane also matches the package's header and content classes, which could animate those separately.",
+    "The package pane already draws a rounded, shadowed edge, so the new card can read as a box within a box; the built window must be checked.",
+    "The package's dark overlay dim is already strong, so an extra tint would over-darken the window.",
+    "Backdrop blur can be expensive to paint on weak hardware, so the blur radius must stay small and static.",
+    "Because the frost is shared, Help, Find themes, the update progress pane, the branch picker and the git confirmations are also frosted; this is accepted but changes those screens.",
+    "The contrast ratios in the request were computed from theme hex values, not measured on a rendered screen; the built window should confirm the label is readable."
+  ],
+  "tensions": [
+    {
+      "requirements": ["R1", "R4"],
+      "scenario": "Giving the card a heavy border and a deep shadow makes the confirmation stand out, but pulls the eye to the frame instead of the full-width confirm button. Making the frame quieter so R1 dominates can leave the confirmation looking like loose content on the pane with no boundary."
+    },
+    {
+      "requirements": ["R3", "R5"],
+      "scenario": "R3 promises the whole pane arrives in under a quarter of a second with a fade, while R5 adds a full-window backdrop blur that must be painted at the same moment. On the lowest-spec machine the blur can make the slide stutter, so a smoother arrival may mean a weaker blur or vice versa."
+    }
+  ],
+  "glossary": [
+    "Confirm action: the first action in a side-pane confirmation that carries out the operation being confirmed (for example Delete, Stop and quit, Update and restart).",
+    "Dismiss action: the last action in a confirmation that cancels it without doing the operation (labelled Cancel, Keep running or No thanks).",
+    "Side pane: the right-hand panel, painted by jattac.libs.web.zest-responsive-layout, that hosts confirmations and other dialogs; at a narrow window it becomes a full-width pane.",
+    "Card: the bordered, rounded, raised surface on which a confirmation's heading, message and actions sit.",
+    "Slide-in: the brief animation, with a short fade, as the whole pane arrives when a confirmation opens.",
+    "Frosted dim: the dimmed and blurred full-window overlay between the pane and the app content behind it, so that content reads as temporarily unavailable."
+  ],
+  "questions": [],
+  "coverage": [
+    { "topic": "users", "status": "assumed", "note": "The existing local person using the desktop app who triggers a confirmation; no new roles, accounts or permissions are introduced." },
+    { "topic": "data", "status": "not-applicable", "note": "Nothing is stored or changed; this is a presentation-only change." },
+    { "topic": "permissions", "status": "not-applicable", "note": "Who may perform each confirmed action, including the workspace-scoped git confirmations, is unchanged." },
+    { "topic": "validation", "status": "not-applicable", "note": "No new input is collected; existing form validation such as the explorer name field is untouched." },
+    { "topic": "states", "status": "assumed", "note": "The confirmation states are unchanged: two or more actions, zero actions while the update is busy, and single-action Help/Find themes panes keep their behaviour. Only appearance and the pane's arrival change, in both themes and at narrow widths." },
+    { "topic": "duplicates", "status": "not-applicable", "note": "Double-submit and duplicate behaviour of the confirmed actions is unchanged." },
+    { "topic": "volume", "status": "not-applicable", "note": "No lists, searching, sorting or paging are involved." },
+    { "topic": "deletion", "status": "not-applicable", "note": "What deletion means, including the Recycle Bin behaviour and the git safe-then-force delete, is unchanged; only the button presentation changes." },
+    { "topic": "privacy", "status": "not-applicable", "note": "No personal or sensitive data is added, displayed or logged." },
+    { "topic": "quality", "status": "answered", "note": "The request fixes 140ms ease-out with a short fade, a reduced-motion opt-out, a 2-3px backdrop blur with no extra tint by default, legible light and dark themes, and stylesheet-level verification; blur paint cost is kept low by the small fixed radius." }
+  ],
+  "assumptions": [
+    "Scope is every side-pane confirmation that renders through the shared Dialog, including the git branch/tag confirmations (verified in code to use Dialog), plus the shared overlay and pane arrival for the other blocking panes.",
+    "The frost is blur-only first with no extra tint; rgba(3,6,16,0.45) is added only if the built window still looks too weak, and the package's own dim is not otherwise replaced.",
+    "The arrival is 140ms ease-out with a short fade and is removed when the user prefers reduced motion; the developer specified the slide but not the timing.",
+    "The package pane already draws a rounded, shadowed edge and applies a 0.5s bounce transition, so the card avoids a distracting double frame and the arrival must win over the package transition.",
+    "The danger confirm uses a solid --red fill with a label of at least 4.5:1, and the primary confirm uses a solid --accent fill with var(--on-accent).",
+    "The pane's Close control stays where it is, above the card, with the same name and tests.",
+    "Action order stays confirm first and dismiss last; first-action focus and Enter behaviour are deliberately unchanged.",
+    "Non-blocking panes (the add/edit workspace form and the git drawer) keep their current presentation because they do not render the shared blocking overlay."
+  ]
+}

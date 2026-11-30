@@ -19,10 +19,18 @@
 }
 .actions {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 8px;
   margin-top: 18px;
+}
+/* The confirm is the first action and the only one that becomes the loud, full-width block. A
+   single-action pane (only Close) and the middle action of a three-action dialog keep the normal
+   button styling, because the selector needs both :first-child and :not(:last-child) (R1, R2). */
+.actions > .btn:first-child:not(:last-child) {
+  width: 100%;
+  min-height: 44px;
+  align-self: stretch;
 }
 .btn {
   height: auto;
@@ -41,7 +49,18 @@
   color: var(--on-accent);
   font-weight: 600;
 }
+/* A destructive confirm is at least as loud as a primary one: a solid red fill with a dark label
+   that stays readable in both themes, instead of the old faint 24% wash (R1, R2). */
 .danger {
-  background: color-mix(in srgb, var(--red) 24%, var(--panel-2));
-  border-color: color-mix(in srgb, var(--red) 60%, var(--border));
+  background: var(--red);
+  border-color: var(--red);
+  color: var(--on-danger);
+  font-weight: 600;
+}
+/* The dismiss action is plain text: no border, no background, muted label, normal button height
+   so it never competes with the confirm for attention (R1). */
+.plain {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
 }

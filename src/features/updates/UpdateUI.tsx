@@ -50,7 +50,7 @@ export function UpdateDialog({ info, phase, progress, error, runningCount, onIns
           ? []
           : [
               { label: "Update and restart", kind: "primary", onClick: onInstall },
-              { label: "Cancel", onClick: onClose },
+              { label: "Cancel", kind: "plain", onClick: onClose },
             ]
       }
     >

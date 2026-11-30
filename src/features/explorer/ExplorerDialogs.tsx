@@ -91,7 +91,7 @@ export function ExplorerDialogs({ prompt, busy, onSubmit, onCancel }: ExplorerDi
         title={`Delete ${prompt.entry.name}?`}
         actions={[
           { label: busy ? "Deleting…" : "Delete", kind: "danger", onClick: () => !busy && onSubmit("") },
-          { label: "Cancel", onClick: onCancel },
+          { label: "Cancel", kind: "plain", onClick: onCancel },
         ]}
       >
         <p>
@@ -126,8 +126,8 @@ export function ExplorerDialogs({ prompt, busy, onSubmit, onCancel }: ExplorerDi
     <Dialog
       title={title}
       actions={[
-        { label: busy ? "Working…" : submitLabel, onClick: submit },
-        { label: "Cancel", onClick: onCancel },
+        { label: busy ? "Working…" : submitLabel, kind: "primary", onClick: submit },
+        { label: "Cancel", kind: "plain", onClick: onCancel },
       ]}
     >
       <label className={styles.label}>

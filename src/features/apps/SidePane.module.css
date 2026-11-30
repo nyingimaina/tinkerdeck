@@ -30,3 +30,26 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* The whole blocking pane arrives with one short slide and fade, so the user does not have to
+   search the window edge for it. Only the pane surface moves: the .overlay prefix excludes the
+   non-blocking panes (the add/edit form and the git drawer), and the trailing __ keeps the
+   package's header and content columns out of the animation (R3). No fill mode, so the inline
+   drag transform is back in charge once the 140ms arrival is over. */
+@keyframes sidePaneArrival {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.overlay [class*="ZestResponsiveLayout-module_sidePane__"] {
+  animation: sidePaneArrival 140ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .overlay [class*="ZestResponsiveLayout-module_sidePane__"] {
+    animation: none;
+  }
+}

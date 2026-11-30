@@ -77,7 +77,7 @@ function TagDialog({ git, commit, onClose }: { git: GitController; commit: strin
       title="New tag"
       actions={[
         { label: "Create tag", kind: "primary", onClick: () => void submit() },
-        { label: "Cancel", onClick: onClose },
+        { label: "Cancel", kind: "plain", onClick: onClose },
       ]}
     >
       <p className={styles.muted}>On commit {commit.slice(0, 7)}</p>
@@ -152,7 +152,7 @@ function CreateBranchDialog({
       title={label}
       actions={[
         { label: "Create branch", kind: "primary", onClick: () => void submit() },
-        { label: "Cancel", onClick: onClose },
+        { label: "Cancel", kind: "plain", onClick: onClose },
       ]}
     >
       <label className={styles.field}>
@@ -197,7 +197,7 @@ function RenameBranchDialog({ git, name, onClose }: { git: GitController; name: 
       title={`Rename ${name}`}
       actions={[
         { label: "Rename", kind: "primary", onClick: () => void submit() },
-        { label: "Cancel", onClick: onClose },
+        { label: "Cancel", kind: "plain", onClick: onClose },
       ]}
     >
       <label className={styles.field}>
@@ -256,7 +256,7 @@ function DeleteBranchDialog({ git, name, onClose }: { git: GitController; name: 
         title={`Delete ${name}?`}
         actions={[
           { label: "Delete anyway", kind: "danger", onClick: () => void force() },
-          { label: "Cancel", onClick: onClose },
+          { label: "Cancel", kind: "plain", onClick: onClose },
         ]}
       >
         <p className={styles.formError}>{unmerged}</p>
@@ -272,7 +272,7 @@ function DeleteBranchDialog({ git, name, onClose }: { git: GitController; name: 
       title={`Delete ${name}?`}
       actions={[
         { label: "Delete branch", kind: "danger", onClick: () => void safe() },
-        { label: "Cancel", onClick: onClose },
+        { label: "Cancel", kind: "plain", onClick: onClose },
       ]}
     >
       <p>
@@ -299,7 +299,7 @@ function DeleteTagDialog({ git, name, onClose }: { git: GitController; name: str
       title={`Delete tag ${name}?`}
       actions={[
         { label: "Delete tag", kind: "danger", onClick: () => void run() },
-        { label: "Cancel", onClick: onClose },
+        { label: "Cancel", kind: "plain", onClick: onClose },
       ]}
     >
       <p>
@@ -325,7 +325,7 @@ function PushTagDialog({ git, name, onClose }: { git: GitController; name: strin
       title={`Push tag ${name}?`}
       actions={[
         { label: "Push tag", kind: "primary", onClick: () => void run() },
-        { label: "Cancel", onClick: onClose },
+        { label: "Cancel", kind: "plain", onClick: onClose },
       ]}
     >
       <p>
@@ -352,7 +352,7 @@ function DeleteRemoteTagDialog({ git, name, onClose }: { git: GitController; nam
       title={`Delete tag ${name} on the remote?`}
       actions={[
         { label: "Delete on remote", kind: "danger", onClick: () => void run() },
-        { label: "Cancel", onClick: onClose },
+        { label: "Cancel", kind: "plain", onClick: onClose },
       ]}
     >
       <p>

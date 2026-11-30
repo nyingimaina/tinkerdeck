@@ -1,0 +1,17 @@
+{
+  "summary": "Fixed QA-8: the danger confirm's label is now theme-aware. Added --on-danger: #ffffff to the :root[data-theme=\"light\"] block in global.css (white gives 5.44:1 on tinkerdeck-light #c0392b and 4.83:1 on classic-light #dc2626), while dark themes keep the dark #14110a fallback (6.81:1 / 5.01:1). Replaced the ineffective contrast test in components.test.tsx, which read global.css's never-rendered --red fallback, with one that reads each built-in theme's actually applied --red via themeVars(BUILTIN_THEMES) and the label from the matching data-theme block, so it fails if the light label is dark. No other production change.",
+  "tests": [
+    { "name": "R1/R2: the first of several actions is a full-width, 44px block stacked above the rest", "file": "src/features/apps/components.test.tsx", "requirements": ["R1", "R2"] },
+    { "name": "R1: only the first of two-or-more actions is enlarged, so a lone Close and a middle action stay normal", "file": "src/features/apps/components.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: the dismiss action is plain text with no border and no background", "file": "src/features/apps/components.test.tsx", "requirements": ["R1"] },
+    { "name": "R2: the primary confirm is a solid accent fill with a readable label, not a faint wash", "file": "src/features/apps/components.test.tsx", "requirements": ["R2"] },
+    { "name": "R1/R2: a destructive confirm gets the solid danger fill and the dark readable label", "file": "src/features/apps/components.test.tsx", "requirements": ["R1", "R2"] },
+    { "name": "R2: the danger label token meets 4.5:1 on every built-in theme's applied red", "file": "src/features/apps/components.test.tsx", "requirements": ["R2"] },
+    { "name": "R1: the pane's own Close stays a normal bordered button, quieter than the full-width confirm", "file": "src/features/apps/SidePane.test.tsx", "requirements": ["R1"] },
+    { "name": "R3: the whole pane arrives with a short slide-and-fade keyframe", "file": "src/features/apps/SidePane.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: the 140ms ease-out arrival runs on the blocking pane surface, not the overlay or its columns", "file": "src/features/apps/SidePane.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: the arrival is a one-shot motion with no fill mode or second transition fighting it", "file": "src/features/apps/SidePane.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: reduced motion removes the slide while the fixed pane and its confirm stay put", "file": "src/features/apps/SidePane.test.tsx", "requirements": ["R3"] }
+  ],
+  "kickbacks": []
+}

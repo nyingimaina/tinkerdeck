@@ -263,3 +263,68 @@ describe("SidePane", () => {
     expect(screen.getByText("form")).toBeInTheDocument();
   });
 });
+
+// The window's test renderer paints no CSS (vite.config.ts sets test.css false), so the pane's
+// arrival rules are read from the stylesheet raw, the same way CommandPalette.styles.test.ts does.
+const paneCss = readFileSync(`${cwd}/src/features/apps/SidePane.module.css`, "utf8");
+const escapeSelector = (selector: string) => selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const cssBlock = (source: string, selector: string): string =>
+  new RegExp(`${escapeSelector(selector)}\\s*\\{([^}]*)\\}`).exec(source)?.[1] ?? "";
+const cssDeclaration = (block: string, property: string): string =>
+  new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+);`).exec(block)?.[1]?.trim() ?? "";
+// The .overlay prefix keeps the non-blocking panes (add/edit form, git drawer) out; the trailing
+// __ matches only the pane surface, not the package's header or content columns (R3).
+const paneSurfaceSelector = '.overlay [class*="ZestResponsiveLayout-module_sidePane__"]';
+const reducedMotion = paneCss.slice(paneCss.indexOf("@media (prefers-reduced-motion: reduce)"));
+
+describe("Side pane arrival styling (R3)", () => {
+  it("R3: the whole pane arrives with a short slide-and-fade keyframe", () => {
+    const frames = /@keyframes\s+sidePaneArrival\s*\{([\s\S]*?)\n\}/.exec(paneCss)?.[1] ?? "";
+    expect(frames).toContain("opacity: 0");
+    expect(frames).toContain("translateX(24px)");
+    expect(frames).toContain("opacity: 1");
+    expect(frames).toContain("translateX(0)");
+    // Only composited opacity/transform move: no wipe/width/clip motion, and no pointer-events
+    // change that could swallow a click on the confirm while the arrival runs.
+    expect(frames).not.toMatch(/\b(?:width|height|clip-path)\b/);
+    expect(frames).not.toContain("pointer-events");
+  });
+
+  it("R3: the 140ms ease-out arrival runs on the blocking pane surface, not the overlay or its columns", () => {
+    const ruleBlock = cssBlock(paneCss, paneSurfaceSelector);
+    expect(cssDeclaration(ruleBlock, "animation")).toBe("sidePaneArrival 140ms ease-out");
+    // The overlay wrapper itself and the package's header/content remain outside the motion.
+    expect(cssDeclaration(cssBlock(paneCss, ".overlay"), "animation")).toBe("");
+    expect(paneSurfaceSelector).not.toContain("_sidePaneHeader");
+    expect(paneSurfaceSelector).not.toContain("_sidePaneContent");
+  });
+
+  it("R3: the arrival is a one-shot motion with no fill mode or second transition fighting it", () => {
+    const ruleBlock = cssBlock(paneCss, paneSurfaceSelector);
+    expect(ruleBlock).not.toContain("infinite");
+    expect(ruleBlock).not.toMatch(/\b(?:forwards|backwards|both)\b/);
+    expect(ruleBlock).not.toContain("transition");
+  });
+
+  it("R3: reduced motion removes the slide while the fixed pane and its confirm stay put", () => {
+    expect(paneCss).toContain("@media (prefers-reduced-motion: reduce)");
+    const ruleBlock = cssBlock(reducedMotion, paneSurfaceSelector);
+    expect(cssDeclaration(ruleBlock, "animation")).toBe("none");
+  });
+});
+
+describe("Side pane close control (R1)", () => {
+  it("R1: the pane's own Close stays a normal bordered button, quieter than the full-width confirm", () => {
+    const close = cssBlock(paneCss, ".close");
+    // A normal button: a bordered, panel-coloured control, not a solid accent/red fill.
+    expect(cssDeclaration(close, "border")).toBe("1px solid var(--border)");
+    expect(cssDeclaration(close, "background")).toBe("var(--panel-2)");
+    expect(cssDeclaration(close, "width")).toBe("");
+    // It keeps the small 32px height instead of the 44px full-width confirm block, and never
+    // borrows the confirm's accent/red fill, so it does not compete for attention.
+    expect(cssDeclaration(close, "min-height")).toBe("32px");
+    expect(close).not.toMatch(/var\(--(?:accent|red)\)/);
+    // Demoting it still leaves focus visible, so the control stays keyboard-reachable.
+    expect(cssDeclaration(cssBlock(paneCss, ".close:focus-visible"), "outline")).toContain("var(--accent)");
+  });
+});

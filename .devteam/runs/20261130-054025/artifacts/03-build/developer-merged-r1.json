@@ -1,0 +1,78 @@
+{
+  "summary": "Implemented slice 1 of revision 1 (R1, R2) as CSS plus action-kind attributes, and added the R3 pane-arrival stylesheet from the same design. Dialog.module.css now stacks actions vertically, makes the first action of any two-or-more-action dialog a full-width 44px block via .actions \u003E .btn:first-child:not(:last-child) (so a lone Close and the switch-branch middle action stay normal), gives .danger a solid var(--red) fill with the new --on-danger label, and adds a borderless transparent .plain rule for the dismiss. Every multi-action Dialog call site marks its last action kind:\u0022plain\u0022 (six CommandPalette confirmations, both Explorer prompts, the non-busy update Cancel, all eight git branch/tag Cancels) and the explorer create/rename submit is kind:\u0022primary\u0022. global.css adds --on-danger (#14110a) to :root, which measures 5.0:1 on --red (#ef4444) in both themes. SidePane.module.css adds @keyframes sidePaneArrival (opacity 0/translateX(24px) to 1/0) at 140ms ease-out on .overlay [class*=\u0022ZestResponsiveLayout-module_sidePane__\u0022], which only matches the blocking pane surface (not header/content or non-blocking panes), with a prefers-reduced-motion animation:none override. The raw-stylesheet checks live in the existing components.test.tsx (node:fs readFileSync), so no new test file is created and the existing role/name/focus/Escape/close tests are untouched. npm run lint, the six affected test files (117 tests) and npm run build pass. Built slice 2 of revision 1: the SidePaneStylesTest in src/features/apps/SidePane.test.tsx (R3), by adding four raw-stylesheet checks beside the existing pane tests, with no new test file. They assert the sidePaneArrival keyframes (opacity/translateX only, no wipe/width/clip motion and no pointer-events change), that the 140ms ease-out animation targets only the blocking pane surface via the .overlay-prefixed class-substring selector (never the overlay, package header or content columns), that the arrival is a one-shot motion with no fill mode or competing transition, and that prefers-reduced-motion sets animation:none. The R1/R2 styling, danger token, call-site action kinds and SidePane.module.css arrival animation already existed from the earlier part of this step and were checked, not rebuilt. npm run lint and npm run build pass; the full vitest run passes 893 tests with one pre-existing, out-of-scope failure in src/App.version.test.tsx (it asserts 2.6.0 while every version file, including HEAD, is 2.6.1).",
+  "tests": [
+    {
+      "name": "R1/R2: the first of several actions is a full-width, 44px block stacked above the rest",
+      "file": "src/features/apps/components.test.tsx",
+      "requirements": [
+        "R1",
+        "R2"
+      ]
+    },
+    {
+      "name": "R1: only the first of two-or-more actions is enlarged, so a lone Close and a middle action stay normal",
+      "file": "src/features/apps/components.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: the dismiss action is plain text with no border and no background",
+      "file": "src/features/apps/components.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R2: the primary confirm is a solid accent fill with a readable label, not a faint wash",
+      "file": "src/features/apps/components.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R1/R2: a destructive confirm gets the solid danger fill and the dark readable label",
+      "file": "src/features/apps/components.test.tsx",
+      "requirements": [
+        "R1",
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: the danger label token meets 4.5:1 on the theme red in both themes",
+      "file": "src/features/apps/components.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R3: the whole pane arrives with a short slide-and-fade keyframe",
+      "file": "src/features/apps/SidePane.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: the 140ms ease-out arrival runs on the blocking pane surface, not the overlay or its columns",
+      "file": "src/features/apps/SidePane.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: the arrival is a one-shot motion with no fill mode or second transition fighting it",
+      "file": "src/features/apps/SidePane.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: reduced motion removes the slide while the fixed pane and its confirm stay put",
+      "file": "src/features/apps/SidePane.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

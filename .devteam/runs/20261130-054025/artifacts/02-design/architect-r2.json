@@ -1,0 +1,82 @@
+{
+  "summary": "Presentation-only change to the existing shared Dialog/SidePane stack; no new component, framework, dependency, command or data. R1/R2 live in Dialog.module.css and its call sites: .actions becomes a vertical stack, and the first action of a multi-action dialog is made a full-width 44px block via .actions > .btn:first-child:not(:last-child) (the :not(:last-child) keeps the single Close action of Help/Find themes at normal size). Fill stays with the existing kind classes, so Dialog.tsx and its focus/last-action semantics are untouched; .danger becomes a solid var(--red) with a #14110a label (~5.0:1, since --on-accent is #ffffff in the light theme and white on red is only ~3.8:1), and a new .plain rule (border:0, transparent, var(--muted)) demotes the dismiss action. kind:\"plain\" is added at every last action of a multi-action Dialog: CommandPalette (Stop and save, Delete, Stop and close, the switch-branch Cancel, No thanks, Keep running), ExplorerDialogs (Delete, the form Cancel) and UpdateUI (Cancel), plus the eight branch/tag confirmations in GitDialogs.tsx, which the survey confirms also use the shared Dialog; the middle 'Switch anyway' action and single-action Close panes stay normal. ExplorerDialogs' create/rename submit also gets kind:\"primary\", because it is the dialog's confirm action and had no kind, so without it the demoted Cancel would be the only styled action. R3 lives only in SidePane.module.css: a @keyframes slide+fade (opacity 0 / translateX(24px) to 1 / 0) runs 140ms ease-out on the package's own pane element through `.overlay [class*=\"ZestResponsiveLayout-module_sidePane__\"]`. The `__` suffix matches only the pane surface (header/content are ..._sidePaneHeader__/..._sidePaneContent__), so the header, content column and dialog card do not animate separately; the same selector covers the full-width mobileOverlay pane, and a prefers-reduced-motion: reduce block sets animation:none. The shared overlay (R5) and the card (R4) are other steps and are not touched. Scale and cost: static CSS only, one short GPU-composited transform/opacity animation when a blocking pane mounts, then no animation; no per-render work, no JS, no polling, no network, storage or data growth. The package's own long transition is not triggered because the pane is mounted visible:true, and the orphan .bounce class has no CSS rule. Because jsdom paints no CSS (and vite test.css is false), the new visual rules are proven by two raw-stylesheet tests read with readFileSync, following CommandPalette.styles.test.ts; the existing role/name dialog tests are left unchanged.",
+  "impact": {
+    "touches": [
+      "src/features/apps/Dialog.module.css (vertical action stack, full-width 44px confirm, solid danger fill, new .plain rule)",
+      "src/features/apps/SidePane.module.css (pane arrival keyframes + reduced-motion guard)",
+      "src/features/command-palette/CommandPalette.tsx (six dismiss actions gain kind:\"plain\")",
+      "src/features/explorer/ExplorerDialogs.tsx (Cancel becomes plain; create/rename submit gains kind:\"primary\")",
+      "src/features/updates/UpdateUI.tsx (Cancel becomes plain)",
+      "src/features/git/GitDialogs.tsx (eight branch/tag Cancel actions gain kind:\"plain\")",
+      "src/features/apps/Dialog.styles.test.ts and src/features/apps/SidePane.styles.test.ts (new raw-stylesheet tests)"
+    ],
+    "reuses": [
+      "src/features/apps/Dialog.tsx DialogAction.kind and styles[a.kind]; 'plain' is already in the type, so no TS change",
+      "src/features/apps/SidePane.tsx and the jattac.libs.web.zest-responsive-layout pane surface and .overlay",
+      "src/styles/global.css tokens --red, --accent, --on-accent, --muted, --panel, --panel-2, --border, --radius, --shadow",
+      "src/features/command-palette/CommandPalette.styles.test.ts raw readFileSync test pattern",
+      "existing role/accessible-name dialog tests in components.test.tsx and SidePane.test.tsx (unchanged)"
+    ],
+    "adds": [
+      ".plain rule in Dialog.module.css",
+      "vertical .actions stack and .actions > .btn:first-child:not(:last-child) width/min-height rules",
+      "solid var(--red) danger fill with a dark #14110a label",
+      "@keyframes pane arrival and a prefers-reduced-motion: reduce override in SidePane.module.css",
+      "src/features/apps/Dialog.styles.test.ts",
+      "src/features/apps/SidePane.styles.test.ts"
+    ]
+  },
+  "scope": [
+    "src/features/apps/Dialog.module.css",
+    "src/features/apps/SidePane.module.css",
+    "src/features/apps/Dialog.styles.test.ts",
+    "src/features/apps/SidePane.styles.test.ts",
+    "src/features/command-palette/CommandPalette.tsx",
+    "src/features/explorer/ExplorerDialogs.tsx",
+    "src/features/updates/UpdateUI.tsx",
+    "src/features/git/GitDialogs.tsx"
+  ],
+  "components": [
+    {
+      "name": "DialogActionStyles",
+      "path": "src/features/apps/Dialog.module.css",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "CommandPaletteConfirmActions",
+      "path": "src/features/command-palette/CommandPalette.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "ExplorerConfirmDialogs",
+      "path": "src/features/explorer/ExplorerDialogs.tsx",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "UpdateConfirmDialog",
+      "path": "src/features/updates/UpdateUI.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "GitConfirmDialogs",
+      "path": "src/features/git/GitDialogs.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "DialogStylesTest",
+      "path": "src/features/apps/Dialog.styles.test.ts",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "SidePaneArrivalStyles",
+      "path": "src/features/apps/SidePane.module.css",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "SidePaneStylesTest",
+      "path": "src/features/apps/SidePane.styles.test.ts",
+      "requirements": ["R3"]
+    }
+  ],
+  "additions": []
+}

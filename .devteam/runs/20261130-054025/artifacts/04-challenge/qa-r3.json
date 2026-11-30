@@ -1,0 +1,35 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/command-palette/CommandPalette.tsx",
+      "line": 199,
+      "evidence": "The switch-branch dialog's middle action (Switch anyway, CommandPalette.tsx:201) correctly has no kind, and every last/dismiss action carries kind: \"plain\". But no test asserts those call-site assignments: components.test.tsx:336-341 only proves the CSS selector never enlarges a middle/lone action, and 343-348 only proves the .plain rule's declarations. If the middle action were changed to kind: \"plain\", or a dismiss lost its plain kind, the suite would stay green because CSS-module class names are empty under jsdom (vite.config.ts test.css false).",
+      "description": "R1's edge case 'only the last action becomes plain; the middle action keeps normal button styling' is not proven at the call sites, only at the stylesheet level."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/features/apps/Dialog.module.css",
+      "line": 44,
+      "evidence": "The .btn rule sets white-space: normal so the confirm can wrap, but no test in components.test.tsx asserts white-space/overflow-wrap or renders the long confirm label ('Stop all, switch, Start all', CommandPalette.tsx:200) and checks it is not truncated. The R1/R2 raw-CSS tests (components.test.tsx:327-363) check width, min-height, fills and colors only.",
+      "description": "R1/R2's 'a long confirm label ... wraps or fits and stays fully readable' edge case has no test that would fail if wrapping were removed."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/apps/SidePane.test.tsx",
+      "line": 108,
+      "evidence": "The arrival selector (.overlay [class*=\"..._sidePane__\"], SidePane.module.css:48-50) is not width-scoped, so it does apply to the full-width narrow pane, but the only 360px test (SidePane.test.tsx:108-121) asserts the mobileOverlay class and never the animation. No test reopens a Dialog after cancel/dismiss to show the arrival re-runs and the pane lands in place (R3 edge: 'Opening, cancelling and reopening ... still slides the pane in and leaves it in its final position'), and none asserts the arrival at a narrow width.",
+      "description": "R3's narrow-window arrival and open/cancel/reopen repetition are not directly tested; only the raw keyframe/selector rules and the desktop pane are."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-8",
+      "status": "fixed",
+      "evidence": "global.css:41 now sets --on-danger: #ffffff in :root[data-theme=\"light\"] while :root keeps #14110a for dark themes; applyTheme writes data-theme to the root (apply.ts:28) so the correct token is applied at runtime. The theme red comes from themeVars (apply.ts:18). Measured WCAG contrasts: white on tinkerdeck-light #c0392b = 5.44:1, white on classic-light #dc2626 = 4.83:1 (dark themes #14110a on #f87171 = 6.81:1, on #ef4444 = 5.01:1) — all at or above 4.5:1. The replaced test (components.test.tsx:365-376) reads each BUILTIN_THEMES red via themeVars and the label from its matching :root[data-theme=\"<kind>\"] block (falling back to :root), so reverting the light label to #14110a yields 3.47:1/3.90:1 and fails the assertion. npm test -- --run: 894 passed, only the pre-existing unrelated App.version failure (2.6.0 vs 2.6.1) remains."
+    }
+  ]
+}

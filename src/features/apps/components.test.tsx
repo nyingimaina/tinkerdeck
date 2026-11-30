@@ -1,6 +1,11 @@
+// @ts-expect-error -- Node's fs is available to the test runner; the window build ships no Node types.
+import { readFileSync } from "node:fs";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { themeVars } from "../../themes/apply";
+import { BUILTIN_THEMES } from "../../themes/builtin";
+import { contrast } from "../../themes/colors";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 import { Banner } from "./Banner";
 import { Dialog } from "./Dialog";
@@ -298,6 +303,76 @@ describe("EmptyState / Banner / Dialog", () => {
     expect(dialog).toHaveTextContent("This removes the app and its terminals.");
     expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+  });
+});
+
+// The window's test renderer paints no CSS (vite.config.ts sets test.css false), so the visual
+// rules are checked by reading the stylesheets raw, the same way CommandPalette.styles.test.ts does.
+const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+const readCss = (path: string) => readFileSync(`${cwd}/${path}`, "utf8");
+const dialogCss = readCss("src/features/apps/Dialog.module.css");
+const globalCss = readCss("src/styles/global.css");
+const escapeSelector = (selector: string) => selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const cssRule = (source: string, selector: string): string =>
+  new RegExp(`${escapeSelector(selector)}\\s*\\{([^}]*)\\}`).exec(source)?.[1] ?? "";
+// Anchor to a declaration start (block start, after a ";" or after a comment) so "color" does not
+// match inside "border-color" and a commented declaration is still found.
+const declarationStart = "(?:^|;|\\*/)\\s*";
+const declaration = (block: string, property: string): string =>
+  new RegExp(`${declarationStart}${property}\\s*:\\s*([^;]+);`).exec(block)?.[1]?.trim() ?? "";
+const customProperty = (block: string, name: string): string =>
+  new RegExp(`${declarationStart}${name}\\s*:\\s*([^;]+);`).exec(block)?.[1]?.trim() ?? "";
+
+describe("Dialog action styling (R1, R2, A1)", () => {
+  it("R1/R2: the first of several actions is a full-width, 44px block stacked above the rest", () => {
+    const actions = cssRule(dialogCss, ".actions");
+    expect(declaration(actions, "flex-direction")).toBe("column");
+    expect(declaration(actions, "align-items")).toBe("flex-end");
+    const confirm = cssRule(dialogCss, ".actions > .btn:first-child:not(:last-child)");
+    expect(declaration(confirm, "width")).toBe("100%");
+    expect(declaration(confirm, "min-height")).toBe("44px");
+  });
+
+  it("R1: only the first of two-or-more actions is enlarged, so a lone Close and a middle action stay normal", () => {
+    // :first-child:not(:last-child) needs both conditions, so it never matches a single action and
+    // never matches the switch-branch dialog's genuine middle action.
+    expect(dialogCss).toContain(".actions > .btn:first-child:not(:last-child)");
+    expect(dialogCss).not.toMatch(/\.actions\s*>\s*\.btn:first-child\s*\{/);
+  });
+
+  it("R1: the dismiss action is plain text with no border and no background", () => {
+    const plain = cssRule(dialogCss, ".plain");
+    expect(declaration(plain, "border")).toBe("0");
+    expect(declaration(plain, "background")).toBe("transparent");
+    expect(declaration(plain, "color")).toBe("var(--muted)");
+  });
+
+  it("R2: the primary confirm is a solid accent fill with a readable label, not a faint wash", () => {
+    const primary = cssRule(dialogCss, ".primary");
+    expect(declaration(primary, "background")).toBe("var(--accent)");
+    expect(declaration(primary, "color")).toBe("var(--on-accent)");
+    expect(declaration(primary, "font-weight")).toBe("600");
+  });
+
+  it("R1/R2: a destructive confirm gets the solid danger fill and the dark readable label", () => {
+    const danger = cssRule(dialogCss, ".danger");
+    expect(declaration(danger, "background")).toBe("var(--red)");
+    expect(declaration(danger, "border-color")).toBe("var(--red)");
+    expect(declaration(danger, "color")).toBe("var(--on-danger)");
+    expect(danger).not.toContain("color-mix");
+  });
+
+  it("R2: the danger label token meets 4.5:1 on every built-in theme's applied red", () => {
+    // The theme red is written inline by applyTheme (from builtin.ts), so read it through
+    // themeVars rather than global.css's fallback, which is not what is on screen.
+    const root = cssRule(globalCss, ":root");
+    const fallbackLabel = customProperty(root, "--on-danger");
+    for (const theme of BUILTIN_THEMES) {
+      const red = themeVars(theme)["--red"];
+      const block = cssRule(globalCss, `:root[data-theme="${theme.kind}"]`);
+      const label = customProperty(block, "--on-danger") || fallbackLabel;
+      expect(contrast(label, red), `${theme.id}: ${label} on ${red}`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
 

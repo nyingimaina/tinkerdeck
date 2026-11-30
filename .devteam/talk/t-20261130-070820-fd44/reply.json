@@ -1,0 +1,38 @@
+{
+  "reply": "That works. So the × on the >_ Console tab will hide the console group — the same thing Hide console does — leaving every shell mounted and running, and it will also work when the workspace has no terminals: the console goes away and the existing \"This workspace has no terminals.\" empty state shows (App.tsx:955-961; EmptyState.tsx:9-16).\n\nOne code detail worth knowing: today hiding works by selecting the first terminal (App.tsx:674-679), so with zero terminals there is nothing to select and Hide console is disabled (App.tsx:1032-1034). To hide anyway, the selection has to be cleared rather than moved to a terminal. The launcher already treats an empty selection as \"no terminal\" (useLauncher.ts:128-134, 164-168), so clearing it makes selectedTerminalId null and onConsole false (App.tsx:506) — which is exactly what reveals the empty state. The consoles stay mounted either way, so nothing stops running (App.tsx:1009-1021).\n\nSo the build is: put an × on the Console tab like editor tabs have (TabStrip.tsx:76-88 vs 95-104), and give the hide path a no-terminal branch that clears the selection. I'll also enable the existing Hide console button in an empty workspace so the two hide paths agree — tell me if you'd rather leave that button disabled.\n\nEverything else stays as it is: no shell is closed, stopped or prompted, and Console 1 keeps its disabled × in the side list. Ready to build whenever you say.",
+  "notes": [
+    {
+      "id": "N10",
+      "kind": "observation",
+      "text": "The empty-workspace state is the EmptyState 'This workspace has no terminals.' with an 'Add a terminal' button, rendered only when the workspace has zero terminals, the console is not selected, and no workspace editor is active.",
+      "evidence": ["src/App.tsx:955-961", "src/features/apps/EmptyState.tsx:9-16"],
+      "status": "confirmed"
+    },
+    {
+      "id": "N11",
+      "kind": "observation",
+      "text": "Hiding the console currently works by selecting the workspace's first terminal; with zero terminals hideConsole does nothing and the ConsoleNav Hide console button is disabled with 'Only workspace: this workspace has no terminals.'",
+      "evidence": ["src/App.tsx:674-679", "src/App.tsx:1032-1034"],
+      "status": "confirmed"
+    },
+    {
+      "id": "N12",
+      "kind": "observation",
+      "text": "To hide with zero terminals the selection must be cleared, not moved to a terminal: selectedTerminalId falls back to terminals[0] ?? null, and the code already uses an empty string to mean no selection, so clearing yields null and onConsole becomes false.",
+      "evidence": ["src/state/useLauncher.ts:128-134", "src/state/useLauncher.ts:164-168", "src/App.tsx:506"],
+      "status": "confirmed"
+    },
+    {
+      "id": "N13",
+      "kind": "observation",
+      "text": "Console shells stay mounted and running while hidden: every console instance's TerminalHost is rendered regardless of selection and only its visible flag changes, so hiding in an empty workspace would also keep them running.",
+      "evidence": ["src/App.tsx:1009-1021"],
+      "status": "confirmed"
+    }
+  ],
+  "needs": [],
+  "issue": "The workspace tab strip's >_ Console tab should get an × that hides the console group (keeping all shells running) instead of closing anything, and hiding must also work in a workspace with no terminals by clearing the selection so the existing empty-workspace state appears.",
+  "ready": true,
+  "missing": [],
+  "choice": null
+}

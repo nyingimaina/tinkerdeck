@@ -1,0 +1,290 @@
+{
+  "summary": "Revision 1 of 2 of a larger presentation-only change (R1 to R3). Side-pane confirmations in Tinkerdeck currently make the destructive confirm the faintest of three look-alike controls inside a plain, motionless pane, so people take a long time to notice them. This revision makes the first (confirm) action the one loud, full-width control, demotes the last (dismiss) action to plain text, and slides the whole pane in with a short fade on the desktop side panel and on the full-width narrow-window pane. What each confirmation does, its permissions, its data and its focus behaviour stay unchanged. The raw-stylesheet checks for these visual rules are added to the existing dialog and side-pane test files, so this revision creates no new test file. The raised card and the frosted overlay are revision 2, not this revision.",
+  "roles": [
+    "Person using the app: triggers a side-pane confirmation (for example Stop and quit, Delete workspace, Delete branch, or Update and restart) and must notice, understand and be able to act on the confirm action.",
+    "Keyboard-only or reduced-motion user: does the same tasks without relying on animation or on colour alone."
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "In a side-pane confirmation with two or more actions, the first (confirm) action is the loudest control: a full-width, solid-filled button, while the last (dismiss) action is plain text with no border and no background, and the pane's own Close control stays clearly quieter than confirm.",
+      "rationale": "Today the confirm, the dismiss action and the pane Close all look about the same, and the destructive confirm is the faintest, so nothing singles out the action the user must take.",
+      "acceptance": [
+        "On opening a confirmation, the confirm action is a filled block spanning the pane's content width.",
+        "The dismiss action has no border and no background and uses muted text, and it is visibly less prominent than the confirm.",
+        "The pane's Close control keeps normal button styling but does not compete with the confirm for attention.",
+        "Each control keeps its role and accessible name, and the action order stays confirm first, dismiss last.",
+        "A single-action information pane keeps its only Close button at normal button styling, and a three-action confirmation keeps its genuine middle action at normal button styling."
+      ],
+      "edgeCases": [
+        "A destructive confirmation (for example Delete workspace or Delete branch) is at least as prominent as a primary one, using a solid danger fill with a readable label.",
+        "With a genuine middle action (the switch-branch dialog's Switch anyway), only the last action becomes plain; the middle action keeps normal button styling.",
+        "A single-action information pane (Help, Find themes) has no confirm/dismiss pair, so its only Close button keeps normal button styling and is not demoted.",
+        "A dialog with zero actions (the update pane while it is busy) shows no confirm or dismiss control and keeps its current no-action appearance.",
+        "A long confirm label such as Stop all, switch, Start all wraps or fits and stays fully readable inside the full-width button.",
+        "The last-action Close/Escape behaviour and the first-action focus behaviour are unchanged."
+      ],
+      "pitfalls": [
+        "Do not demote a button merely because it is last in the markup: that would demote the only Close button in single-action panes and the middle action in three-action dialogs.",
+        "Do not make the dismiss action or the Close control equally loud as confirm, which would recreate the same ambiguity.",
+        "Do not rely on colour alone to distinguish the confirm action.",
+        "Do not let the danger fill make its label hard to read."
+      ],
+      "rules": [
+        "USR-002",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "confirm action",
+          "attribute": "width",
+          "op": "equals",
+          "value": "100",
+          "unit": "percent",
+          "scope": ""
+        },
+        {
+          "subject": "confirm action",
+          "attribute": "min-height",
+          "op": "at-least",
+          "value": "44",
+          "unit": "px",
+          "scope": ""
+        },
+        {
+          "subject": "dismiss action",
+          "attribute": "border",
+          "op": "equals",
+          "value": "none",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "dismiss action",
+          "attribute": "background",
+          "op": "equals",
+          "value": "transparent",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "The confirm action reads as the button the user is expected to click, not as passive body text or a secondary option, at a glance and without hovering or focusing it.",
+      "rationale": "Users currently take a long time to know which control to press because the confirm looks like the quiet controls around it.",
+      "acceptance": [
+        "A first-time user can point at the confirm control without hovering or reading help text.",
+        "The confirm action is a full-width block with a minimum height of about 44px, a solid fill and a readable label.",
+        "A long label such as Delete workspace remains fully readable within the button.",
+        "The confirm label has at least 4.5:1 contrast against its fill in both light and dark themes."
+      ],
+      "edgeCases": [
+        "In a narrow pane the confirm remains a full-width, recognisable block and the label is not cut off.",
+        "In light and dark themes the confirm stays distinguishable from the pane and from the dismiss action.",
+        "While a confirm is busy (for example the label changes to Deleting...), it keeps the same loud appearance and stays identifiable as the action in progress.",
+        "The control looks clickable when it is neither hovered nor focused.",
+        "A danger confirm whose fill is the theme red still uses a label that meets the contrast floor; a dark label is acceptable when white would be too faint."
+      ],
+      "pitfalls": [
+        "Do not use a disabled-looking or very low-contrast style for the confirm action.",
+        "Do not let the label be the only thing showing that the control can be clicked; the shape and fill carry that too.",
+        "Do not rely on hover to reveal that this is the action to take.",
+        "Do not assume the same label colour works on both the primary and the danger fill in both themes."
+      ],
+      "rules": [
+        "USR-002",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "confirm action label",
+          "attribute": "contrast ratio against its fill",
+          "op": "at-least",
+          "value": "4.5",
+          "unit": ":1",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "When a side-pane confirmation opens, the whole pane slides in with a short fade, on the desktop side panel and when the pane is full-width on a narrow window, so the user does not have to search the window edge for it.",
+      "rationale": "The pane opens silently at the window edge with no cue that something has appeared, after the old centred modal and its backdrop were removed.",
+      "acceptance": [
+        "A user who triggers a confirmation can tell that it has appeared without scanning the whole window.",
+        "The slide and fade complete in well under a quarter of a second and do not delay reading or acting on the confirmation.",
+        "The motion is the whole pane entering, on both the desktop side panel and the full-width pane at a narrow window.",
+        "With reduced motion enabled, the confirmation appears in place with no slide, while the loud confirm is still present."
+      ],
+      "edgeCases": [
+        "At a narrow window the pane is full-width; the slide still reads as an arrival rather than a wipe or a flicker.",
+        "The pane's own header, its content column and the dialog content do not animate separately from the pane surface.",
+        "The arrival never blocks or swallows a click on the confirm action while it is running.",
+        "The package's existing pane transition does not fight the new arrival effect or leave the pane in the wrong position.",
+        "Opening, cancelling and reopening a confirmation still slides the pane in and leaves it in its final position each time.",
+        "A pane that is not a blocking side-pane confirmation (the add/edit workspace form and the git drawer) is not animated by this change."
+      ],
+      "pitfalls": [
+        "Do not animate the content column or the full-window overlay instead of the pane surface.",
+        "Do not let the header or content animate as separate elements, which would double the motion.",
+        "Do not make the arrival so subtle that it is effectively invisible, nor so long that a watching user has to wait.",
+        "Do not leave a second, slower pane transition running against the new one."
+      ],
+      "rules": [
+        "USR-001",
+        "USR-002",
+        "USR-003",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "pane arrival animation",
+          "attribute": "duration",
+          "op": "equals",
+          "value": "140",
+          "unit": "ms",
+          "scope": ""
+        },
+        {
+          "subject": "pane arrival animation",
+          "attribute": "easing",
+          "op": "equals",
+          "value": "ease-out",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "pane arrival animation",
+          "attribute": "slide",
+          "op": "must-not",
+          "value": "run when the user prefers reduced motion",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Changing which action receives focus when a confirmation opens, including Enter triggering a destructive action.",
+    "Trapping or containing keyboard focus inside the pane, or making the content behind the pane inert for assistive technology, while a confirmation is open.",
+    "The raised confirmation card and the frosted overlay; those are revision 2, not this revision.",
+    "Adding a second dark tint on top of the side-pane package's existing overlay dim.",
+    "Changing what any confirmation does, its permissions or the underlying data.",
+    "Redesigning side-pane parts other than the confirm/dismiss presentation and the pane's arrival animation.",
+    "Moving the pane's Close control inside the content or changing its name or place.",
+    "Changing the package's own pane styling beyond the arrival animation.",
+    "Changing Help, Find themes or the update progress content beyond the shared confirm/dismiss styling.",
+    "Restyling the non-blocking panes (the add/edit workspace form and the git drawer), which do not render the shared blocking overlay.",
+    "Changing the command palette or its backdrop.",
+    "Creating new test files in this revision; the raw-stylesheet checks are added to the existing dialog and side-pane test files."
+  ],
+  "nonFunctional": [
+    {
+      "area": "accessibility",
+      "statement": "The confirm is a full 44px target with a readable label, colour is never the only signal, every control keeps its accessible name and visible focus, and the arrival motion is suppressed for users who prefer reduced motion.",
+      "acceptance": "With reduced motion enabled the confirmation appears with no slide but the loud confirm is still present; each control keeps its accessible name and visible focus; the confirm label meets 4.5:1 contrast in both themes."
+    },
+    {
+      "area": "performance",
+      "statement": "The change adds no continuous animation, timer or polling, and the one-off 140ms slide stays responsive on the lowest-spec machine the app runs on.",
+      "acceptance": "Opening a confirmation completes its arrival in under 250ms without blocking reading or clicking; no repeating animation or new timer or listener is introduced."
+    },
+    {
+      "area": "reliability",
+      "statement": "The confirm styling and the pane arrival render correctly in both light and dark themes and at narrow widths, and the existing Escape, close and dismiss behaviour is unchanged.",
+      "acceptance": "In both themes the confirm and dismiss stay distinct from the pane background and the confirm label stays readable; at a 360px-wide window the full-width pane still shows the loud confirm; Escape, Close and the dismiss action behave as before."
+    },
+    {
+      "area": "quality",
+      "statement": "The new visual rules are verified by automated checks that read the stylesheets raw, because the test renderer paints no CSS; the checks are added to the existing dialog and side-pane test files, so this revision creates no new test file, and the existing role/name, focus, Escape and close/cancel tests stay unchanged and pass.",
+      "acceptance": "The existing dialog and side-pane test files assert the confirm action's full width and 44px minimum height, the borderless transparent dismiss rule, the solid danger fill with a readable foreground, the pane arrival keyframes and 140ms timing, and the reduced-motion override; the test run passes with no new test file."
+    }
+  ],
+  "risks": [
+    "Making destructive confirmations louder can make accidental confirmation easier; the dismiss action must stay easy to reach and clearly distinct.",
+    "A strong arrival effect may be unwelcome to users who open confirmations often; reduced motion must remove the slide.",
+    "The slide must target the package's generated pane class, while the package already applies a 0.5s bounce transition and injects its stylesheet at runtime, so specificity and timing must be handled carefully.",
+    "A broad class-substring selector for the pane also matches the package's header and content classes, which could animate those separately.",
+    "The package pane already draws a rounded, shadowed edge, so the arrival animation must not double or fight it.",
+    "The danger label's contrast was computed from theme hex values, not measured on a rendered screen; the built window should confirm it is readable."
+  ],
+  "tensions": [
+    {
+      "requirements": [
+        "R2",
+        "R3"
+      ],
+      "scenario": "R3 fades the whole pane in from opacity 0 over 140ms, so during that first moment the confirm R2 promises is readable at a glance is dimmer than its final solid fill. Making the arrival more noticeable (a longer or deeper fade) helps a user spot the pane but delays R2's readable confirm; shortening it keeps the confirm instantly readable but weakens the arrival cue."
+    }
+  ],
+  "glossary": [
+    "Confirm action: the first action in a side-pane confirmation that carries out the operation being confirmed (for example Delete, Stop and quit, Update and restart).",
+    "Dismiss action: the last action in a confirmation that cancels it without doing the operation (labelled Cancel, Keep running or No thanks).",
+    "Side pane: the right-hand panel, painted by jattac.libs.web.zest-responsive-layout, that hosts confirmations and other dialogs; at a narrow window it becomes a full-width pane.",
+    "Slide-in: the brief animation, with a short fade, as the whole pane arrives when a confirmation opens."
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "The existing local person using the desktop app who triggers a confirmation; no new roles, accounts or permissions are introduced."
+    },
+    {
+      "topic": "data",
+      "status": "not-applicable",
+      "note": "Nothing is stored or changed; this is a presentation-only change."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "Who may perform each confirmed action, including the workspace-scoped git confirmations, is unchanged."
+    },
+    {
+      "topic": "validation",
+      "status": "not-applicable",
+      "note": "No new input is collected; existing form validation such as the explorer name field is untouched."
+    },
+    {
+      "topic": "states",
+      "status": "assumed",
+      "note": "The confirmation states are unchanged: two or more actions, zero actions while the update is busy, and single-action Help/Find themes panes keep their behaviour. Only appearance and the pane's arrival change, in both themes and at narrow widths."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "Double-submit and duplicate behaviour of the confirmed actions is unchanged."
+    },
+    {
+      "topic": "volume",
+      "status": "not-applicable",
+      "note": "No lists, searching, sorting or paging are involved."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "What deletion means, including the Recycle Bin behaviour and the git safe-then-force delete, is unchanged; only the button presentation changes."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "No personal or sensitive data is added, displayed or logged."
+    },
+    {
+      "topic": "quality",
+      "status": "answered",
+      "note": "The request fixes 140ms ease-out with a short fade, a reduced-motion opt-out, a 44px confirm target, a 4.5:1 label contrast floor, and stylesheet-level verification; the checks are added to the existing dialog and side-pane test files so this revision adds no new test file."
+    }
+  ],
+  "assumptions": [
+    "Scope is every side-pane confirmation that renders through the shared Dialog, including the eight git branch/tag confirmations, and not the non-blocking panes (the add/edit workspace form and the git drawer).",
+    "The arrival is 140ms ease-out with a short fade and is removed when the user prefers reduced motion; the developer specified the slide but not the timing.",
+    "The danger confirm uses a solid --red fill with a label of at least 4.5:1 (a dark label such as #14110a), and the primary confirm uses a solid --accent fill with var(--on-accent).",
+    "Action order stays confirm first and dismiss last; first-action focus and Enter behaviour are deliberately unchanged.",
+    "The pane's Close control stays where it is, above the content, with the same name and tests.",
+    "The raw-stylesheet checks live in the existing dialog and side-pane test files; this revision creates no new test file.",
+    "Revision 1 covers R1 to R3 only; the raised card and the frosted overlay are revision 2."
+  ]
+}

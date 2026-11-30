@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/features/apps/Dialog.module.css",
+      "line": 57,
+      "evidence": "The danger confirm takes `color: var(--on-danger)` (Dialog.module.css:54-58) and `--on-danger` is a single fixed dark token #14110a in src/styles/global.css:12. The app does not use the stylesheet's --red at runtime: applyTheme writes every theme's colours inline onto :root, including `\"--red\": u.red` (src/themes/apply.ts:18, called at useThemes.ts:74), and no theme or themeVars entry provides --on-danger. The built-in light themes therefore put #14110a on a dark red: tinkerdeck-light red #c0392b (src/themes/builtin.ts:72) and classic-light red #dc2626 (src/themes/builtin.ts:168). Measured with src/themes/colors.ts contrast(), #14110a is only 3.47:1 on #c0392b and 3.90:1 on #dc2626, both below R2's 4.5:1 floor (the dark themes pass only because their reds are light: #f87171 = 6.81:1, #ef4444 = 5.01:1). The new check at src/features/apps/components.test.tsx:363-373 reports a pass because it reads `--red` from the stylesheet `:root` (#ef4444, src/styles/global.css:7) rather than the applied theme red, so it never exercises the light theme the user actually sees.",
+      "description": "The destructive confirm's label is fixed to one dark token, so in both light themes it drops to 3.47:1 / 3.90:1 against the theme red — hard to read and below R2's 4.5:1 requirement. Make the danger label theme-aware (for example set --on-danger: #ffffff under :root[data-theme=\"light\"], where white gives 5.44:1 on #c0392b and 4.83:1 on #dc2626, while the dark themes keep #14110a at 6.81:1/5.01:1; or derive it per theme with readableOn(u.red) in themeVars/builtin themes). Update the R2 contrast assertion to test the applied theme colours (BUILTIN_THEMES/themeVars) instead of global.css's fallback --red, so the light theme is actually checked."
+    }
+  ],
+  "verifications": []
+}

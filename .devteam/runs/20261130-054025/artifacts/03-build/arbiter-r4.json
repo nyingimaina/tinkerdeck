@@ -1,0 +1,10 @@
+{
+  "ruling": "resolved",
+  "reason": "REV-1 is stale. src/styles/global.css:41 sets --on-danger: #ffffff under :root[data-theme=\"light\"] (white = 5.44:1 on tinkerdeck-light #c0392b, 4.83:1 on classic-light #dc2626), while line 13 keeps the dark fallback #14110a (6.81:1 / 5.01:1), and applyTheme sets data-theme from theme.kind (src/themes/apply.ts:28), so every built-in theme clears R2's readability floor at runtime. The requested assertion also exists: src/features/apps/components.test.tsx:365-376 reads each theme's applied --red via themeVars and the matching :root[data-theme=\"<kind>\"] --on-danger, and I re-ran it (passed, 42/42 in that file). The challenger looked at the fallback line 13 rather than the light-theme override at line 41; the fix living in global.css plus the test (not Dialog.module.css) is the location already authorised by the builder's \"Build as planned\" decision on the --on-danger token.",
+  "question": "",
+  "options": [],
+  "recommended": "",
+  "route": "challenge",
+  "findingIds": ["REV-1"],
+  "amendments": []
+}

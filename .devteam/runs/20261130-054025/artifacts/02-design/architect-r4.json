@@ -1,0 +1,99 @@
+{
+  "summary": "Revision 1 builds only R1-R3 on the shipped shared Dialog/SidePane stack, as CSS plus action-kind attributes: no new component, file, dependency, command or data. R1/R2 live in Dialog.module.css: .actions becomes a vertical stack (flex-direction: column; align-items: flex-end, keeping the existing gap and margin-top) and the first action of any two-or-more-action dialog becomes a full-width, 44px block through .actions > .btn:first-child:not(:last-child). The :not(:last-child) keeps Help's and Find themes' only Close button at normal size and leaves the switch-branch dialog's genuine middle action ('Switch anyway') normal; the markup, first-action focus and last-action close/Escape semantics are untouched. .danger becomes a solid var(--red) fill with var(--on-danger) instead of the current 24% color-mix wash, and .primary keeps its existing solid var(--accent)/var(--on-accent). A new .plain rule (border 0, transparent background, var(--muted) text, no size override so .btn's normal height remains) demotes the dismiss action; kind: \"plain\" is passed on the last action of every multi-action Dialog call site (CommandPalette's six confirmations, ExplorerDialogs' delete and its create/rename Cancel plus kind: \"primary\" on that submit, UpdateUI's Cancel, GitDialogs' eight branch/tag confirmations), with CommandPalette's switch-branch middle action left bare. R3 lives only in SidePane.module.css: @keyframes sidePaneArrival (opacity 0 / translateX(24px) to opacity 1 / translateX(0)) runs for 140ms ease-out on .overlay [class*=\"ZestResponsiveLayout-module_sidePane__\"]. That selector (specificity 0,2,0) beats the package's single generated class however late its runtime stylesheet is injected; the trailing __ matches only the pane surface, not _sidePaneHeader__ or _sidePaneContent__, and the .overlay prefix means the non-blocking panes (EditPane, the git drawer) never animate. A @media (prefers-reduced-motion: reduce) block sets animation: none on the same selector, keeping the loud confirm and the fixed pane. No backdrop-filter, tint, card frame, border, radius, shadow or padding is added: that is R4/R5 in revision 2. The raw-stylesheet checks are added to the existing src/features/apps/components.test.tsx and src/features/apps/SidePane.test.tsx, reusing CommandPalette.styles.test.ts's readFileSync pattern and src/themes/colors.ts (contrast/readableOn) for the danger-label check, so no new test file is created. Scaling and cost: the change touches no data path, list, query or cache; it is a few hundred bytes of static CSS plus one one-shot 140ms transform/opacity animation per pane open, composited by the GPU and skipped under reduced motion, with no new JS, DOM, listener, timer, network or storage work and no change in startup time.",
+  "impact": {
+    "touches": [
+      "src/features/apps/Dialog.module.css (vertical action stack; full-width 44px first action; solid var(--red) danger fill with the --on-danger label; new .plain dismiss rule)",
+      "src/features/apps/SidePane.module.css (sidePaneArrival keyframes at 140ms ease-out on the package pane surface, .overlay-prefixed class-substring selector, reduced-motion override; no frost or card here)",
+      "src/styles/global.css (one new semantic token --on-danger: #14110a in :root, shared by both themes, so the danger label stays ~5:1 on #ef4444)",
+      "src/features/command-palette/CommandPalette.tsx (six last-action Cancel/Keep running/No thanks actions gain kind: \"plain\"; the switch-branch middle action is untouched)",
+      "src/features/explorer/ExplorerDialogs.tsx (both Cancel actions gain kind: \"plain\"; the create/rename submit gains kind: \"primary\")",
+      "src/features/updates/UpdateUI.tsx (the non-busy Cancel gains kind: \"plain\"; the zero-action busy state is unchanged)",
+      "src/features/git/GitDialogs.tsx (the eight branch/tag Cancel actions gain kind: \"plain\")",
+      "src/features/apps/components.test.tsx (raw Dialog.module.css and global.css checks: full-width 44px first action, .plain borderless/transparent, solid danger fill and a >=4.5:1 label; existing dialog tests untouched)",
+      "src/features/apps/SidePane.test.tsx (raw SidePane.module.css checks: keyframes, .overlay class-substring pane selector, 140ms ease-out, reduced-motion override; existing pane tests untouched)"
+    ],
+    "reuses": [
+      "src/features/apps/Dialog.tsx DialogAction.kind (already allows \"plain\") and styles[a.kind]; no TS or behaviour change",
+      "src/features/apps/SidePane.tsx, its .overlay wrapper (blocking panes only) and the jattac.libs.web.zest-responsive-layout pane surface",
+      "src/styles/global.css tokens --red, --accent, --on-accent, --muted, --panel-2, --border and --radius",
+      "src/features/command-palette/CommandPalette.styles.test.ts raw readFileSync stylesheet-test pattern",
+      "src/themes/colors.ts contrast/readableOn to prove the danger label meets 4.5:1 in both themes",
+      "the existing role/accessible-name/focus/Escape dialog and pane tests in components.test.tsx and SidePane.test.tsx (unchanged)"
+    ],
+    "adds": [
+      "the --on-danger: #14110a semantic colour token in src/styles/global.css (no new file)",
+      "raw-stylesheet assertions inside the two existing test files (no new test file)"
+    ]
+  },
+  "scope": [
+    "src/features/apps/Dialog.module.css",
+    "src/features/apps/SidePane.module.css",
+    "src/styles/global.css",
+    "src/features/apps/components.test.tsx",
+    "src/features/apps/SidePane.test.tsx",
+    "src/features/command-palette/CommandPalette.tsx",
+    "src/features/explorer/ExplorerDialogs.tsx",
+    "src/features/updates/UpdateUI.tsx",
+    "src/features/git/GitDialogs.tsx"
+  ],
+  "components": [
+    {
+      "name": "DialogActionStyles",
+      "path": "src/features/apps/Dialog.module.css",
+      "requirements": ["R1", "R2", "A1"]
+    },
+    {
+      "name": "DangerLabelToken",
+      "path": "src/styles/global.css",
+      "requirements": ["R2", "A1"]
+    },
+    {
+      "name": "CommandPaletteConfirmActions",
+      "path": "src/features/command-palette/CommandPalette.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "ExplorerConfirmDialogs",
+      "path": "src/features/explorer/ExplorerDialogs.tsx",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "UpdateConfirmDialog",
+      "path": "src/features/updates/UpdateUI.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "GitConfirmDialogs",
+      "path": "src/features/git/GitDialogs.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "DialogStylesTest",
+      "path": "src/features/apps/components.test.tsx",
+      "requirements": ["R1", "R2", "A1"]
+    },
+    {
+      "name": "SidePaneArrivalStyles",
+      "path": "src/features/apps/SidePane.module.css",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "SidePaneStylesTest",
+      "path": "src/features/apps/SidePane.test.tsx",
+      "requirements": ["R3"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Readable label on the solid danger confirm",
+      "why": "A solid red confirm needs a label colour that reads on every theme; the existing --on-accent is white in the light theme, and white on #ef4444 is only ~3.8:1.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "The danger confirm uses a single shared token --on-danger: #14110a, and its label is #14110a on var(--red) #ef4444 in both dark and light themes (at least 4.5:1 when checked with src/themes/colors.ts contrast)."
+      ]
+    }
+  ]
+}

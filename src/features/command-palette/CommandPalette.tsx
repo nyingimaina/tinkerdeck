@@ -161,7 +161,7 @@ export function ConfirmDialogs({ save, deleteWorkspace, closeConsole, switchBran
           title="Stop running terminals?"
           actions={[
             { label: "Stop and save", kind: "primary", onClick: save.onConfirm },
-            { label: "Cancel", onClick: save.onCancel },
+            { label: "Cancel", kind: "plain", onClick: save.onCancel },
           ]}
         >
           {save.count} terminal(s) you removed are still running. They will be stopped first.
@@ -173,7 +173,7 @@ export function ConfirmDialogs({ save, deleteWorkspace, closeConsole, switchBran
           title={`Delete ${deleteWorkspace.name}?`}
           actions={[
             { label: "Delete", kind: "danger", onClick: deleteWorkspace.onConfirm },
-            { label: "Cancel", onClick: deleteWorkspace.onCancel },
+            { label: "Cancel", kind: "plain", onClick: deleteWorkspace.onCancel },
           ]}
         >
           This removes the workspace and its terminals from Tinkerdeck. Anything running is stopped first. Your files
@@ -186,7 +186,7 @@ export function ConfirmDialogs({ save, deleteWorkspace, closeConsole, switchBran
           title={`Close ${closeConsole.title}?`}
           actions={[
             { label: "Stop and close", kind: "danger", onClick: closeConsole.onConfirm },
-            { label: "Cancel", onClick: closeConsole.onCancel },
+            { label: "Cancel", kind: "plain", onClick: closeConsole.onCancel },
           ]}
         >
           Something may still be running in it. It will be stopped first.
@@ -199,7 +199,7 @@ export function ConfirmDialogs({ save, deleteWorkspace, closeConsole, switchBran
           actions={[
             { label: "Stop all, switch, Start all", kind: "primary", onClick: switchBranch.onStopStart },
             { label: "Switch anyway", onClick: switchBranch.onSwitchAnyway },
-            { label: "Cancel", onClick: switchBranch.onCancel },
+            { label: "Cancel", kind: "plain", onClick: switchBranch.onCancel },
           ]}
         >
           {switchBranch.runningCount} terminal{switchBranch.runningCount === 1 ? " is" : "s are"} running. Switching
@@ -213,7 +213,7 @@ export function ConfirmDialogs({ save, deleteWorkspace, closeConsole, switchBran
           title="Start the workspaces that were running last time?"
           actions={[
             { label: "Start them", kind: "primary", onClick: restore.onStart },
-            { label: "No, thanks", onClick: restore.onDismiss },
+            { label: "No, thanks", kind: "plain", onClick: restore.onDismiss },
           ]}
         >
           {restore.names}
@@ -225,7 +225,7 @@ export function ConfirmDialogs({ save, deleteWorkspace, closeConsole, switchBran
           title="Quit Tinkerdeck?"
           actions={[
             { label: "Stop and quit", kind: "primary", onClick: quit.onQuit },
-            { label: "Keep running", onClick: quit.onKeep },
+            { label: "Keep running", kind: "plain", onClick: quit.onKeep },
           ]}
         >
           {quit.runningCount} terminal{quit.runningCount === 1 ? " is" : "s are"} running. Stop{" "}

@@ -1,0 +1,23 @@
+{
+  "summary": "No code change was needed: REV-1 asks for the same R2 danger-label fix that QA-8 already landed and QA verified as fixed earlier in this run. src/styles/global.css:41 now sets --on-danger: #ffffff inside :root[data-theme=\"light\"] while src/styles/global.css:13 keeps the dark fallback #14110a, and the R2 contrast assertion at src/features/apps/components.test.tsx:371 reads the applied theme red via themeVars(theme)[\"--red\"] (with the label read from the matching :root[data-theme=\"<kind>\"] block at lines 372-373), so the light theme is actually checked and a revert to #14110a fails at 3.47:1/3.90:1. Reporting a dispute instead of changing code that already does what the finding asks.",
+  "tests": [
+    { "name": "R1/R2: the first of several actions is a full-width, 44px block stacked above the rest", "file": "src/features/apps/components.test.tsx", "requirements": ["R1", "R2"] },
+    { "name": "R1: only the first of two-or-more actions is enlarged, so a lone Close and a middle action stay normal", "file": "src/features/apps/components.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: the dismiss action is plain text with no border and no background", "file": "src/features/apps/components.test.tsx", "requirements": ["R1"] },
+    { "name": "R2: the primary confirm is a solid accent fill with a readable label, not a faint wash", "file": "src/features/apps/components.test.tsx", "requirements": ["R2"] },
+    { "name": "R1/R2: a destructive confirm gets the solid danger fill and the dark readable label", "file": "src/features/apps/components.test.tsx", "requirements": ["R1", "R2"] },
+    { "name": "R2: the danger label token meets 4.5:1 on every built-in theme's applied red", "file": "src/features/apps/components.test.tsx", "requirements": ["R2"] },
+    { "name": "R1: the pane's own Close stays a normal bordered button, quieter than the full-width confirm", "file": "src/features/apps/SidePane.test.tsx", "requirements": ["R1"] },
+    { "name": "R3: the whole pane arrives with a short slide-and-fade keyframe", "file": "src/features/apps/SidePane.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: the 140ms ease-out arrival runs on the blocking pane surface, not the overlay or its columns", "file": "src/features/apps/SidePane.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: the arrival is a one-shot motion with no fill mode or second transition fighting it", "file": "src/features/apps/SidePane.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: reduced motion removes the slide while the fixed pane and its confirm stay put", "file": "src/features/apps/SidePane.test.tsx", "requirements": ["R3"] }
+  ],
+  "kickbacks": [
+    {
+      "type": "dispute",
+      "cites": ["REV-1"],
+      "reason": "REV-1 is already settled by the QA-8 fix present in the working tree: src/styles/global.css:41 sets `--on-danger: #ffffff` under `:root[data-theme=\"light\"]` (white measures 5.44:1 on tinkerdeck-light #c0392b and 4.83:1 on classic-light #dc2626) while src/styles/global.css:13 keeps the dark fallback `#14110a` (6.81:1 on #f87171, 5.01:1 on #ef4444), so every built-in theme clears R2's 4.5:1 floor at runtime (applyTheme writes data-theme on the root, src/themes/apply.ts:28). The contrast assertion REV-1 asks for is also in place: src/features/apps/components.test.tsx:371 reads the applied red via themeVars(theme)[\"--red\"] rather than global.css's fallback --red, and components.test.tsx:372-373 read the label from the matching `:root[data-theme=\"<kind>\"]` block across BUILTIN_THEMES, so reverting the light label to #14110a fails at 3.47:1/3.90:1. Both files pass (components.test.tsx 42/42, SidePane.test.tsx 20/20). The preflight kept REV-1 only because its host file Dialog.module.css:57 was not modified, but the fix correctly lives in global.css plus the test; QA verified this identical issue as QA-8 fixed at events.jsonl seq 257."
+    }
+  ]
+}

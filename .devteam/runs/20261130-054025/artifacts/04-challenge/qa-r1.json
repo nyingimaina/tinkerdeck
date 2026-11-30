@@ -1,0 +1,61 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src/features/apps/SidePane.module.css",
+      "line": 20,
+      "evidence": "The pane's own Close control is styled by .close (lines 20-28), but SidePane.test.tsx:61 and components.test.tsx:255 only assert its accessible name and that it runs the cancel action; no test reads the .close rule or asserts it stays normal-sized/bordered and quieter than the confirm. Changing .close to a full-width filled block would leave every test green.",
+      "description": "R1 acceptance 'The pane's own Close control keeps normal button styling but does not compete with the confirm for attention' has no test that would fail if it were broken."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/apps/components.test.tsx",
+      "line": 334,
+      "evidence": "The 'only the first ... middle action stay normal' test asserts only the selector text '.actions > .btn:first-child:not(:last-child)' and the absence of a broader '.actions > .btn:first-child {' rule; it never renders the three-action switch-branch dialog (CommandPalette.tsx:199-202) to check 'Switch anyway' keeps normal styling and only 'Cancel' gets 'plain', nor that actions render confirm-first/dismiss-last.",
+      "description": "R1's per-dialog action wiring (middle action normal, last action plain, action order) is asserted only at the stylesheet-text level, not on a rendered confirmation."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/features/apps/components.test.tsx",
+      "line": 325,
+      "evidence": "The confirm rules are asserted only by reading Dialog.module.css; no test renders a confirmation at a 360px window (SidePane.test.tsx:108 and :190 only check the non-blocking pane's mobileOverlay class), under data-theme=light/dark, or in the busy state (ExplorerDialogs.test.tsx:143 only checks the disabled click), so the narrow/theme/busy conditions are unexercised.",
+      "description": "R2 edge cases not covered behaviourally: narrow-pane full-width confirm, confirm distinguishable from pane/dismiss in both themes, and a busy 'Deleting.' confirm keeping its loud appearance."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/App.features.test.tsx",
+      "line": 196,
+      "evidence": "The one long-label case ('Stop all, switch, Start all', CommandPalette.tsx:200) is only rendered and clicked by accessible name at App.features.test.tsx:196; nothing asserts it wraps or fits inside the full-width button (for example .btn's white-space/overflow rules), so a clipped or overflowing label would pass.",
+      "description": "R2 acceptance 'A long label such as Delete workspace remains fully readable within the button' has no readability/wrapping assertion."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/features/apps/components.test.tsx",
+      "line": 363,
+      "evidence": "The contrast test computes only --on-danger (#14110a) on --red (#ef4444). The primary confirm's --on-accent on --accent (used by most confirmations, e.g. CommandPalette.tsx:163 and GitDialogs.tsx:79) is never contrast-checked in either theme, so a primary-label contrast regression would pass.",
+      "description": "R2 acceptance 4 requires the confirm label to meet 4.5:1 in both themes; only the danger fill is verified for contrast."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/apps/SidePane.test.tsx",
+      "line": 280,
+      "evidence": "All four R3 tests read SidePane.module.css text. Nothing opens then cancels and reopens a confirmation to prove the 140ms slide replays and settles, clicks the confirm while the arrival runs (the test only proves the keyframes contain no pointer-events), or renders the confirm with reduced motion enabled (the reduced-motion test only asserts animation:none).",
+      "description": "R3 edge cases about repeated arrival, click safety during the animation, and the confirm still being present under reduced motion are not exercised behaviourally."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/apps/SidePane.module.css",
+      "line": 48,
+      "evidence": "The arrival rule leaves the package's own transition in place (ZestResponsiveLayout.esm.js sets transform .5s/opacity .4s on .sidePane), while SidePane.test.tsx:302 only asserts the new rule contains no 'transition' keyword. That the package transition does not fight the arrival or leave the pane displaced is therefore reasoned, not tested.",
+      "description": "R3 edge case 'the package's existing pane transition does not fight the new arrival effect or leave the pane in the wrong position' has no test covering the interaction."
+    }
+  ],
+  "verifications": []
+}

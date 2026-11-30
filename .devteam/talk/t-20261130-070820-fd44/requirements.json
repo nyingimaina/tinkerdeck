@@ -1,0 +1,101 @@
+{
+  "summary": "The x on a workspace's >_ Console tab hides the console group rather than closing it: every shell stays mounted and running with its scrollback, nothing is stopped and no confirmation is shown. This reuses the existing Hide console path, where the console group is hidden while the xterms stay mounted. When the workspace has no console instances, the x still hides the console and reveals the existing 'This workspace has no terminals.' empty state instead of doing nothing.",
+  "roles": [],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "A workspace's >_ Console tab carries a close control (x), like the editor tabs in the same strip. Choosing it hides the console group without closing, stopping or prompting; every console keeps running and keeps its scrollback. In a workspace with no console instances it still hides the console and shows the existing 'This workspace has no terminals.' empty state.",
+      "acceptance": [
+        "Choosing the x on the >_ Console tab hides the console group and leaves another workspace tab showing.",
+        "After choosing x, every console that was listed is still running.",
+        "After choosing x, each hidden console still shows its previous scrollback when it is shown again.",
+        "Choosing x never shows a close or stop confirmation, even when a shell is running.",
+        "In a workspace with no console instances, choosing x hides the console group and shows the 'This workspace has no terminals.' empty state."
+      ],
+      "rationale": "The developer wants the console out of the way without losing running shells or their output, so the tab's x must act as a hide, not a close, and must still work in a workspace with no consoles.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A shell that is mid-command when the console is hidden keeps running and keeps producing output while hidden.",
+        "Showing the console again restores each shell's previous scrollback rather than starting a new shell.",
+        "In a workspace with no consoles, choosing x reveals the empty state without creating or starting any console."
+      ],
+      "pitfalls": [
+        "Reusing the close/stop path would kill a running shell; the tab x must always take the hide path instead.",
+        "In a workspace with no consoles, choosing x must still hide the console rather than silently doing nothing."
+      ],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "outOfScope": [
+    "Changing how individual consoles are closed from the console side list.",
+    "Closing or stopping any shell from the >_ Console tab."
+  ],
+  "nonFunctional": [],
+  "risks": [
+    "The assistant proposed also enabling the existing Hide console button in an empty workspace so both hide paths agree; that is a separate control and the developer has not confirmed it."
+  ],
+  "tensions": [],
+  "glossary": [
+    ">_ Console tab: the fixed tab in a workspace's tab strip that opens/focuses the console group; it is not itself a shell.",
+    "Console group: the collection of consoles shown by the >_ Console tab; it is never started itself.",
+    "Console instance: an individual shell listed in the console side list.",
+    "Workspace strip: the row of tabs at the top of a workspace, shared by the >_ Console tab and editor tabs.",
+    "Hide console: the existing action that hides the console group while the consoles stay mounted and running; the tab x reuses it.",
+    "Empty-workspace state: the existing 'This workspace has no terminals.' message with an 'Add a terminal' button, shown when a workspace has no consoles and the console is not selected."
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "open",
+      "note": "The change is a workspace UI control; no distinct user or role has been discussed."
+    },
+    {
+      "topic": "data",
+      "status": "not-applicable",
+      "note": "No new data is stored; the control only shows or hides consoles that already exist."
+    },
+    {
+      "topic": "permissions",
+      "status": "open",
+      "note": "Who may hide the console has not been discussed."
+    },
+    {
+      "topic": "validation",
+      "status": "not-applicable",
+      "note": "The x takes no input, so there is nothing to validate."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "Success and empty are agreed: the console hides while shells keep running with their scrollback; with no consoles the x hides the console and the existing empty state shows. A separate proposal to enable the Hide console button in an empty workspace is not confirmed."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "Hiding shows or hides consoles that already exist; no record is created, so duplicates do not arise."
+    },
+    {
+      "topic": "volume",
+      "status": "not-applicable",
+      "note": "The change does not alter how many consoles exist or how much output is held; it only hides them."
+    },
+    {
+      "topic": "deletion",
+      "status": "answered",
+      "note": "The x does not delete anything: it hides the console group, shells keep running and scrollback is retained, including when the workspace has no consoles."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "The control only toggles visibility of consoles that are already open; it adds no storage, copying or sharing of console output."
+    },
+    {
+      "topic": "quality",
+      "status": "open",
+      "note": "No accessibility, performance or reliability expectation has been agreed for the new x control."
+    }
+  ],
+  "assumptions": []
+}

@@ -2,17 +2,18 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 6,
+      "count": 11,
       "runs": [
         "20261126-075013",
         "20261126-163957",
         "20261127-102350",
         "20261128-090131",
         "20261129-064257",
-        "20261129-085447"
+        "20261129-085447",
+        "20261130-085504"
       ],
-      "lastDescription": "Untrusted repository data still reaches git\u0027s argv: an option-shaped HEAD branch name (crafted .git/HEAD \u0060ref: refs/heads/--mirror\u0060) makes the app\u0027s Push/Sync run a mirror push that deletes remote branches and force-updates them, even thoug",
-      "lastFile": "src-tauri/src/git.rs"
+      "lastDescription": "Take the workspace id from the caller and resolve the root through workspace_root (or verify repo_path equals the toplevel of a configured workspace) before building the diff, so this endpoint keeps the same authorization scoping as the oth",
+      "lastFile": "src-tauri/src/features/hakiri/commands.rs"
     },
     {
       "rule": "USR-006",
@@ -66,6 +67,15 @@
       ],
       "lastDescription": "R7\u0027s branch-pane right-click surface is missing and unproven: the branch pane offers the actions only as visible buttons, so a developer who right-clicks a branch in the pane gets no menu. Add the context menu to the branch-pane rows and a ",
       "lastFile": "src/features/git/BranchMenu.tsx"
+    },
+    {
+      "rule": "PERF-001",
+      "count": 1,
+      "runs": [
+        "20261130-085504"
+      ],
+      "lastDescription": "The already-derived RepoInfo and change list are thrown away and recomputed at every layer, so four O(working-tree) git status scans happen per explicit user action where one would do. On a large repository that is needless repeat work on t",
+      "lastFile": "src-tauri/src/features/hakiri/commands.rs"
     }
   ],
   "files": [
@@ -93,12 +103,13 @@
     },
     {
       "path": "src/features/git/ChangesView.tsx",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261125-202512"
+        "20261125-202512",
+        "20261130-085504"
       ],
-      "lastDescription": "Hiding the git drawer loses the in-progress commit message, so R8\u0027s edge case \u0027Hiding the git drawer does not ... lose an in-progress git message\u0027 is not met and is not covered by a test.",
-      "lastRule": ""
+      "lastDescription": "If the developer changes the selection after the secret warning appears and then presses \u0027Send anyway\u0027, a different (possibly secret-bearing) set of files is sent to Hakiri without being screened. The hook\u0027s own contract (useCommitMessageGe",
+      "lastRule": "USR-003"
     },
     {
       "path": "src/App.layout.test.tsx",
@@ -392,6 +403,51 @@
       ],
       "lastDescription": "R5 acceptance 4 (\u0027The frosted dim is legible in both light and dark themes\u0027) has no test; a theme-scoped change that removes the frost or over-darkens the composite would not fail any test.",
       "lastRule": ""
+    },
+    {
+      "path": "src-tauri/src/features/hakiri/commands.rs",
+      "count": 2,
+      "runs": [
+        "20261130-085504"
+      ],
+      "lastDescription": "Take the workspace id from the caller and resolve the root through workspace_root (or verify repo_path equals the toplevel of a configured workspace) before building the diff, so this endpoint keeps the same authorization scoping as the oth",
+      "lastRule": "USR-003"
+    },
+    {
+      "path": "src-tauri/tests/hakiri.rs",
+      "count": 1,
+      "runs": [
+        "20261130-085504"
+      ],
+      "lastDescription": "R1 requires the ask request to carry the fixed commit-message system instruction, but no test would fail if that wiring were removed.",
+      "lastRule": ""
+    },
+    {
+      "path": "src-tauri/src/features/hakiri/sidecar.rs",
+      "count": 1,
+      "runs": [
+        "20261130-085504"
+      ],
+      "lastDescription": "R3\u0027s acceptance that sidecar stderr is logged/surfaced as diagnostics and is never used as the commit message has no test at all.",
+      "lastRule": ""
+    },
+    {
+      "path": "src-tauri/src/features/hakiri/diff.rs",
+      "count": 2,
+      "runs": [
+        "20261130-085504"
+      ],
+      "lastDescription": "Build a normalized-path-to-\u0026FileChange map once (O(N)) and look each selected path up instead of a linear scan with per-comparison replace() allocations, and cap or reject an unreasonably large selection before doing the scan, so Generate s",
+      "lastRule": "USR-003"
+    },
+    {
+      "path": "src-tauri/src/features/hakiri/secrets.rs",
+      "count": 1,
+      "runs": [
+        "20261130-085504"
+      ],
+      "lastDescription": "Scan the entire already-bounded diff by character count (the diff is already limited, so no byte cap is needed) and name-check every selected path the diff actually covers, or reject selections above the path cap, so the secret warning cann",
+      "lastRule": "USR-003"
     }
   ],
   "absorbed": [
@@ -409,7 +465,8 @@
     "20261130-054025",
     "20261127-191736",
     "20261128-083853",
-    "20261130-073608"
+    "20261130-073608",
+    "20261130-085504"
   ],
   "promotionAsked": {}
 }

@@ -1,0 +1,87 @@
+{
+  "summary": "Revision 2 of 2 (R4-R6), presentation-only. Revision 1 (fc733ff) already made the confirm a full-width 44px filled button, demoted the last action to .plain and slid the blocking pane in; this revision adds the raised confirmation card (R4), the frost on the shared overlay (R5) and the raw-stylesheet proof (R6). It settles the R4-vs-design conflict by making the card confirmation-only: Dialog keeps its current transparent, borderless, paddingless wrapper by default and gains an opt-in `card` prop, so only the call sites that pass `card` get the raised surface. Those are the six CommandPalette confirmations (160, 172, 185, 197, 212, 224), the two ExplorerDialogs (90, 126) and the eight GitDialogs (76, 151, 196, 255, 271, 298, 324, 351). Help (CommandPalette.tsx:257), Find themes (App.tsx:1111) and the update pane (UpdateUI.tsx:46) do not pass it, so they keep their exact current markup and only receive the shared overlay frost, which is what the feature explicitly allows; App.tsx and UpdateUI.tsx are not changed at all. The card is a `.card` modifier (padding ~18px, 1px var(--border), var(--radius), var(--shadow), var(--panel-2)) applied in addition to `.dialog`, sitting inset in the pane's --panel content area with the pane's own Close still outside and above it; the package pane's existing outer shadow/radius is left alone, so the card's own 1px border supplies the visible boundary without a box-in-a-box. The frost is blur-only (-webkit-backdrop-filter plus backdrop-filter: blur(3px)) on the shared .overlay in SidePane.module.css; the dim still comes from the package's own overlay so no tint is stacked, and the pane (a child of .overlay) stays sharp because backdrop-filter only blurs what is behind it. No data, permission, API or focus-behaviour change. Cost is static CSS only: O(1), no new listeners, state or network, nothing that grows with data; the 3px blur is GPU-composited and exists only while a blocking pane is open, so startup and idle cost are unchanged.",
+  "impact": {
+    "touches": [
+      "src/features/apps/Dialog.module.css",
+      "src/features/apps/Dialog.tsx",
+      "src/features/apps/SidePane.module.css",
+      "src/features/command-palette/CommandPalette.tsx",
+      "src/features/explorer/ExplorerDialogs.tsx",
+      "src/features/git/GitDialogs.tsx",
+      "src/features/apps/Confirmation.styles.test.ts"
+    ],
+    "reuses": [
+      "The existing Dialog and SidePane components; heading, body and actions already sit together inside .dialog, so no markup restructuring is needed",
+      "Revision-1 rules in Dialog.module.css (.actions column, first-of-many full-width 44px confirm, .btn, .primary, solid .danger with --on-danger, .plain)",
+      "Revision-1 pane arrival keyframes and the .overlay [class*=ZestResponsiveLayout-module_sidePane__] selector in SidePane.module.css",
+      "Theme tokens --panel, --panel-2, --border, --radius, --shadow, --text and --muted from src/styles/global.css (defined for both light and dark themes)",
+      "SidePane's paneTheme, which keeps the pane on --panel so --panel-2 reads as raised",
+      "The raw-stylesheet test pattern from CommandPalette.styles.test.ts and the existing raw-CSS helpers in components.test.tsx and SidePane.test.tsx"
+    ],
+    "adds": [
+      "`card` opt-in prop on Dialog (default false, so the base wrapper is unchanged; only confirmation and task dialogs opt in)",
+      "`.card` modifier class in Dialog.module.css carrying the raised-surface declarations",
+      "src/features/apps/Confirmation.styles.test.ts (new raw-stylesheet checks for the card and the frosted overlay, plus the R6-listed confirm/danger/plain/animation assertions)"
+    ]
+  },
+  "scope": [
+    "src/features/apps/Dialog.module.css",
+    "src/features/apps/Dialog.tsx",
+    "src/features/apps/SidePane.module.css",
+    "src/features/command-palette/CommandPalette.tsx",
+    "src/features/explorer/ExplorerDialogs.tsx",
+    "src/features/git/GitDialogs.tsx",
+    "src/features/apps/Confirmation.styles.test.ts"
+  ],
+  "components": [
+    {
+      "name": "DialogCardStyles",
+      "path": "src/features/apps/Dialog.module.css",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "DialogCardToggle",
+      "path": "src/features/apps/Dialog.tsx",
+      "requirements": ["R4", "A1"]
+    },
+    {
+      "name": "ConfirmDialogCards",
+      "path": "src/features/command-palette/CommandPalette.tsx",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "ExplorerDialogCards",
+      "path": "src/features/explorer/ExplorerDialogs.tsx",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "GitDialogCards",
+      "path": "src/features/git/GitDialogs.tsx",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "FrostedOverlay",
+      "path": "src/features/apps/SidePane.module.css",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "ConfirmationStyleChecks",
+      "path": "src/features/apps/Confirmation.styles.test.ts",
+      "requirements": ["R6"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Scope the raised card to confirmation and task dialogs only",
+      "why": "So Help, Find themes and the update pane keep their current flat look, as the feature excludes them from this redesign, while every confirmation and task dialog gets the new card.",
+      "parent": "R4",
+      "kind": "enabling",
+      "touches": ["ui"],
+      "acceptance": [
+        "Help, Find themes and the update pane render without the card border, radius, shadow, padding or panel-2 background.",
+        "Every confirmation and task dialog (CommandPalette confirmations, ExplorerDialogs, GitDialogs) still renders the raised card frame."
+      ]
+    }
+  ]
+}

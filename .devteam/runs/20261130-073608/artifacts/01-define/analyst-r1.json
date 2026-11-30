@@ -1,0 +1,146 @@
+{
+  "summary": "This is revision 2 of 2 of a larger feature (R4 to R6). Side-pane confirmations in Tinkerdeck currently make the destructive confirm the faintest of three look-alike controls inside a plain, motionless pane, so people take a long time to notice them and the app behind still looks usable. This change makes the confirm action the one loud, full-width control, demotes the dismiss action (Cancel, Keep running, No thanks) to plain text, presents the confirmation on a raised card, slides the whole pane in with a short fade, and adds a frosted blur to the shared overlay so the app behind reads as temporarily unavailable. It is presentation-only: what each confirmation does, its permissions, its data and its focus behaviour stay unchanged.",
+  "requirements": [
+    {
+      "id": "R4",
+      "text": "A side-pane confirmation is presented on a framed card: a bordered, rounded, raised surface with inner padding and a background that contrasts with the pane, so the confirmation reads as one self-contained thing to deal with.",
+      "acceptance": [
+        "The confirmation has a visible boundary, rounded corners, a raised look, inner padding and a background distinct from the pane.",
+        "The heading, the message and the actions sit together inside the frame.",
+        "The frame and its contents stay legible in both light and dark themes.",
+        "The pane\u0027s own Close control stays outside and above the card, unchanged in name and place."
+      ],
+      "rationale": "The pane is a flat, borderless column at the window edge, so a confirmation has no visual boundary; a card groups the heading, message and actions into a single raised object that needs attention.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A long message or long action labels wrap or scroll inside the frame instead of overflowing or clipping it.",
+        "A narrow pane keeps the frame and its padding without crushing the full-width confirm button.",
+        "A one-line confirmation still shows the frame, so it is not mistaken for loose text.",
+        "If the package\u0027s pane already draws its own rounded, shadowed edge at the window, the card must not read as a distracting box within a box; it still reads as one distinct raised surface."
+      ],
+      "pitfalls": [
+        "Do not let the frame\u0027s border or shadow outshout the confirm action.",
+        "Do not move the pane\u0027s Close control inside the frame.",
+        "Do not clip, hide or overlap the confirmation\u0027s text and actions."
+      ],
+      "rules": [
+        "USR-005",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "confirmation card",
+          "attribute": "padding",
+          "op": "between",
+          "value": "18-20",
+          "unit": "px",
+          "scope": ""
+        },
+        {
+          "subject": "confirmation card",
+          "attribute": "border width",
+          "op": "equals",
+          "value": "1",
+          "unit": "px",
+          "scope": ""
+        },
+        {
+          "subject": "confirmation card",
+          "attribute": "width",
+          "op": "equals",
+          "value": "100",
+          "unit": "percent",
+          "scope": ""
+        },
+        {
+          "subject": "confirmation card",
+          "attribute": "background",
+          "op": "equals",
+          "value": "var(--panel-2)",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "When a side-pane confirmation opens, a frosted overlay sits between the pane and the rest of the window, dimming and blurring the app content behind the pane while the pane, its card and its controls stay sharp and undimmed, and clicks aimed at the content behind do not reach it.",
+      "acceptance": [
+        "Opening a confirmation blurs and dims the app content behind the pane, while the pane, its card and its controls stay sharp and undimmed.",
+        "The frosted dim covers the window behind the pane, including at a narrow window where the pane is full-width.",
+        "The confirm, dismiss and Close controls remain visible, readable and clickable while the frosted overlay is shown, and clicks aimed at the dimmed content behind do not reach it.",
+        "The frosted dim is legible in both light and dark themes."
+      ],
+      "rationale": "The pane currently opens over fully lit, apparently usable app content; a frosted dim communicates that the components underneath are temporarily unavailable, and the side-pane package\u0027s own overlay already supplies the dim.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The app adds no second dark tint by default; the result is the package\u0027s existing dim plus the frost, not a darker or murkier window.",
+        "The frost appears with the confirmation and disappears with it; it never lingers over the app after the pane closes.",
+        "A confirmation never sits underneath the command palette, because the palette closes before a confirming action runs.",
+        "At a narrow window the full-width pane still sits above the frost and stays sharp while the content around it is dimmed.",
+        "Because the frost is on the shared overlay, the other blocking panes (Help, Find themes, update progress, the branch picker and the git confirmations) are frosted too; this is accepted."
+      ],
+      "pitfalls": [
+        "Do not blur or dim the pane or the confirmation card itself.",
+        "Do not let the overlay swallow clicks aimed at the confirm, dismiss or Close controls.",
+        "Do not choose a blur so strong or a dim so dark that the app behind looks broken rather than temporarily unavailable.",
+        "Do not stack an extra tint on top of the package\u0027s existing dim without confirming the built window is too weak."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-001",
+        "USR-003",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "overlay backdrop blur",
+          "attribute": "radius",
+          "op": "between",
+          "value": "2-3",
+          "unit": "px",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "The new visual behaviour is proven by automated checks that read the stylesheets directly, because the test renderer does not paint CSS, and the existing dialog behaviour tests stay in place and pass unchanged.",
+      "acceptance": [
+        "Automated checks assert the confirm action\u0027s full width and minimum height, the solid danger fill with a readable foreground, and the plain dismiss styling (no border, transparent background).",
+        "Automated checks assert the card\u0027s border, radius, shadow, padding and panel-2 background.",
+        "Automated checks assert that the pane arrival animation is declared at 140ms with the pane selector and that a reduced-motion block turns it off.",
+        "Automated checks assert that the shared overlay carries a backdrop blur with the webkit-prefixed form.",
+        "Existing role/name, focus, Escape and close/cancel tests still pass, and tests that freeze current behaviour exist before the styles change."
+      ],
+      "rationale": "Shadows, animation and backdrop-filter are invisible to the DOM test renderer, so without stylesheet-level checks a regression in the very thing this change is about would go unnoticed.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The stylesheet check fails if a declaration is removed, not only if the file is missing.",
+        "Both stylesheets are covered: the confirmation card/actions and the shared overlay/pane animation.",
+        "A check that only looks for a class name, without the declarations, does not count as proving the visual behaviour."
+      ],
+      "pitfalls": [
+        "Do not weaken, rewrite or delete existing role/name or Escape tests to make the change pass.",
+        "Do not rely on jsdom to compute layout, shadows or animation; it paints none of them.",
+        "Do not test only the component markup while the actual visual rules go unchecked."
+      ],
+      "rules": [
+        "USR-004",
+        "USR-003"
+      ],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

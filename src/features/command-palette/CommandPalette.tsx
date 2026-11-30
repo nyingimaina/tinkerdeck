@@ -158,6 +158,7 @@ export function ConfirmDialogs({ save, deleteWorkspace, closeConsole, switchBran
     <>
       {save && (
         <Dialog
+          card
           title="Stop running terminals?"
           actions={[
             { label: "Stop and save", kind: "primary", onClick: save.onConfirm },
@@ -170,6 +171,7 @@ export function ConfirmDialogs({ save, deleteWorkspace, closeConsole, switchBran
 
       {deleteWorkspace && (
         <Dialog
+          card
           title={`Delete ${deleteWorkspace.name}?`}
           actions={[
             { label: "Delete", kind: "danger", onClick: deleteWorkspace.onConfirm },
@@ -183,6 +185,7 @@ export function ConfirmDialogs({ save, deleteWorkspace, closeConsole, switchBran
 
       {closeConsole && (
         <Dialog
+          card
           title={`Close ${closeConsole.title}?`}
           actions={[
             { label: "Stop and close", kind: "danger", onClick: closeConsole.onConfirm },
@@ -195,6 +198,7 @@ export function ConfirmDialogs({ save, deleteWorkspace, closeConsole, switchBran
 
       {switchBranch && (
         <Dialog
+          card
           title={`Switch to ${switchBranch.branch}?`}
           actions={[
             { label: "Stop all, switch, Start all", kind: "primary", onClick: switchBranch.onStopStart },
@@ -210,6 +214,7 @@ export function ConfirmDialogs({ save, deleteWorkspace, closeConsole, switchBran
 
       {restore && (
         <Dialog
+          card
           title="Start the workspaces that were running last time?"
           actions={[
             { label: "Start them", kind: "primary", onClick: restore.onStart },
@@ -222,6 +227,7 @@ export function ConfirmDialogs({ save, deleteWorkspace, closeConsole, switchBran
 
       {quit && (
         <Dialog
+          card
           title="Quit Tinkerdeck?"
           actions={[
             { label: "Stop and quit", kind: "primary", onClick: quit.onQuit },

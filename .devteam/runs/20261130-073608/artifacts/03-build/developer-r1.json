@@ -1,0 +1,18 @@
+{
+  "summary": "Built revision 2 (R4-R6). R4: added an opt-in `card` prop to Dialog (default false) that adds a `.card` modifier (18px padding, 1px var(--border), var(--radius), var(--shadow), var(--panel-2), width 100%, min-width 0, overflow-wrap anywhere) so only confirmations and task dialogs render the raised frame; passed `card` at the six CommandPalette confirmations, the two ExplorerDialogs and the eight GitDialogs, leaving Help, Find themes and the update pane flat. R5: added blur-only `-webkit-backdrop-filter`/`backdrop-filter: blur(3px)` to the shared `.overlay` in SidePane.module.css (no background, so the package's existing dim is the only tint; the pane is a child and stays sharp; the full-window overlay still catches clicks). R6: new src/features/apps/Confirmation.styles.test.ts reads both stylesheets raw and asserts the card, confirm/danger/plain actions, 140ms arrival with reduced-motion off, and the webkit-prefixed overlay frost, plus DOM checks that the frost mounts/unmounts with the confirmation and the card is opt-in. Existing dialog behaviour tests were left unchanged and pass.",
+  "tests": [
+    { "name": "R4/R6: the card is a bordered, rounded, raised, padded panel-2 surface", "file": "src/features/apps/Confirmation.styles.test.ts", "requirements": ["R4", "R6"] },
+    { "name": "R4: a long message wraps inside the frame and a narrow pane keeps the padding and the full-width confirm", "file": "src/features/apps/Confirmation.styles.test.ts", "requirements": ["R4"] },
+    { "name": "R4: the raised card is opt-in, so a plain dialog keeps the flat pane", "file": "src/features/apps/Confirmation.styles.test.ts", "requirements": ["R4"] },
+    { "name": "R6: the confirm action is full width and at least 44px tall", "file": "src/features/apps/Confirmation.styles.test.ts", "requirements": ["R6"] },
+    { "name": "R6: a destructive confirm is a solid danger fill with a readable foreground", "file": "src/features/apps/Confirmation.styles.test.ts", "requirements": ["R6"] },
+    { "name": "R6: the dismiss action is plain, with no border and a transparent background", "file": "src/features/apps/Confirmation.styles.test.ts", "requirements": ["R6"] },
+    { "name": "R6: the shared overlay carries a webkit-prefixed backdrop blur", "file": "src/features/apps/Confirmation.styles.test.ts", "requirements": ["R5", "R6"] },
+    { "name": "R5/R6: the overlay adds no second tint and still swallows clicks aimed behind it", "file": "src/features/apps/Confirmation.styles.test.ts", "requirements": ["R5", "R6"] },
+    { "name": "R5: the frost sits on the shared overlay, not the pane, so the pane and card stay sharp", "file": "src/features/apps/Confirmation.styles.test.ts", "requirements": ["R5"] },
+    { "name": "R5: the frosted overlay is mounted with the confirmation and removed with it", "file": "src/features/apps/Confirmation.styles.test.ts", "requirements": ["R5"] },
+    { "name": "R6: the arrival is declared at 140ms on the pane selector", "file": "src/features/apps/Confirmation.styles.test.ts", "requirements": ["R6"] },
+    { "name": "R6: a reduced-motion block turns the arrival off", "file": "src/features/apps/Confirmation.styles.test.ts", "requirements": ["R6"] }
+  ],
+  "kickbacks": []
+}

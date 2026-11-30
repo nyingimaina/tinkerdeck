@@ -1,9 +1,14 @@
 /* Full-window host for the package's fixed side pane; it blocks the app behind it just as
-   the old dialog backdrop did, while the package's own overlay does the dimming. */
+   the old dialog backdrop did, while the package's own overlay does the dimming. The frost is
+   blur-only, on this shared overlay and not on the pane (a child), so the app behind reads as
+   temporarily unavailable while the pane, its card and its controls stay sharp. No background is
+   added, so the package's existing dim is the only tint (R5). */
 .overlay {
   position: fixed;
   inset: 0;
   z-index: 50;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
 }
 /* The non-blocking host gives the fixed pane a place to sit but never takes a click; the pane
    surface itself has pointer-events restored inline so clicks reach the app behind (R8, A5). */

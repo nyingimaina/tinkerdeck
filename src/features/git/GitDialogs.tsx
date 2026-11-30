@@ -74,6 +74,7 @@ function TagDialog({ git, commit, onClose }: { git: GitController; commit: strin
 
   return (
     <Dialog
+      card
       title="New tag"
       actions={[
         { label: "Create tag", kind: "primary", onClick: () => void submit() },
@@ -149,6 +150,7 @@ function CreateBranchDialog({
 
   return (
     <Dialog
+      card
       title={label}
       actions={[
         { label: "Create branch", kind: "primary", onClick: () => void submit() },
@@ -194,6 +196,7 @@ function RenameBranchDialog({ git, name, onClose }: { git: GitController; name: 
 
   return (
     <Dialog
+      card
       title={`Rename ${name}`}
       actions={[
         { label: "Rename", kind: "primary", onClick: () => void submit() },
@@ -253,6 +256,7 @@ function DeleteBranchDialog({ git, name, onClose }: { git: GitController; name: 
   if (unmerged) {
     return (
       <Dialog
+        card
         title={`Delete ${name}?`}
         actions={[
           { label: "Delete anyway", kind: "danger", onClick: () => void force() },
@@ -269,6 +273,7 @@ function DeleteBranchDialog({ git, name, onClose }: { git: GitController; name: 
 
   return (
     <Dialog
+      card
       title={`Delete ${name}?`}
       actions={[
         { label: "Delete branch", kind: "danger", onClick: () => void safe() },
@@ -296,6 +301,7 @@ function DeleteTagDialog({ git, name, onClose }: { git: GitController; name: str
   };
   return (
     <Dialog
+      card
       title={`Delete tag ${name}?`}
       actions={[
         { label: "Delete tag", kind: "danger", onClick: () => void run() },
@@ -322,6 +328,7 @@ function PushTagDialog({ git, name, onClose }: { git: GitController; name: strin
   };
   return (
     <Dialog
+      card
       title={`Push tag ${name}?`}
       actions={[
         { label: "Push tag", kind: "primary", onClick: () => void run() },
@@ -349,6 +356,7 @@ function DeleteRemoteTagDialog({ git, name, onClose }: { git: GitController; nam
   };
   return (
     <Dialog
+      card
       title={`Delete tag ${name} on the remote?`}
       actions={[
         { label: "Delete on remote", kind: "danger", onClick: () => void run() },

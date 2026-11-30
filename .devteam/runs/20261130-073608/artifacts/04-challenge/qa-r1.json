@@ -1,0 +1,61 @@
+{
+  "findings": [
+    {
+      "cites": "R4",
+      "severity": "blocking",
+      "file": "src/features/apps/Confirmation.styles.test.ts",
+      "line": 39,
+      "evidence": "The card test asserts only `background: var(--panel-2)`. Nothing asserts that --panel-2 differs from the pane's --panel, and no test checks --text/--muted on --panel-2 for both themes. The only theme contrast coverage is components.test.tsx:365-374 (--on-danger on --red) and builtin.test.ts:42-44 (text/muted on --panel, not --panel-2).",
+      "description": "R4 acceptance 1 ('a background distinct from the pane') and acceptance 3 ('stay legible in both light and dark themes') are unproven. A card background made equal to the pane surface, or unreadable in one theme, would pass every test."
+    },
+    {
+      "cites": "R5",
+      "severity": "blocking",
+      "file": "src/features/apps/Confirmation.styles.test.ts",
+      "line": 99,
+      "evidence": "The overlay test asserts only the -webkit-backdrop-filter/backdrop-filter declarations. There is no assertion that the frosted dim stays legible (not over-darkened, applies in both themes). SidePane.module.css:6-12 is theme-agnostic and no test reads a theme block or a dim/contrast value.",
+      "description": "R5 acceptance 4 ('The frosted dim is legible in both light and dark themes') has no test; a theme-scoped change that removes the frost or over-darkens the composite would not fail any test."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/apps/Confirmation.styles.test.ts",
+      "line": 65,
+      "evidence": "The opt-in test only checks the `.card` class is on [role=dialog]; it never asserts the h3/body/actions are descendants of .card. components.test.tsx:296-306 checks body text and buttons but renders Dialog without `card`, so it does not prove the framed element wraps them.",
+      "description": "Acceptance 2 ('heading, message and actions sit together inside the frame') is structurally likely but not pinned by a test; moving content outside the card element would not fail a test."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/apps/components.test.tsx",
+      "line": 257,
+      "evidence": "Tests 257-269 prove the named Close control exists and runs the cancel action, but not that it renders outside/above the .card. Dialog.tsx:32-53 does place SidePane's Close outside the card div, yet no assertion pins that placement.",
+      "description": "Acceptance 4 ('the pane's own Close control stays outside and above the card') is covered for name/action but not for the outside/above placement the requirement states."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/apps/Dialog.module.css",
+      "line": 15,
+      "evidence": "The card uses border-radius var(--radius)=8px (global.css:4) and a 1px border while the package pane keeps a 1.5rem outer radius/shadow; Confirmation.styles.test.ts:34-44 checks the declarations but not the box-in-a-box outcome against the pane edge.",
+      "description": "The edge case that the card must not read as a distracting box within the package pane's own rounded/shadowed edge has no test."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/apps/Dialog.module.css",
+      "line": 50,
+      "evidence": "The wrap test (Confirmation.styles.test.ts:46-57) asserts overflow-wrap on .card and .body only, never on the action buttons/labels. Labels rely on inherited overflow-wrap from .card plus .btn's white-space: normal / max-width: 100%; a .btn override could clip or overflow a long label without failing a test.",
+      "description": "The edge case 'long action labels wrap or scroll inside the frame' is only indirectly covered (message/body is explicit); the action labels themselves are not asserted."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src/features/apps/SidePane.module.css",
+      "line": 53,
+      "evidence": "The sharp-pane test (Confirmation.styles.test.ts:115-120) asserts the pane surface has no backdrop-filter/filter and the overlay is position:fixed/inset:0, but no test exercises the narrow/full-width pane variant specifically.",
+      "description": "The edge case that at a narrow window the full-width pane sits above the frost and stays sharp is covered only generically, not for the narrow full-width pane case."
+    }
+  ],
+  "verifications": []
+}

@@ -1,1 +1,1 @@
-window.__devteamLive({"asOf":"2026-11-30T07:35:47.7065005+00:00","sessions":[]});
+window.__devteamLive({"asOf":"2026-11-30T08:32:12.8102927+00:00","sessions":[{"active":true,"role":"requirements","stage":"Requirements","runtime":"opencode","startedAt":"2026-11-30T08:32:02.4833469+00:00","updatedAt":"2026-11-30T08:32:12.8102927+00:00","note":{"kind":"waiting","text":"asked the model, waiting for its answer","at":"2026-11-30T08:32:12.8102895+00:00"},"recent":[{"kind":"waiting","text":"asked the model, waiting for its answer","at":"2026-11-30T08:32:12.8102895+00:00"}]}]});

@@ -1,0 +1,24 @@
+{
+  "findings": [
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src/features/command-palette/CommandPalette.test.tsx",
+      "line": 56,
+      "evidence": "The A1 test only asserts that onClose and the chosen run are both called after a click; it never asserts the palette is gone before the action (which may open a confirmation) runs, and no test renders a confirmation while a palette is open. CommandPalette.tsx:77-81 does call onClose() before action.run(), but swapping those two lines would still pass A1.",
+      "description": "The R5 edge case 'a confirmation never sits underneath the command palette, because the palette closes before a confirming action runs' has no test that would fail if the close-before-run order were reversed."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src/features/apps/Confirmation.styles.test.ts:49-59 now reads .card's background (var(--panel-2)) and, for all four BUILTIN_THEMES via themeVars(), asserts --panel-2 !== --panel plus contrast(--text,--panel-2) >= 7 and contrast(--muted,--panel-2) >= 4.5. I ran the file: 13/13 pass; `npm run lint` (tsc --noEmit) is clean. This proves R4 acceptance 1 (distinct surface) and acceptance 3 (legible in every shipped theme)."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "Still no test for R5 acceptance 4. Confirmation.styles.test.ts:112-128 asserts only the -webkit-backdrop-filter/backdrop-filter declarations and the absence of a background; nothing reads a theme block, a dim value or a contrast/composite check for the frost. SidePane.module.css:6-12 is theme-agnostic, and the developer report states only QA-1 was fixed. A theme-scoped change that removed the frost or over-darkened the composite would still pass every test."
+    }
+  ]
+}

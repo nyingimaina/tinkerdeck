@@ -1,0 +1,819 @@
+{
+  "runId": "20261130-073608",
+  "options": {
+    "browser": "end",
+    "visible": false,
+    "document": false,
+    "referenceFolders": [],
+    "grantedFolders": []
+  },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "1ABB1128C0950AB130D5F58BB990EFE02D3676396622B6508FC143C6D00C8860",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
+  "isVerification": false,
+  "stageSeconds": {
+    "define": 0.0111589,
+    "design": 914.4065544,
+    "build": 1113.5500104,
+    "challenge": 1211.0949211
+  },
+  "timeCapExtensions": {},
+  "stageClockStart": {
+    "design": 0,
+    "build": 772.411047,
+    "challenge": 791.6765027,
+    "prove": 0
+  },
+  "featureRequest": "This is revision 2 of 2 of a larger feature. Build only this revision.\r\n\r\nThe whole feature, as the person asked for it:\r\n# Make the confirm the loud control; demote Cancel (and 4 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nConfirmations are now shown in a side pane whose confirm, Cancel and Close controls all look the same, and the destructive confirm is the faintest of them. The pane also arrives with no motion and no frosted dim, so it is easy to miss and does not signal that the app behind it is unavailable. Wanted: make the confirm action the one loud control, demote Cancel to plain text, put the dialog on a raised card inside the pane, slide the whole package pane in, and add a frosted backdrop-filter to the shared overlay (blur first; add a tint only if the built window is still too weak). Everything is CSS in Dialog.module.css and SidePane.module.css plus a missing .plain rule and kind:\u0022plain\u0022 at Cancel call sites, with raw-stylesheet tests because jsdom paints none of it.\r\n\r\n## What to build or fix\r\n\r\n### 1. Make the confirm the loud control; demote Cancel (confirmed)\r\nIn Dialog.module.css, give the confirm action (the first action, kind primary or danger) min-height 44px and width 100%. For danger use a solid var(--red) background instead of the current color-mix 24% wash (Dialog.module.css:44-46), with a foreground that is readable on #ef4444; primary already has solid var(--accent) with var(--on-accent). Stack .actions vertically so the confirm button takes its own full-width row and Cancel sits below it, aligned to the end. Add the missing .plain rule (no border, transparent background, muted text, normal height/width) and pass kind: \u0022plain\u0022 for the last action at every multi-action Dialog call site (CommandPalette.tsx:164, 176, 189, 202, 216, 228; ExplorerDialogs.tsx:94, 130; UpdateUI.tsx:53). Do NOT demote with .btn:last-child or .btn:nth-child: Help (CommandPalette.tsx:257) and Find themes (App.tsx:1095) are single-action panes whose only \u0027Close\u0027 button must keep normal button styling, and the switch-branch dialog has a genuine middle action (\u0027Switch anyway\u0027, CommandPalette.tsx:201) that must stay a normal button. Keep action order unchanged (confirm first, cancel last) and keep the existing last-action close/Escape semantics. Leave the first action\u0027s focus behaviour exactly as it is. Foreground note: white on #ef4444 is about 3.8:1; a dark foreground such as #14110a (the value of var(--on-accent)) is about 5.0:1. Those ratios were computed from the global.css hex values, not measured on screen.\r\n\r\nEvidence:\r\n- src/features/apps/Dialog.module.css:27-46 (.btn is 34px, 1px border, --panel-2; .danger is a 24% color-mix with only a border colour, no foreground)\r\n- src/features/apps/Dialog.tsx:25-36 (last action is the cancel path; kind allows primary/danger/plain; className adds styles[a.kind] but there is no .plain rule)\r\n- src/features/apps/Dialog.module.css:27-47 (no .plain selector)\r\n- src/features/apps/SidePane.module.css:15-23 (pane Close is 32px, same --panel-2 and border, so it matches the dialog buttons)\r\n- src/features/command-palette/CommandPalette.tsx:257 (Help pane has exactly one action, \u0027Close\u0027)\r\n- src/App.tsx:1095 (Find themes pane has exactly one action, \u0027Close\u0027)\r\n- src/features/command-palette/CommandPalette.tsx:196-203 (three-action switch-branch dialog; middle action is not a cancel)\r\n- src/features/explorer/ExplorerDialogs.tsx:88-95,125-131 (danger delete and form dialogs, Cancel last)\r\n- src/features/updates/UpdateUI.tsx:48-55 (zero actions while busy; Cancel last otherwise)\r\n- src/styles/global.css:7,9-10,13-24 (--red #ef4444; --accent #facc15; --on-accent #14110a; dark pane #1b1e23, panel-2 #252930)\r\n- src/features/apps/components.test.tsx:236-301 (tests find buttons by role and accessible name only, so class/visual changes do not break them)\r\n\r\n### 2. Put the dialog on a raised card inside the pane (confirmed)\r\nTurn .dialog from a transparent, borderless, paddingless wrapper (Dialog.module.css:1-10) into a card: padding (roughly 18-20px), 1px var(--border), border-radius var(--radius), box-shadow var(--shadow), background var(--panel-2). It sits against the package pane\u0027s var(--panel) background (set by paneTheme in SidePane.tsx:11-19), so panel-2 reads as raised in the dark theme and the light theme. Keep width 100%. Keep the pane\u0027s own Close control where it is, outside and above the card (SidePane.tsx:62-66), so its name and tests are untouched. Risk: if the package\u0027s pane already draws its own border/radius/shadow, a second frame may read as a box in a box - check the built window or the package stylesheet and, if so, drop our border/shadow.\r\n\r\nEvidence:\r\n- src/features/apps/Dialog.module.css:1-10 (.dialog is width 100%, padding 0, border 0, transparent, no shadow)\r\n- src/features/apps/SidePane.tsx:11-19 (pane background forced to var(--panel))\r\n- src/features/apps/SidePane.tsx:60-68 (Close button and .pane content wrapper inside the package pane)\r\n- src/features/apps/SidePane.module.css:8-14 (.pane is a plain flex column, no frame)\r\n- src/styles/global.css:24,40 (--shadow differs per theme)\r\n- src/features/apps/components.test.tsx:291-301 (title, body and action words are asserted by text/role, not CSS)\r\n\r\n### 3. Slide the whole package pane in (confirmed)\r\nAnimate the pane element the package paints, not our .pane content wrapper. In SidePane.module.css add @keyframes (e.g. from opacity 0 / translateX(24px) to opacity 1 / translateX(0)) and apply it with a selector that also beats the package\u0027s runtime-injected single class: .overlay [class*=\u0022ZestResponsiveLayout-module_sidePane\u0022] { animation: \u003Cname\u003E 140ms ease-out; }. 140ms ease-out with a short fade. Add a prefers-reduced-motion: reduce block that sets animation: none on the same selector; nothing in src honours that query today. The same element carries the mobileOverlay class at \u003C=360px, so one selector covers both the desktop side panel and the full-width mobile pane; check the direction/appearance once in the built window. Do not animate .pane (the content column) or the .overlay (which must keep covering the window).\r\n\r\nEvidence:\r\n- src/features/apps/SidePane.tsx:51-73 (.overlay wraps ZestResponsiveLayout, whose sidePane content contains our .pane wrapper)\r\n- src/features/apps/SidePane.test.tsx:8 (the pane is found as [class*=\u0022ZestResponsiveLayout-module_sidePane\u0022])\r\n- src/features/apps/SidePane.test.tsx:86-99 (the same element also gets mobileOverlay at 360px)\r\n- src/features/apps/components.test.tsx:260 (same class-substring selector used in the dialog test)\r\n- src/features/apps/SidePane.module.css:1-27 (no animation, transition or keyframes)\r\n- grep for animation|transition|@keyframes over src/**/*.css returned no matches\r\n- src/features/apps/SidePane.tsx:32-34 (the package injects its own stylesheet at runtime, so a bare class selector could lose on specificity)\r\n\r\n### 4. Frost the app behind the pane (confirmed)\r\nAdd backdrop-filter: blur(...) (around 2-3px, plus -webkit-backdrop-filter) to the shared .overlay in SidePane.module.css. .overlay is already a fixed, inset-0, z-index 50 layer with no background, and the package pane is its child, so the blur frosts everything behind the pane without blurring the pane\u0027s own content. Do not add a background tint at first: our own comments say the package\u0027s overlay already dims (SidePane.tsx:34 and SidePane.module.css:1-2), and stacking a tint would come out darker. If the built window still looks too weak, add background: rgba(3,6,16,0.45), the same hue and value the command palette backdrop uses (CommandPalette.module.css:10; the old dialog backdrop was the same hue at 0.55, removed in 754ce8b). This applies to every pane rendered through SidePane, not only confirmations: Dialog confirmations, Help, Find themes, the update progress pane, BranchMenu and GitDialogs. That was accepted; it is not limited to confirmation panes.\r\n\r\nEvidence:\r\n- src/features/apps/SidePane.module.css:1-7 (.overlay fixed/inset-0/z-index 50, no background; comment says the package\u0027s own overlay does the dimming)\r\n- src/features/apps/SidePane.tsx:33-35 (comment: leaving the package onClose unset keeps the desktop overlay purely dimming, like the old dialog backdrop)\r\n- src/features/apps/SidePane.tsx:51-73 (package pane is a child of .overlay)\r\n- src/features/command-palette/CommandPalette.module.css:3-11 (backdrop z-index 60, background rgba(3,6,16,0.45))\r\n- src/features/command-palette/CommandPalette.tsx:77-81 (palette closes before running the action, so a confirmation never sits under it)\r\n- git show 754ce8b -- src/features/apps/Dialog.module.css (removed .backdrop had background rgba(3,6,16,0.55), radius 14px and var(--shadow))\r\n- src/App.tsx:1088-1099 (palette at z-index 60; Find themes uses the same Dialog/SidePane)\r\n- src/features/updates/UpdateUI.tsx:42-56 (update pane renders through Dialog/SidePane)\r\n- src/features/git/BranchMenu.tsx:26 and src/features/git/GitDialogs.tsx:42 (git panes also render through SidePane)\r\n\r\n### 5. Assert the new CSS in raw-stylesheet tests (confirmed)\r\njsdom does not paint backdrop-filter, shadows or animations, so cover this with tests that read the CSS files raw, following CommandPalette.styles.test.ts:10-20. Assert: Dialog confirm min-height 44px and width 100%; solid var(--red) danger with a foreground; .plain rule exists and is borderless/transparent; the card declarations (border, radius, shadow, padding, panel-2 background); the pane animation rule contains the .overlay prefix and the class-substring selector plus a @keyframes block at 140ms; the prefers-reduced-motion block disables it; and .overlay has backdrop-filter. Leave the existing component/DOM tests alone - they find controls by role and accessible name and only one checks the pane\u0027s class is used.\r\n\r\nEvidence:\r\n- src/features/command-palette/CommandPalette.styles.test.ts:1-52 (raw readFileSync of the module CSS; the established pattern)\r\n- src/features/apps/components.test.tsx:236-301 (role/name-based dialog tests; one CSS assertion at line 260)\r\n- src/features/apps/SidePane.test.tsx:8,25-37 (pane found by class substring; asserts the package stylesheet is injected)\r\n- grep for prefers-reduced-motion over src returned only an unrelated test title in src/state/console.test.ts:54\r\n- src/features/apps/SidePane.test.tsx:10-23 (package version is read from package.json/package-lock.json)\r\n\r\n## Not part of this\r\n- First-action focus: the first action gets focus on open (Dialog.tsx:24, asserted at components.test.tsx:244), so Enter performs the destructive action on danger dialogs. Deliberately unchanged; treat as its own behaviour change later.\r\n- Focus containment: the frosted overlay blocks the mouse but Tab can still walk into the app behind the pane because nothing in src sets inert and there is no focus trap. Agreed to keep this as a separate issue.\r\n- The pane\u0027s own Close button (SidePane.module.css:15-23) is not being restyled; it stays above the card.\r\n- Passing the dialog title into the pane header (currently empty because Dialog passes no title, Dialog.tsx:27) is not part of this change.\r\n- Limiting the dim/blur to confirmation dialogs only (via a new SidePane prop) is not being done; the shared overlay change applies to all panes.\r\n- Any change to slide distance beyond the agreed 140ms slide\u002Bfade, and any additional arrival cue (sound, tooltip, highlight) is not in scope.\r\n\r\n## Not settled yet (do not treat as fact)\r\n- Whether jattac.libs.web.zest-responsive-layout\u0027s pane already draws its own border, radius or shadow is unknown: node_modules is absent from this checkout (glob over node_modules/jattac.libs.web.zest-responsive-layout returned no files, and package.json:33 requires ^2.8.0). One look at the built window, or the package stylesheet once installed, decides whether the new card frame is needed, reduced, or omitted to avoid a box in a box.\r\n- How strong the package\u0027s existing dim is is also unverified: the repo says twice that it dims (SidePane.tsx:34; SidePane.module.css:1-2) but its stylesheet cannot be read here. Build blur-only first, then add rgba(3,6,16,0.45) only if the built window is visibly too weak.\r\n- At \u003C=360px the same pane element carries mobileOverlay (SidePane.test.tsx:86-99), so the slide runs on a full-width pane; confirm in the built window that the direction and distance still read as a slide rather than a wipe.\r\n- GitDialogs\u0027 FormPane confirmations (delete branch, delete anyway) also render through SidePane but use their own buttons in Git.module.css (.dialogActions button at 32px, .danger as a 22% wash, Git.module.css:346-360 and 394-397), so they will not inherit the loud-confirm, plain-Cancel or card treatment. Decide whether they should receive the same treatment in this change or be left for a separate one.\r\n- The contrast figures for the danger foreground (~3.8:1 white, ~5.0:1 dark) are computed from the global.css hex values, not measured on a rendered screen.\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: When a confirmation opens in the side pane, its confirm action must be the loudest control in the pane: a solid, full-width filled button that stands out from a borderless, muted Cancel and from the pane\u0027s Close control.\r\n  - Done when: On opening any side-pane confirmation, the confirm action is clearly the most prominent control at a glance.\r\n  - Done when: Confirm is a filled block; Cancel has no border and no background and uses muted text; Close stays visually quieter than confirm.\r\n  - Done when: The confirm action differs from Cancel and Close in size and fill, not by colour alone.\r\n- **R2**: The confirm action must read as the button the user is expected to click, not as passive body text or a secondary option.\r\n  - Done when: A first-time user can identify the confirm control without hovering or reading help text.\r\n  - Done when: The confirm action is a full-width block with a minimum height of about 44px, a solid fill and a readable label.\r\n  - Done when: Long labels such as Delete workspace remain fully readable within the button.\r\n- **R3**: When a side-pane confirmation opens, the whole pane slides in with a short fade - on desktop and when the pane is full-width on a narrow window - so a user who has just triggered it does not have to search the window edge for it.\r\n  - Done when: A user who triggers a confirmation can tell that a confirmation has appeared without scanning the whole window.\r\n  - Done when: The slide-in completes quickly, in well under a quarter of a second, and does not delay the user from reading or acting on the confirmation.\r\n  - Done when: The motion is the whole pane entering, not a decorative element elsewhere in the window, and it applies both to the desktop side panel and to the full-width pane at a narrow window.\r\n- **R4**: A side-pane confirmation is presented on a framed card: a bordered, rounded, raised surface with inner padding and a background that contrasts with the pane, so the confirmation reads as one self-contained thing to deal with.\r\n  - Done when: The confirmation has a visible border, rounded corners, a shadow, inner padding and a background distinct from the pane.\r\n  - Done when: The heading, message and actions sit together inside the frame.\r\n  - Done when: The frame and its contents stay legible in both light and dark themes.\r\n- **R5**: When a side-pane confirmation opens, a frosted overlay sits between the pane and the rest of the window, dimming and blurring the app content behind the pane so that the content underneath clearly reads as unusable while the pane and its confirmation stay undimmed and sharp.\r\n  - Done when: Opening a confirmation dims and blurs the app content behind the pane, while the pane, its card and its controls stay sharp and undimmed.\r\n  - Done when: The frosted dim covers the window behind the pane, including at a narrow window where the pane is full-width.\r\n  - Done when: The confirm, Cancel and Close controls remain visible, readable and clickable while the overlay is shown, and clicks aimed at the dimmed content behind do not reach it.\r\n  - Done when: The frosted dim is legible in both light and dark themes.\r\n\r\nNot part of this: Changing which action receives focus when a confirmation opens, including Enter triggering a destructive action.; Trapping or containing keyboard focus inside the pane, and making the content behind the pane inert for assistive technology, while a confirmation is open - the developer has deferred this to a separate issue.; Adding a second dark tint on top of the side-pane package\u0027s existing overlay dim.; Changing what any confirmation does, its permissions or the underlying data.; Redesigning parts of the side pane other than the presentation of confirmations, the frosted overlay behind it and the pane\u0027s arrival animation.; Moving the pane\u0027s Close control inside the new card frame.; Changing the package\u0027s own pane styling beyond the arrival animation.; Changing the pane\u0027s other uses (Help, Find themes, update progress) beyond whatever the shared overlay does to them.\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiU2lkZS1wYW5lIGNvbmZpcm1hdGlvbnMgaW4gdGhlIGFwcCBhcmUgYmVpbmcgbWFkZSBpbXBvc3NpYmxlIHRvIG1pc3MuIFRoZSB3aG9sZSBwYW5lIHNsaWRlcyBpbiB3aXRoIGEgc2hvcnQgZmFkZSB3aGVuIGEgY29uZmlybWF0aW9uIG9wZW5zIC0gb24gZGVza3RvcCBhbmQgd2hlbiB0aGUgcGFuZSBpcyBmdWxsLXdpZHRoIG9uIGEgbmFycm93IHdpbmRvdy4gQSBmcm9zdGVkIG92ZXJsYXkgc2l0cyBiZXR3ZWVuIHRoZSBwYW5lIGFuZCB0aGUgcmVzdCBvZiB0aGUgd2luZG93LCBkaW1taW5nIGFuZCBibHVycmluZyB0aGUgYXBwIGJlaGluZCBzbyB0aGUgY29udGVudCB1bmRlcm5lYXRoIHJlYWRzIGFzIHRlbXBvcmFyaWx5IHVudXNhYmxlLiBUaGUgY29uZmlybSBhY3Rpb24gYmVjb21lcyBhIHNvbGlkLCBmdWxsLXdpZHRoIGZpbGxlZCBidXR0b24gdGhhdCBpcyB2aXNpYmx5IGxvdWRlciB0aGFuIGEgYm9yZGVybGVzcywgbXV0ZWQgQ2FuY2VsIGFuZCB0aGUgcGFuZVx1MDAyN3MgQ2xvc2UgY29udHJvbCwgYW5kIHRoZSBjb25maXJtYXRpb24gc2l0cyBvbiBhIGJvcmRlcmVkLCByb3VuZGVkLCByYWlzZWQgY2FyZCB3aXRoIHBhZGRpbmcuIE5vdGhpbmcgYWJvdXQgd2hhdCB0aGUgY29uZmlybWF0aW9ucyBhY3R1YWxseSBkbyBjaGFuZ2VzLCBhbmQga2V5Ym9hcmQgZm9jdXMgY29udGFpbm1lbnQgaXMgZGVsaWJlcmF0ZWx5IGxlZnQgdG8gYSBzZXBhcmF0ZSBpc3N1ZS4iLCJyZXF1aXJlbWVudHMiOlt7ImlkIjoiUjEiLCJ0ZXh0IjoiV2hlbiBhIGNvbmZpcm1hdGlvbiBvcGVucyBpbiB0aGUgc2lkZSBwYW5lLCBpdHMgY29uZmlybSBhY3Rpb24gbXVzdCBiZSB0aGUgbG91ZGVzdCBjb250cm9sIGluIHRoZSBwYW5lOiBhIHNvbGlkLCBmdWxsLXdpZHRoIGZpbGxlZCBidXR0b24gdGhhdCBzdGFuZHMgb3V0IGZyb20gYSBib3JkZXJsZXNzLCBtdXRlZCBDYW5jZWwgYW5kIGZyb20gdGhlIHBhbmVcdTAwMjdzIENsb3NlIGNvbnRyb2wuIiwiYWNjZXB0YW5jZSI6WyJPbiBvcGVuaW5nIGFueSBzaWRlLXBhbmUgY29uZmlybWF0aW9uLCB0aGUgY29uZmlybSBhY3Rpb24gaXMgY2xlYXJseSB0aGUgbW9zdCBwcm9taW5lbnQgY29udHJvbCBhdCBhIGdsYW5jZS4iLCJDb25maXJtIGlzIGEgZmlsbGVkIGJsb2NrOyBDYW5jZWwgaGFzIG5vIGJvcmRlciBhbmQgbm8gYmFja2dyb3VuZCBhbmQgdXNlcyBtdXRlZCB0ZXh0OyBDbG9zZSBzdGF5cyB2aXN1YWxseSBxdWlldGVyIHRoYW4gY29uZmlybS4iLCJUaGUgY29uZmlybSBhY3Rpb24gZGlmZmVycyBmcm9tIENhbmNlbCBhbmQgQ2xvc2UgaW4gc2l6ZSBhbmQgZmlsbCwgbm90IGJ5IGNvbG91ciBhbG9uZS4iXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciByZXBvcnRzIHRoYXQgdXNlcnMgdGFrZSBhIGxvbmcgdGltZSB0byBub3RpY2UgdGhlIGNvbmZpcm0gYWN0aW9uOyB0b2RheSB0aGUgY29uZmlybSwgQ2FuY2VsIGFuZCBDbG9zZSBjb250cm9scyBzaGFyZSByb3VnaGx5IHRoZSBzYW1lIHZpc3VhbCB3ZWlnaHQsIHNvIG5vdGhpbmcgc2luZ2xlcyBvdXQgdGhlIGFjdGlvbiB0aGUgdXNlciBtdXN0IHRha2UuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQSBkZXN0cnVjdGl2ZSBjb25maXJtYXRpb24gKGZvciBleGFtcGxlIERlbGV0ZSB3b3Jrc3BhY2UpIGlzIGF0IGxlYXN0IGFzIHByb21pbmVudCBhcyBhIG5vbi1kZXN0cnVjdGl2ZSBvbmUgKGZvciBleGFtcGxlIFN0b3AgYW5kIHF1aXQpLCB1c2luZyBhIHJlYWRhYmxlIGRhbmdlciBmaWxsLiIsIlRoZSBwYW5lXHUwMDI3cyBDbG9zZSBjb250cm9sIHNpdHMgYWJvdmUgdGhlIGhlYWRpbmcgYW5kIGRvZXMgbm90IGNvbXBldGUgd2l0aCB0aGUgY29uZmlybSBhY3Rpb24gZm9yIGF0dGVudGlvbi4iLCJXaXRoIHR3byBhY3Rpb25zLCBjb25maXJtIHN0YXlzIGZpcnN0IGFuZCBDYW5jZWwgbGFzdCwgc28gQ2xvc2UgYW5kIEVzY2FwZSBzdGlsbCBtYXRjaCB0aGUgbGFzdCBhY3Rpb24uIl0sInBpdGZhbGxzIjpbIkRvIG5vdCBhY2hpZXZlIHByb21pbmVuY2UgYnkgbWFraW5nIENhbmNlbCBvciBDbG9zZSBlcXVhbGx5IGxvdWQsIHdoaWNoIHdvdWxkIHJlY3JlYXRlIHRoZSBzYW1lIGFtYmlndWl0eS4iLCJEbyBub3QgcmVseSBvbiBjb2xvdXIgYWxvbmUgdG8gZGlzdGluZ3Vpc2ggdGhlIGNvbmZpcm0gYWN0aW9uLiIsIkRvIG5vdCBtYWtlIHRoZSBkZXN0cnVjdGl2ZSBmaWxsIHNvIGRhcmsgdGhhdCBpdHMgbGFiZWwgYmVjb21lcyBoYXJkIHRvIHJlYWQuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjIiLCJ0ZXh0IjoiVGhlIGNvbmZpcm0gYWN0aW9uIG11c3QgcmVhZCBhcyB0aGUgYnV0dG9uIHRoZSB1c2VyIGlzIGV4cGVjdGVkIHRvIGNsaWNrLCBub3QgYXMgcGFzc2l2ZSBib2R5IHRleHQgb3IgYSBzZWNvbmRhcnkgb3B0aW9uLiIsImFjY2VwdGFuY2UiOlsiQSBmaXJzdC10aW1lIHVzZXIgY2FuIGlkZW50aWZ5IHRoZSBjb25maXJtIGNvbnRyb2wgd2l0aG91dCBob3ZlcmluZyBvciByZWFkaW5nIGhlbHAgdGV4dC4iLCJUaGUgY29uZmlybSBhY3Rpb24gaXMgYSBmdWxsLXdpZHRoIGJsb2NrIHdpdGggYSBtaW5pbXVtIGhlaWdodCBvZiBhYm91dCA0NHB4LCBhIHNvbGlkIGZpbGwgYW5kIGEgcmVhZGFibGUgbGFiZWwuIiwiTG9uZyBsYWJlbHMgc3VjaCBhcyBEZWxldGUgd29ya3NwYWNlIHJlbWFpbiBmdWxseSByZWFkYWJsZSB3aXRoaW4gdGhlIGJ1dHRvbi4iXSwicmF0aW9uYWxlIjoiVXNlcnMgY3VycmVudGx5IHRha2UgYSBsb25nIHRpbWUgdG8ga25vdyB0byBjbGljayB0aGUgY29uZmlybSBhY3Rpb24gYmVjYXVzZSBpdCBsb29rcyBsaWtlIHRoZSBvdGhlciBxdWlldCBjb250cm9scyBhcm91bmQgaXQuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiVGhlIGNvbmZpcm0gYWN0aW9uIHJlbWFpbnMgcmVjb2duaXNhYmxlIGFuZCBmdWxseSBsYWJlbGxlZCB3aGVuIHRoZSBwYW5lIGlzIG5hcnJvdy4iLCJBIGxvbmcgYWN0aW9uIGxhYmVsIHdyYXBzIG9yIGZpdHMgd2l0aG91dCB0dXJuaW5nIHRoZSBidXR0b24gaW50byBhbiBhbWJpZ3VvdXMgc2hhcGUuIiwiVGhlIGNvbmZpcm0gYWN0aW9uIHN0aWxsIGxvb2tzIGNsaWNrYWJsZSB3aGVuIGl0IGlzIG5vdCBob3ZlcmVkIG9yIGZvY3VzZWQuIl0sInBpdGZhbGxzIjpbIkRvIG5vdCB1c2UgYSBkaXNhYmxlZC1sb29raW5nIG9yIHZlcnkgbG93LWNvbnRyYXN0IHN0eWxlIGZvciB0aGUgY29uZmlybSBhY3Rpb24uIiwiRG8gbm90IG1ha2UgdGhlIGxhYmVsIHRoZSBvbmx5IHNpZ25hbCB0aGF0IHRoZSBjb250cm9sIGNhbiBiZSBjbGlja2VkLiIsIkRvIG5vdCByZWx5IG9uIGhvdmVyIHRvIHJldmVhbCB0aGF0IHRoZSBjb250cm9sIGlzIHRoZSBhY3Rpb24gdG8gdGFrZS4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSMyIsInRleHQiOiJXaGVuIGEgc2lkZS1wYW5lIGNvbmZpcm1hdGlvbiBvcGVucywgdGhlIHdob2xlIHBhbmUgc2xpZGVzIGluIHdpdGggYSBzaG9ydCBmYWRlIC0gb24gZGVza3RvcCBhbmQgd2hlbiB0aGUgcGFuZSBpcyBmdWxsLXdpZHRoIG9uIGEgbmFycm93IHdpbmRvdyAtIHNvIGEgdXNlciB3aG8gaGFzIGp1c3QgdHJpZ2dlcmVkIGl0IGRvZXMgbm90IGhhdmUgdG8gc2VhcmNoIHRoZSB3aW5kb3cgZWRnZSBmb3IgaXQuIiwiYWNjZXB0YW5jZSI6WyJBIHVzZXIgd2hvIHRyaWdnZXJzIGEgY29uZmlybWF0aW9uIGNhbiB0ZWxsIHRoYXQgYSBjb25maXJtYXRpb24gaGFzIGFwcGVhcmVkIHdpdGhvdXQgc2Nhbm5pbmcgdGhlIHdob2xlIHdpbmRvdy4iLCJUaGUgc2xpZGUtaW4gY29tcGxldGVzIHF1aWNrbHksIGluIHdlbGwgdW5kZXIgYSBxdWFydGVyIG9mIGEgc2Vjb25kLCBhbmQgZG9lcyBub3QgZGVsYXkgdGhlIHVzZXIgZnJvbSByZWFkaW5nIG9yIGFjdGluZyBvbiB0aGUgY29uZmlybWF0aW9uLiIsIlRoZSBtb3Rpb24gaXMgdGhlIHdob2xlIHBhbmUgZW50ZXJpbmcsIG5vdCBhIGRlY29yYXRpdmUgZWxlbWVudCBlbHNld2hlcmUgaW4gdGhlIHdpbmRvdywgYW5kIGl0IGFwcGxpZXMgYm90aCB0byB0aGUgZGVza3RvcCBzaWRlIHBhbmVsIGFuZCB0byB0aGUgZnVsbC13aWR0aCBwYW5lIGF0IGEgbmFycm93IHdpbmRvdy4iXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBzYXlzIGl0IHRha2VzIHVzZXJzIGZvcmV2ZXIgdG8gc2VlIHRoZSBjb25maXJtYXRpb247IHRoZSBwYW5lIG9wZW5zIHNpbGVudGx5IGF0IHRoZSB3aW5kb3cgZWRnZSB3aXRoIG5vIGN1ZSB0aGF0IHNvbWV0aGluZyBoYXMgYXBwZWFyZWQsIGFmdGVyIHRoZSBvbGQgY2VudHJlZCBtb2RhbCBhbmQgaXRzIGJhY2tkcm9wIHdlcmUgcmVtb3ZlZC4gVGhlIGRldmVsb3BlciBleHBsaWNpdGx5IGNoYW5nZWQgdGhpcyB0byB0aGUgd2hvbGUgcGFuZSBzbGlkaW5nIGluIHJhdGhlciB0aGFuIG9ubHkgdGhlIGNvbmZpcm1hdGlvblx1MDAyN3MgY29udGVudC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJUaGUgY29uZmlybWF0aW9uIHN0aWxsIHJlZ2lzdGVycyB3aGVuIHRoZSB1c2VyIGlzIG5vdCBhbHJlYWR5IGxvb2tpbmcgYXQgdGhlIHJpZ2h0LWhhbmQgZWRnZSBvZiB0aGUgd2luZG93LiIsIkF0IGEgbmFycm93IHdpbmRvdyB3aGVyZSB0aGUgcGFuZSBpcyBmdWxsLXdpZHRoLCB0aGUgcGFuZSBzdGlsbCBzbGlkZXMgaW4gYW5kIHRoZSBtb3Rpb24gcmVhZHMgY29ycmVjdGx5LiIsIldoZW4gdGhlIHVzZXIgcHJlZmVycyByZWR1Y2VkIG1vdGlvbiwgdGhlIGNvbmZpcm1hdGlvbiBhcHBlYXJzIGluIHBsYWNlIHdpdGggbm8gc2xpZGUgYnV0IGtlZXBzIHRoZSBjYXJkIGZyYW1lLCB0aGUgZnJvc3RlZCBkaW0gYW5kIHRoZSBsb3VkIGNvbmZpcm0gYnV0dG9uLiIsIlRoZSBhcnJpdmFsIGVmZmVjdCBuZXZlciBibG9ja3MgY2xpY2tpbmcgdGhlIGNvbmZpcm0gYWN0aW9uIHdoaWxlIGl0IGlzIHN0aWxsIHJ1bm5pbmcuIl0sInBpdGZhbGxzIjpbIkRvIG5vdCBtYWtlIHRoZSBhcnJpdmFsIGN1ZSBzbyBzdWJ0bGUgdGhhdCBpdCBpcyBlZmZlY3RpdmVseSBpbnZpc2libGUuIiwiRG8gbm90IG1ha2UgdGhlIGFycml2YWwgY3VlIHNvIGxvbmcgdGhhdCBhIHVzZXIgd2hvIGlzIGFscmVhZHkgd2F0Y2hpbmcgaGFzIHRvIHdhaXQuIiwiRG8gbm90IGxldCB0aGUgc2xpZGUtaW4gZmlnaHQgdGhlIHBhY2thZ2VcdTAwMjdzIG93biBwYW5lIHRyYW5zaXRpb24gb3IgdGhlbWluZy4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNCIsInRleHQiOiJBIHNpZGUtcGFuZSBjb25maXJtYXRpb24gaXMgcHJlc2VudGVkIG9uIGEgZnJhbWVkIGNhcmQ6IGEgYm9yZGVyZWQsIHJvdW5kZWQsIHJhaXNlZCBzdXJmYWNlIHdpdGggaW5uZXIgcGFkZGluZyBhbmQgYSBiYWNrZ3JvdW5kIHRoYXQgY29udHJhc3RzIHdpdGggdGhlIHBhbmUsIHNvIHRoZSBjb25maXJtYXRpb24gcmVhZHMgYXMgb25lIHNlbGYtY29udGFpbmVkIHRoaW5nIHRvIGRlYWwgd2l0aC4iLCJhY2NlcHRhbmNlIjpbIlRoZSBjb25maXJtYXRpb24gaGFzIGEgdmlzaWJsZSBib3JkZXIsIHJvdW5kZWQgY29ybmVycywgYSBzaGFkb3csIGlubmVyIHBhZGRpbmcgYW5kIGEgYmFja2dyb3VuZCBkaXN0aW5jdCBmcm9tIHRoZSBwYW5lLiIsIlRoZSBoZWFkaW5nLCBtZXNzYWdlIGFuZCBhY3Rpb25zIHNpdCB0b2dldGhlciBpbnNpZGUgdGhlIGZyYW1lLiIsIlRoZSBmcmFtZSBhbmQgaXRzIGNvbnRlbnRzIHN0YXkgbGVnaWJsZSBpbiBib3RoIGxpZ2h0IGFuZCBkYXJrIHRoZW1lcy4iXSwicmF0aW9uYWxlIjoiVGhlIHBhbmUgaXMgYSBmbGF0LCBib3JkZXJsZXNzIGNvbHVtbiBhdCB0aGUgd2luZG93IGVkZ2UsIHNvIHRoZSBjb25maXJtYXRpb24gaGFzIG5vIHZpc3VhbCBib3VuZGFyeTsgYSBjYXJkIGZyYW1lIGdyb3VwcyBpdCBhcyBhIHNpbmdsZSByYWlzZWQgb2JqZWN0IGFuZCBoZWxwcyBpdCByZWdpc3RlciBhcyBzb21ldGhpbmcgbmV3IHRoYXQgbmVlZHMgYXR0ZW50aW9uLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkxvbmcgbWVzc2FnZXMgb3IgYWN0aW9uIGxhYmVscyBkbyBub3Qgb3ZlcmZsb3cgb3IgY2xpcCB0aGUgZnJhbWU7IGNvbnRlbnQgd3JhcHMgb3Igc2Nyb2xscyBpbnNpZGUgaXQuIiwiQSBuYXJyb3cgcGFuZSBrZWVwcyB0aGUgZnJhbWUgYW5kIHBhZGRpbmcgd2l0aG91dCBjcnVzaGluZyB0aGUgY29uZmlybSBidXR0b24uIiwiVGhlIGZyYW1lIHJlbWFpbnMgdmlzaWJsZSB3aGVuIHRoZSBwYW5lIGlzIHNob3J0IG9yIHRoZSBjb25maXJtYXRpb24gaXMgb25seSBvbmUgbGluZS4iXSwicGl0ZmFsbHMiOlsiRG8gbm90IGxldCB0aGUgZnJhbWVcdTAwMjdzIGJvcmRlciBvciBzaGFkb3cgb3V0LXNob3V0IHRoZSBjb25maXJtIGFjdGlvbi4iLCJEbyBub3QgdHJhcCBvciBoaWRlIHRoZSBwYW5lXHUwMDI3cyBDbG9zZSBjb250cm9sIGJlaGluZCB0aGUgZnJhbWUuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjUiLCJ0ZXh0IjoiV2hlbiBhIHNpZGUtcGFuZSBjb25maXJtYXRpb24gb3BlbnMsIGEgZnJvc3RlZCBvdmVybGF5IHNpdHMgYmV0d2VlbiB0aGUgcGFuZSBhbmQgdGhlIHJlc3Qgb2YgdGhlIHdpbmRvdywgZGltbWluZyBhbmQgYmx1cnJpbmcgdGhlIGFwcCBjb250ZW50IGJlaGluZCB0aGUgcGFuZSBzbyB0aGF0IHRoZSBjb250ZW50IHVuZGVybmVhdGggY2xlYXJseSByZWFkcyBhcyB1bnVzYWJsZSB3aGlsZSB0aGUgcGFuZSBhbmQgaXRzIGNvbmZpcm1hdGlvbiBzdGF5IHVuZGltbWVkIGFuZCBzaGFycC4iLCJhY2NlcHRhbmNlIjpbIk9wZW5pbmcgYSBjb25maXJtYXRpb24gZGltcyBhbmQgYmx1cnMgdGhlIGFwcCBjb250ZW50IGJlaGluZCB0aGUgcGFuZSwgd2hpbGUgdGhlIHBhbmUsIGl0cyBjYXJkIGFuZCBpdHMgY29udHJvbHMgc3RheSBzaGFycCBhbmQgdW5kaW1tZWQuIiwiVGhlIGZyb3N0ZWQgZGltIGNvdmVycyB0aGUgd2luZG93IGJlaGluZCB0aGUgcGFuZSwgaW5jbHVkaW5nIGF0IGEgbmFycm93IHdpbmRvdyB3aGVyZSB0aGUgcGFuZSBpcyBmdWxsLXdpZHRoLiIsIlRoZSBjb25maXJtLCBDYW5jZWwgYW5kIENsb3NlIGNvbnRyb2xzIHJlbWFpbiB2aXNpYmxlLCByZWFkYWJsZSBhbmQgY2xpY2thYmxlIHdoaWxlIHRoZSBvdmVybGF5IGlzIHNob3duLCBhbmQgY2xpY2tzIGFpbWVkIGF0IHRoZSBkaW1tZWQgY29udGVudCBiZWhpbmQgZG8gbm90IHJlYWNoIGl0LiIsIlRoZSBmcm9zdGVkIGRpbSBpcyBsZWdpYmxlIGluIGJvdGggbGlnaHQgYW5kIGRhcmsgdGhlbWVzLiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIGFza2VkIGZvciBhbiBvdmVybGF5IGJldHdlZW4gdGhlIHNpZGUgcGFuZSBhbmQgdGhlIG90aGVyIHdpbmRvdyBjb250ZW50IGZvciBjb25maXJtYXRpb24gZGlhbG9ncywgc28gdGhhdCBmcm9zdGVkIGRpbW1pbmcgY29tbXVuaWNhdGVzIHRoYXQgdGhlIGNvbXBvbmVudHMgdW5kZXJuZWF0aCBhcmUgdW51c2FibGU7IHRvZGF5IHRoZSBwYW5lIG9wZW5zIG92ZXIgZnVsbHkgbGl0IGFwcCBjb250ZW50LiBPbiBpbnNwZWN0aW9uLCB0aGUgc2lkZS1wYW5lIHBhY2thZ2VcdTAwMjdzIG93biBvdmVybGF5IGFscmVhZHkgc3VwcGxpZXMgdGhlIGRpbSwgc28gdGhlIGFwcCBvbmx5IG5lZWRzIHRvIGFkZCB0aGUgZnJvc3QgKGJhY2tkcm9wIGJsdXIpIG9uIGl0cyBmdWxsLXdpbmRvdyBvdmVybGF5OyBsYXllcmluZyBhIHNlY29uZCB0aW50IG9uIHRvcCB3b3VsZCBtYWtlIHRoZSB3aW5kb3cgZGFya2VyIGFuZCBtdXJraWVyIHRoYW4gdGhlIHBhbGV0dGUgYmFja2Ryb3AuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQmVjYXVzZSB0aGUgcGFja2FnZVx1MDAyN3Mgb3duIG92ZXJsYXkgYWxyZWFkeSBkaW1zIHRoZSBiYWNrZ3JvdW5kLCB0aGUgYXBwIGRvZXMgbm90IGxheWVyIGEgc2Vjb25kIHRpbnQgb24gdG9wOyB0aGUgcmVzdWx0IGlzIG5vdCBkYXJrZXIgb3IgbXVya2llciB0aGFuIHRoZSBwYWNrYWdlXHUwMDI3cyBkaW0gcGx1cyB0aGUgZnJvc3QuIiwiVGhlIGZyb3N0IGFwcGVhcnMgd2l0aCB0aGUgY29uZmlybWF0aW9uIGFuZCBnb2VzIGF3YXkgd2l0aCBpdDsgaXQgbmV2ZXIgbGluZ2VycyBvdmVyIHRoZSBhcHAgYWZ0ZXIgdGhlIHBhbmUgY2xvc2VzLiIsIkEgY29uZmlybWF0aW9uIG5ldmVyIG9wZW5zIHVuZGVybmVhdGggdGhlIGNvbW1hbmQgcGFsZXR0ZTsgdGhlIHBhbGV0dGUgY2xvc2VzIGJlZm9yZSBhIGNvbmZpcm1pbmcgYWN0aW9uIHJ1bnMsIHNvIHRoZSBmcm9zdGVkIGRpbSBhbHdheXMgc2l0cyBkaXJlY3RseSBiZWhpbmQgdGhlIHBhbmUuIiwiQXQgYSBuYXJyb3cgd2luZG93IHRoZSBmdWxsLXdpZHRoIHBhbmUgc3RpbGwgc2l0cyBhYm92ZSB0aGUgZnJvc3RlZCBkaW0gYW5kIHJlbWFpbnMgcmVhZGFibGUgd2hpbGUgdGhlIGNvbnRlbnQgYXJvdW5kIGl0IGlzIGRpbW1lZC4iXSwicGl0ZmFsbHMiOlsiRG8gbm90IGJsdXIgb3IgZGltIHRoZSBwYW5lIG9yIHRoZSBjb25maXJtYXRpb24gY2FyZCBpdHNlbGYuIiwiRG8gbm90IGxldCB0aGUgb3ZlcmxheSBzd2FsbG93IGNsaWNrcyBhaW1lZCBhdCB0aGUgY29uZmlybSwgQ2FuY2VsIG9yIENsb3NlIGNvbnRyb2xzLiIsIkRvIG5vdCBjaG9vc2UgYSBkaW0gc28gZGFyayBvciBhIGJsdXIgc28gc3Ryb25nIHRoYXQgdGhlIGFwcCBiZWhpbmQgbG9va3MgYnJva2VuIHJhdGhlciB0aGFuIHRlbXBvcmFyaWx5IHVuYXZhaWxhYmxlLiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX1dLCJxdWVzdGlvbnMiOltdLCJjb3ZlcmFnZSI6W3sidG9waWMiOiJ1c2VycyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiTm90IGRpc2N1c3NlZCBiZXlvbmQgdGhlIGV4aXN0aW5nIHNpZ25lZC1pbiB1c2VyIHdobyB0cmlnZ2VycyBhIGNvbmZpcm1hdGlvbi4ifSx7InRvcGljIjoiZGF0YSIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6Ik5vIGRhdGEgaXMgc3RvcmVkIG9yIGNoYW5nZWQ7IHRoaXMgaXMgYSBwcmVzZW50YXRpb24tb25seSBjaGFuZ2UuIn0seyJ0b3BpYyI6InBlcm1pc3Npb25zIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiV2hvIG1heSBwZXJmb3JtIGVhY2ggY29uZmlybWVkIGFjdGlvbiBpcyB1bmNoYW5nZWQuIn0seyJ0b3BpYyI6InZhbGlkYXRpb24iLCJzdGF0dXMiOiJub3QtYXBwbGljYWJsZSIsIm5vdGUiOiJObyBuZXcgaW5wdXQgaXMgY29sbGVjdGVkLiJ9LHsidG9waWMiOiJzdGF0ZXMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IlRoZSBlbXB0eSwgbG9hZGluZywgZXJyb3IgYW5kIHN1Y2Nlc3MgYmVoYXZpb3VyIG9mIHRoZSBwYW5lIHdhcyBub3QgZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJkdXBsaWNhdGVzIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiRG91YmxlLXN1Ym1pdCBiZWhhdmlvdXIgb2YgdGhlIGNvbmZpcm1lZCBhY3Rpb25zIGlzIHVuY2hhbmdlZC4ifSx7InRvcGljIjoidm9sdW1lIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiTm8gbGlzdHMsIHNlYXJjaGluZywgc29ydGluZyBvciBwYWdpbmcgYXJlIGludm9sdmVkLiJ9LHsidG9waWMiOiJkZWxldGlvbiIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6IldoYXQgZGVsZXRpb24gbWVhbnMgYW5kIHdoYXQgZGVwZW5kcyBvbiBpdCBhcmUgdW5jaGFuZ2VkOyBvbmx5IHRoZSBjb25maXJtIGJ1dHRvblx1MDAyN3MgcHJlc2VudGF0aW9uIGlzIGluIHF1ZXN0aW9uLiJ9LHsidG9waWMiOiJwcml2YWN5Iiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiTm8gcGVyc29uYWwgb3Igc2Vuc2l0aXZlIGRhdGEgaXMgYWRkZWQgb3IgZXhwb3NlZC4ifSx7InRvcGljIjoicXVhbGl0eSIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiVGhlIGRldmVsb3BlciBhZ3JlZWQgdG8gc2hpcCB0aGUgZGltIGFuZCBibHVyIG5vdyBhbmQgdG8gdHJlYXQgZm9jdXMgY29udGFpbm1lbnQgYXMgYSBzZXBhcmF0ZSBpc3N1ZSAocmVjb3JkZWQgb3V0IG9mIHNjb3BlKS4gVGhlIHNsaWRlIGR1cmF0aW9uLCBmYWRlIGFuZCBwcmVmZXJzLXJlZHVjZWQtbW90aW9uIGd1YXJkIGFyZSB0aGUgYXNzaXN0YW50XHUwMDI3cyBkZWZhdWx0cyBhbmQgYXJlIHJlY29yZGVkIGFzIGFzc3VtcHRpb25zLiBTdGlsbCB1bm1lYXN1cmVkOiB0aGUgYmx1clx1MDAyN3MgcGFpbnQgY29zdCBvbiB3ZWFrZXIgbWFjaGluZXMsIGFuZCB0aGUgc3RyZW5ndGggb2YgdGhlIHBhY2thZ2VcdTAwMjdzIGV4aXN0aW5nIGRpbSBiZWZvcmUgdGhlIGZyb3N0IGlzIGFkZGVkOyBib3RoIGFyZSBzZXR0bGVkIGJ5IG9uZSBsb29rIGF0IHRoZSBidWlsdCB3aW5kb3cuIn1dLCJhc3N1bXB0aW9ucyI6WyJUaGlzIGlzIGEgcHJlc2VudGF0aW9uLW9ubHkgcmVmaW5lbWVudCBvZiB0aGUgZXhpc3Rpbmcgc2lkZS1wYW5lIGNvbmZpcm1hdGlvbnM7IHRoZSBhY3Rpb25zIHRoZXkgY29uZmlybSwgdGhlaXIgcGVybWlzc2lvbnMgYW5kIHRoZWlyIGRhdGEgZWZmZWN0cyBzdGF5IGFzIHRoZXkgYXJlLiIsIkJvdGggZGVzdHJ1Y3RpdmUgKERlbGV0ZSB3b3Jrc3BhY2UpIGFuZCBub24tZGVzdHJ1Y3RpdmUgKFN0b3AgYW5kIHF1aXQpIGNvbmZpcm1hdGlvbnMgYXJlIGluIHNjb3BlLiIsIlRoZSBzbGlkZS1pbiBpcyBhYm91dCAxNDBtcyB3aXRoIGFuIGVhc2Utb3V0IGN1cnZlIGFuZCBhIHNob3J0IGZhZGUsIGFuZCBpcyBza2lwcGVkIHdoZW4gdGhlIHVzZXIgcHJlZmVycyByZWR1Y2VkIG1vdGlvbjsgdGhlIGRldmVsb3BlciBhc2tlZCBmb3IgYSBzbGlkZS1pbiBidXQgZGlkIG5vdCBzcGVjaWZ5IHRpbWluZyBvciBtb3Rpb24gcHJlZmVyZW5jZXMuIiwiVGhlIHNsaWRlLWluIGlzIGFwcGxpZWQgdG8gdGhlIHdob2xlIHBhbmUgc3VyZmFjZSBpbiB0aGUgYXBwXHUwMDI3cyBvd24gc3R5bGVzLCBzbyBpdCBjb3ZlcnMgdGhlIGRlc2t0b3Agc2lkZSBwYW5lbCBhbmQgdGhlIGZ1bGwtd2lkdGggcGFuZSBhdCBhIG5hcnJvdyAoMzYwcHgpIHdpbmRvdzsgdGhlIHNsaWRlIGRpcmVjdGlvbiBvbiB0aGUgZnVsbC13aWR0aCBwYW5lIGhhcyBub3QgYmVlbiBjaGVja2VkIGluIHRoZSByZWFsIHdpbmRvdy4iLCJUaGUgY2FyZCBmcmFtZSBpcyBkcmF3biBvbiB0aGUgcGFuZVx1MDAyN3MgLS1wYW5lbC0yIGJhY2tncm91bmQgd2l0aCAtLWJvcmRlciwgLS1yYWRpdXMgYW5kIC0tc2hhZG93OyBpZiB0aGUgcGFja2FnZVx1MDAyN3MgcGFuZSBhbHJlYWR5IGRyYXdzIGl0cyBvd24gYm9yZGVyIG9yIHNoYWRvdywgdGhlIGNhcmQgbWF5IHJlYWQgYXMgYSBib3ggd2l0aGluIGEgYm94IC0gYWNjZXB0ZWQgZm9yIG5vdyBhbmQgbm90IGEgYmxvY2tlci4iLCJUaGUgY29uZmlybSBidXR0b24gdXNlcyAtLXJlZCBmb3IgZGVzdHJ1Y3RpdmUgYWN0aW9ucyB3aXRoIGEgcmVhZGFibGUgZm9yZWdyb3VuZCBhbmQgLS1hY2NlbnQgZm9yIHByaW1hcnkgYWN0aW9ucywgYXQgZnVsbCB3aWR0aCBhbmQgYWJvdXQgNDRweCB0YWxsOyBDYW5jZWwgYmVjb21lcyBib3JkZXJsZXNzLiIsIlRoZSBwYW5lXHUwMDI3cyBDbG9zZSBjb250cm9sIHN0YXlzIHdoZXJlIGl0IGlzLCBhYm92ZSB0aGUgaGVhZGluZyBhbmQgb3V0c2lkZSB0aGUgbmV3IGNhcmQgZnJhbWUuIiwiQWN0aW9uIG9yZGVyIHN0YXlzIGNvbmZpcm0gZmlyc3QgYW5kIENhbmNlbCBsYXN0LCB3aXRoIGNvbmZpcm0gYXMgYSBmaWxsZWQgYmxvY2sgYW5kIENhbmNlbCBkZW1vdGVkIHRvIGEgYm9yZGVybGVzcywgbXV0ZWQgYnV0dG9uLiIsIlRoZSBmcm9zdGVkIGRpbSBpcyBkcmF3biBvbiB0aGUgYXBwXHUwMDI3cyBleGlzdGluZyBmdWxsLXdpbmRvdyBvdmVybGF5IGxheWVyLCBzbyBpdCBhbHNvIGZyb3N0cyB0aGUgYmFja2dyb3VuZCBmb3IgdGhlIHBhbmVcdTAwMjdzIG90aGVyIHVzZXMgKEhlbHAsIEZpbmQgdGhlbWVzLCB1cGRhdGUgcHJvZ3Jlc3MpIHRoYXQgcmVuZGVyIHRocm91Z2ggdGhlIHNhbWUgc2lkZSBwYW5lOyB0aGUgZGV2ZWxvcGVyIGFza2VkIGZvciBpdCBvbiBjb25maXJtYXRpb24gZGlhbG9ncyBhbmQgZGlkIG5vdCBzYXkgd2hldGhlciB0aGUgb3RoZXIgcGFuZXMgc2hvdWxkIGJlIGZyb3N0ZWQgdG9vIC0gYWNjZXB0ZWQgZm9yIG5vdy4iLCJUaGUgc2lkZS1wYW5lIHBhY2thZ2VcdTAwMjdzIG93biBvdmVybGF5IGFscmVhZHkgZGltcyB0aGUgYmFja2dyb3VuZCwgc28gdGhpcyBjaGFuZ2UgYWRkcyBvbmx5IHRoZSBmcm9zdCAoYmFja2Ryb3AtZmlsdGVyIGJsdXIpIG9uIHRoZSBhcHBcdTAwMjdzIC5vdmVybGF5IGFuZCBubyBleHRyYSB0aW50LiBJZiB0aGUgYnVpbHQgd2luZG93IGxvb2tzIHRvbyB3ZWFrLCBhZGRpbmcgcmdiYSgzLDYsMTYsMC40NSkgaXMgYSBvbmUtbGluZSBmb2xsb3ctdXAuIFdoZXRoZXIgdGhlIHBhY2thZ2UgYWxyZWFkeSBkcmF3cyBpdHMgb3duIGJvcmRlciBvciBzaGFkb3csIGFuZCBob3cgc3Ryb25nIGl0cyBkaW0gYWN0dWFsbHkgaXMsIHN0YXkgdW5jb25maXJtZWQgdW50aWwgbm9kZV9tb2R1bGVzIGlzIHByZXNlbnQgYW5kIHRoZSBidWlsdCB3aW5kb3cgaXMgaW5zcGVjdGVkLiIsIlRoZSBkaW0gYW5kIGZyb3N0IGFyZSBzdGF0aWMgcmF0aGVyIHRoYW4gYW5pbWF0ZWQ7IHJlZHVjZWQgbW90aW9uIHJlbW92ZXMgb25seSB0aGUgcGFuZSBzbGlkZS1pbiwgbm90IHRoZSBkaW0gb3IgZnJvc3QgaXRzZWxmLiIsIkNhbmNlbCBpcyBkZW1vdGVkIHRvIGJvcmRlcmxlc3MsIG11dGVkIHN0eWxpbmcgZWl0aGVyIHRocm91Z2ggdGhlIGV4aXN0aW5nIHVudXNlZCBcdTAwMjJwbGFpblx1MDAyMiBhY3Rpb24ga2luZCBvciB0aHJvdWdoIGEgbGFzdC1hY3Rpb24gQ1NTIHJ1bGU7IERpYWxvZy50c3ggYmVoYXZpb3VyIGlzIGxlZnQgYWxvbmUsIHNvIGZpcnN0LWFjdGlvbiBmb2N1cyBhbmQgRW50ZXIgYmVoYXZpb3VyIHN0YXkgZXhhY3RseSBhcyB0aGV5IGFyZS4iLCJLZXlib2FyZCBmb2N1cyBjb250YWlubWVudCwgZm9jdXMgdHJhcHBpbmcgYW5kIG1ha2luZyB0aGUgY29udGVudCBiZWhpbmQgdGhlIHBhbmUgaW5lcnQgYXJlIGV4cGxpY2l0bHkgb3V0IG9mIHNjb3BlIGFuZCB0cmFja2VkIGFzIGEgc2VwYXJhdGUgaXNzdWU7IHRoZSB2aXN1YWwgZnJvc3Qgc2hpcHMgbm93IGV2ZW4gdGhvdWdoIGtleWJvYXJkIGZvY3VzIGNhbiBzdGlsbCBsZWF2ZSB0aGUgcGFuZS4iXSwicm9sZXMiOlsiU2lnbmVkLWluIHVzZXI6IHRyaWdnZXJzIGEgY29uZmlybWF0aW9uIChmb3IgZXhhbXBsZSBTdG9wIGFuZCBxdWl0IG9yIERlbGV0ZSB3b3Jrc3BhY2UpIGFuZCBtdXN0IG5vdGljZSBhbmQgdW5kZXJzdGFuZCB0aGUgY29uZmlybSBhY3Rpb24sIGFuZCBzZWUgdGhhdCB0aGUgcmVzdCBvZiB0aGUgd2luZG93IGlzIHRlbXBvcmFyaWx5IHVuYXZhaWxhYmxlLiJdLCJvdXRPZlNjb3BlIjpbIkNoYW5naW5nIHdoaWNoIGFjdGlvbiByZWNlaXZlcyBmb2N1cyB3aGVuIGEgY29uZmlybWF0aW9uIG9wZW5zLCBpbmNsdWRpbmcgRW50ZXIgdHJpZ2dlcmluZyBhIGRlc3RydWN0aXZlIGFjdGlvbi4iLCJUcmFwcGluZyBvciBjb250YWluaW5nIGtleWJvYXJkIGZvY3VzIGluc2lkZSB0aGUgcGFuZSwgYW5kIG1ha2luZyB0aGUgY29udGVudCBiZWhpbmQgdGhlIHBhbmUgaW5lcnQgZm9yIGFzc2lzdGl2ZSB0ZWNobm9sb2d5LCB3aGlsZSBhIGNvbmZpcm1hdGlvbiBpcyBvcGVuIC0gdGhlIGRldmVsb3BlciBoYXMgZGVmZXJyZWQgdGhpcyB0byBhIHNlcGFyYXRlIGlzc3VlLiIsIkFkZGluZyBhIHNlY29uZCBkYXJrIHRpbnQgb24gdG9wIG9mIHRoZSBzaWRlLXBhbmUgcGFja2FnZVx1MDAyN3MgZXhpc3Rpbmcgb3ZlcmxheSBkaW0uIiwiQ2hhbmdpbmcgd2hhdCBhbnkgY29uZmlybWF0aW9uIGRvZXMsIGl0cyBwZXJtaXNzaW9ucyBvciB0aGUgdW5kZXJseWluZyBkYXRhLiIsIlJlZGVzaWduaW5nIHBhcnRzIG9mIHRoZSBzaWRlIHBhbmUgb3RoZXIgdGhhbiB0aGUgcHJlc2VudGF0aW9uIG9mIGNvbmZpcm1hdGlvbnMsIHRoZSBmcm9zdGVkIG92ZXJsYXkgYmVoaW5kIGl0IGFuZCB0aGUgcGFuZVx1MDAyN3MgYXJyaXZhbCBhbmltYXRpb24uIiwiTW92aW5nIHRoZSBwYW5lXHUwMDI3cyBDbG9zZSBjb250cm9sIGluc2lkZSB0aGUgbmV3IGNhcmQgZnJhbWUuIiwiQ2hhbmdpbmcgdGhlIHBhY2thZ2VcdTAwMjdzIG93biBwYW5lIHN0eWxpbmcgYmV5b25kIHRoZSBhcnJpdmFsIGFuaW1hdGlvbi4iLCJDaGFuZ2luZyB0aGUgcGFuZVx1MDAyN3Mgb3RoZXIgdXNlcyAoSGVscCwgRmluZCB0aGVtZXMsIHVwZGF0ZSBwcm9ncmVzcykgYmV5b25kIHdoYXRldmVyIHRoZSBzaGFyZWQgb3ZlcmxheSBkb2VzIHRvIHRoZW0uIl0sIm5vbkZ1bmN0aW9uYWwiOlt7ImFyZWEiOiJhY2Nlc3NpYmlsaXR5Iiwic3RhdGVtZW50IjoiVGhlIGFycml2YWwgYW5pbWF0aW9uIGlzIGJyaWVmLCBhcHBsaWVzIHRvIHRoZSB3aG9sZSBwYW5lLCBhbmQgaXMgc3VwcHJlc3NlZCBmb3IgdXNlcnMgd2hvIHByZWZlciByZWR1Y2VkIG1vdGlvbi4iLCJhY2NlcHRhbmNlIjoiV2l0aCByZWR1Y2VkIG1vdGlvbiBlbmFibGVkIHRoZSBjb25maXJtYXRpb24gYXBwZWFycyBpbiBwbGFjZSB3aXRoIG5vIHNsaWRlOyBvdGhlcndpc2UgdGhlIHNsaWRlLWluIGNvbXBsZXRlcyBpbiB3ZWxsIHVuZGVyIGEgcXVhcnRlciBvZiBhIHNlY29uZCBhbmQgbmV2ZXIgYmxvY2tzIHJlYWRpbmcgb3IgY2xpY2tpbmcuIn0seyJhcmVhIjoicmVsaWFiaWxpdHkiLCJzdGF0ZW1lbnQiOiJUaGUgY2FyZCBmcmFtZSwgYnV0dG9uIHN0eWxlcyBhbmQgZnJvc3RlZCBkaW0gcmVuZGVyIGNvcnJlY3RseSBpbiBib3RoIGxpZ2h0IGFuZCBkYXJrIHRoZW1lcy4iLCJhY2NlcHRhbmNlIjoiSW4gYm90aCB0aGVtZXMgdGhlIGNvbmZpcm0gYnV0dG9uIGFuZCBjYXJkIHN0YXkgZGlzdGluY3QgZnJvbSB0aGUgcGFuZSBiYWNrZ3JvdW5kLCB0aGUgY29uZmlybSBsYWJlbCBzdGF5cyByZWFkYWJsZSBhZ2FpbnN0IGl0cyBmaWxsLCBhbmQgdGhlIGRpbW1lZCBhcHAgYmVoaW5kIHN0YXlzIHZpc2libHkgZGltbWVkIHJhdGhlciB0aGFuIHdhc2hlZCBvdXQgb3IgZnVsbHkgYmxhY2suIn1dLCJyaXNrcyI6WyJNYWtpbmcgZGVzdHJ1Y3RpdmUgY29uZmlybWF0aW9ucyBsb3VkZXIgY2FuIG1ha2UgYWNjaWRlbnRhbCBjb25maXJtYXRpb24gZWFzaWVyOyB0aGUgdXNlciBtdXN0IHN0aWxsIGJlIGFibGUgdG8gY2FuY2VsLiIsIkEgc3Ryb25nIGFycml2YWwgZWZmZWN0IG1heSBiZSB1bndlbGNvbWUgdG8gdXNlcnMgd2hvIHByZWZlciByZWR1Y2VkIG1vdGlvbiBvciB3aG8gb3BlbiBjb25maXJtYXRpb25zIGZyZXF1ZW50bHkuIiwiVGhlIHNsaWRlLWluIHRhcmdldHMgdGhlIHBhY2thZ2VcdTAwMjdzIGdlbmVyYXRlZCBwYW5lIGNsYXNzLCBzbyBpdCBtYXkgY29uZmxpY3Qgd2l0aCBhIHRyYW5zaXRpb24gdGhlIHBhY2thZ2UgYWxyZWFkeSBhcHBsaWVzOyB0aGUgcGFja2FnZVx1MDAyN3Mgc3R5bGVzaGVldCBpcyBub3QgdmlzaWJsZSBpbiB0aGlzIGNoZWNrb3V0LiIsIkEgaGVhdnkgY2FyZCBmcmFtZSBjYW4gY29tcGV0ZSB3aXRoIHRoZSBjb25maXJtIGJ1dHRvbiBmb3IgdGhlIHVzZXJcdTAwMjdzIGF0dGVudGlvbi4iLCJJZiB0aGUgcGFja2FnZVx1MDAyN3MgcGFuZSBhbHJlYWR5IGRyYXdzIGEgYm9yZGVyIG9yIHNoYWRvdywgdGhlIG5ldyBjYXJkIGZyYW1lIG1heSByZWFkIGFzIGEgYm94IHdpdGhpbiBhIGJveC4iLCJUaGUgcGFja2FnZVx1MDAyN3Mgb3duIG92ZXJsYXkgYWxyZWFkeSBkaW1zIHRoZSBiYWNrZ3JvdW5kOyBpZiBhbiBleHRyYSB0aW50IGlzIGFkZGVkIGxhdGVyIHdpdGhvdXQgcmVtb3ZpbmcgdGhlIG9sZCBkaW0sIHRoZSB3aW5kb3cgYmVjb21lcyBkYXJrZXIgdGhhbiBpbnRlbmRlZC4iLCJUaGUgZnJvc3RlZCBkaW0gbWFrZXMgdGhlIGFwcCBiZWhpbmQgbG9vayB1bnVzYWJsZSB3aGlsZSBrZXlib2FyZCBmb2N1cyBjYW4gc3RpbGwgVGFiIG91dCBvZiB0aGUgcGFuZSBpbnRvIHRoYXQgY29udGVudDsgdGhlIGRldmVsb3BlciBoYXMgZGVsaWJlcmF0ZWx5IGRlZmVycmVkIGZvY3VzIGNvbnRhaW5tZW50IHRvIGEgc2VwYXJhdGUgaXNzdWUsIHNvIHRoZSB2aXN1YWwgYW5kIHRoZSBrZXlib2FyZCBiZWhhdmlvdXIgZGlzYWdyZWUgdW50aWwgdGhhdCBpc3N1ZSBsYW5kcy4iLCJCZWNhdXNlIHRoZSBmcm9zdCBpcyBhcHBsaWVkIHRvIHRoZSBzaGFyZWQgb3ZlcmxheSwgdGhlIHBhbmVcdTAwMjdzIG90aGVyIHVzZXMgKEhlbHAsIEZpbmQgdGhlbWVzLCB1cGRhdGUgcHJvZ3Jlc3MpIHdvdWxkIGFsc28gZnJvc3QgdGhlIGFwcCB1bmxlc3MgdGhlIG92ZXJsYXkgaXMgc2NvcGVkIG1vcmUgbmFycm93bHkuIiwiQSBiYWNrZHJvcCBibHVyIGNhbiBiZSBleHBlbnNpdmUgdG8gcGFpbnQgb24gd2Vha2VyIG1hY2hpbmVzLCB3aGljaCBtYXkgbWFrZSB0aGUgY29uZmlybWF0aW9uIGZlZWwgc2x1Z2dpc2guIl0sInRlbnNpb25zIjpbeyJyZXF1aXJlbWVudHMiOlsiUjEiLCJSNCJdLCJzY2VuYXJpbyI6IlRoZSBjYXJkIGZyYW1lIGlzIGdpdmVuIGEgaGVhdnkgYm9yZGVyIGFuZCBkZWVwIHNoYWRvdyB0byBtYWtlIHRoZSBjb25maXJtYXRpb24gc3RhbmQgb3V0LCB3aGljaCBwdWxscyB0aGUgZXllIHRvIHRoZSBmcmFtZSBpbnN0ZWFkIG9mIHRoZSBjb25maXJtIGJ1dHRvbi4gTWFraW5nIHRoZSBmcmFtZSBxdWlldGVyIHNvIHRoZSBjb25maXJtIGFjdGlvbiBkb21pbmF0ZXMgY2FuIGxlYXZlIHRoZSBjb25maXJtYXRpb24gbG9va2luZyBsaWtlIGxvb3NlIGNvbnRlbnQgb24gdGhlIHBhbmUgd2l0aCBubyBib3VuZGFyeS4ifV0sImdsb3NzYXJ5IjpbIkNvbmZpcm0gYWN0aW9uOiB0aGUgYnV0dG9uIGluIGEgc2lkZS1wYW5lIGNvbmZpcm1hdGlvbiB0aGF0IGNhcnJpZXMgb3V0IHRoZSBvcGVyYXRpb24gYmVpbmcgY29uZmlybWVkIChmb3IgZXhhbXBsZSBTdG9wIGFuZCBxdWl0IG9yIERlbGV0ZSB3b3Jrc3BhY2UpLiIsIlNpZGUgcGFuZTogdGhlIHJpZ2h0LWhhbmQgcGFuZWwgdGhhdCBob3N0cyBjb25maXJtYXRpb25zIHNpbmNlIGNvbW1pdCA3NTRjZThiIHJlcGxhY2VkIHRoZSBjZW50cmVkIG1vZGFsOyBhdCBhIG5hcnJvdyB3aW5kb3cgaXQgYmVjb21lcyBhIGZ1bGwtd2lkdGggcGFuZS4iLCJDYW5jZWw6IHRoZSBjb250cm9sIHRoYXQgZGlzbWlzc2VzIHRoZSBjb25maXJtYXRpb24gd2l0aG91dCBwZXJmb3JtaW5nIHRoZSBvcGVyYXRpb24uIiwiQ2FyZCBmcmFtZTogdGhlIGJvcmRlcmVkLCByb3VuZGVkLCByYWlzZWQgc3VyZmFjZSBvbiB3aGljaCBhIHNpZGUtcGFuZSBjb25maXJtYXRpb24gaXMgcHJlc2VudGVkLiIsIlNsaWRlLWluOiB0aGUgYnJpZWYgYW5pbWF0aW9uLCB3aXRoIGEgc2hvcnQgZmFkZSwgYXMgdGhlIHdob2xlIHBhbmUgb3BlbnMgd2l0aCBhIGNvbmZpcm1hdGlvbi4iLCJGcm9zdGVkIGRpbTogdGhlIGRpbW1lZCBhbmQgYmx1cnJlZCBvdmVybGF5IGJldHdlZW4gdGhlIHBhbmUgYW5kIHRoZSByZXN0IG9mIHRoZSB3aW5kb3cgdGhhdCBtYWtlcyB0aGUgYXBwIGJlaGluZCByZWFkIGFzIHRlbXBvcmFyaWx5IHVuYXZhaWxhYmxlOyB0aGUgZGltIGNvbWVzIGZyb20gdGhlIHNpZGUtcGFuZSBwYWNrYWdlXHUwMDI3cyBvd24gb3ZlcmxheSBhbmQgdGhlIGFwcCBhZGRzIHRoZSBmcm9zdCAoYmx1cikuIl19--\u003E\r\n\r\nThese parts are already built and committed on this branch (use them, do not rebuild them):\r\n- Revision 1: R1 to R3 (commit fc733ff)\r\n\r\nThis revision builds exactly these requirements (R4 to R6):\r\n- R4: A side-pane confirmation is presented on a framed card: a bordered, rounded, raised surface with inner padding and a background that contrasts with the pane, so the confirmation reads as one self-contained thing to deal with.\r\n- R5: When a side-pane confirmation opens, a frosted overlay sits between the pane and the rest of the window, dimming and blurring the app content behind the pane while the pane, its card and its controls stay sharp and undimmed, and clicks aimed at the content behind do not reach it.\r\n- R6: The new visual behaviour is proven by automated checks that read the stylesheets directly, because the test renderer does not paint CSS, and the existing dialog behaviour tests stay in place and pass unchanged.",
+  "packId": "tauri-desktop-app",
+  "status": "running",
+  "currentStage": "prove",
+  "stages": {
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "running"
+  },
+  "defineRound": 1,
+  "designRound": 2,
+  "buildRound": 3,
+  "slicesDone": 0,
+  "sliceReports": [],
+  "revisionsUsed": 2,
+  "requirementKickbacks": 0,
+  "planReviewRounds": 1,
+  "planConflictHashes": [
+    "06FB24BB124483A2",
+    "61820E082137E745"
+  ],
+  "sizeApproved": false,
+  "lastPlanConflicts": [
+    {
+      "requirement": "R4",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design says it adds \u0060.card\u0060, which its own scope does not allow.",
+      "evidence": "its impact (adds) names \u0060.card\u0060; the scope is src/features/apps/Dialog.module.css, src/features/apps/Dialog.tsx, src/features/apps/SidePane.module.css, src/features/command-palette/CommandPalette.tsx, src/features/explorer/ExplorerDialogs.tsx, src/features/git/GitDialogs.tsx, src/features/apps/Confirmation.styles.test.ts."
+    }
+  ],
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2026-11-30T07:45:45.0702604+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R4",
+          "against": "design",
+          "kind": "design",
+          "owner": "design",
+          "why": "R4 describes the framed card as the presentation of a side-pane confirmation, and the feature explicitly leaves the pane\u0027s other uses (Help, Find themes, update progress) unchanged except for the shared overlay. The design draws the card on the shared .dialog wrapper with no confirmation-only class or prop, so every Dialog-based pane gets the border, radius, shadow, padding and panel-2 background too - a redesign of Help (CommandPalette.tsx:257), Find themes (App.tsx:1095) and the update progress pane (UpdateUI.tsx:48-55) that was excluded from this change.",
+          "evidence": "Design summary: \u0022It turns the existing Dialog wrapper (.dialog, today transparent, borderless and paddingless) into a raised card on --panel-2 ...\u0022; impact.touches lists only src/features/apps/Dialog.module.css and src/features/apps/SidePane.module.css, so the rule reaches all Dialog uses. R4: \u0022A side-pane confirmation is presented on a framed card: a bordered, rounded, raised surface with inner padding and a background that contrasts with the pane ...\u0022. Feature request, Not part of this: \u0022Changing the pane\u0027s other uses (Help, Find themes, update progress) beyond whatever the shared overlay does to them.\u0022 and \u0022Redesigning parts of the side pane other than the presentation of confirmations, the frosted overlay behind it and the pane\u0027s arrival animation.\u0022"
+        }
+      ],
+      "resolution": "Sent back to the architect, who revised the design to settle it."
+    },
+    {
+      "number": 2,
+      "at": "2026-11-30T07:53:04.087899+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R4",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it adds \u0060.card\u0060, which its own scope does not allow.",
+          "evidence": "its impact (adds) names \u0060.card\u0060; the scope is src/features/apps/Dialog.module.css, src/features/apps/Dialog.tsx, src/features/apps/SidePane.module.css, src/features/command-palette/CommandPalette.tsx, src/features/explorer/ExplorerDialogs.tsx, src/features/git/GitDialogs.tsx, src/features/apps/Confirmation.styles.test.ts."
+        }
+      ],
+      "resolution": "You chose: Build as planned and see what happens"
+    }
+  ],
+  "planCheck": "conflicts",
+  "planWaivedRules": [],
+  "setAsideRequirements": [],
+  "reusedChecks": {
+    "tauri-versions": "20261130-054025|2026-11-30T07:36:05.2937749\u002B00:00",
+    "tauri-web-typecheck": "20261130-054025|2026-11-30T07:36:05.2937749\u002B00:00",
+    "tauri-rust-format": "20261130-054025|2026-11-30T07:36:05.2937749\u002B00:00",
+    "tauri-web-build": "20261130-054025|2026-11-30T07:36:05.2937749\u002B00:00",
+    "tauri-rust-lints": "20261130-054025|2026-11-30T07:36:05.2937749\u002B00:00",
+    "tauri-rust-tests": "20261130-054025|2026-11-30T07:36:05.2937749\u002B00:00",
+    "tauri-rust-build": "20261130-054025|2026-11-30T07:36:05.2937749\u002B00:00"
+  },
+  "tensionPair": [],
+  "tensionDiagnoses": {},
+  "specialists": [],
+  "specialistsDone": [],
+  "specialistCallbacks": 0,
+  "specialistHashes": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r1.json",
+    "design/architect": "artifacts/02-design/architect-r2.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r1.json",
+    "build/developer": "artifacts/03-build/developer-r3.json",
+    "challenge/security": "artifacts/04-challenge/security-r3.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r3.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r1.json"
+  },
+  "extraRounds": 1,
+  "queueIds": [
+    "QA-1",
+    "QA-2"
+  ],
+  "focusFindingId": "QA-2",
+  "itemShift": 1,
+  "passStamps": {
+    "src/features/apps/Confirmation.styles.test.ts": "10827:639316237874580349",
+    "src/features/apps/Dialog.module.css": "2426:639316222075200125",
+    "src/features/apps/Dialog.tsx": "1910:639316222219257016",
+    "src/features/apps/SidePane.module.css": "2088:639316238460237517",
+    "src/features/command-palette/CommandPalette.tsx": "11769:639316222345011119",
+    "src/features/explorer/ExplorerDialogs.tsx": "5249:639316222418734655",
+    "src/features/git/GitDialogs.tsx": "12752:639316222584703595"
+  },
+  "scopeRestored": [],
+  "configStamp": "639316131544266819",
+  "scopePush": false,
+  "acceptCut": false,
+  "hostStamps": {
+    "QA-1": "7508:639316224896000353",
+    "QA-2": "7508:639316224896000353"
+  },
+  "verifying": [],
+  "settled": 0,
+  "confirmedSettles": 0,
+  "falseSettles": 0,
+  "preflightCalls": 1,
+  "groupRiders": [],
+  "groupHits": 0,
+  "groupMisses": 0,
+  "fullChecksRequired": [],
+  "scopedChecks": [],
+  "scopedFiles": 0,
+  "provedChecks": [],
+  "buildRanSincePass": false,
+  "fixFiles": {
+    "QA-1": [
+      "src/features/apps/Confirmation.styles.test.ts"
+    ],
+    "QA-2": [
+      "src/features/apps/Confirmation.styles.test.ts",
+      "src/features/apps/SidePane.module.css"
+    ]
+  },
+  "acceptedByYou": [],
+  "appAcceptsLoaded": true,
+  "claimedBuilt": [],
+  "confirmedBuilt": 0,
+  "builtWrong": 0,
+  "canaryPasses": 1,
+  "parked": [],
+  "reviewPasses": 3,
+  "costUsd": 0.271787616,
+  "budgetUsd": 10,
+  "agentCalls": 13,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 13
+  },
+  "startedAt": "2026-11-30T07:36:08.8964208+00:00",
+  "updatedAt": "2026-11-30T08:32:18.2783806+00:00",
+  "findings": [
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "blocking",
+      "description": "R4 acceptance 1 (\u0027a background distinct from the pane\u0027) and acceptance 3 (\u0027stay legible in both light and dark themes\u0027) are unproven. A card background made equal to the pane surface, or unreadable in one theme, would pass every test.",
+      "file": "src/features/apps/Confirmation.styles.test.ts",
+      "line": 39,
+      "evidence": "The card test asserts only \u0060background: var(--panel-2)\u0060. Nothing asserts that --panel-2 differs from the pane\u0027s --panel, and no test checks --text/--muted on --panel-2 for both themes. The only theme contrast coverage is components.test.tsx:365-374 (--on-danger on --red) and builtin.test.ts:42-44 (text/muted on --panel, not --panel-2).",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 2,
+      "note": "src/features/apps/Confirmation.styles.test.ts:49-59 now reads .card\u0027s background (var(--panel-2)) and, for all four BUILTIN_THEMES via themeVars(), asserts --panel-2 !== --panel plus contrast(--text,--panel-2) \u003E= 7 and contrast(--muted,--panel-2) \u003E= 4.5. I ran the file: 13/13 pass; \u0060npm run lint\u0060 (tsc --noEmit) is clean. This proves R4 acceptance 1 (distinct surface) and acceptance 3 (legible in every shipped theme).",
+      "repeats": 0
+    },
+    {
+      "id": "QA-2",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "blocking",
+      "description": "R5 acceptance 4 (\u0027The frosted dim is legible in both light and dark themes\u0027) has no test; a theme-scoped change that removes the frost or over-darkens the composite would not fail any test.",
+      "file": "src/features/apps/Confirmation.styles.test.ts",
+      "line": 99,
+      "evidence": "The overlay test asserts only the -webkit-backdrop-filter/backdrop-filter declarations. There is no assertion that the frosted dim stays legible (not over-darkened, applies in both themes). SidePane.module.css:6-12 is theme-agnostic and no test reads a theme block or a dim/contrast value.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 3,
+      "note": "Confirmation.styles.test.ts:147-167 now iterates light and dark, collecting every .overlay rule (unscoped or via data-theme / data-zest-theme), and asserts each adds no background/background-color and keeps backdrop-filter at blur(3px); it also asserts the theme-agnostic base .overlay carries blur(3px). A theme-scoped over-darkening or a theme-scoped frost removal would fail. I ran npx vitest run src/features/apps/Confirmation.styles.test.ts src/features/apps/components.test.tsx src/features/apps/SidePane.test.tsx: 3 files / 76 tests passed, and npm run lint passed.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-3",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "advisory",
+      "description": "Acceptance 2 (\u0027heading, message and actions sit together inside the frame\u0027) is structurally likely but not pinned by a test; moving content outside the card element would not fail a test.",
+      "file": "src/features/apps/Confirmation.styles.test.ts",
+      "line": 65,
+      "evidence": "The opt-in test only checks the \u0060.card\u0060 class is on [role=dialog]; it never asserts the h3/body/actions are descendants of .card. components.test.tsx:296-306 checks body text and buttons but renders Dialog without \u0060card\u0060, so it does not prove the framed element wraps them.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-4",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "advisory",
+      "description": "Acceptance 4 (\u0027the pane\u0027s own Close control stays outside and above the card\u0027) is covered for name/action but not for the outside/above placement the requirement states.",
+      "file": "src/features/apps/components.test.tsx",
+      "line": 257,
+      "evidence": "Tests 257-269 prove the named Close control exists and runs the cancel action, but not that it renders outside/above the .card. Dialog.tsx:32-53 does place SidePane\u0027s Close outside the card div, yet no assertion pins that placement.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-5",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "advisory",
+      "description": "The edge case that the card must not read as a distracting box within the package pane\u0027s own rounded/shadowed edge has no test.",
+      "file": "src/features/apps/Dialog.module.css",
+      "line": 15,
+      "evidence": "The card uses border-radius var(--radius)=8px (global.css:4) and a 1px border while the package pane keeps a 1.5rem outer radius/shadow; Confirmation.styles.test.ts:34-44 checks the declarations but not the box-in-a-box outcome against the pane edge.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-6",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "advisory",
+      "description": "The edge case \u0027long action labels wrap or scroll inside the frame\u0027 is only indirectly covered (message/body is explicit); the action labels themselves are not asserted.",
+      "file": "src/features/apps/Dialog.module.css",
+      "line": 50,
+      "evidence": "The wrap test (Confirmation.styles.test.ts:46-57) asserts overflow-wrap on .card and .body only, never on the action buttons/labels. Labels rely on inherited overflow-wrap from .card plus .btn\u0027s white-space: normal / max-width: 100%; a .btn override could clip or overflow a long label without failing a test.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-7",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "advisory",
+      "description": "The edge case that at a narrow window the full-width pane sits above the frost and stays sharp is covered only generically, not for the narrow full-width pane case.",
+      "file": "src/features/apps/SidePane.module.css",
+      "line": 53,
+      "evidence": "The sharp-pane test (Confirmation.styles.test.ts:115-120) asserts the pane surface has no backdrop-filter/filter and the overlay is position:fixed/inset:0, but no test exercises the narrow/full-width pane variant specifically.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-web-tests",
+      "source": "check:tauri-web-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Window: tests, with coverage\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00272.6.1\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00222.6.1\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-8",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "advisory",
+      "description": "The R5 edge case \u0027a confirmation never sits underneath the command palette, because the palette closes before a confirming action runs\u0027 has no test that would fail if the close-before-run order were reversed.",
+      "file": "src/features/command-palette/CommandPalette.test.tsx",
+      "line": 56,
+      "evidence": "The A1 test only asserts that onClose and the chosen run are both called after a click; it never asserts the palette is gone before the action (which may open a confirmation) runs, and no test renders a confirmation while a palette is open. CommandPalette.tsx:77-81 does call onClose() before action.run(), but swapping those two lines would still pass A1.",
+      "status": "advisory",
+      "raisedRound": 2,
+      "repeats": 0
+    },
+    {
+      "id": "QA-9",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "advisory",
+      "description": "R5\u0027s narrow-window edge case has no test naming R5, so a narrow-width regression of the frost/pane layering (or palette ordering) would not fail any check. The honest gap is proof coverage: the .overlay fixed-inset-0 rule does cover the mobile case.",
+      "file": "src/features/apps/SidePane.test.tsx",
+      "line": 190,
+      "evidence": "The only 360px-window tests (SidePane.test.tsx:108-121 and 190-209) use a non-blocking pane or merely check the mobileOverlay class. No test opens a blocking confirmation at a narrow window to show R5\u0027s frost still covers the window with the full-width pane above it and sharp. The \u0027confirmation never sits underneath the palette\u0027 edge case is also unasserted.",
+      "status": "advisory",
+      "raisedRound": 3,
+      "repeats": 0
+    },
+    {
+      "id": "QA-10",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "advisory",
+      "description": "R4 acceptance 2 and 4 and the one-line / box-in-box edge cases have no direct assertion, so a markup regression that moved the content or Close relative to the card would ship unnoticed.",
+      "file": "src/features/apps/Confirmation.styles.test.ts",
+      "line": 91,
+      "evidence": "The opt-in test (91-102) proves .card is applied, but nothing asserts R4 acceptance 2 (h3/.body/.actions are inside the frame element) or acceptance 4 (SidePane\u0027s Close stays outside/above the card), nor that a one-line confirmation still renders the frame. The .card CSS and Dialog markup are correct (overflow-wrap inherits to action labels), so this is a proof-thoroughness gap, not a defect.",
+      "status": "advisory",
+      "raisedRound": 3,
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.3931153,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1059968,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.0674196,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.0616265,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0717535,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.069919,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.1466953,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.241344,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 2.6.1 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 10.604622,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@2.6.1 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.091265,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 25.1910708,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\ndist/assets/crystal-SjHAIU92.js            5.13 kB \u2502 gzip:   2.07 kB\r\ndist/assets/ruby-BK5aLJev.js               5.21 kB \u2502 gzip:   2.16 kB\r\ndist/assets/julia-DuME0IfC.js              5.39 kB \u2502 gzip:   2.14 kB\r\ndist/assets/vbscript-BuJXcnF6.js           5.82 kB \u2502 gzip:   2.57 kB\r\ndist/assets/mirc-CjQqDB4T.js               5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/cobol-CWcv1MsR.js              6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js             6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js             6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js             6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js            6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/GitDrawer-rbgbgOKZ.js          6.85 kB \u2502 gzip:   2.57 kB\r\ndist/assets/nsis-LY0VT_u5.js               7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js              7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js         7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js               7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js            7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js             8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js            8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-Dp8-pLdv.js              8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js               9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-LShxQRO5.js          10.48 kB \u2502 gzip:   3.83 kB\r\ndist/assets/clojure-BMjYHr_A.js           10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js               11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-DyD2C9Tq.js              12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-B45mDwS0.js              14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-BrdKebFG.js              16.34 kB \u2502 gzip:   7.47 kB\r\ndist/assets/javascript-qCveANmP.js        17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-C6Ut52B8.js              20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-Bwg0CNYz.js              22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js             22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-IBpGdr2a.js              23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js            25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-DpkI9vw8.js             26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js               27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-CSS41ZgJ.js              28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-C_hhqX8z.js              28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-CupNGz5P.js              30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js         31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-ByZcjBHT.js              32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/sql-D0XecflT.js               37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-CyCB7KjS.js              45.12 kB \u2502 gzip:  15.63 kB\r\ndist/assets/dist-lAafhqar.js              45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/CommandPalette-D3JV8O1c.js    49.93 kB \u2502 gzip:  17.29 kB\r\ndist/assets/dist-DwkHxHkY.js              50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js        55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-Dkt4QDkM.js              83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-D-SdAZ2d.js              87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-BGNprDdy.js              98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-B0eyLqL3.js             103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-H2jFakdb.js      364.45 kB \u2502 gzip: 117.40 kB\r\ndist/assets/index-3hdl6lN6.js            826.74 kB \u2502 gzip: 247.64 kB\r\n\u2713 built in 13.69s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 2.4506083,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": true,
+      "seconds": 26.7811446,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\ntest a1_tag_and_delete_refuse_dangerous_or_blank_names_before_git_runs ... ok\r\ntest a3_a_lightweight_tag_needs_no_message_and_appears_on_its_commit ... ok\r\ntest a1_bad_start_points_and_commits_never_reach_git ... ok\r\ntest a3_an_annotated_tag_stores_its_message_on_the_commit ... ok\r\ntest a1_create_and_rename_refuse_dangerous_or_blank_names_before_git_runs ... ok\r\ntest r1_switching_to_a_local_branch_checks_it_out_and_keeps_the_worktree ... ok\r\ntest a2_a_confirmed_force_delete_removes_an_unmerged_branch ... ok\r\ntest r2_create_at_the_current_branch_with_switch_creates_and_checks_it_out ... ok\r\ntest r2_create_at_the_current_branch_without_switch_keeps_the_checkout ... ok\r\ntest a2_other_delete_failures_are_ordinary_errors_and_the_branch_stays ... ok\r\ntest a2_a_safe_delete_of_an_unmerged_branch_answers_unmerged_and_keeps_it ... ok\r\ntest r2_create_at_a_past_commit_without_switch_keeps_main_at_the_tip ... ok\r\ntest r2_create_at_a_past_commit_with_switch_starts_there_and_checks_it_out ... ok\r\ntest r2_create_in_detached_head_without_switch_stays_detached_at_that_commit ... ok\r\ntest r6_deleting_a_missing_tag_errors_and_leaves_the_other_tags ... ok\r\ntest r1_a_remote_only_branch_creates_its_local_branch_and_switches_to_it ... ok\r\ntest r6_a_tag_is_created_on_the_chosen_commit_not_the_branch_tip ... ok\r\ntest r2_renaming_another_branch_keeps_its_commits_and_does_not_move_head ... ok\r\ntest r2_renaming_the_current_branch_keeps_its_commits_and_the_checkout ... ok\r\ntest r6_deleting_a_tag_removes_its_label_and_never_touches_the_commit ... ok\r\ntest r6_with_no_remote_the_existing_message_is_shown_and_the_local_tag_stays ... ok\r\ntest r6_an_option_shaped_remote_name_never_reaches_git ... ok\r\ntest r6_an_option_shaped_head_branch_never_reaches_git_push ... ok\r\ntest r6_tag_delete_push_and_remote_delete_refuse_bad_names_before_git_runs ... ok\r\ntest r6_a_remote_tag_delete_leaves_the_local_tag_in_place ... ok\r\ntest r6_deleting_a_remote_tag_that_is_gone_errors_and_leaves_the_others ... ok\r\ntest r6_pushing_a_tag_the_remote_already_has_reports_there_is_nothing_to_do ... ok\r\ntest r6_a_tag_push_sends_exactly_that_tag_and_never_forces ... ok\r\n\r\ntest result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.47s\r\n\r\n\r\nrunning 6 tests\r\ntest r11_a_saved_terminal_without_the_flag_loads_as_executable ... ok\r\ntest r11_start_all_and_stop_all_skip_non_executable_terminals ... ok\r\ntest r11_when_every_terminal_is_non_executable_the_bulk_action_has_nothing_to_do ... ok\r\ntest r11_the_flag_is_saved_so_it_survives_a_restart ... ok\r\ntest r11_stop_all_command_stops_executable_terminals_and_leaves_a_hand_started_non_executable_one_running ... ok\r\ntest r11_start_all_command_starts_executable_terminals_and_skips_non_executable_ones ... ok\r\n\r\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s\r\n\r\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.27s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/83aa637d966043ee\\out\\tinkerdeck_lib-83aa637d966043ee.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/d83bb8269282e0f4\\out\\tdk-d83bb8269282e0f4.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/93a61a91a8549c2c\\out\\tinkerdeck-93a61a91a8549c2c.exe)\r\n     Running tests\\console_folder.rs (src-tauri\\target\\debug\\build\\tinkerdeck/a2b38c277cda5d00\\out\\console_folder-a2b38c277cda5d00.exe)\r\n     Running tests\\editor_home.rs (src-tauri\\target\\debug\\build\\tinkerdeck/8f2bcadd836925b2\\out\\editor_home-8f2bcadd836925b2.exe)\r\n     Running tests\\editor_repath.rs (src-tauri\\target\\debug\\build\\tinkerdeck/997bba6b48c46c5d\\out\\editor_repath-997bba6b48c46c5d.exe)\r\n     Running tests\\explorer.rs (src-tauri\\target\\debug\\build\\tinkerdeck/1526155ca0550c95\\out\\explorer-1526155ca0550c95.exe)\r\n     Running tests\\explorer_ops.rs (src-tauri\\target\\debug\\build\\tinkerdeck/adea8221eb2a3206\\out\\explorer_ops-adea8221eb2a3206.exe)\r\n     Running tests\\git_branch_tag.rs (src-tauri\\target\\debug\\build\\tinkerdeck/db0f3e5d3e1b36d8\\out\\git_branch_tag-db0f3e5d3e1b36d8.exe)\r\n     Running tests\\terminal_executable.rs (src-tauri\\target\\debug\\build\\tinkerdeck/7b87423dfb748e36\\out\\terminal_executable-7b87423dfb748e36.exe)\r\n   Doc-tests tinkerdeck_lib",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 1.2561648,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.01s",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 45.4366885,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00272.6.1\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00222.6.1\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "fullGreenHash": "1ABB1128C0950AB130D5F58BB990EFE02D3676396622B6508FC143C6D00C8860",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.1297599,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.0767609,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.0455101,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.0482103,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0386675,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0534768,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.0991424,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 78.410888,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00272.6.1\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00222.6.1\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "A87D2918885D2EA31C2E1AACEBCB6330D1B00CD2B8E84218C130768AECDDEF7A",
+    "tauri-web-typecheck": "744D3044746A29DB345DA1B1EC19C1271E656801028562B9DDA52380A5F26193",
+    "tauri-rust-format": "16A32EC275874D6A6CE7EFAD259E450D927E375FDE92271536814EC86744717B",
+    "tauri-web-build": "928A1C592117557A1EA8A5938CB03E8B0DBFD5BB7E90D43089B7FBFFEAAE506F",
+    "tauri-rust-lints": "CDB17A600F92F1E309BAC4D0DDCFF2AA745F8B62CBC01DD20F9E39C05CEB9909",
+    "tauri-rust-tests": "B9CD7B542117AF9E5E34E7859295092AC31203D1966C014F890F7472DF0C94BB",
+    "tauri-rust-build": "93C1AA73D889A86B6E1E916A0E05FB127CCB78337F18092B4EB297737DB346D5"
+  },
+  "checkFailedOn": {
+    "tauri-web-tests": "06DD34FB87AD3F96928380375D0246A39E830EBB7E0FF757E3A27A6019476B92"
+  },
+  "generatedByChecks": [],
+  "ignoredPaths": [],
+  "acceptedGaps": [],
+  "convertedFindings": [],
+  "scopeExtensions": [],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    }
+  ],
+  "shortcuts": 0,
+  "routeHistory": [],
+  "amendments": [],
+  "scopeSeen": {},
+  "scopeRequestsMade": 0,
+  "skippedFolders": [],
+  "skippedFiles": [],
+  "skippedWhy": [],
+  "blockerRepeats": 0,
+  "pendingAdditionIds": [],
+  "acceptedAdditions": [],
+  "designSeeded": false,
+  "preflightAnswered": false,
+  "analystQuestions": 0,
+  "analysisClosed": true,
+  "youDecided": 0,
+  "requirementsApproved": true,
+  "seriesProposed": true,
+  "seriesDeclined": false,
+  "seriesId": "8e1522ee",
+  "revisionNumber": 2,
+  "title": "A side-pane confirmation is presented on a framed card: a bordered, rounded,\u2026 (and 2 more)",
+  "subtitle": "Revision 2 of 2 \u00B7 part of: Make the confirm the loud control; demote Cancel (and 4 more)",
+  "seriesBoundaryAnswered": false,
+  "signOffRounds": 0,
+  "changedFiles": [
+    "src/features/apps/Confirmation.styles.test.ts",
+    "src/features/apps/Dialog.module.css",
+    "src/features/apps/Dialog.tsx",
+    "src/features/apps/SidePane.module.css",
+    "src/features/command-palette/CommandPalette.tsx",
+    "src/features/explorer/ExplorerDialogs.tsx",
+    "src/features/git/GitDialogs.tsx"
+  ]
+}

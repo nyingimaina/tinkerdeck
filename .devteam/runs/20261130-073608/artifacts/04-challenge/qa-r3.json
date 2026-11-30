@@ -1,0 +1,27 @@
+{
+  "findings": [
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src/features/apps/SidePane.test.tsx",
+      "line": 190,
+      "evidence": "The only 360px-window tests (SidePane.test.tsx:108-121 and 190-209) use a non-blocking pane or merely check the mobileOverlay class. No test opens a blocking confirmation at a narrow window to show R5's frost still covers the window with the full-width pane above it and sharp. The 'confirmation never sits underneath the palette' edge case is also unasserted.",
+      "description": "R5's narrow-window edge case has no test naming R5, so a narrow-width regression of the frost/pane layering (or palette ordering) would not fail any check. The honest gap is proof coverage: the .overlay fixed-inset-0 rule does cover the mobile case."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/apps/Confirmation.styles.test.ts",
+      "line": 91,
+      "evidence": "The opt-in test (91-102) proves .card is applied, but nothing asserts R4 acceptance 2 (h3/.body/.actions are inside the frame element) or acceptance 4 (SidePane's Close stays outside/above the card), nor that a one-line confirmation still renders the frame. The .card CSS and Dialog markup are correct (overflow-wrap inherits to action labels), so this is a proof-thoroughness gap, not a defect.",
+      "description": "R4 acceptance 2 and 4 and the one-line / box-in-box edge cases have no direct assertion, so a markup regression that moved the content or Close relative to the card would ship unnoticed."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "Confirmation.styles.test.ts:147-167 now iterates light and dark, collecting every .overlay rule (unscoped or via data-theme / data-zest-theme), and asserts each adds no background/background-color and keeps backdrop-filter at blur(3px); it also asserts the theme-agnostic base .overlay carries blur(3px). A theme-scoped over-darkening or a theme-scoped frost removal would fail. I ran npx vitest run src/features/apps/Confirmation.styles.test.ts src/features/apps/components.test.tsx src/features/apps/SidePane.test.tsx: 3 files / 76 tests passed, and npm run lint passed."
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "summary": "Second and final, presentation-only revision of the side-pane confirmation change. Revision 1 (fc733ff) already made the confirm a full-width 44px filled button, demoted the last action to .plain and slid the blocking pane in; this revision adds the remaining R4/R5 pieces plus their R6 proof. It turns the existing Dialog wrapper (.dialog, today transparent, borderless and paddingless) into a raised card on --panel-2 using the existing --border/--radius/--shadow tokens, and adds a blur-only backdrop-filter to the shared .overlay in SidePane (the dim still comes from the package's own overlay; no extra tint is stacked). No TSX, call-site, data, permission or dependency changes; the pane's own Close stays where it is, outside and above the card. The package stylesheet was checked: the pane already draws an outer box-shadow and a 1.5rem desktop radius but no border, and the card sits inset in the pane's 1rem content padding, so the card's own 1px border is what gives the confirmation its visible boundary and it does not read as a second outer frame. Cost is static CSS only: O(1), no data path, no new listeners; the 3px blur is GPU-composited and exists only while a blocking pane is open, so it does not touch startup or idle cost and does not grow with data.",
+  "impact": {
+    "touches": [
+      "src/features/apps/Dialog.module.css",
+      "src/features/apps/SidePane.module.css"
+    ],
+    "reuses": [
+      "Dialog and SidePane components (no markup change needed: heading, body and actions already sit together inside .dialog)",
+      "Revision-1 rules in Dialog.module.css (.actions column, first-of-many full-width confirm, .btn, .primary, .danger, .plain)",
+      "Revision-1 pane arrival keyframes and the .overlay [class*=ZestResponsiveLayout-module_sidePane__] selector in SidePane.module.css",
+      "Theme tokens --panel, --panel-2, --border, --radius, --shadow, --text and --muted from src/styles/global.css (both light and dark themes define them)",
+      "SidePane's paneTheme, which keeps the pane on --panel so --panel-2 reads as raised",
+      "The raw-stylesheet test pattern from CommandPalette.styles.test.ts and the existing Dialog/SidePane raw-CSS assertions"
+    ],
+    "adds": [
+      "src/features/apps/Confirmation.styles.test.ts (raw-stylesheet checks for the card and the frosted overlay)"
+    ]
+  },
+  "scope": [
+    "src/features/apps/Dialog.module.css",
+    "src/features/apps/SidePane.module.css",
+    "src/features/apps/Confirmation.styles.test.ts"
+  ],
+  "components": [
+    {
+      "name": "DialogCardFrame",
+      "path": "src/features/apps/Dialog.module.css",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "FrostedOverlay",
+      "path": "src/features/apps/SidePane.module.css",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "ConfirmationStyleChecks",
+      "path": "src/features/apps/Confirmation.styles.test.ts",
+      "requirements": ["R6"]
+    }
+  ],
+  "additions": []
+}

@@ -88,6 +88,7 @@ export function ExplorerDialogs({ prompt, busy, onSubmit, onCancel }: ExplorerDi
   if (prompt.kind === "delete") {
     return (
       <Dialog
+        card
         title={`Delete ${prompt.entry.name}?`}
         actions={[
           { label: busy ? "Deleting…" : "Delete", kind: "danger", onClick: () => !busy && onSubmit("") },
@@ -124,6 +125,7 @@ export function ExplorerDialogs({ prompt, busy, onSubmit, onCancel }: ExplorerDi
 
   return (
     <Dialog
+      card
       title={title}
       actions={[
         { label: busy ? "Working…" : submitLabel, kind: "primary", onClick: submit },

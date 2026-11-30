@@ -1,0 +1,13 @@
+{
+  "summary": "The plan fits except for one thing: the card is drawn on the shared .dialog wrapper, so Help, Find themes and the update pane are restyled too, which the change's own out-of-scope list forbids.",
+  "conflicts": [
+    {
+      "requirement": "R4",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "R4 describes the framed card as the presentation of a side-pane confirmation, and the feature explicitly leaves the pane's other uses (Help, Find themes, update progress) unchanged except for the shared overlay. The design draws the card on the shared .dialog wrapper with no confirmation-only class or prop, so every Dialog-based pane gets the border, radius, shadow, padding and panel-2 background too - a redesign of Help (CommandPalette.tsx:257), Find themes (App.tsx:1095) and the update progress pane (UpdateUI.tsx:48-55) that was excluded from this change.",
+      "evidence": "Design summary: \"It turns the existing Dialog wrapper (.dialog, today transparent, borderless and paddingless) into a raised card on --panel-2 ...\"; impact.touches lists only src/features/apps/Dialog.module.css and src/features/apps/SidePane.module.css, so the rule reaches all Dialog uses. R4: \"A side-pane confirmation is presented on a framed card: a bordered, rounded, raised surface with inner padding and a background that contrasts with the pane ...\". Feature request, Not part of this: \"Changing the pane's other uses (Help, Find themes, update progress) beyond whatever the shared overlay does to them.\" and \"Redesigning parts of the side pane other than the presentation of confirmations, the frosted overlay behind it and the pane's arrival animation.\""
+    }
+  ]
+}

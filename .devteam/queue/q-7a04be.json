@@ -1,0 +1,10 @@
+{
+  "id": "q-7a04be",
+  "title": "Serialize generations behind a single permit (or a small fixed cap) checked before the\u2026",
+  "request": "# Serialize generations behind a single permit (or a small fixed cap) checked before the\u2026\r\n\r\nThis request comes from a problem found while building \u0022(Window and core) On the git Changes screen, activating a Generate control\u2026 (and 4 more)\u0022 (run 20261130-085504) that could not be fixed there. The rest of that feature was kept; this is what was left.\r\n\r\n## What this is about\r\n\r\nSerialize generations behind a single permit (or a small fixed cap) checked before the sidecar is spawned and return an \u0027a generation is already in progress\u0027 outcome for extra calls, so the window cannot start an unbounded number of Hakiri processes and threads.\r\n\r\n## What was found\r\n\r\n- SEC-4, found by security, about USR-003\r\n- Where: src-tauri/src/features/hakiri/commands.rs:31\r\n\r\nWhat was seen:\r\n\r\nhakiri_generate_commit_message spawns a blocking worker per invocation with no admission control (commands.rs:31-34), Registry::begin simply inserts a new session with no limit (session.rs:76-87), and each generation starts a fresh \u0060hakiri --stdio\u0060 child plus a stdout reader thread and a stderr reader thread (sidecar.rs:104-122). Nothing coalesces or rejects extra calls. A page or script inside the webview (the caller this review treats as untrusted, and the same trust model used for the window in src/api) can call the command in a loop and keep up to the async runtime\u0027s blocking-pool ceiling of sidecar processes, jobs and threads alive at once, each for up to 30 seconds (DEFAULT_TIMEOUT, sidecar.rs:21), which is unbounded process, handle, memory and CPU work on the lowest-spec target USR-003 requires supporting.\r\n\r\n## What was tried\r\n\r\nThe developer was given 10 revision round(s) for the problems of that feature and this one was still open.",
+  "fromConversation": "run 20261130-085504",
+  "created": "2026-11-30T14:26:56.8926892Z",
+  "order": 13,
+  "status": "queued",
+  "runId": ""
+}

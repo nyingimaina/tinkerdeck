@@ -1,0 +1,20 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-3",
+      "status": "fixed",
+      "evidence": "secrets.rs:51-75 scan now walks every selected path (line 55) and every line of the already-bounded diff (line 65); the MAX_SCAN_BYTES and MAX_SCAN_PATHS cutoffs are gone, so a secret after multi-byte content or at a high path index is no longer skipped. The scan stays bounded because diff.rs rejects selections over MAX_SELECTED_PATHS = 10,000 (diff.rs:28-52) and caps the diff at MAX_DIFF_CHARS = 190,000 characters (diff.rs:22). Regression tests cover both old gaps: r5_a_secret_after_large_multibyte_content_is_still_screened (src-tauri/tests/hakiri.rs:593, 60,000 emoji = ~240,000 bytes with the secret after) and r5_a_risky_path_beyond_the_old_path_cap_is_still_checked (hakiri.rs:607, .env at index 10,000)."
+    },
+    {
+      "id": "SEC-4",
+      "status": "fixed",
+      "evidence": "Admission control is now a single-permit gate: session.rs:136-176 defines Gate/Permit/generation_gate, and generate.rs:112-123 takes generation_gate().try_enter() as the first action, before resolve::resolve and before session::begin or Sidecar::start; a second call returns status \"failed\" with 'already in progress' and starts nothing (tests r3_a_second_generation_is_refused_while_one_is_in_progress, hakiri.rs:640, and r3_a_concurrent_generation_returns_the_in_progress_outcome_and_starts_nothing, hakiri.rs:657). With the gate held for the whole generation and released by Permit::drop, at most one Hakiri child, job and stdout/stderr reader-thread pair can be alive at once, so the window can no longer keep an unbounded number of sidecar processes/threads running."
+    },
+    {
+      "id": "SEC-5",
+      "status": "fixed",
+      "evidence": "The command no longer trusts repo_path blindly. commands.rs:107-121 derives the Snapshot (repo metadata + change list only) and reads the configured workspace roots from state.config, then calls authorize_workspace_snapshot(&workspace_roots, &repo_path, &snapshot.info.toplevel) at commands.rs:122, before the spawn_blocking generation at commands.rs:124-125. That function (commands.rs:40-82) canonicalizes repo_path and requires it to equal the git toplevel of a configured workspace (workspace roots same-or-below the repo resolve to it; a workspace folder inside a repo matches its top level) and returns 'That folder is not one of your workspaces.' otherwise. File contents are only read later, inside generate(), so no diff/untracked contents for an unconfigured repository are read or sent to Hakiri. Tests r5_a_repository_outside_the_configured_workspaces_is_refused (hakiri.rs:1096) and r5_a_workspace_folder_below_a_repository_matches_its_top_level (hakiri.rs:1115) pin the accept and refuse paths."
+    }
+  ]
+}

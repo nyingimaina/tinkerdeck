@@ -1,0 +1,35 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/commands.rs",
+      "line": 133,
+      "evidence": "hakiri_generate_commit_message is an async command, but its body runs the full-worktree snapshot synchronously before any admission control: authorize_then_capture(&workspace_roots, &repo_path) at commands.rs:133 calls Snapshot::capture (diff.rs:57-68), which runs git::changes -> `git status --porcelain=v2 --untracked-files=all` over the whole worktree (git.rs:281-305), before the spawn_blocking worker at commands.rs:135. The single-permit generation_gate() is only taken inside generate() at generate.rs:114, i.e. inside that worker, so it cannot refuse the capture: every concurrent call performs its own O(worktree) git status (up to git's 15 s TIMEOUT, git.rs:16) and blocks a tokio async-runtime thread because the capture is not on the blocking pool. Every existing git command instead wraps its work in blocking()/spawn_blocking (src-tauri/src/commands.rs:361-383). This is the residual part of last round's blocking USR-003 finding: workspace authorization now correctly precedes capture (SEC-5 fixed), but admission control and the blocking-pool hop still do not, so repeated or concurrent Generate calls remain an un-gated resource hog / DoS on the async runtime, on the low-spec machines USR-003 names.",
+      "description": "Take the generation permit and move the authorize+capture step into the spawn_blocking worker (or hold the permit across the await) so the full-worktree git status runs only after admission control and off the async-runtime thread; then at most one capture can run at a time and extra calls are refused without touching the worktree."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/diff.rs",
+      "line": 341,
+      "evidence": "run_diff builds the tracked diff by passing each selected path as a bare argv pathspec: `command.arg(\"--\")` then `for path in paths { command.arg(path); }` (diff.rs:340-343), with no --literal-pathspecs and no `:(literal)` magic. Git interprets a bare pathspec as a glob, and `[`/`]` are legal in Windows file names, so a selected changed file such as `a[1].txt` also matches `a1.txt`. Reproduced in .devteam/runs/20261130-085504/scratch/security/gitglob2: with both files changed, `git --no-optional-locks -c core.quotepath=false diff --no-color --no-ext-diff HEAD -- 'a[1].txt'` emits the diffs of BOTH `a1.txt` and `a[1].txt`, while adding the global `--literal-pathspecs` option emits only `a[1].txt`. The paths come from git's change list (diff.rs:187, 196-200) and are never made literal, so selecting one file can pull a different, unselected changed file's contents into the prompt sent to the external Hakiri sidecar. That breaks R5 acceptance 4 ('Only the selected changed paths are read and included') and exposes data the developer did not select to the AI tool.",
+      "description": "Run git with --literal-pathspecs (or prefix every path with `:(literal)`) when building the tracked diff, so each pathspec matches exactly the selected change and never a different changed file."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/generate.rs",
+      "line": 166,
+      "evidence": "generate_snapshot screens the diff at generate.rs:165-168 and returns needsConfirmation only when the window-supplied accept_secrets flag is false (commands.rs:120). The core keeps no record that a needsConfirmation result was produced for this request id, so a caller that invokes hakiri_generate_commit_message directly with acceptSecrets=true skips the warn-and-cancel step entirely; the guard is enforced only by the window hook (useCommitMessageGenerate.ts:135-140), not by the core. This is the same defense-in-depth gap raised in earlier rounds and still present.",
+      "description": "Remember on the trusted side that a needsConfirmation result was produced for this request id (or drive the confirmation from the core) so an untrusted window cannot fabricate acceptSecrets=true and send a secret-looking diff to Hakiri without the developer ever seeing the warning."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "SEC-5",
+      "status": "fixed",
+      "evidence": "Authorization now runs before any worktree read. authorize_then_capture (commands.rs:96-107) calls authorize_workspace_repo at line 100, which resolves the folder's toplevel with the cheap `rev-parse` probe and calls authorize_workspace_snapshot, and only then runs Snapshot::capture at line 102. The command uses it at commands.rs:133, before the spawn_blocking generation at :135. authorize_workspace_snapshot (commands.rs:39-72) canonicalizes repo_path and requires it to equal the git toplevel of a configured workspace (a workspace folder inside a repo matches its top level), returning 'That folder is not one of your workspaces.' otherwise; any other repository on disk is refused before its changed/untracked files are scanned or read. The regression test r5_the_repository_is_authorized_before_its_worktree_is_read (src-tauri/tests/hakiri.rs:1154-1187) corrupts the stray repository's index so a status scan would fail and asserts the refusal is the workspace message, never an index error, proving no worktree status runs before authorization; the configured workspace is still captured."
+    }
+  ]
+}

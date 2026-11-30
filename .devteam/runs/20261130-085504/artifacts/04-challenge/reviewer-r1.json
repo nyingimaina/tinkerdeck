@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "PERF-001",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/commands.rs",
+      "line": 25,
+      "evidence": "A single Generate click runs four full worktree status scans. The command validates the repo at commands.rs:25 (git::repo_info), prepare() validates it again at generate.rs:151, and diff::collect_diff validates it twice more at diff.rs:42-45 (git::repo_info then git::changes). Each of those calls goes through git::status at git.rs:281-314, which spawns 'git rev-parse --show-toplevel' plus 'git status --porcelain=v2 --branch -z --untracked-files=all' over the whole working tree; both repo_info (git.rs:308) and changes (git.rs:312) independently call it even though they read the same Parsed value.",
+      "description": "The already-derived RepoInfo and change list are thrown away and recomputed at every layer, so four O(working-tree) git status scans happen per explicit user action where one would do. On a large repository that is needless repeat work on the lowest-spec machines and contradicts USR-003's low-resource requirement; pass the validated Parsed/RepoInfo and change list down instead of re-running status."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src/features/git/ChangesView.tsx",
+      "line": 95,
+      "evidence": "The needsConfirmation warning is built from the selection screened at generate.rs:136-138 (secrets::scan over built.paths). While that warning is shown the per-file checkboxes (ChangesView.tsx:48-58) and the select-all control (lines 46-53) stay interactive, and 'Send anyway' calls generate.confirm(selected) with the live selection (line 95). confirm() -> send(paths, true) (useCommitMessageGenerate.ts:130) sets accept_secrets=true, which makes generate.rs:137 skip secrets::scan completely.",
+      "description": "If the developer changes the selection after the secret warning appears and then presses 'Send anyway', a different (possibly secret-bearing) set of files is sent to Hakiri without being screened. The hook's own contract (useCommitMessageGenerate.ts:24, 'Send the same selection again') is broken because the confirm sends the current selection, not the one that was warned about; the secret guard is bypassed."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/generate.rs",
+      "line": 244,
+      "evidence": "Suggestion::failed() always builds the outcome with next_steps: None (generate.rs:44-52), and cancelled_or_failed() routes every sidecar error through it (generate.rs:244-250). sidecar.rs call() returns Err(error_text(error)) at 184-186, and error_text (242-252) reads only error.message, discarding any error.data that could hold nextSteps.",
+      "description": "R4 acceptance 3 asks that a failed sidecar call show the failure text and any nextSteps it returned; there is no path that can carry nextSteps on a failure, so a sidecar that reports recovery steps in a JSON-RPC error loses them. (Advisory because the undefined protocol may not send nextSteps on a hard failure.)"
+    }
+  ],
+  "verifications": []
+}

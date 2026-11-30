@@ -14,7 +14,7 @@ pub mod git;
 mod ipc;
 mod job;
 mod legacy;
-mod logger;
+pub mod logger;
 pub mod model;
 mod paths;
 mod ready;
@@ -203,6 +203,8 @@ pub fn run() {
             features::explorer::commands::explorer_move,
             features::explorer::commands::explorer_delete,
             features::explorer::commands::explorer_reveal,
+            features::hakiri::commands::hakiri_generate_commit_message,
+            features::hakiri::commands::hakiri_cancel_generate,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| {

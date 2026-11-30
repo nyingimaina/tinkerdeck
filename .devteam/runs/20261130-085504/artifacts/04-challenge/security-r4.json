@@ -1,0 +1,25 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-2",
+      "status": "fixed",
+      "evidence": "collect_diff now indexes the change list once instead of scanning it per selected path. It builds `let mut by_path: HashMap<String, &FileChange> = HashMap::with_capacity(changes.len())` and inserts each change under normalized_path(&change.path), first change wins (diff.rs:58-65); each selected path is normalized once and looked up with `by_path.get(&normalized_path(path))`, O(1) per path (diff.rs:74-77). The old same_path double-replace scan is gone. Work is also bounded before git runs: `if selected.len() > MAX_SELECTED_PATHS { return Err(...) }` with MAX_SELECTED_PATHS = 10_000 at diff.rs:28-52. The regression test r5_an_unreasonably_large_selection_is_rejected_before_any_work builds 10,001 paths, calls collect_diff on a non-existent root, and asserts the 'Too many files' error is returned before any git access (src-tauri/tests/hakiri.rs:446-451). Both parts of the finding (O(N*M) matching and no selection cap) are addressed."
+    },
+    {
+      "id": "SEC-3",
+      "status": "open",
+      "evidence": "secrets.rs was not changed and the byte/char bound mismatch persists. scan still stops the diff screen after MAX_SCAN_BYTES = 200_000 bytes counted as `line.len() + 1` (secrets.rs:8, 63-67), while collect_diff bounds untracked content by characters: MAX_DIFF_CHARS = 190_000 (diff.rs:23), the per-block budget is MAX_DIFF_CHARS - used characters (diff.rs:126-148), and untracked_block truncates to that character budget (diff.rs:376-385) after reading up to 64 KiB per file (diff.rs:27, 341-348). Multi-byte untracked content therefore reaches 190,000 characters while exceeding 200,000 bytes (3-byte UTF-8: ~570,000 bytes), so scan breaks at byte ~200,000 and the later selected files in the already-built diff are never screened; a secret there is sent to Hakiri without the warn-and-cancel step. The line heuristic gap is also unchanged: a line such as `DATABASE_URL=postgres://user:pw@host` matches none of RISKY_MARKERS/RISKY_PREFIXES (secrets.rs:24-50). The former 10,000-path gap is now covered indirectly because collect_diff rejects selections above 10,000 paths before scan receives them, but the byte-vs-character gap still lets the detection be skipped by size."
+    },
+    {
+      "id": "SEC-4",
+      "status": "open",
+      "evidence": "No admission control was added. hakiri_generate_commit_message still wraps each invocation in its own `tauri::async_runtime::spawn_blocking` with nothing checking how many are already running (commands.rs:31-34), Registry::begin still creates and inserts a new Session with no count limit (session.rs:76-87), and every generation starts a fresh `hakiri --stdio` child plus a stdout reader thread and a stderr reader thread (sidecar.rs:74-122) with a 30 s per-call timeout (sidecar.rs:21-22). Nothing coalesces or rejects extra calls, so a caller that invokes the command repeatedly can still keep many sidecar processes, jobs and threads alive at once, which is unbounded process/handle/CPU work on the low-spec target USR-003 names."
+    },
+    {
+      "id": "SEC-5",
+      "status": "open",
+      "evidence": "The command still takes `repo_path: String` directly from the window (commands.rs:18-29) and only checks through git::repo_info that it is a git repository (commands.rs:25-29). Every pre-existing git command instead resolves the root server-side from workspace_id via workspace_root, e.g. git_info/git_changes/git_commit at src-tauri/src/commands.rs:350-352, 370-373, 379-382, 405-408, so repo_path is never required to be one of the configured workspaces. The window can therefore point Generate at any git repository on disk and have diff.rs read that repository's changed and untracked contents and send them to the external Hakiri process; on the confirm path accept_secrets=true also skips the warning. The doc comment at commands.rs:14-16 still claims the window never gets to name arbitrary paths."
+    }
+  ]
+}

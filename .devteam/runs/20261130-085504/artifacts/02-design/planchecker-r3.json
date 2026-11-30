@@ -1,0 +1,21 @@
+{
+  "summary": "Two blocking-rule conflicts: the design's test plan omits the src/api-level test TAU-011 requires for the new command wrappers, and the new Generate control is a native button while USR-001 demands the jattac zest-button in preference to native elements.",
+  "conflicts": [
+    {
+      "requirement": "R1",
+      "against": "TAU-011",
+      "kind": "design",
+      "owner": "design",
+      "why": "R1 adds new Tauri commands and their typed src/api wrappers, but the design proves behaviour only with Rust core tests and window tests that mock src/api. It adds no test of src/api itself against the shape of the Rust commands, which TAU-011 names as the third required level, and no such test file is in the design's scope, so adding it later would breach SCOPE-001 too.",
+      "evidence": "TAU-011: 'Behaviour is proven at three levels: Rust tests of the core's plain functions (in src-tauri/tests, no window needed), window tests of each screen in each of its states with the src/api module mocked, and a test of src/api itself against the shape of the Rust commands. Every new command, screen and rule has a test that fails without it.' Design adds: 'CommitMessageSuggestion typed result on both sides of the boundary plus a hakiriGenerateCommitMessage/hakiriCancelGenerate wrapper pair'; its test components are only 'HakiriRustTests', 'HookTests' ('Mocks src/api/tauri to prove...') and 'WindowGenerateTests'; scope lists 'src/api/tauri.ts' but no src/api test file."
+    },
+    {
+      "requirement": "R1",
+      "against": "USR-001",
+      "kind": "rule",
+      "owner": "design",
+      "why": "R1 adds a new Generate button, and the design deliberately builds it as a native button and adds no npm package, while USR-001 requires the listed jattac components, including jattac.libs.web.zest-button, in preference to any native UI element that performs the same function. Reusing the screen's existing native Commit button is not an exception USR-001 grants.",
+      "evidence": "Design ChangesViewGenerate: 'a Generate button beside the textarea (native button matching the existing Commit control; no new npm package, consistent with USR-001 by reusing the screen's own button pattern)'. USR-001: 'npm i jattac.libs.web.zest-button ... in preference of any other components or native ui elements that may perform the same function'."
+    }
+  ]
+}

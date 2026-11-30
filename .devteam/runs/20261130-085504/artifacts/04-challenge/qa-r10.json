@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "open",
+      "evidence": "The ask request still sends the fixed instruction at src-tauri/src/features/hakiri/generate.rs:244 (`json!({ \"prompt\": composed, \"system\": prompt::SYSTEM_PROMPT })`), but no test reads that field. r1_the_prompt_carries_the_fixed_system_instruction (src-tauri/tests/hakiri.rs:552-557) only asserts SYSTEM_PROMPT contains \"imperative\" and that compose() embeds the diff and repo name; r1_generate_returns_the_sidecar_ask_text_for_the_selected_diff (src-tauri/tests/hakiri.rs:834-845) inspects only `params.prompt`. The one place a test puts a system field is its own hand-written request in r3_the_sidecar_replies_over_newline_json_rpc (line 690: `.call(\"ask\", json!({ \"prompt\": \"p\", \"system\": \"s\" }))`), which does not exercise generate's wiring. A repo-wide search for `\"system\"` finds no test assertion on the captured ask params. Deleting the system field from generate.rs:244 therefore leaves every test green, so R1's acceptance that the ask request carries a fixed commit-message system instruction is still unproven."
+    },
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "r3_sidecar_stderr_is_logged_as_diagnostics_and_never_the_message was added at src-tauri/tests/hakiri.rs:739-788. The stub script now writes a configured stderr line (src-tauri/tests/hakiri.rs:133) and the test configures `\"stderr\": \"HAKIRI-STDERR-DIAGNOSTIC\"` (line 753), drives a full generate_with against the stub, asserts the proposed message equals the stdout text `feat: from stdout` (line 765), asserts the message does not contain the stderr text (lines 766-769), and then polls the app log for `hakiri stderr: HAKIRI-STDERR-DIAGNOSTIC` (lines 773-787). Removing the logging at sidecar.rs:115 or feeding stderr into the reply would now fail this test, so R3's stderr acceptance is covered."
+    }
+  ]
+}

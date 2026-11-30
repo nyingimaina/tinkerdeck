@@ -1,0 +1,12 @@
+{
+  "option": "extra-round",
+  "reason": "The re-broken item is the workspace-authorization check (SEC-5), and the fix keeps colliding with the performance rule that says not to run git status twice. The check already exists in the code, so one more focused round that explicitly warns the developer about the ordering regression is the cheapest way to resolve it before a person is needed.",
+  "reversible": true,
+  "undo": "The round only touches this feature branch and nothing is merged; if it still fails, drop that round's commits and hand the SEC-5 versus USR-003 conflict to a person. No app, config or user state is affected.",
+  "evidence": [
+    "USR-003 requires no security shortcuts, so the recurring authorization regression must be settled rather than ignored.",
+    "src-tauri/src/features/hakiri/commands.rs:107 captures Snapshot (a worktree git status) before authorize_workspace_snapshot at :122, while the SEC-5 guard functions authorize_workspace_repo/authorize_workspace_snapshot already exist at :24-73 — the flip is the authorize-vs-capture ordering, not a missing check.",
+    "The design (architect-r3.json, HakiriCommands) already expects the core to re-derive and validate the canonical repo root itself, so a validated-root/ordering fix stays inside the agreed design.",
+    "USR-003's performance clause (PERF-001 also cited in R1/R3/R5) is what pulls against authorizing before the status snapshot, which is why the failure keeps returning."
+  ]
+}

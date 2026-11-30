@@ -1,0 +1,1228 @@
+#![cfg(windows)]
+
+//! Hakiri core behaviour: executable resolution (R3), the bounded diff built from the selected
+//! changed paths including untracked files (R5, R1, A2), the fixed prompt (R5, R1), the secret
+//! screen (A1), the per-generation session (A3, A4), the JSON-RPC sidecar dialogue (R3) and the
+//! full generate outcome mapping (R1, R3, R4, R5). The sidecar is exercised against a small
+//! PowerShell stub, so no real Hakiri install is needed.
+
+use serde_json::{json, Value};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+use std::time::Duration;
+use tempfile::{tempdir, TempDir};
+use tinkerdeck_lib::features::hakiri::diff::{
+    collect_diff, collect_diff_from, Snapshot, MAX_DIFF_CHARS,
+};
+use tinkerdeck_lib::features::hakiri::generate::{generate, generate_with};
+use tinkerdeck_lib::features::hakiri::prompt::{clean_reply, compose, SYSTEM_PROMPT};
+use tinkerdeck_lib::features::hakiri::resolve::{resolve_with, Sources};
+use tinkerdeck_lib::features::hakiri::secrets::scan;
+use tinkerdeck_lib::features::hakiri::session::{generation_gate, Gate, Registry, Session};
+use tinkerdeck_lib::features::hakiri::sidecar::{Sidecar, Spawner};
+
+// -------------------------------------------------------------------------------- fixtures
+
+fn git(dir: &Path, args: &[&str]) {
+    let output = Command::new("git")
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .expect("git runs");
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn git_out(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .expect("git runs");
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+fn write(dir: &Path, rel: &str, text: &str) {
+    let path = dir.join(rel);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).expect("fixture folder");
+    }
+    fs::write(path, text).expect("fixture file");
+}
+
+fn repo() -> TempDir {
+    let dir = tempdir().expect("temp dir");
+    git(dir.path(), &["init", "-q", "-b", "main"]);
+    git(dir.path(), &["config", "user.name", "Test"]);
+    git(dir.path(), &["config", "user.email", "test@example.com"]);
+    git(dir.path(), &["config", "commit.gpgsign", "false"]);
+    write(dir.path(), "a.txt", "one\n");
+    git(dir.path(), &["add", "."]);
+    git(dir.path(), &["commit", "-q", "-m", "first"]);
+    dir
+}
+
+fn stage(dir: &Path) -> String {
+    git_out(dir, &["diff", "--cached", "--name-only"])
+}
+
+fn touch(path: &Path) {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).expect("fixture folder");
+    }
+    fs::write(path, "").expect("fixture file");
+}
+
+// ------------------------------------------------------------------------- process liveness
+
+fn is_alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    const STILL_ACTIVE: u32 = 259;
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return false;
+        }
+        let mut code: u32 = 0;
+        let ok = GetExitCodeProcess(process, &mut code);
+        CloseHandle(process);
+        ok != 0 && code == STILL_ACTIVE
+    }
+}
+
+fn wait_gone(pid: u32, timeout: Duration) -> bool {
+    let start = std::time::Instant::now();
+    loop {
+        if !is_alive(pid) {
+            return true;
+        }
+        if start.elapsed() >= timeout {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+// ---------------------------------------------------------------------------- stub sidecar
+
+const STUB: &str = r#"
+param([string]$ConfigPath)
+$ErrorActionPreference = 'Stop'
+[Console]::InputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$cfg = Get-Content -Raw -LiteralPath $ConfigPath | ConvertFrom-Json
+$capture = $cfg.capture
+$pidfile = $cfg.pidfile
+if ($pidfile) { [System.IO.File]::WriteAllText($pidfile, [string]$PID) }
+if ($cfg.stderr) { [Console]::Error.WriteLine([string]$cfg.stderr); [Console]::Error.Flush() }
+function Send($id, $result) {
+  $msg = [ordered]@{ jsonrpc = '2.0'; id = $id; result = $result }
+  [Console]::Out.WriteLine(($msg | ConvertTo-Json -Compress -Depth 20))
+  [Console]::Out.Flush()
+}
+function SendError($id, $text) {
+  $msg = [ordered]@{ jsonrpc = '2.0'; id = $id; error = [ordered]@{ code = -32000; message = $text } }
+  [Console]::Out.WriteLine(($msg | ConvertTo-Json -Compress -Depth 20))
+  [Console]::Out.Flush()
+}
+while ($true) {
+  $line = [Console]::In.ReadLine()
+  if ($null -eq $line) { break }
+  if ($line.Trim().Length -eq 0) { continue }
+  if ($capture) { [System.IO.File]::AppendAllText($capture, $line + "`n") }
+  try { $request = $line | ConvertFrom-Json } catch { continue }
+  $id = $request.id
+  switch ($request.method) {
+    'hello' {
+      $mode = $cfg.hello
+      if ($mode -eq 'silent') { Start-Sleep -Seconds 60; break }
+      if ($mode -eq 'exit') { exit 0 }
+      if ($mode -eq 'malformed') { [Console]::Out.WriteLine('this is not json'); [Console]::Out.Flush(); continue }
+      if ($mode -eq 'error') { SendError $id 'hello failed'; continue }
+      Send $id ([ordered]@{})
+    }
+    'setup' {
+      $mode = $cfg.setup.mode
+      if ($mode -eq 'silent') { Start-Sleep -Seconds 60; break }
+      if ($mode -eq 'exit') { exit 0 }
+      if ($mode -eq 'malformed') { [Console]::Out.WriteLine('{ broken'); [Console]::Out.Flush(); continue }
+      if ($mode -eq 'error') { SendError $id 'setup failed'; continue }
+      $result = [ordered]@{ ready = ($mode -eq 'ready') }
+      if ($cfg.setup.details) { $result['details'] = $cfg.setup.details }
+      if ($cfg.setup.nextSteps) { $result['nextSteps'] = $cfg.setup.nextSteps }
+      Send $id $result
+    }
+    'ask' {
+      $mode = $cfg.ask.mode
+      if ($mode -eq 'silent') { Start-Sleep -Seconds 60; break }
+      if ($mode -eq 'exit') { exit 0 }
+      if ($mode -eq 'malformed') { [Console]::Out.WriteLine('not json at all'); [Console]::Out.Flush(); continue }
+      if ($mode -eq 'error') { SendError $id 'ask failed'; continue }
+      Send $id ([ordered]@{ text = $cfg.ask.text })
+    }
+    'shutdown' {
+      Send $id ([ordered]@{})
+      exit 0
+    }
+    default {
+      SendError $id ('unknown method ' + $request.method)
+    }
+  }
+}
+"#;
+
+struct Stub {
+    _dir: TempDir,
+    script: PathBuf,
+    config: PathBuf,
+    capture: PathBuf,
+    pidfile: PathBuf,
+}
+
+impl Stub {
+    fn new() -> Stub {
+        let dir = tempdir().expect("stub dir");
+        let script = dir.path().join("stub.ps1");
+        fs::write(&script, STUB).expect("stub script");
+        let config = dir.path().join("config.json");
+        let capture = dir.path().join("capture.jsonl");
+        let pidfile = dir.path().join("stub.pid");
+        Stub {
+            _dir: dir,
+            script,
+            config,
+            capture,
+            pidfile,
+        }
+    }
+
+    fn configure(&self, mut value: Value) {
+        value["capture"] = json!(self.capture.to_string_lossy().to_string());
+        value["pidfile"] = json!(self.pidfile.to_string_lossy().to_string());
+        fs::write(
+            &self.config,
+            serde_json::to_vec(&value).expect("config json"),
+        )
+        .expect("config file");
+    }
+
+    /// The pid the stub wrote when it started, once it has started.
+    fn pid(&self) -> Option<u32> {
+        let start = std::time::Instant::now();
+        loop {
+            if let Ok(text) = fs::read_to_string(&self.pidfile) {
+                if let Ok(pid) = text.trim().parse::<u32>() {
+                    return Some(pid);
+                }
+            }
+            if start.elapsed() >= Duration::from_secs(5) {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn spawner(&self) -> Spawner {
+        let script = self.script.to_string_lossy().to_string();
+        let config = self.config.to_string_lossy().to_string();
+        let args = [
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            script.as_str(),
+            config.as_str(),
+        ];
+        Spawner::command("powershell.exe", &args)
+    }
+
+    fn captured(&self) -> Vec<Value> {
+        let Ok(text) = fs::read_to_string(&self.capture) else {
+            return Vec::new();
+        };
+        text.lines()
+            .filter(|line| !line.trim().is_empty())
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .collect()
+    }
+}
+
+fn session_for(id: &str) -> (Registry, Arc<Session>) {
+    let registry = Registry::new();
+    let session = registry.begin(id).expect("session begins");
+    (registry, session)
+}
+
+fn ready_config(stub: &Stub, text: &str) {
+    stub.configure(json!({
+        "hello": "ok",
+        "setup": { "mode": "ready" },
+        "ask": { "mode": "text", "text": text },
+    }));
+}
+
+// ------------------------------------------------------------------------------- resolver
+
+#[test]
+fn r3_hakiri_bin_is_used_even_when_not_on_path() {
+    let d = tempdir().expect("dir");
+    let bin = d.path().join("custom/hakiri.exe");
+    touch(&bin);
+    let path_dir = d.path().join("onpath");
+    let on_path = path_dir.join("hakiri.exe");
+    touch(&on_path);
+    let sources = Sources {
+        hakiri_bin: Some(bin.clone()),
+        app_dir: None,
+        local_appdata: None,
+        path: Some(std::env::join_paths([path_dir]).expect("path list")),
+    };
+    assert_eq!(resolve_with(&sources), Some(bin));
+}
+
+#[test]
+fn r3_the_app_folder_beats_the_known_install_folders_and_path() {
+    let d = tempdir().expect("dir");
+    let app_dir = d.path().join("app");
+    let app = app_dir.join("hakiri.exe");
+    touch(&app);
+    let local = d.path().join("local");
+    touch(&local.join("Programs/Hakiri/hakiri.exe"));
+    let path_dir = d.path().join("onpath");
+    touch(&path_dir.join("hakiri.exe"));
+    let sources = Sources {
+        hakiri_bin: None,
+        app_dir: Some(app_dir),
+        local_appdata: Some(local),
+        path: Some(std::env::join_paths([path_dir]).expect("path list")),
+    };
+    assert_eq!(resolve_with(&sources), Some(app));
+}
+
+#[test]
+fn r3_known_install_folders_beat_path_and_the_local_bin_folder_is_next() {
+    let d = tempdir().expect("dir");
+    let local = d.path().join("local");
+    let programs = local.join("Programs/Hakiri/hakiri.exe");
+    touch(&programs);
+    let local_bin = local.join("Hakiri/bin/hakiri.exe");
+    touch(&local_bin);
+    let path_dir = d.path().join("onpath");
+    touch(&path_dir.join("hakiri.exe"));
+    let path = Some(std::env::join_paths([path_dir]).expect("path list"));
+
+    let with_programs = Sources {
+        hakiri_bin: None,
+        app_dir: None,
+        local_appdata: Some(local.clone()),
+        path: path.clone(),
+    };
+    assert_eq!(resolve_with(&with_programs), Some(programs));
+
+    fs::remove_file(local.join("Programs/Hakiri/hakiri.exe")).expect("remove");
+    let with_local_bin = Sources {
+        hakiri_bin: None,
+        app_dir: None,
+        local_appdata: Some(local),
+        path,
+    };
+    assert_eq!(resolve_with(&with_local_bin), Some(local_bin));
+}
+
+#[test]
+fn r3_a_stray_hakiri_earlier_on_path_does_not_beat_known_locations() {
+    let d = tempdir().expect("dir");
+    let local = d.path().join("local");
+    let known = local.join("Hakiri/bin/hakiri.exe");
+    touch(&known);
+    let stray_dir = d.path().join("stray");
+    let stray = stray_dir.join("hakiri.exe");
+    touch(&stray);
+    let sources = Sources {
+        hakiri_bin: None,
+        app_dir: None,
+        local_appdata: Some(local),
+        path: Some(std::env::join_paths([stray_dir]).expect("path list")),
+    };
+    assert_eq!(resolve_with(&sources), Some(known));
+}
+
+#[test]
+fn r3_path_is_the_last_resort_and_a_missing_hakiri_bin_falls_through() {
+    let d = tempdir().expect("dir");
+    let path_dir = d.path().join("onpath");
+    let on_path = path_dir.join("hakiri.exe");
+    touch(&on_path);
+    let app_dir = d.path().join("app");
+    let app = app_dir.join("hakiri.exe");
+
+    let missing_bin = Sources {
+        hakiri_bin: Some(d.path().join("missing.exe")),
+        app_dir: Some(app_dir.clone()),
+        local_appdata: None,
+        path: Some(std::env::join_paths([path_dir.clone()]).expect("path list")),
+    };
+    // The missing HAKIRI_BIN is skipped; with no app file yet, PATH is used.
+    assert_eq!(resolve_with(&missing_bin), Some(on_path.clone()));
+
+    touch(&app);
+    let app_wins = Sources {
+        hakiri_bin: Some(d.path().join("missing.exe")),
+        app_dir: Some(app_dir),
+        local_appdata: None,
+        path: Some(std::env::join_paths([path_dir]).expect("path list")),
+    };
+    assert_eq!(resolve_with(&app_wins), Some(app));
+}
+
+// ----------------------------------------------------------------------------------- diff
+
+#[test]
+fn r5_only_selected_changed_paths_are_read_and_included() {
+    let d = repo();
+    write(d.path(), "a.txt", "AAA changed\n");
+    write(d.path(), "b.txt", "BBB changed\n");
+    git(d.path(), &["add", "b.txt"]);
+    let diff = collect_diff(d.path(), &["a.txt".to_string()]).expect("diff");
+    assert!(diff.text.contains("AAA changed"), "{}", diff.text);
+    assert!(!diff.text.contains("BBB changed"), "{}", diff.text);
+    assert_eq!(diff.paths, vec!["a.txt".to_string()]);
+}
+
+#[test]
+fn r5_selected_untracked_files_are_included() {
+    let d = repo();
+    write(d.path(), "new file.txt", "hello-new\n");
+    let diff = collect_diff(d.path(), &["new file.txt".to_string()]).expect("diff");
+    assert!(diff.text.contains("new file.txt"), "{}", diff.text);
+    assert!(diff.text.contains("+hello-new"), "{}", diff.text);
+}
+
+#[test]
+fn r5_a_symlinked_untracked_file_never_reads_outside_the_repository() {
+    let d = repo();
+    let outside = tempdir().expect("outside dir");
+    let secret = outside.path().join("outside.txt");
+    fs::write(&secret, "TOPSECRET-OUTSIDE\n").expect("outside file");
+    let link = d.path().join("link.txt");
+    std::os::windows::fs::symlink_file(&secret, &link).expect("create symlink");
+    let diff = collect_diff(d.path(), &["link.txt".to_string()]).expect("diff");
+    assert!(!diff.text.contains("TOPSECRET-OUTSIDE"), "{}", diff.text);
+}
+
+#[test]
+fn r1_a_selected_deleted_file_is_shown_as_a_deletion() {
+    let d = repo();
+    fs::remove_file(d.path().join("a.txt")).expect("remove");
+    let diff = collect_diff(d.path(), &["a.txt".to_string()]).expect("diff");
+    assert!(diff.text.contains("deleted file mode"), "{}", diff.text);
+    assert!(diff.text.contains("-one"), "{}", diff.text);
+}
+
+#[test]
+fn a2_a_path_outside_the_change_list_is_rejected() {
+    let d = repo();
+    write(d.path(), "changed.txt", "x\n");
+    let error = collect_diff(d.path(), &["changed.txt".to_string(), "a.txt".to_string()])
+        .expect_err("unchanged a.txt must be refused");
+    assert!(error.contains("a.txt"), "{error}");
+}
+
+#[test]
+fn r5_an_unreasonably_large_selection_is_rejected_before_any_work() {
+    let selected: Vec<String> = (0..=10_000).map(|i| format!("file-{i}.txt")).collect();
+    let error = collect_diff(Path::new("does-not-exist"), &selected)
+        .expect_err("an oversized selection must be refused");
+    assert!(error.contains("Too many files"), "{error}");
+}
+
+#[test]
+fn r5_an_empty_selection_is_an_empty_untruncated_diff() {
+    let d = repo();
+    let diff = collect_diff(d.path(), &[]).expect("diff");
+    assert!(diff.text.is_empty());
+    assert!(!diff.truncated);
+    assert!(diff.paths.is_empty());
+}
+
+#[test]
+fn r5_a_large_diff_is_bounded_and_truncated() {
+    let d = repo();
+    let big = "a".repeat(300_000);
+    write(d.path(), "big.txt", &format!("{big}\n"));
+    git(d.path(), &["add", "big.txt"]);
+    git(d.path(), &["commit", "-q", "-m", "big"]);
+    let changed = "b".repeat(300_000);
+    write(d.path(), "big.txt", &format!("{changed}\n"));
+    let diff = collect_diff(d.path(), &["big.txt".to_string()]).expect("diff");
+    assert!(diff.truncated, "a 300k change must be cut");
+    assert!(diff.text.chars().count() <= MAX_DIFF_CHARS);
+}
+
+#[test]
+fn r5_binary_content_is_not_sent_as_raw_bytes() {
+    let d = repo();
+    let mut bytes: Vec<u8> = Vec::new();
+    for value in 0u8..=255u8 {
+        bytes.push(value);
+    }
+    fs::write(d.path().join("blob.bin"), &bytes).expect("binary file");
+    let diff = collect_diff(d.path(), &["blob.bin".to_string()]).expect("diff");
+    assert!(diff.text.contains("Binary file added"), "{}", diff.text);
+    assert!(!diff.text.contains('\u{0}'), "no raw NUL may be sent");
+}
+
+#[test]
+fn r5_paths_with_spaces_and_non_ascii_are_handled() {
+    let d = repo();
+    write(d.path(), "a b.txt", "space\n");
+    write(d.path(), "café.txt", "accent\n");
+    let diff =
+        collect_diff(d.path(), &["a b.txt".to_string(), "café.txt".to_string()]).expect("diff");
+    assert!(diff.text.contains("a b.txt"), "{}", diff.text);
+    assert!(diff.text.contains("café.txt"), "{}", diff.text);
+    assert!(diff.text.contains("+accent"), "{}", diff.text);
+}
+
+#[test]
+fn r5_a_rename_is_handled_without_corruption() {
+    let d = repo();
+    git(d.path(), &["mv", "a.txt", "renamed.txt"]);
+    let diff = collect_diff(d.path(), &["renamed.txt".to_string()]).expect("diff");
+    assert!(diff.text.contains("renamed.txt"), "{}", diff.text);
+    assert!(diff.text.contains("+one"), "{}", diff.text);
+    assert!(!diff.truncated, "a tiny rename must not be cut");
+}
+
+#[test]
+fn r5_a_captured_snapshot_is_reused_rather_than_a_fresh_status_scan() {
+    // One click captures the repo info and change list once and passes the snapshot down
+    // (PERF-001). If a later step re-ran `git status`, the now-clean file would be rejected.
+    let d = repo();
+    write(d.path(), "a.txt", "one\nchanged\n");
+    let snapshot = Snapshot::capture(d.path())
+        .expect("snapshot")
+        .expect("a repository");
+
+    // Commit the change so a fresh status scan would report nothing changed.
+    git(d.path(), &["add", "."]);
+    git(d.path(), &["commit", "-q", "-m", "second"]);
+
+    let diff = collect_diff_from(&snapshot, &["a.txt".to_string()])
+        .expect("the captured change list must be used, not a fresh scan");
+    assert_eq!(diff.paths, vec!["a.txt".to_string()]);
+    assert!(
+        diff.text.is_empty(),
+        "the working tree is clean now, so the reused diff is empty: {}",
+        diff.text
+    );
+}
+
+#[test]
+fn r5_a_snapshot_capture_reads_root_and_head_without_a_second_worktree_scan() {
+    // A repository with no commits has an empty HEAD; the snapshot must still carry the root and
+    // the change list, which the one status read plus the cheap rev-parse probes provide.
+    let d = tempdir().expect("temp dir");
+    git(d.path(), &["init", "-q", "-b", "main"]);
+    write(d.path(), "first.txt", "hello\n");
+    let snapshot = Snapshot::capture(d.path())
+        .expect("snapshot")
+        .expect("a repository");
+    assert_eq!(
+        std::fs::canonicalize(&snapshot.info.toplevel).expect("captured root"),
+        std::fs::canonicalize(d.path()).expect("fixture root")
+    );
+    assert!(snapshot.info.head.is_none(), "no commit exists yet");
+    assert_eq!(snapshot.changes.len(), 1);
+    assert_eq!(snapshot.changes[0].path, "first.txt");
+}
+
+// --------------------------------------------------------------------------------- prompt
+
+#[test]
+fn r5_the_prompt_is_capped_at_two_hundred_thousand_characters() {
+    let huge = "x".repeat(300_000);
+    let prompt = compose(&huge, "repo");
+    assert!(prompt.chars().count() <= 200_000);
+    assert!(
+        prompt.contains("cut to fit the prompt size limit"),
+        "{prompt}"
+    );
+}
+
+#[test]
+fn r1_the_prompt_carries_the_fixed_system_instruction() {
+    assert!(SYSTEM_PROMPT.to_lowercase().contains("imperative"));
+    let prompt = compose("+one\n", "my-repo");
+    assert!(prompt.contains("my-repo"), "{prompt}");
+    assert!(prompt.contains("+one"), "{prompt}");
+}
+
+#[test]
+fn r5_a_plain_reply_is_trimmed_and_a_fence_is_unwrapped() {
+    assert_eq!(clean_reply("  feat: x\n"), "feat: x");
+    assert_eq!(clean_reply("```\nfeat: x\n\nbody\n```"), "feat: x\n\nbody");
+    assert_eq!(clean_reply("```text\nfeat: y\n```"), "feat: y");
+}
+
+// -------------------------------------------------------------------------------- secrets
+
+#[test]
+fn a1_likely_secret_files_and_lines_are_detected() {
+    let paths = vec![
+        "src/.env".to_string(),
+        "README.md".to_string(),
+        "deploy/key.pem".to_string(),
+    ];
+    let hits = scan(&paths, "");
+    assert!(hits.contains(&"src/.env".to_string()), "{hits:?}");
+    assert!(hits.contains(&"deploy/key.pem".to_string()), "{hits:?}");
+    assert!(!hits.contains(&"README.md".to_string()), "{hits:?}");
+
+    let diff = "diff --git a/config.txt b/config.txt\n+API_KEY=sk-live-abc123\n";
+    let hits = scan(&["config.txt".to_string()], diff);
+    assert!(hits.contains(&"config.txt".to_string()), "{hits:?}");
+}
+
+#[test]
+fn a1_a_clean_selection_produces_no_secret_hits() {
+    let paths = vec!["src/main.rs".to_string()];
+    let diff = "diff --git a/src/main.rs b/src/main.rs\n+fn main() {}\n-// a risk-free change\n";
+    assert!(scan(&paths, diff).is_empty());
+}
+
+#[test]
+fn r5_a_secret_after_large_multibyte_content_is_still_screened() {
+    // Over 200,000 bytes but only 60,000 characters: the old byte cap stopped before the header.
+    let mut diff = String::new();
+    for _ in 0..60_000 {
+        diff.push('\u{1F600}');
+    }
+    diff.push('\n');
+    diff.push_str("diff --git a/leak.txt b/leak.txt\n");
+    diff.push_str("+password=hunter2\n");
+    let hits = scan(&["leak.txt".to_string()], &diff);
+    assert!(hits.contains(&"leak.txt".to_string()), "{hits:?}");
+}
+
+#[test]
+fn r5_a_risky_path_beyond_the_old_path_cap_is_still_checked() {
+    // The diff builder refuses more than 10,000 paths, so every path handed to the scan is bounded
+    // and must be name-checked rather than only the first 10,000.
+    let mut paths: Vec<String> = (0..10_000).map(|i| format!("src/file-{i}.rs")).collect();
+    paths.push("config/.env".to_string());
+    let hits = scan(&paths, "");
+    assert!(hits.contains(&"config/.env".to_string()), "{hits:?}");
+}
+
+// -------------------------------------------------------------------------------- session
+
+#[test]
+fn a4_a_session_can_be_cancelled_and_finished() {
+    let registry = Registry::new();
+    let session = registry.begin("a4-cancel").expect("begin");
+    assert!(registry.is_registered("a4-cancel"));
+    assert!(!session.is_cancelled());
+    registry.cancel("a4-cancel");
+    assert!(session.is_cancelled());
+    registry.finish("a4-cancel");
+    assert!(!registry.is_registered("a4-cancel"));
+}
+
+#[test]
+fn a4_a_cancel_before_begin_stops_the_later_session() {
+    let registry = Registry::new();
+    registry.cancel("a4-early");
+    let session = registry.begin("a4-early").expect("begin");
+    assert!(session.is_cancelled());
+    registry.finish("a4-early");
+}
+
+#[test]
+fn r3_a_second_generation_is_refused_while_one_is_in_progress() {
+    let gate = Gate::new();
+    let first = gate
+        .try_enter()
+        .expect("the first generation takes the permit");
+    assert!(
+        gate.try_enter().is_none(),
+        "a second generation must be refused while one is in progress"
+    );
+    drop(first);
+    assert!(
+        gate.try_enter().is_some(),
+        "the permit is reusable once the generation finishes"
+    );
+}
+
+#[test]
+fn r3_a_concurrent_generation_returns_the_in_progress_outcome_and_starts_nothing() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nchanged\n");
+    write(repo_dir.path(), "b.txt", "unselected\n");
+
+    let held = generation_gate()
+        .try_enter()
+        .expect("hold the single generation permit");
+    let snapshot = Snapshot::capture(repo_dir.path())
+        .expect("snapshot")
+        .expect("a repository");
+    let suggestion = generate("gen-concurrent", &snapshot, &["a.txt".to_string()], false);
+    drop(held);
+
+    assert_eq!(suggestion.status, "failed", "{suggestion:?}");
+    assert!(suggestion.text.is_none(), "no proposed message");
+    let message = suggestion.message.unwrap_or_default().to_lowercase();
+    assert!(message.contains("already in progress"), "{message}");
+}
+
+// -------------------------------------------------------------------------------- sidecar
+
+#[test]
+fn r3_the_sidecar_replies_over_newline_json_rpc() {
+    let stub = Stub::new();
+    ready_config(&stub, "feat: sidecar\n");
+    let (_registry, session) = session_for("r3-dialogue");
+    let mut sidecar = Sidecar::start(&stub.spawner(), session).expect("start");
+
+    assert!(sidecar.call("hello", json!({})).is_ok());
+    let setup = sidecar.call("setup", json!({})).expect("setup");
+    assert_eq!(setup.get("ready").and_then(Value::as_bool), Some(true));
+    let ask = sidecar
+        .call("ask", json!({ "prompt": "p", "system": "s" }))
+        .expect("ask");
+    assert_eq!(
+        ask.get("text").and_then(Value::as_str),
+        Some("feat: sidecar\n")
+    );
+    sidecar.shutdown();
+
+    let methods: Vec<String> = stub
+        .captured()
+        .iter()
+        .filter_map(|request| request.get("method").and_then(Value::as_str))
+        .map(str::to_string)
+        .collect();
+    assert!(methods.contains(&"hello".to_string()), "{methods:?}");
+    assert!(methods.contains(&"ask".to_string()), "{methods:?}");
+}
+
+#[test]
+fn r3_a_sidecar_that_never_replies_times_out_with_an_error() {
+    let (_registry, session) = session_for("r3-timeout");
+    let spawner = Spawner::command("cmd.exe", &["/C", "ping -n 10 127.0.0.1 >nul"])
+        .with_timeout(Duration::from_millis(500));
+    let mut sidecar = Sidecar::start(&spawner, session).expect("start");
+    let error = sidecar
+        .call("hello", json!({}))
+        .expect_err("a silent sidecar must not hang");
+    assert!(error.contains("did not reply"), "{error}");
+    drop(sidecar);
+}
+
+#[test]
+fn r3_a_malformed_or_missing_reply_fails_visibly() {
+    let stub = Stub::new();
+    stub.configure(json!({
+        "hello": "ok",
+        "setup": { "mode": "exit" },
+        "ask": { "mode": "text", "text": "unused" },
+    }));
+    let (_registry, session) = session_for("r3-exit");
+    let mut sidecar = Sidecar::start(&stub.spawner(), session).expect("start");
+    assert!(sidecar.call("hello", json!({})).is_ok());
+    let error = sidecar
+        .call("setup", json!({}))
+        .expect_err("an early exit must surface as an error");
+    assert!(error.contains("stopped before"), "{error}");
+}
+
+#[test]
+fn r3_sidecar_stderr_is_logged_as_diagnostics_and_never_the_message() {
+    // The acceptance is that sidecar stderr is surfaced as a diagnostic and never becomes the
+    // proposed message. Nothing would fail today if stderr were dropped, logged wrongly, or fed
+    // into the reply, so point the app log at a temp folder and watch it.
+    let log_dir = tempdir().expect("log dir");
+    tinkerdeck_lib::logger::init(log_dir.path());
+
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nchanged\n");
+    let stub = Stub::new();
+    stub.configure(json!({
+        "hello": "ok",
+        "setup": { "mode": "ready" },
+        "ask": { "mode": "text", "text": "feat: from stdout\n" },
+        "stderr": "HAKIRI-STDERR-DIAGNOSTIC",
+    }));
+
+    let suggestion = generate_with(
+        "r3-stderr",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "ready", "{suggestion:?}");
+    let text = suggestion.text.unwrap_or_default();
+    assert_eq!(text, "feat: from stdout");
+    assert!(
+        !text.contains("HAKIRI-STDERR-DIAGNOSTIC"),
+        "stderr must never become the proposed message: {text}"
+    );
+
+    // The stderr drain thread logs each non-empty line as a diagnostic. Wait briefly for it, but
+    // never forever.
+    let log_path = log_dir.path().join("tinkerdeck.log");
+    let start = std::time::Instant::now();
+    loop {
+        if let Ok(log) = fs::read_to_string(&log_path) {
+            if log.contains("hakiri stderr: HAKIRI-STDERR-DIAGNOSTIC") {
+                break;
+            }
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "stderr must be logged as a diagnostic, log was {:?}",
+            fs::read_to_string(&log_path)
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a4_cancelling_a_session_ends_a_blocked_sidecar_call() {
+    let stub = Stub::new();
+    stub.configure(json!({
+        "hello": "ok",
+        "setup": { "mode": "ready" },
+        "ask": { "mode": "silent" },
+    }));
+    let (registry, session) = session_for("a4-blocked");
+    let mut sidecar = Sidecar::start(&stub.spawner(), session.clone()).expect("start");
+    assert!(sidecar.call("hello", json!({})).is_ok());
+
+    let handle = std::thread::spawn(move || sidecar.call("ask", json!({})));
+    std::thread::sleep(Duration::from_millis(400));
+    registry.cancel("a4-blocked");
+
+    let result = handle.join().expect("call thread");
+    assert!(result.is_err(), "a cancelled call must not succeed");
+    assert!(session.is_cancelled());
+    registry.finish("a4-blocked");
+}
+
+// ------------------------------------------------------------------------------- generate
+
+#[test]
+fn r1_generate_returns_the_sidecar_ask_text_for_the_selected_diff() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nTWO\n");
+    let stub = Stub::new();
+    ready_config(&stub, "feat: add two\n\nwhy\n");
+
+    let before = stage(repo_dir.path());
+    let suggestion = generate_with(
+        "gen-ready",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "ready", "{suggestion:?}");
+    assert_eq!(suggestion.text.as_deref(), Some("feat: add two\n\nwhy"));
+    assert!(suggestion.message.is_none());
+    assert_eq!(stage(repo_dir.path()), before, "the index must not change");
+
+    let ask = stub
+        .captured()
+        .into_iter()
+        .find(|request| request.get("method").and_then(Value::as_str) == Some("ask"))
+        .expect("an ask was sent");
+    let params = ask.get("params").expect("ask carries params");
+    let prompt = params
+        .get("prompt")
+        .and_then(Value::as_str)
+        .expect("ask carries a prompt");
+    assert!(prompt.contains("a.txt"), "{prompt}");
+    assert!(prompt.contains("+TWO"), "{prompt}");
+    // R1: the fixed commit-message system instruction rides on the same ask request, so removing
+    // it from the wire would fail here rather than silently leaving the model unguided.
+    assert_eq!(
+        params.get("system").and_then(Value::as_str),
+        Some(SYSTEM_PROMPT),
+        "the ask must carry the fixed system instruction"
+    );
+}
+
+#[test]
+fn r1_generate_reports_nothing_to_describe_for_an_empty_selection() {
+    let repo_dir = repo();
+    let stub = Stub::new();
+    ready_config(&stub, "unused");
+    let suggestion = generate_with("gen-empty", repo_dir.path(), &[], false, &stub.spawner());
+    assert_eq!(suggestion.status, "noChanges", "{suggestion:?}");
+    assert!(suggestion.text.is_none());
+    assert!(stub.captured().is_empty(), "no sidecar may be started");
+}
+
+#[test]
+fn r4_a_not_ready_setup_returns_next_steps_without_a_message() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nchanged\n");
+    let stub = Stub::new();
+    stub.configure(json!({
+        "hello": "ok",
+        "setup": {
+            "mode": "notReady",
+            "details": "No AI tool is signed in.",
+            "nextSteps": ["Sign in to Claude Code", "Run hakiri setup"],
+        },
+        "ask": { "mode": "text", "text": "unused" },
+    }));
+
+    let suggestion = generate_with(
+        "gen-not-ready",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "notReady", "{suggestion:?}");
+    assert!(suggestion.text.is_none(), "no proposed message");
+    let message = suggestion.message.unwrap_or_default();
+    assert!(message.contains("No AI tool"), "{message}");
+    let steps = suggestion.next_steps.unwrap_or_default();
+    assert!(steps.contains("Sign in to Claude Code"), "{steps}");
+    assert!(steps.contains("Run hakiri setup"), "{steps}");
+
+    let asked = stub
+        .captured()
+        .iter()
+        .any(|request| request.get("method").and_then(Value::as_str) == Some("ask"));
+    assert!(!asked, "not-ready must not ask for a message");
+}
+
+#[test]
+fn r4_a_ready_setup_proceeds_without_a_not_ready_message() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nready\n");
+    let stub = Stub::new();
+    ready_config(&stub, "feat: ready\n");
+    let suggestion = generate_with(
+        "gen-ready-2",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "ready", "{suggestion:?}");
+    assert!(suggestion.next_steps.is_none());
+    assert!(suggestion.message.is_none());
+}
+
+#[test]
+fn r3_a_missing_executable_is_a_visible_generation_error() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nchanged\n");
+    let missing = Spawner::hakiri(&repo_dir.path().join("no-such-hakiri.exe"));
+    let suggestion = generate_with(
+        "gen-missing",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        &missing,
+    );
+    assert_eq!(suggestion.status, "failed", "{suggestion:?}");
+    let message = suggestion.message.unwrap_or_default();
+    assert!(message.contains("not found"), "{message}");
+}
+
+#[test]
+fn r3_a_sidecar_failure_is_reported_as_a_failed_generation() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nchanged\n");
+    let stub = Stub::new();
+    stub.configure(json!({
+        "hello": "ok",
+        "setup": { "mode": "error" },
+        "ask": { "mode": "text", "text": "unused" },
+    }));
+    let suggestion = generate_with(
+        "gen-failure",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "failed", "{suggestion:?}");
+    let message = suggestion.message.unwrap_or_default();
+    assert!(message.contains("setup failed"), "{message}");
+}
+
+#[test]
+fn a1_a_likely_secret_selection_needs_confirmation_and_sends_nothing() {
+    let repo_dir = repo();
+    write(repo_dir.path(), ".env", "API_KEY=sk-live-secret\n");
+    let stub = Stub::new();
+    ready_config(&stub, "unused");
+
+    let selection = [".env".to_string()];
+    let suggestion = generate_with(
+        "gen-secret",
+        repo_dir.path(),
+        &selection,
+        false,
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "needsConfirmation", "{suggestion:?}");
+    assert!(suggestion.text.is_none());
+    assert!(
+        suggestion.files.contains(&".env".to_string()),
+        "{suggestion:?}"
+    );
+    assert!(
+        stub.captured().is_empty(),
+        "nothing may be sent before confirming"
+    );
+}
+
+#[test]
+fn a1_accepting_the_secret_warning_generates_the_message() {
+    let repo_dir = repo();
+    write(repo_dir.path(), ".env", "API_KEY=sk-live-secret\n");
+    let stub = Stub::new();
+    ready_config(&stub, "chore: update env\n");
+
+    let selection = [".env".to_string()];
+    let suggestion = generate_with(
+        "gen-secret-accept",
+        repo_dir.path(),
+        &selection,
+        true,
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "ready", "{suggestion:?}");
+    assert_eq!(suggestion.text.as_deref(), Some("chore: update env"));
+    let asked = stub
+        .captured()
+        .iter()
+        .any(|request| request.get("method").and_then(Value::as_str) == Some("ask"));
+    assert!(asked, "the confirmed selection must be sent");
+}
+
+#[test]
+fn a4_cancelling_before_begin_never_spawns_a_sidecar() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nchanged\n");
+    let stub = Stub::new();
+    ready_config(&stub, "unused");
+
+    tinkerdeck_lib::features::hakiri::session::global().cancel("gen-cancel-early");
+    let suggestion = generate_with(
+        "gen-cancel-early",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "cancelled", "{suggestion:?}");
+    assert!(stub.captured().is_empty(), "no sidecar may be spawned");
+}
+
+#[test]
+fn a3_a_finished_generation_leaves_no_sidecar_process() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nchanged\n");
+    let stub = Stub::new();
+    ready_config(&stub, "feat: done\n");
+
+    let suggestion = generate_with(
+        "a3-finish",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "ready", "{suggestion:?}");
+    let pid = stub.pid().expect("the stub wrote its pid when it started");
+    assert!(
+        wait_gone(pid, Duration::from_secs(5)),
+        "a finished generation must leave no hakiri process behind"
+    );
+}
+
+#[test]
+fn a3_a_failed_generation_leaves_no_sidecar_process() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nchanged\n");
+    let stub = Stub::new();
+    stub.configure(json!({
+        "hello": "ok",
+        "setup": { "mode": "error" },
+        "ask": { "mode": "text", "text": "unused" },
+    }));
+
+    let suggestion = generate_with(
+        "a3-fail",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "failed", "{suggestion:?}");
+    let pid = stub.pid().expect("the stub wrote its pid when it started");
+    assert!(
+        wait_gone(pid, Duration::from_secs(5)),
+        "a failed generation must leave no hakiri process behind"
+    );
+}
+
+#[test]
+fn r1_a_folder_that_is_not_a_git_repository_reports_the_git_error_and_sends_nothing() {
+    let dir = tempdir().expect("dir");
+    let stub = Stub::new();
+    ready_config(&stub, "unused");
+
+    let suggestion = generate_with(
+        "r1-not-git",
+        dir.path(),
+        &["a.txt".to_string()],
+        false,
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "failed", "{suggestion:?}");
+    let message = suggestion.message.unwrap_or_default();
+    assert!(
+        message.to_lowercase().contains("not a git repository"),
+        "{message}"
+    );
+    assert!(stub.captured().is_empty(), "no sidecar may be started");
+}
+
+// ----------------------------------------------------------- workspace scoping (R5, SEC-5)
+
+#[test]
+fn r5_a_repository_outside_the_configured_workspaces_is_refused() {
+    use tinkerdeck_lib::features::hakiri::commands::authorize_workspace_repo;
+
+    let configured = repo();
+    let stray = repo();
+    write(stray.path(), ".env", "API_KEY=not-for-hakiri\n");
+    let roots = vec![configured.path().to_path_buf()];
+
+    assert!(
+        authorize_workspace_repo(&roots, &configured.path().to_string_lossy()).is_ok(),
+        "the workspace's own repository must be accepted"
+    );
+    assert!(
+        authorize_workspace_repo(&roots, &stray.path().to_string_lossy()).is_err(),
+        "a repository that is not a configured workspace must be refused before any diff"
+    );
+}
+
+#[test]
+fn r5_a_workspace_folder_below_a_repository_matches_its_top_level() {
+    use tinkerdeck_lib::features::hakiri::commands::authorize_workspace_repo;
+
+    let d = repo();
+    let sub = d.path().join("sub");
+    fs::create_dir_all(&sub).expect("sub folder");
+    let roots = vec![sub];
+
+    let top = authorize_workspace_repo(&roots, &d.path().to_string_lossy())
+        .expect("the repository top level of a configured workspace must be accepted");
+    assert!(top.is_dir());
+}
+
+#[test]
+fn r5_the_repository_is_authorized_before_its_worktree_is_read() {
+    // The stray repository's index is corrupted so a worktree status read would fail. Authorization
+    // only uses a cheap `rev-parse` probe, so it must refuse the stray folder with the workspace
+    // message: if the worktree were scanned first the index error would surface instead (SEC-5).
+    use tinkerdeck_lib::features::hakiri::commands::authorize_then_capture;
+
+    let configured = repo();
+    let stray = repo();
+    write(stray.path(), ".env", "API_KEY=not-for-hakiri\n");
+    fs::write(stray.path().join(".git").join("index"), b"CORRUPT")
+        .expect("corrupt the stray repository's index");
+
+    let roots = vec![configured.path().to_path_buf()];
+    let error = authorize_then_capture(&roots, &stray.path().to_string_lossy())
+        .err()
+        .expect("a repository outside the configured workspaces must be refused");
+    assert!(
+        error.to_lowercase().contains("workspaces"),
+        "the refusal must come from the workspace check: {error}"
+    );
+    assert!(
+        !error.to_lowercase().contains("index"),
+        "no worktree status may run before authorization: {error}"
+    );
+
+    let snapshot = authorize_then_capture(&roots, &configured.path().to_string_lossy())
+        .expect("a configured workspace is captured");
+    assert_eq!(
+        std::fs::canonicalize(&snapshot.info.toplevel).expect("captured root"),
+        std::fs::canonicalize(configured.path()).expect("fixture root"),
+        "an authorized workspace still yields its captured repository"
+    );
+}
+
+// ------------------------------------------------------------------------- commit path (R2)
+
+#[test]
+fn r2_whitespace_only_text_is_refused_by_the_existing_commit_path() {
+    let d = repo();
+    write(d.path(), "a.txt", "one\nchanged\n");
+    let before = git_out(d.path(), &["rev-parse", "HEAD"]);
+    let error = tinkerdeck_lib::git::commit(d.path(), &["a.txt".to_string()], "   \n\t")
+        .expect_err("whitespace-only text must be refused");
+    assert!(error.to_lowercase().contains("commit message"), "{error}");
+    assert_eq!(git_out(d.path(), &["rev-parse", "HEAD"]), before);
+}
+
+#[test]
+fn r2_a_generated_message_is_committed_verbatim_without_wrapper_text() {
+    let d = repo();
+    write(d.path(), "a.txt", "one\nchanged\n");
+    let message = "feat: describe the change\n\nFirst paragraph.\n\nSecond paragraph.\n";
+    tinkerdeck_lib::git::commit(d.path(), &["a.txt".to_string()], message).expect("commit");
+    let body = git_out(d.path(), &["log", "-1", "--format=%B"]);
+    assert!(
+        body.contains("feat: describe the change\n\nFirst paragraph.\n\nSecond paragraph."),
+        "{body}"
+    );
+    assert!(!body.contains("Signed-off-by"), "{body}");
+    assert!(!body.to_lowercase().contains("tinkerdeck"), "{body}");
+}
+
+#[test]
+fn r2_a_generated_message_commits_only_the_selected_files() {
+    let d = repo();
+    write(d.path(), "a.txt", "one\nselected\n");
+    write(d.path(), "b.txt", "unselected\n");
+    tinkerdeck_lib::git::commit(d.path(), &["a.txt".to_string()], "feat: only a\n")
+        .expect("commit");
+    let committed = git_out(d.path(), &["show", "--name-only", "--format=", "HEAD"]);
+    assert_eq!(committed, "a.txt");
+    let status = git_out(d.path(), &["status", "--porcelain"]);
+    assert!(status.contains("?? b.txt"), "{status}");
+}

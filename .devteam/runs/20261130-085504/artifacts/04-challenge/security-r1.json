@@ -1,0 +1,45 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/diff.rs",
+      "line": 277,
+      "evidence": "collect_diff's untracked branch joins a git-reported relative path onto the repository root and opens it directly: `let full = root.join(&relative);` then `std::fs::File::open(&full)` at diff.rs:274-282. The only guard is safe_relative (diff.rs:157-170), which rejects absolute, `..`, root and prefix components but never resolves symlinks. Git lists a real symlink in the worktree as an ordinary untracked file: probed in .devteam/runs/20261130-085504/scratch/security/symprobe, a repo containing `link.txt -> D:\\...\\outside.txt` yields `? link.txt` from `git status --porcelain=v2 --untracked-files=all`, and opening `link.txt` returns the outside file's bytes. The Changes screen default-selects every non-conflict changed file (src/features/git/ChangesView.tsx:27), so a cloned repository that carries a symlink pointing at an absolute Windows path (for example C:\\Users\\<user>\\.ssh\\id_rsa or any custom credentials file) has that outside file read and placed into the diff that is sent to the Hakiri sidecar; when the content matches no secrets.rs marker (e.g. `DATABASE_URL=...`), no warning is shown. This is an arbitrary file read outside the selected repository.",
+      "description": "Canonicalize the joined untracked path and reject (or skip) it when it is not inside the canonicalized repository root, and treat a symlink/reparse-point entry as its link target (or omit it) instead of reading through it, so Generate can never send a file outside the selected repository to the sidecar."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/diff.rs",
+      "line": 54,
+      "evidence": "For every window-supplied selected path, collect_diff scans the entire change list with `changes.iter().find(|change| same_path(&change.path, path))` (diff.rs:49-61), and same_path allocates two Strings per comparison via `.replace('\\\\', \"/\")` (diff.rs:150-153). The default Changes selection is every changed file (src/features/git/ChangesView.tsx:27), so on an N-changed-file repository Generate performs about N^2 comparisons and 2N^2 string allocations before any diff is built; a repository with tens of thousands of changed/untracked files (vendored or generated code, line-ending churn) makes Generate appear hung on the low-spec machines USR-003 names. Nothing caps the selection length, and this matching loop in prepare() has no timeout and does not observe the session cancel flag (no session exists yet), so closing the drawer or switching repository does not stop it.",
+      "description": "Build a normalized-path-to-&FileChange map once (O(N)) and look each selected path up instead of a linear scan with per-comparison replace() allocations, and cap or reject an unreasonably large selection before doing the scan, so Generate stays proportional to the number of changes."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/secrets.rs",
+      "line": 66,
+      "evidence": "The pre-send secret screen is meant to warn before anything leaves the machine, but its bounds do not match the diff's bounds. diff.rs caps the diff at 190,000 characters (MAX_DIFF_CHARS, diff.rs:22) while secrets.rs stops scanning after 200,000 bytes counted as `line.len() + 1` (secrets.rs:63-67, MAX_SCAN_BYTES at :8); because untracked blocks are bounded by characters (diff.rs:108-119) and each file is read up to 64 KB (:26), multi-byte content can pass 200,000 bytes before the 190,000th character, so later lines (including a key in a later selected file) are never screened. Separately the path-name check inspects only the first 10,000 selected paths (MAX_SCAN_PATHS, secrets.rs:7,56); a .env or id_rsa at position 10,001 is included in the diff but its name is never checked, and a line such as `DATABASE_URL=postgres://user:pw@host` matches none of RISKY_MARKERS/RISKY_PREFIXES (secrets.rs:24-50), so it is sent with no warning. Both gaps let a secret reach Hakiri despite the recorded 'Warn me and let me cancel' decision.",
+      "description": "Scan the entire already-bounded diff by character count (the diff is already limited, so no byte cap is needed) and name-check every selected path the diff actually covers, or reject selections above the path cap, so the secret warning cannot be skipped by file size or selection position."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/commands.rs",
+      "line": 31,
+      "evidence": "hakiri_generate_commit_message spawns a blocking worker per invocation with no admission control (commands.rs:31-34), Registry::begin simply inserts a new session with no limit (session.rs:76-87), and each generation starts a fresh `hakiri --stdio` child plus a stdout reader thread and a stderr reader thread (sidecar.rs:104-122). Nothing coalesces or rejects extra calls. A page or script inside the webview (the caller this review treats as untrusted, and the same trust model used for the window in src/api) can call the command in a loop and keep up to the async runtime's blocking-pool ceiling of sidecar processes, jobs and threads alive at once, each for up to 30 seconds (DEFAULT_TIMEOUT, sidecar.rs:21), which is unbounded process, handle, memory and CPU work on the lowest-spec target USR-003 requires supporting.",
+      "description": "Serialize generations behind a single permit (or a small fixed cap) checked before the sidecar is spawned and return an 'a generation is already in progress' outcome for extra calls, so the window cannot start an unbounded number of Hakiri processes and threads."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/commands.rs",
+      "line": 24,
+      "evidence": "The new command takes `repo_path: String` straight from the window (commands.rs:18-29) and only checks through git::repo_info that it is *a* git repository. Every existing git command instead resolves the root server-side from workspace_id via workspace_root (src-tauri/src/commands.rs:350), so nothing requires repo_path to be one of the user's configured workspaces. The window can point Generate at any git repository on disk and have diff.rs read that repository's changed and untracked contents (including .env and key files, which carry symlinks and secret-looking data of their own) and send them to the external Hakiri process; on the confirm path acceptSecrets=true also skips the warning. The doc comment at commands.rs:14-16 claims 'The window never gets to name arbitrary paths', but repo_path is exactly such a path.",
+      "description": "Take the workspace id from the caller and resolve the root through workspace_root (or verify repo_path equals the toplevel of a configured workspace) before building the diff, so this endpoint keeps the same authorization scoping as the other git commands and can only send the user's selected workspace to Hakiri."
+    }
+  ],
+  "verifications": []
+}

@@ -54,7 +54,13 @@ export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, o
           </button>
         </div>
         {tab === "changes" ? (
-          <ChangesView files={git.changes} busy={!!git.busy} onCommit={git.commit} />
+          <ChangesView
+            files={git.changes}
+            busy={!!git.busy}
+            onCommit={git.commit}
+            repoPath={git.info?.toplevel ?? null}
+            active={active}
+          />
         ) : (
           <HistoryView
             commits={git.commits}

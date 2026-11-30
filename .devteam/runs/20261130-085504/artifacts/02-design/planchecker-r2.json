@@ -1,0 +1,21 @@
+{
+  "summary": "Two conflicts: new generate state code is placed in the old src/state area with only a convenience justification, and the sidecar lifecycle does not end the process when the commit view closes mid-request as R3 requires.",
+  "conflicts": [
+    {
+      "requirement": "R1",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design adds a new generate action and a new test file in src/state/useGit.ts, which the compatibility layer treats as an old area outside features/, shared/ and api/. Its stated reason is only reuse of the existing guarded() helper (convenience, 'where the related code is'), and it gives no technical reason why a new hook in src/features/git/ that imports guarded() and calls the src/api wrapper cannot meet R1, nor which characterization tests freeze useGit.ts's current behaviour first.",
+      "evidence": "Compatibility layer: 'New code goes in the new places below and reaches old code only through adapters' and old includes 'everything in src outside features/, shared/ and api/ that is not already in the standard's shape'; design scope: 'src/state/useGit.ts', 'src/state/useGit.generate.test.tsx'; UseGitGenerate notes: 'Adds a generate(paths, model?, acceptSecrets?) action that calls api.hakiriGenerateCommitMessage ... Reuses guarded() for the shared busy/error state'."
+    },
+    {
+      "requirement": "R3",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "R3 requires the sidecar to be ended when the commit view closes while a request is running. The design's only lifecycle rules are Drop on generation completion/failure and app-exit tracking; nothing cancels the in-flight ask or kills the child when ChangesView/GitDrawer unmounts, so the sidecar can keep running after the view closes.",
+      "evidence": "R3 acceptance: 'The sidecar process is started for generation and is shut down or ended when it is no longer needed, including when the app exits or the commit view closes while a request is running.' Design summary: 'one sidecar process is started per generation and shut down on completion, and its tree is tracked and killed on app exit.' HakiriSidecar notes: 'The Child is owned by a Sidecar value whose Drop (and an explicit shutdown) kills the whole process tree ...; no orphan on app exit.'"
+    }
+  ]
+}

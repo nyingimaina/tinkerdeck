@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/commands.rs",
+      "line": 107,
+      "evidence": "hakiri_generate_commit_message is an async command, and before it does any admission control it calls Snapshot::capture(&root) on the window-supplied repo_path at commands.rs:107. Snapshot::capture (diff.rs:57-68) runs probe_toplevel/probe_head and then git::changes, which is a full `git status --porcelain=v2 --branch -z --untracked-files=all` over the whole worktree (git.rs:281-305), reading all of git's output into memory with no size bound. The single-permit generation_gate is only taken later, inside generate() at generate.rs:114, and workspace authorization only happens at commands.rs:122, after the scan. So every call, including ones the gate would reject and ones naming a repository outside the configured workspaces, performs an unbounded O(worktree) status scan plus child-process work, and a window that invokes the command repeatedly runs those scans concurrently (and queues more) with nothing capping them. This is the expensive work SEC-4 was meant to bound, still reachable before the permit, on a path that is not yet authorized (SEC-5's authorization is also bypassed for the scan itself).",
+      "description": "Admission control and workspace authorization happen after the heavy, unauthenticated snapshot capture, so repeated or invalid Generate calls each run a full-worktree git status before the gate can refuse them: unbounded concurrent work/process spawning (DoS) and a git scan of a repository the caller is not authorized to name. Take the generation permit and authorize the repository before capturing the snapshot, or move capture into the gated worker."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/generate.rs",
+      "line": 165,
+      "evidence": "generate_snapshot screens the diff at generate.rs:165-168 and returns needsConfirmation only when the window-supplied accept_secrets flag is false (commands.rs:102). The core keeps no record that a needsConfirmation result was produced for this request id, so a caller that invokes hakiri_generate_commit_message directly with acceptSecrets=true skips the warn-and-cancel step entirely. The guard is enforced only by the window hook (useCommitMessageGenerate.ts:135-140), not by the core.",
+      "description": "Defense-in-depth gap: the secret warning is a client-controlled flag, so an untrusted window can send a secret-looking diff to Hakiri without the developer ever seeing the warning. A core-driven confirmation (or at least remembering the warned request id) would keep the decision on the trusted side; fully closing it needs a confirmation the window cannot fabricate."
+    }
+  ],
+  "verifications": []
+}

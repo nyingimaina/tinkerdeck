@@ -1,0 +1,27 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "line": 61,
+      "evidence": "The R1 success test starts from an empty box; the only test that types into the box first (A1 Cancel, line 134) never completes a successful generation, and the failed-generation test (line 81) asserts the old text survives. No test activates Generate successfully while the box already holds text.",
+      "description": "R1 edge case 'if the message box already contains text, activating Generate replaces it' has no test: removing the replacement (e.g. appending to or skipping a non-empty box) would leave every test green."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "line": 112,
+      "evidence": "The not-ready test asserts a short one-line nextSteps string is rendered; nothing exercises a very long nextSteps value or asserts the notice is bounded. The CSS at src/features/git/Git.module.css:414-421 adds max-height:12em and overflow-y:auto, but no test would fail if that bound were removed.",
+      "description": "R4 edge case 'long nextSteps text remains readable without cutting off the message box or the Commit button' has no test that would notice the bound being broken."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "r1_generate_returns_the_sidecar_ask_text_for_the_selected_diff now reads params.get(\"system\") and asserts it equals SYSTEM_PROMPT (src-tauri/tests/hakiri.rs:867-871), and generate.rs:244 still sends {\"prompt\": composed, \"system\": prompt::SYSTEM_PROMPT} on the ask request. Removing that field makes the assertion compare None with Some(SYSTEM_PROMPT) and fail. Re-ran `cargo test --test hakiri r1_generate_returns_the_sidecar_ask_text_for_the_selected_diff` (1 passed)."
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-5",
+      "status": "fixed",
+      "evidence": "hakiri_generate_commit_message now authorizes repo_path BEFORE the worktree is read: commands.rs:133 calls authorize_then_capture, which at commands.rs:100 runs authorize_workspace_repo and only then, at commands.rs:102, captures the Snapshot. authorize_workspace_repo (commands.rs:24-34) resolves the folder's toplevel and requires it to equal the canonicalized repo_path (commands.rs:44-51) and to be, or resolve through, one of the configured workspace roots (commands.rs:52-71); any other repository on disk is refused with 'That folder is not one of your workspaces.'. The window's repo_path is therefore constrained to a configured workspace's git top level, matching the workspace_id scoping the other git commands use in src-tauri/src/commands.rs, so Generate can no longer send an arbitrary repository's .env/key files to Hakiri, and acceptSecrets=true cannot be reached for an unauthorized repo. Covered by r5_a_repository_outside_the_configured_workspaces_is_refused (src-tauri/tests/hakiri.rs:1122-1138) and r5_the_repository_is_authorized_before_its_worktree_is_read (src-tauri/tests/hakiri.rs:1155-1187)."
+    }
+  ]
+}

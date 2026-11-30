@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "open",
+      "evidence": "The shown code does not settle REV-1: authorize_workspace_repo still performs a git status scan per workspace root (`if let Ok(Some(info)) = git::repo_info(root) {`, commands.rs:36) and returns only `Ok(PathBuf::from(...))`, so no already-derived RepoInfo or change list is threaded onward. The snippet (commands.rs:1-66) contains only the authorization helper; it shows nothing of prepare() at generate.rs:151 or the two scans at diff.rs:42-45, so there is no evidence the four O(working-tree) status scans were collapsed into one. Evidence is insufficient to mark it fixed."
+    }
+  ]
+}

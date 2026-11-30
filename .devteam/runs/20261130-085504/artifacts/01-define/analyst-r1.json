@@ -1,0 +1,42 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "Changed files can contain secrets such as API keys, .env files or private keys, and Generate would send the selected changes to the AI tool. When the selection looks like it contains secrets, what should the app do before sending?",
+    "why": "It decides whether a Generate click can send credentials to an external AI tool, and whether the developer gets a chance to stop it first.",
+    "topic": "privacy",
+    "options": [
+      {
+        "label": "Warn me and let me cancel",
+        "consequence": "Before sending, Generate names the files that look like secrets and sends nothing until I choose to continue; this protects secrets but adds one confirmation in those cases.",
+        "recommended": true
+      },
+      {
+        "label": "Leave those files out automatically",
+        "consequence": "Likely-secret files are excluded from the prompt and the app tells me which ones; no extra click, but the proposed message cannot describe those files."
+      },
+      {
+        "label": "Send everything with no warning",
+        "consequence": "Fewest clicks and closest to the current request; secrets in the selected changes can reach the AI tool."
+      }
+    ]
+  },
+  "coverage": [
+    { "topic": "users", "status": "answered", "note": "A developer using Tinkerdeck on their own Windows machine; the app has no accounts or sign-in." },
+    { "topic": "data", "status": "answered", "note": "The selected diff (transient, sent to Hakiri), the commit message in the existing box, and the per-use Hakiri model for commit messages saved in tinkerdeck.json." },
+    { "topic": "permissions", "status": "not-applicable", "note": "Local single-user desktop app with no sign-in or roles; whoever runs it can use the commit screen." },
+    { "topic": "validation", "status": "assumed", "note": "Generated text is trimmed and unwrapped; no further validation. An empty diff or nothing left after trimming leaves the box unchanged and reports there is nothing to describe. The existing empty-message refusal is unchanged." },
+    { "topic": "states", "status": "answered", "note": "R1/R4/R6 cover the empty diff, the busy state, the not-ready nextSteps, and a failure that leaves the box usable." },
+    { "topic": "duplicates", "status": "answered", "note": "R6: activating Generate while a request is running starts only one request." },
+    { "topic": "volume", "status": "answered", "note": "R5: the diff is bounded and truncated so the prompt stays within 200,000 characters." },
+    { "topic": "deletion", "status": "not-applicable", "note": "Nothing is deleted; the message lives only in the box until committed or cleared, and Hakiri is owned by its own installer." },
+    { "topic": "privacy", "status": "open", "note": "Diffs may contain secrets and are sent to an external AI tool; consent and filtering are not settled." },
+    { "topic": "quality", "status": "answered", "note": "House rules TAU-012 (accessibility), PERF-001 and USR-003 (performance, reliability, security) apply; a 120-second generation timeout is assumed." }
+  ],
+  "assumptions": [
+    "Generated text is trimmed of surrounding whitespace and any wrapping code fences before it is placed in the box; no further validation is applied.",
+    "A generation with an empty diff, or with nothing usable left after trimming, leaves the message box unchanged and reports that there is nothing to describe.",
+    "A generation is abandoned with a visible error after 120 seconds if the sidecar has not replied."
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/generate.rs",
+      "line": 165,
+      "evidence": "generate_snapshot runs secrets::scan(built.paths, built.text) at line 165 but only returns needs_confirmation when accept_secrets is false (lines 166-168). accept_secrets is a raw window-supplied bool (commands.rs:102) and the core keeps no record that a warning-returning first call happened for that request id. The warn-and-cancel guard is enforced only in the window hook, which re-sends the screened paths on confirm (useCommitMessageGenerate.ts:58, 135-140), so a window that calls hakiri_generate_commit_message directly with acceptSecrets=true sends secret-looking diff content onward without the user ever seeing the warning.",
+      "description": "Defense-in-depth gap: the core treats the secret warning as a client-controlled flag rather than remembering that a needsConfirmation result was produced for this request, so a compromised or untrusted window can skip the warn-and-cancel step before a secret-looking diff leaves the machine."
+    }
+  ],
+  "verifications": []
+}

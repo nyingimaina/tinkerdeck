@@ -1,0 +1,75 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "line": 60,
+      "evidence": "Every ready-path test clicks Generate before touching the api mock (e.g. lines 60-77), and the A5 characterization test (lines 33-57) never inspects the mock. No test renders the screen with a repository and asserts hakiriGenerateCommitMessage has not been called until the developer clicks, so R1 acceptance 'Generate never runs by itself when the commit screen opens; only an explicit developer action starts it' is unproven; the ready test would still pass if the hook auto-ran on mount.",
+      "description": "No test would fail if Generate ran automatically when the Changes screen opens."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/git/ChangesView.tsx",
+      "line": 73,
+      "evidence": "The Generate button (ChangesView.tsx:73-85) is rendered unconditionally and there is no hakiri-availability check in the window or an availability command in src/api/tauri.ts or src-tauri/src/features/hakiri/commands.rs (only hakiri_generate_commit_message and hakiri_cancel_generate exist). The R4 edge case says Generate stays visible when the executable is found but no AI tool is signed in because only a missing executable hides it, yet neither the hide nor the found-but-not-ready visibility is implemented or tested.",
+      "description": "Generate visibility is not driven by hakiri availability, so the R4 edge case (hidden only when the executable is missing) is neither implemented nor proven."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "line": 61,
+      "evidence": "The ready-path tests start from an empty box; none types text into the box first and asserts Generate replaces it. ChangesView.tsx:40-43 uses setMessage(outcome.text), but an append (setMessage((m) => m + outcome.text)) would pass every current test, so the R1 edge case 'if the message box already contains text, activating Generate replaces it' remains unproven.",
+      "description": "Replacing pre-existing message text on a ready result is not covered by a test (previously reported in qa-r1)."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "line": 81,
+      "evidence": "The failed-path test (lines 81-93) returns status failed with a message but nextSteps null, then only asserts the message is shown and text is retained; it never supplies failed+nextSteps (rendered at ChangesView.tsx:104-108) nor types and commits afterwards. R4 acceptance 3 (failure text and any nextSteps shown, developer can still type and commit) is only partly proven.",
+      "description": "The failure path with nextSteps and the 'can still type a message and commit' part of R4 are untested (previously reported in qa-r1)."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/git/Git.module.css",
+      "line": 414,
+      "evidence": ".nextSteps caps its height and scrolls (Git.module.css:414-422), but no test renders long nextSteps and asserts the message box and Commit button stay usable; jsdom cannot measure layout, so the R4 edge case 'long nextSteps text remains readable without cutting off the message box or the Commit button' is unproven (previously reported in qa-r1).",
+      "description": "Long nextSteps readability and layout are not covered by a test."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src-tauri/tests/hakiri.rs",
+      "line": 443,
+      "evidence": "r5_a_large_diff_is_bounded_and_truncated (line 443) and r5_binary_content_is_not_sent_as_raw_bytes (line 457) exercise collect_diff only, and the 200,000-character cap is proven separately on compose() (line 494). No test drives a large or binary selection through generate_with and the stub sidecar, so R5 acceptance 1 ('generation still returns a proposed message') and the edge case 'does not break ... the JSON-RPC exchange' are unproven end to end.",
+      "description": "Large/binary input is proven bounded at the diff level but not through the actual JSON-RPC exchange (previously reported in qa-r1)."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/generate.rs",
+      "line": 171,
+      "evidence": "The empty-after-filtering branch `built.paths.is_empty() || built.text.trim().is_empty()` (generate.rs:171-175) has no direct test: r1_generate_reports_nothing_to_describe_for_an_empty_selection passes an empty selection, which returns earlier at generate.rs:159. The R5 edge case 'a selection whose diff is empty after filtering still produces the no-changes behaviour from R1' is therefore unproven.",
+      "description": "The 'selected but empty after filtering' no-changes path is not directly tested (previously reported in qa-r1)."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/api/tauri.ts",
+      "line": 85,
+      "evidence": "hakiriGenerateCommitMessage and hakiriCancelGenerate wrap invoke(\"hakiri_generate_commit_message\"/\"hakiri_cancel_generate\") with repoPath/requestId/paths/acceptSecrets (tauri.ts:85-98), but no src/api test asserts those command or argument names; the window tests mock src/api entirely. The builder relaxed the api-level proof for this feature, so this is advisory.",
+      "description": "No test ties the src/api wrappers to the core command and argument names (previously reported in qa-r1; builder-relaxed)."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "open",
+      "evidence": "The r11 build only changed PERF-001 (diff.rs probes) and did not add a system assertion. generate.rs:244 still sends json!({ \"prompt\": composed, \"system\": prompt::SYSTEM_PROMPT }), but r1_the_prompt_carries_the_fixed_system_instruction (src-tauri/tests/hakiri.rs:571-576) only checks SYSTEM_PROMPT contains \"imperative\" and that compose() embeds the diff/repo, while r1_generate_returns_the_sidecar_ask_text_for_the_selected_diff (lines 853-864) reads only params.prompt. A repo-wide search for \"system\" in src-tauri finds only the hand-written request in r3_the_sidecar_replies_over_newline_json_rpc (line 709: .call(\"ask\", json!({ \"prompt\": \"p\", \"system\": \"s\" }))), which does not exercise generate's wiring. Deleting the system field at generate.rs:244 leaves all 51 core tests green (I ran them: 51 passed), so R1's acceptance that the ask request carries the fixed commit-message system instruction remains unproven."
+    }
+  ]
+}

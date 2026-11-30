@@ -1,0 +1,30 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "The arbitrary-read path is closed. collect_diff canonicalizes the repository root once (diff.rs:108-115); untracked_block now stats the joined path with symlink_metadata and returns an empty block when the entry is a symlink or carries FILE_ATTRIBUTE_REPARSE_POINT (diff.rs:306-311), then canonicalizes the joined path and only opens it when inside_root proves it is the canonicalized repo root or beneath it (diff.rs:312-320, inside_root at 284-294). A target resolving outside the repository is skipped, never read. safe_relative (diff.rs:167-180) still rejects absolute/.. /prefix components. The regression test r5_a_symlinked_untracked_file_never_reads_outside_the_repository creates an untracked symlink in the repo pointing at an outside file and asserts its bytes never appear in the built diff (src-tauri/tests/hakiri.rs:416-425). This covers the finding's root cause (reading through a worktree symlink/reparse point) for the only untracked read path in collect_diff."
+    },
+    {
+      "id": "SEC-2",
+      "status": "open",
+      "evidence": "Unchanged by the SEC-1 fix. collect_diff still resolves each window-supplied selected path with a per-path linear scan of the entire change list, changes.iter().find(|change| same_path(&change.path, path)), at diff.rs:55-58; same_path still allocates two Strings per comparison via replace at diff.rs:160-163. The added HashSet (diff.rs:49,59) only dedupes chosen paths, it is not a lookup index. Nothing caps the length of selected, and this matching loop runs in prepare() before any session exists, so it neither has a timeout nor observes the cancel flag. With the Changes screen default-selecting every changed file (src/features/git/ChangesView.tsx:27), Generate remains O(selected x changes) with about 2N^2 string allocations before any diff is built."
+    },
+    {
+      "id": "SEC-3",
+      "status": "open",
+      "evidence": "Unchanged. secrets::scan still stops the diff screen after MAX_SCAN_BYTES = 200,000 bytes counted as line.len() + 1 (secrets.rs:8, 63-67), while diff.rs bounds the diff at MAX_DIFF_CHARS = 190,000 characters (diff.rs:23) that can hold far more than 200,000 bytes of multi-byte content, so later lines (including a key in a later selected file) are never screened. The filename check still inspects only the first MAX_SCAN_PATHS = 10,000 selected paths (secrets.rs:7, 56), so a .env or id_rsa at position 10,001 is included in the diff but its name is never checked. Both gaps can let secret content reach Hakiri without the warn-and-cancel step, contrary to the recorded decision."
+    },
+    {
+      "id": "SEC-4",
+      "status": "open",
+      "evidence": "No admission control was added. hakiri_generate_commit_message still spawns one blocking worker per invocation (commands.rs:31-34) and Registry::begin still inserts a new Session with no count limit (session.rs:76-87); each generation starts a fresh hakiri child plus a stdout reader thread and a stderr reader thread (sidecar.rs:104-122) with a 30 s per-call timeout (sidecar.rs:21). Nothing coalesces or rejects extra calls, so the window can still start many concurrent sidecar processes, jobs and threads at once."
+    },
+    {
+      "id": "SEC-5",
+      "status": "open",
+      "evidence": "Unchanged. The command still takes repo_path: String straight from the window (commands.rs:24) and only checks through git::repo_info that it is a git repository (commands.rs:25-29). Existing git commands resolve their root server-side from workspace_id via workspace_root (src-tauri/src/commands.rs:350), so repo_path is not required to be one of the user's configured workspaces and Generate can still be pointed at any repository on disk, whose changed and untracked contents (including .env and key files) are read and sent to the external Hakiri process. The doc comment at commands.rs:14-16 still claims the window never gets to name arbitrary paths."
+    }
+  ]
+}

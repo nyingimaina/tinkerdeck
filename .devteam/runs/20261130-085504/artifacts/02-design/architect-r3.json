@@ -1,0 +1,223 @@
+{
+  "summary": "Revision 1 (R1-R5) of the Hakiri commit-message feature keeps the existing commit screen and the old git/state code untouched, and is split into two thin halves joined by typed Tauri commands. The Rust core gains a new standard-shaped feature folder, src-tauri/src/features/hakiri/, of plain testable functions: resolve the hakiri executable in the fixed order (HAKIRI_BIN, current_exe parent, %LOCALAPPDATA%\\Programs\\Hakiri, %LOCALAPPDATA%\\Hakiri\\bin, PATH); validate the requested paths against the current git change list; stream `git diff HEAD` for the selected tracked paths and synthesise new-file diffs for selected untracked ('?') files, bounded to a character budget; compose the fixed commit-message prompt capped at 200,000 characters; screen the selected paths and diff for likely secrets before anything leaves the machine; then speak newline-delimited JSON-RPC 2.0 to a `hakiri --stdio` child (hello, setup, ask) with stderr only logged. Sidecar lifetime is explicit: one sidecar is started per generation and every generation is registered under a request id from the window in a small in-process registry that holds a per-session Windows Job; a second thin command, hakiri_cancel_generate(request_id), terminates that job's tree, so a request in flight is ended when the commit view closes, the tab changes, the repository changes, or the view unmounts, and each child is also put in the launcher job so it dies on app exit. The window half is a new hook kept in src/features/git/ (not src/state) that owns the Generate pending/cancel state and calls one typed wrapper in src/api/tauri.ts; src/state/useGit.ts, src/state/git.ts, src-tauri/src/git.rs, config.rs and model.rs are not modified (the model picker and per-use setting are R10, a later revision; Generate visibility gating is R9, later). The reason the new hook does not reuse useGit's guarded() is concrete: guarded() is defined inside the useGit() closure and is not exported, and src/state is an old area, so reusing it would require editing old code; a self-contained local pending/error state on the hook is simpler and leaves the old area alone. ChangesView gets a Generate button beside the existing textarea and gains two props derived by GitDrawer from data it already holds (repoPath = git.info?.toplevel, active = its own active prop); the proposed text is written into the existing message useState, so Commit and its empty/whitespace check are unchanged and git_commit is untouched. Secret handling is two-phase: the first call builds and scans the diff and returns needsConfirmation with the matched paths without spawning the sidecar, so nothing is sent until the developer chooses to send anyway, at which point the same selection is generated again with acceptSecrets=true. Screen states shown: idle, generating (Generate disabled, textarea still editable), generated (editable text), not-ready/failed (sidecar message and nextSteps shown, box untouched), secret-warning (send anyway / cancel), and no-changes. Scale and cost: only selected paths are read; the test/untracked reads are individually capped and never recursive; the tracked diff is streamed and accumulation stops at the budget (chunked read, then the git child is killed) so a 100x larger change cannot blow memory; selected paths are fed to git through --pathspec-from-file to avoid Windows command-line length limits; one sidecar per generation, no polling, no caching, no new background timers; the prompt is bounded (~400 KB of chars) and the process tree is never left behind.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/features/mod.rs",
+      "src-tauri/src/lib.rs",
+      "src/api/tauri.ts",
+      "src/features/git/ChangesView.tsx",
+      "src/features/git/GitDrawer.tsx",
+      "src/features/git/Git.module.css"
+    ],
+    "reuses": [
+      "src-tauri/src/shells.rs resolver pattern (on_path PATH scan plus known-dir candidates returning Option<String>, lines 109-160)",
+      "src-tauri/src/git.rs change list from `git status --porcelain=v2 --untracked-files=all` (status '?') and RepoInfo.toplevel as the canonical repo root",
+      "src-tauri/src/job.rs init_launcher_job/assign_to_launcher for app-exit death and a per-session Job (kill-on-close/terminate) for cancellation",
+      "src-tauri/src/features/explorer thin #[tauri::command]-over-plain-module layout and spawn_blocking command style",
+      "src/api/tauri.ts one-typed-invoke-per-command boundary (the only file importing Tauri)",
+      "src/features/git/ChangesView.tsx existing message useState, canCommit check, Commit button and onCommit prop",
+      "serde_json for JSON-RPC framing (already a dependency)",
+      "existing dev-dependency tempfile and the src-tauri/tests/*.rs temp-repo style for Rust tests"
+    ],
+    "adds": [
+      "src-tauri/src/features/hakiri/ (mod.rs, resolve.rs, session.rs, sidecar.rs, diff.rs, prompt.rs, secrets.rs, generate.rs, commands.rs)",
+      "src-tauri/tests/hakiri.rs",
+      "src/features/git/useCommitMessageGenerate.ts and useCommitMessageGenerate.test.tsx",
+      "src/features/git/ChangesView.generate.test.tsx",
+      "CommitMessageSuggestion typed result on both sides of the boundary plus a hakiriGenerateCommitMessage/hakiriCancelGenerate wrapper pair"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/features/hakiri/**",
+    "src-tauri/src/features/mod.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/hakiri.rs",
+    "src/api/tauri.ts",
+    "src/features/git/useCommitMessageGenerate.ts",
+    "src/features/git/useCommitMessageGenerate.test.tsx",
+    "src/features/git/ChangesView.tsx",
+    "src/features/git/ChangesView.generate.test.tsx",
+    "src/features/git/GitDrawer.tsx",
+    "src/features/git/Git.module.css"
+  ],
+  "components": [
+    {
+      "name": "HakiriFeatureModule",
+      "path": "src-tauri/src/features/hakiri/mod.rs",
+      "requirements": ["R3"],
+      "notes": "Declares the submodules (resolve, session, sidecar, diff, prompt, secrets, generate, commands) and re-exports the public core entry points. Plain Rust, no Tauri types. Added to src-tauri/src/features/mod.rs as `pub mod hakiri;`."
+    },
+    {
+      "name": "HakiriResolver",
+      "path": "src-tauri/src/features/hakiri/resolve.rs",
+      "requirements": ["R3"],
+      "notes": "resolve() -> Option<PathBuf> checks HAKIRI_BIN, current_exe().parent(), %LOCALAPPDATA%\\Programs\\Hakiri\\hakiri.exe, %LOCALAPPDATA%\\Hakiri\\bin\\hakiri.exe, then a PATH scan, each candidate only when it is a file, never the working directory. Mirrors shells.rs on_path/known-dir shape; candidate sources are injected so the order is unit-tested without a real install."
+    },
+    {
+      "name": "HakiriSession",
+      "path": "src-tauri/src/features/hakiri/session.rs",
+      "requirements": ["R3", "A3", "A4"],
+      "notes": "In-process registry keyed by the window's request id: begin(id) creates a Session (an AtomicBool cancel flag plus a per-generation job::Job) and inserts it in a parking_lot-mutex map; finish(id) removes it on every exit path; cancel(id) sets the flag and calls job.terminate() so a blocked stdout read gets EOF at once; a cancel that arrives before begin(id) is remembered so the late request aborts immediately. cancel_all() is used by tests. The registry is a lazy static instance; tests construct their own. No long-lived process and no Tauri managed state are added."
+    },
+    {
+      "name": "HakiriSidecar",
+      "path": "src-tauri/src/features/hakiri/sidecar.rs",
+      "requirements": ["R3", "R4"],
+      "notes": "Spawns `hakiri --stdio` with CREATE_NO_WINDOW and piped stdin/stdout/stderr; assigns the pid to the launcher job (app exit) and to the session Job (cancel). One JSON-RPC 2.0 object per line; a dedicated reader thread parses stdout lines onto a channel so call() can use recv_timeout (bounded wait, no infinite hang). call(method, params) returns the raw serde_json::Value result, so the uncertain setup/ask shapes stay in generate.rs. stderr is drained on a thread into the app logger and never returned as text. Best-effort shutdown, then close stdin, then session.job.terminate() if still alive."
+    },
+    {
+      "name": "GitDiffBuilder",
+      "path": "src-tauri/src/features/hakiri/diff.rs",
+      "requirements": ["R5", "R1", "A2"],
+      "notes": "collect_diff(root, selected) validates every requested path against git::changes's current list and drops/rejects anything not changed. Tracked paths are fed to `git --no-optional-locks -c core.quotepath=false diff --no-color --no-ext-diff HEAD --pathspec-from-file=- --pathspec-file-nul` on stdin (avoids Windows argv limits, keeps spaces/non-ASCII); output is read in bounded chunks and appends stop at a character budget (~190k) then the child is killed and truncated is set. Status '?' untracked files are read individually with a per-file byte cap and a total cap, NUL-checked so binary content is noted not sent, and turned into a synthetic new-file diff. Deletions come from the tracked diff; only selected paths are read; empty selection/clean tree returns an empty, untruncated diff."
+    },
+    {
+      "name": "CommitPromptComposer",
+      "path": "src-tauri/src/features/hakiri/prompt.rs",
+      "requirements": ["R5", "R1"],
+      "notes": "A fixed commit-message SYSTEM_PROMPT constant (imperative subject, short body guidance) that the developer cannot edit. compose(diff, repo_name) wraps the diff in the ask prompt and hard-truncates the prompt to 200,000 characters on a char boundary, appending a truncation note. clean_reply() trims surrounding whitespace and unwraps a single leading/trailing markdown fence; no response schema is assumed."
+    },
+    {
+      "name": "SecretGuard",
+      "path": "src-tauri/src/features/hakiri/secrets.rs",
+      "requirements": ["R5", "A1"],
+      "notes": "Conservative, bounded scan of the selected paths and the composed diff: filename rules (.env*, id_rsa, *.pem/*.key, credentials/secret names) and line patterns (private-key headers, common token prefixes). Returns the matched paths; it never blocks by itself and does no network or traversal. Runs before the sidecar is spawned, so the warn-and-cancel decision sends nothing when cancelled."
+    },
+    {
+      "name": "GenerateCommitMessage",
+      "path": "src-tauri/src/features/hakiri/generate.rs",
+      "requirements": ["R1", "R3", "R4", "R5", "A1", "A2"],
+      "notes": "Plain-Rust orchestration: resolve -> validate selection -> build bounded diff -> no-changes outcome -> secret screen (return needsConfirmation with matched files unless accept_secrets) -> spawn sidecar into the session -> hello -> setup (not-ready returns message + nextSteps, no text) -> ask with the fixed system and the composed prompt (no model in this revision) -> clean_reply -> shutdown. Checks the session's cancel flag before spawn and between steps and returns a cancelled outcome when set. Returns Suggestion { status: ready | notReady | needsConfirmation | noChanges | failed | cancelled, text, message, nextSteps, files }. Never stages, commits or touches the index."
+    },
+    {
+      "name": "HakiriCommands",
+      "path": "src-tauri/src/features/hakiri/commands.rs",
+      "requirements": ["R1", "R3", "R4", "A4"],
+      "notes": "Two thin #[tauri::command] shells, no logic: hakiri_generate_commit_message(repo_path, request_id, paths, accept_secrets) -> Result<CommitMessageSuggestion, String> registers the session and runs generate() on tauri::async_runtime::spawn_blocking (validating repo_path through git::repo_info); hakiri_cancel_generate(request_id) -> Result<(), String> calls session::cancel. Serialised camelCase. repo_path is used instead of workspace_id only because GitDrawer already holds git.info.toplevel while the window has no workspace id there; the core re-derives and validates the canonical root itself."
+    },
+    {
+      "name": "FeatureRegistration",
+      "path": "src-tauri/src/features/mod.rs",
+      "requirements": ["R3"],
+      "notes": "Adds `pub mod hakiri;` beside console and explorer. No other change to this file."
+    },
+    {
+      "name": "CommandRegistration",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R1", "R3"],
+      "notes": "Appends features::hakiri::commands::hakiri_generate_commit_message and hakiri_cancel_generate to the existing generate_handler! list (lines 128-206). This registration edit is unavoidable for a new command; nothing else in this old file changes."
+    },
+    {
+      "name": "TauriApiGenerate",
+      "path": "src/api/tauri.ts",
+      "requirements": ["R1", "R4", "A4"],
+      "notes": "Adds the CommitMessageSuggestion TypeScript type (status union, text, message, nextSteps, files) and api.hakiriGenerateCommitMessage(repoPath, requestId, paths, acceptSecrets) plus api.hakiriCancelGenerate(requestId) beside gitCommit. Stays the only file importing Tauri (TAU-002); the request re-validates every argument in the core."
+    },
+    {
+      "name": "CommitGenerateHook",
+      "path": "src/features/git/useCommitMessageGenerate.ts",
+      "requirements": ["R1", "R4", "A1", "A4"],
+      "notes": "A new hook in the standard window area (NOT src/state), taking { repoPath, active }. It owns local state: status, text, message, nextSteps, files, and a local pending flag, with no dependency on useGit's private guarded(). run(paths) creates a request id (crypto.randomUUID with a fallback), calls api.hakiriGenerateCommitMessage, and returns the outcome; confirm(paths) re-runs with acceptSecrets=true; a stale-response guard ignores results whose id is no longer current or after unmount. On active becoming false, on repoPath changing, and on unmount it calls api.hakiriCancelGenerate for the in-flight id. It does not reload git changes and does not touch commit or the git pollers."
+    },
+    {
+      "name": "ChangesViewGenerate",
+      "path": "src/features/git/ChangesView.tsx",
+      "requirements": ["R1", "R2", "R4", "A1"],
+      "notes": "Adds repoPath and active props, a Generate button beside the textarea (native button matching the existing Commit control; no new npm package, consistent with USR-001 by reusing the screen's own button pattern), and a notice area. On click it calls the hook with the current selection; on ready it writes the proposed text into the existing message useState (replacing any prior text) and leaves it editable; not-ready/failed shows message + nextSteps without touching the box; needsConfirmation shows the matched files with Send anyway / Cancel; no-changes shows a muted note. Generate disables only itself while pending; the textarea, canCommit and the Commit button are unchanged."
+    },
+    {
+      "name": "GitDrawerWiring",
+      "path": "src/features/git/GitDrawer.tsx",
+      "requirements": ["R1", "R3"],
+      "notes": "Passes repoPath={git.info?.toplevel ?? null} and active={active} to ChangesView, both derived from data the drawer already has. Nothing else changes; existing GitDrawer tests keep working because no prop of GitDrawer itself is added."
+    },
+    {
+      "name": "ChangesScreenStyles",
+      "path": "src/features/git/Git.module.css",
+      "requirements": ["R1"],
+      "notes": "Additive classes only for the Generate button and the notice/confirm area; existing rules are not restyled or reordered. Reuses existing tokens (--accent, --muted, --amber, --border) so the control matches the screen and every theme."
+    },
+    {
+      "name": "HakiriRustTests",
+      "path": "src-tauri/tests/hakiri.rs",
+      "requirements": ["R1", "R2", "R3", "R4", "R5", "A1", "A2", "A3", "A4"],
+      "notes": "Behaviour/characterization tests without Tauri, tempfile repos like git_branch_tag.rs: resolver order with injected candidate sets; only selected tracked and untracked files enter the diff; a path outside the change list is rejected (A2); truncation at the 200,000-char prompt cap with a large diff still yielding a prompt; secret detection and accept bypass (A1); setup not-ready maps to nextSteps with no text (R4); ask reply text is trimmed; malformed/no reply fails visibly; a cancelled session kills the child and returns cancelled while a stub sidecar blocks; no index change after generate (R1/R2). Uses a tiny scripted stub executable/child where a real hakiri is not available."
+    },
+    {
+      "name": "HookTests",
+      "path": "src/features/git/useCommitMessageGenerate.test.tsx",
+      "requirements": ["R1", "A1", "A4"],
+      "notes": "Mocks src/api/tauri to prove: a ready result fills text, forward the typed suggestion, a stale result is ignored, and active=false/repo change/unmount calls hakiriCancelGenerate while a promise is pending; the confirm path re-sends with acceptSecrets=true."
+    },
+    {
+      "name": "WindowGenerateTests",
+      "path": "src/features/git/ChangesView.generate.test.tsx",
+      "requirements": ["R1", "R2", "R4", "A1", "A5"],
+      "notes": "First a characterization block pinning today's ChangesView behaviour (default selection, toggle, Commit enable/disable, empty-message reason, onCommit called with the box text). Then Generate tests: success fills and keeps the box editable, not-ready shows nextSteps without filling, failure leaves existing text intact, no-changes leaves the box unchanged, double activation during a pending promise sends one request, secret warning Cancel sends nothing and Send anyway proceeds, and committing an edited generated message still calls onCommit with the edited text."
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Warn before sending likely-secret changes",
+      "why": "Changed files can contain API keys, .env files or private keys, and only the developer can decide whether to send them to the AI tool.",
+      "parent": "R5",
+      "kind": "behaviour",
+      "touches": ["security", "ui"],
+      "acceptance": [
+        "When the selected changes look like they contain secrets, nothing is sent until the developer chooses to send anyway, and Cancel leaves the message box unchanged.",
+        "When the developer chooses to send anyway, that same selection generates and returns a proposed message.",
+        "A selection with no secret-looking files or diff lines is sent without a warning."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Validate requested paths against the current change list",
+      "why": "The window is not trusted, so the core must not read or diff arbitrary paths the window names.",
+      "parent": "R5",
+      "kind": "enabling",
+      "touches": ["security", "api"],
+      "acceptance": [
+        "A path that is not in the current git change list is rejected and nothing is read.",
+        "Only paths the core itself confirmed as changed are included in the diff."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "End the sidecar on app exit",
+      "why": "A child process left behind would keep running after Tinkerdeck closes.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": ["none"],
+      "acceptance": [
+        "The started hakiri process and its tree are put in the launcher job and are ended when generation finishes, fails or the app exits while a request is running.",
+        "No hakiri process remains after the app is gone."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Stop the sidecar when the commit view closes mid-request",
+      "why": "Closing or switching away from the commit screen should not leave a request or a child process running.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": ["none"],
+      "acceptance": [
+        "When the commit view is hidden, its tab changes, its repository changes, or it unmounts while a generation is pending, the window calls hakiri_cancel_generate and the backend terminates that request's process tree.",
+        "A cancelled request's late result is ignored and never overwrites the message box.",
+        "A session that cancelled before it registered still does not spawn a sidecar."
+      ]
+    },
+    {
+      "id": "A5",
+      "title": "Freeze the existing Changes screen behaviour before adding Generate",
+      "why": "The screen is already in use, so its selection, empty-message refusal and verbatim commit text must be proven unchanged before Generate is added.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Characterization tests fail if default selection, toggling, the Commit enabled/disabled rule, the empty/whitespace reason or the exact onCommit text changes.",
+        "The new Generate tests run on top of, and do not replace, those characterization tests."
+      ]
+    }
+  ]
+}

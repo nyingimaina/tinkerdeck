@@ -1,0 +1,13 @@
+{
+  "option": "extra-round",
+  "reason": "Take one more round and tell the developer plainly that the serialization guard regressed, because the guard already exists and only needs to be proven effective again; another build round costs little and changes no permanent state.",
+  "reversible": true,
+  "undo": "Discard this round's changes and rebuild from the previous green revision; no data, schema or user-visible state is altered by trying once more.",
+  "evidence": [
+    "USR-003 is the house rule SEC-4 enforces: never introduce resource hogs or memory leaks, and assume the lowest-spec machine.",
+    "src-tauri/src/features/hakiri/session.rs:130-177 defines a single-permit Gate (AtomicBool compare_exchange) whose Permit releases on Drop, exposed process-wide via generation_gate().",
+    "src-tauri/src/features/hakiri/generate.rs:108-121 takes generation_gate().try_enter() before resolving the executable, building the diff or spawning the sidecar, and returns the 'already in progress' failed outcome when the permit is taken.",
+    "src-tauri/tests/hakiri.rs:659-694 already proves a second generation is refused and a concurrent one returns the in-progress outcome, so the intended behaviour is known and testable.",
+    "The guard is entered only after commands.rs:107 Snapshot::capture, which runs the worktree git status scan; the remaining gap is admission timing, a small correctable change rather than an unknowable design question."
+  ]
+}

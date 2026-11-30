@@ -11,6 +11,24 @@ export interface ShellInfo {
   path: string;
 }
 
+/** Where a generation attempt left things; only `ready` carries proposed text. */
+export type CommitMessageStatus =
+  | "ready"
+  | "notReady"
+  | "needsConfirmation"
+  | "noChanges"
+  | "failed"
+  | "cancelled";
+
+/** The core's answer to a Generate request (R1, R4). */
+export interface CommitMessageSuggestion {
+  status: CommitMessageStatus;
+  text: string | null;
+  message: string | null;
+  nextSteps: string | null;
+  files: string[];
+}
+
 /** Rust stores and serialises the saved list as `workspaces`; the window's model still calls them apps. */
 interface WorkspaceConfig extends Omit<Config, "apps"> {
   workspaces: AppDef[];
@@ -64,6 +82,20 @@ export const api = {
   gitSwitch: (workspaceId: string, branch: string) => invoke<void>("git_switch", { workspaceId, branch }),
   gitCommit: (workspaceId: string, paths: string[], message: string) =>
     invoke<string>("git_commit", { workspaceId, paths, message }),
+  hakiriGenerateCommitMessage: (
+    repoPath: string,
+    requestId: string,
+    paths: string[],
+    acceptSecrets: boolean,
+  ) =>
+    invoke<CommitMessageSuggestion>("hakiri_generate_commit_message", {
+      repoPath,
+      requestId,
+      paths,
+      acceptSecrets,
+    }),
+  hakiriCancelGenerate: (requestId: string) =>
+    invoke<void>("hakiri_cancel_generate", { requestId }),
   gitLog: (workspaceId: string, limit: number) => invoke<CommitInfo[]>("git_log", { workspaceId, limit }),
   gitCommitFiles: (workspaceId: string, hash: string) =>
     invoke<CommitFile[]>("git_commit_files", { workspaceId, hash }),

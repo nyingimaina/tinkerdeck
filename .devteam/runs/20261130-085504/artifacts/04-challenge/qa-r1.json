@@ -1,0 +1,69 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src-tauri/tests/hakiri.rs",
+      "line": 505,
+      "evidence": "r1_the_prompt_carries_the_fixed_system_instruction (lines 505-510) asserts only that the SYSTEM_PROMPT constant contains \"imperative\" and that compose() embeds the diff and repo name; r1_generate_returns_the_sidecar_ask_text (lines 673-684) inspects only params.prompt. No test reads the ask request's params.system, so deleting `\"system\": prompt::SYSTEM_PROMPT` from generate.rs:222 (the only place it is sent) leaves every test green.",
+      "description": "R1 requires the ask request to carry the fixed commit-message system instruction, but no test would fail if that wiring were removed."
+    },
+    {
+      "cites": "R3",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/sidecar.rs",
+      "line": 105,
+      "evidence": "stderr is drained into crate::logger::log at sidecar.rs:105-122, but the test STUB (src-tauri/tests/hakiri.rs:122-185) only ever writes stdout, and no test in tests/hakiri.rs references sidecar stderr or asserts stderr is excluded from the proposed message. Nothing would fail if stderr were ignored, logged wrongly, or fed into the message.",
+      "description": "R3's acceptance that sidecar stderr is logged/surfaced as diagnostics and is never used as the commit message has no test at all."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "line": 61,
+      "evidence": "The ready-path tests start from an empty box (line 61) or after userEvent.clear(); no test types into the box first and asserts Generate replaces the existing text. ChangesView.tsx:41 uses setMessage(outcome.text), but an append (setMessage((m) => m + outcome.text)) would pass every current test, so the R1 edge case 'if the message box already contains text, activating Generate replaces it' is unproven.",
+      "description": "Replacing pre-existing message text on a ready result is not covered by a test."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "line": 81,
+      "evidence": "The failed-path test returns a failed suggestion with a message but no nextSteps, then only checks the message is shown and text is retained; it never supplies failed+nextSteps nor clicks Commit afterwards. ChangesView.tsx:104-108 renders nextSteps for failed status, but no test exercises that branch or the 'can still type a message and commit' part of R4.3.",
+      "description": "R4.3's failure path is only partly proven: nextSteps-on-failure and committing after a failure are untested."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src-tauri/tests/hakiri.rs",
+      "line": 443,
+      "evidence": "r5_a_large_diff_is_bounded_and_truncated (443) and r5_binary_content_is_not_sent_as_raw_bytes (457) exercise collect_diff only, and the 200,000-char cap is proven separately on compose() (494). No test drives a huge or binary selection through generate_with and the sidecar stub, so the 'does not break ... the JSON-RPC exchange' half of the R5 edge case is unproven end to end.",
+      "description": "Large/binary input is proven bounded at the diff level but not through the actual JSON-RPC exchange."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/generate.rs",
+      "line": 170,
+      "evidence": "The `built.paths.is_empty() || built.text.trim().is_empty()` no-changes branch (generate.rs:170-174) has no direct test. r1_generate_reports_nothing_to_describe_for_an_empty_selection passes an empty selection, which collect_diff already turns into empty paths, so the 'selected but empty after filtering' half of the R5 edge case is not exercised.",
+      "description": "The R5 edge case 'a selection whose diff is empty after filtering still produces the no-changes behaviour' is not directly tested."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/git/Git.module.css",
+      "line": 414,
+      "evidence": ".nextSteps adds max-height/overflow-y (Git.module.css:414-422) so long text scrolls, but no test renders long nextSteps and asserts the message box and Commit remain usable; jsdom cannot measure layout, so this R4 edge case is unproven (not blocking).",
+      "description": "Long nextSteps readability in the commit screen is not covered by a test."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/api/tauri.ts",
+      "line": 85,
+      "evidence": "hakiriGenerateCommitMessage / hakiriCancelGenerate wrap invoke(\"hakiri_generate_commit_message\"/\"hakiri_cancel_generate\") with camelCase args (tauri.ts:85-98), but no test in src exercises those invoke names or argument keys; the window tests mock src/api entirely. The builder relaxed the api-level test for this feature, so this is advisory.",
+      "description": "There is no test tying the src/api wrappers to the core command and argument names (relaxed by the builder)."
+    }
+  ],
+  "verifications": []
+}

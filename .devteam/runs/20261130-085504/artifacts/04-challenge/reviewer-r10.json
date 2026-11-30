@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "open",
+      "evidence": "The per-layer recomputation is gone (commands.rs:107 captures one Snapshot and commands.rs:125 passes it to generate -> prepare -> collect_diff_from), but the four status scans were collapsed into two, not the one the finding said would do. Snapshot::capture (diff.rs:52-58) calls git::repo_info(root) at diff.rs:53 and then git::changes(&top) at diff.rs:57; git::repo_info (git.rs:309) and git::changes (git.rs:313) each call the private git::status (git.rs:281-306), and git::status runs both 'git rev-parse --show-toplevel' and 'git status --porcelain=v2 --branch -z --untracked-files=all' over the whole worktree. So one Generate still runs two full worktree status scans where the same Parsed value would give both the RepoInfo and the change list in a single call. The exact duplicate the finding named ('repo_info ... and changes ... independently call it even though they read the same Parsed value') therefore still happens, now at the capture point instead of every layer."
+    },
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "confirm() now re-sends the remembered screened paths, never the live selection: useCommitMessageGenerate.ts:58 declares screenedRef, run() records the screened paths at line 135, confirm() at line 140 calls send(screenedRef.current, true), the repo/visibility reset clears it at line 79, and ChangesView.tsx:95 calls generate.confirm() with no argument. The regression test 'REV-2 Send anyway re-sends the screened selection after the developer changes it' in ChangesView.generate.test.tsx unticks a file after the warning appears and asserts the second call still carries all three originally screened paths with acceptSecrets=true. I ran both window test files: 17/17 pass, including that test."
+    }
+  ]
+}

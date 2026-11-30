@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "The per-layer worktree rescans are gone. Snapshot::capture (src-tauri/src/features/hakiri/diff.rs:57-69) now calls git::changes ONCE (line 61) and derives the root/head from cheap `rev-parse` probes (probe_toplevel line 72, probe_head line 77, probe line 84), instead of git::repo_info + git::changes each running a full `git status`. The command captures that snapshot once (src-tauri/src/features/hakiri/commands.rs:107) and reuses its toplevel for authorization (line 122) rather than calling git::repo_info on repo_path; generate_snapshot -> prepare -> diff::collect_diff_from (src-tauri/src/features/hakiri/generate.rs:188, diff.rs:154) consumes the same Snapshot and does no status call, so the production Generate path now performs exactly one O(working-tree) status scan. Tests r5_a_captured_snapshot_is_reused_rather_than_a_fresh_status_scan (src-tauri/tests/hakiri.rs:515) and r5_a_snapshot_capture_reads_root_and_head_without_a_second_worktree_scan (hakiri.rs:539) cover the reuse and probe path. The only remaining git::repo_info call in this feature is in authorize_workspace_snapshot for a configured workspace folder that is a strict subfolder of the repository (commands.rs:65), not the repeatedly-recomputed repo_path the finding named."
+    }
+  ]
+}

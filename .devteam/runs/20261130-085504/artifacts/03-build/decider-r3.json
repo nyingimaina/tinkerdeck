@@ -1,0 +1,13 @@
+{
+  "option": "extra-round",
+  "reason": "Keep going for one more round: the two security checks (only generating for a configured workspace, and never reading a file from outside the repository) already exist in the code, so the developer just needs a focused pass to stop them slipping back. Nothing is merged, so this is cheap to throw away if it still fails.",
+  "reversible": true,
+  "undo": "Drop the extra round's commits on the feature branch; nothing is merged, and no app, config or user data is touched. If it still fails, hand the SEC-5/USR-003 ordering conflict and the SEC-1 untracked-path rule to a person.",
+  "evidence": [
+    "USR-003 requires no security shortcuts, so the recurring workspace-authorization and untracked-path safeguards must be settled rather than ignored.",
+    "Decision flipflop-144521471 (this run, 2026-11-30T14:47) already chose 'Try one more round' for the same SEC-5 versus performance collision, so continuing is consistent with a decision already taken.",
+    "The design (architect-r3.json, HakiriCommands) already expects the core to re-derive and validate the canonical repo root itself, so a focused ordering/scope fix stays inside the agreed design.",
+    "src-tauri/src/features/hakiri/commands.rs:96-107 already has authorize_then_capture, which authorizes before Snapshot::capture and is used at :133, so SEC-5 is present and only needs to be kept in order.",
+    "src-tauri/src/features/hakiri/diff.rs:447-459 already rejects reparse-point/symlink entries and canonicalizes the joined untracked path with the inside_root check, so SEC-1 is present and only needs to be kept."
+  ]
+}

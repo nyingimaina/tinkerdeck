@@ -1,0 +1,512 @@
+{
+  "summary": "Adds a Generate control to the git Changes screen of Tinkerdeck that asks a locally installed Hakiri sidecar (hakiri.exe, installed separately by the developer and found at runtime) to propose a commit message from the diff of the selected changed files, including untracked files, and puts that text into the existing editable commit message box. Generate is shown only when a hakiri executable can be found; a model picker beside it lists the models Hakiri reports and saves the commit-message model per use in tinkerdeck.json. Before any diff is sent, likely-secret files or secret-looking diff content trigger a warning that the developer can cancel. The developer still edits and commits the message the way they do today; the app never stages or commits on its own, and it never bundles, installs or updates Hakiri.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "(Window and core) On the git Changes screen, activating a Generate control beside the commit message box fills that box with a commit message proposed from the diff of the selected changed files, including selected untracked files; the proposed text is ordinary editable text and no other commit-screen behaviour changes.",
+      "acceptance": [
+        "With selected changed files present and Hakiri found and ready, activating Generate puts a non-empty proposed message into the commit message box.",
+        "The proposed text appears in the existing message box and can be edited with the existing textarea behaviour before committing.",
+        "The prompt covers only the files that are currently selected; a changed file that is not selected is not described.",
+        "The ask request carries a fixed commit-message system instruction (for example an imperative subject) that the developer cannot change in this build.",
+        "Generate never runs by itself when the commit screen opens; only an explicit developer action starts it."
+      ],
+      "rationale": "The developer asked for commit messages to be composed automatically from the changed files instead of typing each one, while keeping final control of what is recorded.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "With no selected files, or with a clean working folder, Generate reports that there is nothing to describe and leaves the message box unchanged.",
+        "A selected untracked file (status \u0027?\u0027) is included in the diff and can be described by the proposed message.",
+        "If the message box already contains text, activating Generate replaces it; the developer can retype or clear it as before.",
+        "A selected deleted file is represented as a deletion rather than as a missing or empty file.",
+        "When the workspace folder is not a git repository or no longer exists, Generate does not start a request and the existing git error is shown."
+      ],
+      "pitfalls": [
+        "Generating must not stage files, create a commit, or otherwise change the git index.",
+        "A failed generation must not clear or corrupt text already in the message box.",
+        "Do not add a developer-editable editor for commit-message rules or the system prompt."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-001",
+        "USR-003",
+        "USR-004",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "commit message system prompt",
+          "attribute": "customisation",
+          "op": "must-not",
+          "value": "be user-editable",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "(Window and core) A generated message is ordinary editable text and is committed exactly as it appears in the box through the existing git_commit path, including the existing refusal of an empty or whitespace-only message.",
+      "acceptance": [
+        "Editing a generated message and then committing records the edited text.",
+        "Clearing a generated message completely and committing is refused with the existing empty-message behaviour.",
+        "The Commit button, its enabled/disabled logic and its empty-message check behave exactly as before this feature."
+      ],
+      "rationale": "The developer must stay in control of what is recorded in history, and the commit flow already sends the box contents verbatim to \u0060git commit -F -\u0060.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Whitespace-only text is treated the same way as empty text and is refused.",
+        "A generated message containing several paragraphs or a trailing newline is committed as the developer leaves it, with no added wrapper text.",
+        "Committing a generated message commits only the selected files, as the existing commit path already does."
+      ],
+      "pitfalls": [
+        "No hidden copy, formatting, signature or wrapper text may be added to what is committed.",
+        "Do not change how git_commit or \u0060git commit -F -\u0060 works."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R3",
+      "text": "(Core) The app reaches Hakiri as a separate child process, \u0060hakiri --stdio\u0060, found at runtime rather than bundled, and speaks newline-delimited JSON-RPC 2.0 over its stdin and stdout for the hello, setup, ask and shutdown/ping methods it needs; the executable is resolved in the order HAKIRI_BIN, the app\u0027s own folder, %LOCALAPPDATA%\\Programs\\Hakiri, %LOCALAPPDATA%\\Hakiri\\bin, then PATH.",
+      "acceptance": [
+        "Generating starts the found sidecar, sends an ask request carrying the diff prompt, and reads the reply\u0027s result.text as the proposed message.",
+        "The executable is looked for through HAKIRI_BIN first, then beside the running app, then in %LOCALAPPDATA%\\Programs\\Hakiri and %LOCALAPPDATA%\\Hakiri\\bin, then on PATH.",
+        "The sidecar process is started for generation and is shut down or ended when it is no longer needed, including when the app exits or the commit view closes while a request is running.",
+        "Output written to the sidecar\u0027s stderr is logged or surfaced as diagnostics and is never used as the commit message."
+      ],
+      "rationale": "Hakiri is a .NET tool this Rust \u002B React app cannot reference as a package, so the sidecar protocol is the only supported way to use it here.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A hakiri executable named by HAKIRI_BIN is used even when it is not on PATH.",
+        "A per-user Hakiri install is found in its known install folder even when PATH was changed after the app started or when the app was launched from a shortcut with an old PATH.",
+        "A stray hakiri earlier on PATH does not silently win over HAKIRI_BIN, the app\u0027s own folder or the known install folders.",
+        "The executable disappears after it was found; the failure is shown as a generation error and manual typing and committing still work.",
+        "The sidecar writes no reply, writes malformed lines, or exits early; generation fails with a visible error rather than hanging forever."
+      ],
+      "pitfalls": [
+        "Do not add a .NET package or .NET project to this app.",
+        "Do not locate the sidecar relative to the current working directory; resolve it from the running executable and the other known locations.",
+        "Do not assume a bundled hakiri.exe exists; the app does not ship one.",
+        "Do not use the sidecar\u0027s stderr or log output as the proposed commit message."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "hakiri executable",
+          "attribute": "resolution order",
+          "op": "equals",
+          "value": "HAKIRI_BIN, app folder, %LOCALAPPDATA%\\Programs\\Hakiri, %LOCALAPPDATA%\\Hakiri\\bin, PATH",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "hakiri sidecar",
+          "attribute": "protocol",
+          "op": "equals",
+          "value": "newline-delimited JSON-RPC 2.0 over stdio",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "(Window and core) The app calls the sidecar\u0027s setup and, when it reports that Hakiri is not ready, shows the returned readiness details and nextSteps to the developer instead of a proposed message; when setup reports ready, generation proceeds without that message.",
+      "acceptance": [
+        "When setup says Hakiri is not ready, the UI shows the returned nextSteps and any readiness detail, and no proposed message is put in the box.",
+        "When setup says Hakiri is ready, generation proceeds and no not-ready message is shown.",
+        "When the sidecar call fails, the UI shows the sidecar\u0027s failure text and any nextSteps it returned, and the developer can still type a message and commit."
+      ],
+      "rationale": "Hakiri depends on an AI tool the developer must install and sign in to, and the sidecar is designed to tell the host what is missing.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A missing or signed-out AI tool is reported through its nextSteps rather than as an unexplained failure.",
+        "When the executable is found but no AI tool is signed in, Generate remains visible because only a missing executable hides it; the not-ready result is reported after activation.",
+        "Long nextSteps text remains readable in the commit screen without cutting off the message box or the Commit button."
+      ],
+      "pitfalls": [
+        "Do not report a not-ready or failed result as a successful generation.",
+        "Do not put failure or nextSteps text into the commit message box as if it were a proposed message."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-003",
+        "USR-006"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R5",
+      "text": "(Core) The app builds the diff for the selected changed paths itself, includes selected untracked files, and truncates or bounds it so the prompt sent to Hakiri stays at or below 200,000 characters; the sidecar is not expected to read the repository.",
+      "acceptance": [
+        "A diff larger than the limit is truncated to fit within 200,000 characters and generation still returns a proposed message.",
+        "An ordinary small diff is sent whole.",
+        "Untracked selected files are included in the diff even though a plain \u0060git diff HEAD\u0060 would omit them.",
+        "Only the selected changed paths are read and included."
+      ],
+      "rationale": "The sidecar runs read-only and caps the prompt length, so whatever the model is to see must already be inside the prompt the app sends.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Very large or binary files do not break prompt construction or the JSON-RPC exchange; binary content is not sent as raw bytes and the prompt remains valid text within the cap.",
+        "A selection whose diff is empty after filtering still produces the no-changes behaviour from R1.",
+        "Paths containing spaces, non-ASCII characters or a rename are handled without corrupting the prompt or the commit-message result."
+      ],
+      "pitfalls": [
+        "Do not rely on \u0060git diff HEAD\u0060 alone, because it omits untracked files.",
+        "Do not read file contents outside the selected changes to build the prompt.",
+        "Do not depend on structured output; the sidecar has no response schema, so the message must be taken from free text."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "commit message prompt",
+          "attribute": "maximum length",
+          "op": "at-most",
+          "value": "200000",
+          "unit": "characters",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "(Window and core) While a generation is running the Generate control shows a busy state and cannot start a second request; a timeout or sidecar failure shows an error and leaves the message box and manual committing usable.",
+      "acceptance": [
+        "Activating Generate repeatedly while a request is running starts only one request.",
+        "When a request times out or the sidecar fails, an error is shown and the developer can still type a message and commit.",
+        "The message box accepts typing while a generation is pending and is not cleared by the busy state.",
+        "Leaving or closing the commit view while a request is running leaves no sidecar process or pending generation state behind."
+      ],
+      "rationale": "Asking an AI tool can take seconds or fail; the screen must not look frozen, must not send duplicate requests, and must not block manual committing.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A late reply that arrives after the developer left the commit view is ignored and does not overwrite a newer message.",
+        "A failure never replaces existing message text with partial output from the sidecar.",
+        "If the developer starts generation and then changes the file selection, the running request still completes for the selection it started with, and a later Generate uses the new selection."
+      ],
+      "pitfalls": [
+        "A busy control must still allow the developer to edit the message box.",
+        "Do not add a polling timer or repeated identical requests to detect completion."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "commit message generation",
+          "attribute": "timeout",
+          "op": "at-most",
+          "value": "120",
+          "unit": "seconds",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "(Window and core) Before any diff or prompt content is sent to Hakiri, the app checks the selected files\u0027 paths and diff text for likely secrets; when it finds any, it names the affected files, sends nothing, and waits until the developer explicitly chooses to continue, and the developer can cancel with nothing sent.",
+      "acceptance": [
+        "With a selected likely-secret file such as .env, id_rsa, a *.pem or *.key file, or a selected diff containing a private-key block or a recognised API-key shape, activating Generate shows a warning naming the affected file or files.",
+        "No diff or prompt content is sent and no generation request is made until the developer chooses Continue.",
+        "Choosing Cancel sends nothing, leaves the message box unchanged, and does not start a generation.",
+        "Choosing Continue sends the diff and proceeds as R1.",
+        "With no likely-secret file and no likely-secret marker in the diff, generation proceeds without a warning."
+      ],
+      "rationale": "Changed files can contain API keys, .env files or private keys, and sending them to an AI tool can leak credentials; the developer chose to be warned and allowed to cancel rather than have files silently filtered or sent.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A likely-secret untracked file still triggers the warning when it is selected.",
+        "When several files are flagged, all affected file paths are named and the list remains readable for a large selection.",
+        "The warning itself never repeats secret values from the diff; it names files and the kind of secret detected, so the warning does not become a new leak.",
+        "A very large selection is checked without reading files outside the selected changes."
+      ],
+      "pitfalls": [
+        "Do not send the diff, prompt content or an ask request before the developer chooses Continue.",
+        "Do not claim a selection is free of secrets; the check is a warning, not a guarantee.",
+        "Do not block ordinary typing or committing while the warning is shown or after it is cancelled."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-003",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "Generate",
+          "attribute": "likely-secret handling",
+          "op": "must",
+          "value": "warn and wait for confirmation before sending",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "(Window and core) The Generate control and its model picker are shown on the commit screen only when a hakiri executable can be found; when none can be found, both controls are absent and the rest of the commit screen is unchanged.",
+      "acceptance": [
+        "With no hakiri executable through HAKIRI_BIN, beside the app, in the known Hakiri install folders, or on PATH, the commit screen shows no Generate control and no model picker.",
+        "With a hakiri executable available, Generate appears beside the commit message box with the model picker beside it.",
+        "The commit message box and Commit button behave the same whether or not Generate is shown.",
+        "Checking availability does not run a generation and does not require Hakiri to be ready."
+      ],
+      "rationale": "The developer chose to hide Generate when Hakiri is missing rather than show a control that cannot work, while keeping manual committing available.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A development run with no installed copy but HAKIRI_BIN set to a valid executable still shows Generate.",
+        "A Hakiri installed per-user after the app started is still found because the known install folders are checked directly, not only PATH.",
+        "A hakiri executable that is found but has no signed-in AI tool still shows Generate; that case is reported after activation through nextSteps, not by hiding the control.",
+        "A found executable that cannot actually launch still shows Generate, and the launch failure is shown as an error after activation."
+      ],
+      "pitfalls": [
+        "Do not disable or hide the Commit button or the message box because Hakiri is unavailable.",
+        "Do not show a Generate control that cannot start because the executable is missing.",
+        "Do not start a sidecar process merely to decide whether to show the control."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "Generate visibility",
+          "attribute": "condition",
+          "op": "equals",
+          "value": "a hakiri executable is found",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "(Window and core) A model picker beside Generate chooses which Hakiri model commit-message generation uses, listing the models Hakiri reports grouped by the AI tool they belong to; the choice is saved per use as hakiri.commitMessage.model in tinkerdeck.json, a blank choice means use Hakiri\u0027s configured model, and when Hakiri cannot list models the developer can type a model identifier.",
+      "acceptance": [
+        "The picker lists the model identifiers Hakiri reports, grouped by the AI tool they belong to, and the options come from what the installed Hakiri reports rather than a hard-coded list.",
+        "Selecting a model and activating Generate sends that model identifier with the ask request.",
+        "The chosen commit-message model is still chosen after the app is restarted.",
+        "Clearing the choice sends no model override, so generation uses whatever model Hakiri is configured with.",
+        "When Hakiri reports that a tool cannot enumerate models, when a found tool returns an error, or when the model-listing command fails or is unsupported, the picker offers a typed model identifier instead and generation still works with the typed identifier.",
+        "Saving a model choice leaves every other saved setting unchanged, and a settings file written before this feature still loads with no model chosen."
+      ],
+      "rationale": "The developer asked for a model picker specific to commit messages, with each Hakiri use keeping its own model so uses do not fight over one setting, and Hakiri exposes a model-listing command that reports, per AI tool, which models can be picked.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "An older Hakiri without the model-listing command is treated as reporting no list, not as a generation failure.",
+        "A tool that is found but unreachable returns an error while the model command still exits successfully; the picker falls back to a typed identifier rather than showing a broken option.",
+        "The model list is long or covers several tools; the picker groups it and remains usable without a timer re-running the listing command.",
+        "A saved model that Hakiri later removes or renames makes generation fail with a visible error, and the developer can pick or type another model.",
+        "The commit-message model does not change the model used by any other Hakiri use, and changing it does not block typing or committing."
+      ],
+      "pitfalls": [
+        "Do not keep one global Hakiri model shared across different uses.",
+        "Do not treat a failed or unsupported model listing as a generation failure.",
+        "Do not clobber other config fields or bump the config version when saving the model choice.",
+        "Do not send a model field when the choice is blank."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-001",
+        "USR-003",
+        "USR-004",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "commit message model setting",
+          "attribute": "config key",
+          "op": "equals",
+          "value": "hakiri.commitMessage.model",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "commit message model setting",
+          "attribute": "scope",
+          "op": "equals",
+          "value": "commit messages only",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "commit message model setting",
+          "attribute": "blank value",
+          "op": "equals",
+          "value": "use Hakiri\u0027s configured model",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "answered",
+      "note": "A single developer using Tinkerdeck locally on their own Windows machine; the app has no accounts, sign-in or roles."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "The selected diff is transient and sent to Hakiri, the commit message stays in the existing box, and the per-use commit-message model is saved as hakiri.commitMessage.model in tinkerdeck.json. No diff is stored."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "Local single-user desktop app with no sign-in or roles; whoever runs it can use the commit screen, and OS file access governs what they can read."
+    },
+    {
+      "topic": "validation",
+      "status": "answered",
+      "note": "The existing empty/whitespace message refusal is unchanged; generated text is trimmed and code fences unwrapped; model options come from Hakiri or a typed identifier; likely-secret selections are warned about and require Continue or Cancel."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "R1/R4/R6/R9 cover the empty diff, missing executable, not-ready nextSteps, busy state, failure, and the message box remaining usable."
+    },
+    {
+      "topic": "duplicates",
+      "status": "answered",
+      "note": "R6: activating Generate while a request is running starts only one request; the existing per-repository write lock still governs commits."
+    },
+    {
+      "topic": "volume",
+      "status": "answered",
+      "note": "R5 bounds the prompt to 200,000 characters and includes untracked files; R10 loads the model list once per commit screen opening, with no timer."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "Nothing is deleted by the feature; the message lives only in the box until committed or cleared, and the separately installed Hakiri is managed by its own installer."
+    },
+    {
+      "topic": "privacy",
+      "status": "answered",
+      "note": "The builder chose warn-and-cancel for likely secrets: R7 and the security/privacy non-functional requirements; the app stores no diff and logs no diff contents."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "Defaults: generation is asynchronous with a 120-second timeout, accessibility follows TAU-012, performance and cleanup follow PERF-001 and USR-003, and the model list is not polled or re-run on every Generate."
+    }
+  ],
+  "assumptions": [
+    "Activating Generate replaces whatever is currently in the message box; no confirmation is required because the text stays editable.",
+    "Generated text is free text taken from result.text, trimmed of surrounding whitespace and any wrapping markdown code fences; no other validation is applied.",
+    "A generation with an empty diff, or with nothing usable left after filtering, leaves the message box unchanged and reports that there is nothing to describe.",
+    "A generation is abandoned with a visible error after 120 seconds if the sidecar has not replied.",
+    "The ask request sends only prompt, system and model; no tool id is sent, so Hakiri\u0027s configured selected tool decides which AI backend runs. If the developer picks a model belonging to another tool, Hakiri\u0027s rejection is shown as an error and manual committing still works.",
+    "The model list is loaded when the commit screen opens and reused while it is open; it is not polled and is not re-run for every Generate.",
+    "Likely-secret detection is advisory and checks both selected file paths (for example .env, id_rsa, *.pem, *.key, *.pfx, *.p12, credentials, secrets, .npmrc, .pypirc, .netrc) and added diff text (for example private-key blocks and well-known API-key shapes). It cannot guarantee that every secret is caught.",
+    "The \u0060hakiri --models\u0060 output shape and the listsModels:false/error behaviour come from Hakiri\u0027s documented format; a failing or older command is treated as reporting no list.",
+    "HAKIRI_BIN may point to an executable that is not on PATH; that path is used first.",
+    "The app does not bundle, install, update or sign Hakiri."
+  ],
+  "roles": [
+    "Developer using Tinkerdeck locally: selects changed files, writes or generates the commit message, optionally picks the Hakiri model used for commit messages, and commits."
+  ],
+  "outOfScope": [
+    "Installing Hakiri or bundling hakiri.exe in the app or its installer; each developer installs Hakiri separately",
+    "Code-signing or publishing a hakiri binary",
+    "Structured or schema-constrained output from the sidecar",
+    "Changing how git_commit or \u0060git commit -F -\u0060 works",
+    "Generating or committing a message without the developer activating a control",
+    "A developer-editable editor for commit-message rules or the system prompt; commit-message guidance stays fixed in the app",
+    "Model pickers or settings for Hakiri uses other than commit messages in this build",
+    "Auto-generating a message when the commit screen opens",
+    "Remembering previous generated messages",
+    "Any installer change such as a Hakiri publish step or an extra installer file"
+  ],
+  "nonFunctional": [
+    {
+      "area": "security",
+      "statement": "Only the selected files\u0027 diff is sent, and only after the developer activates Generate and, when applicable, confirms the likely-secret warning; the exchange is local stdin/stdout with the sidecar process.",
+      "acceptance": "No diff or prompt leaves the app before Generate is activated and any secret warning is confirmed, and no file outside the selected changes is read to build the prompt."
+    },
+    {
+      "area": "security",
+      "statement": "The executable search prefers HAKIRI_BIN, the app\u0027s own folder and the known Hakiri install folders over PATH, so a stray hakiri earlier on PATH cannot silently replace the copy the developer installed.",
+      "acceptance": "With a different hakiri placed earlier on PATH than the developer\u0027s installed or HAKIRI_BIN copy, the HAKIRI_BIN or known-folder copy is the one started."
+    },
+    {
+      "area": "reliability",
+      "statement": "A missing, broken or unconfigured Hakiri never prevents the developer from typing a message and committing manually; when the executable is missing, Generate is simply not shown.",
+      "acceptance": "With Hakiri absent the commit screen still opens, the message box still accepts typing and committing still works; with Hakiri present but not ready, Generate is shown and the failure reports nextSteps."
+    },
+    {
+      "area": "performance",
+      "statement": "Generation runs without freezing the commit screen, builds a bounded prompt, and does not repeat identical sidecar or model-listing work or add a polling timer.",
+      "acceptance": "The message box accepts typing and the busy state is visible while generation is pending; the prompt never exceeds 200,000 characters; the model list is loaded once when the commit screen opens rather than on every generation."
+    },
+    {
+      "area": "accessibility",
+      "statement": "Generate, the model picker and any warning or error message have accessible names, are operable by keyboard with a visible focus, and do not rely on colour alone to convey busy, ready, failed or likely-secret state.",
+      "acceptance": "A keyboard-only user can reach and activate Generate and the model picker, see where focus is, and hear or read the busy, not-ready, failure and likely-secret warnings."
+    },
+    {
+      "area": "configuration",
+      "statement": "The commit-message model choice is saved per use in the existing settings file so it survives restarts without affecting other settings or other Hakiri uses.",
+      "acceptance": "After a restart the commit-message model is still selected and unrelated saved settings are unchanged."
+    },
+    {
+      "area": "privacy",
+      "statement": "The app keeps the diff only in memory for the request and does not store it or log its contents; only the model choice is saved.",
+      "acceptance": "After Generate completes, fails or is cancelled, no diff content is present in tinkerdeck.json or the app\u0027s logs, and only the model choice persists."
+    }
+  ],
+  "risks": [
+    "Every user installs Hakiri separately; if it is missing, Generate is not shown until they install it.",
+    "An older Hakiri without the model-listing command cannot populate the picker, so the developer falls back to a typed identifier or the configured model.",
+    "Sending a source diff to an external AI tool can expose secrets or proprietary code; the likely-secret warning is advisory and cannot catch every secret.",
+    "Free-text replies may come back wrapped in markdown fences or quotes and need trimming before use.",
+    "A model saved for commit messages may later be removed or renamed in Hakiri, so generation fails until the developer changes the choice.",
+    "The picker groups models from every tool Hakiri reports, but the ask request carries only a model name and relies on Hakiri\u0027s configured selected tool; a model belonging to another tool may be rejected."
+  ],
+  "tensions": [
+    {
+      "requirements": [
+        "R1",
+        "R5"
+      ],
+      "scenario": "A change touches thousands of lines, so the diff has to be truncated to stay under 200,000 characters. The developer expects a message that describes the whole change, but the proposed message can only reflect the part of the diff that survived truncation."
+    },
+    {
+      "requirements": [
+        "R1",
+        "R7"
+      ],
+      "scenario": "The developer wants Generate to be a single click that fills the message box, but a selected .env file or a private-key block means the app must stop and ask before sending. Making the warning quieter or rarer keeps Generate fast but risks leaking a secret; making it broader is safer but adds a confirmation to more routine changes."
+    }
+  ],
+  "glossary": [
+    "Hakiri: the AI commit-message tool this app reaches through its sidecar; installed separately by the developer, not bundled with the app.",
+    "Sidecar: the separate \u0060hakiri\u0060 executable, found at runtime and started over stdin/stdout.",
+    "Model listing: the one-shot \u0060hakiri --models\u0060 command that prints one JSON object describing the AI tools and the models each can offer.",
+    "Known Hakiri install folders: %LOCALAPPDATA%\\Programs\\Hakiri and %LOCALAPPDATA%\\Hakiri\\bin, checked directly because a PATH change only reaches a newly started app.",
+    "JSON-RPC 2.0: the newline-delimited request/response protocol spoken with the sidecar.",
+    "Diff: the textual list of changed lines for the selected files in the working tree, including untracked files.",
+    "Generate: the control that asks Hakiri for a message and fills the commit message box; it is shown only when a hakiri executable is found.",
+    "Model picker: the control beside Generate that chooses which Hakiri model writes commit messages, listing the models Hakiri reports.",
+    "Per-use model setting: a saved model choice keyed by what Hakiri is being used for (currently commit messages), so other uses can choose differently."
+  ]
+}

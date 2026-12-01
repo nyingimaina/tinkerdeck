@@ -1,0 +1,45 @@
+{
+  "summary": "Two changes to Tinkerdeck's Git/Hakiri area: a layout-only fix so the commit message box gets its own full-width row with the model picker and Generate beneath it, and a new novice-oriented Hakiri settings screen for choosing the commit-message model, picking the Hakiri executable, and running a test. The layout fix is ready to build; the settings screen is defined except for what the Test action should verify.",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "When the developer presses Test on the Hakiri settings screen, what should it actually check?",
+    "why": "It decides what the Test button does and what counts as a pass or a fail, and the request explicitly leaves this open.",
+    "topic": "validation",
+    "options": [
+      {
+        "label": "Hakiri starts, returns its model list, and the chosen model appears in that list",
+        "consequence": "Confirms the executable and the saved model both work without generating anything or reading the project. A test can take up to the existing 15-second listing timeout, and it fails clearly when the model is not offered for any installed tool.",
+        "recommended": true
+      },
+      {
+        "label": "Only that Hakiri can be found and started",
+        "consequence": "Fastest and simplest, but it does not prove the saved model is actually available, so a bad model choice still passes.",
+        "recommended": false
+      },
+      {
+        "label": "A real commit message is generated from the current project",
+        "consequence": "Strongest end-to-end proof, but it sends the current changes to the AI tool and is slow, which clashes with the agreed rule that Test must not generate or change anything.",
+        "recommended": false
+      },
+      {
+        "label": "You decide",
+        "consequence": "The recommended check above is used and recorded as an assumption.",
+        "recommended": false
+      }
+    ]
+  },
+  "coverage": [
+    { "topic": "users", "status": "answered", "note": "A single role: the signed-in developer, including a novice, who uses the Git Changes drawer and opens the Hakiri settings screen." },
+    { "topic": "data", "status": "answered", "note": "Stores the commit-message model and (new) the chosen Hakiri executable location in the per-user app config folder; the location is optional and unset means automatic discovery." },
+    { "topic": "permissions", "status": "not-applicable", "note": "Local, per-user desktop settings with no sharing or record-level permissions." },
+    { "topic": "validation", "status": "open", "note": "What the Test action must verify, and what a pass or fail means, is not yet settled." },
+    { "topic": "states", "status": "open", "note": "Empty, loading and error states of the settings screen as a whole, and the running/success/failure states of Test, are not yet specified." },
+    { "topic": "duplicates", "status": "not-applicable", "note": "Saving settings is repeatable and creates no records; no double-submit effects." },
+    { "topic": "volume", "status": "not-applicable", "note": "A handful of settings plus one bounded model list (at most 64 tools, 500 models per tool); no search, sort or paging needed." },
+    { "topic": "deletion", "status": "open", "note": "Whether and how the developer can clear the chosen Hakiri location or reset Hakiri settings back to defaults was not discussed." },
+    { "topic": "privacy", "status": "not-applicable", "note": "Only local configuration and a local file path are stored; no secrets or personal data." },
+    { "topic": "quality", "status": "open", "note": "No measurable accessibility, performance or reliability targets were given for the new settings screen." }
+  ],
+  "assumptions": []
+}

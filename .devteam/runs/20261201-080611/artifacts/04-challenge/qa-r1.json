@@ -1,0 +1,37 @@
+{
+  "findings": [
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "line": 38,
+      "evidence": "beforeEach mocks api.hakiriStatus with available:true and every HakiriSettings test renders that state; no test renders available:false and asserts the 'Hakiri was not found on this machine' text (HakiriSettings.tsx:166-170).",
+      "description": "R3 acceptance says the screen shows whether Hakiri is available. Only the available branch is asserted, so a regression that always reported availability would not be caught. Advisory, not blocking: the available branch is proven and the surface is small."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "line": 164,
+      "evidence": "The R4 window tests cover a rejection and listed:false; none name a hung listing. The 15s bound is proven only indirectly by the pre-existing core test a1_a_hung_model_listing_is_stopped_and_leaves_no_process (src-tauri/tests/hakiri.rs:1471), and the listed:false branch is what a timeout returns.",
+      "description": "The 'Hakiri hangs: Test stops at the existing listing timeout and reports failure' edge case has no single R4-named test. It is still proven in two parts (core timeout test + frontend listed:false failure test), so this is advisory, not blocking."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/git/ChangesView.layout.test.tsx",
+      "line": 81,
+      "evidence": "rule(gitCss, \".msgBox\") returns only the first matching block and asserts width:100% there; no narrow viewport is rendered, and a later .msgBox override would not be seen.",
+      "description": "The narrow-window full-width edge case is proven structurally (DOM shape + first CSS rule), not by rendering at a small width. The App.hakiri test does type into the real drawer without resizing, which helps. Advisory."
+    },
+    {
+      "cites": "USR-006",
+      "severity": "advisory",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "line": 46,
+      "evidence": "The screen is driven only with userEvent.click/type; no test Tabs between the model field, Save, Test and Close or activates them by keyboard, although HakiriSettings.module.css:83-87 defines :focus-visible.",
+      "description": "The accessibility NFR asks for a keyboard-only flow with visible focus. Labels, roles, native controls and text (not colour) status/alert messages are proven; keyboard operability itself is not exercised by a test. Advisory."
+    }
+  ],
+  "verifications": []
+}

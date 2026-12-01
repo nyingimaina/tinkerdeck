@@ -29,6 +29,7 @@ const props = () => ({
   updatesBusy: false,
   updateAvailable: null,
   onRefresh: vi.fn(),
+  onHakiri: vi.fn(),
   onHelp: vi.fn(),
 });
 
@@ -61,6 +62,7 @@ describe("TopBar groups", () => {
       "Editor",
       "Check for updates",
       "Refresh everything",
+      "Hakiri settings",
       "Help",
     ]);
 

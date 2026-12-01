@@ -99,16 +99,16 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
           </li>
         ))}
       </ul>
-      <div className={styles.msgRow}>
-        <textarea
-          className={styles.msgBox}
-          placeholder="Commit message"
-          aria-label="Commit message"
-          rows={3}
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-        />
-        {generate.available === true && (
+      <textarea
+        className={styles.msgBox}
+        placeholder="Commit message"
+        aria-label="Commit message"
+        rows={3}
+        value={message}
+        onChange={(e) => setMessage(e.target.value)}
+      />
+      {generate.available === true && (
+        <div className={styles.commitActions}>
           <div className={styles.modelPicker}>
             <select
               className={styles.modelSelect}
@@ -147,8 +147,6 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
               />
             )}
           </div>
-        )}
-        {generate.available === true && (
           <button
             type="button"
             className={styles.generate}
@@ -157,8 +155,8 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
           >
             {generate.pending ? "Generating…" : "Generate"}
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {generate.available === true && generate.modelError && (
         <p className={styles.modelError} role="alert">
           {generate.modelError}

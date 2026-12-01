@@ -1,0 +1,198 @@
+{
+  "summary": "Revision 1 of 2 of a larger feature (requirements R1-R4). Two related changes to Tinkerdeck's Git/Hakiri area, for the local developer (including a novice) who uses the Git Changes drawer. First, a layout-only fix gives the commit message box its own full-width row, with the model selector and Generate button on a row beneath it, so the message box is readable at the drawer's default 25% width while choosing a model, generating and committing keep working as before. Second, the app gains a Hakiri settings screen, opened from the Utilities menu and the command palette next to Help, where the developer sees and changes the existing commit-message model and saves it, sees whether Hakiri is available on this machine, and runs a Test that checks Hakiri starts, returns a usable model list, and that the shown model appears in it. This revision reuses the existing commit-message model setting and the existing Hakiri status/listing commands, so it adds no new saved field and leaves automatic Hakiri discovery unchanged. Choosing the Hakiri executable location with a file picker (and its stored override) and the model dropdown are deliberately moved to a later revision.",
+  "roles": [
+    "The local developer using Tinkerdeck on their own Windows machine (including a novice): works in the Git Changes drawer to choose a model, write a commit message and generate or commit changes, and opens the Hakiri settings screen to see and set the commit-message model and to run Test. The app has no separate sign-in or role model."
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "In the Git Changes drawer, the commit message box sits on its own full-width row in the commit area, so at the drawer's default width it shows readable lines of more than one character.",
+      "rationale": "With the box, the model selector and Generate sharing one narrow row, the box collapsed and the message wrapped to about one character per line, so a developer could not read or type a commit message normally.",
+      "acceptance": [
+        "At the drawer's default width (the 25% side pane) the commit message box spans the full width of the commit area and shows lines longer than one character.",
+        "The developer can read and type a commit message without resizing the drawer.",
+        "Generating and committing still use the typed message exactly as before."
+      ],
+      "edgeCases": [
+        "At a narrow window width the message box keeps the full width of the commit area instead of collapsing back to about one character per line.",
+        "Opening the drawer at its default width immediately shows a usable message box without the developer resizing the drawer first."
+      ],
+      "pitfalls": [
+        "The change must not alter the Generate action, model saving, commit logic or the drawer's own width.",
+        "The message box must not be squeezed by the model selector or Generate button sharing its row."
+      ],
+      "rules": ["USR-002", "USR-004", "USR-005", "USR-006"],
+      "facts": []
+    },
+    {
+      "id": "R2",
+      "text": "The model selector and the Generate button sit together on a row directly below the full-width commit message box; the selector takes the available width and Generate keeps its natural size, and both remain visible and usable.",
+      "rationale": "Moving the selector and Generate under the message box keeps the message box readable while keeping model choice and generation reachable.",
+      "acceptance": [
+        "The model selector and Generate button are visible directly below the message box without the developer scrolling or resizing the drawer.",
+        "The developer can still choose a model and press Generate as before.",
+        "When Generate is not available, the row beneath the message box does not appear."
+      ],
+      "edgeCases": [
+        "At a narrow window width the model selector and Generate stay reachable rather than being pushed out of view.",
+        "When the model picker is disabled while a model is being saved, the lower row stays laid out without the Generate button jumping or overlapping the message box."
+      ],
+      "pitfalls": [
+        "The lower row must not overlap or cover the message box.",
+        "Making the message box full width must not push the model selector or Generate out of reach."
+      ],
+      "rules": ["USR-002", "USR-004", "USR-005", "USR-006"],
+      "facts": []
+    },
+    {
+      "id": "R3",
+      "text": "The app provides a Hakiri settings screen, opened from the Utilities menu and the command palette next to Help, where the developer can see the commit-message model Hakiri currently uses, see whether Hakiri is available on this machine, change the model, and save it.",
+      "rationale": "There is no settings screen today (Help is the only settings surface), so a developer has no single place to see and change the model Hakiri uses for commit messages; showing availability also tells a novice whether the setup works at all.",
+      "acceptance": [
+        "The Hakiri settings screen can be opened from the Utilities menu and from the command palette next to Help.",
+        "The screen shows the commit-message model currently saved, or that none is chosen (Hakiri's default), and whether Hakiri is available on this machine.",
+        "Changing the model and pressing Save stores it as the existing commit-message model setting; reopening the screen or restarting the app shows the saved model.",
+        "Clearing the model saves it as empty, so Hakiri's own default model is used.",
+        "The saved model is stored in the per-user app config folder and never in the project repository."
+      ],
+      "edgeCases": [
+        "Opening the settings screen before any model has been saved shows that no model is chosen, without an error.",
+        "Saving the model does not change or clear a commit message the developer has already typed in the Git drawer.",
+        "If saving fails, the previously saved model stays in effect and the developer sees an error message.",
+        "A model value with surrounding spaces is saved without the spaces."
+      ],
+      "pitfalls": [
+        "Saving the model must not reset or corrupt other saved app settings the developer did not touch.",
+        "The settings screen must not change how the existing commit flow invokes Hakiri beyond the model the developer saves.",
+        "A failed save must not leave a half-written config that the app cannot read back."
+      ],
+      "rules": ["USR-001", "USR-003", "USR-004", "USR-005", "USR-006"],
+      "facts": [
+        { "subject": "Hakiri settings", "attribute": "storage", "op": "equals", "value": "per-user app config folder", "unit": "", "scope": "never the project repository" }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The Hakiri settings screen includes a Test action that checks Hakiri starts, returns a usable model list, and, when a model is shown on the screen, that the model appears in that list, and shows a success or failure result; it never generates a commit message and never changes project files or saved settings.",
+      "rationale": "The builder chose a check that proves both the executable and the shown model work without generating anything, so a novice can confirm the setup before relying on it to write commit messages.",
+      "acceptance": [
+        "Pressing Test shows a running state, then a success message when Hakiri starts, returns a usable model list and, if a model is shown, that model appears in the returned list.",
+        "When no model is shown (Hakiri default is in use), Test passes on a usable model list and says that no specific model is selected.",
+        "Pressing Test shows a clear failure message when Hakiri cannot be found or started, or when the listing is not usable.",
+        "When a model is shown and does not appear in any returned tool's model list, Test reports failure naming the model and does not claim success.",
+        "Test uses the model currently shown on the screen, including changes not yet saved, and does not save them.",
+        "Test does not create, modify or stage files, does not generate a commit message, and does not save settings.",
+        "A later Test result replaces the previous one, so an older success message is not left visible after a failure."
+      ],
+      "edgeCases": [
+        "Pressing Test twice quickly runs at most one listing; the second press is disabled or waits for the in-flight result rather than starting a second Hakiri.",
+        "Hakiri is missing or misconfigured: Test shows a clear message rather than an unhandled error or a crash.",
+        "Hakiri returns a usable list with no installed tools: Test reports that no models are available rather than reporting success.",
+        "A model was typed for a tool that cannot list its models: Test reports that the model could not be verified because no returned list contains it, rather than silently passing.",
+        "Hakiri hangs: Test stops at the existing listing timeout and reports failure."
+      ],
+      "pitfalls": [
+        "The test must not generate a commit message, commit anything, or otherwise change project state.",
+        "A stale success message must not remain visible after a later test fails.",
+        "Test must not start more than one Hakiri listing at a time or leave a Hakiri process running after it returns."
+      ],
+      "rules": ["USR-001", "USR-003", "USR-005", "USR-006"],
+      "facts": [
+        { "subject": "hakiri --models listing", "attribute": "timeout", "op": "at-most", "value": "15", "unit": "seconds", "scope": "" },
+        { "subject": "tools returned by hakiri --models", "attribute": "count", "op": "at-most", "value": "64", "unit": "tools", "scope": "" },
+        { "subject": "models listed per tool", "attribute": "count", "op": "at-most", "value": "500", "unit": "models", "scope": "" }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Changing what the Generate action does or produces",
+    "Changing how the selected model is saved or how commits are made",
+    "Changing the Git drawer's width or the SidePane default 25% width",
+    "Choosing the Hakiri executable location with a file picker, storing that location and giving it precedence over automatic discovery (delivered in a later revision; automatic discovery is unchanged here)",
+    "The model dropdown of models Hakiri reports and its typed-fallback rules (delivered in a later revision; this revision edits the existing model as text)",
+    "Styling or layout of drawers and screens other than the commit area and the new Hakiri settings screen",
+    "Having the app read opencode or other model sources directly; model data comes only from `hakiri --models`",
+    "Changing how Hakiri itself discovers, lists or reports models, or which tools it can enumerate",
+    "Installing, updating or uninstalling Hakiri, tools or models",
+    "Adding a Hakiri version or health probe beyond what Test needs",
+    "Storing any secret (tokens, keys) for tools",
+    "Resetting all Hakiri settings to defaults in one action",
+    "A general settings framework for parts of the app other than Hakiri"
+  ],
+  "nonFunctional": [
+    {
+      "area": "usability",
+      "statement": "The Hakiri settings screen uses plain-language labels and explains what the model field is for and what each Test result means, so a novice can set the model and tell whether the setup works without reading code.",
+      "acceptance": "A developer unfamiliar with Hakiri can open the screen, enter a model value they were given, save it, and understand whether Test succeeded or failed from the on-screen text."
+    },
+    {
+      "area": "accessibility",
+      "statement": "Every control on the new settings screen has a visible text label or an accessible name, works by keyboard with a visible focus, and colour is never the only signal; the screen announces its loading, saved, success and failure states.",
+      "acceptance": "A keyboard-only user can open the screen, change the model, save it, run Test and close the screen; success and failure are readable as text, not only as colour."
+    },
+    {
+      "area": "performance",
+      "statement": "Opening the settings screen shows the saved model and availability immediately and does not run a model listing; Test runs at most one bounded model listing at a time and returns within the existing 15-second timeout and the existing 64-tool / 500-models-per-tool limits.",
+      "acceptance": "Opening the screen starts no model listing and shows the saved model before any Test is run; pressing Test twice quickly starts at most one listing and a hung listing ends within 15 seconds."
+    },
+    {
+      "area": "reliability",
+      "statement": "Saving the model is failure-safe: a failed or interrupted save leaves the previous config file readable and the previous model in effect, and Test leaves no file, process or saved setting behind.",
+      "acceptance": "A failed save leaves the earlier model unchanged after reopening the screen or restarting the app; after Test no working-tree file, staged file or saved setting has changed."
+    },
+    {
+      "area": "privacy",
+      "statement": "Hakiri settings are local and contain no secrets; only the existing commit-message model is written, and it is stored only in the per-user config folder.",
+      "acceptance": "No Hakiri setting appears anywhere under the project folder, and no token or key is written by the settings screen or by Test."
+    }
+  ],
+  "risks": [
+    "At narrow window widths the lower row may crowd the model selector and Generate, so the arrangement needs a workable fallback that keeps both reachable rather than returning to the cramped message box.",
+    "In this revision the model is typed as text, so a novice can still mistype it; the dropdown of models Hakiri reports arrives in a later revision.",
+    "A typed model that Hakiri does not report (for example for a tool that cannot list its models) cannot be confirmed by Test, so a setup that would work for generation may show a failure.",
+    "The settings screen could suggest Hakiri controls that this revision does not actually save (such as the executable location); the screen must not offer them until the later revision delivers them."
+  ],
+  "tensions": [
+    {
+      "requirements": ["R3", "R4"],
+      "scenario": "R3 lets the developer save any model identifier as text, including one for a tool that cannot list its models; R4 only passes when the shown model appears in the list Hakiri returns. Alice saves such a model; Bob presses Test and gets a failure even though generating with that model may work, so the two requirements disagree about what a working setup means."
+    }
+  ],
+  "glossary": [
+    "Git Changes drawer: the side panel that shows changed files and contains the commit message box, model selector and Generate button.",
+    "Commit message box: the text area where the developer types the message for a commit.",
+    "Hakiri: the external command-line tool the app runs to list installed tools and models and to generate commit messages.",
+    "Hakiri settings screen: the new screen where the developer sees and sets the commit-message model and runs Test; choosing the Hakiri executable location is added in a later revision.",
+    "Model listing: the tools and models Hakiri reports from `hakiri --models`, bounded to 64 tools and 500 models per tool.",
+    "Usable model list: a listing Hakiri returned successfully and the app could parse, within the existing bounds."
+  ],
+  "questions": [],
+  "coverage": [
+    { "topic": "users", "status": "answered", "note": "One role: the local developer using Tinkerdeck on their own machine, including a novice; the app has no sign-in or separate roles." },
+    { "topic": "data", "status": "answered", "note": "This revision stores only the existing commit-message model in the per-user app config folder, never the repository; empty means Hakiri's default. It deliberately adds no new saved field: the Hakiri executable location and its stored override are moved to a later revision, so automatic discovery stays as it is. The Test action stores nothing." },
+    { "topic": "permissions", "status": "not-applicable", "note": "Local, per-user desktop settings with no sharing or record-level permissions." },
+    { "topic": "validation", "status": "answered", "note": "Test checks that Hakiri starts, returns a usable model list and, when a model is shown, that the model appears in it (builder decision). The existing model save trims surrounding spaces and caps the length; a failed save shows an error; clearing the model means Hakiri's default." },
+    { "topic": "states", "status": "assumed", "note": "Recorded in assumptions: saved model and availability show immediately; saving shows success or an inline error; Test shows running, success and failure, and each result replaces the previous one." },
+    { "topic": "duplicates", "status": "not-applicable", "note": "Saving the model is repeatable and creates no records; a repeated Test is gated to one listing at a time and a repeated save simply overwrites the same value." },
+    { "topic": "volume", "status": "not-applicable", "note": "One setting value plus one bounded model list (at most 64 tools and 500 models per tool); no search, sort or paging is needed." },
+    { "topic": "deletion", "status": "assumed", "note": "Clearing the model (saving it empty) returns to Hakiri's default model; clearing a stored Hakiri executable location belongs to the later revision that adds it." },
+    { "topic": "privacy", "status": "not-applicable", "note": "Only local configuration is stored; no secrets or personal data are kept or sent." },
+    { "topic": "quality", "status": "assumed", "note": "Recorded in nonFunctional: accessible labelled controls with keyboard and visible focus, no listing started just by opening the screen, one bounded listing at a time with a 15-second timeout, and failure-safe saving." }
+  ],
+  "assumptions": [
+    "The Git Changes drawer change is layout-only: Generate, model saving and commit logic keep their current behaviour.",
+    "The drawer's default 25% width is not changed.",
+    "On the lower row the model selector fills the available width and Generate keeps its natural size; the alternative of a fixed 220px selector was not chosen.",
+    "This revision's Hakiri settings screen covers the existing commit-message model and the Test action only. The Hakiri executable location (file picker, stored override, precedence over automatic discovery, clearing) is deliberately not part of this revision and is delivered in a later revision; automatic discovery remains unchanged here.",
+    "Because no new saved field is added, this revision does not change the existing config model or its save/serialization behaviour; it reuses the existing commit-message model setting and its existing save command.",
+    "In this revision the model is entered as text; the dropdown of models Hakiri reports is delivered in a later revision. The commit drawer's existing model selector is unchanged.",
+    "Test reuses the app's existing Hakiri status and model-listing commands, so this revision introduces no new core command.",
+    "The settings screen is opened from the Utilities menu and the command palette next to Help.",
+    "Selecting or typing a model keeps saving through the existing `hakiri.commitMessage.model` setting; a blank model means Hakiri's configured default.",
+    "Test uses the model currently shown on the screen, including unsaved changes, and does not save them.",
+    "States: the saved model and availability show immediately; saving shows success or an inline error; Test shows running, success and failure, and each result replaces the previous one.",
+    "Hakiri's `--models` output is a JSON object with a list of tools; each tool reports id, title, found, ready, listsModels, models and error, and the app caps parsing at 64 tools and 500 models per tool with a 15-second listing timeout.",
+    "Hakiri settings are saved in the per-user app config folder, not in the repository.",
+    "Quality defaults follow the house rules: accessible labelled controls, efficient bounded operations, and failure-safe saving; opening the settings screen does not start a model listing."
+  ]
+}

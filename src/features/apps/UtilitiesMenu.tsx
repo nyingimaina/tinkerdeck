@@ -9,6 +9,7 @@ interface Props {
   /** Non-null when an update is waiting, so it stays noticeable even though Updates is hidden. */
   updateAvailable: string | null;
   onRefresh: () => void;
+  onHakiri: () => void;
   onHelp: () => void;
 }
 
@@ -17,7 +18,7 @@ interface Props {
  * opened, and hidden again on choose, Escape or a click outside. The update version shows
  * on the trigger so an available update is still noticeable.
  */
-export function UtilitiesMenu({ editorActive, onEditor, onCheckUpdates, updatesBusy, updateAvailable, onRefresh, onHelp }: Props) {
+export function UtilitiesMenu({ editorActive, onEditor, onCheckUpdates, updatesBusy, updateAvailable, onRefresh, onHakiri, onHelp }: Props) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
@@ -66,6 +67,9 @@ export function UtilitiesMenu({ editorActive, onEditor, onCheckUpdates, updatesB
           </button>
           <button role="menuitem" aria-label="Refresh everything" onClick={() => run(onRefresh)}>
             <span aria-hidden="true">⟳</span> Refresh
+          </button>
+          <button role="menuitem" aria-label="Hakiri settings" onClick={() => run(onHakiri)}>
+            <span aria-hidden="true">⚙</span> Hakiri settings
           </button>
           <button role="menuitem" aria-label="Help" onClick={() => run(onHelp)}>
             <span aria-hidden="true">?</span> Help

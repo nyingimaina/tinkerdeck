@@ -1,0 +1,174 @@
+{
+  "summary": "Revision 1 (R1-R4), frontend only. The Git Changes commit textarea is now a direct child of the commit column and so spans its full width, while the Hakiri model picker and Generate move into a new lower row that only appears when Generate is available (picker grows, Generate keeps its natural size). A new Hakiri settings screen reuses Dialog/SidePane: it reads hakiri_status once on open (no model listing), shows the saved commit-message model and Hakiri availability, saves the trimmed model through the existing set_hakiri_commit_message_model command with a clear success/error result, and offers a Test that runs one bounded hakiri_models listing while disabled, matches the model currently shown (including unsaved text) against installed tools, and replaces the previous result each time. It opens from a new Utilities menu item beside Help and a command-palette action beside Help, with App owning the lazy-mounted open flag. No core, dependency, permission or saved-field changes. Revision 1 (R1-R4) built. Layout-only change gives the Git Changes commit message box its own full-width row, with the model selector (growing) and Generate (natural size) in a lower row rendered only when Generate is available; Generate/commit/model-save logic and the drawer width are untouched. A new lazily-mounted Hakiri settings dialog (opened from a new Utilities menu item \u0027Hakiri settings\u0027 beside Help and from a command-palette action immediately after Help) reads hakiriStatus once on open (no listing), shows the saved commit-message model or that none is chosen plus Hakiri availability, saves the trimmed model through the existing set_hakiri_commit_message_model command, and runs a bounded single-permit Test that starts Hakiri, parses its model list and checks the shown (possibly unsaved) model appears in it, without generating, committing or saving. This slice\u0027s entry-point wiring (UtilitiesMenu, TopBar, App palette action \u002B lazy mount) and their tests are present and verified. Lint, build and the targeted tests pass; the full suite has one pre-existing unrelated failure (App.version.test.tsx asserts 2.6.0 vs the repo\u0027s 2.7.0).",
+  "tests": [
+    {
+      "name": "R1/A1 keeps the commit message box on its own full-width row, not a sibling of the picker and Generate",
+      "file": "src/features/git/ChangesView.layout.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R2/A1 puts the picker and Generate on the row directly below, picker growing and Generate at its natural size",
+      "file": "src/features/git/ChangesView.layout.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2 does not show the lower row at all when Generate is not available",
+      "file": "src/features/git/ChangesView.layout.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2 keeps the lower row laid out while the model picker is disabled during a save",
+      "file": "src/features/git/ChangesView.layout.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R1 fills the box with the proposed message for the selected files and keeps it editable",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R2 commits the generated message exactly as the developer leaves it",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R3 shows the saved model and availability immediately, without running a model listing",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3 opening before any model is saved says no model is chosen, without an error",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3 saves the trimmed model through the existing setting and touches nothing else",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3 clearing the model saves it empty so Hakiri\u0027s own default is used",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3 a failed save keeps the previous model in effect and shows an error",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R4 passes when Hakiri starts and the shown model appears in the returned list, without generating or saving",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4 passes with no model shown and says Hakiri\u0027s default will be used",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4 uses the model currently shown, including an unsaved change, and does not save it",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4 fails clearly when Hakiri cannot be started",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4 fails clearly when the listing is not usable",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4 reports no models available when Hakiri returns a usable list with no installed tools",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4 reports a typed model that no returned list contains instead of silently passing",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4/A2 pressing Test twice quickly starts at most one listing",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4/A2 a later failure replaces the earlier success instead of leaving it visible",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R3 opens the Hakiri settings screen from the Utilities menu and from the command palette beside Help",
+      "file": "src/App.hakiri.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3 saving the model from the settings screen keeps an in-progress commit message in the Git drawer",
+      "file": "src/App.hakiri.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: offers Hakiri settings beside Help and runs it once",
+      "file": "src/features/apps/UtilitiesMenu.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: hides the advanced controls until Utilities is opened, and every hidden control has its way back",
+      "file": "src/features/apps/TopBar.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

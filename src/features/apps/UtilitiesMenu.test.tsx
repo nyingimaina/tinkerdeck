@@ -10,6 +10,7 @@ const props = () => ({
   updatesBusy: false,
   updateAvailable: null as string | null,
   onRefresh: vi.fn(),
+  onHakiri: vi.fn(),
   onHelp: vi.fn(),
 });
 
@@ -55,6 +56,19 @@ describe("UtilitiesMenu", () => {
 
     expect(p.onRefresh).toHaveBeenCalledTimes(1);
     expect(p.onHelp).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("R3: offers Hakiri settings beside Help and runs it once", async () => {
+    const p = props();
+    render(<UtilitiesMenu {...p} />);
+    await userEvent.click(screen.getByRole("button", { name: "Utilities" }));
+
+    const items = screen.getAllByRole("menuitem").map((item) => item.getAttribute("aria-label"));
+    expect(items.indexOf("Hakiri settings")).toBe(items.indexOf("Help") - 1);
+
+    await userEvent.click(screen.getByRole("menuitem", { name: "Hakiri settings" }));
+    expect(p.onHakiri).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("menu")).toBeNull();
   });
 

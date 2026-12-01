@@ -59,6 +59,9 @@ const CommandPalette = lazy(() => import("./features/command-palette/CommandPale
 const UpdateBanner = lazy(() => import("./features/updates/UpdateUI").then((m) => ({ default: m.UpdateBanner })));
 const UpdateDialog = lazy(() => import("./features/updates/UpdateUI").then((m) => ({ default: m.UpdateDialog })));
 const HelpDialog = lazy(() => import("./features/command-palette/CommandPalette").then((m) => ({ default: m.HelpDialog })));
+const HakiriSettings = lazy(() =>
+  import("./features/hakiri/HakiriSettings").then((m) => ({ default: m.HakiriSettings })),
+);
 // The short confirmation dialogs share the palette's on-demand chunk: their bodies are not in the
 // initial view either, and a dialog loads them the first time one opens (R5).
 const ConfirmDialogs = lazy(() => import("./features/command-palette/CommandPalette").then((m) => ({ default: m.ConfirmDialogs })));
@@ -101,6 +104,7 @@ export function App() {
   const [gitToolsOpen, setGitToolsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [help, setHelp] = useState(false);
+  const [hakiriOpen, setHakiriOpen] = useState(false);
   const [updateOpen, setUpdateOpen] = useState(false);
   const [finderOpen, setFinderOpen] = useState(false);
   const [manualCheck, setManualCheck] = useState(false); // the user pressed Check for updates: show its result
@@ -729,6 +733,7 @@ export function App() {
     { id: "openFile", label: "Open file…", run: () => void editor.openDialog() },
     { id: "updates", label: "Check for updates", run: () => void checkForUpdates() },
     { id: "help", label: "Help", run: () => setHelp(true) },
+    { id: "hakiri", label: "Hakiri settings", run: () => setHakiriOpen(true) },
     { id: "home", label: "Go to Home", run: () => setView("home") },
     { id: "findThemes", label: "Find themes", run: () => setFinderOpen(true) },
     { id: "resetLayout", label: "Reset layout", run: resetLayout },
@@ -805,6 +810,7 @@ export function App() {
         updatesBusy={U.phase === "checking"}
         updateAvailable={U.visible && U.info ? U.info.version : null}
         onRefresh={refreshAll}
+        onHakiri={() => setHakiriOpen(true)}
         onHelp={() => setHelp(true)}
       />
 
@@ -1236,6 +1242,12 @@ export function App() {
             onCheckNow={() => void U.checkNow()}
             onClose={() => setHelp(false)}
           />
+        </Suspense>
+      )}
+
+      {hakiriOpen && (
+        <Suspense fallback={null}>
+          <HakiriSettings onClose={() => setHakiriOpen(false)} />
         </Suspense>
       )}
     </div>

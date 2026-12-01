@@ -1,0 +1,13 @@
+{
+  "summary": "Mostly consistent; the only showable problem is that the design edits old core config files without the compatibility section's required justification and characterization tests.",
+  "conflicts": [
+    {
+      "requirement": "R3",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "R3 needs a new stored Hakiri executable path, and the design meets it by editing old core files (src-tauri/src/model.rs, src-tauri/src/config.rs, src-tauri/src/lib.rs and src/App.tsx) rather than new code plus an adapter. The compatibility section allows an old file to change only when the design says why new code plus an adapter cannot meet the requirement and which tests freeze the old behaviour first; the design gives a functional description ('the existing config model gains an optional saved Hakiri executable path') but never states that reason, and its only characterization addition, A3, freezes the ChangesView drawer (a new-area file), not the existing config save/serialization behaviour it is extending.",
+      "evidence": "Compatibility section: 'Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).' Design scope names these old-area files: 'src-tauri/src/model.rs', 'src-tauri/src/config.rs', 'src-tauri/src/lib.rs', 'src/App.tsx' (all under src-tauri/src outside features/ and shared/, and src outside features/, shared/, api/). Design A3: 'Freeze the current commit-message behaviour before moving it' with acceptance 'Before the change, passing tests show Generate fills the box and Commit uses the typed text exactly as before.' - it covers only the drawer, not the config model/store (set_hakiri_commit_message_model / Config round-trip) that model.rs and config.rs extend with set_hakiri_executable."
+    }
+  ]
+}

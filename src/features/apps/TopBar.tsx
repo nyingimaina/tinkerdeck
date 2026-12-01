@@ -27,6 +27,7 @@ interface Props {
   /** The version of an update waiting to be installed, so it stays noticeable while Updates is hidden. */
   updateAvailable?: string | null;
   onRefresh: () => void;
+  onHakiri: () => void;
   onHelp: () => void;
 }
 
@@ -57,6 +58,7 @@ export function TopBar({
   updatesBusy,
   updateAvailable,
   onRefresh,
+  onHakiri,
   onHelp,
 }: Props) {
   const shellKnown = shells.length === 0 || shells.some((s) => s.id === shell);
@@ -116,6 +118,7 @@ export function TopBar({
         updatesBusy={updatesBusy}
         updateAvailable={updateAvailable ?? null}
         onRefresh={onRefresh}
+        onHakiri={onHakiri}
         onHelp={onHelp}
       />
     </header>

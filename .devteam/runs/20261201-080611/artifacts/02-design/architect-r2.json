@@ -1,0 +1,212 @@
+{
+  "summary": "Revision 1 of 2. The Git Changes drawer fix is layout-only: ChangesView gives the commit textarea its own full-width row and puts the model picker (flex:1 1 auto, min-width:0) and Generate (flex:none, natural size on the right) together in one row directly below it, rendered only when generate.available === true; Generate, model saving, commit logic and the drawer/SidePane width are untouched. The Hakiri settings surface is a new lazily-loaded Dialog in src/features/hakiri, opened from a new Utilities menu item and a new command-palette action beside Help (App owns the open flag and lazily mounts it, TopBar/UtilitiesMenu gain the onHakiri prop). It reads saved state through a new thin hakiri_settings command (saved model + saved executable), saves the model through the existing set_hakiri_commit_message_model command and the new location through set_hakiri_executable, and runs hakiri_test. Core additions: a stored hakiri.executable field in the per-user app config dir (never the repo) with a bounded clean/blank-clears setter; a plain test_with(executable, model) function in features/hakiri/models.rs (with a pure verify_listing over ModelListing) that validates the optional path is an existing regular file, falls back to resolve::resolve() when empty, and reuses the existing bounded one-shot hakiri --models listing (15s timeout, 2 MiB stdout, 64 tools/500 models) behind the existing single-permit listing gate; the thin async hakiri_test command only takes the gate and runs that function on a worker, and reports success only when Hakiri starts, returns a non-empty model list, and the shown model (when one is shown) appears in that list - it never saves, generates, stages or touches the repo, and it is one bounded child. Types are mirrored in src/api/tauri.ts (HakiriSettings, HakiriTestResult, api.hakiriSettings/hakiriTest/setHakiriExecutable). Revision 1 uses typed model and location fields plus Save/Test because the selectable dropdown and file picker are R5/R6/R7 (revision 2), and feeding a saved location into Generate is also R7; until then Test uses the values currently shown on the screen. No new crates, npm packages, permissions or CSP changes. Cost: one config read when the screen opens (its own lazy chunk), one atomic config write per Save, no polling, O(1) per action; if the run bumps the version, package.json, package-lock.json, src-tauri/Cargo.toml, src-tauri/Cargo.lock and src-tauri/tauri.conf.json move together (TAU-013).",
+  "impact": {
+    "touches": [
+      "src/features/git/ChangesView.tsx (split the commit-message area into two rows)",
+      "src/features/git/Git.module.css (full-width message box plus lower picker/Generate row)",
+      "src/features/apps/UtilitiesMenu.tsx (new Hakiri settings menu item)",
+      "src/features/apps/TopBar.tsx (pass the new entry-point handler through)",
+      "src/App.tsx (open flag, command-palette action beside Help, lazy mount)",
+      "src/api/tauri.ts (typed new commands and result types)",
+      "src-tauri/src/features/hakiri/commands.rs (thin hakiri_settings, set_hakiri_executable, hakiri_test shells)",
+      "src-tauri/src/features/hakiri/models.rs (plain verify_listing over the existing bounded listing)",
+      "src-tauri/src/model.rs (stored hakiri.executable field)",
+      "src-tauri/src/config.rs (bounded set_hakiri_executable setter)",
+      "src-tauri/src/lib.rs (register the three new commands)"
+    ],
+    "reuses": [
+      "ConfigStore atomic save, .bak rotation and lock rules",
+      "features/hakiri/models.rs bounded hakiri --models listing (15s, 2 MiB, 64 tools/500 models) and listing_gate",
+      "features/hakiri/resolve.rs automatic discovery when no location is chosen",
+      "existing set_hakiri_commit_message_model command and hakiri.commitMessage.model field",
+      "features/apps/Dialog and the HelpDialog lazy Suspense dialog pattern",
+      "existing ChangesView generate/commit state and handlers unchanged"
+    ],
+    "adds": [
+      "src/features/hakiri/HakiriSettings.tsx with its module CSS and test",
+      "hakiri.executable config field and set_hakiri_executable setter",
+      "hakiri_settings and hakiri_test core commands",
+      "HakiriSettings and HakiriTestResult types in src/api/tauri.ts",
+      "ChangesView.layout.test.tsx, App.hakiri.test.tsx and src-tauri/tests/hakiri_settings.rs"
+    ]
+  },
+  "scope": [
+    "src/features/git/ChangesView.tsx",
+    "src/features/git/Git.module.css",
+    "src/features/git/ChangesView.generate.test.tsx",
+    "src/features/git/ChangesView.layout.test.tsx",
+    "src/features/hakiri/**",
+    "src/features/apps/UtilitiesMenu.tsx",
+    "src/features/apps/UtilitiesMenu.test.tsx",
+    "src/features/apps/TopBar.tsx",
+    "src/features/apps/TopBar.test.tsx",
+    "src/App.tsx",
+    "src/App.hakiri.test.tsx",
+    "src/api/tauri.ts",
+    "src-tauri/src/features/hakiri/commands.rs",
+    "src-tauri/src/features/hakiri/models.rs",
+    "src-tauri/src/model.rs",
+    "src-tauri/src/config.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/hakiri_settings.rs",
+    "package.json",
+    "package-lock.json",
+    "src-tauri/Cargo.toml",
+    "src-tauri/Cargo.lock",
+    "src-tauri/tauri.conf.json"
+  ],
+  "components": [
+    {
+      "name": "ChangesViewLayout",
+      "path": "src/features/git/ChangesView.tsx",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "GitCommitLayoutStyles",
+      "path": "src/features/git/Git.module.css",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "ChangesViewCharacterization",
+      "path": "src/features/git/ChangesView.generate.test.tsx",
+      "requirements": ["R1", "R2", "A3"]
+    },
+    {
+      "name": "ChangesViewLayoutTests",
+      "path": "src/features/git/ChangesView.layout.test.tsx",
+      "requirements": ["R1", "R2", "A3"]
+    },
+    {
+      "name": "HakiriSettingsScreen",
+      "path": "src/features/hakiri/HakiriSettings.tsx",
+      "requirements": ["R3", "R4", "A1", "A2", "A4"]
+    },
+    {
+      "name": "HakiriSettingsStyles",
+      "path": "src/features/hakiri/HakiriSettings.module.css",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "HakiriSettingsTests",
+      "path": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": ["R3", "R4", "A4"]
+    },
+    {
+      "name": "UtilitiesMenuEntry",
+      "path": "src/features/apps/UtilitiesMenu.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "UtilitiesMenuTests",
+      "path": "src/features/apps/UtilitiesMenu.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "TopBarEntry",
+      "path": "src/features/apps/TopBar.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "TopBarTests",
+      "path": "src/features/apps/TopBar.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "AppHakiriEntryPoints",
+      "path": "src/App.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "AppHakiriEntryTests",
+      "path": "src/App.hakiri.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "TauriApiBoundary",
+      "path": "src/api/tauri.ts",
+      "requirements": ["R3", "R4", "A1"]
+    },
+    {
+      "name": "HakiriSettingsCommands",
+      "path": "src-tauri/src/features/hakiri/commands.rs",
+      "requirements": ["R3", "R4", "A1", "A2", "A4"]
+    },
+    {
+      "name": "HakiriModelVerification",
+      "path": "src-tauri/src/features/hakiri/models.rs",
+      "requirements": ["R4", "A4"]
+    },
+    {
+      "name": "HakiriSettingsModel",
+      "path": "src-tauri/src/model.rs",
+      "requirements": ["R3", "A1"]
+    },
+    {
+      "name": "HakiriConfigStore",
+      "path": "src-tauri/src/config.rs",
+      "requirements": ["R3", "A1", "A2"]
+    },
+    {
+      "name": "HakiriCommandRegistration",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R3", "R4"]
+    },
+    {
+      "name": "HakiriSettingsCoreTests",
+      "path": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": ["R3", "R4", "A1", "A2", "A4"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Remember the chosen Hakiri executable between sessions",
+      "why": "The settings screen must show the location again after reopening or restarting, but today only the model is stored.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": ["data", "api"],
+      "acceptance": [
+        "A chosen Hakiri location is written to the per-user app config folder and is still shown after reopening the screen and after restarting the app.",
+        "Clearing the location removes it from the saved settings and the screen shows automatic discovery is in use.",
+        "Saving a location does not change the saved commit-message model or any other saved setting."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Bound and validate the Hakiri location",
+      "why": "A path typed or sent from the window is untrusted input, so it must be trimmed, length-capped and checked before the core runs it.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": ["security", "data"],
+      "acceptance": [
+        "A blank location is stored as unset instead of an empty string.",
+        "A location longer than the cap is capped or refused, and the saved file stays readable.",
+        "Test refuses a location that is not an existing regular file and shows a clear message instead of trying to run it."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Freeze the current commit-message behaviour before moving it",
+      "why": "The drawer row already works for Generate, model saving and commit, so those must be pinned by tests before the layout is rearranged.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Before the change, passing tests show Generate fills the box and Commit uses the typed text exactly as before.",
+        "After the change those tests still pass and a new test shows the message box has its own row with the picker and Generate on the row below."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Run one Hakiri check at a time",
+      "why": "Test spawns a child process, so pressing it twice must not start two Hakiri processes or leave one running.",
+      "parent": "R4",
+      "kind": "enabling",
+      "touches": ["api", "security", "tests"],
+      "acceptance": [
+        "A second Test pressed while one is running does not start a second Hakiri process.",
+        "Each finished Test replaces the previous result, so an old success is not left beside a later failure."
+      ]
+    }
+  ]
+}

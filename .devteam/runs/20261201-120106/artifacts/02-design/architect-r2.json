@@ -1,0 +1,153 @@
+{
+  "summary": "Revision 2 extends the Hakiri settings pane that revision 1 already mounts from the Utilities menu and the command palette, and leaves the Git drawer layout, the Generate action, commit logic, the drawer width and every existing entry point untouched. The screen's single typed model field becomes a tool-grouped <select> fed only by the existing api.hakiriModels() report: one <optgroup> per installed tool that reports listsModels true and has models, 'Hakiri default' to clear the choice, and a saved-but-unreported model kept visible as its own marked option. A typed identifier remains only as a fallback: it is shown when no executable is found, the listing fails or times out, no installed tool/model is reported, or Hakiri says a tool cannot list its models; an explanation says why, and it is never offered as a way to bypass a usable list (R5). Selecting an option saves immediately through the existing set_hakiri_commit_message_model command, matching the commit drawer, and the typed fallback keeps a small Save action (Enter also saves). A new Location field shows the saved path or 'Automatic discovery'; Browse calls a new src/api pickExecutable helper (the already-granted dialog:allow-open, filtered to .exe) and 'Use automatic discovery' clears it, cancelling the picker changes nothing. Each location choice is stored by a new thin set_hakiri_executable command, which asks a plain resolver function to trim/normalize, accept blank as a clear, normalize an absolute existing file, and reject anything else before ConfigStore commits, so a bad choice never replaces the working one. The saved path lives in the existing per-user config file as an optional hakiri.executable field (config version stays 2; an older file loads as None) and wins over HAKIRI_BIN, the app folder, the two LOCALAPPDATA folders and PATH in every core path: hakiri_status, hakiri_models, Test (which already calls hakiri_models) and Generate. A saved path that no longer exists fails resolution instead of silently falling back, so the screen shows it, status is unavailable and Test reports an error; clearing it restores automatic discovery. Boundary (TAU-002/TAU-008): the only new command is set_hakiri_executable(path: Option<String>) -> Result<(), String> mirrored as setHakiriExecutable(path: string | null): Promise<void>; HakiriStatus gains executablePath: string | null; hakiri_models gains an injected State but no window-visible argument; pickExecutable is a dialog wrapper beside pickFolder. No new dependency, no new capability permission (dialog:allow-open already exists), the CSP does not change, and the version stays 2.7.0 because neither the version nor dependencies are touched. Scale and cost: the listing reuses the existing 15s-bounded, 64-tool, 500-model-per-tool one-shot with its single-permit gate; the screen reads status once and, when available, runs one listing on open (single-flight, so re-renders and StrictMode do not repeat it), derives the option groups once per report and keeps them with a memo, so even 64 groups are not rebuilt on every keystroke; Test starts at most one further listing and saving a location re-reads status plus one replacement listing, both guarded by the same permit. Resolution adds one is_file check before the existing cheap file probes, saving writes the small config atomically, and nothing polls or watches, so the change adds no idle work, no background process and negligible memory, disk or startup cost.",
+  "impact": {
+    "touches": [
+      "src/features/hakiri/HakiriSettings.tsx (typed model input becomes a tool-grouped dropdown with a conditional typed fallback; loads the bounded listing on open; adds the location picker and clear action; model and location choices save immediately)",
+      "src/features/hakiri/HakiriSettings.module.css (styles for the select, the location row and its picker/clear buttons)",
+      "src/features/hakiri/HakiriSettings.test.tsx (R5/R6/R7 cases plus the existing R4 Test cases rebased on the one listing performed on open)",
+      "src/App.hakiri.test.tsx (revision-1 entry-point test types into the old model input and clicks Save; update it to pick from the dropdown and observe the immediate save)",
+      "src/api/tauri.ts (HakiriStatus.executablePath, api.setHakiriExecutable and a pickExecutable dialog wrapper; existing hakiriModels and setHakiriCommitMessageModel reused unchanged)",
+      "src/api/tauri.test.ts (new wrapper test: set_hakiri_executable argument shape and pickExecutable returns a path or null)",
+      "src-tauri/src/features/hakiri/commands.rs (hakiri_status reports executablePath and resolves through the saved override; hakiri_models takes State and resolves through it; Generate resolves through it; new thin set_hakiri_executable)",
+      "src-tauri/src/features/hakiri/resolve.rs (resolve_configured precedence and fail-on-invalid-override rule; validate_executable_choice accepting blank or an absolute existing file)",
+      "src-tauri/src/model.rs (optional hakiri.executable field in the existing HakiriSettings object)",
+      "src-tauri/src/config.rs (bounded set_hakiri_executable setter that clones and commits only that field after validation)",
+      "src-tauri/src/lib.rs (register set_hakiri_executable)",
+      "src-tauri/tests/hakiri_settings.rs (new integration tests for R7/A1)"
+    ],
+    "reuses": [
+      "src-tauri/src/features/hakiri/models.rs bounded `hakiri --models` listing, its normalization caps (64 tools, 500 models per tool), its 15s timeout and the single-permit listing gate",
+      "src-tauri/src/features/hakiri/resolve.rs existing automatic discovery Sources order used when no location is saved",
+      "src-tauri/src/config.rs ConfigStore atomic write, .bak rotation, version, lock rules and the existing model setter",
+      "the existing hakiri.commitMessage.model setting and its save command",
+      "the existing api.hakiriStatus, api.hakiriModels, api.setHakiriCommitMessageModel wrappers and the HakiriStatus/ModelListing/HakiriToolModels types",
+      "the existing Test behaviour (hakiriModels plus the shown model) and the revision-1 Dialog/SidePane settings surface with its Utilities menu and command-palette entry points",
+      "the existing plugin-dialog open wrapper pattern (pickFolder) and the already-granted dialog:allow-open permission",
+      "the existing ChangesView tool-grouped <optgroup> pattern as the visual/behavioural reference, without editing ChangesView"
+    ],
+    "adds": [
+      "the optional hakiri.executable saved field and its bounded, validated setter (no new file)",
+      "resolve::resolve_configured and resolve::validate_executable_choice (no new file)",
+      "the thin set_hakiri_executable command, the executablePath field on HakiriStatus, and the use of the saved override in status, models and Generate (no new file)",
+      "the api.setHakiriExecutable and pickExecutable wrappers plus the new src/api/tauri.test.ts",
+      "the new Rust integration test file src-tauri/tests/hakiri_settings.rs"
+    ]
+  },
+  "scope": [
+    "src/api/tauri.ts",
+    "src/api/tauri.test.ts",
+    "src/App.hakiri.test.tsx",
+    "src/features/hakiri/HakiriSettings.tsx",
+    "src/features/hakiri/HakiriSettings.module.css",
+    "src/features/hakiri/HakiriSettings.test.tsx",
+    "src-tauri/src/features/hakiri/commands.rs",
+    "src-tauri/src/features/hakiri/resolve.rs",
+    "src-tauri/src/model.rs",
+    "src-tauri/src/config.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/hakiri_settings.rs"
+  ],
+  "components": [
+    {
+      "name": "HakiriSettingsScreen",
+      "path": "src/features/hakiri/HakiriSettings.tsx",
+      "requirements": ["R5", "R6", "R7", "A2", "A3"]
+    },
+    {
+      "name": "HakiriSettingsStyles",
+      "path": "src/features/hakiri/HakiriSettings.module.css",
+      "requirements": ["R5", "R6", "R7"]
+    },
+    {
+      "name": "HakiriSettingsTests",
+      "path": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": ["R5", "R6", "R7", "A2", "A3"]
+    },
+    {
+      "name": "AppHakiriEntryTests",
+      "path": "src/App.hakiri.test.tsx",
+      "requirements": ["R5", "R6", "A3"]
+    },
+    {
+      "name": "WindowApiWrappers",
+      "path": "src/api/tauri.ts",
+      "requirements": ["R6", "R7"]
+    },
+    {
+      "name": "WindowApiTests",
+      "path": "src/api/tauri.test.ts",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "HakiriCommands",
+      "path": "src-tauri/src/features/hakiri/commands.rs",
+      "requirements": ["R6", "R7", "A2"]
+    },
+    {
+      "name": "HakiriResolve",
+      "path": "src-tauri/src/features/hakiri/resolve.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "HakiriConfigModel",
+      "path": "src-tauri/src/model.rs",
+      "requirements": ["R7", "A1"]
+    },
+    {
+      "name": "HakiriConfigStore",
+      "path": "src-tauri/src/config.rs",
+      "requirements": ["R7", "A1"]
+    },
+    {
+      "name": "HakiriCommandRegistration",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "HakiriSettingsRustTests",
+      "path": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": ["R7", "A1"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Older config files still open when no Hakiri location is saved",
+      "why": "The location is added to a file people already have, so it must load as unset and saving it must not touch their model, theme or workspaces.",
+      "parent": "R7",
+      "kind": "enabling",
+      "touches": ["data"],
+      "acceptance": [
+        "A config written before this change (no hakiri.executable key) loads with no saved location, version 2, and automatic discovery still finds Hakiri.",
+        "Saving a location and reloading returns the same path, while the saved commit-message model, theme and workspaces are unchanged.",
+        "Clearing the location writes no executable key and leaves the model in place."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "At most one model listing runs at a time from the settings screen",
+      "why": "Opening the screen, saving a location and pressing Test all ask Hakiri for models, and two Hakiri children at once could confuse the list and cost the machine.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["api", "tests"],
+      "acceptance": [
+        "Opening the screen starts one status read and, only when Hakiri is available, one bounded listing; re-renders and StrictMode do not start another.",
+        "Saving a location re-reads status and, when Hakiri is available, starts at most one replacement listing; the existing single-permit gate still refuses a second concurrent listing child.",
+        "The option groups are kept with a memo keyed on the report, so rendering the screen repeatedly does no listing work."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Freeze the revision-1 settings behaviour before changing the model control",
+      "why": "The screen already reads saved state, saves the model and runs Test, so those behaviours must be pinned before the typed field is replaced.",
+      "parent": "R5",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Before the change, passing tests show the screen reads saved state on open, saves through set_hakiri_commit_message_model and Test never generates, commits or saves.",
+        "After the change the Test cases still show no generation, no save and one listing per Test, with only call-count baselines adjusted for the one listing performed when the screen opens.",
+        "Model cases are changed only where R5/R6 deliberately replaces the typed control with the dropdown and its fallback."
+      ]
+    }
+  ]
+}

@@ -1,6 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import { api, errorText } from "../../api/tauri";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  api,
+  errorText,
+  pickExecutable,
+  type HakiriStatus,
+  type ModelListing,
+} from "../../api/tauri";
 import { Dialog } from "../apps/Dialog";
+import { modelChoices, type ModelFallback } from "./modelChoices";
 import styles from "./HakiriSettings.module.css";
 
 interface Props {
@@ -8,16 +15,18 @@ interface Props {
   onClose: () => void;
 }
 
-type Loaded =
+type StatusState =
   | { kind: "loading" }
-  | { kind: "ready"; available: boolean }
+  | { kind: "ready"; available: boolean; executablePath: string | null }
   | { kind: "error"; message: string };
 
-type Result =
+type ListingState =
   | { kind: "idle" }
-  | { kind: "running" }
-  | { kind: "saved"; message: string }
-  | { kind: "error"; message: string };
+  | { kind: "loading" }
+  | { kind: "ready"; listing: ModelListing }
+  | { kind: "failed"; message: string };
+
+type Result = { kind: "idle" } | { kind: "saved"; message: string } | { kind: "error"; message: string };
 
 type TestResult =
   | { kind: "idle" }
@@ -27,76 +36,190 @@ type TestResult =
 
 const MODEL_FIELD = "hakiri-commit-message-model";
 const MODEL_HINT = "hakiri-commit-message-model-hint";
+const TYPED_FIELD = "hakiri-typed-model";
+const TYPED_HINT = "hakiri-typed-model-hint";
+
+function fallbackText(reason: ModelFallback): string {
+  switch (reason) {
+    case "unavailable":
+      return "Hakiri was not found, so its models cannot be listed.";
+    case "failed":
+      return "Hakiri could not list its models: the listing failed or timed out.";
+    case "notListed":
+      return "Hakiri did not return a usable model list.";
+    case "noTools":
+      return "Hakiri reported no installed tools, so there are no models to choose from.";
+    case "noModels":
+      return "Hakiri reported that the installed tools cannot list their models.";
+  }
+}
 
 /**
- * The Hakiri settings screen (R3, R4). It reads the current commit-message model and availability
- * once when it opens (never a model listing), saves the typed model through the existing
- * `hakiri.commitMessage.model` setting, and offers a Test that starts Hakiri and checks the shown
- * model against the bounded listing it returns. Test never generates a commit message, commits,
- * changes files or saves anything, is disabled while a run is in flight, and each result replaces
- * the previous one.
+ * The Hakiri settings screen (R3, R4, R5, R6, R7). It reads the saved model, availability and
+ * executable location once when it opens and, when Hakiri is available, runs one bounded model
+ * listing (never a timer, never more than one at a time). Known models are chosen from a dropdown
+ * grouped by tool; a typed identifier is offered only when the app cannot enumerate the choices.
+ * The executable location is picked with a file picker and can be cleared back to automatic
+ * discovery. Test starts Hakiri and checks the shown model against the listing it returns. Test
+ * never generates a commit message, commits, changes files or saves settings.
  */
 export function HakiriSettings({ onClose }: Props) {
-  const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
+  const [status, setStatus] = useState<StatusState>({ kind: "loading" });
+  const [listing, setListing] = useState<ListingState>({ kind: "idle" });
   const [savedModel, setSavedModel] = useState<string | null>(null);
-  const [model, setModel] = useState("");
+  const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveResult, setSaveResult] = useState<Result>({ kind: "idle" });
+  const [savedPath, setSavedPath] = useState<string | null>(null);
+  const [locationBusy, setLocationBusy] = useState(false);
+  const [locationResult, setLocationResult] = useState<Result>({ kind: "idle" });
   const [testResult, setTestResult] = useState<TestResult>({ kind: "idle" });
   const mounted = useRef(true);
+  const started = useRef(false);
+
+  const listModels = async () => {
+    setListing({ kind: "loading" });
+    try {
+      const report = await api.hakiriModels();
+      if (!mounted.current) return;
+      setListing({ kind: "ready", listing: report });
+    } catch (e) {
+      if (!mounted.current) return;
+      setListing({ kind: "failed", message: errorText(e) });
+    }
+  };
+
+  const reload = async () => {
+    try {
+      const next: HakiriStatus = await api.hakiriStatus();
+      if (!mounted.current) return;
+      setStatus({ kind: "ready", available: next.available, executablePath: next.executablePath ?? null });
+      setSavedPath(next.executablePath ?? null);
+      setSavedModel(next.commitMessageModel ?? null);
+      setDraft(next.commitMessageModel ?? "");
+      if (next.available) await listModels();
+      else setListing({ kind: "idle" });
+    } catch (e) {
+      if (!mounted.current) return;
+      setStatus({ kind: "error", message: `Could not check Hakiri. ${errorText(e)}` });
+    }
+  };
 
   useEffect(() => {
     mounted.current = true;
-    api
-      .hakiriStatus()
-      .then((status) => {
-        if (!mounted.current) return;
-        setSavedModel(status.commitMessageModel ?? null);
-        setModel(status.commitMessageModel ?? "");
-        setLoaded({ kind: "ready", available: status.available });
-      })
-      .catch((e) => {
-        if (!mounted.current) return;
-        setLoaded({ kind: "error", message: `Could not check Hakiri. ${errorText(e)}` });
-      });
+    if (!started.current) {
+      started.current = true;
+      void reload();
+    }
     return () => {
       mounted.current = false;
     };
+    // One status read and at most one listing per mount, even under StrictMode (A2).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const save = async () => {
-    const trimmed = model.trim();
-    const next = trimmed === "" ? null : trimmed;
+  const saveModel = async (next: string | null) => {
+    if (saving) return;
     setSaving(true);
     setSaveResult({ kind: "idle" });
     try {
       await api.setHakiriCommitMessageModel(next);
       if (!mounted.current) return;
-      setModel(trimmed);
       setSavedModel(next);
+      setDraft(next ?? "");
       setSaveResult({
         kind: "saved",
         message:
           next === null
             ? "Saved. Hakiri will use its own default model."
-            : `Saved. Commit messages will use “${next}”.`,
+            : `Saved. Commit messages will use "${next}".`,
       });
     } catch (e) {
       if (!mounted.current) return;
+      setDraft(savedModel ?? "");
       setSaveResult({ kind: "error", message: `Could not save the model. ${errorText(e)}` });
     } finally {
       if (mounted.current) setSaving(false);
     }
   };
 
+  const saveTyped = () => {
+    const next = draft.trim();
+    return saveModel(next === "" ? null : next);
+  };
+
+  const refreshAfterLocation = async (path: string | null) => {
+    try {
+      const next: HakiriStatus = await api.hakiriStatus();
+      if (!mounted.current) return;
+      setStatus({ kind: "ready", available: next.available, executablePath: path });
+      setSavedPath(path);
+      if (next.available) await listModels();
+      else setListing({ kind: "idle" });
+    } catch (e) {
+      if (!mounted.current) return;
+      setStatus({ kind: "error", message: `Could not check Hakiri. ${errorText(e)}` });
+    }
+  };
+
+  const commitLocation = async (next: string | null) => {
+    setLocationResult({ kind: "idle" });
+    try {
+      await api.setHakiriExecutable(next);
+      if (!mounted.current) return;
+      setSavedPath(next);
+      setLocationResult({
+        kind: "saved",
+        message:
+          next === null
+            ? "Saved. The app will use automatic discovery for Hakiri."
+            : `Saved. The app will use "${next}".`,
+      });
+      await refreshAfterLocation(next);
+    } catch (e) {
+      if (!mounted.current) return;
+      setLocationResult({
+        kind: "error",
+        message: `Could not save the Hakiri location. ${errorText(e)} The previous location is still in effect.`,
+      });
+    }
+  };
+
+  const browse = async () => {
+    if (locationBusy) return;
+    setLocationBusy(true);
+    setLocationResult({ kind: "idle" });
+    try {
+      const chosen = await pickExecutable(savedPath ?? undefined);
+      if (!mounted.current) return;
+      // Cancelling the picker leaves the current choice (or automatic discovery) unchanged (R7).
+      if (chosen !== null) await commitLocation(chosen);
+    } catch (e) {
+      if (!mounted.current) return;
+      setLocationResult({ kind: "error", message: `Could not open the file picker. ${errorText(e)}` });
+    } finally {
+      if (mounted.current) setLocationBusy(false);
+    }
+  };
+
+  const clearLocation = async () => {
+    if (locationBusy || savedPath === null) return;
+    setLocationBusy(true);
+    try {
+      await commitLocation(null);
+    } finally {
+      if (mounted.current) setLocationBusy(false);
+    }
+  };
+
   const runTest = async () => {
     if (testResult.kind === "running") return;
-    const shown = model.trim();
-    setTestResult({ kind: "running", message: "Testing Hakiri…" });
+    const shown = draft.trim() !== (savedModel ?? "") ? draft.trim() : (savedModel ?? "");
+    setTestResult({ kind: "running", message: "Testing Hakiri." });
     try {
-      const listing = await api.hakiriModels();
+      const report = await api.hakiriModels();
       if (!mounted.current) return;
-      if (!listing.listed) {
+      if (!report.listed) {
         setTestResult({
           kind: "failure",
           message:
@@ -104,7 +227,7 @@ export function HakiriSettings({ onClose }: Props) {
         });
         return;
       }
-      const tools = listing.tools ?? [];
+      const tools = report.tools ?? [];
       const installed = tools.filter((tool) => tool.found);
       if (installed.length === 0) {
         setTestResult({
@@ -118,13 +241,13 @@ export function HakiriSettings({ onClose }: Props) {
         if (!found) {
           setTestResult({
             kind: "failure",
-            message: `Test failed: the model “${shown}” was not found in the models Hakiri reported, so it could not be verified.`,
+            message: `Test failed: the model "${shown}" was not found in the models Hakiri reported, so it could not be verified.`,
           });
           return;
         }
         setTestResult({
           kind: "success",
-          message: `Test passed: Hakiri started and reported the model “${shown}”.`,
+          message: `Test passed: Hakiri started and reported the model "${shown}".`,
         });
         return;
       }
@@ -142,62 +265,209 @@ export function HakiriSettings({ onClose }: Props) {
     }
   };
 
+  const available = status.kind === "ready" && status.available;
+  const choices = useMemo(
+    () =>
+      modelChoices({
+        available,
+        listing: listing.kind === "ready" ? listing.listing : null,
+        listingFailed: listing.kind === "failed",
+        savedModel,
+      }),
+    [available, listing, savedModel],
+  );
+
+  const loadingModels = status.kind === "loading" || (available && (listing.kind === "loading" || listing.kind === "idle"));
+  const explanation =
+    status.kind === "error"
+      ? "Hakiri's settings could not be read, so its models cannot be listed."
+      : choices.fallback !== null
+        ? fallbackText(choices.fallback)
+        : null;
+  const listable = choices.canList;
+  const unlistableNames = choices.unlistable.map((tool) => tool.title).join(", ");
+  const typedLabel =
+    choices.unlistable.length === 1
+      ? `Model identifier for ${choices.unlistable[0].title}`
+      : "Model identifier for tools that cannot list models";
+  const typedHint =
+    choices.unlistable.length > 0
+      ? `Hakiri reported that ${unlistableNames} cannot list models, so type the model identifier to use for it.`
+      : "Type the model identifier Hakiri should use, then press Save.";
+
   const testing = testResult.kind === "running";
+  const disabled = status.kind === "loading";
 
   return (
     <Dialog title="Hakiri settings" actions={[{ label: "Close", onClick: onClose }]}>
       <div className={styles.settings}>
         <p className={styles.intro}>
-          Hakiri writes commit messages for the Git Changes drawer. You can choose which model it uses here.
+          Hakiri writes commit messages for the Git Changes drawer. You can choose which model it uses and where the
+          Hakiri program is here.
         </p>
 
-        {loaded.kind === "loading" && (
+        {status.kind === "loading" && (
           <p className={styles.status} role="status">
-            Checking Hakiri…
+            Checking Hakiri.
           </p>
         )}
-        {loaded.kind === "error" && (
+        {status.kind === "error" && (
           <p className={styles.error} role="alert">
-            {loaded.message}
+            {status.message}
           </p>
         )}
-        {loaded.kind === "ready" && (
+        {status.kind === "ready" && (
           <>
             <p className={styles.status} role="status">
-              {loaded.available
+              {status.available
                 ? "Hakiri is available on this machine."
                 : "Hakiri was not found on this machine. Install it, then reopen this screen."}
             </p>
             <p className={styles.current}>
               <span className={styles.currentLabel}>Model Hakiri uses now: </span>
-              <span>{savedModel === null ? "No model chosen — Hakiri's default is used." : savedModel}</span>
+              <span>{savedModel === null ? "No model chosen - Hakiri's default is used." : savedModel}</span>
             </p>
           </>
         )}
 
-        <div className={styles.field}>
-          <label htmlFor={MODEL_FIELD}>Commit-message model</label>
-          <input
-            id={MODEL_FIELD}
-            className={styles.input}
-            value={model}
-            aria-describedby={MODEL_HINT}
-            placeholder="Leave blank to use Hakiri's default model"
-            disabled={loaded.kind === "loading"}
-            onChange={(e) => setModel(e.target.value)}
-          />
-          <p id={MODEL_HINT} className={styles.hint}>
-            Type the model Hakiri should use for commit messages, then press Save. Leave it blank to let Hakiri choose
-            its own default model.
+        {loadingModels ? (
+          <div className={styles.field}>
+            <label htmlFor={MODEL_FIELD}>Commit-message model</label>
+            <select id={MODEL_FIELD} className={styles.select} disabled>
+              <option>Loading models.</option>
+            </select>
+            <p className={styles.hint} role="status">
+              Loading the models Hakiri reports. The rest of this screen stays usable while they load.
+            </p>
+          </div>
+        ) : explanation !== null ? (
+          <div className={styles.field}>
+            <label htmlFor={MODEL_FIELD}>Commit-message model</label>
+            <div className={styles.typedRow}>
+              <input
+                id={MODEL_FIELD}
+                className={styles.input}
+                value={draft}
+                aria-describedby={MODEL_HINT}
+                placeholder="Model identifier"
+                disabled={saving || disabled}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+              <button
+                type="button"
+                className={styles.button}
+                onClick={() => void saveTyped()}
+                disabled={saving || disabled}
+              >
+                {saving ? "Saving." : "Save"}
+              </button>
+            </div>
+            <p id={MODEL_HINT} className={styles.hint}>
+              {explanation} Type the model identifier to use. Leave it blank to use Hakiri's own default model.
+            </p>
+          </div>
+        ) : listable ? (
+          <div className={styles.field}>
+            <label htmlFor={MODEL_FIELD}>Commit-message model</label>
+            <select
+              id={MODEL_FIELD}
+              className={styles.select}
+              value={savedModel ?? ""}
+              aria-describedby={MODEL_HINT}
+              disabled={saving}
+              onChange={(e) => void saveModel(e.target.value === "" ? null : e.target.value)}
+            >
+              <option value="">Hakiri default</option>
+              {choices.groups.map((group) => (
+                <optgroup key={group.id} label={group.title}>
+                  {group.models.map((model) => (
+                    <option key={`${group.id}:${model}`} value={model}>
+                      {model}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+              {choices.unreported !== null && (
+                <option value={choices.unreported}>{choices.unreported} (saved; not reported by Hakiri)</option>
+              )}
+            </select>
+            <p id={MODEL_HINT} className={styles.hint}>
+              Choose the model Hakiri should use for commit messages. Choose "Hakiri default" to let Hakiri choose.
+            </p>
+
+            {choices.unlistable.length > 0 && (
+              <div className={styles.field}>
+                <label htmlFor={TYPED_FIELD}>{typedLabel}</label>
+                <div className={styles.typedRow}>
+                  <input
+                    id={TYPED_FIELD}
+                    className={styles.input}
+                    value={draft}
+                    aria-describedby={TYPED_HINT}
+                    placeholder="Model identifier"
+                    disabled={saving}
+                    onChange={(e) => setDraft(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className={styles.button}
+                    onClick={() => void saveTyped()}
+                    disabled={saving}
+                  >
+                    {saving ? "Saving." : "Save"}
+                  </button>
+                </div>
+                <p id={TYPED_HINT} className={styles.hint}>
+                  {typedHint}
+                </p>
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        <div className={styles.location}>
+          <p className={styles.fieldLabel}>Hakiri location</p>
+          <p className={`${styles.locationPath}${savedPath === null ? ` ${styles.locationPathAutomatic}` : ""}`}>
+            {savedPath ?? "Automatic discovery"}
+          </p>
+          <div className={styles.buttons}>
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() => void browse()}
+              disabled={locationBusy || disabled}
+            >
+              {locationBusy ? "Opening." : "Browse"}
+            </button>
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() => void clearLocation()}
+              disabled={locationBusy || disabled || savedPath === null}
+            >
+              Use automatic discovery
+            </button>
+          </div>
+          <p className={styles.hint}>
+            Choose the Hakiri program with the file picker, or leave it on automatic discovery so the app finds it for
+            you.
           </p>
         </div>
 
+        {locationResult.kind === "saved" && (
+          <p className={styles.saved} role="status">
+            {locationResult.message}
+          </p>
+        )}
+        {locationResult.kind === "error" && (
+          <p className={styles.error} role="alert">
+            {locationResult.message}
+          </p>
+        )}
+
         <div className={styles.buttons}>
-          <button type="button" className={styles.button} onClick={() => void save()} disabled={saving || loaded.kind === "loading"}>
-            {saving ? "Saving…" : "Save"}
-          </button>
-          <button type="button" className={styles.button} onClick={() => void runTest()} disabled={testing || loaded.kind === "loading"}>
-            {testing ? "Testing…" : "Test"}
+          <button type="button" className={styles.button} onClick={() => void runTest()} disabled={testing || disabled}>
+            {testing ? "Testing." : "Test"}
           </button>
         </div>
 
@@ -213,7 +483,10 @@ export function HakiriSettings({ onClose }: Props) {
         )}
 
         {testResult.kind !== "idle" && (
-          <p className={testResult.kind === "failure" ? styles.error : styles.status} role={testResult.kind === "failure" ? "alert" : "status"}>
+          <p
+            className={testResult.kind === "failure" ? styles.error : styles.status}
+            role={testResult.kind === "failure" ? "alert" : "status"}
+          >
             {testResult.message}
           </p>
         )}

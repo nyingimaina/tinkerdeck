@@ -1,0 +1,137 @@
+{
+  "summary": "This is revision 2 of 2 of a larger feature (R5 to R7). Two related changes to Tinkerdeck\u0027s Git/Hakiri area, for the local developer (including a novice) who uses the Git Changes drawer. First, a layout-only fix gives the commit message box its own full-width row, with the model selector and Generate button on a row beneath it, so the message box is readable at the drawer\u0027s default 25% width while choosing a model, generating and committing keep working as before. Second, the app gains a Hakiri settings screen, opened from the Utilities menu and the command palette next to Help, where the developer picks the commit-message model from a dropdown grouped by the tools Hakiri reports (\u0060hakiri --models\u0060), chooses the Hakiri executable with a file picker, and runs a Test that checks Hakiri starts, returns a usable model list, and that the selected model appears in it.",
+  "requirements": [
+    {
+      "id": "R5",
+      "text": "On the Hakiri settings screen, wherever the valid values are known, the developer chooses from a dropdown or other selectable option instead of typing; a typed value remains available only when the app cannot enumerate the valid choices.",
+      "acceptance": [
+        "Settings with a known set of valid values are offered as dropdowns or selectable options.",
+        "The developer can configure Hakiri without typing a value the app already knows (the model and the executable location).",
+        "When the app cannot determine the valid values, the screen explains this instead of showing an empty dropdown as if choices existed.",
+        "The typed-identifier option appears only for tools Hakiri reports cannot list models."
+      ],
+      "rationale": "The screen is meant for novices, and selectable options are easier and less error-prone than typing a value the app already knows.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "No Hakiri executable is found: the model control explains that models cannot be listed and offers the typed fallback, rather than an empty dropdown.",
+        "The saved model is no longer in the current list: the screen still shows the saved value and lets the developer change or clear it."
+      ],
+      "pitfalls": [
+        "Preferring selectable options must not remove the developer\u0027s ability to set a value the app cannot enumerate.",
+        "The screen must not offer a typed option for a tool that does list models, which would bypass the list."
+      ],
+      "rules": [
+        "USR-001",
+        "TAU-012",
+        "USR-006"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R6",
+      "text": "The model setting on the Hakiri settings screen is chosen from a dropdown grouped by tool, populated only from the models Hakiri reports (\u0060hakiri --models\u0060) for tools installed on the machine, and choosing one saves it to the existing \u0060hakiri.commitMessage.model\u0060 setting without typing.",
+      "acceptance": [
+        "The model list shows the models Hakiri reports, grouped by the tool that provides them.",
+        "Selecting a model saves that model as \u0060hakiri.commitMessage.model\u0060 without the developer typing its name.",
+        "The settings model list and the commit drawer\u0027s model list come from the same Hakiri report and show the same choices.",
+        "The list is bounded to at most 64 tools and at most 500 models per tool, and loading it does not block the rest of the screen."
+      ],
+      "rationale": "The developer wants the model list to come from Hakiri rather than the app reading opencode or other tools directly, and novices should pick from a list instead of typing a model identifier.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "When Hakiri reports that a tool cannot list its models, that tool keeps the typed-identifier fallback instead of an empty group.",
+        "When no installed tools or models are found, the screen says so rather than showing an empty dropdown.",
+        "When the listing fails or times out, the screen falls back to the typed identifier and explains why.",
+        "A very long model list (up to 500 models for a tool) stays usable and does not freeze the screen."
+      ],
+      "pitfalls": [
+        "The model list must reflect what Hakiri reports on the machine and not a hard-coded list.",
+        "The settings model list and the commit screen model list must agree, so the developer sees the same choices in both places.",
+        "The screen must not read installed tools or model files directly; it uses Hakiri\u0027s report only."
+      ],
+      "rules": [
+        "USR-001",
+        "TAU-012",
+        "USR-004",
+        "PERF-001",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "tools returned by hakiri --models",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "64",
+          "unit": "tools",
+          "scope": ""
+        },
+        {
+          "subject": "models listed per tool",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "500",
+          "unit": "models",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "The Hakiri settings screen lets the developer choose the Hakiri executable with a file picker instead of typing a path; the chosen location is stored in the per-user config folder, takes precedence over the automatic search, and can be cleared to fall back to automatic discovery.",
+      "acceptance": [
+        "Clicking the location control opens a file picker filtered to executable files to choose Hakiri; cancelling leaves the current choice unchanged.",
+        "The chosen location is saved in the per-user app config folder and never in the project repository.",
+        "After saving, the app uses the chosen executable instead of the automatically found one for status, model listing, Test and Generate.",
+        "The developer can clear the location so the app returns to automatic discovery (HAKIRI_BIN, the app folder, the LOCALAPPDATA folders, then PATH).",
+        "Choosing a file that is not an existing executable shows an error and does not replace the working configuration."
+      ],
+      "rationale": "The executable is currently found only by automatic search with no override; a file picker avoids novices typing paths, and storing the choice per user keeps it off the repository.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The saved location no longer exists or is not a working executable: the screen shows it and an error, and Test fails clearly rather than crashing.",
+        "No location has been chosen: the existing automatic search still finds Hakiri without the developer doing anything.",
+        "Cancelling the file picker leaves the previously chosen location (or automatic discovery) unchanged.",
+        "A chosen path containing spaces or non-English characters is accepted and used correctly."
+      ],
+      "pitfalls": [
+        "Choosing a location must not disable the existing automatic search for when no location is set.",
+        "Changing the Hakiri location must not clear or change the saved commit-message model.",
+        "The chosen path must never be written into the repository or shared with anyone."
+      ],
+      "rules": [
+        "USR-001",
+        "TAU-012",
+        "USR-003",
+        "USR-004",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "Hakiri executable resolution order",
+          "attribute": "order",
+          "op": "equals",
+          "value": "saved location, then HAKIRI_BIN, the app folder, the LOCALAPPDATA folders, then PATH",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "saved Hakiri executable location",
+          "attribute": "storage",
+          "op": "equals",
+          "value": "per-user app config folder",
+          "unit": "",
+          "scope": "never the project repository"
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

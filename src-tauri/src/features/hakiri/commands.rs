@@ -7,6 +7,7 @@
 use super::diff::{probe_toplevel, Snapshot};
 use super::generate::{generate_captured, in_progress, no_hakiri, Suggestion};
 use super::models::{self, ModelListing};
+use super::settings::HakiriLocationStore;
 use super::sidecar::Spawner;
 use super::{resolve, session};
 use crate::commands::AppState;
@@ -84,6 +85,19 @@ fn canonical_key(path: &Path) -> Option<String> {
         .map(|p| p.to_string_lossy().to_lowercase())
 }
 
+/// The saved executable location, if any (R7).
+fn saved_executable(state: &AppState) -> Option<PathBuf> {
+    HakiriLocationStore::load(&state.config_dir)
+        .executable()
+        .map(Path::to_path_buf)
+}
+
+/// Resolve Hakiri through the saved location first, then automatic discovery (R7).
+fn resolve_executable(state: &AppState) -> Option<PathBuf> {
+    let saved = saved_executable(state);
+    resolve::resolve_configured(saved.as_deref())
+}
+
 fn is_same_or_below(path: &str, ancestor: &str) -> bool {
     path == ancestor
         || path
@@ -144,7 +158,7 @@ pub async fn hakiri_generate_commit_message(
 
     let result = tauri::async_runtime::spawn_blocking(move || {
         let _permit = permit;
-        let Some(executable) = resolve::resolve() else {
+        let Some(executable) = resolve_executable(&state) else {
             return no_hakiri();
         };
         let spawner = Spawner::hakiri(&executable);
@@ -199,6 +213,8 @@ pub fn generate_with_saved_model(
 pub struct HakiriStatus {
     pub available: bool,
     pub commit_message_model: Option<String>,
+    /// The saved executable location, or `None` when automatic discovery is in use (R7).
+    pub executable_path: Option<String>,
 }
 
 /// Report whether a Hakiri executable can be found and which commit-message model is saved.
@@ -207,7 +223,9 @@ pub struct HakiriStatus {
 /// and its picker when Hakiri is not installed, while everything else stays usable (R9).
 #[tauri::command]
 pub fn hakiri_status(state: State<'_, Arc<AppState>>) -> HakiriStatus {
-    let available = resolve::resolve().is_some();
+    let saved = saved_executable(&state);
+    let available = resolve::resolve_configured(saved.as_deref()).is_some();
+    let executable_path = saved.map(|path| path.to_string_lossy().into_owned());
     let commit_message_model = state
         .config
         .lock()
@@ -219,6 +237,7 @@ pub fn hakiri_status(state: State<'_, Arc<AppState>>) -> HakiriStatus {
     HakiriStatus {
         available,
         commit_message_model,
+        executable_path,
     }
 }
 
@@ -230,16 +249,18 @@ pub fn hakiri_status(state: State<'_, Arc<AppState>>) -> HakiriStatus {
 /// one listing at a time and an extra call returns `listed:false` instead of starting another child
 /// (SEC-2, USR-003). The permit is released when the listing returns, including on a panic.
 #[tauri::command]
-pub async fn hakiri_models() -> ModelListing {
+pub async fn hakiri_models(state: State<'_, Arc<AppState>>) -> Result<ModelListing, String> {
     let Some(_permit) = models::listing_gate().try_enter() else {
-        return ModelListing::unlisted();
+        return Ok(ModelListing::unlisted());
     };
-    let Some(executable) = resolve::resolve() else {
-        return ModelListing::unlisted();
+    let Some(executable) = resolve_executable(&state) else {
+        return Ok(ModelListing::unlisted());
     };
-    tauri::async_runtime::spawn_blocking(move || models::list(&executable))
-        .await
-        .unwrap_or_default()
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || models::list(&executable))
+            .await
+            .unwrap_or_default(),
+    )
 }
 
 /// Save (or clear, when blank) the commit-message model choice in the core (R10, A2).
@@ -249,6 +270,16 @@ pub fn set_hakiri_commit_message_model(
     model: Option<String>,
 ) -> Result<(), String> {
     state.config.lock().set_hakiri_commit_message_model(model)
+}
+
+/// Save (or clear, when blank) the Hakiri executable location in the per-user config folder (R7).
+#[tauri::command]
+pub fn set_hakiri_executable(
+    state: State<'_, Arc<AppState>>,
+    path: Option<String>,
+) -> Result<(), String> {
+    let mut store = HakiriLocationStore::load(&state.config_dir);
+    store.set(path)
 }
 
 /// Cancel a generation by request id. A cancel that arrives before the request registered is

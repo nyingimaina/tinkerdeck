@@ -1,0 +1,29 @@
+{
+  "summary": "Mostly consistent, but the design's save-time executable check is weaker than R7 requires, its saved-but-unreported model option conflicts with R6's reported-only list, and R5's typed-fallback acceptance line contradicts R5's own edge case and R6.",
+  "conflicts": [
+    {
+      "requirement": "R7",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "R7 requires a save-time error and no replacement when the chosen file is not an existing executable, but the design's only save-time check is that the value is an existing absolute file, so an existing non-executable path is committed and replaces the working configuration.",
+      "evidence": "R7: 'Choosing a file that is not an existing executable shows an error and does not replace the working configuration.' Design: 'asks a plain resolver function to trim/blank-clear and reject anything that is not an existing absolute file before the ConfigStore commits, so a bad choice never replaces the working one.'"
+    },
+    {
+      "requirement": "R6",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "R6 says the model list is populated only from the models Hakiri reports and grouped by the tool that provides them; the design deliberately adds a saved model that Hakiri did not report as a select option, which is neither reported nor groupable by a reporting tool, so the list cannot meet R6 as written.",
+      "evidence": "R6: 'populated only from the models Hakiri reports (`hakiri --models`) for tools installed on the machine' and 'The model list shows the models Hakiri reports, grouped by the tool that provides them.' Design: 'a saved-but-unreported model kept visible as an option'."
+    },
+    {
+      "requirement": "R5",
+      "against": "R6",
+      "kind": "requirement",
+      "owner": "requirements",
+      "why": "R5's acceptance line allows the typed identifier only for tools Hakiri reports cannot list models, while R5's own edge case and R6's edge case require the typed fallback when no executable is found or the listing fails/times out, where no tool reports anything; both cannot hold, so the builder must say which wins.",
+      "evidence": "R5: 'The typed-identifier option appears only for tools Hakiri reports cannot list models.' R5 edge case: 'No Hakiri executable is found: the model control explains that models cannot be listed and offers the typed fallback.' R6 edge case: 'When the listing fails or times out, the screen falls back to the typed identifier and explains why.'"
+    }
+  ]
+}

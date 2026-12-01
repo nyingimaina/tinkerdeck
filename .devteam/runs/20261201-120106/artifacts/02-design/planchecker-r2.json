@@ -1,0 +1,13 @@
+{
+  "summary": "One scope problem: the design stores and registers the new Hakiri executable setting by editing old core files (the config model, ConfigStore and command registry) without stating why new code plus an adapter cannot do it, and without characterization-first tests for those old files.",
+  "conflicts": [
+    {
+      "requirement": "R7",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "R7's new saved executable location is implemented by changing files the compatibility layer leaves old (src-tauri/src/model.rs, src-tauri/src/config.rs, src-tauri/src/lib.rs), and the old App-level test src/App.hakiri.test.tsx. The design says only that the value lives in the existing config file and that the command is registered; it never explains why a new features/hakiri adapter plus new code in the new place cannot persist and register the value, and A3 only freezes the settings screen tests, not these old files' current behaviour.",
+      "evidence": "Design scope: \"src-tauri/src/model.rs\", \"src-tauri/src/config.rs\", \"src-tauri/src/lib.rs\", \"src/App.hakiri.test.tsx\"; summary: \"The saved path lives in the existing per-user config file as an optional hakiri.executable field\". Compatibility layer: \"Everything in src-tauri/src outside features/ and shared/ ... is old.\" and \"Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).\""
+    }
+  ]
+}

@@ -1,0 +1,315 @@
+{
+  "summary": "Built the frontend half (slice 1 of 2) of revision 2. The Hakiri settings screen now loads status once and, when Hakiri is available, one bounded model listing; models are chosen from a tool-grouped dropdown built only from hakiri --models, with a marked option for a saved model Hakiri no longer reports, and a typed identifier only where no usable list exists (Hakiri missing, listing failed/timed out, no installed tools, or a specific tool reports it cannot list models). Selecting saves immediately through set_hakiri_commit_message_model; Test still uses the shown model. A new Hakiri location row shows the saved path or Automatic discovery, Browse uses the new pickExecutable dialog wrapper, Use automatic discovery clears it, cancelling changes nothing, and a rejected save keeps the previous location. Added HakiriStatus.executablePath, api.setHakiriExecutable and pickExecutable. The Rust location store/commands are left for slice 2 as the slice plan requires. Build and targeted tests pass; the full window suite has one pre-existing, out-of-scope failure in src/App.version.test.tsx (it hardcodes 2.6.0 while the repo is 2.7.0 and was already failing before this work). Slice 2 (core) of revision 2 is built on top of the already-committed frontend. Added src-tauri/src/features/hakiri/settings.rs with HakiriLocationStore, which reads/writes hakiri-settings.json in the per-user app config folder with atomic-write/.bak rotation, accepts only an empty value (clear) or an absolute existing file, treats a corrupt file as no saved location and never touches ConfigStore (A1, R7). Added resolve::resolve_configured/resolve_configured_with so a saved location takes precedence over HAKIRI_BIN, the app folder, the LOCALAPPDATA folders and PATH, and a stale saved path deliberately does not fall back so Test can surface it (R7). commands.rs now reports executablePath in hakiri_status, resolves status/models/Generate through the saved location, turns hakiri_models into a State-aware command returning Result\u003CModelListing, String\u003E, and adds the thin set_hakiri_executable command; mod.rs declares settings and lib.rs gains the single appended generate_handler! entry (A4). The frontend pieces from the earlier attempt (tool-grouped model dropdown with per-tool typed fallback and saved-but-unreported option, location picker/clear, one bounded listing per open, immediate saves) remain and pass. Rust new tests 10/10, existing hakiri.rs 67/67, clippy -D warnings clean, npm run lint clean, targeted vitest 48/48, npm run build passes. Full vitest: 995 pass, with the one pre-existing out-of-scope failure src/App.version.test.tsx (hardcodes 2.6.0 while the repo is 2.7.0; that file is not in the design scope).",
+  "tests": [
+    {
+      "name": "R6 groups only installed tools that can list models, keyed by tool",
+      "file": "src/features/hakiri/modelChoices.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R5 falls back to typing when no Hakiri is found",
+      "file": "src/features/hakiri/modelChoices.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 falls back to typing when the listing failed or timed out",
+      "file": "src/features/hakiri/modelChoices.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 does not fall back while the listing is still loading",
+      "file": "src/features/hakiri/modelChoices.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 reports the reasons a usable list cannot be shown instead of inventing one",
+      "file": "src/features/hakiri/modelChoices.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 keeps a list for a tool that can list models and marks only the tool that cannot",
+      "file": "src/features/hakiri/modelChoices.test.ts",
+      "requirements": [
+        "R5",
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 keeps a saved model Hakiri no longer reports as its own option",
+      "file": "src/features/hakiri/modelChoices.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 does not mark a saved model that Hakiri still reports",
+      "file": "src/features/hakiri/modelChoices.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 falls back to the tool id when Hakiri gives no title",
+      "file": "src/features/hakiri/modelChoices.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R7 saves a chosen location through set_hakiri_executable with its path",
+      "file": "src/api/tauri.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 clears the location through set_hakiri_executable with a null path",
+      "file": "src/api/tauri.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 pickExecutable opens an executable-filtered file picker and returns the chosen path",
+      "file": "src/api/tauri.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 pickExecutable returns null when the developer cancels the picker",
+      "file": "src/api/tauri.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R3 choosing a model from the list saves it through the existing setting and touches nothing else",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 when Hakiri is not found the control explains it and offers the typed fallback, not an empty dropdown",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 when the model listing fails the control explains why and offers the typed fallback",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 only the tool that cannot list models gets the typed identifier while the other stays selectable",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 a known list is a dropdown with no typed model that could bypass it",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 the developer can set a known model from the list without typing",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R6 groups the reported models by tool and saves the chosen one",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 keeps a saved model that Hakiri no longer reports as a marked option",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 says so when Hakiri reports no installed tools instead of showing an empty dropdown",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 keeps the typed identifier for a tool that cannot list its models and saves it",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 shows a tool\u0027s full 500-model list without dropping choices and stays usable",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 falls back to the typed identifier when the listing times out and explains why",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R7 shows automatic discovery and saves the path chosen with the file picker",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 shows a saved location and cancelling the picker leaves it unchanged",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 clearing the location saves empty and returns to automatic discovery",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 a rejected location save keeps the previous location and shows an error",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 accepts a chosen path with spaces and non-English characters",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "A2 opening the screen reads status once and starts one listing even under StrictMode",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "A2 choosing a model starts no further listing",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "A2 saving a location re-reads status and starts one replacement listing",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R3 saving the model from the settings screen keeps an in-progress commit message in the Git drawer",
+      "file": "src/App.hakiri.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "r7_no_saved_location_uses_the_existing_automatic_search",
+      "file": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_a_saved_location_takes_precedence_over_automatic_discovery",
+      "file": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "a1_saving_an_existing_absolute_file_writes_only_the_path_and_reloads",
+      "file": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "a1_clearing_the_location_returns_to_automatic_discovery",
+      "file": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "a1_a_relative_or_missing_path_is_rejected_and_keeps_the_previous_location",
+      "file": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "a1_a_corrupt_settings_file_is_treated_as_no_saved_location",
+      "file": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_a_path_with_spaces_and_non_english_characters_is_saved_and_used",
+      "file": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_a_stale_saved_location_does_not_fall_back_to_automatic_discovery",
+      "file": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_an_existing_file_that_is_not_hakiri_is_accepted_and_only_test_reveals_it",
+      "file": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "a1_saving_a_location_does_not_change_the_saved_commit_message_model",
+      "file": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": [
+        "R7"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

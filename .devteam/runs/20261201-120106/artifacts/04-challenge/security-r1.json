@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/settings.rs",
+      "line": 91,
+      "evidence": "validate() accepts any value that is_absolute() and is_file(), which includes UNC/network paths such as \\\\host\\share\\hakiri.exe; resolve_configured_with (src-tauri/src/features/hakiri/resolve.rs:93) then calls path.is_file() synchronously on every hakiri_status/hakiri_models/Generate, so a saved UNC path performs SMB I/O (and can leak NTLM credentials / block the command) whenever the screen or drawer loads. R7 deliberately accepts any existing absolute file, so this is not a requirement breach; it is a hardening risk.",
+      "description": "Saving an executable from a network share (UNC path) makes the core probe that remote file synchronously on status, listing and generation. Restrict accepted locations to local fixed drives (or defer/limit the reachability check) so a stale or hostile share cannot hang the settings/commit UI or trigger outbound SMB authentication."
+    }
+  ],
+  "verifications": []
+}

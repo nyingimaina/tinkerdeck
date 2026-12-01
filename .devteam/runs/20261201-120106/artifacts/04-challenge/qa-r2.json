@@ -1,0 +1,27 @@
+{
+  "findings": [
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "line": 403,
+      "evidence": "The R7 edge case 'the saved location no longer exists later: the screen shows it and Test fails clearly rather than crashing, and the developer can clear it' is proven only at the resolver boundary (src-tauri/tests/hakiri_settings.rs:188-202, r7_a_stale_saved_location_does_not_fall_back_to_automatic_discovery). The screen test at HakiriSettings.test.tsx:403 sets executablePath but keeps available:true, so no screen test exercises the stale state where executablePath is set and available is false. No test asserts that the stale path is still shown, that Test reports the failure, or that Use automatic discovery clears it in that state. The code currently does this (reload at HakiriSettings.tsx:96 always sets savedPath, and runTest at :222-228 reports an unlisted listing as a clear failure), so this is a proof gap, not a behaviour breach.",
+      "description": "The stale-saved-location screen behaviour of R7 is not covered by a screen test; only the core resolver is tested. Add a HakiriSettings test with executablePath set and available:false that asserts the path is still displayed, Test shows the clear failure, and Use automatic discovery clears it."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "line": 312,
+      "evidence": "R6 acceptance 4 says the settings model list and the commit drawer's model list come from the same Hakiri report and show the same choices for reported models. The settings grouping test (HakiriSettings.test.tsx:312) and the drawer grouping test (src/features/git/ChangesView.generate.test.tsx:324) each feed their own hand-written api.hakiriModels mock and assert their own optgroups. No test drives one report through both surfaces and asserts the option sets agree, so a divergence in one list (for example filtering a tool on one side only) would leave both tests green.",
+      "description": "R6 acceptance 4 (settings list and commit drawer list agree for reported models) has no test that binds both surfaces to the same Hakiri report. Add a test that feeds one report through both the settings screen and the drawer and asserts their model options match."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src-tauri/tests/hakiri_settings.rs:278-306 adds r6_a_tool_with_more_than_500_models_is_truncated_to_500. It builds 600 unique models (model-0000 ... model-0599) and feeds them through listing_for -> models::list_with -> parse/normalize, then asserts listing.tools[0].models.len() == 500 with first model-0000 and last model-0499. Removing or changing the MAX_MODELS_PER_TOOL guard at src-tauri/src/features/hakiri/models.rs:261 makes this assertion fail, so the 500-model bound is now exercised end to end. No production code changed. The Challenge 'Core: tests' check passed after the change (checks.jsonl, hakiri_settings.rs hash 3BAA62F1) and 'Core: the app compiles' passed."
+    }
+  ]
+}

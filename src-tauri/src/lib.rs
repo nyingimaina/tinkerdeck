@@ -208,6 +208,7 @@ pub fn run() {
             features::hakiri::commands::hakiri_status,
             features::hakiri::commands::hakiri_models,
             features::hakiri::commands::set_hakiri_commit_message_model,
+            features::hakiri::commands::set_hakiri_executable,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| {

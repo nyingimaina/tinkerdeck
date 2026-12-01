@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/models.rs",
+      "line": 261,
+      "evidence": "The 'at most 500 models per tool' bound is enforced only by `if models.len() >= MAX_MODELS_PER_TOOL { break; }` (models.rs:261, constant at :34), and no test exercises it. The core cap test `r10_a_long_listing_is_grouped_deduplicated_and_capped` (src-tauri/tests/hakiri.rs:1386-1407) uses 80 tools with only two models each and only asserts the 64-tool cap. The sole 500-model test, 'R6 shows a tool's full 500-model list...' (src/features/hakiri/HakiriSettings.test.tsx:365-375), feeds exactly 500 models straight into the mocked screen and asserts 501 options; it never goes through models::list/normalize. Deleting the MAX_MODELS_PER_TOOL guard would leave every test green.",
+      "description": "R6 acceptance says the list is bounded to at most 500 models per tool, but the 500 bound has no test that could fail if it were removed. Add a core test feeding 501+ models for one tool (e.g. through models::list/list_with) and assert the result is truncated to 500, mirroring the existing 80-tool cap test."
+    },
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/commands.rs",
+      "line": 96,
+      "evidence": "Acceptance 3 says the saved executable must be used 'for status, model listing, Test and Generate'. Only the plain resolver is tested: `resolve_configured_with` in src-tauri/tests/hakiri_settings.rs:39/64/182/200. There is no test that hakiri_status (commands.rs:225-242), hakiri_models (:252-264) or Generate (:161-175) actually call resolve_executable instead of the automatic `resolve()`. The wiring is visible and trivial, so this is advisory, not blocking.",
+      "description": "Consider one test that drives the saved location through the command/plain-function boundary so a future switch back to automatic discovery would be caught."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "line": 344,
+      "evidence": "The R6 edge 'when no installed tools or models are found, the screen says so' is only screen-tested for the no-tools case ('R6 says so when Hakiri reports no installed tools...', line 344). The 'tools installed but none can list models' state (modelChoices fallback 'noModels', modelChoices.ts:82) is covered only by the unit test at src/features/hakiri/modelChoices.test.ts:69-76; no screen test renders that state and asserts the typed fallback plus the 'cannot list their models' explanation.",
+      "description": "A screen test for an all-unlistable listing (every tool listsModels:false) would pin the no-models branch of the edge case, which currently is only proven at the helper level."
+    }
+  ],
+  "verifications": []
+}

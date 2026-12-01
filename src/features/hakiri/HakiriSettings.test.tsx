@@ -1,17 +1,24 @@
+import { StrictMode } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HakiriToolModels, ModelListing } from "../../api/tauri";
 
-const { api } = vi.hoisted(() => ({
+const { api, pickExecutable } = vi.hoisted(() => ({
   api: {
     hakiriStatus: vi.fn(),
     hakiriModels: vi.fn(),
     setHakiriCommitMessageModel: vi.fn(),
+    setHakiriExecutable: vi.fn(),
     hakiriGenerateCommitMessage: vi.fn(),
   },
+  pickExecutable: vi.fn(),
 }));
-vi.mock("../../api/tauri", () => ({ api, errorText: (e: unknown) => (typeof e === "string" ? e : String(e)) }));
+vi.mock("../../api/tauri", () => ({
+  api,
+  pickExecutable,
+  errorText: (e: unknown) => (typeof e === "string" ? e : String(e)),
+}));
 
 import { HakiriSettings } from "./HakiriSettings";
 
@@ -26,68 +33,83 @@ const tool = (over: Partial<HakiriToolModels> = {}): HakiriToolModels => ({
   ...over,
 });
 const listing = (over: Partial<ModelListing> = {}): ModelListing => ({ listed: true, tools: [tool()], ...over });
+const partial = (): ModelListing =>
+  listing({
+    tools: [
+      tool({ id: "claude", title: "Claude", models: ["sonnet"] }),
+      tool({ id: "legacy", title: "Legacy", listsModels: false, models: [], error: "cannot list" }),
+    ],
+  });
 
 const renderScreen = () => render(<HakiriSettings onClose={vi.fn()} />);
 const dialog = () => screen.getByRole("dialog", { name: "Hakiri settings" });
-const modelInput = () => within(dialog()).getByLabelText("Commit-message model");
+
+async function loadedSelect() {
+  await within(dialog()).findByRole("option", { name: "Hakiri default" });
+  return within(dialog()).getByRole("combobox", { name: "Commit-message model" }) as HTMLSelectElement;
+}
+async function loadedTyped() {
+  return within(dialog()).findByRole("textbox", { name: "Commit-message model" });
+}
 const testButton = () => within(dialog()).getByRole("button", { name: "Test" });
-const saveButton = () => within(dialog()).getByRole("button", { name: "Save" });
 
 beforeEach(() => {
   api.hakiriStatus.mockReset();
-  api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: null });
+  api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: null, executablePath: null });
   api.hakiriModels.mockReset();
   api.hakiriModels.mockResolvedValue(listing());
   api.setHakiriCommitMessageModel.mockReset();
   api.setHakiriCommitMessageModel.mockResolvedValue(undefined);
+  api.setHakiriExecutable.mockReset();
+  api.setHakiriExecutable.mockResolvedValue(undefined);
   api.hakiriGenerateCommitMessage.mockReset();
+  pickExecutable.mockReset();
+  pickExecutable.mockResolvedValue(null);
 });
 
-describe("Hakiri settings screen (R3)", () => {
-  it("R3 shows the saved model and availability immediately, without running a model listing", async () => {
-    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus" });
+describe("Hakiri settings screen (R3, A3)", () => {
+  it("R3 shows the saved model and availability and reads the model listing once on open", async () => {
+    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus", executablePath: null });
     renderScreen();
 
     expect(await within(dialog()).findByText(/Hakiri is available on this machine/)).toBeInTheDocument();
-    expect(within(dialog()).getByText("opus")).toBeInTheDocument();
-    expect(modelInput()).toHaveValue("opus");
-    expect(api.hakiriModels).not.toHaveBeenCalled();
+    const select = await loadedSelect();
+    expect(select).toHaveValue("opus");
+    expect(within(dialog()).getByText(/Model Hakiri uses now/)).toBeInTheDocument();
+    expect(api.hakiriModels).toHaveBeenCalledTimes(1);
   });
 
   it("R3 opening before any model is saved says no model is chosen, without an error", async () => {
     renderScreen();
 
     expect(await within(dialog()).findByText(/No model chosen/)).toBeInTheDocument();
-    expect(modelInput()).toHaveValue("");
+    const select = await loadedSelect();
+    expect(select).toHaveValue("");
     expect(within(dialog()).queryByRole("alert")).toBeNull();
   });
 
-  it("R3 saves the trimmed model through the existing setting and touches nothing else", async () => {
-    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus" });
+  it("R3 choosing a model from the list saves it through the existing setting and touches nothing else", async () => {
+    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus", executablePath: null });
     renderScreen();
-    await waitFor(() => expect(modelInput()).toHaveValue("opus"));
+    const select = await loadedSelect();
 
-    await userEvent.clear(modelInput());
-    await userEvent.type(modelInput(), "  sonnet  ");
-    await userEvent.click(saveButton());
+    await userEvent.selectOptions(select, "sonnet");
 
     await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("sonnet"));
     expect(api.setHakiriCommitMessageModel).toHaveBeenCalledTimes(1);
-    expect(modelInput()).toHaveValue("sonnet");
-    expect(within(dialog()).getByText("sonnet")).toBeInTheDocument();
+    expect(select).toHaveValue("sonnet");
     expect(await within(dialog()).findByText(/Saved\. Commit messages will use/)).toBeInTheDocument();
-    // Saving the model never generates, commits or lists models.
+    // Saving the model never generates, commits or lists models again.
     expect(api.hakiriGenerateCommitMessage).not.toHaveBeenCalled();
-    expect(api.hakiriModels).not.toHaveBeenCalled();
+    expect(api.hakiriModels).toHaveBeenCalledTimes(1);
   });
 
-  it("R3 clearing the model saves it empty so Hakiri's own default is used", async () => {
-    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus" });
+  it("R3 clearing the model chooses Hakiri default and saves it empty", async () => {
+    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus", executablePath: null });
     renderScreen();
-    await waitFor(() => expect(modelInput()).toHaveValue("opus"));
+    const select = await loadedSelect();
 
-    await userEvent.clear(modelInput());
-    await userEvent.click(saveButton());
+    await userEvent.selectOptions(select, "");
 
     await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith(null));
     expect(await within(dialog()).findByText(/Hakiri will use its own default model/)).toBeInTheDocument();
@@ -95,54 +117,50 @@ describe("Hakiri settings screen (R3)", () => {
   });
 
   it("R3 a failed save keeps the previous model in effect and shows an error", async () => {
-    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus" });
+    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus", executablePath: null });
     api.setHakiriCommitMessageModel.mockRejectedValue("The config file is locked.");
     renderScreen();
-    await waitFor(() => expect(modelInput()).toHaveValue("opus"));
+    const select = await loadedSelect();
 
-    await userEvent.clear(modelInput());
-    await userEvent.type(modelInput(), "sonnet");
-    await userEvent.click(saveButton());
+    await userEvent.selectOptions(select, "sonnet");
 
     const error = await within(dialog()).findByRole("alert");
     expect(error).toHaveTextContent("Could not save the model.");
     expect(error).toHaveTextContent("The config file is locked.");
     expect(error).toHaveTextContent("The previously saved model is still in effect.");
-    expect(within(dialog()).getByText("opus")).toBeInTheDocument();
+    expect(select).toHaveValue("opus");
   });
 });
 
 describe("Hakiri settings Test action (R4, A2)", () => {
   it("R4 passes when Hakiri starts and the shown model appears in the returned list, without generating or saving", async () => {
-    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus" });
+    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus", executablePath: null });
     renderScreen();
-    await waitFor(() => expect(modelInput()).toHaveValue("opus"));
+    await loadedSelect();
 
     await userEvent.click(testButton());
 
     expect(await within(dialog()).findByText(/Test passed: Hakiri started and reported the model/)).toBeInTheDocument();
-    expect(api.hakiriModels).toHaveBeenCalledTimes(1);
+    expect(api.hakiriModels).toHaveBeenCalledTimes(2);
     expect(api.hakiriGenerateCommitMessage).not.toHaveBeenCalled();
     expect(api.setHakiriCommitMessageModel).not.toHaveBeenCalled();
   });
 
   it("R4 passes with no model shown and says Hakiri's default will be used", async () => {
     renderScreen();
-    await within(dialog()).findByText(/No model chosen/);
+    await loadedSelect();
 
     await userEvent.click(testButton());
 
     expect(await within(dialog()).findByText(/No specific model is selected/)).toBeInTheDocument();
   });
 
-  it("R4 uses the model currently shown, including an unsaved change, and does not save it", async () => {
-    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus" });
-    api.hakiriModels.mockResolvedValue(listing({ tools: [tool({ models: ["sonnet"] })] }));
+  it("R4 uses the model currently shown, including a typed change, and does not save it", async () => {
+    api.hakiriModels.mockResolvedValue(partial());
     renderScreen();
-    await waitFor(() => expect(modelInput()).toHaveValue("opus"));
+    const typed = await within(dialog()).findByRole("textbox", { name: "Model identifier for Legacy" });
 
-    await userEvent.clear(modelInput());
-    await userEvent.type(modelInput(), "sonnet");
+    await userEvent.type(typed, "sonnet");
     await userEvent.click(testButton());
 
     expect(await within(dialog()).findByText(/Test passed: Hakiri started and reported the model/)).toBeInTheDocument();
@@ -152,7 +170,7 @@ describe("Hakiri settings Test action (R4, A2)", () => {
   it("R4 fails clearly when Hakiri cannot be started", async () => {
     api.hakiriModels.mockRejectedValue("hakiri was not found");
     renderScreen();
-    await within(dialog()).findByText(/No model chosen/);
+    await loadedTyped();
 
     await userEvent.click(testButton());
 
@@ -164,7 +182,7 @@ describe("Hakiri settings Test action (R4, A2)", () => {
   it("R4 fails clearly when the listing is not usable", async () => {
     api.hakiriModels.mockResolvedValue({ listed: false, tools: [] });
     renderScreen();
-    await within(dialog()).findByText(/No model chosen/);
+    await loadedTyped();
 
     await userEvent.click(testButton());
 
@@ -177,7 +195,7 @@ describe("Hakiri settings Test action (R4, A2)", () => {
   it("R4 reports no models available when Hakiri returns a usable list with no installed tools", async () => {
     api.hakiriModels.mockResolvedValue(listing({ tools: [tool({ found: false, ready: false, models: [] })] }));
     renderScreen();
-    await within(dialog()).findByText(/No model chosen/);
+    await loadedTyped();
 
     await userEvent.click(testButton());
 
@@ -186,13 +204,11 @@ describe("Hakiri settings Test action (R4, A2)", () => {
   });
 
   it("R4 reports a typed model that no returned list contains instead of silently passing", async () => {
-    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus" });
-    api.hakiriModels.mockResolvedValue(listing({ tools: [tool({ models: ["opus", "sonnet"] })] }));
+    api.hakiriModels.mockResolvedValue(partial());
     renderScreen();
-    await waitFor(() => expect(modelInput()).toHaveValue("opus"));
+    const typed = await within(dialog()).findByRole("textbox", { name: "Model identifier for Legacy" });
 
-    await userEvent.clear(modelInput());
-    await userEvent.type(modelInput(), "ghost-model");
+    await userEvent.type(typed, "ghost-model");
     await userEvent.click(testButton());
 
     const alert = await within(dialog()).findByRole("alert");
@@ -201,7 +217,7 @@ describe("Hakiri settings Test action (R4, A2)", () => {
     expect(within(dialog()).queryByText(/Test passed/)).toBeNull();
   });
 
-  it("R4/A2 pressing Test twice quickly starts at most one listing", async () => {
+  it("R4/A2 pressing Test twice quickly starts at most one further listing", async () => {
     let resolve!: (value: ModelListing) => void;
     api.hakiriModels.mockReturnValue(
       new Promise<ModelListing>((r) => {
@@ -209,14 +225,15 @@ describe("Hakiri settings Test action (R4, A2)", () => {
       }),
     );
     renderScreen();
-    await within(dialog()).findByText(/No model chosen/);
+    await within(dialog()).findByText(/Hakiri is available on this machine/);
 
     await userEvent.click(testButton());
-    const running = within(dialog()).getByRole("button", { name: "Testing…" });
+    const running = within(dialog()).getByRole("button", { name: "Testing." });
     expect(running).toBeDisabled();
     await userEvent.click(running);
 
-    expect(api.hakiriModels).toHaveBeenCalledTimes(1);
+    // One listing on open plus exactly one for the running Test.
+    expect(api.hakiriModels).toHaveBeenCalledTimes(2);
 
     resolve(listing());
     expect(await within(dialog()).findByText(/Test passed/)).toBeInTheDocument();
@@ -225,9 +242,10 @@ describe("Hakiri settings Test action (R4, A2)", () => {
   it("R4/A2 a later failure replaces the earlier success instead of leaving it visible", async () => {
     api.hakiriModels
       .mockResolvedValueOnce(listing())
+      .mockResolvedValueOnce(listing())
       .mockRejectedValueOnce("Hakiri stopped responding");
     renderScreen();
-    await within(dialog()).findByText(/No model chosen/);
+    await loadedSelect();
 
     await userEvent.click(testButton());
     expect(await within(dialog()).findByText(/Test passed/)).toBeInTheDocument();
@@ -235,5 +253,255 @@ describe("Hakiri settings Test action (R4, A2)", () => {
     await userEvent.click(testButton());
     expect(await within(dialog()).findByText(/Test failed/)).toBeInTheDocument();
     expect(within(dialog()).queryByText(/Test passed/)).toBeNull();
+  });
+});
+
+describe("Hakiri settings model control (R5)", () => {
+  it("R5 when Hakiri is not found the control explains it and offers the typed fallback, not an empty dropdown", async () => {
+    api.hakiriStatus.mockResolvedValue({ available: false, commitMessageModel: null, executablePath: null });
+    renderScreen();
+
+    expect(await within(dialog()).findByText(/Hakiri was not found on this machine/)).toBeInTheDocument();
+    const typed = await loadedTyped();
+    expect(typed).toBeInTheDocument();
+    expect(within(dialog()).queryByRole("combobox")).toBeNull();
+    expect(within(dialog()).getByText(/Hakiri was not found, so its models cannot be listed/)).toBeInTheDocument();
+    expect(api.hakiriModels).not.toHaveBeenCalled();
+  });
+
+  it("R5 when the model listing fails the control explains why and offers the typed fallback", async () => {
+    api.hakiriModels.mockRejectedValue("Hakiri timed out");
+    renderScreen();
+
+    const typed = await loadedTyped();
+    expect(typed).toBeInTheDocument();
+    expect(within(dialog()).queryByRole("combobox")).toBeNull();
+    expect(within(dialog()).getByText(/the listing failed or timed out/)).toBeInTheDocument();
+  });
+
+  it("R5 only the tool that cannot list models gets the typed identifier while the other stays selectable", async () => {
+    api.hakiriModels.mockResolvedValue(partial());
+    renderScreen();
+    const select = await loadedSelect();
+
+    expect(within(select).getByRole("option", { name: "sonnet" })).toBeInTheDocument();
+    expect(within(dialog()).getByRole("textbox", { name: "Model identifier for Legacy" })).toBeInTheDocument();
+    expect(within(dialog()).queryByRole("textbox", { name: "Model identifier for Claude" })).toBeNull();
+    expect(within(dialog()).queryByRole("textbox", { name: "Commit-message model" })).toBeNull();
+  });
+
+  it("R5 a known list is a dropdown with no typed model that could bypass it", async () => {
+    renderScreen();
+    await loadedSelect();
+
+    expect(within(dialog()).queryByRole("textbox")).toBeNull();
+  });
+
+  it("R5 the developer can set a known model from the list without typing", async () => {
+    renderScreen();
+    const select = await loadedSelect();
+
+    await userEvent.selectOptions(select, "sonnet");
+
+    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("sonnet"));
+    expect(within(dialog()).queryByRole("textbox")).toBeNull();
+  });
+});
+
+describe("Hakiri settings model list (R6)", () => {
+  it("R6 groups the reported models by tool and saves the chosen one", async () => {
+    api.hakiriModels.mockResolvedValue(
+      listing({
+        tools: [
+          tool({ id: "claude", title: "Claude", models: ["opus"] }),
+          tool({ id: "gemini", title: "Gemini", models: ["pro", "flash"] }),
+        ],
+      }),
+    );
+    renderScreen();
+    const select = await loadedSelect();
+
+    expect(within(select).getAllByRole("group").map((group) => group.getAttribute("label"))).toEqual([
+      "Claude",
+      "Gemini",
+    ]);
+
+    await userEvent.selectOptions(select, "pro");
+    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("pro"));
+  });
+
+  it("R6 keeps a saved model that Hakiri no longer reports as a marked option", async () => {
+    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "retired-model", executablePath: null });
+    renderScreen();
+    const select = await loadedSelect();
+
+    expect(select).toHaveValue("retired-model");
+    expect(
+      within(select).getByRole("option", { name: /retired-model \(saved; not reported by Hakiri\)/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("R6 says so when Hakiri reports no installed tools instead of showing an empty dropdown", async () => {
+    api.hakiriModels.mockResolvedValue(listing({ tools: [] }));
+    renderScreen();
+
+    expect(await within(dialog()).findByText(/Hakiri reported no installed tools/)).toBeInTheDocument();
+    expect(await loadedTyped()).toBeInTheDocument();
+    expect(within(dialog()).queryByRole("combobox")).toBeNull();
+  });
+
+  it("R6 keeps the typed identifier for a tool that cannot list its models and saves it", async () => {
+    api.hakiriModels.mockResolvedValue(partial());
+    renderScreen();
+    await loadedSelect();
+
+    const typed = within(dialog()).getByRole("textbox", { name: "Model identifier for Legacy" });
+    await userEvent.type(typed, "legacy-model");
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("legacy-model"));
+  });
+
+  it("R6 shows a tool's full 500-model list without dropping choices and stays usable", async () => {
+    const models = Array.from({ length: 500 }, (_, i) => `model-${i + 1}`);
+    api.hakiriModels.mockResolvedValue(listing({ tools: [tool({ id: "big", title: "Big", models })] }));
+    renderScreen();
+    const select = await loadedSelect();
+
+    expect(within(select).getAllByRole("option")).toHaveLength(501);
+
+    await userEvent.selectOptions(select, "model-500");
+    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("model-500"));
+  });
+
+  it("R6 falls back to the typed identifier when the listing times out and explains why", async () => {
+    api.hakiriModels.mockRejectedValue("hakiri --models timed out");
+    renderScreen();
+
+    expect(await loadedTyped()).toBeInTheDocument();
+    expect(within(dialog()).getByText(/the listing failed or timed out/)).toBeInTheDocument();
+  });
+});
+
+describe("Hakiri settings location (R7)", () => {
+  it("R7 shows automatic discovery and saves the path chosen with the file picker", async () => {
+    pickExecutable.mockResolvedValue("C:\\Program Files\\Hakiri\\hakiri.exe");
+    renderScreen();
+    await loadedSelect();
+
+    expect(within(dialog()).getByText("Automatic discovery")).toBeInTheDocument();
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Browse" }));
+
+    await waitFor(() =>
+      expect(api.setHakiriExecutable).toHaveBeenCalledWith("C:\\Program Files\\Hakiri\\hakiri.exe"),
+    );
+    expect(
+      await within(dialog()).findByText("C:\\Program Files\\Hakiri\\hakiri.exe"),
+    ).toBeInTheDocument();
+  });
+
+  it("R7 shows a saved location and cancelling the picker leaves it unchanged", async () => {
+    api.hakiriStatus.mockResolvedValue({
+      available: true,
+      commitMessageModel: null,
+      executablePath: "C:\\Tools\\hakiri.exe",
+    });
+    pickExecutable.mockResolvedValue(null);
+    renderScreen();
+    await loadedSelect();
+
+    expect(within(dialog()).getByText("C:\\Tools\\hakiri.exe")).toBeInTheDocument();
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Browse" }));
+
+    await waitFor(() => expect(pickExecutable).toHaveBeenCalledWith("C:\\Tools\\hakiri.exe"));
+    expect(api.setHakiriExecutable).not.toHaveBeenCalled();
+    expect(within(dialog()).getByText("C:\\Tools\\hakiri.exe")).toBeInTheDocument();
+  });
+
+  it("R7 clearing the location saves empty and returns to automatic discovery", async () => {
+    api.hakiriStatus.mockResolvedValue({
+      available: true,
+      commitMessageModel: null,
+      executablePath: "C:\\Tools\\hakiri.exe",
+    });
+    renderScreen();
+    await loadedSelect();
+
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Use automatic discovery" }));
+
+    await waitFor(() => expect(api.setHakiriExecutable).toHaveBeenCalledWith(null));
+    expect(await within(dialog()).findByText(/automatic discovery for Hakiri/)).toBeInTheDocument();
+    expect(within(dialog()).getByText("Automatic discovery")).toBeInTheDocument();
+  });
+
+  it("R7 a rejected location save keeps the previous location and shows an error", async () => {
+    api.hakiriStatus.mockResolvedValue({
+      available: true,
+      commitMessageModel: "opus",
+      executablePath: "C:\\Old\\hakiri.exe",
+    });
+    pickExecutable.mockResolvedValue("C:\\New\\hakiri.exe");
+    api.setHakiriExecutable.mockRejectedValue("That file does not exist.");
+    renderScreen();
+    await loadedSelect();
+
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Browse" }));
+
+    const alert = await within(dialog()).findByRole("alert");
+    expect(alert).toHaveTextContent("Could not save the Hakiri location.");
+    expect(alert).toHaveTextContent("That file does not exist.");
+    expect(alert).toHaveTextContent("The previous location is still in effect.");
+    expect(within(dialog()).getByText("C:\\Old\\hakiri.exe")).toBeInTheDocument();
+  });
+
+  it("R7 accepts a chosen path with spaces and non-English characters", async () => {
+    pickExecutable.mockResolvedValue("C:\\Program Files\\Hakíri 日本\\hakiri.exe");
+    renderScreen();
+    await loadedSelect();
+
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Browse" }));
+
+    await waitFor(() =>
+      expect(api.setHakiriExecutable).toHaveBeenCalledWith("C:\\Program Files\\Hakíri 日本\\hakiri.exe"),
+    );
+    expect(await within(dialog()).findByText("C:\\Program Files\\Hakíri 日本\\hakiri.exe")).toBeInTheDocument();
+  });
+});
+
+describe("Hakiri settings listing discipline (A2)", () => {
+  it("A2 opening the screen reads status once and starts one listing even under StrictMode", async () => {
+    render(
+      <StrictMode>
+        <HakiriSettings onClose={vi.fn()} />
+      </StrictMode>,
+    );
+    await within(dialog()).findByText(/Hakiri is available on this machine/);
+    await loadedSelect();
+
+    expect(api.hakiriStatus).toHaveBeenCalledTimes(1);
+    expect(api.hakiriModels).toHaveBeenCalledTimes(1);
+  });
+
+  it("A2 choosing a model starts no further listing", async () => {
+    renderScreen();
+    const select = await loadedSelect();
+
+    await userEvent.selectOptions(select, "sonnet");
+    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("sonnet"));
+
+    expect(api.hakiriModels).toHaveBeenCalledTimes(1);
+  });
+
+  it("A2 saving a location re-reads status and starts one replacement listing", async () => {
+    pickExecutable.mockResolvedValue("C:\\Tools\\hakiri.exe");
+    renderScreen();
+    await loadedSelect();
+    expect(api.hakiriStatus).toHaveBeenCalledTimes(1);
+    expect(api.hakiriModels).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Browse" }));
+
+    await waitFor(() => expect(api.hakiriStatus).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.hakiriModels).toHaveBeenCalledTimes(2));
   });
 });

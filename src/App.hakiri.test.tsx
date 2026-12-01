@@ -15,7 +15,7 @@ vi.mock("./api/tauri", () => {
     "saveWorkspaces", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
     "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchWorkspace", "setFavourite", "checkUpdate",
     "downloadUpdate", "applyUpdate", "setUpdateSettings", "gitSwitch", "gitFetch", "gitPull", "gitPush", "gitSync",
-    "hakiriGenerateCommitMessage", "hakiriCancelGenerate", "setHakiriCommitMessageModel",
+    "hakiriGenerateCommitMessage", "hakiriCancelGenerate", "setHakiriCommitMessageModel", "setHakiriExecutable",
   ];
   for (const n of names) h.api[n] = vi.fn(async () => undefined);
   for (const n of ["detectWorkspace", "suggestCommands", "listSubfolders", "dockerContainers", "gitChanges", "gitLog", "gitCommitFiles"])
@@ -28,7 +28,7 @@ vi.mock("./api/tauri", () => {
     { id: "powershell.exe", name: "Windows PowerShell", path: "a" },
     { id: "pwsh.exe", name: "PowerShell 7", path: "b" },
   ]);
-  h.api.hakiriStatus = vi.fn(async () => ({ available: true, commitMessageModel: null }));
+  h.api.hakiriStatus = vi.fn(async () => ({ available: true, commitMessageModel: null, executablePath: null }));
   h.api.hakiriModels = vi.fn(async () => ({
     listed: true,
     tools: [{ id: "claude", title: "Claude", found: true, ready: true, listsModels: true, models: ["opus"], error: null }],
@@ -40,6 +40,7 @@ vi.mock("./api/tauri", () => {
     onTerminalState: vi.fn(async () => () => {}),
     onCloseRequested: vi.fn(async () => () => {}),
     pickFolder: vi.fn(async () => null),
+    pickExecutable: vi.fn(async () => null),
     errorText: (e: unknown) => String(e),
   };
 });
@@ -91,7 +92,7 @@ beforeEach(() => {
   h.states = [];
   h.repo = repo();
   h.api.gitChanges = vi.fn(async () => [{ path: "a.txt", status: "M", staged: false, conflict: false }]);
-  h.api.hakiriStatus = vi.fn(async () => ({ available: true, commitMessageModel: null }));
+  h.api.hakiriStatus = vi.fn(async () => ({ available: true, commitMessageModel: null, executablePath: null }));
   localStorage.clear();
 });
 
@@ -122,10 +123,10 @@ describe("Hakiri settings entry points (R3)", () => {
     expect(box).toHaveValue("wip: keep me");
 
     const settings = await openFromUtilities();
-    const field = within(settings).getByLabelText("Commit-message model");
-    await userEvent.clear(field);
-    await userEvent.type(field, "opus");
-    await userEvent.click(within(settings).getByRole("button", { name: "Save" }));
+    // R5/R6 replaced the typed field with the tool-grouped dropdown, so pick the model from it.
+    await within(settings).findByRole("option", { name: "opus" });
+    const field = within(settings).getByRole("combobox", { name: "Commit-message model" });
+    await userEvent.selectOptions(field, "opus");
 
     await waitFor(() => expect(h.api.setHakiriCommitMessageModel).toHaveBeenCalledWith("opus"));
     expect(await within(settings).findByText(/Saved\. Commit messages will use/)).toBeInTheDocument();

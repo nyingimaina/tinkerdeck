@@ -33,6 +33,8 @@ export interface CommitMessageSuggestion {
 export interface HakiriStatus {
   available: boolean;
   commitMessageModel: string | null;
+  /** The saved Hakiri executable, or null when automatic discovery is in use (R7). */
+  executablePath: string | null;
 }
 
 /** One AI tool and the models Hakiri reports for it (R10). */
@@ -123,6 +125,8 @@ export const api = {
   hakiriModels: () => invoke<ModelListing>("hakiri_models"),
   setHakiriCommitMessageModel: (model: string | null) =>
     invoke<void>("set_hakiri_commit_message_model", { model }),
+  setHakiriExecutable: (path: string | null) =>
+    invoke<void>("set_hakiri_executable", { path }),
   gitLog: (workspaceId: string, limit: number) => invoke<CommitInfo[]>("git_log", { workspaceId, limit }),
   gitCommitFiles: (workspaceId: string, hash: string) =>
     invoke<CommitFile[]>("git_commit_files", { workspaceId, hash }),
@@ -164,6 +168,17 @@ export const onCloseRequested = (cb: (running: number) => void): Promise<Unliste
 
 export async function pickFolder(defaultPath?: string): Promise<string | null> {
   const r = await open({ directory: true, multiple: false, defaultPath });
+  return typeof r === "string" ? r : null;
+}
+
+/** Pick the Hakiri executable with the file picker; null when the developer cancels (R7). */
+export async function pickExecutable(defaultPath?: string): Promise<string | null> {
+  const r = await open({
+    directory: false,
+    multiple: false,
+    defaultPath,
+    filters: [{ name: "Hakiri executable", extensions: ["exe"] }],
+  });
   return typeof r === "string" ? r : null;
 }
 

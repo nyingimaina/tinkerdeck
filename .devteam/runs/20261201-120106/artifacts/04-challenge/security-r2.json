@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/settings.rs",
+      "line": 94,
+      "evidence": "validate() accepts any value that is_absolute() && is_file(), which includes UNC shares such as \\\\host\\share\\hakiri.exe (both checks succeed for an existing remote file). resolve_configured_with (src-tauri/src/features/hakiri/resolve.rs:90) then calls path.is_file() synchronously on the saved path on every hakiri_status/hakiri_models/Generate, and hakiri_status (src-tauri/src/features/hakiri/commands.rs:227) plus set_hakiri_executable (commands.rs:282, which validates the just-picked path) are non-async #[tauri::command]s that run on the main thread. So saving a network path from the file picker makes status/listing/Generate probe that remote file on the UI thread, which can block the settings and commit screens while Windows SMB times out and can send the user's NTLM authentication to an attacker-controlled share. R7 deliberately accepts any existing absolute file, so this is not a requirement breach; it is the same hardening root cause raised in round 1.",
+      "description": "A saved executable on a network (UNC) path is probed synchronously, on the main thread for status and the save command, on every screen open and Generate. A stale or hostile share can freeze the UI for the SMB timeout and trigger outbound NTLM authentication. Restrict accepted locations to local fixed drives (or move the reachability check off the main thread) so a chosen share cannot hang the settings/commit UI or leak credentials."
+    }
+  ],
+  "verifications": []
+}

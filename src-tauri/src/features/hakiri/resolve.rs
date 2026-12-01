@@ -75,3 +75,19 @@ pub fn resolve_with(sources: &Sources) -> Option<PathBuf> {
 pub fn resolve() -> Option<PathBuf> {
     resolve_with(&Sources::from_environment())
 }
+
+/// Resolve the configured executable: a saved location wins outright, otherwise automatic discovery.
+///
+/// A saved location that is no longer an existing file is deliberately *not* replaced by automatic
+/// discovery, so Test can report the stale choice and the screen can offer to clear it (R7, A1).
+pub fn resolve_configured(saved: Option<&Path>) -> Option<PathBuf> {
+    resolve_configured_with(&Sources::from_environment(), saved)
+}
+
+/// The testable form of [`resolve_configured`] with injected sources.
+pub fn resolve_configured_with(sources: &Sources, saved: Option<&Path>) -> Option<PathBuf> {
+    match saved {
+        Some(path) => path.is_file().then(|| path.to_path_buf()),
+        None => resolve_with(sources),
+    }
+}

@@ -1,0 +1,21 @@
+{
+  "summary": "The design's single-typed fallback for a partial model listing contradicts R5's required per-tool fallback, and its one unwirtualized select of up to 32,000 options collides with EFF-002.",
+  "conflicts": [
+    {
+      "requirement": "R5",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "R5 requires the typed identifier to appear only for the specific tool Hakiri reports cannot list models, while every other tool keeps its selectable list. The design instead drops the whole control to a single typed identifier plus Save whenever any tool in a partial listing cannot list models, which removes the list for tools that can list models.",
+      "evidence": "R5 acceptance: 'The screen does not offer a typed model option for a tool that Hakiri reports can list its models.' R5 edge case: 'Hakiri reports that one tool cannot list its models while another can: only that tool gets the typed identifier, the other stays a selectable list.' Design summary: 'A typed identifier plus Save remains only when the app cannot enumerate a usable list (Hakiri missing, the listing failed or timed out, no installed tools, or the installed tools cannot list models, including a partial listing where a tool reports it cannot list its models).'"
+    },
+    {
+      "requirement": "R6",
+      "against": "EFF-002",
+      "kind": "rule",
+      "owner": "design",
+      "why": "R6 allows up to 64 tools each reporting up to 500 models, i.e. as many as 32,000 options, and the design renders every one of them as <option> elements in one native <select> that is only memoized. EFF-002 requires long lists to be paged or virtualized, so the design's only mitigation (memoization) does not meet the rule.",
+      "evidence": "R6 fact: 'tools returned by hakiri --models: at-most 64 tools' and 'models listed per tool: at-most 500 models'. Design: 'one <optgroup> per installed tool that reports listsModels with at least one model ... the model list is the bounded hakiri --models report (at most 64 tools and 500 models each), built once per report and memoized', with no paging or virtualization. EFF-002: 'long lists are paged or virtualized'."
+    }
+  ]
+}

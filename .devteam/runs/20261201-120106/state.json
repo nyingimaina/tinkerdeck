@@ -1,0 +1,1310 @@
+{
+  "runId": "20261201-120106",
+  "options": {
+    "browser": "end",
+    "visible": false,
+    "document": false,
+    "referenceFolders": [],
+    "grantedFolders": []
+  },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "2E5B8E2BBD0E04FA05F95C1B45BBCFA6516E391C75693C7E36C0A9CE55E6647A",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
+  "isVerification": false,
+  "stageSeconds": {
+    "define": 96.97528510000001,
+    "design": 3580.7944755999997,
+    "build": 1885.0247967,
+    "challenge": 1059.3503657
+  },
+  "timeCapExtensions": {},
+  "stageClockStart": {
+    "design": 1603.7642551,
+    "define": 0.0106655,
+    "build": 1705.5092895,
+    "challenge": 606.4810889,
+    "prove": 0
+  },
+  "featureRequest": "This is revision 2 of 2 of a larger feature. Build only this revision.\r\n\r\nThe whole feature, as the person asked for it:\r\n# Commit message box squashed: move picker and Generate to a second row (and 1 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nTwo separate pieces of work were agreed. First, the commit-message row in the Git drawer must be restructured so the message box gets its own full-width row and the model picker plus Generate move to a row below, because today all three share one narrow flex row and the box is squashed to roughly one character per line. Second, a new Hakiri settings screen is wanted, aimed at novices, that configures the model (as a dropdown, not typing) and the Hakiri executable location (chosen with a file picker, not typing), plus a Test action. The drawer fix is ready to build now; the settings screen is defined except for what Test should actually check and which models/tools Hakiri reports on the developer\u0027s machine.\r\n\r\n## What to build or fix\r\n\r\n### 1. Commit message box squashed: move picker and Generate to a second row (confirmed)\r\nIn the Git Changes drawer, give the commit message textarea its own full-width row, and put the model picker and the Generate button on a row beneath it. Today the textarea, picker and button are all children of one flex row (.msgRow); the textarea is flex:1 with min-width:0, the picker reserves flex-basis 220px, and Generate is flex:none, so inside the drawer\u0027s narrow default width the textarea collapses and the message wraps to about one character per line. The agreed fix is layout-only: do not change the Generate action, model saving, commit logic, or the drawer\u0027s own width. On the lower row, the working default is picker fills the row and Generate keeps its natural size on the right (the developer was offered an alternative of keeping the picker at a fixed 220px); the second row should not render when Generate is unavailable, mirroring the existing conditional render. Note: the exact one-character-per-line rendering was inferred from the CSS, not visually reproduced, but the restructure removes the interaction regardless.\r\n\r\nEvidence:\r\n- src/features/git/ChangesView.tsx:102-161 (.msgRow contains textarea, modelPicker, Generate)\r\n- src/features/git/Git.module.css:371-379 (.msgRow display:flex; .msgRow .msgBox flex:1; min-width:0)\r\n- src/features/git/Git.module.css:380-390 (.generate flex:none)\r\n- src/features/git/Git.module.css:449-455 (.modelPicker flex:0 1 220px)\r\n- src/features/git/GitDrawer.tsx:44-46 (SidePane mounted without sidePaneWidth, so package default 25%)\r\n- src/features/apps/SidePane.tsx:121-144 (sidePane config, no width passed)\r\n- node_modules/jattac.libs.web.zest-responsive-layout/docs/api.md:29 (default sidePaneWidth 25%)\r\n- git log --oneline -- src/features/git/ChangesView.tsx src/features/git/Git.module.css (9d1cf38, b51c431)\r\n- developer message: \u0027Message box on its own full-width row; picker and Generate below\u0027\r\n\r\n### 2. New Hakiri settings screen: model dropdown, executable location, Test (confirmed)\r\nAdd a novice-oriented settings screen for Hakiri with three controls. (1) Model: a dropdown reusing the existing tool-grouped model data that comes from \u0060hakiri --models\u0060 (do not have the app read opencode directly; Hakiri reports which tools it finds and, per tool, whether it can list models). Keep the existing typed-identifier fallback only for tools Hakiri says cannot list models. Selecting a model must continue saving to the existing setting \u0060hakiri.commitMessage.model\u0060 via the existing \u0060set_hakiri_commit_message_model\u0060 command. (2) Hakiri location: a way to choose the hakiri executable with a file-picker Browse button rather than typing, which takes precedence over the fixed automatic search (HAKIRI_BIN, app folder, two LOCALAPPDATA folders, PATH). This needs a new stored config field and a new command/resolution path, because today only the model is stored and the executable location is not configurable; the saved path lives in the per-user app config folder, never the repo. (3) Test: a button to verify the configured/model state; what exactly it should check is not yet settled (see open questions). There is no settings screen today; the only settings surface is the Help dialog\u0027s Updates block, so this is a new surface. The Model dropdown markup is currently written inline in the commit view, not a shared component, so it can reuse the data but not a ready-made control. Proposed (not confirmed) entry point is the Utilities menu and the command palette next to Help.\r\n\r\nEvidence:\r\n- src/features/git/ChangesView.tsx:111-148 (tool-grouped dropdown, typed fallback, inline in commit view)\r\n- src/features/git/useCommitMessageGenerate.ts:141-148 (loads hakiriModels and listing.tools)\r\n- src-tauri/src/features/hakiri/models.rs:78-106 (\u0060hakiri --models\u0060 one-shot, unlisted fallback)\r\n- src-tauri/src/features/hakiri/models.rs:61-76 (HakiriToolModels: listsModels, models, error)\r\n- src-tauri/src/features/hakiri/models.rs:22-34 (bounds: 64 tools, 500 models/tool, 15s timeout)\r\n- src-tauri/src/features/hakiri/resolve.rs:46-66 (fixed resolution order; no saved override)\r\n- src-tauri/src/model.rs:116-132 (only hakiri.commitMessage.model is stored)\r\n- src-tauri/src/config.rs:226-234 (set_hakiri_commit_message_model saves only the model)\r\n- src/state/model.ts:57-64 (window Config has no hakiri field)\r\n- src/api/tauri.ts:122-125 (hakiri_status, hakiri_models, set_hakiri_commit_message_model commands)\r\n- src/features/command-palette/CommandPalette.tsx:261-296 (Help dialog is the only settings surface)\r\n- src/App.tsx:61, 1226-1240 (HelpDialog lazy-mounted in App)\r\n- src-tauri/src/lib.rs:60, 82-88 (config stored in per-user app config dir)\r\n- developer message: \u0027Model, Hakiri location, and Test\u0027\r\n\r\n## Not part of this\r\n- Changing the Git drawer\u0027s width or the SidePane default 25% width; the fix is only the inner row layout.\r\n- Having the app read opencode or other model sources directly; model data must come from \u0060hakiri --models\u0060.\r\n- Deciding which AI tools Hakiri can enumerate models for; that is Hakiri\u0027s own behaviour and not verifiable from this repo.\r\n- Adding a Hakiri version/health probe beyond what the Test button needs; no --version/--help probe exists in the repo.\r\n- Storing any secret (tokens, keys) for tools; settings stay in the per-user config folder and must not be committed.\r\n- Any change to Generate action, commit logic, or model-save semantics.\r\n\r\n## Not settled yet (do not treat as fact)\r\n- What should the Test button check (e.g. executable found and runs, \u0060hakiri --models\u0060 returns a valid listing, model resolvable, tool readiness)? Not settled.\r\n- What \u0060hakiri --models\u0060 reports on the developer\u0027s machine (which tools and models, and whether opencode models are actually enumerable); no real output is recorded in the repo and the assistant could not run it.\r\n- Exact entry point for the settings screen (proposed Utilities menu and command palette next to Help, but not confirmed).\r\n- On the lower row after the layout fix, should the picker fill the width (proposed default) or stay a fixed 220px?\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: In the Git Changes drawer, the commit message box sits on its own full-width row in the commit area, so at the drawer\u0027s default width it shows readable lines of more than one character.\r\n  - Done when: At the drawer\u0027s default width the commit message box spans the width of the commit area and shows lines longer than one character\r\n  - Done when: The developer can read and type a commit message normally without resizing the drawer\r\n  - Done when: Generating and committing still use the typed message exactly as before\r\n- **R2**: The model selector and the Generate button sit together on a row directly below the full-width commit message box, and both remain visible and usable.\r\n  - Done when: The model selector and Generate button are visible below the message box without the developer scrolling or resizing the drawer\r\n  - Done when: The developer can still choose a model and press Generate as before\r\n  - Done when: When Generate is not available, the row beneath the message box does not appear\r\n- **R3**: The app provides a Hakiri settings screen where the developer can see Hakiri\u0027s current settings, including the commit-message model and the Hakiri executable location, change them and save them.\r\n  - Done when: The Hakiri settings screen can be opened from the app\r\n  - Done when: The screen shows the settings Hakiri is currently using, including the model and, when one has been chosen, the Hakiri location\r\n  - Done when: Changing a setting and saving it means reopening the screen shows the new value\r\n- **R4**: The Hakiri settings screen includes a test action that checks Hakiri responds with the current configuration and shows the result to the developer.\r\n  - Done when: Pressing the test action shows whether Hakiri responded\r\n  - Done when: A successful test shows a success message\r\n  - Done when: A failed test shows an error message instead of doing nothing or crashing\r\n- **R5**: On the Hakiri settings screen, wherever the valid values are known, the developer chooses from a dropdown or other selectable option instead of typing a value.\r\n  - Done when: Settings with a known set of valid values are offered as dropdowns or selectable options\r\n  - Done when: The developer can configure Hakiri without typing a value the app already knows\r\n- **R6**: The model setting on the Hakiri settings screen is chosen from a dropdown or selectable list of the models Hakiri reports for tools installed on the machine, rather than typed by the developer.\r\n  - Done when: The model list shows the models Hakiri reports, grouped by the tool that provides them\r\n  - Done when: Choosing a model from the list saves that model without the developer typing its name\r\n- **R7**: The Hakiri settings screen lets the developer choose the Hakiri executable location using a file picker rather than typing a path, and a location the developer chooses takes precedence over the automatic search for hakiri.exe.\r\n  - Done when: Clicking the location control opens a file picker to choose the Hakiri executable\r\n  - Done when: After saving, the app uses the chosen location instead of the automatically found one\r\n  - Done when: The developer can fall back to automatic discovery by leaving the location unset\r\n\r\nNot part of this: Changing what the Generate action does or produces; Changing how the selected model is saved; Changing the commit logic or what gets committed; Styling or layout of other drawers and screens; Changing how Hakiri itself discovers, lists or reports models; Installing, updating or uninstalling tools and models on the machine; A general settings framework for parts of the app other than Hakiri\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiVHdvIHJlbGF0ZWQgY2hhbmdlcyBmb3IgZGV2ZWxvcGVycyB3aG8gdXNlIHRoZSBHaXQgQ2hhbmdlcyBkcmF3ZXIuIEZpcnN0LCB0aGUgY29tbWl0IG1lc3NhZ2UgYm94IG1vdmVzIG9udG8gaXRzIG93biBmdWxsLXdpZHRoIHJvdywgd2l0aCB0aGUgbW9kZWwgc2VsZWN0b3IgYW5kIEdlbmVyYXRlIGJ1dHRvbiBvbiBhIHJvdyBkaXJlY3RseSBiZW5lYXRoIGl0LCBzbyBhdCB0aGUgZHJhd2VyXHUwMDI3cyBkZWZhdWx0IDI1JSB3aWR0aCB0aGUgbWVzc2FnZSBib3ggaXMgcmVhZGFibGUgd2hpbGUgY2hvb3NpbmcgYSBtb2RlbCwgZ2VuZXJhdGluZyBhbmQgY29tbWl0dGluZyBrZWVwIHdvcmtpbmcgYXMgYmVmb3JlLiBTZWNvbmQsIHRoZSBhcHAgZ2FpbnMgYSBIYWtpcmkgc2V0dGluZ3Mgc2NyZWVuIHdoZXJlIGEgZGV2ZWxvcGVyLCBpbmNsdWRpbmcgYSBub3ZpY2UsIGNhbiBzZXQgdGhlIGNvbW1pdC1tZXNzYWdlIG1vZGVsIGZyb20gYSBkcm9wZG93biBvZiB0aGUgbW9kZWxzIEhha2lyaSByZXBvcnRzIGZvciB0b29scyBpbnN0YWxsZWQgb24gdGhlIG1hY2hpbmUsIGNob29zZSB0aGUgSGFraXJpIGV4ZWN1dGFibGUgbG9jYXRpb24gd2l0aCBhIGZpbGUgcGlja2VyLCBhbmQgcnVuIGEgdGVzdDsgaXQgdXNlcyBkcm9wZG93bnMgYW5kIHNlbGVjdGFibGUgb3B0aW9ucyBpbnN0ZWFkIG9mIGZyZWUgdGV4dCB3aGVyZXZlciB0aGUgdmFsaWQgY2hvaWNlcyBhcmUga25vd24uIiwicmVxdWlyZW1lbnRzIjpbeyJpZCI6IlIxIiwidGV4dCI6IkluIHRoZSBHaXQgQ2hhbmdlcyBkcmF3ZXIsIHRoZSBjb21taXQgbWVzc2FnZSBib3ggc2l0cyBvbiBpdHMgb3duIGZ1bGwtd2lkdGggcm93IGluIHRoZSBjb21taXQgYXJlYSwgc28gYXQgdGhlIGRyYXdlclx1MDAyN3MgZGVmYXVsdCB3aWR0aCBpdCBzaG93cyByZWFkYWJsZSBsaW5lcyBvZiBtb3JlIHRoYW4gb25lIGNoYXJhY3Rlci4iLCJhY2NlcHRhbmNlIjpbIkF0IHRoZSBkcmF3ZXJcdTAwMjdzIGRlZmF1bHQgd2lkdGggdGhlIGNvbW1pdCBtZXNzYWdlIGJveCBzcGFucyB0aGUgd2lkdGggb2YgdGhlIGNvbW1pdCBhcmVhIGFuZCBzaG93cyBsaW5lcyBsb25nZXIgdGhhbiBvbmUgY2hhcmFjdGVyIiwiVGhlIGRldmVsb3BlciBjYW4gcmVhZCBhbmQgdHlwZSBhIGNvbW1pdCBtZXNzYWdlIG5vcm1hbGx5IHdpdGhvdXQgcmVzaXppbmcgdGhlIGRyYXdlciIsIkdlbmVyYXRpbmcgYW5kIGNvbW1pdHRpbmcgc3RpbGwgdXNlIHRoZSB0eXBlZCBtZXNzYWdlIGV4YWN0bHkgYXMgYmVmb3JlIl0sInJhdGlvbmFsZSI6IkF0IHRoZSBkZWZhdWx0IGRyYXdlciB3aWR0aCB0aGUgcHJldmlvdXMgc2luZ2xlLXJvdyBsYXlvdXQgbGVmdCB0aGUgbWVzc2FnZSBib3ggYWxtb3N0IG5vIHdpZHRoLCBzbyBhIGRldmVsb3BlciBjb3VsZCBub3QgcmVhZCBvciB0eXBlIGEgY29tbWl0IG1lc3NhZ2Ugbm9ybWFsbHkuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQXQgYSBuYXJyb3cgd2luZG93IHdpZHRoIHRoZSBtZXNzYWdlIGJveCBrZWVwcyB0aGUgZnVsbCB3aWR0aCBvZiB0aGUgY29tbWl0IGFyZWEgaW5zdGVhZCBvZiBjb2xsYXBzaW5nIGJhY2sgdG8gYWJvdXQgb25lIGNoYXJhY3RlciBwZXIgbGluZSIsIk9wZW5pbmcgdGhlIGRyYXdlciBhdCBpdHMgZGVmYXVsdCB3aWR0aCBpbW1lZGlhdGVseSBzaG93cyBhIHVzYWJsZSBtZXNzYWdlIGJveCB3aXRob3V0IHRoZSBkZXZlbG9wZXIgaGF2aW5nIHRvIHJlc2l6ZSB0aGUgZHJhd2VyIGZpcnN0Il0sInBpdGZhbGxzIjpbIlRoZSBjaGFuZ2UgbXVzdCBub3QgYWx0ZXIgdGhlIEdlbmVyYXRlIGFjdGlvbiwgbW9kZWwgc2F2aW5nIG9yIGNvbW1pdCBsb2dpYyIsIlRoZSBtZXNzYWdlIGJveCBtdXN0IG5vdCBiZSBzcXVlZXplZCBieSB0aGUgbW9kZWwgc2VsZWN0b3Igb3IgR2VuZXJhdGUgYnV0dG9uIHNoYXJpbmcgaXRzIHJvdyJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlIyIiwidGV4dCI6IlRoZSBtb2RlbCBzZWxlY3RvciBhbmQgdGhlIEdlbmVyYXRlIGJ1dHRvbiBzaXQgdG9nZXRoZXIgb24gYSByb3cgZGlyZWN0bHkgYmVsb3cgdGhlIGZ1bGwtd2lkdGggY29tbWl0IG1lc3NhZ2UgYm94LCBhbmQgYm90aCByZW1haW4gdmlzaWJsZSBhbmQgdXNhYmxlLiIsImFjY2VwdGFuY2UiOlsiVGhlIG1vZGVsIHNlbGVjdG9yIGFuZCBHZW5lcmF0ZSBidXR0b24gYXJlIHZpc2libGUgYmVsb3cgdGhlIG1lc3NhZ2UgYm94IHdpdGhvdXQgdGhlIGRldmVsb3BlciBzY3JvbGxpbmcgb3IgcmVzaXppbmcgdGhlIGRyYXdlciIsIlRoZSBkZXZlbG9wZXIgY2FuIHN0aWxsIGNob29zZSBhIG1vZGVsIGFuZCBwcmVzcyBHZW5lcmF0ZSBhcyBiZWZvcmUiLCJXaGVuIEdlbmVyYXRlIGlzIG5vdCBhdmFpbGFibGUsIHRoZSByb3cgYmVuZWF0aCB0aGUgbWVzc2FnZSBib3ggZG9lcyBub3QgYXBwZWFyIl0sInJhdGlvbmFsZSI6Ik1vdmluZyB0aGUgbW9kZWwgc2VsZWN0b3IgYW5kIEdlbmVyYXRlIGJ1dHRvbiB1bmRlciB0aGUgbWVzc2FnZSBib3gga2VlcHMgdGhlIG1lc3NhZ2UgYm94IHJlYWRhYmxlIHdoaWxlIGtlZXBpbmcgbW9kZWwgY2hvaWNlIGFuZCBnZW5lcmF0aW9uIHJlYWNoYWJsZS4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJBdCBhIG5hcnJvdyB3aW5kb3cgd2lkdGggdGhlIG1vZGVsIHNlbGVjdG9yIGFuZCBHZW5lcmF0ZSBzdGF5IHJlYWNoYWJsZSByYXRoZXIgdGhhbiBiZWluZyBwdXNoZWQgb3V0IG9mIHZpZXciXSwicGl0ZmFsbHMiOlsiVGhlIGxvd2VyIHJvdyBtdXN0IG5vdCBvdmVybGFwIG9yIGNvdmVyIHRoZSBtZXNzYWdlIGJveCIsIk1ha2luZyB0aGUgbWVzc2FnZSBib3ggZnVsbCB3aWR0aCBtdXN0IG5vdCBwdXNoIHRoZSBtb2RlbCBzZWxlY3RvciBvciBHZW5lcmF0ZSBidXR0b24gb3V0IG9mIHJlYWNoIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjMiLCJ0ZXh0IjoiVGhlIGFwcCBwcm92aWRlcyBhIEhha2lyaSBzZXR0aW5ncyBzY3JlZW4gd2hlcmUgdGhlIGRldmVsb3BlciBjYW4gc2VlIEhha2lyaVx1MDAyN3MgY3VycmVudCBzZXR0aW5ncywgaW5jbHVkaW5nIHRoZSBjb21taXQtbWVzc2FnZSBtb2RlbCBhbmQgdGhlIEhha2lyaSBleGVjdXRhYmxlIGxvY2F0aW9uLCBjaGFuZ2UgdGhlbSBhbmQgc2F2ZSB0aGVtLiIsImFjY2VwdGFuY2UiOlsiVGhlIEhha2lyaSBzZXR0aW5ncyBzY3JlZW4gY2FuIGJlIG9wZW5lZCBmcm9tIHRoZSBhcHAiLCJUaGUgc2NyZWVuIHNob3dzIHRoZSBzZXR0aW5ncyBIYWtpcmkgaXMgY3VycmVudGx5IHVzaW5nLCBpbmNsdWRpbmcgdGhlIG1vZGVsIGFuZCwgd2hlbiBvbmUgaGFzIGJlZW4gY2hvc2VuLCB0aGUgSGFraXJpIGxvY2F0aW9uIiwiQ2hhbmdpbmcgYSBzZXR0aW5nIGFuZCBzYXZpbmcgaXQgbWVhbnMgcmVvcGVuaW5nIHRoZSBzY3JlZW4gc2hvd3MgdGhlIG5ldyB2YWx1ZSJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIGFza2VkIGZvciBhIHNldHRpbmdzIHNjcmVlbiB0byBjb25maWd1cmUgSGFraXJpLCBhbmQgdGhlIGFwcCBoYXMgbm8gc3VjaCBzY3JlZW4gdG9kYXkuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiT3BlbmluZyB0aGUgc2V0dGluZ3Mgc2NyZWVuIGJlZm9yZSBhbnkgSGFraXJpIHNldHRpbmcgaGFzIGJlZW4gc2F2ZWQgc2hvd3MgdXNhYmxlIGRlZmF1bHRzIG9yIGVtcHR5IHZhbHVlcyB3aXRob3V0IGFuIGVycm9yIiwiU2F2aW5nIHNldHRpbmdzIGRvZXMgbm90IGNoYW5nZSBvciBjbGVhciBhIGNvbW1pdCBtZXNzYWdlIHRoZSBkZXZlbG9wZXIgaGFzIGFscmVhZHkgdHlwZWQiXSwicGl0ZmFsbHMiOlsiU2F2aW5nIHNldHRpbmdzIG11c3Qgbm90IHJlc2V0IG9yIGNvcnJ1cHQgb3RoZXIgc2F2ZWQgc2V0dGluZ3MgdGhlIGRldmVsb3BlciBkaWQgbm90IHRvdWNoIiwiVGhlIHNldHRpbmdzIHNjcmVlbiBtdXN0IG5vdCBjaGFuZ2UgaG93IHRoZSBleGlzdGluZyBjb21taXQgZmxvdyBpbnZva2VzIEhha2lyaSBiZXlvbmQgdGhlIHZhbHVlcyB0aGUgZGV2ZWxvcGVyIHNhdmVzIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjQiLCJ0ZXh0IjoiVGhlIEhha2lyaSBzZXR0aW5ncyBzY3JlZW4gaW5jbHVkZXMgYSB0ZXN0IGFjdGlvbiB0aGF0IGNoZWNrcyBIYWtpcmkgcmVzcG9uZHMgd2l0aCB0aGUgY3VycmVudCBjb25maWd1cmF0aW9uIGFuZCBzaG93cyB0aGUgcmVzdWx0IHRvIHRoZSBkZXZlbG9wZXIuIiwiYWNjZXB0YW5jZSI6WyJQcmVzc2luZyB0aGUgdGVzdCBhY3Rpb24gc2hvd3Mgd2hldGhlciBIYWtpcmkgcmVzcG9uZGVkIiwiQSBzdWNjZXNzZnVsIHRlc3Qgc2hvd3MgYSBzdWNjZXNzIG1lc3NhZ2UiLCJBIGZhaWxlZCB0ZXN0IHNob3dzIGFuIGVycm9yIG1lc3NhZ2UgaW5zdGVhZCBvZiBkb2luZyBub3RoaW5nIG9yIGNyYXNoaW5nIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgYXNrZWQgZm9yIHRoZSBzZXR0aW5ncyBzY3JlZW4gdG8gdGVzdCBIYWtpcmksIHNvIGEgbm92aWNlIGNhbiBjb25maXJtIHRoZSBzZXR1cCB3b3JrcyBiZWZvcmUgcmVseWluZyBvbiBpdCB0byBnZW5lcmF0ZSBtZXNzYWdlcy4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJSdW5uaW5nIHRoZSB0ZXN0IHJlcGVhdGVkbHkgd29ya3MsIGFuZCBlYWNoIHJlc3VsdCByZXBsYWNlcyB0aGUgcHJldmlvdXMgcmVzdWx0IiwiVGVzdGluZyB3aGVuIEhha2lyaSBjYW5ub3QgYmUgZm91bmQgc2hvd3MgYSBjbGVhciBtZXNzYWdlIHJhdGhlciB0aGFuIGFuIHVuaGFuZGxlZCBlcnJvciJdLCJwaXRmYWxscyI6WyJUaGUgdGVzdCBtdXN0IG5vdCBnZW5lcmF0ZSBhIGNvbW1pdCBtZXNzYWdlLCBjb21taXQgYW55dGhpbmcsIG9yIG90aGVyd2lzZSBjaGFuZ2UgcHJvamVjdCBzdGF0ZSIsIkEgc3RhbGUgc3VjY2VzcyBtZXNzYWdlIG11c3Qgbm90IHJlbWFpbiB2aXNpYmxlIGFmdGVyIGEgbGF0ZXIgdGVzdCBmYWlscyJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI1IiwidGV4dCI6Ik9uIHRoZSBIYWtpcmkgc2V0dGluZ3Mgc2NyZWVuLCB3aGVyZXZlciB0aGUgdmFsaWQgdmFsdWVzIGFyZSBrbm93biwgdGhlIGRldmVsb3BlciBjaG9vc2VzIGZyb20gYSBkcm9wZG93biBvciBvdGhlciBzZWxlY3RhYmxlIG9wdGlvbiBpbnN0ZWFkIG9mIHR5cGluZyBhIHZhbHVlLiIsImFjY2VwdGFuY2UiOlsiU2V0dGluZ3Mgd2l0aCBhIGtub3duIHNldCBvZiB2YWxpZCB2YWx1ZXMgYXJlIG9mZmVyZWQgYXMgZHJvcGRvd25zIG9yIHNlbGVjdGFibGUgb3B0aW9ucyIsIlRoZSBkZXZlbG9wZXIgY2FuIGNvbmZpZ3VyZSBIYWtpcmkgd2l0aG91dCB0eXBpbmcgYSB2YWx1ZSB0aGUgYXBwIGFscmVhZHkga25vd3MiXSwicmF0aW9uYWxlIjoiVGhlIFVJIGlzIG1lYW50IGZvciBub3ZpY2VzLCBhbmQgc2VsZWN0YWJsZSBvcHRpb25zIGFyZSBlYXNpZXIgYW5kIGxlc3MgZXJyb3ItcHJvbmUgdGhhbiB0eXBpbmcuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiV2hlbiB0aGUgYXBwIGNhbm5vdCBkZXRlcm1pbmUgdGhlIHZhbGlkIHZhbHVlcywgdGhlIHNjcmVlbiBleHBsYWlucyB0aGlzIHJhdGhlciB0aGFuIHNob3dpbmcgYW4gZW1wdHkgZHJvcGRvd24gYXMgaWYgY2hvaWNlcyBleGlzdGVkIl0sInBpdGZhbGxzIjpbIlByZWZlcnJpbmcgc2VsZWN0YWJsZSBvcHRpb25zIG11c3Qgbm90IHJlbW92ZSB0aGUgZGV2ZWxvcGVyXHUwMDI3cyBhYmlsaXR5IHRvIHNldCBhIHZhbHVlIHRoZSBhcHAgY2Fubm90IGVudW1lcmF0ZSJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI2IiwidGV4dCI6IlRoZSBtb2RlbCBzZXR0aW5nIG9uIHRoZSBIYWtpcmkgc2V0dGluZ3Mgc2NyZWVuIGlzIGNob3NlbiBmcm9tIGEgZHJvcGRvd24gb3Igc2VsZWN0YWJsZSBsaXN0IG9mIHRoZSBtb2RlbHMgSGFraXJpIHJlcG9ydHMgZm9yIHRvb2xzIGluc3RhbGxlZCBvbiB0aGUgbWFjaGluZSwgcmF0aGVyIHRoYW4gdHlwZWQgYnkgdGhlIGRldmVsb3Blci4iLCJhY2NlcHRhbmNlIjpbIlRoZSBtb2RlbCBsaXN0IHNob3dzIHRoZSBtb2RlbHMgSGFraXJpIHJlcG9ydHMsIGdyb3VwZWQgYnkgdGhlIHRvb2wgdGhhdCBwcm92aWRlcyB0aGVtIiwiQ2hvb3NpbmcgYSBtb2RlbCBmcm9tIHRoZSBsaXN0IHNhdmVzIHRoYXQgbW9kZWwgd2l0aG91dCB0aGUgZGV2ZWxvcGVyIHR5cGluZyBpdHMgbmFtZSJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHNhaWQgSGFraXJpIHNob3VsZCByZWFkIGluc3RhbGxlZCBvcGVuY29kZSBtb2RlbHMgb24gdGhlIG1hY2hpbmUsIGFuZCBub3ZpY2VzIHNob3VsZCBwaWNrIGZyb20gYSBsaXN0IHJhdGhlciB0aGFuIHR5cGUgYSBtb2RlbCBpZGVudGlmaWVyLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIldoZW4gSGFraXJpIHJlcG9ydHMgdGhhdCBhIHRvb2wgY2Fubm90IGxpc3QgaXRzIG1vZGVscywgdGhlIHNjcmVlbiB0ZWxscyB0aGUgZGV2ZWxvcGVyIGFuZCBrZWVwcyB0aGUgZXhpc3RpbmcgdHlwZWQtaWRlbnRpZmllciBmYWxsYmFjayBpbnN0ZWFkIG9mIHNob3dpbmcgYW4gZW1wdHkgbGlzdCIsIldoZW4gbm8gaW5zdGFsbGVkIHRvb2xzIG9yIG1vZGVscyBhcmUgZm91bmQsIHRoZSBzY3JlZW4gc2F5cyBzbyByYXRoZXIgdGhhbiBzaG93aW5nIGFuIGVtcHR5IGRyb3Bkb3duIl0sInBpdGZhbGxzIjpbIlRoZSBtb2RlbCBsaXN0IG11c3QgcmVmbGVjdCB3aGF0IEhha2lyaSByZXBvcnRzIG9uIHRoZSBtYWNoaW5lIGFuZCBub3QgYSBoYXJkLWNvZGVkIGxpc3QiLCJUaGUgc2V0dGluZ3MgbW9kZWwgbGlzdCBhbmQgdGhlIGNvbW1pdCBzY3JlZW4gbW9kZWwgbGlzdCBtdXN0IGFncmVlLCBzbyB0aGUgZGV2ZWxvcGVyIHNlZXMgdGhlIHNhbWUgY2hvaWNlcyBpbiBib3RoIHBsYWNlcyJdLCJydWxlcyI6W10sImZhY3RzIjpbeyJzdWJqZWN0IjoidG9vbHMgcmV0dXJuZWQgYnkgaGFraXJpIC0tbW9kZWxzIiwiYXR0cmlidXRlIjoiY291bnQiLCJvcCI6ImF0LW1vc3QiLCJ2YWx1ZSI6IjY0IiwidW5pdCI6InRvb2xzIiwic2NvcGUiOiIifSx7InN1YmplY3QiOiJtb2RlbHMgbGlzdGVkIHBlciB0b29sIiwiYXR0cmlidXRlIjoiY291bnQiLCJvcCI6ImF0LW1vc3QiLCJ2YWx1ZSI6IjUwMCIsInVuaXQiOiJtb2RlbHMiLCJzY29wZSI6IiJ9XX0seyJpZCI6IlI3IiwidGV4dCI6IlRoZSBIYWtpcmkgc2V0dGluZ3Mgc2NyZWVuIGxldHMgdGhlIGRldmVsb3BlciBjaG9vc2UgdGhlIEhha2lyaSBleGVjdXRhYmxlIGxvY2F0aW9uIHVzaW5nIGEgZmlsZSBwaWNrZXIgcmF0aGVyIHRoYW4gdHlwaW5nIGEgcGF0aCwgYW5kIGEgbG9jYXRpb24gdGhlIGRldmVsb3BlciBjaG9vc2VzIHRha2VzIHByZWNlZGVuY2Ugb3ZlciB0aGUgYXV0b21hdGljIHNlYXJjaCBmb3IgaGFraXJpLmV4ZS4iLCJhY2NlcHRhbmNlIjpbIkNsaWNraW5nIHRoZSBsb2NhdGlvbiBjb250cm9sIG9wZW5zIGEgZmlsZSBwaWNrZXIgdG8gY2hvb3NlIHRoZSBIYWtpcmkgZXhlY3V0YWJsZSIsIkFmdGVyIHNhdmluZywgdGhlIGFwcCB1c2VzIHRoZSBjaG9zZW4gbG9jYXRpb24gaW5zdGVhZCBvZiB0aGUgYXV0b21hdGljYWxseSBmb3VuZCBvbmUiLCJUaGUgZGV2ZWxvcGVyIGNhbiBmYWxsIGJhY2sgdG8gYXV0b21hdGljIGRpc2NvdmVyeSBieSBsZWF2aW5nIHRoZSBsb2NhdGlvbiB1bnNldCJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIGFza2VkIGZvciB0aGUgSGFraXJpIGxvY2F0aW9uIG9uIHRoZSBzZXR0aW5ncyBzY3JlZW47IHRoZSBleGVjdXRhYmxlIGlzIGN1cnJlbnRseSBmb3VuZCBvbmx5IGJ5IGF1dG9tYXRpYyBzZWFyY2ggd2l0aCBubyBvdmVycmlkZSwgYW5kIGEgZmlsZSBwaWNrZXIgYXZvaWRzIG5vdmljZXMgdHlwaW5nIHBhdGhzLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkNhbmNlbGxpbmcgdGhlIGZpbGUgcGlja2VyIGxlYXZlcyB0aGUgcHJldmlvdXNseSBjaG9zZW4gbG9jYXRpb24gb3IgdGhlIGF1dG9tYXRpYyBkaXNjb3ZlcnkgdW5jaGFuZ2VkIiwiQ2hvb3NpbmcgYSBmaWxlIHRoYXQgaXMgbm90IGEgd29ya2luZyBIYWtpcmkgZXhlY3V0YWJsZSBzaG93cyBhbiBlcnJvciByYXRoZXIgdGhhbiBzaWxlbnRseSBmYWlsaW5nIiwiUmVvcGVuaW5nIHRoZSBzY3JlZW4gc2hvd3MgdGhlIGN1cnJlbnRseSBjaG9zZW4gbG9jYXRpb24iLCJXaGVuIG5vIGxvY2F0aW9uIGhhcyBiZWVuIGNob3NlbiwgdGhlIGV4aXN0aW5nIGF1dG9tYXRpYyBzZWFyY2ggc3RpbGwgZmluZHMgSGFraXJpIHdpdGhvdXQgdGhlIGRldmVsb3BlciBkb2luZyBhbnl0aGluZyJdLCJwaXRmYWxscyI6WyJDaG9vc2luZyBhIGxvY2F0aW9uIG11c3Qgbm90IHByZXZlbnQgdGhlIGV4aXN0aW5nIGF1dG9tYXRpYyBzZWFyY2ggZnJvbSBiZWluZyB1c2VkIHdoZW4gbm8gbG9jYXRpb24gaXMgc2V0IiwiQ2hhbmdpbmcgdGhlIEhha2lyaSBsb2NhdGlvbiBtdXN0IG5vdCBjbGVhciBvciBjaGFuZ2UgdGhlIHNhdmVkIGNvbW1pdC1tZXNzYWdlIG1vZGVsIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfV0sInF1ZXN0aW9ucyI6W10sImNvdmVyYWdlIjpbeyJ0b3BpYyI6InVzZXJzIiwic3RhdHVzIjoiYW5zd2VyZWQiLCJub3RlIjoiVGhlIHNldHRpbmdzIFVJIGlzIG1lYW50IGZvciBub3ZpY2UgZGV2ZWxvcGVyczsgdGhlIGV4aXN0aW5nIHJvbGUgaXMgYSBzaWduZWQtaW4gZGV2ZWxvcGVyLiBObyBvdGhlciByb2xlcyB3ZXJlIGRpc2N1c3NlZC4ifSx7InRvcGljIjoiZGF0YSIsInN0YXR1cyI6ImFuc3dlcmVkIiwibm90ZSI6IlRoZSBIYWtpcmkgc2V0dGluZ3Mgc2NyZWVuIHN0b3JlcyB0aGUgY29tbWl0LW1lc3NhZ2UgbW9kZWwgYW5kIHRoZSBIYWtpcmkgZXhlY3V0YWJsZSBsb2NhdGlvbjsgdGhlIHRlc3QgYWN0aW9uIHN0b3JlcyBub3RoaW5nLiBUaGUgbG9jYXRpb24gY2FuIGJlIGxlZnQgdW5zZXQgdG8gdXNlIGF1dG9tYXRpYyBkaXNjb3ZlcnkgKHNlZSBhc3N1bXB0aW9ucykuIn0seyJ0b3BpYyI6InBlcm1pc3Npb25zIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiVGhlc2UgYXJlIGxvY2FsLCBwZXItdXNlciBzZXR0aW5ncyB3aXRoIG5vIHNoYXJpbmcgb3IgcmVjb3JkLWxldmVsIHBlcm1pc3Npb25zLiJ9LHsidG9waWMiOiJ2YWxpZGF0aW9uIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJDaG9vc2luZyBhbiBpbnZhbGlkIG9yIG5vbi13b3JraW5nIGV4ZWN1dGFibGUgaXMgZXhwZWN0ZWQgdG8gc2hvdyBhbiBlcnJvciwgYnV0IG5vIHJ1bGVzIHdlcmUgc3RhdGVkIGZvciBpbnZhbGlkIG9yIG1pc3Npbmcgc2V0dGluZ3MgdmFsdWVzLCBvciBmb3IgdGhlIG1lc3NhZ2UgdGhlIGRldmVsb3BlciBzZWVzIHdoZW4gc2F2aW5nIGZhaWxzLiJ9LHsidG9waWMiOiJzdGF0ZXMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IlRoZSB0ZXN0IGFjdGlvbiBtdXN0IHNob3cgc3VjY2VzcyBvciBmYWlsdXJlLCBidXQgZW1wdHksIGxvYWRpbmcsIGVycm9yIGFuZCBzdWNjZXNzIHN0YXRlcyBvZiB0aGUgc2V0dGluZ3Mgc2NyZWVuIGFzIGEgd2hvbGUgd2VyZSBub3Qgc3BlY2lmaWVkLiJ9LHsidG9waWMiOiJkdXBsaWNhdGVzIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiU2F2aW5nIHNldHRpbmdzIGlzIHJlcGVhdGFibGUgYW5kIGNyZWF0ZXMgbm8gcmVjb3Jkczsgbm8gZG91YmxlLXN1Ym1pdCBjb25zZXF1ZW5jZXMgd2VyZSBkaXNjdXNzZWQuIn0seyJ0b3BpYyI6InZvbHVtZSIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6IlRoZXJlIGFyZSBvbmx5IGEgaGFuZGZ1bCBvZiBzZXR0aW5ncyBhbmQgb25lIG1vZGVsIGxpc3Q7IG5vIHNlYXJjaGluZywgc29ydGluZyBvciBwYWdpbmcgaXMgbmVlZGVkLiJ9LHsidG9waWMiOiJkZWxldGlvbiIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiV2hldGhlciB0aGUgZGV2ZWxvcGVyIGNhbiByZXNldCBvciBjbGVhciBIYWtpcmkgc2V0dGluZ3MsIGluY2x1ZGluZyB0aGUgY2hvc2VuIGxvY2F0aW9uLCB3YXMgbm90IGRpc2N1c3NlZC4ifSx7InRvcGljIjoicHJpdmFjeSIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6IlNldHRpbmdzIGFyZSBsb2NhbCB0byB0aGUgZGV2ZWxvcGVyXHUwMDI3cyBtYWNoaW5lIGFuZCBjb250YWluIG5vIHBlcnNvbmFsIG9yIHNlbnNpdGl2ZSBkYXRhIGJleW9uZCBsb2NhbCBjb25maWd1cmF0aW9uIGFuZCBhIGxvY2FsIGZpbGUgcGF0aC4ifSx7InRvcGljIjoicXVhbGl0eSIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiVGhlIGRldmVsb3BlciB3YW50cyBhIG5vdmljZS1mcmllbmRseSBVSTsgbm8gbWVhc3VyYWJsZSBhY2Nlc3NpYmlsaXR5LCBwZXJmb3JtYW5jZSBvciByZWxpYWJpbGl0eSB0YXJnZXRzIHdlcmUgZ2l2ZW4gZm9yIHRoZSBzZXR0aW5ncyBzY3JlZW4uIn1dLCJhc3N1bXB0aW9ucyI6WyJUaGUgY2hhbmdlIHRvIHRoZSBHaXQgQ2hhbmdlcyBkcmF3ZXIgaXMgbGF5b3V0LW9ubHk6IEdlbmVyYXRlLCBtb2RlbCBzYXZpbmcgYW5kIGNvbW1pdCBsb2dpYyBrZWVwIHRoZWlyIGN1cnJlbnQgYmVoYXZpb3VyLiIsIlRoZSBkcmF3ZXJcdTAwMjdzIGRlZmF1bHQgMjUlIHdpZHRoIGlzIG5vdCBpdHNlbGYgY2hhbmdlZC4iLCJPbiB0aGUgbG93ZXIgcm93IHRoZSBtb2RlbCBzZWxlY3RvciBmaWxscyB0aGUgYXZhaWxhYmxlIHdpZHRoIGFuZCBHZW5lcmF0ZSBrZWVwcyBpdHMgbmF0dXJhbCBzaXplLCB1bmxlc3MgdGhlIGRldmVsb3BlciBhc2tzIGZvciBhIGZpeGVkIHBpY2tlciB3aWR0aC4iLCJUaGUgSGFraXJpIHNldHRpbmdzIHNjcmVlbiBleHBvc2VzIHRoZSBjb21taXQtbWVzc2FnZSBtb2RlbCwgdGhlIEhha2lyaSBleGVjdXRhYmxlIGxvY2F0aW9uIGFuZCB0aGUgdGVzdCBhY3Rpb247IG5vIG90aGVyIEhha2lyaSBzZXR0aW5ncyBhcmUgYWRkZWQuIiwiVGhlIEhha2lyaSBsb2NhdGlvbiBpcyBvcHRpb25hbDogd2hlbiBpdCBpcyB1bnNldCwgdGhlIGFwcCBmYWxscyBiYWNrIHRvIHRoZSBleGlzdGluZyBhdXRvbWF0aWMgc2VhcmNoIChIQUtJUklfQklOLCB0aGUgYXBwIGZvbGRlciwgdGhlIExPQ0FMQVBQREFUQSBmb2xkZXJzLCB0aGVuIFBBVEgpLiIsIlRoZSBIYWtpcmkgc2V0dGluZ3Mgc2NyZWVuIGlzIG9wZW5lZCBmcm9tIHRoZSBVdGlsaXRpZXMgbWVudSBhbmQgdGhlIGNvbW1hbmQgcGFsZXR0ZSwgbmV4dCB0byBIZWxwLiIsIlRoZSBzZXR0aW5ncyBzY3JlZW4gcmV1c2VzIHRoZSBleGlzdGluZyB0b29sLWdyb3VwZWQgbW9kZWwgZHJvcGRvd24gZnJvbSB0aGUgY29tbWl0IHNjcmVlbiByYXRoZXIgdGhhbiBpbnRyb2R1Y2luZyBhIHNlY29uZCBtb2RlbCBsaXN0LiIsIlRoZSBtb2RlbCBsaXN0IGlzIHBvcHVsYXRlZCBieSBydW5uaW5nIFx1MDAyN2hha2lyaSAtLW1vZGVsc1x1MDAyNzsgdGhlIGFwcCBkb2VzIG5vdCByZWFkIGluc3RhbGxlZCB0b29scyBkaXJlY3RseS4iLCJIYWtpcmlcdTAwMjdzIC0tbW9kZWxzIG91dHB1dCBpcyBhIEpTT04gb2JqZWN0IHdpdGggYSB2ZXJzaW9uLCBhIG1vZGVsLCBhbmQgYSBsaXN0IG9mIHRvb2xzOyBlYWNoIHRvb2wgcmVwb3J0cyBpZCwgdGl0bGUsIGZvdW5kLCByZWFkeSwgbGlzdHNNb2RlbHMsIG1vZGVscyBhbmQgZXJyb3IsIGFuZCB0aGUgYXBwIGNhcHMgcGFyc2luZyBhdCA2NCB0b29scyBhbmQgNTAwIG1vZGVscyBwZXIgdG9vbC4iLCJIYWtpcmkgc2V0dGluZ3MgYXJlIHNhdmVkIGluIHRoZSBwZXItdXNlciBhcHAgY29uZmlnIGZvbGRlciwgbm90IGluIHRoZSByZXBvc2l0b3J5LiJdLCJyb2xlcyI6WyJTaWduZWQtaW4gZGV2ZWxvcGVyOiB3b3JrcyBpbiB0aGUgR2l0IENoYW5nZXMgZHJhd2VyIHRvIGNob29zZSBhIG1vZGVsLCB3cml0ZSBhIGNvbW1pdCBtZXNzYWdlIGFuZCBnZW5lcmF0ZSBvciBjb21taXQgY2hhbmdlcywgYW5kIG9wZW5zIHRoZSBIYWtpcmkgc2V0dGluZ3Mgc2NyZWVuIHRvIHNldCB0aGUgbW9kZWwgYW5kIEhha2lyaSBsb2NhdGlvbiBhbmQgdG8gdGVzdCBIYWtpcmkuIl0sIm91dE9mU2NvcGUiOlsiQ2hhbmdpbmcgd2hhdCB0aGUgR2VuZXJhdGUgYWN0aW9uIGRvZXMgb3IgcHJvZHVjZXMiLCJDaGFuZ2luZyBob3cgdGhlIHNlbGVjdGVkIG1vZGVsIGlzIHNhdmVkIiwiQ2hhbmdpbmcgdGhlIGNvbW1pdCBsb2dpYyBvciB3aGF0IGdldHMgY29tbWl0dGVkIiwiU3R5bGluZyBvciBsYXlvdXQgb2Ygb3RoZXIgZHJhd2VycyBhbmQgc2NyZWVucyIsIkNoYW5naW5nIGhvdyBIYWtpcmkgaXRzZWxmIGRpc2NvdmVycywgbGlzdHMgb3IgcmVwb3J0cyBtb2RlbHMiLCJJbnN0YWxsaW5nLCB1cGRhdGluZyBvciB1bmluc3RhbGxpbmcgdG9vbHMgYW5kIG1vZGVscyBvbiB0aGUgbWFjaGluZSIsIkEgZ2VuZXJhbCBzZXR0aW5ncyBmcmFtZXdvcmsgZm9yIHBhcnRzIG9mIHRoZSBhcHAgb3RoZXIgdGhhbiBIYWtpcmkiXSwibm9uRnVuY3Rpb25hbCI6W3siYXJlYSI6InVzYWJpbGl0eSIsInN0YXRlbWVudCI6IlRoZSBIYWtpcmkgc2V0dGluZ3Mgc2NyZWVuIGlzIHVzYWJsZSBieSBhIG5vdmljZTogd2hlcmUgdmFsaWQgY2hvaWNlcyBhcmUga25vd24gaXQgb2ZmZXJzIGRyb3Bkb3ducyBvciBzZWxlY3RhYmxlIG9wdGlvbnMgaW5zdGVhZCBvZiBmcmVlIHRleHQsIGFuZCB0aGUgbG9jYXRpb24gaXMgcGlja2VkIHJhdGhlciB0aGFuIHR5cGVkLiIsImFjY2VwdGFuY2UiOiJBIGRldmVsb3BlciB1bmZhbWlsaWFyIHdpdGggSGFraXJpIGNhbiBwaWNrIGEgbW9kZWwsIGNob29zZSB0aGUgSGFraXJpIGxvY2F0aW9uIGFuZCBydW4gdGhlIHRlc3Qgd2l0aG91dCB0eXBpbmcgYSBtb2RlbCBpZGVudGlmaWVyIG9yIGEgZmlsZSBwYXRoLiJ9XSwicmlza3MiOlsiQXQgbmFycm93IHdpbmRvdyB3aWR0aHMgdGhlIGxvd2VyIHJvdyBtYXkgY3Jvd2QgdGhlIG1vZGVsIHNlbGVjdG9yIGFuZCBHZW5lcmF0ZSBidXR0b24sIHNvIHRoZSBhcnJhbmdlbWVudCBuZWVkcyBhIHdvcmthYmxlIGZhbGxiYWNrIHRoYXQga2VlcHMgYm90aCByZWFjaGFibGUgcmF0aGVyIHRoYW4gcmV0dXJuaW5nIHRvIHRoZSBjcmFtcGVkIG1lc3NhZ2UgYm94LiIsIldoZW4gSGFraXJpIGNhbm5vdCBsaXN0IG1vZGVscyBmb3IgYSB0b29sLCB0aGUgbm92aWNlIGlzIGxlZnQgd2l0aCBhIHR5cGVkLWlkZW50aWZpZXIgZmFsbGJhY2ssIHdoaWNoIHdvcmtzIGFnYWluc3QgdGhlIHByZWZlcmVuY2UgZm9yIHNlbGVjdGFibGUgb3B0aW9ucy4iLCJUaGUgc2V0dGluZ3Mgc2NyZWVuIGNvdWxkIGV4cG9zZSBzZXR0aW5ncyB0aGF0IEhha2lyaSBkb2VzIG5vdCBhY3R1YWxseSBzdXBwb3J0LCB3aGljaCB3b3VsZCBtaXNsZWFkIHRoZSBkZXZlbG9wZXIuIiwiQSBzdGFsZSBvciBpbnZhbGlkIHNhdmVkIEhha2lyaSBwYXRoIHRha2VzIHByZWNlZGVuY2Ugb3ZlciBhdXRvbWF0aWMgZGlzY292ZXJ5LCBzbyBIYWtpcmkgbWF5IHN0b3Agd29ya2luZyB1bnRpbCB0aGUgZGV2ZWxvcGVyIGZpeGVzIG9yIGNsZWFycyB0aGUgbG9jYXRpb24uIl0sInRlbnNpb25zIjpbXSwiZ2xvc3NhcnkiOlsiR2l0IENoYW5nZXMgZHJhd2VyOiB0aGUgc2lkZSBwYW5lbCB0aGF0IHNob3dzIGNoYW5nZWQgZmlsZXMgYW5kIGNvbnRhaW5zIHRoZSBjb21taXQgbWVzc2FnZSBib3gsIG1vZGVsIHNlbGVjdG9yIGFuZCBHZW5lcmF0ZSBidXR0b24uIiwiQ29tbWl0IG1lc3NhZ2UgYm94OiB0aGUgdGV4dCBhcmVhIHdoZXJlIHRoZSBkZXZlbG9wZXIgdHlwZXMgdGhlIG1lc3NhZ2UgZm9yIGEgY29tbWl0LiIsIkhha2lyaTogdGhlIGV4dGVybmFsIGNvbW1hbmQtbGluZSB0b29sIHRoZSBhcHAgcnVucyB0byBsaXN0IGluc3RhbGxlZCB0b29scyBhbmQgbW9kZWxzIGFuZCB0byBnZW5lcmF0ZSBjb21taXQgbWVzc2FnZXMuIiwiSGFraXJpIHNldHRpbmdzIHNjcmVlbjogdGhlIHNjcmVlbiB3aGVyZSB0aGUgZGV2ZWxvcGVyIHNldHMgdGhlIG1vZGVsIGFuZCBIYWtpcmkgbG9jYXRpb24gYW5kIHJ1bnMgYSB0ZXN0LiIsIkhha2lyaSBsb2NhdGlvbjogdGhlIGZpbGUgcGF0aCBvZiB0aGUgSGFraXJpIGV4ZWN1dGFibGUsIGNob3NlbiB3aXRoIGEgZmlsZSBwaWNrZXIgYW5kIHRha2luZyBwcmVjZWRlbmNlIG92ZXIgYXV0b21hdGljIGRpc2NvdmVyeS4iLCJNb2RlbCBkcm9wZG93bjogYSBzZWxlY3RhYmxlIGxpc3Qgb2YgbW9kZWxzIHRoYXQgSGFraXJpIHJlcG9ydHMgZm9yIHRvb2xzIGluc3RhbGxlZCBvbiB0aGUgbWFjaGluZS4iXX0=--\u003E\r\n\r\nThese parts are already built and committed on this branch (use them, do not rebuild them):\r\n- Revision 1: R1 to R4 (commit b13e090)\r\n\r\nThis revision builds exactly these requirements (R5 to R7):\r\n- R5: On the Hakiri settings screen, wherever the valid values are known, the developer chooses from a dropdown or other selectable option instead of typing; a typed value remains available only when the app cannot enumerate the valid choices.\r\n- R6: The model setting on the Hakiri settings screen is chosen from a dropdown grouped by tool, populated only from the models Hakiri reports (\u0060hakiri --models\u0060) for tools installed on the machine, and choosing one saves it to the existing \u0060hakiri.commitMessage.model\u0060 setting without typing.\r\n- R7: The Hakiri settings screen lets the developer choose the Hakiri executable with a file picker instead of typing a path; the chosen location is stored in the per-user config folder, takes precedence over the automatic search, and can be cleared to fall back to automatic discovery.",
+  "packId": "tauri-desktop-app",
+  "status": "running",
+  "currentStage": "prove",
+  "stages": {
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "running"
+  },
+  "defineRound": 3,
+  "designRound": 3,
+  "buildRound": 2,
+  "sliceHash": "9DA71195D112C835",
+  "slicesDone": 2,
+  "sliceReports": [
+    {
+      "summary": "Built the frontend half (slice 1 of 2) of revision 2. The Hakiri settings screen now loads status once and, when Hakiri is available, one bounded model listing; models are chosen from a tool-grouped dropdown built only from hakiri --models, with a marked option for a saved model Hakiri no longer reports, and a typed identifier only where no usable list exists (Hakiri missing, listing failed/timed out, no installed tools, or a specific tool reports it cannot list models). Selecting saves immediately through set_hakiri_commit_message_model; Test still uses the shown model. A new Hakiri location row shows the saved path or Automatic discovery, Browse uses the new pickExecutable dialog wrapper, Use automatic discovery clears it, cancelling changes nothing, and a rejected save keeps the previous location. Added HakiriStatus.executablePath, api.setHakiriExecutable and pickExecutable. The Rust location store/commands are left for slice 2 as the slice plan requires. Build and targeted tests pass; the full window suite has one pre-existing, out-of-scope failure in src/App.version.test.tsx (it hardcodes 2.6.0 while the repo is 2.7.0 and was already failing before this work).",
+      "tests": [
+        {
+          "name": "R6 groups only installed tools that can list models, keyed by tool",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R5 falls back to typing when no Hakiri is found",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 falls back to typing when the listing failed or timed out",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 does not fall back while the listing is still loading",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 reports the reasons a usable list cannot be shown instead of inventing one",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 keeps a list for a tool that can list models and marks only the tool that cannot",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R5",
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 keeps a saved model Hakiri no longer reports as its own option",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 does not mark a saved model that Hakiri still reports",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 falls back to the tool id when Hakiri gives no title",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R7 saves a chosen location through set_hakiri_executable with its path",
+          "file": "src/api/tauri.test.ts",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 clears the location through set_hakiri_executable with a null path",
+          "file": "src/api/tauri.test.ts",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 pickExecutable opens an executable-filtered file picker and returns the chosen path",
+          "file": "src/api/tauri.test.ts",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 pickExecutable returns null when the developer cancels the picker",
+          "file": "src/api/tauri.test.ts",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R3 choosing a model from the list saves it through the existing setting and touches nothing else",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 when Hakiri is not found the control explains it and offers the typed fallback, not an empty dropdown",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 when the model listing fails the control explains why and offers the typed fallback",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 only the tool that cannot list models gets the typed identifier while the other stays selectable",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 a known list is a dropdown with no typed model that could bypass it",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 the developer can set a known model from the list without typing",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R6 groups the reported models by tool and saves the chosen one",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 keeps a saved model that Hakiri no longer reports as a marked option",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 says so when Hakiri reports no installed tools instead of showing an empty dropdown",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 keeps the typed identifier for a tool that cannot list its models and saves it",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 shows a tool\u0027s full 500-model list without dropping choices and stays usable",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 falls back to the typed identifier when the listing times out and explains why",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R7 shows automatic discovery and saves the path chosen with the file picker",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 shows a saved location and cancelling the picker leaves it unchanged",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 clearing the location saves empty and returns to automatic discovery",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 a rejected location save keeps the previous location and shows an error",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 accepts a chosen path with spaces and non-English characters",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "A2 opening the screen reads status once and starts one listing even under StrictMode",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "A2 choosing a model starts no further listing",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "A2 saving a location re-reads status and starts one replacement listing",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R3 saving the model from the settings screen keeps an in-progress commit message in the Git drawer",
+          "file": "src/App.hakiri.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Slice 2 (core) of revision 2 is built on top of the already-committed frontend. Added src-tauri/src/features/hakiri/settings.rs with HakiriLocationStore, which reads/writes hakiri-settings.json in the per-user app config folder with atomic-write/.bak rotation, accepts only an empty value (clear) or an absolute existing file, treats a corrupt file as no saved location and never touches ConfigStore (A1, R7). Added resolve::resolve_configured/resolve_configured_with so a saved location takes precedence over HAKIRI_BIN, the app folder, the LOCALAPPDATA folders and PATH, and a stale saved path deliberately does not fall back so Test can surface it (R7). commands.rs now reports executablePath in hakiri_status, resolves status/models/Generate through the saved location, turns hakiri_models into a State-aware command returning Result\u003CModelListing, String\u003E, and adds the thin set_hakiri_executable command; mod.rs declares settings and lib.rs gains the single appended generate_handler! entry (A4). The frontend pieces from the earlier attempt (tool-grouped model dropdown with per-tool typed fallback and saved-but-unreported option, location picker/clear, one bounded listing per open, immediate saves) remain and pass. Rust new tests 10/10, existing hakiri.rs 67/67, clippy -D warnings clean, npm run lint clean, targeted vitest 48/48, npm run build passes. Full vitest: 995 pass, with the one pre-existing out-of-scope failure src/App.version.test.tsx (hardcodes 2.6.0 while the repo is 2.7.0; that file is not in the design scope).",
+      "tests": [
+        {
+          "name": "r7_no_saved_location_uses_the_existing_automatic_search",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_saved_location_takes_precedence_over_automatic_discovery",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "a1_saving_an_existing_absolute_file_writes_only_the_path_and_reloads",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "a1_clearing_the_location_returns_to_automatic_discovery",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "a1_a_relative_or_missing_path_is_rejected_and_keeps_the_previous_location",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "a1_a_corrupt_settings_file_is_treated_as_no_saved_location",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_path_with_spaces_and_non_english_characters_is_saved_and_used",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_stale_saved_location_does_not_fall_back_to_automatic_discovery",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_an_existing_file_that_is_not_hakiri_is_accepted_and_only_test_reveals_it",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "a1_saving_a_location_does_not_change_the_saved_commit_message_model",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R6 groups the reported models by tool and saves the chosen one",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 keeps a saved model that Hakiri no longer reports as a marked option",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 says so when Hakiri reports no installed tools instead of showing an empty dropdown",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 keeps the typed identifier for a tool that cannot list its models and saves it",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6",
+            "R5"
+          ]
+        },
+        {
+          "name": "R6 shows a tool\u0027s full 500-model list without dropping choices and stays usable",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 falls back to the typed identifier when the listing times out and explains why",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6",
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 when Hakiri is not found the control explains it and offers the typed fallback, not an empty dropdown",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 only the tool that cannot list models gets the typed identifier while the other stays selectable",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 a known list is a dropdown with no typed model that could bypass it",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R7 shows automatic discovery and saves the path chosen with the file picker",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 shows a saved location and cancelling the picker leaves it unchanged",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 clearing the location saves empty and returns to automatic discovery",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 a rejected location save keeps the previous location and shows an error",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 accepts a chosen path with spaces and non-English characters",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "A2 opening the screen reads status once and starts one listing even under StrictMode",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "A2 choosing a model starts no further listing",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "A2 saving a location re-reads status and starts one replacement listing",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R6 groups only installed tools that can list models, keyed by tool",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R5 keeps a list for a tool that can list models and marks only the tool that cannot",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R6 keeps a saved model Hakiri no longer reports as its own option",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R7 saves a chosen location through set_hakiri_executable with its path",
+          "file": "src/api/tauri.test.ts",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 clears the location through set_hakiri_executable with a null path",
+          "file": "src/api/tauri.test.ts",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 pickExecutable opens an executable-filtered file picker and returns the chosen path",
+          "file": "src/api/tauri.test.ts",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 pickExecutable returns null when the developer cancels the picker",
+          "file": "src/api/tauri.test.ts",
+          "requirements": [
+            "R7"
+          ]
+        }
+      ],
+      "kickbacks": []
+    }
+  ],
+  "revisionsUsed": 1,
+  "requirementKickbacks": 0,
+  "planReviewRounds": 1,
+  "planConflictHashes": [
+    "F5FAE7961CBEAB6D",
+    "5BCEAFFFDCB1493C",
+    "9DA71195D112C835"
+  ],
+  "sizeApproved": false,
+  "lastPlanConflicts": [
+    {
+      "requirement": "R5",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "R5 requires the typed identifier to appear only for the specific tool Hakiri reports cannot list models, while every other tool keeps its selectable list. The design instead drops the whole control to a single typed identifier plus Save whenever any tool in a partial listing cannot list models, which removes the list for tools that can list models.",
+      "evidence": "R5 acceptance: \u0027The screen does not offer a typed model option for a tool that Hakiri reports can list its models.\u0027 R5 edge case: \u0027Hakiri reports that one tool cannot list its models while another can: only that tool gets the typed identifier, the other stays a selectable list.\u0027 Design summary: \u0027A typed identifier plus Save remains only when the app cannot enumerate a usable list (Hakiri missing, the listing failed or timed out, no installed tools, or the installed tools cannot list models, including a partial listing where a tool reports it cannot list its models).\u0027"
+    },
+    {
+      "requirement": "R6",
+      "against": "EFF-002",
+      "kind": "rule",
+      "owner": "design",
+      "why": "R6 allows up to 64 tools each reporting up to 500 models, i.e. as many as 32,000 options, and the design renders every one of them as \u003Coption\u003E elements in one native \u003Cselect\u003E that is only memoized. EFF-002 requires long lists to be paged or virtualized, so the design\u0027s only mitigation (memoization) does not meet the rule.",
+      "evidence": "R6 fact: \u0027tools returned by hakiri --models: at-most 64 tools\u0027 and \u0027models listed per tool: at-most 500 models\u0027. Design: \u0027one \u003Coptgroup\u003E per installed tool that reports listsModels with at least one model ... the model list is the bounded hakiri --models report (at most 64 tools and 500 models each), built once per report and memoized\u0027, with no paging or virtualization. EFF-002: \u0027long lists are paged or virtualized\u0027."
+    }
+  ],
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2026-12-01T12:29:45.9118032+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R7",
+          "against": "design",
+          "kind": "design",
+          "owner": "design",
+          "why": "R7 requires a save-time error and no replacement when the chosen file is not an existing executable, but the design\u0027s only save-time check is that the value is an existing absolute file, so an existing non-executable path is committed and replaces the working configuration.",
+          "evidence": "R7: \u0027Choosing a file that is not an existing executable shows an error and does not replace the working configuration.\u0027 Design: \u0027asks a plain resolver function to trim/blank-clear and reject anything that is not an existing absolute file before the ConfigStore commits, so a bad choice never replaces the working one.\u0027"
+        },
+        {
+          "requirement": "R6",
+          "against": "design",
+          "kind": "design",
+          "owner": "design",
+          "why": "R6 says the model list is populated only from the models Hakiri reports and grouped by the tool that provides them; the design deliberately adds a saved model that Hakiri did not report as a select option, which is neither reported nor groupable by a reporting tool, so the list cannot meet R6 as written.",
+          "evidence": "R6: \u0027populated only from the models Hakiri reports (\u0060hakiri --models\u0060) for tools installed on the machine\u0027 and \u0027The model list shows the models Hakiri reports, grouped by the tool that provides them.\u0027 Design: \u0027a saved-but-unreported model kept visible as an option\u0027."
+        },
+        {
+          "requirement": "R5",
+          "against": "R6",
+          "kind": "requirement",
+          "owner": "requirements",
+          "why": "R5\u0027s acceptance line allows the typed identifier only for tools Hakiri reports cannot list models, while R5\u0027s own edge case and R6\u0027s edge case require the typed fallback when no executable is found or the listing fails/times out, where no tool reports anything; both cannot hold, so the builder must say which wins.",
+          "evidence": "R5: \u0027The typed-identifier option appears only for tools Hakiri reports cannot list models.\u0027 R5 edge case: \u0027No Hakiri executable is found: the model control explains that models cannot be listed and offers the typed fallback.\u0027 R6 edge case: \u0027When the listing fails or times out, the screen falls back to the typed identifier and explains why.\u0027"
+        }
+      ],
+      "resolution": "You chose: Change the requirement to fit"
+    },
+    {
+      "number": 2,
+      "at": "2026-12-01T13:19:03.4590028+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R7",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "R7\u0027s new saved executable location is implemented by changing files the compatibility layer leaves old (src-tauri/src/model.rs, src-tauri/src/config.rs, src-tauri/src/lib.rs), and the old App-level test src/App.hakiri.test.tsx. The design says only that the value lives in the existing config file and that the command is registered; it never explains why a new features/hakiri adapter plus new code in the new place cannot persist and register the value, and A3 only freezes the settings screen tests, not these old files\u0027 current behaviour.",
+          "evidence": "Design scope: \u0022src-tauri/src/model.rs\u0022, \u0022src-tauri/src/config.rs\u0022, \u0022src-tauri/src/lib.rs\u0022, \u0022src/App.hakiri.test.tsx\u0022; summary: \u0022The saved path lives in the existing per-user config file as an optional hakiri.executable field\u0022. Compatibility layer: \u0022Everything in src-tauri/src outside features/ and shared/ ... is old.\u0022 and \u0022Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).\u0022"
+        }
+      ],
+      "resolution": "Sent back to the architect, who revised the design to settle it."
+    },
+    {
+      "number": 3,
+      "at": "2026-12-01T16:39:11.1070651+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R5",
+          "against": "design",
+          "kind": "design",
+          "owner": "design",
+          "why": "R5 requires the typed identifier to appear only for the specific tool Hakiri reports cannot list models, while every other tool keeps its selectable list. The design instead drops the whole control to a single typed identifier plus Save whenever any tool in a partial listing cannot list models, which removes the list for tools that can list models.",
+          "evidence": "R5 acceptance: \u0027The screen does not offer a typed model option for a tool that Hakiri reports can list its models.\u0027 R5 edge case: \u0027Hakiri reports that one tool cannot list its models while another can: only that tool gets the typed identifier, the other stays a selectable list.\u0027 Design summary: \u0027A typed identifier plus Save remains only when the app cannot enumerate a usable list (Hakiri missing, the listing failed or timed out, no installed tools, or the installed tools cannot list models, including a partial listing where a tool reports it cannot list its models).\u0027"
+        },
+        {
+          "requirement": "R6",
+          "against": "EFF-002",
+          "kind": "rule",
+          "owner": "design",
+          "why": "R6 allows up to 64 tools each reporting up to 500 models, i.e. as many as 32,000 options, and the design renders every one of them as \u003Coption\u003E elements in one native \u003Cselect\u003E that is only memoized. EFF-002 requires long lists to be paged or virtualized, so the design\u0027s only mitigation (memoization) does not meet the rule.",
+          "evidence": "R6 fact: \u0027tools returned by hakiri --models: at-most 64 tools\u0027 and \u0027models listed per tool: at-most 500 models\u0027. Design: \u0027one \u003Coptgroup\u003E per installed tool that reports listsModels with at least one model ... the model list is the bounded hakiri --models report (at most 64 tools and 500 models each), built once per report and memoized\u0027, with no paging or virtualization. EFF-002: \u0027long lists are paged or virtualized\u0027."
+        }
+      ],
+      "resolution": "You chose: Keep the requirement, and relax EFF-002 for this feature"
+    }
+  ],
+  "planCheck": "conflicts",
+  "planWaivedRules": [
+    "EFF-002"
+  ],
+  "setAsideRequirements": [],
+  "reusedChecks": {
+    "tauri-versions": "20261201-080611|2026-12-01T12:01:00.1368639\u002B00:00",
+    "tauri-web-typecheck": "20261201-080611|2026-12-01T12:01:00.1368639\u002B00:00",
+    "tauri-rust-format": "20261201-080611|2026-12-01T12:01:00.1368639\u002B00:00",
+    "tauri-web-build": "20261201-080611|2026-12-01T12:01:00.1368639\u002B00:00",
+    "tauri-rust-lints": "20261201-080611|2026-12-01T12:01:00.1368639\u002B00:00",
+    "tauri-rust-tests": "20261201-080611|2026-12-01T12:01:00.1368639\u002B00:00",
+    "tauri-rust-build": "20261201-080611|2026-12-01T12:01:00.1368639\u002B00:00"
+  },
+  "tensionPair": [],
+  "tensionDiagnoses": {},
+  "specialists": [],
+  "specialistsDone": [],
+  "specialistCallbacks": 0,
+  "specialistHashes": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r2.json",
+    "design/architect": "artifacts/02-design/architect-r3.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r3.json",
+    "build/developer": "artifacts/03-build/developer-r2.json",
+    "challenge/security": "artifacts/04-challenge/security-r2.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r1.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r2.json"
+  },
+  "extraRounds": 0,
+  "queueIds": [
+    "QA-1"
+  ],
+  "focusFindingId": "QA-1",
+  "itemShift": 0,
+  "passStamps": {
+    "src-tauri/src/features/hakiri/commands.rs": "11880:639317422121294544",
+    "src-tauri/src/features/hakiri/mod.rs": "1377:639317420633886503",
+    "src-tauri/src/features/hakiri/resolve.rs": "3729:639317420423134585",
+    "src-tauri/src/features/hakiri/settings.rs": "3978:639317422121239397",
+    "src-tauri/src/lib.rs": "9028:639317420640096718",
+    "src-tauri/tests/hakiri_settings.rs": "9642:639317431610417187",
+    "src/api/tauri.test.ts": "1632:639317412850986527",
+    "src/api/tauri.ts": "9413:639317411643453147",
+    "src/App.hakiri.test.tsx": "6649:639317414295018365",
+    "src/features/hakiri/HakiriSettings.module.css": "2302:639317411788848449",
+    "src/features/hakiri/HakiriSettings.test.tsx": "21186:639317413911909035",
+    "src/features/hakiri/HakiriSettings.tsx": "18355:639317412552475753",
+    "src/features/hakiri/modelChoices.test.ts": "4461:639317412732437766",
+    "src/features/hakiri/modelChoices.ts": "3277:639317411476977833"
+  },
+  "scopeRestored": [],
+  "configStamp": "639316131544266819",
+  "scopePush": false,
+  "acceptCut": false,
+  "hostStamps": {
+    "QA-1": "10948:639316602615038548"
+  },
+  "verifying": [],
+  "settled": 0,
+  "confirmedSettles": 0,
+  "falseSettles": 0,
+  "preflightCalls": 0,
+  "groupRiders": [],
+  "groupHits": 0,
+  "groupMisses": 0,
+  "fullChecksRequired": [],
+  "scopedChecks": [],
+  "scopedFiles": 0,
+  "provedChecks": [],
+  "buildRanSincePass": false,
+  "fixFiles": {
+    "QA-1": [
+      "src-tauri/tests/hakiri_settings.rs"
+    ]
+  },
+  "acceptedByYou": [],
+  "appAcceptsLoaded": true,
+  "claimedBuilt": [],
+  "confirmedBuilt": 0,
+  "builtWrong": 0,
+  "canaryPasses": 0,
+  "parked": [],
+  "reviewPasses": 2,
+  "costUsd": 0.40645958399999993,
+  "budgetUsd": 10,
+  "agentCalls": 20,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 18
+  },
+  "startedAt": "2026-12-01T12:01:06.2940267+00:00",
+  "updatedAt": "2026-12-01T17:41:42.2259573+00:00",
+  "findings": [
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "R6",
+      "severity": "blocking",
+      "description": "R6 acceptance says the list is bounded to at most 500 models per tool, but the 500 bound has no test that could fail if it were removed. Add a core test feeding 501\u002B models for one tool (e.g. through models::list/list_with) and assert the result is truncated to 500, mirroring the existing 80-tool cap test.",
+      "file": "src-tauri/src/features/hakiri/models.rs",
+      "line": 261,
+      "evidence": "The \u0027at most 500 models per tool\u0027 bound is enforced only by \u0060if models.len() \u003E= MAX_MODELS_PER_TOOL { break; }\u0060 (models.rs:261, constant at :34), and no test exercises it. The core cap test \u0060r10_a_long_listing_is_grouped_deduplicated_and_capped\u0060 (src-tauri/tests/hakiri.rs:1386-1407) uses 80 tools with only two models each and only asserts the 64-tool cap. The sole 500-model test, \u0027R6 shows a tool\u0027s full 500-model list...\u0027 (src/features/hakiri/HakiriSettings.test.tsx:365-375), feeds exactly 500 models straight into the mocked screen and asserts 501 options; it never goes through models::list/normalize. Deleting the MAX_MODELS_PER_TOOL guard would leave every test green.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 2,
+      "note": "src-tauri/tests/hakiri_settings.rs:278-306 adds r6_a_tool_with_more_than_500_models_is_truncated_to_500. It builds 600 unique models (model-0000 ... model-0599) and feeds them through listing_for -\u003E models::list_with -\u003E parse/normalize, then asserts listing.tools[0].models.len() == 500 with first model-0000 and last model-0499. Removing or changing the MAX_MODELS_PER_TOOL guard at src-tauri/src/features/hakiri/models.rs:261 makes this assertion fail, so the 500-model bound is now exercised end to end. No production code changed. The Challenge \u0027Core: tests\u0027 check passed after the change (checks.jsonl, hakiri_settings.rs hash 3BAA62F1) and \u0027Core: the app compiles\u0027 passed.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-2",
+      "source": "qa",
+      "cites": "R7",
+      "severity": "advisory",
+      "description": "Consider one test that drives the saved location through the command/plain-function boundary so a future switch back to automatic discovery would be caught.",
+      "file": "src-tauri/src/features/hakiri/commands.rs",
+      "line": 96,
+      "evidence": "Acceptance 3 says the saved executable must be used \u0027for status, model listing, Test and Generate\u0027. Only the plain resolver is tested: \u0060resolve_configured_with\u0060 in src-tauri/tests/hakiri_settings.rs:39/64/182/200. There is no test that hakiri_status (commands.rs:225-242), hakiri_models (:252-264) or Generate (:161-175) actually call resolve_executable instead of the automatic \u0060resolve()\u0060. The wiring is visible and trivial, so this is advisory, not blocking.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-3",
+      "source": "qa",
+      "cites": "R6",
+      "severity": "advisory",
+      "description": "A screen test for an all-unlistable listing (every tool listsModels:false) would pin the no-models branch of the edge case, which currently is only proven at the helper level.",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "line": 344,
+      "evidence": "The R6 edge \u0027when no installed tools or models are found, the screen says so\u0027 is only screen-tested for the no-tools case (\u0027R6 says so when Hakiri reports no installed tools...\u0027, line 344). The \u0027tools installed but none can list models\u0027 state (modelChoices fallback \u0027noModels\u0027, modelChoices.ts:82) is covered only by the unit test at src/features/hakiri/modelChoices.test.ts:69-76; no screen test renders that state and asserts the typed fallback plus the \u0027cannot list their models\u0027 explanation.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "SEC-1",
+      "source": "security",
+      "cites": "USR-003",
+      "severity": "advisory",
+      "description": "Saving an executable from a network share (UNC path) makes the core probe that remote file synchronously on status, listing and generation. Restrict accepted locations to local fixed drives (or defer/limit the reachability check) so a stale or hostile share cannot hang the settings/commit UI or trigger outbound SMB authentication.",
+      "file": "src-tauri/src/features/hakiri/settings.rs",
+      "line": 91,
+      "evidence": "validate() accepts any value that is_absolute() and is_file(), which includes UNC/network paths such as \\\\host\\share\\hakiri.exe; resolve_configured_with (src-tauri/src/features/hakiri/resolve.rs:93) then calls path.is_file() synchronously on every hakiri_status/hakiri_models/Generate, so a saved UNC path performs SMB I/O (and can leak NTLM credentials / block the command) whenever the screen or drawer loads. R7 deliberately accepts any existing absolute file, so this is not a requirement breach; it is a hardening risk.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 1
+    },
+    {
+      "id": "CHK-tauri-web-tests",
+      "source": "check:tauri-web-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Window: tests, with coverage\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00272.7.0\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00222.7.0\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-4",
+      "source": "qa",
+      "cites": "R7",
+      "severity": "advisory",
+      "description": "The stale-saved-location screen behaviour of R7 is not covered by a screen test; only the core resolver is tested. Add a HakiriSettings test with executablePath set and available:false that asserts the path is still displayed, Test shows the clear failure, and Use automatic discovery clears it.",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "line": 403,
+      "evidence": "The R7 edge case \u0027the saved location no longer exists later: the screen shows it and Test fails clearly rather than crashing, and the developer can clear it\u0027 is proven only at the resolver boundary (src-tauri/tests/hakiri_settings.rs:188-202, r7_a_stale_saved_location_does_not_fall_back_to_automatic_discovery). The screen test at HakiriSettings.test.tsx:403 sets executablePath but keeps available:true, so no screen test exercises the stale state where executablePath is set and available is false. No test asserts that the stale path is still shown, that Test reports the failure, or that Use automatic discovery clears it in that state. The code currently does this (reload at HakiriSettings.tsx:96 always sets savedPath, and runTest at :222-228 reports an unlisted listing as a clear failure), so this is a proof gap, not a behaviour breach.",
+      "status": "advisory",
+      "raisedRound": 2,
+      "repeats": 0
+    },
+    {
+      "id": "QA-5",
+      "source": "qa",
+      "cites": "R6",
+      "severity": "advisory",
+      "description": "R6 acceptance 4 (settings list and commit drawer list agree for reported models) has no test that binds both surfaces to the same Hakiri report. Add a test that feeds one report through both the settings screen and the drawer and asserts their model options match.",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "line": 312,
+      "evidence": "R6 acceptance 4 says the settings model list and the commit drawer\u0027s model list come from the same Hakiri report and show the same choices for reported models. The settings grouping test (HakiriSettings.test.tsx:312) and the drawer grouping test (src/features/git/ChangesView.generate.test.tsx:324) each feed their own hand-written api.hakiriModels mock and assert their own optgroups. No test drives one report through both surfaces and asserts the option sets agree, so a divergence in one list (for example filtering a tool on one side only) would leave both tests green.",
+      "status": "advisory",
+      "raisedRound": 2,
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.2830676,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.0960733,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.0778722,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.061496,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0581318,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0700263,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.1153432,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.2294569,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 2.7.0 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 10.398916,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@2.7.0 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.0212971,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 24.0403596,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\ndist/assets/ruby-BK5aLJev.js               5.21 kB \u2502 gzip:   2.16 kB\r\ndist/assets/julia-DuME0IfC.js              5.39 kB \u2502 gzip:   2.14 kB\r\ndist/assets/vbscript-BuJXcnF6.js           5.82 kB \u2502 gzip:   2.57 kB\r\ndist/assets/mirc-CjQqDB4T.js               5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/cobol-CWcv1MsR.js              6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js             6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js             6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js             6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js            6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js               7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js              7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js         7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js               7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js            7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js             8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js            8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-Bkd9X7HJ.js              8.35 kB \u2502 gzip:   3.62 kB\r\ndist/assets/sas-B4kiWyti.js                9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js               9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-Bd79DQA1.js          10.48 kB \u2502 gzip:   3.83 kB\r\ndist/assets/HakiriSettings-BPohqkbs.js    10.79 kB \u2502 gzip:   3.28 kB\r\ndist/assets/clojure-BMjYHr_A.js           10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/GitDrawer-D5yGZNJv.js         11.62 kB \u2502 gzip:   4.06 kB\r\ndist/assets/idl-BEugSyMb.js               11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-KQEMjg-t.js              12.74 kB \u2502 gzip:   5.63 kB\r\ndist/assets/dist-BD2boqF9.js              14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-BckFrd1v.js              16.34 kB \u2502 gzip:   7.47 kB\r\ndist/assets/javascript-qCveANmP.js        17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-DpX1AZR_.js              20.98 kB \u2502 gzip:   9.37 kB\r\ndist/assets/dist-CYLxJHgD.js              22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js             22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-B4zGh6xO.js              23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js            25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-D8_7nNs7.js             26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js               27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-Y5JcPk2-.js              28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-CDPhNw9i.js              28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-VpPh418a.js              30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js         31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-sD_91K5m.js              32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/sql-D0XecflT.js               37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-Ws4hDC5u.js              45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-Bi7lUmnK.js              45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/CommandPalette-LVRbDwES.js    49.93 kB \u2502 gzip:  17.29 kB\r\ndist/assets/dist-D9h_tbHb.js              50.40 kB \u2502 gzip:  19.96 kB\r\ndist/assets/marked.esm-CG1o1NHW.js        55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-CDH2JGrC.js              83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-D4rbdv07.js              87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-5e4MXEDG.js              98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-DcgQyr3T.js             103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-463x9WMJ.js      364.45 kB \u2502 gzip: 117.39 kB\r\ndist/assets/index-BsppHz3B.js            828.40 kB \u2502 gzip: 248.19 kB\r\n\u2713 built in 12.98s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 2.5088455,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 1.4376073,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.22s",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 42.7940638,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00272.7.0\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00222.7.0\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "fullGreenHash": "2E5B8E2BBD0E04FA05F95C1B45BBCFA6516E391C75693C7E36C0A9CE55E6647A",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.421586,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1836985,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1375015,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1510329,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.1199201,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.1443858,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.1922269,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 81.1877987,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\n          class=\u0022_button_81eee0\u0022\r\n          disabled=\u0022\u0022\r\n          type=\u0022button\u0022\r\n        \u003E\r\n          Save\r\n        \u003C/button\u003E\r\n        \u003Cbutton\r\n          class=\u0022_button_81eee0\u0022\r\n          disabled=\u0022\u0022\r\n          type=\u0022button\u0022\r\n        \u003E\r\n          Test\r\n        \u003C/button\u003E\r\n      \u003C/div\u003E\r\n      \u003Cp\r\n        class=\u0022_hint_81eee0\u0022\r\n      \u003E\r\n        Test starts Hakiri and checks its model list. It does not write a commit message, change your files or save any settings.\r\n      \u003C/p\u003E\r\n    \u003C/div\u003E\r\n  \u003C/div\u003E\r\n  \u003Cdiv\r\n    class=\u0022_actions_f45ef7\u0022\r\n  \u003E\r\n    \u003Cbutton\r\n      class=\u0022_btn_f45ef7 \u0022\r\n    \u003E\r\n      Close\r\n    \u003C/button\u003E\r\n  \u003C/div\u003E\r\n\u003C/div\u003E\r\n \u276F Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19\r\n \u276F node_modules/@testing-library/dom/dist/query-helpers.js:76:38\r\n \u276F node_modules/@testing-library/dom/dist/query-helpers.js:52:17\r\n \u276F node_modules/@testing-library/dom/dist/query-helpers.js:95:19\r\n \u276F src/App.hakiri.test.tsx:104:29\r\n    102| \r\n    103|     const fromMenu = await openFromUtilities();\r\n    104|     expect(within(fromMenu).getByText(/No model chosen/)).toBeInTheDoc\u2026\r\n       |                             ^\r\n    105|     await userEvent.click(within(fromMenu).getByRole(\u0022button\u0022, { name:\u2026\r\n    106|     await waitFor(() =\u003E expect(screen.queryByRole(\u0022dialog\u0022, { name: \u0022H\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/2]\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00272.7.0\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00222.7.0\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[2/2]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "59E906AA4DBDD205DB28BCBEB8EDB0AF295BAD8B6CEEBAD817E4ABF1B21B490D",
+    "tauri-web-typecheck": "95BCEE6826525168B80158BFFFC4148C34BF52BFB85F3E960EAF43098D76E09D",
+    "tauri-rust-format": "D8BAD20C3455DE359FC587C631D3F8AC93F7636FC83D32748B00F144B71FA3B0",
+    "tauri-web-build": "93207540CD7EDF203C13ABA35E1630B20A20C0C9589CE90C409F7BF4A4181B6E",
+    "tauri-rust-lints": "6458379D5A427FCC9870C50792ABCFB2458940573590E4922896ED28032E4DC0",
+    "tauri-rust-tests": "6B315BA6D0DA581C2121AF2A713A784F93AA3E2337377AF166938271C9195BF3",
+    "tauri-rust-build": "3EF22A42C2A84A2D14345E4D446C8680FA3EE84D2FBA5CD1B2EA12159C85812F"
+  },
+  "checkFailedOn": {
+    "tauri-web-tests": "516B82CDB407FE5512381302D6FBE63C5C57A4BD878E2D49379E2FB8B2229D4E"
+  },
+  "generatedByChecks": [],
+  "ignoredPaths": [],
+  "acceptedGaps": [],
+  "convertedFindings": [],
+  "scopeExtensions": [],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    }
+  ],
+  "shortcuts": 0,
+  "routeHistory": [],
+  "amendments": [],
+  "scopeSeen": {},
+  "scopeRequestsMade": 0,
+  "skippedFolders": [],
+  "skippedFiles": [],
+  "skippedWhy": [],
+  "blockerRepeats": 0,
+  "pendingAdditionIds": [],
+  "acceptedAdditions": [],
+  "designSeeded": false,
+  "preflightAnswered": false,
+  "analystQuestions": 0,
+  "analysisClosed": true,
+  "youDecided": 0,
+  "requirementsApproved": true,
+  "seriesProposed": true,
+  "seriesDeclined": false,
+  "seriesId": "47669d41",
+  "revisionNumber": 2,
+  "title": "On the Hakiri settings screen, wherever the valid values are known, the\u2026 (and 2 more)",
+  "subtitle": "Revision 2 of 2 \u00B7 part of: Commit message box squashed: move picker and Generate to a second row (and 1 more)",
+  "seriesBoundaryAnswered": false,
+  "signOffRounds": 1,
+  "changedFiles": [
+    "src-tauri/src/features/hakiri/commands.rs",
+    "src-tauri/src/features/hakiri/mod.rs",
+    "src-tauri/src/features/hakiri/resolve.rs",
+    "src-tauri/src/features/hakiri/settings.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/hakiri_settings.rs",
+    "src/api/tauri.test.ts",
+    "src/api/tauri.ts",
+    "src/App.hakiri.test.tsx",
+    "src/features/hakiri/HakiriSettings.module.css",
+    "src/features/hakiri/HakiriSettings.test.tsx",
+    "src/features/hakiri/HakiriSettings.tsx",
+    "src/features/hakiri/modelChoices.test.ts",
+    "src/features/hakiri/modelChoices.ts"
+  ]
+}

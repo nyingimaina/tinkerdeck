@@ -2,7 +2,7 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 23,
+      "count": 24,
       "runs": [
         "20261126-075013",
         "20261126-163957",
@@ -12,9 +12,10 @@
         "20261129-085447",
         "20261130-085504",
         "20261130-155840",
-        "20261202-091102"
+        "20261202-091102",
+        "20261202-161453"
       ],
-      "lastDescription": "A pathological workspace (one directory with hundreds of thousands of children, or a wide tree of directories) makes the walk push an unbounded number of PathBufs and run for an unbounded time before any file cap is hit, exhausting memory/C",
+      "lastDescription": "Bound the content-search term length (reject or cap it to a small fixed limit in the core before lowercasing/scanning) so an arbitrarily long query cannot force superlinear matching work or a huge allocation and freeze the app; add a test o",
       "lastFile": "src-tauri/src/features/explorer/walk.rs"
     },
     {
@@ -503,11 +504,12 @@
     },
     {
       "path": "src-tauri/src/features/explorer/walk.rs",
-      "count": 4,
+      "count": 5,
       "runs": [
-        "20261202-091102"
+        "20261202-091102",
+        "20261202-161453"
       ],
-      "lastDescription": "A pathological workspace (one directory with hundreds of thousands of children, or a wide tree of directories) makes the walk push an unbounded number of PathBufs and run for an unbounded time before any file cap is hit, exhausting memory/C",
+      "lastDescription": "Bound the content-search term length (reject or cap it to a small fixed limit in the core before lowercasing/scanning) so an arbitrarily long query cannot force superlinear matching work or a huge allocation and freeze the app; add a test o",
       "lastRule": "USR-003"
     },
     {
@@ -521,20 +523,22 @@
     },
     {
       "path": "src-tauri/tests/explorer_find.rs",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261202-091102"
+        "20261202-091102",
+        "20261202-161453"
       ],
-      "lastDescription": "The performance acceptance (50,000 files, results under 3 s, Escape under 200 ms, memory back to baseline after ten searches) has no test at all.",
+      "lastDescription": "No test proves an unreadable subfolder or an unreadable/mid-walk-deleted file is skipped without aborting the walk.",
       "lastRule": "USR-003"
     },
     {
       "path": "src/features/finder/QuickOpen.test.tsx",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261202-091102"
+        "20261202-091102",
+        "20261202-161453"
       ],
-      "lastDescription": "The R1 edge case \u0027the picker never opens the operating-system file chooser\u0027 is uncovered.",
+      "lastDescription": "Two R6 edge cases have no test at all: the quick-open file-index walk-cap note, and re-applying the limit after clearing and retyping the same term.",
       "lastRule": ""
     }
   ],
@@ -561,7 +565,8 @@
     "20261201-184346",
     "20261202-043047",
     "20261202-060008",
-    "20261202-091102"
+    "20261202-091102",
+    "20261202-161453"
   ],
   "promotionAsked": {}
 }

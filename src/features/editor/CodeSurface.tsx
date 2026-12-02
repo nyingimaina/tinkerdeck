@@ -18,6 +18,7 @@ import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { oneDark } from "@codemirror/theme-one-dark";
 import type { Theme } from "../../themes/types";
 import { editorExtension } from "./cmTheme";
+import { clampLine, type EditorReveal } from "./reveal";
 
 interface Props {
   docId: string;
@@ -30,11 +31,26 @@ interface Props {
   liveIds: string[];
   onChange: (id: string, text: string) => void;
   onSave: () => void;
+  /** A one-shot request to put the caret on a line and scroll it into view (R2, A3). */
+  reveal?: EditorReveal | null;
+  /** Called after the reveal was applied, so it is never applied twice. */
+  onRevealDone?: () => void;
 }
 
 const TYPING_MS = 150;
 
-export default function CodeSurface({ docId, value, filename, dark, palette, liveIds, onChange, onSave }: Props) {
+export default function CodeSurface({
+  docId,
+  value,
+  filename,
+  dark,
+  palette,
+  liveIds,
+  onChange,
+  onSave,
+  reveal,
+  onRevealDone,
+}: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const states = useRef(new Map<string, EditorState>());
@@ -155,6 +171,23 @@ export default function CodeSurface({ docId, value, filename, dark, palette, liv
     const keep = new Set(live.split("|"));
     for (const id of [...states.current.keys()]) if (!keep.has(id)) states.current.delete(id);
   }, [live]);
+
+  // A content-search hit lands on its line once, in Raw: move the caret there, centre the view and
+  // tell the owner so the one-shot request is cleared (R2, A3).
+  const revealNonce = reveal?.nonce;
+  useEffect(() => {
+    const v = view.current;
+    if (!v || !reveal || current.current !== docId) return;
+    const line = clampLine(reveal.line, v.state.doc.lines);
+    const pos = v.state.doc.line(line).from;
+    v.dispatch({
+      selection: { anchor: pos },
+      effects: EditorView.scrollIntoView(pos, { y: "center" }),
+    });
+    v.focus();
+    onRevealDone?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealNonce, docId]);
 
   return <div ref={host} style={{ height: "100%" }} data-testid="code-surface" />;
 }

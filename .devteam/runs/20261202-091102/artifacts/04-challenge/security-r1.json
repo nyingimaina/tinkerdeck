@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/explorer/walk_commands.rs",
+      "line": 52,
+      "evidence": "explorer_files(roots: Vec<String>, ...) (line 52) and explorer_find(roots: Vec<String>, ...) (lines 61-68) take caller-supplied paths and pass them straight to walk::to_paths, which does roots.iter().map(PathBuf::from) (walk.rs:154-156) and then recursively walks and reads every file (walk.rs:164-200, 296-335). No code checks these roots against the registered workspaces in AppState.config. src/api/explorer.ts:99-102 exposes both commands to any script in the window.",
+      "description": "The new walk trusts the window's roots entirely. Any script running in the webview (a compromised renderer or a malicious dependency) can invoke explorer_files/explorer_find with an arbitrary absolute path such as C:\\Users\\<user>\\.ssh or C:\\Windows and enumerate files and read file contents as snippets outside the registered workspaces. R1/R2 scope the feature to registered workspaces (out of scope explicitly excludes arbitrary or whole-disk folders), so validate each root is one of the configured workspace roots before walking and reject relative, '..' and drive-root paths."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/explorer/walk_commands.rs",
+      "line": 44,
+      "evidence": "cancel() inserts any id that is not currently running into the early() HashSet (lines 40-47), and early() is only cleared in begin()/end() for that same id (lines 25-37). Ids come from nextRequestId and only ever grow (src/features/finder/requestId.ts:1-9), so a cancelled id never comes back. Both hooks cancel on every term/scope change and on unmount, including after the reply has already completed: useWorkspaceSearch.ts:67-71 and useQuickOpen.ts:54-57. Each such cancel therefore leaves one u64 in early() forever.",
+      "description": "The cancellation registry leaks one entry per search or keystroke that is superseded, so memory does not return to its starting level after ten searches (the performance NFR's explicit check) and grows for the life of the window. A window script can also grow it immediately by calling explorer_cancel repeatedly with fresh ids. Remove the id from early() once it can no longer be observed (or bound/time out the early set and forget ids that are older than any request the window can still be waiting on)."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/explorer/walk.rs",
+      "line": 109,
+      "evidence": "walk_root (lines 109-152) keeps an uncapped Vec<PathBuf> stack and reads every directory entry, with no cap on directories visited or on entries scanned per directory. Only the number of files is capped (index_roots_with, lines 164-200) and only bytes read are capped (find_in_roots_with, lines 308-374); a tree that is mostly directories or has one directory with a very large number of children never reaches either cap. The existing one-level lister deliberately caps scans (src-tauri/src/features/explorer/mod.rs:19-22 MAX_SCANNED), but the new recursive walk does not.",
+      "description": "A pathological workspace (one directory with hundreds of thousands of children, or a wide tree of mostly directories) makes the walk push an unbounded number of PathBufs and run for an unbounded time before any file cap is hit, exhausting memory/CPU. This is the unbounded-work DoS the security checklist calls out. Add a total directory/entry cap and a per-directory scan cap that stop the walk and set truncated, matching the bounded lister's behaviour."
+    }
+  ],
+  "verifications": []
+}

@@ -1,0 +1,31 @@
+{
+  "reply": "Got it - first row inside the scrolling list, directly under Collapse all. That is concrete in the code: Collapse all lives in the fixed .topRow (Sidebar.tsx:209-235), and everything below it in .panel is the scroll area (Sidebar.module.css:20-24, overflow-y: auto). So Home moves to the top of SidebarWorkspaces, before the workspaces map, keeping its chevron/name/explorer and its own separate fold state.\n\nOne consequence to accept: because it is inside the scroll area, Home scrolls away with the list instead of staying pinned. That is what \"first row in the scrollable list\" means, so I will take it as intended.\n\nWhat changes: move the Home block (SidebarWorkspaces.tsx:146-177) above the map and drop the .homeGroup top-border/margins (Sidebar.module.css:29-33) so it stops being a separate strip. The existing bottom-position test must change with it: \"R6: exactly one Home row sits below the last workspace's Files row\" (Sidebar.explorer.test.tsx:436-442) asserts document order and will now fail by design. Two other tests only mention \"bottom\" in their names and do not assert order (Sidebar.collapse.test.tsx:147, App.explorer.test.tsx:908), so they just get renamed.\n\nNot part of this: Home's own explorer behaviour, and the browser pane work (still ready to build separately).\n\nStated plainly: make the expanded sidebar's Home row the first row of the scrolling workspace list, directly under the fixed Collapse all row, with no separator styling, instead of the separate bordered group at the bottom.\n\nTDD, per the project rule, I would write the new order assertion first (Home above the first workspace; still below Collapse all), watch it fail, then move the block and update the old test. Want me to build it?",
+  "notes": [
+    {
+      "id": "N27",
+      "kind": "observation",
+      "text": "The scrolling list is .panel (overflow-y: auto), and Collapse all sits in the non-scrolling .topRow above it, so 'first row under Collapse all' means the first child of SidebarWorkspaces, before the workspaces map.",
+      "evidence": ["src/features/apps/Sidebar.tsx:209-235", "src/features/apps/Sidebar.module.css:12-24", "src/features/apps/Sidebar.tsx:236-255"],
+      "status": "confirmed"
+    },
+    {
+      "id": "N28",
+      "kind": "observation",
+      "text": "Placing Home inside .panel means it scrolls out of view with the list (unlike the fixed Collapse all row); the developer's 'first row in the scrollable list' implies accepting this.",
+      "evidence": ["src/features/apps/Sidebar.module.css:20-24", "src/features/apps/Sidebar.tsx:236"],
+      "status": "confirmed"
+    },
+    {
+      "id": "N29",
+      "kind": "observation",
+      "text": "Only Sidebar.explorer.test.tsx:436-442 asserts Home's DOM position; Sidebar.collapse.test.tsx:147 and App.explorer.test.tsx:908 mention 'bottom' only in names/titles and assert presence, not order.",
+      "evidence": ["src/features/apps/Sidebar.explorer.test.tsx:436-442", "src/features/apps/Sidebar.collapse.test.tsx:147-155", "src/App.explorer.test.tsx:908-915"],
+      "status": "confirmed"
+    }
+  ],
+  "needs": [],
+  "issue": "Make the expanded sidebar's Home row the first row of the scrolling workspace list, directly under the fixed Collapse all row with no separator styling, instead of the separate bordered group at the bottom.",
+  "ready": true,
+  "missing": [],
+  "choice": null
+}

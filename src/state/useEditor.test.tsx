@@ -553,6 +553,38 @@ describe("the ten open tabs, most recently used first (R13)", () => {
   });
 });
 
+describe("opening a search hit at its line (R2, A3)", () => {
+  it("R2: openAt opens the file, selects it and sets a one-shot reveal for the line", async () => {
+    m.open.mockResolvedValue(doc("a", "one\ntwo\nthree"));
+    await mount();
+
+    await act(async () => {
+      await ctl.current.openAt("C:/x/a.txt", 2);
+    });
+
+    expect(m.open).toHaveBeenCalledWith("C:/x/a.txt");
+    expect(ctl.current.activeId).toBe("a");
+    expect(ctl.current.reveal).toMatchObject({ id: "a", line: 2 });
+    const nonce = ctl.current.reveal?.nonce ?? 0;
+    act(() => ctl.current.clearReveal(nonce));
+    expect(ctl.current.reveal).toBeNull();
+  });
+
+  it("R2: opening a file that is already open selects its existing tab instead of a second one", async () => {
+    m.list.mockResolvedValue({ open: [entry("a")], bin: [] });
+    m.load.mockResolvedValue(doc("a", "one\ntwo"));
+    m.open.mockResolvedValue(doc("a", "one\ntwo"));
+    await mount();
+
+    await act(async () => {
+      await ctl.current.openAt("C:/x/a.txt", 2);
+    });
+
+    expect(ctl.current.tabs).toHaveLength(1);
+    expect(ctl.current.activeId).toBe("a");
+  });
+});
+
 const realEditorApi = () => vi.importActual<typeof import("../api/editor")>("../api/editor");
 
 describe("the editor api boundary (A2, QA-1)", () => {

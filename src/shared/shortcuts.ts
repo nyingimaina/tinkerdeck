@@ -1,4 +1,10 @@
-export type AppShortcutId = "toggleSidebar" | "toggleApp" | "commandPalette" | "toggleTheme";
+export type AppShortcutId =
+  | "toggleSidebar"
+  | "toggleApp"
+  | "commandPalette"
+  | "toggleTheme"
+  | "quickOpen"
+  | "workspaceSearch";
 
 export interface AppShortcut {
   id: AppShortcutId;
@@ -13,6 +19,8 @@ export const APP_SHORTCUTS: readonly AppShortcut[] = [
   { id: "toggleApp", label: "Start all / Stop all", keys: "F5" },
   { id: "commandPalette", label: "Open command palette", keys: "Ctrl+Shift+P" },
   { id: "toggleTheme", label: "Switch light/dark theme", keys: "Ctrl+Alt+T" },
+  { id: "quickOpen", label: "Quick open file", keys: "Ctrl+P" },
+  { id: "workspaceSearch", label: "Search workspace text", keys: "Ctrl+Shift+F" },
 ];
 
 /** The display label for a shortcut, for the palette and the plan. */
@@ -30,12 +38,15 @@ export interface KeyEventLike {
 
 /**
  * Which app shortcut, if any, a key event means. Ctrl+B toggles the sidebar, every F5 variant
- * is the app's Start all / Stop all toggle (F5 never refreshes), Ctrl+Shift+P opens the palette
- * and Ctrl+Alt+T switches the theme. The editor's own Ctrl+S/N/O/W are deliberately not matched.
+ * is the app's Start all / Stop all toggle (F5 never refreshes), Ctrl+Shift+P opens the palette,
+ * Ctrl+Alt+T switches the theme, Ctrl+P opens quick open and Ctrl+Shift+F searches the workspace.
+ * The editor's own Ctrl+S/N/O/W/F are deliberately not matched (R4).
  */
 export function matchShortcut(e: KeyEventLike): AppShortcutId | null {
   const k = e.key.toLowerCase();
   if (e.ctrlKey && !e.shiftKey && !e.altKey && k === "b") return "toggleSidebar";
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && k === "p") return "quickOpen";
+  if (e.ctrlKey && e.shiftKey && !e.altKey && k === "f") return "workspaceSearch";
   if (e.key === "F5") return "toggleApp";
   if (e.ctrlKey && e.shiftKey && !e.altKey && k === "p") return "commandPalette";
   if (e.ctrlKey && e.altKey && !e.shiftKey && k === "t") return "toggleTheme";

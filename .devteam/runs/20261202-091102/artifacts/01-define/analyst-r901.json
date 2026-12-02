@@ -1,0 +1,218 @@
+{
+  "summary": "This is revision 1 of 2 of a larger feature (R1 to R4). Add keyboard-first navigation and search to Tinkerdeck: Ctrl\u002BP opens a quick-file picker and Ctrl\u002BShift\u002BF opens a project-wide text search, both scoped to the current workspace by default and widenable to every registered workspace through one shared toggle. Every result names the workspace it came from and its path relative to that workspace root, content-search results also show the matching line, and choosing a result opens it in the editor. A new bounded recursive core walk (reusing the existing hidden-folder rules) feeds both surfaces, and both shortcuts go through the shared registry so a focused terminal does not swallow them.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "In the window, pressing Ctrl\u002BP opens a quick-file picker over the current scope. As the user types, it lists files whose name matches the typed text; each row shows the workspace name and the file\u0027s path relative to that workspace\u0027s root; choosing a row opens that file in the editor.",
+      "acceptance": [
+        "Pressing Ctrl\u002BP opens the picker with its text box focused and does not change the file already open until a result is chosen.",
+        "Typing a fragment lists matching files and each row shows the workspace name and path relative to the workspace root.",
+        "Choosing a row with Enter or a click closes the picker and opens that file in the editor as the active tab.",
+        "Pressing Escape closes the picker without changing the open file or the editor contents.",
+        "When nothing matches, the picker shows a clear empty-state message and stays open."
+      ],
+      "rationale": "Reaching a file by clicking through the file tree is slow, and the user often needs a file in another registered workspace; a keyboard-first picker that always shows where a file lives removes guesswork.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The same file name in two workspaces appears as two distinct rows, each labelled with its workspace.",
+        "The picker works while the integrated terminal has keyboard focus (see R4).",
+        "With an empty query the picker shows a hint to start typing and does not dump the whole file tree.",
+        "A file several folders deep is found; the picker is not limited to the one directory level the Files explorer reads.",
+        "A very long relative path is shortened on screen but its full text is available on hover and to a screen reader.",
+        "The picker never opens the operating-system file chooser."
+      ],
+      "pitfalls": [
+        "Capping the file list the walk collects at the 200-result display limit would hide real matches; the limit applies to matches shown, not to files the walk considers.",
+        "A result from another workspace must never look identical to a current-workspace result: workspace and relative path stay visible.",
+        "Opening a result must not create a second editor tab for a file the editor already has open; it selects the existing tab."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "quick open row",
+          "attribute": "shows",
+          "op": "must",
+          "value": "workspace name and path relative to the workspace root",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "quick open",
+          "attribute": "scope",
+          "op": "equals",
+          "value": "the current scope chosen by the shared scope control",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "In the window, pressing Ctrl\u002BShift\u002BF opens a workspace text-search panel over the current scope. Typing a term lists the files that contain it, each labelled with its workspace name and relative path and showing the matching line or snippet; choosing a match opens that file in the editor at the matching line.",
+      "acceptance": [
+        "Pressing Ctrl\u002BShift\u002BF opens the search panel with the term box focused.",
+        "Typing a term lists each matching file with its workspace name, relative path and the matching line or snippet.",
+        "When one file has several matches they are shown so each matching line is distinguishable.",
+        "Choosing a match closes the panel and opens that file with the view positioned at the matching line.",
+        "While searching, a loading state is shown and the search can be cancelled; closing the panel stops it.",
+        "A term with no matches shows a clear no-results message.",
+        "Binary and unreadable files are skipped without an error."
+      ],
+      "rationale": "A developer needs to find where something is defined or used across a project, sometimes across every registered workspace; naming the source workspace, path and matching line removes guesswork.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The same content in two workspaces stays distinguishable by workspace name and relative path.",
+        "If one registered workspace is missing or unreadable, the others are still searched and the panel says which workspace could not be searched.",
+        "Changing the term while a search is running replaces the results, so stale results from the old term are never shown.",
+        "A very long matching line is shortened on screen with the full snippet available on hover and to a screen reader.",
+        "Switching the shared scope during a running search discards in-flight results from the previous scope (see R3)."
+      ],
+      "pitfalls": [
+        "The search must walk the whole workspace recursively, not only the folder level the Files explorer reads.",
+        "One unreadable or binary file must not abort the whole search.",
+        "A result must not be attributed to the wrong workspace or path.",
+        "No search is run for a blank or whitespace-only term."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "content search result",
+          "attribute": "shows",
+          "op": "must",
+          "value": "workspace name, relative path and matching line or snippet",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "content search",
+          "attribute": "opens match at",
+          "op": "equals",
+          "value": "the matched line in the editor",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "One scope control, shared by the quick-file picker and the workspace search, switches both between the current workspace (default) and all registered workspaces. The control shows which scope is active, and changing it re-runs the current query without the user retyping.",
+      "acceptance": [
+        "The same control appears in both surfaces and both reflect one shared state.",
+        "With the control off (the default) results come only from the current workspace; with it on results can come from every registered workspace.",
+        "Turning it on makes results include files from every registered workspace; turning it off limits results to the current workspace.",
+        "Switching updates the results for the current query without the user closing and reopening a surface or retyping.",
+        "The control has a text label or accessible name, exposes its on/off state (aria-pressed) and is operable by keyboard with a visible focus ring.",
+        "With only one registered workspace, turning it on shows the same files without duplicating results."
+      ],
+      "rationale": "The developer wants one fast way to widen or narrow both searches, with the common current-workspace case first, and wants to see at a glance whether results can come from other workspaces.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Toggling while a content search is running replaces the in-flight results so results from the previous scope are not shown.",
+        "Toggling never requires closing and reopening the picker or panel.",
+        "A registered workspace that is missing or unreadable does not break the search; the remaining workspaces are still searched and the failure is reported.",
+        "Each time a surface is opened the control starts off, because the chosen scope is not remembered after the app restarts."
+      ],
+      "pitfalls": [
+        "There must not be two independent toggles with separate state; both surfaces read the same scope.",
+        "Toggling must not silently drop registered workspaces that are present.",
+        "The active scope must not be signalled by colour alone."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-002"
+      ],
+      "facts": [
+        {
+          "subject": "quick open and content search",
+          "attribute": "default scope",
+          "op": "equals",
+          "value": "current workspace",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "scope control",
+          "attribute": "shared by",
+          "op": "equals",
+          "value": "quick open and content search",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "scope control",
+          "attribute": "persistence across restart",
+          "op": "must-not",
+          "value": "remember the chosen scope",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Both new shortcuts are registered in the shared app shortcut registry, so the window opens the picker or panel and a focused integrated terminal passes the keys back to the app instead of consuming them. Existing shortcuts and the editor\u0027s own keys keep their current meaning.",
+      "acceptance": [
+        "The shared registry lists quick open as Ctrl\u002BP and content search as Ctrl\u002BShift\u002BF.",
+        "Pressing Ctrl\u002BP or Ctrl\u002BShift\u002BF while the integrated terminal has focus opens the corresponding surface and the terminal does not receive the keys.",
+        "With the editor focused, Ctrl\u002BF still reaches the editor\u0027s own in-file find and is not claimed by the app, while Ctrl\u002BP and Ctrl\u002BShift\u002BF still open their app surfaces.",
+        "Existing shortcuts Ctrl\u002BB, F5, Ctrl\u002BShift\u002BP and Ctrl\u002BAlt\u002BT keep their current actions.",
+        "Ctrl\u002BShift\u002BP still opens the command palette and is not confused with Ctrl\u002BP."
+      ],
+      "rationale": "A shortcut added only to the window handler is swallowed when the terminal has focus; one registry also keeps the window, the terminal and the palette in agreement.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Every F5 modifier variant still means Start all / Stop all, never refresh.",
+        "A near miss such as Ctrl\u002BAlt\u002BP or Ctrl\u002BP with Shift does not open quick open unless it is the registered chord.",
+        "The new chords are not swallowed by the editor\u0027s own key bindings."
+      ],
+      "pitfalls": [
+        "A binding added in one place but not in the shared registry will be consumed by a focused terminal.",
+        "Adding the new chords must not change the meaning of any existing registered chord."
+      ],
+      "rules": [
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "quick open",
+          "attribute": "shortcut keys",
+          "op": "equals",
+          "value": "Ctrl\u002BP",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "content search",
+          "attribute": "shortcut keys",
+          "op": "equals",
+          "value": "Ctrl\u002BShift\u002BF",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "focused terminal",
+          "attribute": "app shortcut handling",
+          "op": "must",
+          "value": "pass app shortcuts back to the window",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

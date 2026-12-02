@@ -159,6 +159,81 @@ describe("EditorSurface", () => {
     expect(screen.getByText("UTF-8")).toBeTruthy();
   });
 
+  it("R2: a search reveal shows the Raw editor instead of a preview", async () => {
+    const c = controller({
+      tabs: [tab("m", { title: "README.md", path: "C:/x/README.md" })],
+      activeId: "m",
+      active: { content: "# Hi", loaded: true, error: null },
+      reveal: { id: "m", line: 2, nonce: 1 },
+      clearReveal: vi.fn(),
+    });
+    render(<EditorSurface editor={c} theme="light" mode="preview" />);
+
+    expect(await screen.findByTestId("surface")).toBeTruthy();
+    expect(screen.queryByTestId("preview")).toBeNull();
+  });
+
+  it("R2: a search reveal keeps the Raw editor on screen after the one-shot reveal is cleared", async () => {
+    const clearReveal = vi.fn();
+    const withReveal = controller({
+      tabs: [tab("m", { title: "README.md", path: "C:/x/README.md" })],
+      activeId: "m",
+      active: { content: "# Hi", loaded: true, error: null },
+      reveal: { id: "m", line: 2, nonce: 1 },
+      clearReveal,
+    });
+    const { rerender } = render(
+      <EditorSurface
+        editor={controller({
+          tabs: [tab("m", { title: "README.md", path: "C:/x/README.md" })],
+          activeId: "m",
+          active: { content: "# Hi", loaded: true, error: null },
+        })}
+        theme="light"
+      />,
+    );
+
+    expect(await screen.findByTestId("surface")).toBeTruthy();
+    // The user had chosen Preview for this tab before the search hit.
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect((await screen.findByTestId("preview")).textContent).toBe("markdown:# Hi:C:/x/README.md");
+
+    // The hit arrives; the matched line must be shown in Raw.
+    rerender(<EditorSurface editor={withReveal} theme="light" />);
+    expect(screen.queryByTestId("preview")).toBeNull();
+
+    // The editor has applied the reveal and clears it; the matched line must stay visible in Raw
+    // (not flip back to the Preview the user had chosen) (A3). This surface owns its mode, so its
+    // own Raw/Preview buttons are the way back.
+    rerender(<EditorSurface editor={controller({ tabs: withReveal.tabs, activeId: "m", active: withReveal.active })} theme="light" />);
+
+    expect(screen.queryByTestId("preview")).toBeNull();
+    expect((screen.getByTestId("surface").parentElement as HTMLElement).style.display).toBe("block");
+  });
+
+  it("R2: a search reveal does not pin a controlled workspace tab in Raw, so the strip's Preview still works", async () => {
+    const withReveal = controller({
+      tabs: [tab("m", { title: "README.md", path: "C:/x/README.md" })],
+      activeId: "m",
+      active: { content: "# Hi", loaded: true, error: null },
+      reveal: { id: "m", line: 2, nonce: 1 },
+    });
+    const { rerender } = render(<EditorSurface editor={withReveal} theme="light" showActions={false} mode="raw" />);
+
+    expect(await screen.findByTestId("surface")).toBeTruthy();
+    expect(screen.queryByTestId("preview")).toBeNull();
+
+    // The reveal has been applied and cleared; the workspace strip owns the mode (R11).
+    const cleared = controller({ tabs: withReveal.tabs, activeId: "m", active: withReveal.active });
+    rerender(<EditorSurface editor={cleared} theme="light" showActions={false} mode="raw" />);
+    expect(screen.queryByTestId("preview")).toBeNull();
+
+    // Choosing Preview in the strip must be honoured, not overridden by a pinned Raw (REV-8).
+    rerender(<EditorSurface editor={cleared} theme="light" showActions={false} mode="preview" />);
+    expect((await screen.findByTestId("preview")).textContent).toBe("markdown:# Hi:C:/x/README.md");
+    expect((screen.getByTestId("surface").parentElement as HTMLElement).style.display).toBe("none");
+  });
+
   it("R11: a controlled Raw/Preview choice is honoured and reported back to the owner", async () => {
     const onModeChange = vi.fn();
     const c = controller({

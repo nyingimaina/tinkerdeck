@@ -1,0 +1,61 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/explorer/walk_commands.rs",
+      "line": 45,
+      "evidence": "cancel() inserts every id that is not currently running into the early() HashSet (lines 40-48), and early() is only cleared by begin()/end() for that same id (lines 25-37). Request ids are monotonic and never reused (src/features/finder/requestId.ts:1-9). Both hooks call cancel on every term/scope change and on unmount, including after the reply finished (src/features/finder/useWorkspaceSearch.ts:67-71, src/features/finder/useQuickOpen.ts:54-57), and the debounced id in useWorkspaceSearch is cancelled before explorer_find is ever invoked, so begin() never runs for it. Each such cancel therefore leaves one u64 in early() for the life of the process.",
+      "description": "The cancellation registry leaks one entry per superseded search or keystroke, so memory never returns to its starting level (the performance NFR's explicit check after ten searches) and grows without bound for the life of the window."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/features/editor/EditorSurface.tsx",
+      "line": 47,
+      "evidence": "EditorSurface forces Raw only while the reveal is present (`const mode = reveal ? \"raw\" : ...`, line 47). CodeSurface calls onRevealDone immediately after dispatching the caret move (src/features/editor/CodeSurface.tsx:188), and EditorSurface then calls clearReveal (line 115), so `reveal` becomes null and line 47 falls back to `chosen`. For a document the user had switched to Preview, `chosen` is \"preview\", so the surface flips back to Preview right after the caret is placed and the matched line is hidden. EditorSurface.test.tsx passes `clearReveal: vi.fn()`, so the test never exercises the revert.",
+      "description": "Choosing a search match in a file already in Preview does not leave the view on the matching line: the forced Raw mode is cleared in the same commit as the reveal, contrary to R2 ('opens that file in the editor at the matching line') and the accepted design A3 ('shown in Raw so the matched line is visible')."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/explorer/walk.rs",
+      "line": 264,
+      "evidence": "search_file computes `remaining = (caps.total_bytes - *total_bytes).min(caps.file_bytes)` (line 264), reads that many bytes with `file.take(remaining).read_to_end(&mut buf)` (line 266), adds `buf.len()` to the 64 MiB total budget (line 269) and only then sniffs the first 8 KiB for a NUL byte (line 271). So every binary file up to the 2 MiB per-file cap is read in full, counted against the text-search budget, and then skipped. A workspace with a handful of large images/PDFs can exhaust MAX_TOTAL_BYTES before the walk reaches its text files, which are then never searched (FindReply.truncated true).",
+      "description": "Binary files are supposed to be skipped cheaply (design A2: NUL in the first 8 KB), but the code reads and charges their whole contents. This wastes I/O/memory and can make content search miss real matches across the rest of the workspace, against the performance rule USR-003 (lowest-spec machines, no resource hogs)."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/explorer/walk.rs",
+      "line": 109,
+      "evidence": "walk_root keeps an uncapped `Vec<PathBuf>` stack (line 109) and pushes every directory it meets (line 145). Only the number of files (MAX_INDEX_FILES, line 20), matching lines (MAX_MATCHES, line 22) and read bytes (MAX_TOTAL_BYTES, line 26) are capped; there is no cap on directories or entries scanned. A tree that is mostly directories (or one directory with a huge number of children) grows the stack and runs for an unbounded time before any file cap is reached. The existing one-level lister deliberately bounds its scan (src-tauri/src/features/explorer/mod.rs:19-22), but the new walk does not.",
+      "description": "The walk is not actually bounded for directory-heavy trees, so a pathological workspace can exhaust memory/CPU; this contradicts design A1 ('a tree far past the limits stops early instead of buffering the whole disk') and USR-003."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/features/finder/ResultRow.tsx",
+      "line": 37,
+      "evidence": "ResultRow renders only the workspace name, relative path and (for search) the snippet (lines 37-39). WorkspaceSearch passes no line number into the row (WorkspaceSearch.tsx:96-101); the one-based line exists only in the hover title (`${row.path}:${row.line}`) and the click handler, not in the visible text or the aria-label. Two matches on identical lines of the same file therefore produce two visually identical rows, which cannot be told apart.",
+      "description": "R2 acceptance says several matches in one file must be shown so each matching line is distinguishable; without a visible line number, identical matching lines are not."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/features/finder/WorkspaceSearch.tsx",
+      "line": 78,
+      "evidence": "WorkspaceSearch always renders 'Showing the first 200 matches.' whenever reply.truncated is true (lines 78-82). The core sets truncated not only at the 200-match cap but also when MAX_TOTAL_BYTES or the per-file cap stops the walk (src-tauri/src/features/explorer/walk.rs:252-254, 369), which can happen with far fewer than 200 hits (e.g. all-binary first folders), so the note states a false count.",
+      "description": "The results-limited status is inaccurate when truncation is caused by the byte/file caps rather than the match cap."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/features/finder/QuickOpen.tsx",
+      "line": 39,
+      "evidence": "QuickOpen builds `status` as error ? null : query.trim() === \"\" ? 'Start typing to find a file.' : data.loading ? 'Loading files…' : ... (lines 39-47). On open the index request is already running (useQuickOpen sets loading: true), but because the query is blank the status stays 'Start typing to find a file.' and the loading state is never announced until the user types.",
+      "description": "The accessibility NFR requires loading, empty, no-result and error states to be announced as status or alert text; the initial 50,000-file index load is not announced."
+    }
+  ],
+  "verifications": []
+}

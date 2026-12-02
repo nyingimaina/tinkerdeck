@@ -1,0 +1,45 @@
+{
+  "summary": "Add a Ctrl+P quick-file picker and a Ctrl+Shift+F workspace content-search panel, both scoped to the current workspace by default and widenable to all registered workspaces through one shared toggle, with every result showing its workspace name, relative path and (for text search) the matching snippet. The work also needs a bounded recursive backend walk that reuses the existing hidden-folder rules and registers both new shortcuts in the shared registry so a focused terminal does not swallow them.",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "When a quick-open or text search finds a lot of matches, how many should the app show before it stops?",
+    "why": "It decides how fast the list stays on a large project and what the tester should expect; an uncapped list can freeze the window or show thousands of rows.",
+    "topic": "volume",
+    "options": [
+      {
+        "label": "First 200 matches, then a note that results were limited",
+        "consequence": "Both searches stay fast on large projects; a test checks that a 201st match is not shown and the note appears.",
+        "recommended": true
+      },
+      {
+        "label": "First 50 per workspace, up to 200 in total",
+        "consequence": "Every workspace gets a fair share of results, but the per-workspace split adds logic and more tests.",
+        "recommended": false
+      },
+      {
+        "label": "Every match, however many",
+        "consequence": "Nothing is hidden, but a large workspace can make the list slow and very long.",
+        "recommended": false
+      },
+      {
+        "label": "A limit I can change in settings",
+        "consequence": "Adds a saved setting and its screen, so more work and another thing to keep in sync.",
+        "recommended": false
+      }
+    ]
+  },
+  "coverage": [
+    { "topic": "users", "status": "answered", "note": "The local developer using their own machine; one user, no accounts or roles." },
+    { "topic": "data", "status": "open", "note": "Fields are workspace name, relative path, matching snippet and scope; the result cap and hidden-file treatment are not settled." },
+    { "topic": "permissions", "status": "not-applicable", "note": "A local single-user desktop app with no accounts, ownership or sharing; anyone who can run the app can search." },
+    { "topic": "validation", "status": "open", "note": "Case sensitivity and the empty-query behaviour are not settled." },
+    { "topic": "states", "status": "open", "note": "Loading, no-results, error and empty-scope behaviour are not yet agreed." },
+    { "topic": "duplicates", "status": "not-applicable", "note": "The feature only reads and opens existing files; it creates no records." },
+    { "topic": "volume", "status": "open", "note": "The result cap and what happens when it is exceeded are not settled." },
+    { "topic": "deletion", "status": "not-applicable", "note": "Quick open and search delete nothing." },
+    { "topic": "privacy", "status": "open", "note": "Searching all registered workspaces may surface file contents from other projects; retention and visibility were not discussed." },
+    { "topic": "quality", "status": "open", "note": "Performance, accessibility and reliability targets are not yet agreed." }
+  ],
+  "assumptions": []
+}

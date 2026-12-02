@@ -1,0 +1,54 @@
+{
+  "summary": "Two separate changes. First: add a per-workspace browser pane so a user can browse arbitrary websites inside a workspace, backed by a native Tauri child webview (not an iframe), with an address bar and basic chrome, lazy-created on first visit, destroyed after a short grace delay once the user leaves the workspace so its CPU/memory/network are actually freed, and recreated at its saved URL on return with app-level back/forward. Second: move the expanded sidebar's Home row to be the first row of the scrolling workspace list, directly under Collapse all, instead of the separate bordered group at the bottom. They are independent and should be built separately.",
+  "items": [
+    {
+      "title": "Per-workspace lazy browser pane with real offload",
+      "words": "Add a browser pane per workspace. It must render arbitrary websites like a normal browser, which forces a native Tauri child webview, not an iframe (arbitrary sites refuse framing via X-Frame-Options/frame-ancestors, and the app CSP allows frame-src blob: only). Provide HTML browser chrome above the native webview: an address/URL field, Back, Forward, Reload. The URL field must be driven by navigation events from the webview because the pane cannot observe in-page pushState directly. Lifecycle: lazy-create the webview on first visit to the pane; when the user leaves the workspace (which flows through openApp -> L.selectApp), start a grace timer; cancel it if the user returns to that same workspace before it fires; when it fires, destroy the webview to free resources and keep the recorded URL. On return, recreate the webview as a fresh load at the saved URL. Back/forward after a wake is served from an app-level list of recorded URLs (recorded from on_navigation plus an injected pushState listener); each step is a fresh load of that URL, not the browser's in-memory history step. Restore scope is explicitly URL + back/forward + a fresh reload; in-page SPA state, form fields and scroll are accepted as lost. Implementation notes: Tauri 2 is present but the child-webview builder (WebviewBuilder/window.add_child) requires the tauri `unstable` Cargo feature, and this repo enables no features, so create/destroy is new Rust work. Tauri's background_throttling is unsupported on Windows, so destroying the webview is the offload mechanism. Suggested default grace is about 60 seconds (a number to confirm, not a design blocker).",
+      "evidence": [
+        "src/state/model.ts:33-41 (workspace model has name/root/terminals only, no browser)",
+        "src/App.tsx:932-1059 (app view renders terminals + editor only)",
+        "src/features/editor/PreviewPane.tsx:115 (only web content is sandbox=\"\" inert iframe)",
+        "src-tauri/tauri.conf.json:26 (CSP allows frame-src blob: only)",
+        "src/App.tsx:585-605 (openApp calls L.selectApp on workspace switch - the choke point for the grace timer)",
+        "package.json:24-26 (only dialog and single-instance plugins)",
+        "src-tauri/Cargo.toml:29 (tauri = { version = \"2\", features = [] })",
+        "src-tauri/Cargo.toml:46-54 (Windows target, WebView2)",
+        "docs.rs tauri 2.13 WebviewBuilder: 'Available on crate feature unstable only'",
+        "docs.rs tauri WebviewBuilder::background_throttling: 'Linux / Windows / Android: Unsupported'",
+        "developer: 'Browser pane first, no Firefox add-ons'",
+        "developer: 'URL, back/forward history, and a fresh reload'",
+        "developer: 'When you leave that workspace, after a short grace delay'"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "title": "Move sidebar Home to top of scrolling list",
+      "words": "In the expanded sidebar, make the Home row the first row of the scrolling workspace list, directly under the fixed Collapse all row, as a pseudo workspace. Move the existing Home block (which already has workspace-row anatomy: chevron, name, Files explorer body, selected highlight) above the workspaces map in SidebarWorkspaces, and remove the separate-group styling (.homeGroup top border and margins) so it is no longer a dedicated strip at the bottom. Keep Home's own separate fold state (Collapse all must not affect it, R8) and its kept-mounted explorer (R12). Accept that, being inside the scrolling .panel, Home now scrolls out of view with the list rather than staying pinned. This is a requirement change: the existing bottom-position test asserts document order and must be updated with it, after first writing the new order assertion (Home above the first workspace, still below Collapse all) and watching it fail.",
+      "evidence": [
+        "src/features/apps/SidebarWorkspaces.tsx:146-177 (Home rendered last, separate group)",
+        "src/features/apps/Sidebar.module.css:28-33 (.homeGroup top border and margins)",
+        "src/features/apps/Sidebar.tsx:186-190 (collapsed rail already puts Home first)",
+        "src/features/apps/Sidebar.tsx:209-235 (Collapse all in fixed .topRow)",
+        "src/features/apps/Sidebar.module.css:20-24 (.panel is the overflow-y: auto scroll area)",
+        "src/features/apps/SidebarWorkspaces.tsx:151-176 (Home already has workspace-row anatomy)",
+        "src/features/apps/Sidebar.explorer.test.tsx:420 and 436-442 ('the bottom Home row' / R6 asserts Home below last workspace's Files row)",
+        "src/features/apps/Sidebar.collapse.test.tsx:147-155 and src/App.explorer.test.tsx:908-915 (mention bottom only in name/title, assert presence not order)",
+        "developer: 'Place home at top as psudo workspace'",
+        "developer: 'First row in the scrollable list, under Collapse all'"
+      ],
+      "status": "confirmed"
+    }
+  ],
+  "outOfScope": [
+    "Firefox add-on / Gecko support: dropped by the developer. Tauri renders with WebView2 (Chromium) on Windows and Firefox add-ons cannot load into it; no desktop Gecko embedding is in scope.",
+    "Security hardening of the browser webview: an arbitrary site must be treated as untrusted and given no Tauri permissions (capabilities can be scoped per webview by label). Noted as a required boundary, but not the build item here.",
+    "The existing inert file Preview (sandboxed iframe / blob PDF & image) is unchanged; the browser pane is a new pane, not a modification of Preview.",
+    "Home's own explorer behaviour is unchanged by the sidebar move.",
+    "Making the grace-delay value user-configurable (a later setting)."
+  ],
+  "openQuestions": [
+    "The exact grace delay length (developer said 'a short grace delay'; about 60 seconds was suggested and not objected to, but not confirmed).",
+    "Whether a recreated SPA is acceptable to land at a fresh-load state rather than mid-flow (developer accepted 'a fresh reload', so this is expected, but worth restating at build time).",
+    "Whether the app-level back/forward needs to capture pushState steps at all, or whether top-level navigation history is sufficient for the developer's expectation."
+  ]
+}

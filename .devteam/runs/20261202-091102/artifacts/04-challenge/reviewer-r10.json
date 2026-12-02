@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "`const MAX_EARLY_CANCELS: usize = 256;` bounds the pre-begin cancel set, and in `cancel()` the None branch does `if early.len() >= MAX_EARLY_CANCELS { early.pop_front(); }` before `early.push_back(request_id);`, so each superseded cancel can no longer leave an unbounded entry for the life of the window. This matches the accepted SEC-2 remedy (bound the early set and forget the oldest ids), so the 'grows without bound' root cause is settled."
+    }
+  ]
+}

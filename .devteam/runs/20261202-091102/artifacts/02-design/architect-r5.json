@@ -1,0 +1,237 @@
+{
+  "summary": "Revision 5 keeps the r4 core and editor shape and fixes its one conflict with the revised analyst-r6 R1: the Ctrl+Shift+P command palette and PaletteAction are not touched at all. Quick open and workspace search become a new, lazy, self-contained finder feature with its own accessible dialog, search box, shared scope toggle and result rows, so the command palette keeps listing and filtering only its own actions. The Rust core gains a new standard-shaped walk.rs and thin walk_commands.rs in the existing explorer feature: one iterative, symlink/junction-pruned tree walk that always skips the existing HIDDEN_NAMES through the existing hidden() rule at every depth. It returns a bounded file index for quick open (every file in a 50,000-file workspace, capped at 100,000 and marked truncated) and a bounded content search (first 200 matching lines, 2 MiB per file, 64 MiB total, binary files skipped, case-insensitive literal matching, snippets shortened in the core to 160 characters). Every request carries a monotonic id and a cancel flag, so a newer query, a scope change, Cancel or closing a surface discards and cancels old work. In the window, App owns one all-workspaces boolean, resets it to the current workspace on every open, and opens only one surface at a time. scope.ts builds the root list current-first and dedupes roots, rows.ts attributes each result to its workspace and relative path using the existing relativePath/samePath helpers, and both surfaces reuse the Files header's aria-pressed toggle pattern and the palette's cmdk list conventions. Choosing a quick-open row calls the existing editor.openPath; choosing a search match calls an additive editor.openAt(path, line) and a one-shot CodeMirror reveal that also switches the tab to Raw. Both shortcuts are added to the shared registry, so a focused terminal already passes them back through isAppShortcut. No new dependency, capability, CSP change, network use, persisted setting or storage is introduced.",
+  "impact": {
+    "touches": [
+      "src/App.tsx: two lazy finder overlays, two shortcut cases, one shared scope boolean and its reset on open",
+      "src/shared/shortcuts.ts and its test: two new ids and matcher arms",
+      "src/api/explorer.ts typed wrappers and its test: explorer_files / explorer_find / explorer_cancel",
+      "src/state/useEditor.ts: additive openAt(path, line) and a one-shot reveal token",
+      "src/features/editor/EditorSurface.tsx and CodeSurface.tsx: additive reveal plumbing and Raw fallback",
+      "src-tauri/src/features/explorer/mod.rs: declare walk modules and expose hidden() to the walk",
+      "src-tauri/src/lib.rs: register the three new commands",
+      "package.json, src-tauri/Cargo.toml and src-tauri/tauri.conf.json: one shared version bump"
+    ],
+    "reuses": [
+      "HIDDEN_NAMES and the hidden() rule in src-tauri/src/features/explorer/mod.rs instead of a second skip list",
+      "the existing spawn_blocking thin-command pattern in src-tauri/src/features/explorer/commands.rs",
+      "the existing explorerApi typed-wrapper convention in src/api/explorer.ts",
+      "the existing cmdk list/input/filter conventions and the palette's focus-return and Escape behaviour as a pattern, without changing CommandPalette",
+      "the Files header's aria-pressed toggle pattern for the shared scope control",
+      "App's existing full workspace list (AppDef id, name, root) and ownerOf workspace routing",
+      "EditorController.openPath/addDoc plus the existing tab de-duplication and last-ten MRU order",
+      "relativePath and samePath in src/features/explorer/relative.ts for display paths and root dedupe",
+      "isAppShortcut(), already used by TerminalHost to hand app shortcuts back to the window",
+      "existing explorer Rust temp-folder test helpers and the existing App, useEditor, editor and shortcuts tests as characterization"
+    ],
+    "adds": [
+      "src-tauri/src/features/explorer/walk.rs: bounded iterative list + content search, limits, cancellation checks",
+      "src-tauri/src/features/explorer/walk_commands.rs: explorer_files, explorer_find, explorer_cancel and the cancel registry",
+      "src-tauri/tests/explorer_find.rs",
+      "src/features/finder/**: scope model, rows, scope toggle, finder dialog, quick open, workspace search, request hooks, CSS and tests",
+      "two shortcut ids (quickOpen Ctrl+P, workspaceSearch Ctrl+Shift+F)",
+      "a typed request-id guard shared by both finder hooks",
+      "editor openAt(path, line), a pure line-clamp helper and a one-shot CodeMirror reveal"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App.shortcuts.test.tsx",
+    "src/shared/shortcuts.ts",
+    "src/shared/shortcuts.test.ts",
+    "src/api/explorer.ts",
+    "src/api/explorer.test.ts",
+    "src/features/finder",
+    "src/features/finder/**",
+    "src/state/useEditor.ts",
+    "src/state/useEditor.test.tsx",
+    "src/features/editor/reveal.ts",
+    "src/features/editor/reveal.test.ts",
+    "src/features/editor/EditorSurface.tsx",
+    "src/features/editor/EditorSurface.test.tsx",
+    "src/features/editor/CodeSurface.tsx",
+    "src/features/editor/CodeSurface.test.tsx",
+    "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+    "src-tauri/src/features/explorer/mod.rs",
+    "src-tauri/src/features/explorer/walk.rs",
+    "src-tauri/src/features/explorer/walk_commands.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/explorer_find.rs",
+    "package.json",
+    "src-tauri/Cargo.toml",
+    "src-tauri/tauri.conf.json"
+  ],
+  "components": [
+    {
+      "name": "WorkspaceWalk",
+      "path": "src-tauri/src/features/explorer/walk.rs",
+      "requirements": ["R1", "R2", "A1", "A2", "A4"]
+    },
+    {
+      "name": "WalkCommands",
+      "path": "src-tauri/src/features/explorer/walk_commands.rs",
+      "requirements": ["R1", "R2", "A4"]
+    },
+    {
+      "name": "ExplorerWiring",
+      "path": "src-tauri/src/features/explorer/mod.rs",
+      "requirements": ["R1", "R2", "A1"]
+    },
+    {
+      "name": "CommandRegistration",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "ExplorerApi",
+      "path": "src/api/explorer.ts",
+      "requirements": ["R1", "R2", "A4"]
+    },
+    {
+      "name": "ShortcutRegistry",
+      "path": "src/shared/shortcuts.ts",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "AppShell",
+      "path": "src/App.tsx",
+      "requirements": ["R1", "R2", "R3", "R4"]
+    },
+    {
+      "name": "FinderScope",
+      "path": "src/features/finder/scope.ts",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "FinderRows",
+      "path": "src/features/finder/rows.ts",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "ResultRow",
+      "path": "src/features/finder/ResultRow.tsx",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "ScopeToggle",
+      "path": "src/features/finder/ScopeToggle.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "FinderDialog",
+      "path": "src/features/finder/FinderDialog.tsx",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "RequestIds",
+      "path": "src/features/finder/requestId.ts",
+      "requirements": ["R1", "R2", "A4"]
+    },
+    {
+      "name": "QuickOpenData",
+      "path": "src/features/finder/useQuickOpen.ts",
+      "requirements": ["R1", "R3", "A1", "A4"]
+    },
+    {
+      "name": "QuickOpen",
+      "path": "src/features/finder/QuickOpen.tsx",
+      "requirements": ["R1", "R3"]
+    },
+    {
+      "name": "WorkspaceSearchData",
+      "path": "src/features/finder/useWorkspaceSearch.ts",
+      "requirements": ["R2", "R3", "A1", "A2", "A4"]
+    },
+    {
+      "name": "WorkspaceSearch",
+      "path": "src/features/finder/WorkspaceSearch.tsx",
+      "requirements": ["R2", "R3"]
+    },
+    {
+      "name": "FinderStyles",
+      "path": "src/features/finder/Finder.module.css",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "EditorOpenAt",
+      "path": "src/state/useEditor.ts",
+      "requirements": ["R2", "A3"]
+    },
+    {
+      "name": "EditorLineReveal",
+      "path": "src/features/editor/reveal.ts",
+      "requirements": ["R2", "A3"]
+    },
+    {
+      "name": "EditorSurfaceReveal",
+      "path": "src/features/editor/EditorSurface.tsx",
+      "requirements": ["R2", "A3"]
+    },
+    {
+      "name": "CodeSurfaceReveal",
+      "path": "src/features/editor/CodeSurface.tsx",
+      "requirements": ["R2", "A3"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Bounded recursive workspace walk",
+      "why": "Quick open and content search must see files at every depth without a huge or looping folder freezing the app.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["data", "tests"],
+      "acceptance": [
+        "A file three or more folders below the workspace root is returned, proving the walk is recursive rather than one level.",
+        "Folders named node_modules, .git, target and dist are pruned at any depth by asking the existing hidden() helper over HIDDEN_NAMES, not a second list.",
+        "A directory symbolic link or junction/reparse point is never followed, so a looping link cannot recurse forever.",
+        "The walk is iterative, ignores unreadable subfolders, and stops at its entry cap returning truncated=true; a 50,000-file workspace returns every file and a tree far past the limits stops early instead of buffering the whole disk.",
+        "The quick-open index stops at 100,000 files and is marked truncated, so window memory stays bounded while a 50,000-file workspace is fully present.",
+        "A cancelled request stops within a few directory entries rather than after the whole tree."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Safe content scanning with shortened snippets",
+      "why": "A search must not crash on a binary or unreadable file, must not spend unlimited time or memory inside one huge file, and must not send whole lines to the window.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["data", "tests"],
+      "acceptance": [
+        "Binary files (a NUL byte in the first 8 KB), unreadable files and files above the 2 MiB per-file size cap are skipped without failing the search.",
+        "Search reads at most 64 MiB of file text per request and stops at the 200-match cap, the total-byte cap or cancellation, setting truncated or cancelled instead of continuing.",
+        "At most the first 200 matching lines are returned to the window, and the reply says whether more may exist so a results-limited note can be shown.",
+        "A returned snippet is the matching line trimmed to at most 160 characters around the match with ellipses; the full matching line is never returned to the window, for hover or for assistive technology.",
+        "Matching is a case-insensitive literal substring, and regular-expression syntax is treated as plain text.",
+        "One unreadable or binary file never aborts the rest of the search, and a missing or unreadable workspace is reported while the remaining workspaces are still searched."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Open the editor at a matched line",
+      "why": "Choosing a content-search result must land on the line that matched, not only open the file.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "Choosing a search hit opens that file as the active editor tab with the caret on the matched line and the view scrolled to it.",
+        "The tab is shown in Raw so the matched line is visible, and the reveal is applied once per selection then cleared.",
+        "A line number past the end of the file is clamped to the last line and never throws.",
+        "Opening a file the editor already has open selects the existing tab instead of creating a second one."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Cancellable walk and search",
+      "why": "Closing a surface or changing the query or scope must stop the old work and never show stale results.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["data", "api", "tests"],
+      "acceptance": [
+        "Every file-index and search request carries a monotonically increasing request id, and a newer query, a scope change, Cancel or closing the surface cancels the older id.",
+        "The core checks the cancel flag between directory entries, between files and between lines and stops promptly, so a closed surface leaves no walk or search running.",
+        "A cancelled or superseded reply is discarded by the window, so results from an old query or scope never replace the current ones.",
+        "Starting a search with a blank or whitespace-only query cancels any running search and starts no new walk."
+      ]
+    }
+  ]
+}

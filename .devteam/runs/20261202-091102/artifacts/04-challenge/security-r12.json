@@ -1,0 +1,30 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "The guard is still in the current tree: validate_roots (src-tauri/src/features/explorer/walk.rs:232) is called before any walk by explorer_files (src-tauri/src/features/explorer/walk_commands.rs:85) and explorer_find (src-tauri/src/features/explorer/walk_commands.rs:100) against workspace_roots() read from AppState.config (src-tauri/src/features/explorer/walk_commands.rs:69-76). It rejects empty/relative paths, any '..' component and filesystem/drive roots, and accepts only an exact registered root or one that canonicalises to a registered root, so an arbitrary path such as C:\\Users\\<user>\\.ssh or C:\\Windows is refused before any directory is read. Test r1_r2_only_registered_workspace_roots_may_be_walked (src-tauri/tests/explorer_find.rs:36) proves acceptance of the registered root and rejection of a subfolder, an outside folder, a relative path, '..' traversal and a drive root."
+    },
+    {
+      "id": "SEC-2",
+      "status": "fixed",
+      "evidence": "The pre-begin cancel registry is still a VecDeque bounded by MAX_EARLY_CANCELS = 256 (src-tauri/src/features/explorer/walk_commands.rs:24); cancel() evicts the oldest id with pop_front() once full (src-tauri/src/features/explorer/walk_commands.rs:59) and end() also removes the id, and the unit test sec2_cancels_stay_bounded_and_are_honoured_before_begin asserts the count stays <= MAX_EARLY_CANCELS after ten completed-then-cancelled searches and after 1024 fresh cancels while still honouring a pre-begin cancel. A superseded request can therefore leave only a bounded tail and a window script cannot grow it without bound."
+    },
+    {
+      "id": "SEC-3",
+      "status": "fixed",
+      "evidence": "Both walks still run under WalkLimits (src-tauri/src/features/explorer/walk.rs:94-107): a shared max_dirs budget of 100_000 checked before each directory is entered and before each push (src-tauri/src/features/explorer/walk.rs:192, so the pending stack cannot exceed it) and a per-directory max_entries_per_dir = MAX_SCANNED = 10_000 checked before an entry is processed (src-tauri/src/features/explorer/walk.rs:168), both setting WalkStop::Limit -> truncated. Tests sec3_a_directory_cap_bounds_both_walks_and_sets_truncated (src-tauri/tests/explorer_find.rs:351) and sec3_a_per_directory_entry_cap_bounds_both_walks_and_sets_truncated (src-tauri/tests/explorer_find.rs:379) exercise both walks."
+    },
+    {
+      "id": "SEC-4",
+      "status": "fixed",
+      "evidence": "Same root cause as SEC-3 and fixed by the same bounded walk: the shared dirs_left/entries_left budgets are created once per reply and passed through both index_roots_with_limits and find_in_roots_with_limits, so neither an uncapped PathBuf stack nor unbounded per-directory scanning can occur; WalkStop::Limit sets truncated in both reply paths. The sec3_* tests in src-tauri/tests/explorer_find.rs cover the directory and per-directory caps for both walks."
+    },
+    {
+      "id": "REV-4",
+      "status": "fixed",
+      "evidence": "The directory-heavy gap is now closed by a total-entry budget: WalkLimits gained max_entries = 1_000_000 (src-tauri/src/features/explorer/walk.rs:105) shared across all roots and decremented for every entry read (src-tauri/src/features/explorer/walk.rs:171, returning WalkStop::Limit at zero), in addition to the existing per-directory cap (walk.rs:168) and the max_dirs stack guard (walk.rs:192). Both the quick-file index and the content search create the budget once per reply and pass it to walk_root, and WalkStop::Limit sets truncated. Test r1_r2_a_directory_heavy_tree_is_bounded_by_the_total_entry_cap (src-tauri/tests/explorer_find.rs:408) uses a wide tree with no folder near the per-directory cap, proves the walk stops at a 25-entry total budget, reports truncated and keeps the index within it for both walks. The existing validate_roots authorization check and the per-directory cap are unchanged, so the earlier SEC fixes are not regressed."
+    }
+  ]
+}

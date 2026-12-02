@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { editorApi as api } from "../api/editor";
 import { errorText } from "../api/tauri";
 import { touchedTab, trimRestoredTabs } from "../features/editor/editorOrder";
+import type { EditorReveal } from "../features/editor/reveal";
 import type { EditorDoc, EditorEntry } from "./editor";
 
 const QUIET_MS = 800;
@@ -39,6 +40,12 @@ export interface EditorController {
   select: (id: string) => void;
   setContent: (id: string, text: string) => void;
   openPath: (path: string) => Promise<void>;
+  /** Open a file and land on a matched line, shown in Raw (R2, A3). */
+  openAt: (path: string, line: number) => Promise<void>;
+  /** The one-shot line reveal waiting to be applied by the editor, if any (A3). */
+  reveal: EditorReveal | null;
+  /** Forget a reveal once the editor has applied it, so it never runs twice (A3). */
+  clearReveal: (nonce: number) => void;
   openDialog: () => Promise<void>;
   /** A new unsaved document, remembering the workspace on screen as its home until first save (R13). */
   newDoc: (home?: string | null) => Promise<string | null>;
@@ -106,6 +113,8 @@ export function useEditor({
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<{ id: string; message: string } | null>(null);
+  const [reveal, setReveal] = useState<EditorReveal | null>(null);
+  const revealNonce = useRef(0);
 
   const docsRef = useRef(docs);
   docsRef.current = docs;
@@ -189,6 +198,28 @@ export function useEditor({
     },
     [addDoc],
   );
+
+  // Open a file for a content-search hit: the same open and tab de-duplication as openPath, then a
+  // one-shot reveal so the editor can put the caret on the matched line (R2, A3).
+  const openAt = useCallback(
+    async (path: string, line: number) => {
+      try {
+        const d = await api.open(path);
+        addDoc(d);
+        opened.current?.({ id: d.id, path: d.path });
+        revealNonce.current += 1;
+        setReveal({ id: d.id, line, nonce: revealNonce.current });
+      } catch (e) {
+        fail(e);
+        openFailed.current?.({ path, message: errorText(e) });
+      }
+    },
+    [addDoc],
+  );
+
+  const clearReveal = useCallback((nonce: number) => {
+    setReveal((current) => (current && current.nonce === nonce ? null : current));
+  }, []);
 
   // start: what was open last time, then anything Explorer launched us with
   useEffect(() => {
@@ -472,6 +503,9 @@ export function useEditor({
     select,
     setContent,
     openPath,
+    openAt,
+    reveal,
+    clearReveal,
     openDialog,
     newDoc,
     save: (id) => doSave(id, false),

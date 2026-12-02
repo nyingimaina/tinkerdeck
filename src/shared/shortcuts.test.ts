@@ -23,6 +23,8 @@ describe("app shortcut registry", () => {
       ["toggleApp", "F5"],
       ["commandPalette", "Ctrl+Shift+P"],
       ["toggleTheme", "Ctrl+Alt+T"],
+      ["quickOpen", "Ctrl+P"],
+      ["workspaceSearch", "Ctrl+Shift+F"],
     ]);
     expect(shortcutKeys("commandPalette")).toBe("Ctrl+Shift+P");
   });
@@ -30,7 +32,7 @@ describe("app shortcut registry", () => {
   it("R5: Ctrl+Shift+E is no longer an app shortcut and every other shortcut is unchanged", () => {
     expect(matchShortcut(key("e", { ctrlKey: true, shiftKey: true }))).toBeNull();
     expect(isAppShortcut(key("e", { ctrlKey: true, shiftKey: true }))).toBe(false);
-    expect(APP_SHORTCUTS).toHaveLength(4);
+    expect(APP_SHORTCUTS).toHaveLength(6);
     // No existing shortcut moves, and a near miss is not claimed.
     expect(matchShortcut(key("b", { ctrlKey: true }))).toBe("toggleSidebar");
     expect(matchShortcut(key("F5"))).toBe("toggleApp");
@@ -78,9 +80,30 @@ describe("app shortcut registry", () => {
     }
   });
 
+  it("R4: registers quick open as Ctrl+P and content search as Ctrl+Shift+F", () => {
+    expect(shortcutKeys("quickOpen")).toBe("Ctrl+P");
+    expect(shortcutKeys("workspaceSearch")).toBe("Ctrl+Shift+F");
+    expect(matchShortcut(key("p", { ctrlKey: true }))).toBe("quickOpen");
+    expect(matchShortcut(key("P", { ctrlKey: true }))).toBe("quickOpen");
+    expect(matchShortcut(key("f", { ctrlKey: true, shiftKey: true }))).toBe("workspaceSearch");
+    expect(isAppShortcut(key("p", { ctrlKey: true }))).toBe(true);
+    expect(isAppShortcut(key("f", { ctrlKey: true, shiftKey: true }))).toBe(true);
+  });
+
+  it("R4: a near miss such as Ctrl+Alt+P or Ctrl+Shift+P is not quick open", () => {
+    expect(matchShortcut(key("p", { ctrlKey: true, altKey: true }))).toBeNull();
+    expect(matchShortcut(key("p", { ctrlKey: true, shiftKey: true }))).toBe("commandPalette");
+    expect(matchShortcut(key("p", { ctrlKey: true, shiftKey: true, altKey: true }))).toBeNull();
+    expect(matchShortcut(key("f", { ctrlKey: true }))).toBeNull();
+    expect(matchShortcut(key("f", { ctrlKey: true, shiftKey: true, altKey: true }))).toBeNull();
+    expect(matchShortcut(key("f", { shiftKey: true }))).toBeNull();
+  });
+
   it("R4: does not claim the editor's Ctrl+O or a near-miss theme chord", () => {
     expect(matchShortcut(key("o", { ctrlKey: true }))).toBeNull();
-    expect(matchShortcut(key("p", { ctrlKey: true }))).toBeNull();
     expect(matchShortcut(key("t", { ctrlKey: true, shiftKey: true }))).toBeNull();
+    expect(APP_SHORTCUTS.find((s) => s.id === "toggleSidebar")?.keys).toBe("Ctrl+B");
+    expect(APP_SHORTCUTS.find((s) => s.id === "commandPalette")?.keys).toBe("Ctrl+Shift+P");
+    expect(APP_SHORTCUTS.find((s) => s.id === "toggleTheme")?.keys).toBe("Ctrl+Alt+T");
   });
 });

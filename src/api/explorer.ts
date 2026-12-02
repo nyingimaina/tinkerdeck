@@ -39,6 +39,44 @@ export interface ExplorerOp {
 
 export type ExplorerItemKind = "file" | "folder";
 
+/** One indexed file and the workspace root it was found under (R1). */
+export interface FinderFile {
+  root: string;
+  path: string;
+}
+
+/** The quick-file index, bounded and attributed to its workspace roots (R1, A1). */
+export interface FinderFiles {
+  files: FinderFile[];
+  /** True when the index cap stopped the walk before it saw every file. */
+  truncated: boolean;
+  /** Workspace roots that could not be read at all. */
+  unreadable: string[];
+  /** True when the request was cancelled while it ran. */
+  cancelled: boolean;
+}
+
+/** One matching line and the workspace it came from (R2). */
+export interface FinderHit {
+  root: string;
+  path: string;
+  /** One-based line number. */
+  line: number;
+  /** The matching line shortened in the core; the whole line is never sent. */
+  snippet: string;
+}
+
+/** The content-search reply, bounded and attributed to its workspace roots (R2, A2). */
+export interface FinderFind {
+  hits: FinderHit[];
+  /** True when a match or byte cap stopped the search early. */
+  truncated: boolean;
+  /** Workspace roots that could not be read at all. */
+  unreadable: string[];
+  /** True when the request was cancelled while it ran. */
+  cancelled: boolean;
+}
+
 export const explorerApi = {
   /** One directory level. The noisy build and VCS folders stay hidden unless `showHidden`. */
   list: (path: string, showHidden: boolean) => invoke<ExplorerListing>("explorer_list", { path, showHidden }),
@@ -57,4 +95,11 @@ export const explorerApi = {
   move: (path: string, into: string) => invoke<ExplorerOp>("explorer_move", { path, into }),
   /** Send an item to the Recycle Bin and close the open tabs for it or files inside it (R9). */
   remove: (path: string) => invoke<ExplorerOp>("explorer_delete", { path }),
+  /** Index every file under the workspace roots, current first (R1, A1). */
+  files: (roots: string[], requestId: number) => invoke<FinderFiles>("explorer_files", { roots, requestId }),
+  /** Search the text of every file under the workspace roots, current first (R2, A2). */
+  find: (roots: string[], term: string, requestId: number) =>
+    invoke<FinderFind>("explorer_find", { roots, term, requestId }),
+  /** Stop a running file index or content search (A4). */
+  cancel: (requestId: number) => invoke<void>("explorer_cancel", { requestId }),
 };

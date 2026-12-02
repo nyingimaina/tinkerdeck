@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-8",
+      "status": "fixed",
+      "evidence": "src/features/editor/EditorSurface.tsx:60 now forces Raw only while a reveal is pending, or while pinned for an uncontrolled surface: `mode = reveal || (pinnedRaw && controlledMode === undefined) ? \"raw\" : ...`. For a controlled workspace tab (showActions=false, mode supplied by App) the owner's mode wins once clearReveal nulls the reveal, so the strip's Preview is no longer overridden by rawAfterReveal. The new regression test src/features/editor/EditorSurface.test.tsx:214-235 renders showActions={false} mode=\"raw\", clears the reveal, then rerenders mode=\"preview\" and asserts the preview renders (markdown:# Hi) with the code surface hidden; it passes, along with the 12 EditorSurface and 13 EditorStage tests (npx vitest run). The uncontrolled persistence test at EditorSurface.test.tsx:176-212 still proves A3 keeps Raw after the reveal clears."
+    }
+  ]
+}

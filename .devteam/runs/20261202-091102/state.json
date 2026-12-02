@@ -1,0 +1,2700 @@
+{
+  "runId": "20261202-091102",
+  "options": {
+    "browser": "end",
+    "visible": false,
+    "document": false,
+    "referenceFolders": [],
+    "grantedFolders": []
+  },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "82F534E596CE52404D95E1E063EE7F1326E9C960F43C891611FA925598468A97",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
+  "isVerification": false,
+  "stageSeconds": {
+    "define": 1146.5495479,
+    "design": 2004.8739292,
+    "build": 6911.7020464,
+    "challenge": 3977.5087000000003
+  },
+  "timeCapExtensions": {},
+  "stageClockStart": {
+    "design": 1369.4811889,
+    "define": 760.6481238000001,
+    "build": 6584.2853841,
+    "challenge": 3352.5968505000005,
+    "prove": 0
+  },
+  "featureRequest": "# Ctrl\u002BP quick file open (and 5 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nThe developer wants VS Code-style quick file open (Ctrl\u002BP) and project-wide text search (Ctrl\u002BShift\u002BF), which the app does not have: Ctrl\u002BP is unbound, the command palette only filters fixed action labels, and the backend reads a single folder level with no tree walk or content grep. This is one piece of work: a quick-file picker and a content-search panel, both scoped by default to the open workspace with one shared toggle to widen to all registered workspaces, and both results showing workspace name, relative path and (for text search) the matching snippet. The written spec had deliberately excluded project-wide search, so this reverses that recorded decision. In-file Ctrl\u002BF is believed to work already and is treated as a separate issue if it does not.\r\n\r\n## What to build or fix\r\n\r\n### 1. Ctrl\u002BP quick file open (confirmed)\r\nAdd a Ctrl\u002BP shortcut that opens a quick-file picker. It must list files from the current scope (open workspace by default; all registered workspaces when the shared toggle is on), filter as the user types, and let the user open the chosen file in the editor. Each row must show the workspace name and the file\u0027s path relative to that workspace\u0027s root. Add Ctrl\u002BP to the shared app shortcut registry.\r\n\r\nEvidence:\r\n- src/shared/shortcuts.ts:11-16 (only Ctrl\u002BB, F5, Ctrl\u002BShift\u002BP, Ctrl\u002BAlt\u002BT are registered)\r\n- src/shared/shortcuts.ts:36-43 (matcher knows only those shortcuts)\r\n- src/features/command-palette/CommandPalette.tsx:71-74 (palette filters fixed action labels only)\r\n- src/App.tsx:750-765 (\u0022Open file\u2026\u0022 runs the OS file picker)\r\n- src/state/useEditor.ts:408-414\r\n- src/state/model.ts:34-36 (each workspace has a display name and a root path)\r\n- src/App.tsx:133,511 (App holds the full workspace list)\r\n\r\n### 2. Ctrl\u002BShift\u002BF project-wide content search (confirmed)\r\nAdd a Ctrl\u002BShift\u002BF shortcut that opens a text-search panel over the current scope (open workspace by default; all registered workspaces when the shared toggle is on). Results must show workspace name, relative path, and the matching line/snippet, and selecting a result should open that file at the match. Add Ctrl\u002BShift\u002BF to the shared app shortcut registry.\r\n\r\nEvidence:\r\n- src/shared/shortcuts.ts:11-16 (Ctrl\u002BShift\u002BF not registered)\r\n- src-tauri/src/features/explorer/commands.rs:186-191 (explorer reads one folder level only)\r\n- src-tauri/src/features/explorer/mod.rs:78 (single-level read_dir command)\r\n- git grep for walkdir/read_dir/grep/search in src-tauri returned only this single-level read_dir and editor index code (no tree walk or content search exists)\r\n- BRS-app-launcher.md:358 (spec explicitly excluded project-wide search; this reverses that decision)\r\n\r\n### 3. Backend tree-walk command for file listing and content search (confirmed)\r\nAdd a backend command that walks a workspace root recursively, for both the quick-file list and content search. It must skip the existing hidden-folder names (node_modules, .git, target, dist) by reusing HIDDEN_NAMES rather than a new list, and respect the existing hidden-files setting. It must skip binary files when searching contents. It should be bounded (see open questions on the result cap).\r\n\r\nEvidence:\r\n- src-tauri/src/features/explorer/commands.rs:186-191 (only a single-level listing command exists)\r\n- src-tauri/src/features/explorer/mod.rs:14 (HIDDEN_NAMES list)\r\n- src-tauri/src/features/explorer/mod.rs:57-59 (existing hidden-filter handling)\r\n- src-tauri/src/features/explorer/mod.rs:78\r\n\r\n### 4. Shared scope toggle: open workspace vs all workspaces (confirmed)\r\nOne toggle control, shared by both the quick-file picker and the content-search panel, switches scope between the open workspace and all registered workspaces. Default is the open workspace. Reuse the Files header\u0027s aria-pressed toggle pattern for the control. No new backend data is needed for the workspace list or names.\r\n\r\nEvidence:\r\n- src/features/explorer/ExplorerPanel.tsx:419-427 (existing aria-pressed toggle to copy)\r\n- src/state/model.ts:34-36 (workspace name \u002B root)\r\n- src/App.tsx:133,511 (App holds the full workspace list)\r\n- src-tauri/src/features/explorer/root.ts:4-5,26-33 (explorer rooted at selected workspace root; \u0022current workspace\u0022 is well-defined)\r\n- src/state/model.ts:36 (every workspace has a root)\r\n\r\n### 5. Palette row layout: add workspace, relative path, snippet (confirmed)\r\nExtend the palette row so a result can show the workspace name, the path relative to the workspace root, and (for text search) the matching snippet. Today a row is only a label plus one trailing hint, so these need new row fields and markup/CSS.\r\n\r\nEvidence:\r\n- src/features/command-palette/CommandPalette.tsx:100-125 (row is label \u002B one trailing hint)\r\n- src/features/command-palette/CommandPalette.module.css:87-93\r\n\r\n### 6. Terminal must not swallow the new shortcuts (confirmed)\r\nAny new Ctrl\u002BP / Ctrl\u002BShift\u002BF binding must be added to the shared shortcut registry so a focused terminal passes the key back to the app instead of consuming it.\r\n\r\nEvidence:\r\n- src/features/terminals/TerminalHost.tsx:75-78 (key passed back only when isAppShortcut matches)\r\n- src/shared/shortcuts.ts:49-51\r\n\r\n## Not part of this\r\n- In-file Ctrl\u002BF find: CodeMirror binds Mod-f via searchKeymap (src/features/editor/CodeSurface.tsx:17,90; CHANGELOG.md:44) and the app key handler lets unmatched keys through (src/App.tsx:272-278), so in-file find is expected to work. If it does nothing with the editor focused, treat that as a separate in-file bug and investigate it on its own.\r\n- Search-and-replace across files (only search is requested).\r\n- OS-wide / whole-disk search beyond registered workspace roots.\r\n- Reversing the spec decision in BRS-app-launcher.md:358 is acknowledged as part of this work, not a separate task.\r\n\r\n## Not settled yet (do not treat as fact)\r\n- Exact result cap (200 per search was proposed but not confirmed by the developer).\r\n- Case sensitivity: case-insensitive search was proposed but not explicitly confirmed.\r\n- Whether the hidden-files setting should hide hidden files from quick-file results as well as content search (it was stated for the tree walk but not pinned per-surface).\r\n- Whether the scope toggle\u0027s on/off state should persist between sessions.\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: A user can press Ctrl\u002BP to open a quick-open palette, type part of a file name, and open the matching file. The palette searches either the current workspace or all registered workspaces, and every result shows which workspace it belongs to and its relative path.\r\n  - Done when: Pressing Ctrl\u002BP opens the quick-open palette.\r\n  - Done when: Typing a file name fragment lists matching files and shows each result\u0027s workspace name and relative path.\r\n  - Done when: The palette has a toggle that switches results between the current workspace and all registered workspaces.\r\n  - Done when: Choosing a result opens that file in the editor.\r\n- **R2**: A user can press Ctrl\u002BShift\u002BF to search text across the contents of files and see which files and lines match. Search covers either the current workspace or all registered workspaces, and every match shows its workspace name, relative path and the matching line or snippet.\r\n  - Done when: Pressing Ctrl\u002BShift\u002BF opens a workspace search view.\r\n  - Done when: Entering a search term lists the files that contain it together with their matching lines, labelled by workspace name and relative path.\r\n  - Done when: The search view has a toggle that switches scope between the current workspace and all registered workspaces.\r\n  - Done when: Selecting a match opens the file at the matching line.\r\n- **R3**: A user can press Ctrl\u002BF to find text within the currently open file and move between matches.\r\n  - Done when: Pressing Ctrl\u002BF opens the find box for the currently open file.\r\n  - Done when: Typing a term highlights its matches in the open file and shows the match count.\r\n  - Done when: Pressing Enter moves to the next match.\r\n- **R4**: Both quick open and content search open scoped to the current workspace by default, and a single UI control shared by both toggles them to search all registered workspaces; switching it should update results as fast as possible and the control must show which scope is active.\r\n  - Done when: The same toggle state applies to both quick open and content search.\r\n  - Done when: Both quick open and content search start with the current workspace scope; turning the toggle on widens them to every registered workspace.\r\n  - Done when: Turning the toggle on makes results include files from every registered workspace; turning it off limits results to the current workspace.\r\n  - Done when: The control visibly shows whether all-workspace scope is active.\r\n  - Done when: Switching the toggle updates the results for the current query without the user reopening the palette or retyping.\r\n\r\nNot part of this: Replacing text across the workspace (find and replace).; Searching files outside the registered workspaces, such as arbitrary folders that were never registered in the app.; Remembering search terms or the chosen scope after the app restarts.; Using the operating-system file picker as a substitute for quick open.\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiVGhlIGRldmVsb3BlciB3YW50cyBrZXlib2FyZC1kcml2ZW4gbmF2aWdhdGlvbiBhbmQgc2VhcmNoIGluIHRoZSBhcHAgYnVpbHQgdG9nZXRoZXIgYXMgb25lIHBpZWNlOiBhIEN0cmxcdTAwMkJQIHF1aWNrLW9wZW4gcGFsZXR0ZSB0byBqdW1wIHRvIGZpbGVzIGJ5IG5hbWUgYW5kIGEgQ3RybFx1MDAyQlNoaWZ0XHUwMDJCRiBzZWFyY2ggYWNyb3NzIGZpbGUgY29udGVudHMuIEEgc2luZ2xlIHNjb3BlIHRvZ2dsZSBzd2l0Y2hlcyBib3RoIGJldHdlZW4gdGhlIGN1cnJlbnQgd29ya3NwYWNlIGFuZCBhbGwgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzLCBldmVyeSByZXN1bHQgaXMgbGFiZWxsZWQgd2l0aCBpdHMgd29ya3NwYWNlIG5hbWUgYW5kIHJlbGF0aXZlIHBhdGgsIGFuZCBjb250ZW50LXNlYXJjaCByZXN1bHRzIGFsc28gc2hvdyB0aGUgbWF0Y2hpbmcgbGluZSBvciBzbmlwcGV0LiBUaGUgZGV2ZWxvcGVyIGhhcyBub3cgc2V0dGxlZCB0aGUgbGFzdCBvcGVuIHNjb3BlIHBvaW50OiBib3RoIHNlYXJjaGVzIG9wZW4gc2NvcGVkIHRvIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBmaXJzdCwgYW5kIHRoZSBzaGFyZWQgdG9nZ2xlIHdpZGVucyB0aGVtIHRvIGFsbCByZWdpc3RlcmVkIHdvcmtzcGFjZXMuIFRoZSBhc3Npc3RhbnQgY29uZmlybWVkIHRoYXQgbmVpdGhlciBzZWFyY2ggZXhpc3RzIHRvZGF5LCB0aGF0IHRoZSBjb21tYW5kIHBhbGV0dGUgb25seSBmaWx0ZXJzIGZpeGVkIGFjdGlvbiBuYW1lcywgdGhhdCB0aGUgZXhwbG9yZXIgb25seSByZWFkcyBvbmUgZGlyZWN0b3J5IGxldmVsLCBhbmQgdGhhdCBhbnkgbmV3IHNob3J0Y3V0IG11c3QgZ28gdGhyb3VnaCB0aGUgc2hhcmVkIGFwcCBzaG9ydGN1dCByZWdpc3RyeSBzbyBhIGZvY3VzZWQgdGVybWluYWwgZG9lcyBub3Qgc3dhbGxvdyBpdC4gVGhlIGFzc2lzdGFudCBwcm9wb3NlZCBvbmUgdHJlZS13YWxrIGJhY2tlbmQgY29tbWFuZCB0aGF0IHNraXBzIG5vZGVfbW9kdWxlcywgLmdpdCwgdGFyZ2V0IGFuZCBkaXN0IGFuZCByZXNwZWN0cyB0aGUgZXhpc3RpbmcgaGlkZGVuLWZpbGVzIHNldHRpbmcsIGFuZCBzdWdnZXN0ZWQgYSAyMDAtcmVzdWx0IGNhcCwgY2FzZS1pbnNlbnNpdGl2ZSBtYXRjaGluZyBhbmQgc2tpcHBpbmcgYmluYXJ5IGZpbGVzLCBidXQgdGhlIGRldmVsb3BlciBoYXMgbm90IHlldCBhZ3JlZWQgdG8gdGhvc2UgdGhyZWUgbGltaXRzLiBDdHJsXHUwMDJCRiBpbi1maWxlIGZpbmQgYXBwZWFycyB0byB3b3JrIHRocm91Z2ggdGhlIGVkaXRvciBhbHJlYWR5OyBpZiBpdCB0cnVseSBkb2VzIG5vdGhpbmcgaXQgaXMgYSBzZXBhcmF0ZSBkZWZlY3QuIiwicmVxdWlyZW1lbnRzIjpbeyJpZCI6IlIxIiwidGV4dCI6IkEgdXNlciBjYW4gcHJlc3MgQ3RybFx1MDAyQlAgdG8gb3BlbiBhIHF1aWNrLW9wZW4gcGFsZXR0ZSwgdHlwZSBwYXJ0IG9mIGEgZmlsZSBuYW1lLCBhbmQgb3BlbiB0aGUgbWF0Y2hpbmcgZmlsZS4gVGhlIHBhbGV0dGUgc2VhcmNoZXMgZWl0aGVyIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBvciBhbGwgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzLCBhbmQgZXZlcnkgcmVzdWx0IHNob3dzIHdoaWNoIHdvcmtzcGFjZSBpdCBiZWxvbmdzIHRvIGFuZCBpdHMgcmVsYXRpdmUgcGF0aC4iLCJhY2NlcHRhbmNlIjpbIlByZXNzaW5nIEN0cmxcdTAwMkJQIG9wZW5zIHRoZSBxdWljay1vcGVuIHBhbGV0dGUuIiwiVHlwaW5nIGEgZmlsZSBuYW1lIGZyYWdtZW50IGxpc3RzIG1hdGNoaW5nIGZpbGVzIGFuZCBzaG93cyBlYWNoIHJlc3VsdFx1MDAyN3Mgd29ya3NwYWNlIG5hbWUgYW5kIHJlbGF0aXZlIHBhdGguIiwiVGhlIHBhbGV0dGUgaGFzIGEgdG9nZ2xlIHRoYXQgc3dpdGNoZXMgcmVzdWx0cyBiZXR3ZWVuIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBhbmQgYWxsIHJlZ2lzdGVyZWQgd29ya3NwYWNlcy4iLCJDaG9vc2luZyBhIHJlc3VsdCBvcGVucyB0aGF0IGZpbGUgaW4gdGhlIGVkaXRvci4iXSwicmF0aW9uYWxlIjoiRmluZGluZyBhIGZpbGUgYnkgY2xpY2tpbmcgdGhyb3VnaCB0aGUgZmlsZSB0cmVlIGlzIHNsb3csIGFuZCB0aGUgdXNlciBvZnRlbiBuZWVkcyB0byByZWFjaCBhIGZpbGUgaW4gYSBkaWZmZXJlbnQgcmVnaXN0ZXJlZCB3b3Jrc3BhY2U7IGEga2V5Ym9hcmQtZmlyc3QgcXVpY2sgb3BlbiB3aXRoIHZpc2libGUgd29ya3NwYWNlIGFuZCBwYXRoIGNvbnRleHQgbGV0cyB0aGVtIGp1bXAgc3RyYWlnaHQgdG8gaXQuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiV2hlbiBubyBmaWxlIG1hdGNoZXMsIHRoZSBwYWxldHRlIHNob3dzIGFuIGVtcHR5IHN0YXRlIGFuZCBzdGF5cyBvcGVuLiIsIlByZXNzaW5nIEVzY2FwZSBjbG9zZXMgdGhlIHBhbGV0dGUgd2l0aG91dCBjaGFuZ2luZyB0aGUgb3BlbiBmaWxlLiIsIkN0cmxcdTAwMkJQIHdvcmtzIGV2ZW4gd2hlbiBrZXlib2FyZCBmb2N1cyBpcyBpbnNpZGUgdGhlIGludGVncmF0ZWQgdGVybWluYWwuIiwiV2hlbiBzY29wZWQgdG8gYWxsIHJlZ2lzdGVyZWQgd29ya3NwYWNlcywgdGhlIHNhbWUgZmlsZSBuYW1lIGluIHR3byB3b3Jrc3BhY2VzIGFwcGVhcnMgYXMgdHdvIGRpc3RpbmN0IHJlc3VsdHMsIGVhY2ggbGFiZWxsZWQgd2l0aCBpdHMgd29ya3NwYWNlLiIsIlN3aXRjaGluZyB0aGUgc2NvcGUgdG9nZ2xlIHVwZGF0ZXMgdGhlIHJlc3VsdCBsaXN0IGZvciB0aGUgY3VycmVudCBxdWVyeSB3aXRob3V0IHRoZSB1c2VyIHJldHlwaW5nIGl0LiJdLCJwaXRmYWxscyI6WyJQcmVzc2luZyBDdHJsXHUwMDJCUCB3aGlsZSB0aGUgaW50ZWdyYXRlZCB0ZXJtaW5hbCBoYXMgZm9jdXMgbXVzdCBzdGlsbCBvcGVuIHRoZSBwYWxldHRlIGluc3RlYWQgb2YgYmVpbmcgY29uc3VtZWQgYnkgdGhlIHRlcm1pbmFsLiIsIlRoZSBwYWxldHRlIG11c3Qgbm90IGZhbGwgYmFjayB0byB0aGUgb3BlcmF0aW5nLXN5c3RlbSBmaWxlIHBpY2tlci4iLCJBIHJlc3VsdCBmcm9tIGFub3RoZXIgd29ya3NwYWNlIG11c3QgbmV2ZXIgbG9vayBpZGVudGljYWwgdG8gYSByZXN1bHQgZnJvbSB0aGUgY3VycmVudCB3b3Jrc3BhY2U7IGl0cyB3b3Jrc3BhY2UgYW5kIHBhdGggbXVzdCBzdGF5IHZpc2libGUuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjIiLCJ0ZXh0IjoiQSB1c2VyIGNhbiBwcmVzcyBDdHJsXHUwMDJCU2hpZnRcdTAwMkJGIHRvIHNlYXJjaCB0ZXh0IGFjcm9zcyB0aGUgY29udGVudHMgb2YgZmlsZXMgYW5kIHNlZSB3aGljaCBmaWxlcyBhbmQgbGluZXMgbWF0Y2guIFNlYXJjaCBjb3ZlcnMgZWl0aGVyIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBvciBhbGwgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzLCBhbmQgZXZlcnkgbWF0Y2ggc2hvd3MgaXRzIHdvcmtzcGFjZSBuYW1lLCByZWxhdGl2ZSBwYXRoIGFuZCB0aGUgbWF0Y2hpbmcgbGluZSBvciBzbmlwcGV0LiIsImFjY2VwdGFuY2UiOlsiUHJlc3NpbmcgQ3RybFx1MDAyQlNoaWZ0XHUwMDJCRiBvcGVucyBhIHdvcmtzcGFjZSBzZWFyY2ggdmlldy4iLCJFbnRlcmluZyBhIHNlYXJjaCB0ZXJtIGxpc3RzIHRoZSBmaWxlcyB0aGF0IGNvbnRhaW4gaXQgdG9nZXRoZXIgd2l0aCB0aGVpciBtYXRjaGluZyBsaW5lcywgbGFiZWxsZWQgYnkgd29ya3NwYWNlIG5hbWUgYW5kIHJlbGF0aXZlIHBhdGguIiwiVGhlIHNlYXJjaCB2aWV3IGhhcyBhIHRvZ2dsZSB0aGF0IHN3aXRjaGVzIHNjb3BlIGJldHdlZW4gdGhlIGN1cnJlbnQgd29ya3NwYWNlIGFuZCBhbGwgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzLiIsIlNlbGVjdGluZyBhIG1hdGNoIG9wZW5zIHRoZSBmaWxlIGF0IHRoZSBtYXRjaGluZyBsaW5lLiJdLCJyYXRpb25hbGUiOiJUaGUgdXNlciBuZWVkcyB0byBmaW5kIHdoZXJlIHNvbWV0aGluZyBpcyBkZWZpbmVkIG9yIHVzZWQgYWNyb3NzIGEgcHJvamVjdCwgYW5kIHNvbWV0aW1lcyBhY3Jvc3MgZXZlcnkgcmVnaXN0ZXJlZCB3b3Jrc3BhY2UsIHNvIGEgY29udGVudCBzZWFyY2ggdGhhdCBuYW1lcyB0aGUgc291cmNlIHdvcmtzcGFjZSBhbmQgcGF0aCByZW1vdmVzIGd1ZXNzd29yay4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJBIHNlYXJjaCB3aXRoIG5vIG1hdGNoZXMgc2hvd3MgYSBjbGVhciBuby1yZXN1bHRzIG1lc3NhZ2UuIiwiQSBzZWFyY2ggdGhhdCBpcyBzdGlsbCBydW5uaW5nIHNob3dzIGEgbG9hZGluZyBzdGF0ZSBhbmQgY2FuIGJlIGNhbmNlbGxlZC4iLCJCaW5hcnkgb3IgdW5yZWFkYWJsZSBmaWxlcyBhcmUgc2tpcHBlZCB3aXRob3V0IGJyZWFraW5nIHRoZSBzZWFyY2guIiwiR2VuZXJhdGVkIGFuZCB2ZW5kb3IgZGlyZWN0b3JpZXMgc3VjaCBhcyAuZ2l0LCBub2RlX21vZHVsZXMsIHRhcmdldCBhbmQgZGlzdCBhcmUgc2tpcHBlZCwgYW5kIGZpbGVzIGhpZGRlbiBieSB0aGUgZXhpc3RpbmcgaGlkZGVuLWZpbGVzIHNldHRpbmcgYXJlIG5vdCBzZWFyY2hlZC4iLCJXaGVuIHNjb3BlZCB0byBhbGwgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzLCBtYXRjaGVzIGZyb20gZGlmZmVyZW50IHdvcmtzcGFjZXMgcmVtYWluIGNsZWFybHkgYXR0cmlidXRhYmxlIHRvIHRoZWlyIHdvcmtzcGFjZS4iLCJTd2l0Y2hpbmcgc2NvcGUgdXBkYXRlcyB0aGUgcmVzdWx0cyBmb3IgdGhlIGN1cnJlbnQgcXVlcnkgd2l0aG91dCB0aGUgdXNlciByZXR5cGluZyBpdC4iLCJJZiBvbmUgcmVnaXN0ZXJlZCB3b3Jrc3BhY2UgaXMgdW5hdmFpbGFibGUgb3IgdW5yZWFkYWJsZSwgdGhlIHNlYXJjaCBjb250aW51ZXMgb3ZlciB0aGUgcmVzdCBhbmQgcmVwb3J0cyB3aGljaCB3b3Jrc3BhY2UgY291bGQgbm90IGJlIHNlYXJjaGVkLiJdLCJwaXRmYWxscyI6WyJQcmVzc2luZyBDdHJsXHUwMDJCU2hpZnRcdTAwMkJGIHdoaWxlIHRoZSBpbnRlZ3JhdGVkIHRlcm1pbmFsIGhhcyBmb2N1cyBtdXN0IHN0aWxsIG9wZW4gd29ya3NwYWNlIHNlYXJjaCBpbnN0ZWFkIG9mIGJlaW5nIGNvbnN1bWVkIGJ5IHRoZSB0ZXJtaW5hbC4iLCJXb3Jrc3BhY2Ugc2VhcmNoIG11c3Qgd2FsayB0aGUgd2hvbGUgd29ya3NwYWNlLCBub3Qgc3RvcCBhdCB0aGUgb25lIGRpcmVjdG9yeSBsZXZlbCB0aGUgZXhwbG9yZXIgbGlzdGluZyByZWFkcy4iLCJBbGwtd29ya3NwYWNlIHJlc3VsdHMgbXVzdCBub3QgYmx1ciB0b2dldGhlciByZXN1bHRzIGZyb20gZGlmZmVyZW50IHdvcmtzcGFjZXM7IGVhY2ggbWF0Y2ggbmVlZHMgaXRzIHdvcmtzcGFjZSBhbmQgcGF0aCBjb250ZXh0LiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlIzIiwidGV4dCI6IkEgdXNlciBjYW4gcHJlc3MgQ3RybFx1MDAyQkYgdG8gZmluZCB0ZXh0IHdpdGhpbiB0aGUgY3VycmVudGx5IG9wZW4gZmlsZSBhbmQgbW92ZSBiZXR3ZWVuIG1hdGNoZXMuIiwiYWNjZXB0YW5jZSI6WyJQcmVzc2luZyBDdHJsXHUwMDJCRiBvcGVucyB0aGUgZmluZCBib3ggZm9yIHRoZSBjdXJyZW50bHkgb3BlbiBmaWxlLiIsIlR5cGluZyBhIHRlcm0gaGlnaGxpZ2h0cyBpdHMgbWF0Y2hlcyBpbiB0aGUgb3BlbiBmaWxlIGFuZCBzaG93cyB0aGUgbWF0Y2ggY291bnQuIiwiUHJlc3NpbmcgRW50ZXIgbW92ZXMgdG8gdGhlIG5leHQgbWF0Y2guIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgcmVwb3J0cyB0aGF0IEN0cmxcdTAwMkJGIGRvZXMgbm90IGZpbmQgdGV4dCBpbiB0aGUgb3BlbiBmaWxlLCBldmVuIHRob3VnaCB0aGUgZWRpdG9yIGFscmVhZHkgYWR2ZXJ0aXNlcyBmaW5kIGFuZCByZXBsYWNlLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkEgdGVybSB3aXRoIG5vIG1hdGNoZXMgaW4gdGhlIG9wZW4gZmlsZSBzaG93cyBhIG5vLXJlc3VsdHMgaW5kaWNhdGlvbiBhbmQgbGVhdmVzIHRoZSBmaWxlIHVuY2hhbmdlZC4iLCJDbG9zaW5nIHRoZSBmaW5kIGJveCBsZWF2ZXMgdGhlIGZpbGUgYW5kIGl0cyBjb250ZW50cyB1bmNoYW5nZWQuIl0sInBpdGZhbGxzIjpbIklmIGluLWZpbGUgZmluZCB0cnVseSBkb2VzIG5vdGhpbmcsIHRyZWF0IGl0IGFzIGEgc2VwYXJhdGUgaW4tZmlsZSBkZWZlY3QgYW5kIGRvIG5vdCBjb25mbGF0ZSBpdCB3aXRoIHdvcmtzcGFjZS13aWRlIHNlYXJjaC4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNCIsInRleHQiOiJCb3RoIHF1aWNrIG9wZW4gYW5kIGNvbnRlbnQgc2VhcmNoIG9wZW4gc2NvcGVkIHRvIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBieSBkZWZhdWx0LCBhbmQgYSBzaW5nbGUgVUkgY29udHJvbCBzaGFyZWQgYnkgYm90aCB0b2dnbGVzIHRoZW0gdG8gc2VhcmNoIGFsbCByZWdpc3RlcmVkIHdvcmtzcGFjZXM7IHN3aXRjaGluZyBpdCBzaG91bGQgdXBkYXRlIHJlc3VsdHMgYXMgZmFzdCBhcyBwb3NzaWJsZSBhbmQgdGhlIGNvbnRyb2wgbXVzdCBzaG93IHdoaWNoIHNjb3BlIGlzIGFjdGl2ZS4iLCJhY2NlcHRhbmNlIjpbIlRoZSBzYW1lIHRvZ2dsZSBzdGF0ZSBhcHBsaWVzIHRvIGJvdGggcXVpY2sgb3BlbiBhbmQgY29udGVudCBzZWFyY2guIiwiQm90aCBxdWljayBvcGVuIGFuZCBjb250ZW50IHNlYXJjaCBzdGFydCB3aXRoIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBzY29wZTsgdHVybmluZyB0aGUgdG9nZ2xlIG9uIHdpZGVucyB0aGVtIHRvIGV2ZXJ5IHJlZ2lzdGVyZWQgd29ya3NwYWNlLiIsIlR1cm5pbmcgdGhlIHRvZ2dsZSBvbiBtYWtlcyByZXN1bHRzIGluY2x1ZGUgZmlsZXMgZnJvbSBldmVyeSByZWdpc3RlcmVkIHdvcmtzcGFjZTsgdHVybmluZyBpdCBvZmYgbGltaXRzIHJlc3VsdHMgdG8gdGhlIGN1cnJlbnQgd29ya3NwYWNlLiIsIlRoZSBjb250cm9sIHZpc2libHkgc2hvd3Mgd2hldGhlciBhbGwtd29ya3NwYWNlIHNjb3BlIGlzIGFjdGl2ZS4iLCJTd2l0Y2hpbmcgdGhlIHRvZ2dsZSB1cGRhdGVzIHRoZSByZXN1bHRzIGZvciB0aGUgY3VycmVudCBxdWVyeSB3aXRob3V0IHRoZSB1c2VyIHJlb3BlbmluZyB0aGUgcGFsZXR0ZSBvciByZXR5cGluZy4iXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciB3YW50cyBvbmUgZmFzdCB3YXkgdG8gd2lkZW4gb3IgbmFycm93IGJvdGggc2VhcmNoZXMgcmF0aGVyIHRoYW4gc2VwYXJhdGUgY29udHJvbHMsIHdhbnRzIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBzaG93biBmaXJzdCBzbyB0aGUgY29tbW9uIGNhc2Ugc3RheXMgZm9jdXNlZCwgYW5kIHdhbnRzIHRvIHNlZSBhdCBhIGdsYW5jZSB3aGV0aGVyIHJlc3VsdHMgY2FuIGNvbWUgZnJvbSBvdXRzaWRlIHRoZSBjdXJyZW50IHdvcmtzcGFjZS4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJPbiBmaXJzdCBvcGVuaW5nIHF1aWNrIG9wZW4gb3IgY29udGVudCBzZWFyY2ggd2l0aCB0aGUgdG9nZ2xlIG9mZiwgcmVzdWx0cyBjb21lIG9ubHkgZnJvbSB0aGUgY3VycmVudCB3b3Jrc3BhY2UuIiwiV2l0aCBvbmx5IG9uZSByZWdpc3RlcmVkIHdvcmtzcGFjZSwgdHVybmluZyB0aGUgdG9nZ2xlIG9uIHNob3dzIHRoZSBzYW1lIGZpbGVzIGFzIHRoZSBjdXJyZW50IHdvcmtzcGFjZSB3aXRob3V0IGR1cGxpY2F0aW5nIHJlc3VsdHMuIiwiSWYgYSByZWdpc3RlcmVkIHdvcmtzcGFjZSBpcyBtaXNzaW5nIG9yIHVucmVhZGFibGUsIHR1cm5pbmcgdGhlIHRvZ2dsZSBvbiBzdGlsbCBzZWFyY2hlcyB0aGUgcmVtYWluaW5nIHdvcmtzcGFjZXMgYW5kIHRoZSBmYWlsdXJlIGRvZXMgbm90IGJyZWFrIHRoZSBzZWFyY2guIiwiVG9nZ2xpbmcgd2hpbGUgYSBjb250ZW50IHNlYXJjaCBpcyBydW5uaW5nIHJlcGxhY2VzIHRoZSBpbi1mbGlnaHQgcmVzdWx0cyBzbyBzdGFsZSByZXN1bHRzIGZyb20gdGhlIHByZXZpb3VzIHNjb3BlIGFyZSBub3Qgc2hvd24uIl0sInBpdGZhbGxzIjpbIlRoZSB0b2dnbGUgbXVzdCBub3QgcmVxdWlyZSB0aGUgdXNlciB0byBjbG9zZSBhbmQgcmVvcGVuIHRoZSBwYWxldHRlIG9yIHNlYXJjaCB2aWV3LiIsIlRvZ2dsaW5nIG11c3Qgbm90IHNpbGVudGx5IGRyb3AgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzIHRoYXQgYXJlIHByZXNlbnQuIiwiVGhlIHRvZ2dsZSBtdXN0IG5vdCBiZSBhIHNlcGFyYXRlIGNvbnRyb2wgaW4gZWFjaCBzZWFyY2ggc3VyZmFjZSB3aXRoIGluZGVwZW5kZW50IHN0YXRlOyBib3RoIG11c3QgcmVmbGVjdCB0aGUgc2FtZSBzY29wZS4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119XSwicXVlc3Rpb25zIjpbXSwiY292ZXJhZ2UiOlt7InRvcGljIjoidXNlcnMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IldobyBtYXkgdXNlIHRoZSBhcHAgYW5kIHdoZXRoZXIgdGhlcmUgYXJlIGRpc3RpbmN0IHJvbGVzIHdhcyBub3QgZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJkYXRhIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJTY29wZSBpcyBhbnN3ZXJlZCBhcyBvbmUgc2hhcmVkIHRvZ2dsZSBiZXR3ZWVuIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBhbmQgYWxsIHJlZ2lzdGVyZWQgd29ya3NwYWNlcywgd2l0aCB0aGUgY3VycmVudCB3b3Jrc3BhY2Ugc2hvd24gZmlyc3QgYnkgZGVmYXVsdDsgcmVzdWx0cyBtdXN0IGNhcnJ5IHdvcmtzcGFjZSwgcmVsYXRpdmUgcGF0aCBhbmQgKGZvciBjb250ZW50IHNlYXJjaCkgdGhlIG1hdGNoaW5nIGxpbmUgb3Igc25pcHBldC4gV2hldGhlciBzZWFyY2ggaW5kZXhlcyBmaWxlcyBvciByZWFkcyB0aGVtIG9uIGRlbWFuZCByZW1haW5zIHVuZGVjaWRlZCwgYW5kIHRoZSBwcm9wb3NlZCAyMDAtcmVzdWx0IGNhcCBpcyBub3QgYWdyZWVkLiJ9LHsidG9waWMiOiJwZXJtaXNzaW9ucyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiTm90IGRpc2N1c3NlZDsgdGhlIGFwcCBpcyBiZWluZyB0YWxrZWQgYWJvdXQgYXMgd29ya2luZyBhZ2FpbnN0IGxvY2FsIHdvcmtzcGFjZXMuIn0seyJ0b3BpYyI6InZhbGlkYXRpb24iLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IkVtcHR5IHF1ZXJpZXMsIGNhc2Ugc2Vuc2l0aXZpdHkgYW5kIHJlZ3VsYXItZXhwcmVzc2lvbiBpbnB1dCB3ZXJlIG5vdCBhZ3JlZWQ7IHRoZSBhc3Npc3RhbnQgcHJvcG9zZWQgY2FzZS1pbnNlbnNpdGl2ZSBtYXRjaGluZyBidXQgdGhlIGRldmVsb3BlciBoYXMgbm90IGNvbmZpcm1lZCBpdC4gQmluYXJ5IGFuZCB1bnJlYWRhYmxlIGZpbGVzIGFyZSBleHBlY3RlZCB0byBiZSBza2lwcGVkLiJ9LHsidG9waWMiOiJzdGF0ZXMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IlIxIGhhcyBhbiBlbXB0eSBzdGF0ZSwgUjIgaGFzIGxvYWRpbmcsIGNhbmNlbCBhbmQgbm8tcmVzdWx0cyBzdGF0ZXMsIGFuZCBSNCBub3cgaGFzIGEgZGVmaW5lZCBkZWZhdWx0IHNjb3BlIHBsdXMgYW4gYWN0aXZlLXNjb3BlIHN0YXRlOyBlcnJvciBiZWhhdmlvdXIgYW5kIHN1Y2Nlc3MgYWZmb3JkYW5jZXMgZWxzZXdoZXJlIHdlcmUgbm90IGRpc2N1c3NlZC4ifSx7InRvcGljIjoiZHVwbGljYXRlcyIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6IlRoZSBmZWF0dXJlIHJlYWRzIGFuZCBvcGVucyBleGlzdGluZyBmaWxlczsgaXQgY3JlYXRlcyBubyByZWNvcmRzLCBzbyBkdXBsaWNhdGUgc3VibWlzc2lvbiBkb2VzIG5vdCBhcHBseS4ifSx7InRvcGljIjoidm9sdW1lIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJUaGUgc2NvcGUgY2FuIG5vdyBzcGFuIGFsbCByZWdpc3RlcmVkIHdvcmtzcGFjZXMsIHdoaWNoIG11bHRpcGxpZXMgaG93IG11Y2ggaXMgc2VhcmNoZWQ7IHdvcmtzcGFjZSBzaXplLCByZXN1bHQgbGltaXRzLCBzb3J0aW5nIGFuZCBwYWdpbmcgd2VyZSBub3QgYWdyZWVkLCBhbmQgdGhlIGFzc2lzdGFudFx1MDAyN3MgcHJvcG9zZWQgMjAwLXJlc3VsdCBjYXAgaGFzIG5vdCBiZWVuIGFjY2VwdGVkLiJ9LHsidG9waWMiOiJkZWxldGlvbiIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6IlF1aWNrIG9wZW4gYW5kIHNlYXJjaCBkZWxldGUgbm90aGluZy4ifSx7InRvcGljIjoicHJpdmFjeSIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiU2VhcmNoaW5nIGFsbCByZWdpc3RlcmVkIHdvcmtzcGFjZXMgbWF5IGV4cG9zZSBmaWxlIGNvbnRlbnRzIGZyb20gcHJvamVjdHMgdGhlIHVzZXIgaXMgbm90IGN1cnJlbnRseSB3b3JraW5nIGluOyB3aGV0aGVyIHRob3NlIGNvbnRlbnRzIGFyZSBzZW5zaXRpdmUgYW5kIGhvdyBsb25nIHJlc3VsdHMgYXJlIHJldGFpbmVkIHdhcyBub3QgZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJxdWFsaXR5Iiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJUaGUgZGV2ZWxvcGVyIGFza2VkIHRoYXQgdG9nZ2xpbmcgYW5kIHNob3dpbmcgcmVzdWx0cyBiZSBhcyBmYXN0IGFzIHBvc3NpYmxlLCBidXQgbm8gbnVtZXJpYyBwZXJmb3JtYW5jZSB0YXJnZXQgb3IgYWNjZXNzaWJpbGl0eSBleHBlY3RhdGlvbiB3YXMgYWdyZWVkLiBUaGUgYXNzaXN0YW50IHByb3Bvc2VkIGEgMjAwLXJlc3VsdCBjYXAsIGNhc2UtaW5zZW5zaXRpdmUgbWF0Y2hpbmcgYW5kIHNraXBwaW5nIGJpbmFyeSBmaWxlcywgYnV0IHRoZSBkZXZlbG9wZXIgaGFzIG5vdCB5ZXQgYWdyZWVkIHRvIHRob3NlIHRocmVlIGxpbWl0cy4ifV0sImFzc3VtcHRpb25zIjpbIlF1aWNrIG9wZW4gYW5kIHdvcmtzcGFjZSBzZWFyY2ggYXJlIGJ1aWx0IHRvZ2V0aGVyIGFzIG9uZSBwaWVjZSBvZiB3b3JrLCBub3QgZGVsaXZlcmVkIHNlcGFyYXRlbHkuIiwiT25lIHNoYXJlZCBzY29wZSB0b2dnbGUgY29udHJvbHMgYm90aCBxdWljayBvcGVuIGFuZCBjb250ZW50IHNlYXJjaDsgb2ZmIG1lYW5zIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBhbmQgb24gbWVhbnMgYWxsIHJlZ2lzdGVyZWQgd29ya3NwYWNlcy4iLCJCb3RoIHNlYXJjaGVzIG9wZW4gaW4gY3VycmVudC13b3Jrc3BhY2Ugc2NvcGUgYnkgZGVmYXVsdDsgdGhlIHRvZ2dsZSB3aWRlbnMgdGhlbSB0byBhbGwgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzLiIsIlRoZSBleGlzdGluZyBoaWRkZW4tZmlsZXMgc2V0dGluZyBnb3Zlcm5zIHdoZXRoZXIgaGlkZGVuIGZpbGVzIGFyZSBpbmNsdWRlZCBpbiBzZWFyY2guIiwiRXZlcnkgcmVzdWx0IHNob3dzIGF0IGxlYXN0IGl0cyB3b3Jrc3BhY2UgbmFtZSBhbmQgcmVsYXRpdmUgcGF0aCwgYW5kIGNvbnRlbnQtc2VhcmNoIHJlc3VsdHMgYWxzbyBzaG93IHRoZSBtYXRjaGluZyBsaW5lIG9yIHNuaXBwZXQuIl0sInJvbGVzIjpbIkRldmVsb3BlciB1c2luZyB0aGUgYXBwIHRvIG5hdmlnYXRlIGFuZCBlZGl0IG9uZSBvciBtb3JlIHJlZ2lzdGVyZWQgY29kZSB3b3Jrc3BhY2VzIl0sIm91dE9mU2NvcGUiOlsiUmVwbGFjaW5nIHRleHQgYWNyb3NzIHRoZSB3b3Jrc3BhY2UgKGZpbmQgYW5kIHJlcGxhY2UpLiIsIlNlYXJjaGluZyBmaWxlcyBvdXRzaWRlIHRoZSByZWdpc3RlcmVkIHdvcmtzcGFjZXMsIHN1Y2ggYXMgYXJiaXRyYXJ5IGZvbGRlcnMgdGhhdCB3ZXJlIG5ldmVyIHJlZ2lzdGVyZWQgaW4gdGhlIGFwcC4iLCJSZW1lbWJlcmluZyBzZWFyY2ggdGVybXMgb3IgdGhlIGNob3NlbiBzY29wZSBhZnRlciB0aGUgYXBwIHJlc3RhcnRzLiIsIlVzaW5nIHRoZSBvcGVyYXRpbmctc3lzdGVtIGZpbGUgcGlja2VyIGFzIGEgc3Vic3RpdHV0ZSBmb3IgcXVpY2sgb3Blbi4iXSwibm9uRnVuY3Rpb25hbCI6W10sInJpc2tzIjpbIlRoZSB3cml0dGVuIHNwZWMgZGVsaWJlcmF0ZWx5IGV4Y2x1ZGVkIHByb2plY3Qtd2lkZSBzZWFyY2gsIHNvIGFkZGluZyBDdHJsXHUwMDJCU2hpZnRcdTAwMkJGIHJldmVyc2VzIGEgcmVjb3JkZWQgZGVjaXNpb24gYW5kIG1heSBuZWVkIHNwZWMgc2lnbi1vZmYuIiwiU2VhcmNoaW5nIGFsbCByZWdpc3RlcmVkIHdvcmtzcGFjZXMgbWF5IGJlIG11Y2ggc2xvd2VyIHRoYW4gc2VhcmNoaW5nIG9uZSB3b3Jrc3BhY2UsIGVzcGVjaWFsbHkgb3ZlciBsYXJnZSB3b3Jrc3BhY2VzLiIsIk11bHRpLXdvcmtzcGFjZSByZXN1bHRzIG1heSBiZSBub2lzeTsgcmVzdWx0IGxpbWl0cywgcmFua2luZyBhbmQgc29ydGluZyBoYXZlIG5vdCBiZWVuIGFncmVlZCwgYW5kIHRoZSBwcm9wb3NlZCAyMDAtcmVzdWx0IGNhcCBpcyBzdGlsbCB1bmNvbmZpcm1lZC4iLCJTZWFyY2hpbmcgYWxsIHJlZ2lzdGVyZWQgd29ya3NwYWNlcyBtYXkgc3VyZmFjZSBmaWxlIGNvbnRlbnRzIGZyb20gcHJvamVjdHMgdGhlIHVzZXIgZGlkIG5vdCBpbnRlbmQgdG8gZXhwb3NlIGluIHRoZSBjdXJyZW50IGNvbnRleHQuIiwiU2hvcnRjdXRzIGFkZGVkIG91dHNpZGUgdGhlIHNoYXJlZCByZWdpc3RyeSB3aWxsIGJlIHN3YWxsb3dlZCB3aGVuIHRoZSBpbnRlZ3JhdGVkIHRlcm1pbmFsIGhhcyBmb2N1cy4iLCJDYXNlIHNlbnNpdGl2aXR5IGhhcyBub3QgYmVlbiBhZ3JlZWQ7IHRoZSBhc3Npc3RhbnQgcHJvcG9zZWQgY2FzZS1pbnNlbnNpdGl2ZSBtYXRjaGluZyBidXQgdGhlIGRldmVsb3BlciBoYXMgbm90IGNvbmZpcm1lZCBpdC4iXSwidGVuc2lvbnMiOlt7InJlcXVpcmVtZW50cyI6WyJSMiIsIlI0Il0sInNjZW5hcmlvIjoiUjIgcmVxdWlyZXMgc2VhcmNoaW5nIHRoZSBjb250ZW50cyBvZiBldmVyeSBmaWxlIGluIGV2ZXJ5IHJlZ2lzdGVyZWQgd29ya3NwYWNlLCBhbmQgUjQgcmVxdWlyZXMgdGhlIHNjb3BlIHN3aXRjaCB0byB1cGRhdGUgcmVzdWx0cyBhcyBmYXN0IGFzIHBvc3NpYmxlLiBBIGRldmVsb3BlciB3aXRoIHNldmVyYWwgbGFyZ2Ugd29ya3NwYWNlcyB3YW50cyBib3RoIGV2ZXJ5IG1hdGNoIGFuZCBhbiBpbnN0YW50IHN3aXRjaCwgYW5kIGdldHRpbmcgb25lIG1ha2VzIHRoZSBvdGhlciBoYXJkZXIuIn1dLCJnbG9zc2FyeSI6WyJXb3Jrc3BhY2U6IGEgZm9sZGVyIHJlZ2lzdGVyZWQgaW4gdGhlIGFwcCBhbmQgYXZhaWxhYmxlIGZvciBxdWljayBvcGVuIGFuZCBzZWFyY2guIiwiUmVnaXN0ZXJlZCB3b3Jrc3BhY2U6IGEgZm9sZGVyIHRoZSBhcHAga2VlcHMgaW4gaXRzIHdvcmtzcGFjZSBsaXN0LCB3aGV0aGVyIG9yIG5vdCBpdCBpcyBjdXJyZW50bHkgb3Blbi4iLCJDdXJyZW50IHdvcmtzcGFjZTogdGhlIHJlZ2lzdGVyZWQgd29ya3NwYWNlIGN1cnJlbnRseSBzZWxlY3RlZCBpbiB0aGUgYXBwLiIsIlF1aWNrIG9wZW46IGEga2V5Ym9hcmQgcGFsZXR0ZSB0aGF0IGZpbHRlcnMgZmlsZSBuYW1lcyBhbmQgb3BlbnMgdGhlIHNlbGVjdGVkIGZpbGUuIiwiV29ya3NwYWNlIHNlYXJjaDogYSBzZWFyY2ggYWNyb3NzIHRoZSBjb250ZW50cyBvZiBmaWxlcyBpbiB0aGUgY3VycmVudCB3b3Jrc3BhY2Ugb3IgYWxsIHJlZ2lzdGVyZWQgd29ya3NwYWNlcy4iLCJJbi1maWxlIGZpbmQ6IGEgc2VhcmNoIHdpdGhpbiB0aGUgY3VycmVudGx5IG9wZW4gZmlsZS4iLCJTY29wZSB0b2dnbGU6IHRoZSBzaW5nbGUgb24vb2ZmIGNvbnRyb2wgdGhhdCBzd2l0Y2hlcyBxdWljayBvcGVuIGFuZCB3b3Jrc3BhY2Ugc2VhcmNoIGJldHdlZW4gdGhlIGN1cnJlbnQgd29ya3NwYWNlIGFuZCBhbGwgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzLiJdfQ==--\u003E",
+  "packId": "tauri-desktop-app",
+  "status": "running",
+  "currentStage": "prove",
+  "stages": {
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "running"
+  },
+  "defineRound": 7,
+  "designRound": 5,
+  "buildRound": 13,
+  "sliceHash": "A9304B01D5C1FBAD",
+  "slicesDone": 3,
+  "sliceReports": [
+    {
+      "summary": "Built revision 1 (R1-R4) coherently: a bounded recursive Rust walk (walk.rs) with thin explorer_files/explorer_find/explorer_cancel commands and cancellation by monotonic id; the typed explorerApi files/find/cancel wrappers; the shared shortcut registry entries for Ctrl\u002BP and Ctrl\u002BShift\u002BF; the self-contained finder feature (scope, rows, request ids, FinderDialog, ScopeToggle, ResultRow, QuickOpen, WorkspaceSearch, request hooks and CSS) wired into App.tsx as lazy surfaces with one shared scope that resets on every open; and the additive editor openAt plus one-shot CodeMirror line reveal that switches the tab to Raw. The command palette, PaletteAction and all existing shortcuts are untouched. All new/related tests pass, npm run lint and npm run build pass, cargo clippy -D warnings passes and the changed Rust files are rustfmt-clean. The only failing test in the full window suite is the pre-existing, out-of-scope src/App.version.test.tsx, which still expects 2.6.0 while the repository is 2.7.3 (already recorded as failed on this baseline).",
+      "tests": [
+        {
+          "name": "R4: registers quick open as Ctrl\u002BP and content search as Ctrl\u002BShift\u002BF",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: a near miss such as Ctrl\u002BAlt\u002BP or Ctrl\u002BShift\u002BP is not quick open",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: does not claim the editor\u0027s Ctrl\u002BO or a near-miss theme chord",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R6: every modifier combination of F5 still means the app toggle, never refresh",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4/R1: Ctrl\u002BP opens quick open with its file box focused and leaves the editor alone",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R4",
+            "R1"
+          ]
+        },
+        {
+          "name": "R4/R2: Ctrl\u002BShift\u002BF opens the workspace search with its term box focused",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R4",
+            "R2"
+          ]
+        },
+        {
+          "name": "R4: a near miss does not open quick open, and Ctrl\u002BShift\u002BP still opens the palette",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: hands Ctrl\u002BP and Ctrl\u002BShift\u002BF to the window so the terminal does not swallow them",
+          "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R3: the one scope control exposes its state and each open starts on the current workspace",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R1: choosing a quick-open row opens that file and closes the picker",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R2: choosing a search match opens that file at its line",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a blank term runs no search",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R1 asks the core to index the roots with the request id, camelCased",
+          "file": "src/api/explorer.test.ts",
+          "requirements": [
+            "R1",
+            "R2"
+          ]
+        },
+        {
+          "name": "R2 searches the roots through explorer_find with the term and request id",
+          "file": "src/api/explorer.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "A4 cancels a running request through explorer_cancel",
+          "file": "src/api/explorer.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R3: defaults to the current workspace only",
+          "file": "src/features/finder/scope.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: widening includes every registered workspace, current first",
+          "file": "src/features/finder/scope.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: a shared or differently-cased root is only walked once",
+          "file": "src/features/finder/scope.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: no current workspace means no roots instead of every workspace",
+          "file": "src/features/finder/scope.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R1: a file row names its workspace and path relative to that root",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: the same file name in two workspaces makes two distinct rows",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R2: a search row carries the workspace, relative path, line and shortened snippet",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R1: a blank query matches nothing, so the tree is not dumped",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: filtering is case-insensitive and matches a file name inside the relative path",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: more matches than the display limit keeps the first and says it was limited",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a blank query shows a hint and lists no files",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: typing lists a matching file with its workspace and relative path, and choosing it opens it",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: the same file name in two workspaces appears as two distinct rows when widened",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1",
+            "R3"
+          ]
+        },
+        {
+          "name": "R1: a long relative path keeps its full text for hover and assistive technology",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: nothing matching shows a clear empty message and stays open",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a loading state is announced while the index is read",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R3: the scope control names its state and asks the owner to toggle",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: an unreadable workspace is reported without hiding the rest",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R3",
+            "R1"
+          ]
+        },
+        {
+          "name": "R2: a blank or whitespace term runs no search",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: typing lists a match with its workspace, relative path and snippet, and choosing it opens the line",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: the same content in two workspaces stays distinguishable",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: an unreadable workspace is reported and the remaining results still show",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a slow old term\u0027s results are discarded, never shown over the new term\u0027s",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R3: widening the scope during a search discards the old scope\u0027s in-flight results",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R3",
+            "R2"
+          ]
+        },
+        {
+          "name": "A4: every request id is larger than the last, so a newer request always supersedes an older one",
+          "file": "src/features/finder/requestId.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: keeps an in-range line and clamps one past the end to the last line",
+          "file": "src/features/editor/reveal.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: never returns a line below one, even for zero, negative or missing input",
+          "file": "src/features/editor/reveal.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a reveal lands the caret on its line and is reported done once",
+          "file": "src/features/editor/CodeSurface.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a reveal past the end of the file clamps to the last line instead of throwing",
+          "file": "src/features/editor/CodeSurface.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a search reveal shows the Raw editor instead of a preview",
+          "file": "src/features/editor/EditorSurface.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: openAt opens the file, selects it and sets a one-shot reveal for the line",
+          "file": "src/state/useEditor.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: opening a file that is already open selects its existing tab instead of a second one",
+          "file": "src/state/useEditor.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r1_the_index_is_recursive_not_one_level",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_the_index_prunes_the_hidden_names_at_any_depth",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_a_missing_workspace_is_reported_while_the_rest_is_walked",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R1",
+            "R2"
+          ]
+        },
+        {
+          "name": "a1_the_index_stops_at_its_cap_and_says_it_was_truncated",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a1_a_junction_is_not_followed",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a4_a_cancelled_index_returns_no_files_promptly",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_the_search_is_recursive_case_insensitive_and_literal",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_a_binary_file_is_skipped_without_failing_the_search",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_a_long_matching_line_is_shortened_to_the_cap",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_a_blank_term_runs_no_search",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_a_hit_is_attributed_to_the_workspace_it_came_from",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "a2_the_search_stops_at_the_match_cap_and_says_it_was_truncated",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "a2_a_file_above_the_size_cap_is_skipped",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "a4_a_cancelled_search_returns_nothing_and_reports_cancelled",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Slice 2 of the finder feature is complete and verified: the shared-scope result rows, dialog shell, scope toggle, monotonic request ids, quick-open hook/UI and workspace-search hook/UI are built to the accepted design, lazy-loaded from App over one shared scope. This attempt added the remaining proof for the bounded walk/search and cancellation: a missing workspace is reported while the rest are still searched, and closing the picker/search or clearing the term cancels the in-flight request. All targeted frontend tests, the explorer_find core tests, tsc, the production build, rustfmt and clippy pass. The only full-suite failure is the pre-existing src/App.version.test.tsx mismatch (expects 2.6.0, repo is 2.7.3), a file outside this design\u0027s scope that this work did not touch.",
+      "tests": [
+        {
+          "name": "r1_the_index_is_recursive_not_one_level",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_the_index_prunes_the_hidden_names_at_any_depth",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_a_missing_workspace_is_reported_while_the_rest_is_walked",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a1_the_index_stops_at_its_cap_and_says_it_was_truncated",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a1_a_junction_is_not_followed",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a4_a_cancelled_index_returns_no_files_promptly",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_the_search_is_recursive_case_insensitive_and_literal",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_a_binary_file_is_skipped_without_failing_the_search",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_a_long_matching_line_is_shortened_to_the_cap",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_a_blank_term_runs_no_search",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_a_hit_is_attributed_to_the_workspace_it_came_from",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "a2_the_search_stops_at_the_match_cap_and_says_it_was_truncated",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "a2_a_file_above_the_size_cap_is_skipped",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "a2_a_missing_workspace_is_reported_while_the_rest_is_searched",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "a4_a_cancelled_search_returns_nothing_and_reports_cancelled",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R1 asks the core to index the roots with the request id, camelCased",
+          "file": "src/api/explorer.test.ts",
+          "requirements": [
+            "R1",
+            "R2"
+          ]
+        },
+        {
+          "name": "R2 searches the roots through explorer_find with the term and request id",
+          "file": "src/api/explorer.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "A4 cancels a running request through explorer_cancel",
+          "file": "src/api/explorer.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R4: registers quick open as Ctrl\u002BP and content search as Ctrl\u002BShift\u002BF",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: a near miss such as Ctrl\u002BAlt\u002BP or Ctrl\u002BShift\u002BP is not quick open",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: does not claim the editor\u0027s Ctrl\u002BO or a near-miss theme chord",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R6: every modifier combination of F5 still means the app toggle, never refresh",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "A3: forwards exactly the app shortcuts and leaves shell keys alone",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: hands Ctrl\u002BP and Ctrl\u002BShift\u002BF to the window so the terminal does not swallow them",
+          "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: hands the app shortcuts to the window while the terminal has focus",
+          "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: leaves every other key, including the editor\u0027s, with the shell",
+          "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R3: defaults to the current workspace only",
+          "file": "src/features/finder/scope.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: widening includes every registered workspace, current first",
+          "file": "src/features/finder/scope.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: a shared or differently-cased root is only walked once",
+          "file": "src/features/finder/scope.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: no current workspace means no roots instead of every workspace",
+          "file": "src/features/finder/scope.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R1: a file row names its workspace and path relative to that root",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: the same file name in two workspaces makes two distinct rows",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R2: a search row carries the workspace, relative path, line and shortened snippet",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R1: a blank query matches nothing, so the tree is not dumped",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: filtering is case-insensitive and matches a file name inside the relative path",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: more matches than the display limit keeps the first and says it was limited",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "A4: every request id is larger than the last, so a newer request always supersedes an older one",
+          "file": "src/features/finder/requestId.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R1: a blank query shows a hint and lists no files",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: typing lists a matching file with its workspace and relative path, and choosing it opens it",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: the same file name in two workspaces appears as two distinct rows when widened",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a long relative path keeps its full text for hover and assistive technology",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: nothing matching shows a clear empty message and stays open",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a loading state is announced while the index is read",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R3: the scope control names its state and asks the owner to toggle",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: an unreadable workspace is reported without hiding the rest",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1",
+            "R3"
+          ]
+        },
+        {
+          "name": "A4: closing the picker cancels the in-flight index",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a blank or whitespace term runs no search",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: typing lists a match with its workspace, relative path and snippet, and choosing it opens the line",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: the same content in two workspaces stays distinguishable",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: an unreadable workspace is reported and the remaining results still show",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2",
+            "R3"
+          ]
+        },
+        {
+          "name": "R2: a slow old term\u0027s results are discarded, never shown over the new term\u0027s",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R3: widening the scope during a search discards the old scope\u0027s in-flight results",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R3",
+            "R2"
+          ]
+        },
+        {
+          "name": "A4: closing the surface cancels the in-flight search",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "A4: clearing the term cancels the running search",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R4/R1: Ctrl\u002BP opens quick open with its file box focused and leaves the editor alone",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R4",
+            "R1"
+          ]
+        },
+        {
+          "name": "R4/R2: Ctrl\u002BShift\u002BF opens the workspace search with its term box focused",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R4",
+            "R2"
+          ]
+        },
+        {
+          "name": "R4: a near miss does not open quick open, and Ctrl\u002BShift\u002BP still opens the palette",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R3: the one scope control exposes its state and each open starts on the current workspace",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R1: choosing a quick-open row opens that file and closes the picker",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R2: choosing a search match opens that file at its line",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a blank term runs no search",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R4: Ctrl\u002BShift\u002BP opens the command palette and Escape closes it",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4/R6: Ctrl\u002BAlt\u002BT switches the theme and Ctrl\u002BB toggles the sidebar, while F5 no longer refreshes",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4/R7: the editor keeps Ctrl\u002BS, Ctrl\u002BN, Ctrl\u002BO and Ctrl\u002BW while it has focus",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R2: openAt opens the file, selects it and sets a one-shot reveal for the line",
+          "file": "src/state/useEditor.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: opening a file that is already open selects its existing tab instead of a second one",
+          "file": "src/state/useEditor.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: keeps an in-range line and clamps one past the end to the last line",
+          "file": "src/features/editor/reveal.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: never returns a line below one, even for zero, negative or missing input",
+          "file": "src/features/editor/reveal.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a reveal lands the caret on its line and is reported done once",
+          "file": "src/features/editor/CodeSurface.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a reveal past the end of the file clamps to the last line instead of throwing",
+          "file": "src/features/editor/CodeSurface.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a search reveal shows the Raw editor instead of a preview",
+          "file": "src/features/editor/EditorSurface.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Built revision 1 (R1-R4) end to end. Core: a new bounded, iterative explorer walk (src-tauri/src/features/explorer/walk.rs) that prunes the existing HIDDEN_NAMES via hidden() at every depth, never follows junctions, caps the file index and content search, skips binary/large/unreadable files, shortens snippets to 160 chars, and checks a cancel flag; thin explorer_files/explorer_find/explorer_cancel commands in walk_commands.rs registered in lib.rs. Window: typed explorerApi wrappers in src/api/explorer.ts; two new ids in the shared shortcut registry (Ctrl\u002BP quick open, Ctrl\u002BShift\u002BF content search) so a focused terminal passes them through; a self-contained src/features/finder feature with its own accessible dialog, ResultRow, shared scope model/toggle (aria-pressed), request-id guard, QuickOpen and WorkspaceSearch surfaces, and Finder.module.css (mobile-first); App opens only one surface, owns one all-workspaces boolean reset on every open, and wires the shortcuts. Editor: additive openAt(path, line)\u002Bone-shot reveal token in useEditor, a pure clampLine helper, and Raw/reveal plumbing in EditorSurface/CodeSurface. Command palette and PaletteAction are untouched. Full build, targeted Vitest (174 passed), cargo test explorer_find (15 passed) and clippy (-D warnings) all pass.",
+      "tests": [
+        {
+          "name": "r1_the_index_is_recursive_not_one_level",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_the_index_prunes_the_hidden_names_at_any_depth",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_a_missing_workspace_is_reported_while_the_rest_is_walked",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a1_the_index_stops_at_its_cap_and_says_it_was_truncated",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a1_a_junction_is_not_followed",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r2_the_search_is_recursive_case_insensitive_and_literal",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_a_binary_file_is_skipped_without_failing_the_search",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_a_long_matching_line_is_shortened_to_the_cap",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_a_blank_term_runs_no_search",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_a_hit_is_attributed_to_the_workspace_it_came_from",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "a2_the_search_stops_at_the_match_cap_and_says_it_was_truncated",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "a2_a_missing_workspace_is_reported_while_the_rest_is_searched",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "a2_a_file_above_the_size_cap_is_skipped",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "a4_a_cancelled_index_returns_no_files_promptly",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "a4_a_cancelled_search_returns_nothing_and_reports_cancelled",
+          "file": "src-tauri/tests/explorer_find.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R1 asks the core to index the roots with the request id, camelCased",
+          "file": "src/api/explorer.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R2 searches the roots through explorer_find with the term and request id",
+          "file": "src/api/explorer.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "A4 cancels a running request through explorer_cancel",
+          "file": "src/api/explorer.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R1: a file row names its workspace and path relative to that root",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: the same file name in two workspaces makes two distinct rows",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a blank query matches nothing, so the tree is not dumped",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: filtering is case-insensitive and matches a file name inside the relative path",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: more matches than the display limit keeps the first and says it was limited",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R2: a search row carries the workspace, relative path, line and shortened snippet",
+          "file": "src/features/finder/rows.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R3: defaults to the current workspace only",
+          "file": "src/features/finder/scope.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: widening includes every registered workspace, current first",
+          "file": "src/features/finder/scope.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: a shared or differently-cased root is only walked once",
+          "file": "src/features/finder/scope.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: no current workspace means no roots instead of every workspace",
+          "file": "src/features/finder/scope.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "A4: every request id is larger than the last, so a newer request always supersedes an older one",
+          "file": "src/features/finder/requestId.test.ts",
+          "requirements": [
+            "R1",
+            "R2"
+          ]
+        },
+        {
+          "name": "R1: a blank query shows a hint and lists no files",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: typing lists a matching file with its workspace and relative path, and choosing it opens it",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: the same file name in two workspaces appears as two distinct rows when widened",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a long relative path keeps its full text for hover and assistive technology",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: nothing matching shows a clear empty message and stays open",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a loading state is announced while the index is read",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R3: the scope control names its state and asks the owner to toggle",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: an unreadable workspace is reported without hiding the rest",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "A4: closing the picker cancels the in-flight index",
+          "file": "src/features/finder/QuickOpen.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R2: a blank or whitespace term runs no search",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: typing lists a match with its workspace, relative path and snippet, and choosing it opens the line",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: the same content in two workspaces stays distinguishable",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: an unreadable workspace is reported and the remaining results still show",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a slow old term\u0027s results are discarded, never shown over the new term\u0027s",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R3: widening the scope during a search discards the old scope\u0027s in-flight results",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2",
+            "R3"
+          ]
+        },
+        {
+          "name": "A4: closing the surface cancels the in-flight search",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "A4: clearing the term cancels the running search",
+          "file": "src/features/finder/WorkspaceSearch.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: openAt opens the file, selects it and sets a one-shot reveal for the line",
+          "file": "src/state/useEditor.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: opening a file that is already open selects its existing tab instead of a second one",
+          "file": "src/state/useEditor.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: keeps an in-range line and clamps one past the end to the last line",
+          "file": "src/features/editor/reveal.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: never returns a line below one, even for zero, negative or missing input",
+          "file": "src/features/editor/reveal.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a search reveal shows the Raw editor instead of a preview",
+          "file": "src/features/editor/EditorSurface.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a reveal lands the caret on its line and is reported done once",
+          "file": "src/features/editor/CodeSurface.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a reveal past the end of the file clamps to the last line instead of throwing",
+          "file": "src/features/editor/CodeSurface.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R4: registers quick open as Ctrl\u002BP and content search as Ctrl\u002BShift\u002BF",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R1",
+            "R2",
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: a near miss such as Ctrl\u002BAlt\u002BP or Ctrl\u002BShift\u002BP is not quick open",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: does not claim the editor\u0027s Ctrl\u002BO or a near-miss theme chord",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R6: every modifier combination of F5 still means the app toggle, never refresh",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: hands Ctrl\u002BP and Ctrl\u002BShift\u002BF to the window so the terminal does not swallow them",
+          "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+          "requirements": [
+            "R1",
+            "R2",
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: leaves every other key, including the editor\u0027s, with the shell",
+          "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4/R1: Ctrl\u002BP opens quick open with its file box focused and leaves the editor alone",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R1",
+            "R4"
+          ]
+        },
+        {
+          "name": "R4/R2: Ctrl\u002BShift\u002BF opens the workspace search with its term box focused",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R2",
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: a near miss does not open quick open, and Ctrl\u002BShift\u002BP still opens the palette",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R3: the one scope control exposes its state and each open starts on the current workspace",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R1: choosing a quick-open row opens that file and closes the picker",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R2: choosing a search match opens that file at its line",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a blank term runs no search",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        }
+      ],
+      "kickbacks": []
+    }
+  ],
+  "revisionsUsed": 12,
+  "requirementKickbacks": 0,
+  "planReviewRounds": 1,
+  "planConflictHashes": [
+    "0043D2C6EECAFAAB",
+    "4C8BAB8C885137B1",
+    "53DD75602872C610",
+    "A9304B01D5C1FBAD"
+  ],
+  "sizeApproved": false,
+  "lastPlanConflicts": [
+    {
+      "requirement": "R1",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design says it adds src-tauri/src/features/explorer/walk.rs:, which its own scope does not allow.",
+      "evidence": "its impact (adds) names src-tauri/src/features/explorer/walk.rs:; the scope is src/App.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder, src/features/finder/**, src/state/useEditor.ts, src/state/useEditor.test.tsx, src/features/editor/reveal.ts, src/features/editor/reveal.test.ts, src/features/editor/EditorSurface.tsx, src/features/editor/EditorSurface.test.tsx, src/features/editor/CodeSurface.tsx, src/features/editor/CodeSurface.test.tsx, src/features/terminals/TerminalHost.shortcuts.test.tsx, src-tauri/src/features/explorer/mod.rs, src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/src/lib.rs, src-tauri/tests/explorer_find.rs, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+    },
+    {
+      "requirement": "R1",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design says it adds src-tauri/src/features/explorer/walk_commands.rs:, which its own scope does not allow.",
+      "evidence": "its impact (adds) names src-tauri/src/features/explorer/walk_commands.rs:; the scope is src/App.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder, src/features/finder/**, src/state/useEditor.ts, src/state/useEditor.test.tsx, src/features/editor/reveal.ts, src/features/editor/reveal.test.ts, src/features/editor/EditorSurface.tsx, src/features/editor/EditorSurface.test.tsx, src/features/editor/CodeSurface.tsx, src/features/editor/CodeSurface.test.tsx, src/features/terminals/TerminalHost.shortcuts.test.tsx, src-tauri/src/features/explorer/mod.rs, src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/src/lib.rs, src-tauri/tests/explorer_find.rs, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+    },
+    {
+      "requirement": "R1",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design says it touches src/App.tsx:, which its own scope does not allow.",
+      "evidence": "its impact (touches) names src/App.tsx:; the scope is src/App.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder, src/features/finder/**, src/state/useEditor.ts, src/state/useEditor.test.tsx, src/features/editor/reveal.ts, src/features/editor/reveal.test.ts, src/features/editor/EditorSurface.tsx, src/features/editor/EditorSurface.test.tsx, src/features/editor/CodeSurface.tsx, src/features/editor/CodeSurface.test.tsx, src/features/terminals/TerminalHost.shortcuts.test.tsx, src-tauri/src/features/explorer/mod.rs, src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/src/lib.rs, src-tauri/tests/explorer_find.rs, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+    },
+    {
+      "requirement": "R1",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design says it touches src/state/useEditor.ts:, which its own scope does not allow.",
+      "evidence": "its impact (touches) names src/state/useEditor.ts:; the scope is src/App.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder, src/features/finder/**, src/state/useEditor.ts, src/state/useEditor.test.tsx, src/features/editor/reveal.ts, src/features/editor/reveal.test.ts, src/features/editor/EditorSurface.tsx, src/features/editor/EditorSurface.test.tsx, src/features/editor/CodeSurface.tsx, src/features/editor/CodeSurface.test.tsx, src/features/terminals/TerminalHost.shortcuts.test.tsx, src-tauri/src/features/explorer/mod.rs, src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/src/lib.rs, src-tauri/tests/explorer_find.rs, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+    },
+    {
+      "requirement": "R1",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design says it touches src-tauri/src/features/explorer/mod.rs:, which its own scope does not allow.",
+      "evidence": "its impact (touches) names src-tauri/src/features/explorer/mod.rs:; the scope is src/App.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder, src/features/finder/**, src/state/useEditor.ts, src/state/useEditor.test.tsx, src/features/editor/reveal.ts, src/features/editor/reveal.test.ts, src/features/editor/EditorSurface.tsx, src/features/editor/EditorSurface.test.tsx, src/features/editor/CodeSurface.tsx, src/features/editor/CodeSurface.test.tsx, src/features/terminals/TerminalHost.shortcuts.test.tsx, src-tauri/src/features/explorer/mod.rs, src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/src/lib.rs, src-tauri/tests/explorer_find.rs, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+    },
+    {
+      "requirement": "R1",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design says it touches src-tauri/src/lib.rs:, which its own scope does not allow.",
+      "evidence": "its impact (touches) names src-tauri/src/lib.rs:; the scope is src/App.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder, src/features/finder/**, src/state/useEditor.ts, src/state/useEditor.test.tsx, src/features/editor/reveal.ts, src/features/editor/reveal.test.ts, src/features/editor/EditorSurface.tsx, src/features/editor/EditorSurface.test.tsx, src/features/editor/CodeSurface.tsx, src/features/editor/CodeSurface.test.tsx, src/features/terminals/TerminalHost.shortcuts.test.tsx, src-tauri/src/features/explorer/mod.rs, src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/src/lib.rs, src-tauri/tests/explorer_find.rs, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+    }
+  ],
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2026-12-02T09:56:50.2912917+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it adds src/features/finder:, which its own scope does not allow.",
+          "evidence": "its impact (adds) names src/features/finder:; the scope is src/App.tsx, src/App.test.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/api/explorer.ts, src/api/explorer.test.ts, src/features/command-palette/CommandPalette.tsx, src/features/command-palette/CommandPalette.module.css, src/features/command-palette/CommandPalette.test.tsx, src/features/command-palette/CommandPalette.styles.test.ts, src/features/finder/**, src/state/useEditor.ts, src/state/useEditor.test.tsx, src/features/editor/EditorSurface.tsx, src/features/editor/EditorSurface.test.tsx, src/features/editor/CodeSurface.tsx, src/features/editor/CodeSurface.test.tsx, src/features/editor/reveal.ts, src/features/editor/reveal.test.ts, src/features/terminals/TerminalHost.shortcuts.test.tsx, src-tauri/src/features/explorer/mod.rs, src-tauri/src/features/explorer/commands.rs, src-tauri/src/lib.rs, src-tauri/tests/explorer.rs, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+        }
+      ],
+      "resolution": "Sent back to the architect, who revised the design to settle it."
+    },
+    {
+      "number": 2,
+      "at": "2026-12-02T10:04:11.417292+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R2",
+          "against": "design",
+          "kind": "design",
+          "owner": "design",
+          "why": "R2 requires a long matching line to be shortened on screen while its full snippet remains available on hover and to a screen reader. The design\u0027s A2 instead trims the returned snippet and states the full line is never sent, so the window has no full text to expose on hover or to assistive technology.",
+          "evidence": "R2 edge case: \u0022A very long matching line is shortened on screen with the full snippet available on hover and to a screen reader.\u0022 Design A2 acceptance: \u0022A returned snippet is the matching line trimmed to a fixed length with ellipses; the full line is never sent.\u0022"
+        }
+      ],
+      "resolution": "You chose: Change the requirement to fit"
+    },
+    {
+      "number": 3,
+      "at": "2026-12-02T10:42:17.8683976+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it adds PaletteAction.detail, which its own scope does not allow.",
+          "evidence": "its impact (adds) names PaletteAction.detail; the scope is src/App.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/api/explorer.ts, src/api/explorer.test.ts, src/features/command-palette/CommandPalette.tsx, src/features/command-palette/CommandPalette.module.css, src/features/command-palette/CommandPalette.test.tsx, src/features/command-palette/CommandPalette.styles.test.ts, src/features/finder, src/features/finder/**, src/state/useEditor.ts, src/state/useEditor.test.tsx, src/features/editor/reveal.ts, src/features/editor/reveal.test.ts, src/features/editor/EditorSurface.tsx, src/features/editor/EditorSurface.test.tsx, src/features/editor/CodeSurface.tsx, src/features/editor/CodeSurface.test.tsx, src/features/terminals/TerminalHost.shortcuts.test.tsx, src-tauri/src/features/explorer/mod.rs, src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/src/lib.rs, src-tauri/tests/explorer_find.rs, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+        }
+      ],
+      "resolution": "You chose: Change the requirement to fit"
+    },
+    {
+      "number": 4,
+      "at": "2026-12-02T11:01:02.30309+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it adds src-tauri/src/features/explorer/walk.rs:, which its own scope does not allow.",
+          "evidence": "its impact (adds) names src-tauri/src/features/explorer/walk.rs:; the scope is src/App.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder, src/features/finder/**, src/state/useEditor.ts, src/state/useEditor.test.tsx, src/features/editor/reveal.ts, src/features/editor/reveal.test.ts, src/features/editor/EditorSurface.tsx, src/features/editor/EditorSurface.test.tsx, src/features/editor/CodeSurface.tsx, src/features/editor/CodeSurface.test.tsx, src/features/terminals/TerminalHost.shortcuts.test.tsx, src-tauri/src/features/explorer/mod.rs, src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/src/lib.rs, src-tauri/tests/explorer_find.rs, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+        },
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it adds src-tauri/src/features/explorer/walk_commands.rs:, which its own scope does not allow.",
+          "evidence": "its impact (adds) names src-tauri/src/features/explorer/walk_commands.rs:; the scope is src/App.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder, src/features/finder/**, src/state/useEditor.ts, src/state/useEditor.test.tsx, src/features/editor/reveal.ts, src/features/editor/reveal.test.ts, src/features/editor/EditorSurface.tsx, src/features/editor/EditorSurface.test.tsx, src/features/editor/CodeSurface.tsx, src/features/editor/CodeSurface.test.tsx, src/features/terminals/TerminalHost.shortcuts.test.tsx, src-tauri/src/features/explorer/mod.rs, src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/src/lib.rs, src-tauri/tests/explorer_find.rs, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+        },
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src/App.tsx:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src/App.tsx:; the scope is src/App.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder, src/features/finder/**, src/state/useEditor.ts, src/state/useEditor.test.tsx, src/features/editor/reveal.ts, src/features/editor/reveal.test.ts, src/features/editor/EditorSurface.tsx, src/features/editor/EditorSurface.test.tsx, src/features/editor/CodeSurface.tsx, src/features/editor/CodeSurface.test.tsx, src/features/terminals/TerminalHost.shortcuts.test.tsx, src-tauri/src/features/explorer/mod.rs, src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/src/lib.rs, src-tauri/tests/explorer_find.rs, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+        },
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src/state/useEditor.ts:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src/state/useEditor.ts:; the scope is src/App.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder, src/features/finder/**, src/state/useEditor.ts, src/state/useEditor.test.tsx, src/features/editor/reveal.ts, src/features/editor/reveal.test.ts, src/features/editor/EditorSurface.tsx, src/features/editor/EditorSurface.test.tsx, src/features/editor/CodeSurface.tsx, src/features/editor/CodeSurface.test.tsx, src/features/terminals/TerminalHost.shortcuts.test.tsx, src-tauri/src/features/explorer/mod.rs, src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/src/lib.rs, src-tauri/tests/explorer_find.rs, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+        },
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src-tauri/src/features/explorer/mod.rs:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src-tauri/src/features/explorer/mod.rs:; the scope is src/App.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder, src/features/finder/**, src/state/useEditor.ts, src/state/useEditor.test.tsx, src/features/editor/reveal.ts, src/features/editor/reveal.test.ts, src/features/editor/EditorSurface.tsx, src/features/editor/EditorSurface.test.tsx, src/features/editor/CodeSurface.tsx, src/features/editor/CodeSurface.test.tsx, src/features/terminals/TerminalHost.shortcuts.test.tsx, src-tauri/src/features/explorer/mod.rs, src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/src/lib.rs, src-tauri/tests/explorer_find.rs, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+        },
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src-tauri/src/lib.rs:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src-tauri/src/lib.rs:; the scope is src/App.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder, src/features/finder/**, src/state/useEditor.ts, src/state/useEditor.test.tsx, src/features/editor/reveal.ts, src/features/editor/reveal.test.ts, src/features/editor/EditorSurface.tsx, src/features/editor/EditorSurface.test.tsx, src/features/editor/CodeSurface.tsx, src/features/editor/CodeSurface.test.tsx, src/features/terminals/TerminalHost.shortcuts.test.tsx, src-tauri/src/features/explorer/mod.rs, src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/src/lib.rs, src-tauri/tests/explorer_find.rs, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+        }
+      ],
+      "resolution": "You chose: Build as planned and see what happens"
+    }
+  ],
+  "planCheck": "conflicts",
+  "planWaivedRules": [],
+  "setAsideRequirements": [],
+  "reusedChecks": {},
+  "tensionPair": [],
+  "tensionDiagnoses": {},
+  "specialists": [],
+  "specialistsDone": [],
+  "specialistCallbacks": 0,
+  "specialistHashes": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r6.json",
+    "design/architect": "artifacts/02-design/architect-r5.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r3.json",
+    "build/developer": "artifacts/03-build/developer-r13.json",
+    "challenge/security": "artifacts/04-challenge/security-r13.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r12.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r13.json"
+  },
+  "extraRounds": 13,
+  "queueIds": [
+    "SEC-1",
+    "SEC-2",
+    "SEC-3",
+    "QA-1",
+    "QA-2",
+    "QA-3",
+    "QA-4",
+    "QA-5",
+    "REV-1",
+    "REV-2",
+    "REV-3",
+    "REV-4",
+    "SEC-4",
+    "REV-8"
+  ],
+  "focusFindingId": "REV-8",
+  "itemShift": 11,
+  "passStamps": {
+    "src-tauri/src/features/explorer/mod.rs": "17198:639318065311925925",
+    "src-tauri/src/features/explorer/walk.rs": "18689:639318175413431678",
+    "src-tauri/src/features/explorer/walk_commands.rs": "4998:639318115012537391",
+    "src-tauri/src/lib.rs": "9220:639318065320597314",
+    "src-tauri/tests/explorer_find.rs": "18491:639318174213094639",
+    "src/api/explorer.test.ts": "6098:639318067232168320",
+    "src/api/explorer.ts": "4457:639318067135723874",
+    "src/App.shortcuts.test.tsx": "41441:639318149156338367",
+    "src/App.tsx": "59798:639318073922571752",
+    "src/features/editor/CodeSurface.test.tsx": "4158:639318072888542743",
+    "src/features/editor/CodeSurface.tsx": "6770:639318069334787289",
+    "src/features/editor/EditorSurface.test.tsx": "11472:639318187368322598",
+    "src/features/editor/EditorSurface.tsx": "7202:639318187598346690",
+    "src/features/editor/reveal.test.ts": "593:639318069220195756",
+    "src/features/editor/reveal.ts": "678:639318069203911523",
+    "src/features/finder/Finder.module.css": "2872:639318068773019446",
+    "src/features/finder/FinderDialog.tsx": "1812:639318068263980188",
+    "src/features/finder/QuickOpen.test.tsx": "7049:639318161918734280",
+    "src/features/finder/QuickOpen.tsx": "3569:639318068536460766",
+    "src/features/finder/requestId.test.ts": "452:639318077744259019",
+    "src/features/finder/requestId.ts": "336:639318068033677730",
+    "src/features/finder/ResultRow.tsx": "1525:639318068407304190",
+    "src/features/finder/rows.test.ts": "2596:639318073112805882",
+    "src/features/finder/rows.ts": "2350:639318068019264978",
+    "src/features/finder/scope.test.ts": "1477:639318073058723076",
+    "src/features/finder/scope.ts": "1277:639318067975457047",
+    "src/features/finder/ScopeToggle.tsx": "733:639318068279754753",
+    "src/features/finder/useQuickOpen.ts": "1933:639318068124055254",
+    "src/features/finder/useWorkspaceSearch.ts": "2332:639318068166221068",
+    "src/features/finder/WorkspaceSearch.test.tsx": "8381:639318152615498503",
+    "src/features/finder/WorkspaceSearch.tsx": "3738:639318068594927046",
+    "src/features/terminals/TerminalHost.shortcuts.test.tsx": "4325:639318067572390837",
+    "src/shared/shortcuts.test.ts": "5091:639318067479036342",
+    "src/shared/shortcuts.ts": "2566:639318067349003830",
+    "src/state/useEditor.test.tsx": "25213:639318072782731070",
+    "src/state/useEditor.ts": "17876:639318069145512066"
+  },
+  "scopeRestored": [],
+  "configStamp": "639316131544266819",
+  "scopePush": false,
+  "acceptCut": false,
+  "hostStamps": {
+    "REV-1": "2657:639318066136935028",
+    "REV-2": "6188:639318069407853773",
+    "REV-3": "12326:639318077140078970",
+    "REV-4": "12326:639318077140078970",
+    "QA-1": "7342:639318081754033017",
+    "QA-2": "41028:639318072683405212",
+    "QA-3": "7342:639318081754033017",
+    "QA-4": "8576:639318082522403730",
+    "QA-5": "6078:639318081812048851",
+    "SEC-1": "2657:639318066136935028",
+    "SEC-2": "2657:639318066136935028",
+    "SEC-3": "12326:639318077140078970",
+    "SEC-4": "14695:639318100904510761",
+    "REV-8": "6918:639318165418541402"
+  },
+  "verifying": [],
+  "settled": 1,
+  "confirmedSettles": 1,
+  "falseSettles": 0,
+  "preflightCalls": 2,
+  "groupRiders": [],
+  "groupHits": 0,
+  "groupMisses": 0,
+  "fullChecksRequired": [],
+  "scopedChecks": [],
+  "scopedFiles": 0,
+  "provedChecks": [],
+  "buildRanSincePass": false,
+  "fixFiles": {
+    "SEC-1": [
+      "src-tauri/src/features/explorer/walk.rs",
+      "src-tauri/src/features/explorer/walk_commands.rs",
+      "src-tauri/tests/explorer_find.rs"
+    ],
+    "SEC-2": [
+      "src-tauri/src/features/explorer/walk.rs",
+      "src-tauri/src/features/explorer/walk_commands.rs",
+      "src-tauri/tests/explorer_find.rs"
+    ],
+    "SEC-3": [
+      "src-tauri/src/features/explorer/walk.rs",
+      "src-tauri/src/features/explorer/walk_commands.rs",
+      "src-tauri/tests/explorer_find.rs"
+    ],
+    "SEC-4": [
+      "src-tauri/src/features/explorer/walk.rs",
+      "src-tauri/src/features/explorer/walk_commands.rs",
+      "src-tauri/tests/explorer_find.rs"
+    ],
+    "QA-1": [
+      "src/features/finder/WorkspaceSearch.test.tsx"
+    ],
+    "REV-1": [
+      "src-tauri/src/features/explorer/walk.rs",
+      "src-tauri/tests/explorer_find.rs"
+    ],
+    "REV-2": [
+      "src-tauri/src/features/explorer/walk.rs",
+      "src-tauri/tests/explorer_find.rs"
+    ],
+    "REV-3": [
+      "src-tauri/src/features/explorer/walk.rs",
+      "src-tauri/tests/explorer_find.rs"
+    ],
+    "REV-4": [
+      "src-tauri/src/features/explorer/walk.rs",
+      "src-tauri/tests/explorer_find.rs"
+    ],
+    "QA-2": [
+      "src-tauri/src/features/explorer/walk.rs",
+      "src-tauri/tests/explorer_find.rs"
+    ],
+    "QA-3": [
+      "src-tauri/src/features/explorer/walk.rs",
+      "src-tauri/tests/explorer_find.rs"
+    ],
+    "QA-4": [
+      "src-tauri/src/features/explorer/walk.rs",
+      "src-tauri/tests/explorer_find.rs"
+    ],
+    "QA-5": [
+      "src-tauri/src/features/explorer/walk.rs",
+      "src-tauri/tests/explorer_find.rs"
+    ],
+    "REV-8": [
+      "src/features/editor/EditorSurface.test.tsx",
+      "src/features/editor/EditorSurface.tsx"
+    ]
+  },
+  "acceptedByYou": [],
+  "appAcceptsLoaded": true,
+  "claimedBuilt": [],
+  "confirmedBuilt": 6,
+  "builtWrong": 0,
+  "canaryPasses": 2,
+  "parked": [],
+  "reviewPasses": 6,
+  "costUsd": 1.093384776,
+  "budgetUsd": 10,
+  "agentCalls": 40,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 40
+  },
+  "startedAt": "2026-12-02T09:11:02.2491373+00:00",
+  "updatedAt": "2026-12-02T14:45:04.3191801+00:00",
+  "findings": [
+    {
+      "id": "REV-1",
+      "source": "reviewer",
+      "cites": "USR-003",
+      "severity": "blocking",
+      "description": "The cancellation registry leaks one entry per superseded search or keystroke, so memory never returns to its starting level (the performance NFR\u0027s explicit check after ten searches) and grows without bound for the life of the window.",
+      "file": "src-tauri/src/features/explorer/walk_commands.rs",
+      "line": 45,
+      "evidence": "cancel() inserts every id that is not currently running into the early() HashSet (lines 40-48), and early() is only cleared by begin()/end() for that same id (lines 25-37). Request ids are monotonic and never reused (src/features/finder/requestId.ts:1-9). Both hooks call cancel on every term/scope change and on unmount, including after the reply finished (src/features/finder/useWorkspaceSearch.ts:67-71, src/features/finder/useQuickOpen.ts:54-57), and the debounced id in useWorkspaceSearch is cancelled before explorer_find is ever invoked, so begin() never runs for it. Each such cancel therefore leaves one u64 in early() for the life of the process.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 12,
+      "note": "confirmed by the whole Challenge after being settled without a Build (walk_commands.rs now keeps pre-begin cancels in a VecDeque capped at MAX_EARLY_CANCELS = 256 (lines 24, 58-63) and begin()/end() remove ids, so repeated searches or a flood of explorer_cancel ids cannot grow it without bound; the unbounded per-keystroke leak is gone (only a bounded few u64s remain).)",
+      "repeats": 0
+    },
+    {
+      "id": "REV-2",
+      "source": "reviewer",
+      "cites": "R2",
+      "severity": "blocking",
+      "description": "Choosing a search match in a file already in Preview does not leave the view on the matching line: the forced Raw mode is cleared in the same commit as the reveal, contrary to R2 (\u0027opens that file in the editor at the matching line\u0027) and the accepted design A3 (\u0027shown in Raw so the matched line is visible\u0027).",
+      "file": "src/features/editor/EditorSurface.tsx",
+      "line": 47,
+      "evidence": "EditorSurface forces Raw only while the reveal is present (\u0060const mode = reveal ? \u0022raw\u0022 : ...\u0060, line 47). CodeSurface calls onRevealDone immediately after dispatching the caret move (src/features/editor/CodeSurface.tsx:188), and EditorSurface then calls clearReveal (line 115), so \u0060reveal\u0060 becomes null and line 47 falls back to \u0060chosen\u0060. For a document the user had switched to Preview, \u0060chosen\u0060 is \u0022preview\u0022, so the surface flips back to Preview right after the caret is placed and the matched line is hidden. EditorSurface.test.tsx passes \u0060clearReveal: vi.fn()\u0060, so the test never exercises the revert.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 12,
+      "note": "confirmed by the whole Challenge after being built (EditorSurface tracks rawAfterReveal per tab (line 41), sets it while the reveal is present (lines 49-53) and keeps mode \u0027raw\u0027 after clearReveal (lines 55-57), so a Preview tab no longer flips back when the one-shot reveal clears. The added test \u0027R2: a search reveal keeps the Raw editor on screen after the one-shot reveal is cleared\u0027 proves it.)",
+      "repeats": 0
+    },
+    {
+      "id": "REV-3",
+      "source": "reviewer",
+      "cites": "USR-003",
+      "severity": "blocking",
+      "description": "Binary files are supposed to be skipped cheaply (design A2: NUL in the first 8 KB), but the code reads and charges their whole contents. This wastes I/O/memory and can make content search miss real matches across the rest of the workspace, against the performance rule USR-003 (lowest-spec machines, no resource hogs).",
+      "file": "src-tauri/src/features/explorer/walk.rs",
+      "line": 264,
+      "evidence": "search_file computes \u0060remaining = (caps.total_bytes - *total_bytes).min(caps.file_bytes)\u0060 (line 264), reads that many bytes with \u0060file.take(remaining).read_to_end(\u0026mut buf)\u0060 (line 266), adds \u0060buf.len()\u0060 to the 64 MiB total budget (line 269) and only then sniffs the first 8 KiB for a NUL byte (line 271). So every binary file up to the 2 MiB per-file cap is read in full, counted against the text-search budget, and then skipped. A workspace with a handful of large images/PDFs can exhaust MAX_TOTAL_BYTES before the walk reaches its text files, which are then never searched (FindReply.truncated true).",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 12,
+      "note": "confirmed by the whole Challenge after being built (walk.rs search_file now reads only BINARY_SNIFF_BYTES into buf first (lines 404-411), returns on a NUL before reading the rest or adding to total_bytes (lines 412-414), and only then reads/charges the remaining text (lines 415-420). \u0027r2_a_binary_file_is_skipped_before_it_spends_the_text_budget\u0027 passes.)",
+      "repeats": 0
+    },
+    {
+      "id": "REV-4",
+      "source": "reviewer",
+      "cites": "USR-003",
+      "severity": "blocking",
+      "description": "The walk is not actually bounded for directory-heavy trees, so a pathological workspace can exhaust memory/CPU; this contradicts design A1 (\u0027a tree far past the limits stops early instead of buffering the whole disk\u0027) and USR-003.",
+      "file": "src-tauri/src/features/explorer/walk.rs",
+      "line": 109,
+      "evidence": "walk_root keeps an uncapped \u0060Vec\u003CPathBuf\u003E\u0060 stack (line 109) and pushes every directory it meets (line 145). Only the number of files (MAX_INDEX_FILES, line 20), matching lines (MAX_MATCHES, line 22) and read bytes (MAX_TOTAL_BYTES, line 26) are capped; there is no cap on directories or entries scanned. A tree that is mostly directories (or one directory with a huge number of children) grows the stack and runs for an unbounded time before any file cap is reached. The existing one-level lister deliberately bounds its scan (src-tauri/src/features/explorer/mod.rs:19-22), but the new walk does not.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 12,
+      "note": "WalkLimits gained max_entries (default 1_000_000) alongside max_dirs; walk_root decrements a shared entries_left budget for every entry and refuses to push past max_dirs on the pending stack (walk.rs:164-198), and both walks share the budget. \u0027r1_r2_a_directory_heavy_tree_is_bounded_by_the_total_entry_cap\u0027 passes and explorer_find now has 21 passing tests.",
+      "repeats": 0
+    },
+    {
+      "id": "REV-5",
+      "source": "reviewer",
+      "cites": "R2",
+      "severity": "advisory",
+      "description": "R2 acceptance says several matches in one file must be shown so each matching line is distinguishable; without a visible line number, identical matching lines are not.",
+      "file": "src/features/finder/ResultRow.tsx",
+      "line": 37,
+      "evidence": "ResultRow renders only the workspace name, relative path and (for search) the snippet (lines 37-39). WorkspaceSearch passes no line number into the row (WorkspaceSearch.tsx:96-101); the one-based line exists only in the hover title (\u0060${row.path}:${row.line}\u0060) and the click handler, not in the visible text or the aria-label. Two matches on identical lines of the same file therefore produce two visually identical rows, which cannot be told apart.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "REV-6",
+      "source": "reviewer",
+      "cites": "R2",
+      "severity": "advisory",
+      "description": "The results-limited status is inaccurate when truncation is caused by the byte/file caps rather than the match cap.",
+      "file": "src/features/finder/WorkspaceSearch.tsx",
+      "line": 78,
+      "evidence": "WorkspaceSearch always renders \u0027Showing the first 200 matches.\u0027 whenever reply.truncated is true (lines 78-82). The core sets truncated not only at the 200-match cap but also when MAX_TOTAL_BYTES or the per-file cap stops the walk (src-tauri/src/features/explorer/walk.rs:252-254, 369), which can happen with far fewer than 200 hits (e.g. all-binary first folders), so the note states a false count.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "REV-7",
+      "source": "reviewer",
+      "cites": "R2",
+      "severity": "advisory",
+      "description": "The accessibility NFR requires loading, empty, no-result and error states to be announced as status or alert text; the initial 50,000-file index load is not announced.",
+      "file": "src/features/finder/QuickOpen.tsx",
+      "line": 39,
+      "evidence": "QuickOpen builds \u0060status\u0060 as error ? null : query.trim() === \u0022\u0022 ? \u0027Start typing to find a file.\u0027 : data.loading ? \u0027Loading files\u2026\u0027 : ... (lines 39-47). On open the index request is already running (useQuickOpen sets loading: true), but because the query is blank the status stays \u0027Start typing to find a file.\u0027 and the loading state is never announced until the user types.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "R2",
+      "severity": "blocking",
+      "description": "The R2 acceptance \u0027a term with no matches shows a clear no-results message\u0027 has no test at all.",
+      "file": "src/features/finder/WorkspaceSearch.test.tsx",
+      "line": 57,
+      "evidence": "The R2 suite never types a term with zero matches and asserts the \u0027No matches.\u0027 status. WorkspaceSearch.tsx:45 renders it, but only the blank-term hint is exercised, so deleting the no-results message would not fail any test.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 5,
+      "note": "src/features/finder/WorkspaceSearch.test.tsx:68-74 now types \u0027nomatch\u0027 and asserts findByText(\u0027No matches.\u0027). The suite\u0027s default explorerApi.find resolves reply([]), so the term is non-blank, loading is false and there are no rows; deleting the WorkspaceSearch.tsx:46 message would make this test fail. Verified by running npx vitest run src/features/finder/WorkspaceSearch.test.tsx: 9/9 pass, including the new test.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-2",
+      "source": "qa",
+      "cites": "R2",
+      "severity": "blocking",
+      "description": "The end-to-end path from a chosen search hit to editor.openAt(path, line) is unproven, so \u0027opens that file with the view positioned at the matching line\u0027 could break without a failing test.",
+      "file": "src/App.shortcuts.test.tsx",
+      "line": 231,
+      "evidence": "The test named \u0027R2: choosing a search match opens that file at its line\u0027 only asserts that h.ed.open was called with the path. It never checks the line/reveal, so wiring App\u0027s onOpen to editor.openPath(path) (dropping the line) would still pass.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 12,
+      "note": "confirmed by the whole Challenge after being built (src/App.shortcuts.test.tsx:60-64 now stands in for CodeSurface and exposes the one-shot reveal; the \u0027R2: choosing a search match opens that file at its line\u0027 test (lines 221-240) chooses the hit and asserts screen.getByTestId(\u0027surface\u0027) has data-reveal-line=\u00275\u0027. Wiring App\u0027s search onOpen to editor.openPath(path) or dropping the line would fail that assertion. src/state/useEditor.test.tsx:557 (\u0027R2: openAt opens the file, selects it and sets a one-shot reveal for the line\u0027) backs it at the controller level. Ran npx vitest run src/features/finder src/App.shortcuts.test.tsx src/shared/shortcuts.test.ts src/features/terminals/TerminalHost.shortcuts.test.tsx src/state/useEditor.test.tsx src/features/editor/reveal.test.ts: 119 passed.)",
+      "repeats": 0
+    },
+    {
+      "id": "QA-3",
+      "source": "qa",
+      "cites": "R3",
+      "severity": "blocking",
+      "description": "That the same scope control appears in the search panel and that both surfaces reflect one shared state is unproven; omitting ScopeToggle from WorkspaceSearch.tsx:61 would not fail any test.",
+      "file": "src/features/finder/WorkspaceSearch.test.tsx",
+      "line": 40,
+      "evidence": "The WorkspaceSearch suite never queries or clicks the shared scope control (no getByRole button /Scope/ and no aria-pressed assertion); it only rerenders with allWorkspaces={true}. QuickOpen.test.tsx:126 tests the control on the picker only.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 12,
+      "note": "confirmed by the whole Challenge after being built (src/features/finder/WorkspaceSearch.test.tsx:140-160 now renders the search panel, queries getByRole(\u0027button\u0027, { name: \u0027Scope: current workspace\u0027 }), asserts aria-pressed=\u0027false\u0027, clicks it and expects onToggleScope, then rerenders with allWorkspaces and asserts \u0027Scope: all workspaces\u0027 has aria-pressed=\u0027true\u0027. Removing \u003CScopeToggle .../\u003E from WorkspaceSearch.tsx:61 or not threading the shared state would fail this test. Verified passing in the same 119-test run.)",
+      "repeats": 0
+    },
+    {
+      "id": "QA-4",
+      "source": "qa",
+      "cites": "USR-003",
+      "severity": "blocking",
+      "description": "The performance acceptance (50,000 files, results under 3 s, Escape under 200 ms, memory back to baseline after ten searches) has no test at all.",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "line": 90,
+      "evidence": "The walk/index/search bounds are tested only with 2-4 files (cap tests at lines 90-112 and 226-244). No test generates a 50,000-file workspace or asserts the 3 s open, 200 ms Escape or post-ten-search memory target anywhere in the suite.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 12,
+      "note": "confirmed by the whole Challenge after being built (src-tauri/tests/explorer_find.rs:516 r1_r2_a_large_workspace_stays_responsive_and_releases_its_work generates 50,003 files (including three ~1 MiB text files), asserts index_roots and the first-200 find each finish under 3 s, asserts Escape (cancellation flag) is honoured under 200 ms while a search thread is running, and asserts live heap growth stays under 2 MiB after ten searches via a counting global allocator. Ran cargo test --manifest-path src-tauri/Cargo.toml --test explorer_find: 21 passed, including this one.)",
+      "repeats": 0
+    },
+    {
+      "id": "QA-5",
+      "source": "qa",
+      "cites": "R1",
+      "severity": "blocking",
+      "description": "The R1 edge case \u0027the picker never opens the operating-system file chooser\u0027 is uncovered.",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "line": 47,
+      "evidence": "No QuickOpen or App test asserts the picker never opens the OS file chooser. QuickOpen.tsx uses only explorerApi today, but a regression to pickOpenPaths/pickFolder would pass every existing test.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 12,
+      "note": "confirmed by the whole Challenge after being built (src/features/finder/QuickOpen.test.tsx:84-96 (\u0027R1: the picker never opens the operating-system file chooser\u0027) types a query, chooses a result, and asserts @tauri-apps/plugin-dialog open/save and api.pickFolder were never called. editorApi.pickOpenPaths/pickSavePath also route through that same mocked plugin-dialog open/save, so they are covered too. Verified passing in the finder suite run.)",
+      "repeats": 0
+    },
+    {
+      "id": "QA-6",
+      "source": "qa",
+      "cites": "R2",
+      "severity": "advisory",
+      "description": "R2\u0027s loading, cancellable-search and results-limited UI states are not asserted in the search panel.",
+      "file": "src/features/finder/WorkspaceSearch.test.tsx",
+      "line": 57,
+      "evidence": "No test asserts the \u0027Searching\u2026\u0027 status (WorkspaceSearch.tsx:44), the \u0027Cancel search\u0027 button, or the \u0027Showing the first 200 matches.\u0027 status (WorkspaceSearch.tsx:78-81); only close/clear cancellation is tested.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-7",
+      "source": "qa",
+      "cites": "R2",
+      "severity": "advisory",
+      "description": "Unreadable-file and unreadable-subfolder handling has no test.",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "line": 164,
+      "evidence": "Only a binary file (r2_a_binary_file_is_skipped...) and a missing workspace root are tested; no test makes a file or subfolder unreadable, so \u0027unreadable files are skipped without an error\u0027 and the reliability check \u0027an unreadable subfolder still returns results\u0027 are unproven.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-8",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "advisory",
+      "description": "R4\u0027s \u0027with the editor focused, Ctrl\u002BF still reaches the editor while Ctrl\u002BP and Ctrl\u002BShift\u002BF still open the app surfaces\u0027 is only proven at the matcher level.",
+      "file": "src/App.shortcuts.test.tsx",
+      "line": 284,
+      "evidence": "The editor-focused test covers Ctrl\u002BS/N/O/W and Ctrl\u002BShift\u002BP; shortcuts.test.ts:102 covers Ctrl\u002BO/Ctrl\u002BF at the matcher. No test opens the editor and presses Ctrl\u002BP or Ctrl\u002BShift\u002BF, and no test exercises Ctrl\u002BF reaching the editor\u0027s own find.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-9",
+      "source": "qa",
+      "cites": "R3",
+      "severity": "advisory",
+      "description": "R3\u0027s \u0027changing scope re-runs the current query without closing/reopening\u0027 and \u0027one workspace shows the same files without duplicates\u0027 are not directly asserted for quick open.",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "line": 126,
+      "evidence": "The picker\u0027s scope test only asserts onToggleScope fires; no test changes the scope and asserts the index re-runs with the new roots without a reopen. scope.test.ts dedupes two apps sharing one root, but there is no test with exactly one workspace toggled on.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-10",
+      "source": "qa",
+      "cites": "R2",
+      "severity": "advisory",
+      "description": "The privacy acceptance (no network while searching; query and scope not remembered) is only partly proven.",
+      "file": "src/App.shortcuts.test.tsx",
+      "line": 176,
+      "evidence": "The only restart/reset assertion is that the scope control starts off when reopened. No test asserts no network request is made while searching, and none asserts the query is empty again after closing/reopening.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-11",
+      "source": "qa",
+      "cites": "R1",
+      "severity": "advisory",
+      "description": "R1\u0027s Escape-without-changing-the-editor assertion is weaker than the acceptance line.",
+      "file": "src/App.shortcuts.test.tsx",
+      "line": 147,
+      "evidence": "The Ctrl\u002BP test asserts ed.open was not called before Escape and the dialog is gone after Escape, but never asserts the open tab/content is unchanged after Escape, nor the Enter-key selection path.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-12",
+      "source": "qa",
+      "cites": "R2",
+      "severity": "advisory",
+      "description": "R2\u0027s \u0027several matches in one file are shown so each matching line is distinguishable\u0027 is not asserted at the row/UI level.",
+      "file": "src/features/finder/rows.test.ts",
+      "line": 28,
+      "evidence": "searchRow is tested with a single hit only; explorer_find.rs:226 returns two hits from one file but asserts only the count. No test renders two hits from the same file and checks two distinct rows/lines.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "SEC-1",
+      "source": "security",
+      "cites": "USR-003",
+      "severity": "blocking",
+      "description": "The new walk trusts the window\u0027s roots entirely. Any script running in the webview (a compromised renderer or a malicious dependency) can invoke explorer_files/explorer_find with an arbitrary absolute path such as C:\\Users\\\u003Cuser\u003E\\.ssh or C:\\Windows and enumerate files and read file contents as snippets outside the registered workspaces. R1/R2 scope the feature to registered workspaces (out of scope explicitly excludes arbitrary or whole-disk folders), so validate each root is one of the configured workspace roots before walking and reject relative, \u0027..\u0027 and drive-root paths.",
+      "file": "src-tauri/src/features/explorer/walk_commands.rs",
+      "line": 52,
+      "evidence": "explorer_files(roots: Vec\u003CString\u003E, ...) (line 52) and explorer_find(roots: Vec\u003CString\u003E, ...) (lines 61-68) take caller-supplied paths and pass them straight to walk::to_paths, which does roots.iter().map(PathBuf::from) (walk.rs:154-156) and then recursively walks and reads every file (walk.rs:164-200, 296-335). No code checks these roots against the registered workspaces in AppState.config. src/api/explorer.ts:99-102 exposes both commands to any script in the window.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 4,
+      "note": "validate_roots is defined at src-tauri/src/features/explorer/walk.rs:214 and is called before any walk by explorer_files (walk_commands.rs:85) and explorer_find (walk_commands.rs:100) against workspace_roots() read from AppState.config (walk_commands.rs:69-76). It rejects empty/relative paths, \u0027..\u0027 components and filesystem/drive roots (walk.rs:225-243), and accepts only an exact registered root or one that canonicalises to a registered root (walk.rs:244-256), so an arbitrary path such as C:\\Users\\\u003Cuser\u003E\\.ssh or C:\\Windows is refused before any directory is read. Test r1_r2_only_registered_workspace_roots_may_be_walked (src-tauri/tests/explorer_find.rs:32) proves acceptance of the registered root and rejection of a subfolder, an outside folder, a relative path, \u0027..\u0027 traversal and a drive root. The guard is present in the current tree (not just the report).",
+      "repeats": 0
+    },
+    {
+      "id": "SEC-2",
+      "source": "security",
+      "cites": "USR-003",
+      "severity": "blocking",
+      "description": "The cancellation registry leaks one entry per search or keystroke that is superseded, so memory does not return to its starting level after ten searches (the performance NFR\u0027s explicit check) and grows for the life of the window. A window script can also grow it immediately by calling explorer_cancel repeatedly with fresh ids. Remove the id from early() once it can no longer be observed (or bound/time out the early set and forget ids that are older than any request the window can still be waiting on).",
+      "file": "src-tauri/src/features/explorer/walk_commands.rs",
+      "line": 44,
+      "evidence": "cancel() inserts any id that is not currently running into the early() HashSet (lines 40-47), and early() is only cleared in begin()/end() for that same id (lines 25-37). Ids come from nextRequestId and only ever grow (src/features/finder/requestId.ts:1-9), so a cancelled id never comes back. Both hooks cancel on every term/scope change and on unmount, including after the reply has already completed: useWorkspaceSearch.ts:67-71 and useQuickOpen.ts:54-57. Each such cancel therefore leaves one u64 in early() forever.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 4,
+      "note": "The pre-begin cancel registry is now a VecDeque bounded by MAX_EARLY_CANCELS=256 (walk_commands.rs:24) instead of an unbounded HashSet: cancel() evicts the oldest id with pop_front() before push_back() once the deque is full (walk_commands.rs:52-64), and end() also removes the id via retain (walk_commands.rs:47-50). A completed/superseded request can therefore leave at most a bounded tail, and a window script calling explorer_cancel with endless fresh ids cannot grow memory without bound. The unit test sec2_cancels_stay_bounded_and_are_honoured_before_begin (walk_commands.rs:112-142) asserts the entry count stays \u003C= MAX_EARLY_CANCELS after ten completed-then-cancelled searches and after 1024 fresh cancels, while still honouring a cancel that arrives before begin().",
+      "repeats": 0
+    },
+    {
+      "id": "SEC-3",
+      "source": "security",
+      "cites": "USR-003",
+      "severity": "blocking",
+      "description": "A pathological workspace (one directory with hundreds of thousands of children, or a wide tree of mostly directories) makes the walk push an unbounded number of PathBufs and run for an unbounded time before any file cap is hit, exhausting memory/CPU. This is the unbounded-work DoS the security checklist calls out. Add a total directory/entry cap and a per-directory scan cap that stop the walk and set truncated, matching the bounded lister\u0027s behaviour.",
+      "file": "src-tauri/src/features/explorer/walk.rs",
+      "line": 109,
+      "evidence": "walk_root (lines 109-152) keeps an uncapped Vec\u003CPathBuf\u003E stack and reads every directory entry, with no cap on directories visited or on entries scanned per directory. Only the number of files is capped (index_roots_with, lines 164-200) and only bytes read are capped (find_in_roots_with, lines 308-374); a tree that is mostly directories or has one directory with a very large number of children never reaches either cap. The existing one-level lister deliberately caps scans (src-tauri/src/features/explorer/mod.rs:19-22 MAX_SCANNED), but the new recursive walk does not.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 4,
+      "note": "walk_root now runs under WalkLimits (walk.rs:90-101) with max_dirs=100_000 for the whole reply and max_entries_per_dir=MAX_SCANNED=10_000 per directory, the same per-directory bound the one-level lister uses. It returns WalkStop::Limit when the shared directory budget is exhausted (walk.rs:138-142) and when a single directory\u0027s scanned entries reach the cap (walk.rs:159-161), so the stack and the work per reply are bounded. Both walks apply the limits and set reply.truncated on WalkStop::Limit (walk.rs:278-306 for the index, walk.rs:469-515 for the search). Tests sec3_a_directory_cap_bounds_both_walks_and_sets_truncated and sec3_a_per_directory_entry_cap_bounds_both_walks_and_sets_truncated (src-tauri/tests/explorer_find.rs) prove both bounds stop each walk and report truncated.",
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-web-tests",
+      "source": "check:tauri-web-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Window: tests, with coverage\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00272.7.3\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00222.7.3\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "SEC-4",
+      "source": "security",
+      "cites": "USR-003",
+      "severity": "blocking",
+      "description": "A pathological workspace (one directory with hundreds of thousands of children, or a wide tree of directories) makes the walk push an unbounded number of PathBufs and run for an unbounded time before any file cap is hit, exhausting memory/CPU. This is the unbounded-work DoS the security checklist calls out. Add a total directory/entry cap and a per-directory scan cap that stop the walk and set truncated, matching the bounded lister.",
+      "file": "src-tauri/src/features/explorer/walk.rs",
+      "line": 103,
+      "evidence": "walk_root (lines 103-152) still keeps an uncapped Vec\u003CPathBuf\u003E stack and reads every directory entry, with no cap on directories visited and no cap on entries scanned per directory. Only the number of files is capped (index_roots_with, lines 230-266) and only matches/bytes are capped (search_file, lines 309-359); a tree made mostly of directories, or one directory with a very large number of children, never reaches any cap. The existing one-level lister deliberately bounds scans (src-tauri/src/features/explorer/mod.rs:19-22 MAX_SCANNED), but the recursive walk does not.",
+      "status": "fixed",
+      "raisedRound": 2,
+      "fixedRound": 4,
+      "note": "Same root cause as SEC-3 and fixed by the same change: walk_root (walk.rs:126-184) is now bounded by WalkLimits (walk.rs:90-101) with a shared max_dirs budget checked at walk.rs:138-142 and a per-directory max_entries_per_dir checked at walk.rs:159-161, so neither an uncapped PathBuf stack nor unbounded per-directory scanning can occur; both index_roots_with_limits (walk.rs:272-278) and find_in_roots_with_limits (walk.rs:453-469) pass the limits and set truncated on WalkStop::Limit. The two sec3_* tests in src-tauri/tests/explorer_find.rs exercise both walks with a directory cap and a per-directory entry cap.",
+      "repeats": 0
+    },
+    {
+      "id": "REV-8",
+      "source": "reviewer",
+      "cites": "USR-006",
+      "severity": "blocking",
+      "description": "After a search reveal, a workspace-owned previewable file is permanently stuck in Raw: the strip\u0027s Preview control silently does nothing and overrides the user\u0027s explicit mode choice, so rawAfterReveal is never unpinned in the controlled (workspace strip) path.",
+      "file": "src/features/editor/EditorSurface.tsx",
+      "line": 55,
+      "evidence": "rawAfterReveal[tabId] is set by the reveal effect (lines 49-53) and forces mode to \u0027raw\u0027 (pinnedRaw, line 55; mode, line 57). It is cleared only inside setMode (lines 58-61), and setMode is reachable only from the surface\u0027s own Raw/Preview buttons, which the workspace view does not render: App.tsx:1084 passes showActions={!(view === \u0027app\u0027 \u0026\u0026 onWorkspaceEditor)}, so a workspace editor tab gets showActions={false}. App.tsx:1085 passes mode but never onModeChange, and the workspace strip\u0027s Preview button calls App\u0027s setEditorMode (App.tsx:398-403), which only updates editorModes. The surface\u0027s own test shows the effect: EditorSurface.test.tsx:176-196 rerenders with mode=\u0027preview\u0027 after the reveal clears and asserts the preview is NOT shown. So after a Ctrl\u002BShift\u002BF search reveal opens a workspace-owned markdown/html tab, pinnedRaw stays true for the rest of the session and the controlled mode can never become \u0027preview\u0027.",
+      "status": "fixed",
+      "raisedRound": 12,
+      "fixedRound": 13,
+      "note": "src/features/editor/EditorSurface.tsx:60 now forces Raw only while a reveal is pending, or while pinned for an uncontrolled surface: \u0060mode = reveal || (pinnedRaw \u0026\u0026 controlledMode === undefined) ? \u0022raw\u0022 : ...\u0060. For a controlled workspace tab (showActions=false, mode supplied by App) the owner\u0027s mode wins once clearReveal nulls the reveal, so the strip\u0027s Preview is no longer overridden by rawAfterReveal. The new regression test src/features/editor/EditorSurface.test.tsx:214-235 renders showActions={false} mode=\u0022raw\u0022, clears the reveal, then rerenders mode=\u0022preview\u0022 and asserts the preview renders (markdown:# Hi) with the code surface hidden; it passes, along with the 12 EditorSurface and 13 EditorStage tests (npx vitest run). The uncontrolled persistence test at EditorSurface.test.tsx:176-212 still proves A3 keeps Raw after the reveal clears.",
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.3823581,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.2363865,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.2025837,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.2077819,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.1854055,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.209544,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.2681646,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.5065561,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 2.7.3 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 10.1470475,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@2.7.3 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.2972821,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 24.3408772,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\ndist/assets/julia-DuME0IfC.js              5.39 kB \u2502 gzip:   2.14 kB\r\ndist/assets/vbscript-BuJXcnF6.js           5.82 kB \u2502 gzip:   2.57 kB\r\ndist/assets/mirc-CjQqDB4T.js               5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/CommandPalette-DJ5FAhbc.js     6.12 kB \u2502 gzip:   2.51 kB\r\ndist/assets/cobol-CWcv1MsR.js              6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js             6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js             6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js             6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js            6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js               7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js              7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js         7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js               7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js            7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js             8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js            8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-D-NaqqiE.js              8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js               9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-JWtGDwvo.js          10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/HakiriSettings-DkNr17A7.js    10.80 kB \u2502 gzip:   3.28 kB\r\ndist/assets/clojure-BMjYHr_A.js           10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/GitDrawer-POswDJkU.js         11.62 kB \u2502 gzip:   4.06 kB\r\ndist/assets/idl-BEugSyMb.js               11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-CVSWkiMZ.js              12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-CDInN8bE.js              14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-nc-PC6nP.js              16.34 kB \u2502 gzip:   7.46 kB\r\ndist/assets/javascript-qCveANmP.js        17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-CS7LRlyw.js              20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-f7q8KN_t.js              22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js             22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-CxAQXC0D.js              23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js            25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-CsbUqoEc.js             26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js               27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-F4LyCX9m.js              28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-BvpaiXla.js              28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-Bg8AcfvK.js              30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js         31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-CmSEVaDW.js              32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/sql-D0XecflT.js               37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/index-rpp5nlya.js             43.67 kB \u2502 gzip:  15.03 kB\r\ndist/assets/dist-DMGxWoWQ.js              45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-Gal_bdOV.js              45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/dist-DhmDvqvf.js              50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js        55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-BFx-rHrj.js              83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-CrgGmcc-.js              87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-CzHyJUDM.js              98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-s3cFzPFO.js             103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-DHXVp1y9.js      364.83 kB \u2502 gzip: 117.56 kB\r\ndist/assets/index-CA198Ky_.js            832.16 kB \u2502 gzip: 249.50 kB\r\n\u2713 built in 12.88s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 24.6484072,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 4.9898944,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 4.56s",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 85.5081534,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00272.7.3\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00222.7.3\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": true,
+      "seconds": 148.79678009999998,
+      "notRun": false,
+      "flaky": true,
+      "partial": false,
+      "tier": "full",
+      "output": "This check is flaky: it failed on the first try and passed on the second. Treated as passed; the first failure was:\n\u2026\ntest runtime::tests::exit_zero_with_stop_command_is_detached_and_stop_runs_the_command ... ok\r\ntest update::tests::a_release_published_hours_after_the_last_check_is_found_without_a_restart ... ok\r\ntest update::tests::a_valid_manifest_is_accepted_and_the_checksum_normalised ... ok\r\ntest runtime::tests::stop_kills_the_whole_tree_and_ends_stopped_not_red ... ok\r\ntest update::tests::auto_checks_are_rate_limited_and_respect_the_setting ... ok\r\ntest update::tests::download_refuses_urls_outside_the_allowed_prefixes_before_any_request ... ok\r\ntest update::tests::a_newer_signed_release_is_found ... ok\r\ntest update::tests::installers_listed_under_the_old_project_name_are_still_accepted ... ok\r\ntest update::tests::manifests_that_could_lead_somewhere_else_are_refused ... ok\r\ntest update::tests::an_oversized_manifest_is_refused ... ok\r\ntest update::tests::redirects_are_followed_like_github_release_downloads ... ok\r\ntest themes::tests::there_is_a_limit_on_how_much_can_be_stored ... ok\r\ntest update::tests::the_cache_holds_the_latest_found_update ... ok\r\ntest update::tests::the_embedded_public_key_is_a_valid_ed25519_key ... ok\r\ntest update::tests::the_installer_runs_silently_closes_the_app_and_asks_to_relaunch ... ok\r\ntest update::tests::the_official_base_and_prefix_point_at_this_projects_releases ... ok\r\ntest update::tests::download_verifies_reports_progress_and_leaves_one_clean_file ... ok\r\ntest update::tests::versions_parse_and_compare ... ok\r\ntest runtime::tests::t4_unknown_command_is_nonzero_and_error_visible ... ok\r\ntest update::tests::verify_file_catches_truncation_and_corruption ... ok\r\ntest update::tests::signatures_verify_only_for_the_right_key_and_the_exact_bytes ... ok\r\ntest git::tests::pull_never_merges_when_branches_diverged_and_changes_nothing ... ok\r\ntest runtime::tests::empty_command_opens_interactive_shell_that_accepts_input ... ok\r\ntest runtime::tests::the_terminal_shell_overrides_the_default_and_a_missing_shell_fails_clearly ... ok\r\ntest git::tests::fetch_then_pull_brings_a_teammates_commit ... ok\r\ntest runtime::tests::git_bash_runs_commands_in_the_project_folder_with_real_exit_codes ... ok\r\ntest git::tests::push_is_rejected_when_behind_with_a_helpful_message_and_never_forces ... ok\r\ntest runtime::tests::t7_double_start_runs_one_process ... ok\r\ntest git::tests::sync_on_a_branch_without_upstream_just_pushes_it ... ok\r\ntest update::tests::missing_and_unreachable_servers_give_plain_messages ... ok\r\ntest git::tests::sync_stops_at_the_pull_when_diverged ... ok\r\ntest runtime::tests::stopping_a_git_bash_terminal_kills_its_whole_tree ... ok\r\ntest git::tests::sync_pulls_then_pushes ... ok\r\n\r\nfailures:\r\n\r\n---- engine::tests::up_with_wait_times_out_and_names_who_is_not_ready stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_times_out_and_names_who_is_not_ready\u0027 (36640) panicked at src\\engine.rs:1406:18:\r\ncalled \u0060Option::unwrap()\u0060 on a \u0060None\u0060 value\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n---- engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\u0027 (21160) panicked at src\\engine.rs:1341:9:\r\nassertion \u0060left == right\u0060 failed: {\u0022elapsed_ms\u0022:2440,\u0022ready\u0022:true,\u0022terminals\u0022:[{\u0022name\u0022:\u0022db\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022},{\u0022name\u0022:\u0022api\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022}]}\r\n  left: (Some(true), None)\r\n right: (Some(false), Some(\u0022api\u0022))\r\n\r\n\r\nfailures:\r\n    engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\r\n    engine::tests::up_with_wait_times_out_and_names_who_is_not_ready\r\n\r\ntest result: FAILED. 287 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 23.13s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 2.06s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e0f1a2c806aa57ae\\out\\tinkerdeck_lib-e0f1a2c806aa57ae.exe)\r\nerror: test failed, to rerun pass \u0060--lib\u0060\n\n\u2026\ntest r5_a_large_diff_is_bounded_and_truncated ... ok\r\ntest sec6_a_listing_whose_child_leaves_a_pipe_holding_descendant_still_returns_and_frees_the_gate ... ok\r\ntest r5_selected_untracked_files_are_included ... ok\r\ntest r5_paths_with_spaces_and_non_ascii_are_handled ... ok\r\ntest r5_only_selected_changed_paths_are_read_and_included ... ok\r\ntest r7_a1_a_likely_secret_selection_needs_confirmation_and_sends_nothing ... ok\r\ntest r7_a_glob_like_selected_path_never_pulls_in_an_unselected_sibling ... ok\r\ntest r5_the_repository_is_authorized_before_its_worktree_is_read ... ok\r\ntest r7_a1_accepting_the_secret_warning_generates_the_message ... ok\r\n\r\ntest result: ok. 67 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.85s\r\n\r\n\r\nrunning 11 tests\r\ntest r7_a_stale_saved_location_does_not_fall_back_to_automatic_discovery ... ok\r\ntest r7_no_saved_location_uses_the_existing_automatic_search ... ok\r\ntest r7_an_existing_file_that_is_not_hakiri_is_accepted_and_only_test_reveals_it ... ok\r\ntest r7_a_saved_location_takes_precedence_over_automatic_discovery ... ok\r\ntest a1_clearing_the_location_returns_to_automatic_discovery ... ok\r\ntest a1_saving_a_location_does_not_change_the_saved_commit_message_model ... ok\r\ntest a1_a_corrupt_settings_file_is_treated_as_no_saved_location ... ok\r\ntest a1_a_relative_or_missing_path_is_rejected_and_keeps_the_previous_location ... ok\r\ntest a1_saving_an_existing_absolute_file_writes_only_the_path_and_reloads ... ok\r\ntest r7_a_path_with_spaces_and_non_english_characters_is_saved_and_used ... ok\r\ntest r6_a_tool_with_more_than_500_models_is_truncated_to_500 ... ok\r\n\r\ntest result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s\r\n\r\n\r\nrunning 6 tests\r\ntest r11_the_flag_is_saved_so_it_survives_a_restart ... ok\r\ntest r11_a_saved_terminal_without_the_flag_loads_as_executable ... ok\r\ntest r11_start_all_and_stop_all_skip_non_executable_terminals ... ok\r\ntest r11_when_every_terminal_is_non_executable_the_bulk_action_has_nothing_to_do ... ok\r\ntest r11_stop_all_command_stops_executable_terminals_and_leaves_a_hand_started_non_executable_one_running ... ok\r\ntest r11_start_all_command_starts_executable_terminals_and_skips_non_executable_ones ... ok\r\n\r\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s\r\n\r\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.02s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e0f1a2c806aa57ae\\out\\tinkerdeck_lib-e0f1a2c806aa57ae.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/89d1981bc806fdc5\\out\\tdk-89d1981bc806fdc5.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/b97a04c60f294207\\out\\tinkerdeck-b97a04c60f294207.exe)\r\n     Running tests\\console_folder.rs (src-tauri\\target\\debug\\build\\tinkerdeck/8e0c92fd5c119b7f\\out\\console_folder-8e0c92fd5c119b7f.exe)\r\n     Running tests\\editor_home.rs (src-tauri\\target\\debug\\build\\tinkerdeck/7160cd91b7f60e71\\out\\editor_home-7160cd91b7f60e71.exe)\r\n     Running tests\\editor_repath.rs (src-tauri\\target\\debug\\build\\tinkerdeck/fc17eba82b48565a\\out\\editor_repath-fc17eba82b48565a.exe)\r\n     Running tests\\explorer.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ef6dadf608238ec9\\out\\explorer-ef6dadf608238ec9.exe)\r\n     Running tests\\explorer_find.rs (src-tauri\\target\\debug\\build\\tinkerdeck/9747dc7edfeff029\\out\\explorer_find-9747dc7edfeff029.exe)\r\n     Running tests\\explorer_ops.rs (src-tauri\\target\\debug\\build\\tinkerdeck/7d21b0eb885c4e97\\out\\explorer_ops-7d21b0eb885c4e97.exe)\r\n     Running tests\\git_branch_tag.rs (src-tauri\\target\\debug\\build\\tinkerdeck/398140b9c6e2a857\\out\\git_branch_tag-398140b9c6e2a857.exe)\r\n     Running tests\\hakiri.rs (src-tauri\\target\\debug\\build\\tinkerdeck/05ae17b9d3f787ea\\out\\hakiri-05ae17b9d3f787ea.exe)\r\n     Running tests\\hakiri_settings.rs (src-tauri\\target\\debug\\build\\tinkerdeck/58906bbc524ae86d\\out\\hakiri_settings-58906bbc524ae86d.exe)\r\n     Running tests\\terminal_executable.rs (src-tauri\\target\\debug\\build\\tinkerdeck/23e07e21d93045e6\\out\\terminal_executable-23e07e21d93045e6.exe)\r\n   Doc-tests tinkerdeck_lib",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "fullGreenHash": "82F534E596CE52404D95E1E063EE7F1326E9C960F43C891611FA925598468A97",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.4100039,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.0577801,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.052269,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.0467772,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0518821,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0550857,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.094855,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.3130996,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 2.7.3 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 16.1144294,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@2.7.3 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.501618,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 122.395118,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00272.7.3\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00222.7.3\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 25.2270281,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\ndist/assets/ruby-BK5aLJev.js               5.21 kB \u2502 gzip:   2.16 kB\r\ndist/assets/julia-DuME0IfC.js              5.39 kB \u2502 gzip:   2.14 kB\r\ndist/assets/vbscript-BuJXcnF6.js           5.82 kB \u2502 gzip:   2.57 kB\r\ndist/assets/mirc-CjQqDB4T.js               5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/cobol-CWcv1MsR.js              6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js             6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js             6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js             6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js            6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js               7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js              7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js         7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js               7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js            7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js             8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js            8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-BEKulgcA.js              8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js               9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-yBoaMxjn.js          10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/HakiriSettings-BRi76s6A.js    10.80 kB \u2502 gzip:   3.28 kB\r\ndist/assets/clojure-BMjYHr_A.js           10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/GitDrawer-FZmfyqhW.js         11.62 kB \u2502 gzip:   4.06 kB\r\ndist/assets/idl-BEugSyMb.js               11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-Cue2e5JW.js              12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-C3LPFw1G.js              14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-BjbpxSgB.js              16.34 kB \u2502 gzip:   7.47 kB\r\ndist/assets/javascript-qCveANmP.js        17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-DH-mMzub.js              20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-D0ekYmHH.js              22.01 kB \u2502 gzip:  10.17 kB\r\ndist/assets/clike-B9uivgTg.js             22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-BP-7nhpA.js              23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js            25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-ColJEGC_.js             26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js               27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-DqqUfTvl.js              28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-CJup0PwD.js              28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-DB9PSDK7.js              30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js         31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-C7q9iGWy.js              32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/sql-D0XecflT.js               37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-OpAOrGq3.js              45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-CgYfdjW6.js              45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/CommandPalette-Cww0FIb3.js    49.74 kB \u2502 gzip:  17.23 kB\r\ndist/assets/dist-DwFQHEUs.js              50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js        55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-BclY1B_X.js              83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-CBUxfM6c.js              87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-CGP0fFpU.js              98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-C4ausTEn.js             103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-DXKf_hIb.js      364.45 kB \u2502 gzip: 117.40 kB\r\ndist/assets/index-DkaB5m6A.js            829.93 kB \u2502 gzip: 248.79 kB\r\n\u2713 built in 13.66s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 44.4261626,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": true,
+      "seconds": 75.3783335,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\ntest r5_a_large_diff_is_bounded_and_truncated ... ok\r\ntest r4_a_ready_setup_proceeds_without_a_not_ready_message ... ok\r\ntest sec6_a_listing_whose_child_leaves_a_pipe_holding_descendant_still_returns_and_frees_the_gate ... ok\r\ntest r5_only_selected_changed_paths_are_read_and_included ... ok\r\ntest r5_selected_untracked_files_are_included ... ok\r\ntest r7_a1_a_likely_secret_selection_needs_confirmation_and_sends_nothing ... ok\r\ntest r5_the_repository_is_authorized_before_its_worktree_is_read ... ok\r\ntest r7_a_glob_like_selected_path_never_pulls_in_an_unselected_sibling ... ok\r\ntest r7_a1_accepting_the_secret_warning_generates_the_message ... ok\r\n\r\ntest result: ok. 67 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.93s\r\n\r\n\r\nrunning 11 tests\r\ntest r7_a_stale_saved_location_does_not_fall_back_to_automatic_discovery ... ok\r\ntest r7_no_saved_location_uses_the_existing_automatic_search ... ok\r\ntest r7_an_existing_file_that_is_not_hakiri_is_accepted_and_only_test_reveals_it ... ok\r\ntest r7_a_saved_location_takes_precedence_over_automatic_discovery ... ok\r\ntest a1_saving_an_existing_absolute_file_writes_only_the_path_and_reloads ... ok\r\ntest a1_a_relative_or_missing_path_is_rejected_and_keeps_the_previous_location ... ok\r\ntest a1_saving_a_location_does_not_change_the_saved_commit_message_model ... ok\r\ntest a1_clearing_the_location_returns_to_automatic_discovery ... ok\r\ntest a1_a_corrupt_settings_file_is_treated_as_no_saved_location ... ok\r\ntest r7_a_path_with_spaces_and_non_english_characters_is_saved_and_used ... ok\r\ntest r6_a_tool_with_more_than_500_models_is_truncated_to_500 ... ok\r\n\r\ntest result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s\r\n\r\n\r\nrunning 6 tests\r\ntest r11_when_every_terminal_is_non_executable_the_bulk_action_has_nothing_to_do ... ok\r\ntest r11_the_flag_is_saved_so_it_survives_a_restart ... ok\r\ntest r11_a_saved_terminal_without_the_flag_loads_as_executable ... ok\r\ntest r11_start_all_and_stop_all_skip_non_executable_terminals ... ok\r\ntest r11_stop_all_command_stops_executable_terminals_and_leaves_a_hand_started_non_executable_one_running ... ok\r\ntest r11_start_all_command_starts_executable_terminals_and_skips_non_executable_ones ... ok\r\n\r\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s\r\n\r\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\n   Compiling tinkerdeck v2.7.3 (D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri)\r\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 31.31s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e0f1a2c806aa57ae\\out\\tinkerdeck_lib-e0f1a2c806aa57ae.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/89d1981bc806fdc5\\out\\tdk-89d1981bc806fdc5.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/b97a04c60f294207\\out\\tinkerdeck-b97a04c60f294207.exe)\r\n     Running tests\\console_folder.rs (src-tauri\\target\\debug\\build\\tinkerdeck/8e0c92fd5c119b7f\\out\\console_folder-8e0c92fd5c119b7f.exe)\r\n     Running tests\\editor_home.rs (src-tauri\\target\\debug\\build\\tinkerdeck/7160cd91b7f60e71\\out\\editor_home-7160cd91b7f60e71.exe)\r\n     Running tests\\editor_repath.rs (src-tauri\\target\\debug\\build\\tinkerdeck/fc17eba82b48565a\\out\\editor_repath-fc17eba82b48565a.exe)\r\n     Running tests\\explorer.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ef6dadf608238ec9\\out\\explorer-ef6dadf608238ec9.exe)\r\n     Running tests\\explorer_ops.rs (src-tauri\\target\\debug\\build\\tinkerdeck/7d21b0eb885c4e97\\out\\explorer_ops-7d21b0eb885c4e97.exe)\r\n     Running tests\\git_branch_tag.rs (src-tauri\\target\\debug\\build\\tinkerdeck/398140b9c6e2a857\\out\\git_branch_tag-398140b9c6e2a857.exe)\r\n     Running tests\\hakiri.rs (src-tauri\\target\\debug\\build\\tinkerdeck/05ae17b9d3f787ea\\out\\hakiri-05ae17b9d3f787ea.exe)\r\n     Running tests\\hakiri_settings.rs (src-tauri\\target\\debug\\build\\tinkerdeck/58906bbc524ae86d\\out\\hakiri_settings-58906bbc524ae86d.exe)\r\n     Running tests\\terminal_executable.rs (src-tauri\\target\\debug\\build\\tinkerdeck/23e07e21d93045e6\\out\\terminal_executable-23e07e21d93045e6.exe)\r\n   Doc-tests tinkerdeck_lib",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 1.7803397,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.52s",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "C8D697C80C7662503DDC6F993EC78428EEA4BEBBD7D957F9DFAA728EB56565D3",
+    "tauri-web-typecheck": "40C9948594D0F770F3C5D145C83600B48AF353C69575AF7A380A9DA9D4BAA026",
+    "tauri-rust-format": "6FB88186597E58F1D5B1D866C8CFCC70334838AD4816A294BEB60A5B7DF81610",
+    "tauri-web-build": "B02F74372878790AFB8365673382E217832A543507AB1FBAF1D612B27DBA2733",
+    "tauri-rust-lints": "7F985BDEC836D242C2F6954EC43AA9ADD385EDA836E9EC3FFB8FBEF10EBCD3A2",
+    "tauri-rust-tests": "EB423EB4FCFC1244B9EBA68F355EC9BC31AE2DB9109FEA099B53DD78139A061D",
+    "tauri-rust-build": "2FB999A77809C766CAA584E23F8AC471EF35DC17A752A37EA129CD28D772147D"
+  },
+  "checkFailedOn": {
+    "tauri-web-tests": "01B5F1989F81C51DD7BF453BC825ACA0260CA87EBBEC12839A589BCB1C2DD34C"
+  },
+  "generatedByChecks": [],
+  "ignoredPaths": [],
+  "acceptedGaps": [],
+  "convertedFindings": [],
+  "scopeExtensions": [],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    }
+  ],
+  "shortcuts": 0,
+  "routeHistory": [],
+  "amendments": [],
+  "scopeSeen": {},
+  "scopeRequestsMade": 0,
+  "skippedFolders": [],
+  "skippedFiles": [],
+  "skippedWhy": [],
+  "blockerRepeats": 0,
+  "pendingAdditionIds": [],
+  "acceptedAdditions": [],
+  "designSeeded": false,
+  "preflightAnswered": false,
+  "analystQuestions": 1,
+  "analysisClosed": false,
+  "youDecided": 0,
+  "requirementsApproved": true,
+  "seriesProposed": true,
+  "seriesDeclined": false,
+  "proposedSeriesId": "724e034c",
+  "seriesId": "724e034c",
+  "revisionNumber": 1,
+  "title": "In the window, pressing Ctrl\u002BP opens a quick-file picker over the current scope (and 3 more)",
+  "subtitle": "Revision 1 of 2 \u00B7 part of: Ctrl\u002BP quick file open (and 5 more)",
+  "seriesBoundaryAnswered": false,
+  "signOffRounds": 3,
+  "changedFiles": [
+    "src-tauri/src/features/explorer/mod.rs",
+    "src-tauri/src/features/explorer/walk.rs",
+    "src-tauri/src/features/explorer/walk_commands.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/explorer_find.rs",
+    "src/api/explorer.test.ts",
+    "src/api/explorer.ts",
+    "src/App.shortcuts.test.tsx",
+    "src/App.tsx",
+    "src/features/editor/CodeSurface.test.tsx",
+    "src/features/editor/CodeSurface.tsx",
+    "src/features/editor/EditorSurface.test.tsx",
+    "src/features/editor/EditorSurface.tsx",
+    "src/features/editor/reveal.test.ts",
+    "src/features/editor/reveal.ts",
+    "src/features/finder/Finder.module.css",
+    "src/features/finder/FinderDialog.tsx",
+    "src/features/finder/QuickOpen.test.tsx",
+    "src/features/finder/QuickOpen.tsx",
+    "src/features/finder/requestId.test.ts",
+    "src/features/finder/requestId.ts",
+    "src/features/finder/ResultRow.tsx",
+    "src/features/finder/rows.test.ts",
+    "src/features/finder/rows.ts",
+    "src/features/finder/scope.test.ts",
+    "src/features/finder/scope.ts",
+    "src/features/finder/ScopeToggle.tsx",
+    "src/features/finder/useQuickOpen.ts",
+    "src/features/finder/useWorkspaceSearch.ts",
+    "src/features/finder/WorkspaceSearch.test.tsx",
+    "src/features/finder/WorkspaceSearch.tsx",
+    "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+    "src/shared/shortcuts.test.ts",
+    "src/shared/shortcuts.ts",
+    "src/state/useEditor.test.tsx",
+    "src/state/useEditor.ts"
+  ]
+}

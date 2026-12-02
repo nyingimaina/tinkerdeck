@@ -1,0 +1,37 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/explorer/walk_commands.rs",
+      "line": 42,
+      "evidence": "cancel() still inserts every id that is not currently running into the early() HashSet (lines 42-50), and an id is only removed from early() by begin()/end() for that same id (lines 27-39). Because nextRequestId only ever grows (src/features/finder/requestId.ts) and both hooks call cancel on every effect cleanup and unmount even after the reply already completed (src/features/finder/useWorkspaceSearch.ts:67-71, src/features/finder/useQuickOpen.ts:54-57), each superseded or closed request leaves one u64 in early() for the life of the process. A window script can also grow it unboundedly by calling explorer_cancel with fresh ids (src/api/explorer.ts:104).",
+      "description": "The cancellation registry leaks one entry per finished/superseded search or keystroke, so memory does not return to its starting level after ten searches (the performance NFR's explicit check) and grows for the life of the window; a compromised window script can force unbounded growth immediately. Remove an id from early() once it can no longer be observed (e.g. expire ids older than any request the window can still be waiting on, or bound the set)."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/explorer/walk.rs",
+      "line": 103,
+      "evidence": "walk_root (lines 103-152) still keeps an uncapped Vec<PathBuf> stack and reads every directory entry, with no cap on directories visited and no cap on entries scanned per directory. Only the number of files is capped (index_roots_with, lines 230-266) and only matches/bytes are capped (search_file, lines 309-359); a tree made mostly of directories, or one directory with a very large number of children, never reaches any cap. The existing one-level lister deliberately bounds scans (src-tauri/src/features/explorer/mod.rs:19-22 MAX_SCANNED), but the recursive walk does not.",
+      "description": "A pathological workspace (one directory with hundreds of thousands of children, or a wide tree of directories) makes the walk push an unbounded number of PathBufs and run for an unbounded time before any file cap is hit, exhausting memory/CPU. This is the unbounded-work DoS the security checklist calls out. Add a total directory/entry cap and a per-directory scan cap that stop the walk and set truncated, matching the bounded lister."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "validate_roots was added (walk.rs:182-218) and is now called by both explorer_files (walk_commands.rs:69) and explorer_find (walk_commands.rs:84) against workspace_roots() read from AppState.config (walk_commands.rs:53-60). It accepts only exact registered roots (case-/dot-insensitive, canonicalised), keeps a missing registered root allowed so it is reported unreadable, and rejects relative paths, '..' components and filesystem/drive roots. Test r1_r2_only_registered_workspace_roots_may_be_walked covers acceptance and every rejection; a path such as .ssh or C:\\Windows no longer matches a registered root and is refused before any walk."
+    },
+    {
+      "id": "SEC-2",
+      "status": "open",
+      "evidence": "Unchanged: cancel() (walk_commands.rs:42-50) inserts a not-running id into early() (line 47), and early() is only cleared for that same id by begin()/end() (lines 27-39). Both hooks (useWorkspaceSearch.ts:67-71, useQuickOpen.ts:54-57) cancel on every cleanup even after completion, so each completed/superseded request leaves a permanent entry; explorer_cancel is also callable with arbitrary fresh ids. No expiry or bound was added."
+    },
+    {
+      "id": "SEC-3",
+      "status": "open",
+      "evidence": "Unchanged: walk_root (walk.rs:103-152) still pushes into an uncapped stack and iterates every directory entry with no directory-visit or per-directory scan cap, and no truncation is set for a mostly-directory tree. Only file count (index) and match/byte count (search) are bounded, so a directory-only or very wide tree runs unbounded."
+    }
+  ]
+}

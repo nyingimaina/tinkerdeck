@@ -1,0 +1,25 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src/App.shortcuts.test.tsx:60-64 now stands in for CodeSurface and exposes the one-shot reveal; the 'R2: choosing a search match opens that file at its line' test (lines 221-240) chooses the hit and asserts screen.getByTestId('surface') has data-reveal-line='5'. Wiring App's search onOpen to editor.openPath(path) or dropping the line would fail that assertion. src/state/useEditor.test.tsx:557 ('R2: openAt opens the file, selects it and sets a one-shot reveal for the line') backs it at the controller level. Ran npx vitest run src/features/finder src/App.shortcuts.test.tsx src/shared/shortcuts.test.ts src/features/terminals/TerminalHost.shortcuts.test.tsx src/state/useEditor.test.tsx src/features/editor/reveal.test.ts: 119 passed."
+    },
+    {
+      "id": "QA-3",
+      "status": "fixed",
+      "evidence": "src/features/finder/WorkspaceSearch.test.tsx:140-160 now renders the search panel, queries getByRole('button', { name: 'Scope: current workspace' }), asserts aria-pressed='false', clicks it and expects onToggleScope, then rerenders with allWorkspaces and asserts 'Scope: all workspaces' has aria-pressed='true'. Removing <ScopeToggle .../> from WorkspaceSearch.tsx:61 or not threading the shared state would fail this test. Verified passing in the same 119-test run."
+    },
+    {
+      "id": "QA-4",
+      "status": "fixed",
+      "evidence": "src-tauri/tests/explorer_find.rs:516 r1_r2_a_large_workspace_stays_responsive_and_releases_its_work generates 50,003 files (including three ~1 MiB text files), asserts index_roots and the first-200 find each finish under 3 s, asserts Escape (cancellation flag) is honoured under 200 ms while a search thread is running, and asserts live heap growth stays under 2 MiB after ten searches via a counting global allocator. Ran cargo test --manifest-path src-tauri/Cargo.toml --test explorer_find: 21 passed, including this one."
+    },
+    {
+      "id": "QA-5",
+      "status": "fixed",
+      "evidence": "src/features/finder/QuickOpen.test.tsx:84-96 ('R1: the picker never opens the operating-system file chooser') types a query, chooses a result, and asserts @tauri-apps/plugin-dialog open/save and api.pickFolder were never called. editorApi.pickOpenPaths/pickSavePath also route through that same mocked plugin-dialog open/save, so they are covered too. Verified passing in the finder suite run."
+    }
+  ]
+}

@@ -55,7 +55,13 @@ vi.mock("./features/terminals/TerminalHost", () => ({
   ),
 }));
 
-vi.mock("./features/editor/CodeSurface", () => ({ default: () => <div data-testid="surface" /> }));
+// The real CodeMirror surface cannot run in jsdom, so stand in for it and expose the one-shot
+// reveal it was handed. That makes the chosen-hit-to-line path observable end to end (R2).
+vi.mock("./features/editor/CodeSurface", () => ({
+  default: ({ reveal }: { reveal?: { line: number } | null }) => (
+    <div data-testid="surface" data-reveal-line={reveal ? String(reveal.line) : ""} />
+  ),
+}));
 
 // The Files explorer reads one level per root; a quiet empty listing keeps these suites as they were (A3).
 vi.mock("./api/explorer", () => ({
@@ -63,10 +69,14 @@ vi.mock("./api/explorer", () => ({
     list: vi.fn(async (path: string) => ({ path, entries: [], total: 0, truncated: false, locked: false })),
     drives: vi.fn(async () => []),
     home: vi.fn(async () => null),
+    files: vi.fn(async () => ({ files: [], truncated: false, unreadable: [], cancelled: false })),
+    find: vi.fn(async () => ({ hits: [], truncated: false, unreadable: [], cancelled: false })),
+    cancel: vi.fn(async () => undefined),
   },
 }));
 
 import { App } from "./App";
+import { explorerApi } from "./api/explorer";
 
 const T = (id: string, name: string) => ({ id, name, cwd: ".", command: "", env: {} });
 const view = (): ConfigView => ({
@@ -104,6 +114,9 @@ beforeEach(() => {
   h.repo = null;
   h.stateCb = null;
   h.api.terminalStates.mockResolvedValue([]);
+  vi.mocked(explorerApi.files).mockReset().mockResolvedValue({ files: [], truncated: false, unreadable: [], cancelled: false });
+  vi.mocked(explorerApi.find).mockReset().mockResolvedValue({ hits: [], truncated: false, unreadable: [], cancelled: false });
+  vi.mocked(explorerApi.cancel).mockReset().mockResolvedValue(undefined);
   localStorage.clear();
 });
 
@@ -126,6 +139,116 @@ describe("App app-level shortcuts", () => {
 
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull());
+  });
+
+  it("R4/R1: Ctrl+P opens quick open with its file box focused and leaves the editor alone", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Quick open file" });
+    await waitFor(() => expect(within(dialog).getByLabelText("Search files")).toHaveFocus());
+    expect(h.ed.open).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Quick open file" })).toBeNull());
+  });
+
+  it("R4/R2: Ctrl+Shift+F opens the workspace search with its term box focused", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true, shiftKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Search workspace" });
+    await waitFor(() => expect(within(dialog).getByLabelText("Search workspace text")).toHaveFocus());
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Search workspace" })).toBeNull());
+  });
+
+  it("R4: a near miss does not open quick open, and Ctrl+Shift+P still opens the palette", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true, altKey: true });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByRole("dialog", { name: "Quick open file" })).toBeNull();
+
+    fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
+    await screen.findByRole("dialog", { name: "Command palette" });
+    expect(screen.queryByRole("dialog", { name: "Quick open file" })).toBeNull();
+  });
+
+  it("R3: the one scope control exposes its state and each open starts on the current workspace", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    let dialog = await screen.findByRole("dialog", { name: "Quick open file" });
+    expect(within(dialog).getByRole("button", { name: /Scope: current workspace/ })).toHaveAttribute("aria-pressed", "false");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: /Scope: current workspace/ }));
+    expect(within(dialog).getByRole("button", { name: /Scope: all workspaces/ })).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Quick open file" })).toBeNull());
+
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    dialog = await screen.findByRole("dialog", { name: "Quick open file" });
+    expect(within(dialog).getByRole("button", { name: /Scope: current workspace/ })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("R1: choosing a quick-open row opens that file and closes the picker", async () => {
+    h.ed.open.mockResolvedValue({ id: "d1", path: "E:\\q\\src\\index.ts", title: "index.ts", content: "x", dirty: false, eol: "lf", encoding: "utf-8" });
+    vi.mocked(explorerApi.files).mockResolvedValue({
+      files: [{ root: "E:\\q", path: "E:\\q\\src\\index.ts" }],
+      truncated: false,
+      unreadable: [],
+      cancelled: false,
+    });
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Quick open file" });
+    await userEvent.type(within(dialog).getByLabelText("Search files"), "index");
+    await userEvent.click(await within(dialog).findByRole("option", { name: /Qonsol/ }));
+
+    await waitFor(() => expect(h.ed.open).toHaveBeenCalledWith("E:\\q\\src\\index.ts"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Quick open file" })).toBeNull());
+  });
+
+  it("R2: choosing a search match opens that file at its line", async () => {
+    h.ed.open.mockResolvedValue({ id: "d1", path: "E:\\q\\a.ts", title: "a.ts", content: "x", dirty: false, eol: "lf", encoding: "utf-8" });
+    vi.mocked(explorerApi.find).mockResolvedValue({
+      hits: [{ root: "E:\\q", path: "E:\\q\\a.ts", line: 5, snippet: "the needle" }],
+      truncated: false,
+      unreadable: [],
+      cancelled: false,
+    });
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true, shiftKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Search workspace" });
+    await userEvent.type(within(dialog).getByLabelText("Search workspace text"), "needle");
+    await userEvent.click(await within(dialog).findByRole("option", { name: /Qonsol/ }));
+
+    await waitFor(() => expect(h.ed.open).toHaveBeenCalledWith("E:\\q\\a.ts"));
+    await waitFor(() => expect(screen.getByTestId("surface")).toHaveAttribute("data-reveal-line", "5"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Search workspace" })).toBeNull());
+  });
+
+  it("R2: a blank term runs no search", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true, shiftKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Search workspace" });
+    await userEvent.type(within(dialog).getByLabelText("Search workspace text"), "   ");
+    await new Promise((r) => setTimeout(r, 400));
+
+    expect(explorerApi.find).not.toHaveBeenCalled();
   });
 
   it("R4: the palette lists each app action with the same shortcut and choosing one runs it", async () => {

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { Theme } from "../../themes/types";
 import { detectKind } from "../../state/fileKinds";
 import { isBinaryPreview, previewKind } from "../../state/previews";
@@ -36,14 +36,32 @@ interface Props {
  */
 export function EditorSurface({ editor, theme, palette, hidden = false, showActions = true, mode: controlledMode, onModeChange }: Props) {
   const [modes, setModes] = useState<Record<string, "raw" | "preview">>({});
+  // A document whose search reveal has been applied stays in Raw until the user picks a mode, so
+  // clearing the one-shot reveal (after the caret move) does not flip it back to Preview (A3).
+  const [rawAfterReveal, setRawAfterReveal] = useState<Record<string, boolean>>({});
   const activeTab = editor.tabs.find((t) => t.id === editor.activeId) ?? null;
   const a = editor.active;
   const kind = detectKind(activeTab?.title ?? "", a?.content);
   const pk = activeTab ? previewKind(activeTab.title) : null;
   const binary = !!activeTab && isBinaryPreview(activeTab.title);
+  const reveal = editor.reveal && editor.reveal.id === editor.activeId ? editor.reveal : null;
+  const revealNonce = reveal?.nonce;
+  useEffect(() => {
+    if (!reveal) return;
+    const id = reveal.id;
+    setRawAfterReveal((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  }, [reveal, revealNonce]);
   const chosen = controlledMode ?? (activeTab ? (modes[activeTab.id] ?? "raw") : "raw");
-  const mode = binary ? "preview" : pk && activeTab ? chosen : "raw";
+  const pinnedRaw = !!(activeTab && rawAfterReveal[activeTab.id]);
+  // A search hit must be visible on its line, so its reveal forces Raw for that selection (A3).
+  // That pin outlives the one-shot reveal only while this surface owns the mode; when an owner
+  // controls it (the workspace strip, R11), its choice must win once the reveal is applied, or
+  // its Preview button could never leave Raw (REV-8).
+  const mode = reveal || (pinnedRaw && controlledMode === undefined) ? "raw" : binary ? "preview" : pk && activeTab ? chosen : "raw";
   const setMode = (m: "raw" | "preview") => {
+    if (activeTab && rawAfterReveal[activeTab.id]) {
+      setRawAfterReveal((prev) => ({ ...prev, [activeTab.id]: false }));
+    }
     if (onModeChange) onModeChange(m);
     else if (activeTab) setModes((prev) => ({ ...prev, [activeTab.id]: m }));
   };
@@ -109,6 +127,8 @@ export function EditorSurface({ editor, theme, palette, hidden = false, showActi
                   liveIds={editor.tabs.map((t) => t.id)}
                   onChange={editor.setContent}
                   onSave={() => editor.activeId && void editor.save(editor.activeId)}
+                  reveal={reveal}
+                  onRevealDone={() => reveal && editor.clearReveal(reveal.nonce)}
                 />
               </Suspense>
             </div>

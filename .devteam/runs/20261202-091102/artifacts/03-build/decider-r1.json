@@ -1,0 +1,13 @@
+{
+  "option": "extra-round",
+  "reason": "One more build round, with the finding spelled out, is the cheapest safe way forward because the guard already exists in the current tree and is test-backed; the round can confirm and keep it without undoing the earlier fix that still reports a missing workspace. If it turns out wrong, the round's changes can be dropped before merge.",
+  "reversible": true,
+  "undo": "Revert the extra round's diff (the guard lives only in src-tauri/src/features/explorer/walk.rs and walk_commands.rs) or simply do not merge it; no data, setting, schema or dependency is changed.",
+  "evidence": [
+    "USR-003 (blocking) forbids introducing security vulnerabilities or resource hogs, which is the rule SEC-1 cites.",
+    "R1 outOfScope in analyst-r6 explicitly excludes searching anywhere outside the registered workspace roots, such as arbitrary or whole-disk folders.",
+    "src-tauri/src/features/explorer/walk.rs:182 defines validate_roots and src-tauri/src/features/explorer/walk_commands.rs:69/84 call it against workspace_roots() from AppState.config before any walk, so the required check already has a home in the accepted design.",
+    "src-tauri/tests/explorer_find.rs:32 (r1_r2_only_registered_workspace_roots_may_be_walked) already proves acceptance of registered roots and rejection of relative, '..', drive-root and outside roots.",
+    "security-r2.json verification SEC-1 is recorded as fixed and notes a missing registered root stays allowed, so re-applying the guard does not break the R2/R3 behaviour of reporting an unreadable workspace while searching the rest."
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/features/finder/WorkspaceSearch.test.tsx",
+      "line": 57,
+      "evidence": "The R2 suite never types a term with zero matches and asserts the 'No matches.' status. WorkspaceSearch.tsx:45 renders it, but only the blank-term hint is exercised, so deleting the no-results message would not fail any test.",
+      "description": "The R2 acceptance 'a term with no matches shows a clear no-results message' has no test at all."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/App.shortcuts.test.tsx",
+      "line": 231,
+      "evidence": "The test named 'R2: choosing a search match opens that file at its line' only asserts that h.ed.open was called with the path. It never checks the line/reveal, so wiring App's onOpen to editor.openPath(path) (dropping the line) would still pass.",
+      "description": "The end-to-end path from a chosen search hit to editor.openAt(path, line) is unproven, so 'opens that file with the view positioned at the matching line' could break without a failing test."
+    },
+    {
+      "cites": "R3",
+      "severity": "blocking",
+      "file": "src/features/finder/WorkspaceSearch.test.tsx",
+      "line": 40,
+      "evidence": "The WorkspaceSearch suite never queries or clicks the shared scope control (no getByRole button /Scope/ and no aria-pressed assertion); it only rerenders with allWorkspaces={true}. QuickOpen.test.tsx:126 tests the control on the picker only.",
+      "description": "That the same scope control appears in the search panel and that both surfaces reflect one shared state is unproven; omitting ScopeToggle from WorkspaceSearch.tsx:61 would not fail any test."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "line": 90,
+      "evidence": "The walk/index/search bounds are tested only with 2-4 files (cap tests at lines 90-112 and 226-244). No test generates a 50,000-file workspace or asserts the 3 s open, 200 ms Escape or post-ten-search memory target anywhere in the suite.",
+      "description": "The performance acceptance (50,000 files, results under 3 s, Escape under 200 ms, memory back to baseline after ten searches) has no test at all."
+    },
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "line": 47,
+      "evidence": "No QuickOpen or App test asserts the picker never opens the OS file chooser. QuickOpen.tsx uses only explorerApi today, but a regression to pickOpenPaths/pickFolder would pass every existing test.",
+      "description": "The R1 edge case 'the picker never opens the operating-system file chooser' is uncovered."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/features/finder/WorkspaceSearch.test.tsx",
+      "line": 57,
+      "evidence": "No test asserts the 'Searching…' status (WorkspaceSearch.tsx:44), the 'Cancel search' button, or the 'Showing the first 200 matches.' status (WorkspaceSearch.tsx:78-81); only close/clear cancellation is tested.",
+      "description": "R2's loading, cancellable-search and results-limited UI states are not asserted in the search panel."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "line": 164,
+      "evidence": "Only a binary file (r2_a_binary_file_is_skipped...) and a missing workspace root are tested; no test makes a file or subfolder unreadable, so 'unreadable files are skipped without an error' and the reliability check 'an unreadable subfolder still returns results' are unproven.",
+      "description": "Unreadable-file and unreadable-subfolder handling has no test."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/App.shortcuts.test.tsx",
+      "line": 284,
+      "evidence": "The editor-focused test covers Ctrl+S/N/O/W and Ctrl+Shift+P; shortcuts.test.ts:102 covers Ctrl+O/Ctrl+F at the matcher. No test opens the editor and presses Ctrl+P or Ctrl+Shift+F, and no test exercises Ctrl+F reaching the editor's own find.",
+      "description": "R4's 'with the editor focused, Ctrl+F still reaches the editor while Ctrl+P and Ctrl+Shift+F still open the app surfaces' is only proven at the matcher level."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "line": 126,
+      "evidence": "The picker's scope test only asserts onToggleScope fires; no test changes the scope and asserts the index re-runs with the new roots without a reopen. scope.test.ts dedupes two apps sharing one root, but there is no test with exactly one workspace toggled on.",
+      "description": "R3's 'changing scope re-runs the current query without closing/reopening' and 'one workspace shows the same files without duplicates' are not directly asserted for quick open."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/App.shortcuts.test.tsx",
+      "line": 176,
+      "evidence": "The only restart/reset assertion is that the scope control starts off when reopened. No test asserts no network request is made while searching, and none asserts the query is empty again after closing/reopening.",
+      "description": "The privacy acceptance (no network while searching; query and scope not remembered) is only partly proven."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/App.shortcuts.test.tsx",
+      "line": 147,
+      "evidence": "The Ctrl+P test asserts ed.open was not called before Escape and the dialog is gone after Escape, but never asserts the open tab/content is unchanged after Escape, nor the Enter-key selection path.",
+      "description": "R1's Escape-without-changing-the-editor assertion is weaker than the acceptance line."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/features/finder/rows.test.ts",
+      "line": 28,
+      "evidence": "searchRow is tested with a single hit only; explorer_find.rs:226 returns two hits from one file but asserts only the count. No test renders two hits from the same file and checks two distinct rows/lines.",
+      "description": "R2's 'several matches in one file are shown so each matching line is distinguishable' is not asserted at the row/UI level."
+    }
+  ],
+  "verifications": []
+}

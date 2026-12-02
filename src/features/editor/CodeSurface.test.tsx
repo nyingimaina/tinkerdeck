@@ -15,7 +15,13 @@ Range.prototype.getBoundingClientRect = emptyRect;
  * Render the real CodeMirror surface (not a mock) so the per-document state map in CodeSurface
  * (undo history and caret, keyed by doc id) is exercised for real.
  */
-function surface(docId: string, value: string, onChange = vi.fn()) {
+function surface(
+  docId: string,
+  value: string,
+  onChange = vi.fn(),
+  reveal: { id: string; line: number; nonce: number } | null = null,
+  onRevealDone = vi.fn(),
+) {
   return (
     <CodeSurface
       docId={docId}
@@ -25,6 +31,8 @@ function surface(docId: string, value: string, onChange = vi.fn()) {
       liveIds={["a", "b"]}
       onChange={onChange}
       onSave={vi.fn()}
+      reveal={reveal}
+      onRevealDone={onRevealDone}
     />
   );
 }
@@ -65,6 +73,22 @@ describe("CodeSurface per-document state (R6, A4)", () => {
     });
     expect(undone).toBe(true);
     expect(v.state.doc.toString()).toBe("alpha");
+  });
+
+  it("R2: a reveal lands the caret on its line and is reported done once", async () => {
+    const done = vi.fn();
+    render(surface("a", "one\ntwo\nthree\nfour", vi.fn(), { id: "a", line: 3, nonce: 1 }, done));
+    const v = await mountedView();
+
+    await waitFor(() => expect(v.state.doc.lineAt(v.state.selection.main.head).number).toBe(3));
+    expect(done).toHaveBeenCalled();
+  });
+
+  it("R2: a reveal past the end of the file clamps to the last line instead of throwing", async () => {
+    render(surface("a", "one\ntwo", vi.fn(), { id: "a", line: 99, nonce: 1 }, vi.fn()));
+    const v = await mountedView();
+
+    await waitFor(() => expect(v.state.doc.lineAt(v.state.selection.main.head).number).toBe(2));
   });
 
   it("R6: a document opened for the first time starts from the current value, not another tab's state", async () => {

@@ -53,6 +53,9 @@ const EditPane = lazy(() => import("./features/apps/EditPane").then((m) => ({ de
 const GitDrawer = lazy(() => import("./features/git/GitDrawer").then((m) => ({ default: m.GitDrawer })));
 const ThemeFinder = lazy(() => import("./features/themes/ThemeFinder").then((m) => ({ default: m.ThemeFinder })));
 const CommandPalette = lazy(() => import("./features/command-palette/CommandPalette").then((m) => ({ default: m.CommandPalette })));
+// Quick open and workspace search are their own lazy surfaces, so the command palette is untouched (R1, R2).
+const QuickOpen = lazy(() => import("./features/finder/QuickOpen").then((m) => ({ default: m.QuickOpen })));
+const WorkspaceSearch = lazy(() => import("./features/finder/WorkspaceSearch").then((m) => ({ default: m.WorkspaceSearch })));
 // The update banner, update dialog and the help dialog are only shown in response to a signal or a
 // click, so their bodies share on-demand chunks instead of the initial one (R5).
 const UpdateBanner = lazy(() => import("./features/updates/UpdateUI").then((m) => ({ default: m.UpdateBanner })));
@@ -102,6 +105,9 @@ export function App() {
   const [gitTabKept, setGitTabKept] = useState<GitTab | null>(null);
   const [gitToolsOpen, setGitToolsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // One finder surface at a time, with one shared scope that starts on the current workspace (R3).
+  const [finderSurface, setFinderSurface] = useState<null | "quickOpen" | "search">(null);
+  const [finderAll, setFinderAll] = useState(false);
   const [help, setHelp] = useState(false);
   const [hakiriOpen, setHakiriOpen] = useState(false);
   const [updateOpen, setUpdateOpen] = useState(false);
@@ -275,6 +281,13 @@ export function App() {
       else if (id === "toggleApp") toggleAppNow.current();
       else if (id === "commandPalette") setPaletteOpen(true);
       else if (id === "toggleTheme") void T.toggleKind();
+      else if (id === "quickOpen") {
+        setFinderAll(false);
+        setFinderSurface("quickOpen");
+      } else if (id === "workspaceSearch") {
+        setFinderAll(false);
+        setFinderSurface("search");
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1118,6 +1131,38 @@ export function App() {
       {paletteOpen && (
         <Suspense fallback={null}>
           <CommandPalette actions={paletteActions} onClose={() => setPaletteOpen(false)} />
+        </Suspense>
+      )}
+
+      {finderSurface === "quickOpen" && (
+        <Suspense fallback={null}>
+          <QuickOpen
+            apps={apps ?? []}
+            currentAppId={app?.id ?? null}
+            allWorkspaces={finderAll}
+            onToggleScope={() => setFinderAll((v) => !v)}
+            onOpen={(path) => {
+              setFinderSurface(null);
+              void editor.openPath(path);
+            }}
+            onClose={() => setFinderSurface(null)}
+          />
+        </Suspense>
+      )}
+
+      {finderSurface === "search" && (
+        <Suspense fallback={null}>
+          <WorkspaceSearch
+            apps={apps ?? []}
+            currentAppId={app?.id ?? null}
+            allWorkspaces={finderAll}
+            onToggleScope={() => setFinderAll((v) => !v)}
+            onOpen={(path, line) => {
+              setFinderSurface(null);
+              void editor.openAt(path, line);
+            }}
+            onClose={() => setFinderSurface(null)}
+          />
         </Suspense>
       )}
 

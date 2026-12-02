@@ -1,0 +1,203 @@
+{
+  "summary": "The change is two thin halves either side of the existing typed boundary. In the Rust core it extends the existing standard-shaped explorer feature with one bounded, iterative tree walk that reuses HIDDEN_NAMES and the existing hidden() rule; two thin spawn_blocking commands expose a file list and a line-by-line content search. In the window it adds a lazy finder feature under src/features/finder (quick open, workspace search, one shared scope toggle and row mapping), reuses the existing CommandPalette dialog/list shell by adding optional result detail fields, reuses relativePath/samePath and the existing editor routing, and adds one additive editor capability to open a file at a line. App owns the single scope boolean and the shortcut cases; both shortcuts go through src/shared/shortcuts.ts so a focused terminal already passes them back. Both surfaces open in current-workspace scope, reset the toggle when opened, hide the four HIDDEN_NAMES folders, show at most the first 200 matches with a limited-results note, and do no scanning or indexing until a surface is actually opened. No new dependency, capability or CSP change is needed.",
+  "impact": {
+    "touches": [
+      "src/shared/shortcuts.ts and its test",
+      "src/App.tsx shortcut handler, overlays and palette actions",
+      "src/features/command-palette/CommandPalette.tsx row/shell props and CSS",
+      "src/state/useEditor.ts (additive open-at-line)",
+      "src/features/editor/EditorSurface.tsx and CodeSurface.tsx (additive reveal props)",
+      "src-tauri/src/features/explorer/mod.rs and commands.rs",
+      "src-tauri/src/lib.rs command registration",
+      "src/api/explorer.ts typed wrappers",
+      "package.json, src-tauri/Cargo.toml and src-tauri/tauri.conf.json (one shared version bump)"
+    ],
+    "reuses": [
+      "HIDDEN_NAMES and hidden() in src-tauri/src/features/explorer/mod.rs",
+      "the existing spawn_blocking thin-command pattern in explorer/commands.rs",
+      "the existing explorerApi wrapper in src/api/explorer.ts",
+      "the existing CommandPalette dialog, cmdk list, Escape handling and focus return",
+      "relativePath() and samePath() in src/features/explorer/relative.ts",
+      "the editor's existing openPath/addDoc route and ownerOf workspace routing in src/App.tsx",
+      "the Files header aria-pressed toggle pattern and AppDef workspace name/root",
+      "the existing temporary-folder Rust test helpers in src-tauri/tests/explorer.rs",
+      "isAppShortcut() already used by TerminalHost for terminal pass-through"
+    ],
+    "adds": [
+      "explorer_files and explorer_find core commands with typed ExplorerFileList/ExplorerSearchListing",
+      "src/features/finder/**",
+      "two shortcut ids (quickOpen Ctrl+P, workspaceSearch Ctrl+Shift+F) in the shared registry",
+      "an additive EditorController.openAt(path, line) plus a line reveal in CodeMirror",
+      "bounded walk caps: file/scan caps for listing, match/byte caps for search, binary and oversized-file skipping"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App.test.tsx",
+    "src/App.shortcuts.test.tsx",
+    "src/shared/shortcuts.ts",
+    "src/shared/shortcuts.test.ts",
+    "src/api/explorer.ts",
+    "src/api/explorer.test.ts",
+    "src/features/command-palette/CommandPalette.tsx",
+    "src/features/command-palette/CommandPalette.module.css",
+    "src/features/command-palette/CommandPalette.test.tsx",
+    "src/features/command-palette/CommandPalette.styles.test.ts",
+    "src/features/finder",
+    "src/features/finder/**",
+    "src/state/useEditor.ts",
+    "src/state/useEditor.test.tsx",
+    "src/features/editor/EditorSurface.tsx",
+    "src/features/editor/EditorSurface.test.tsx",
+    "src/features/editor/CodeSurface.tsx",
+    "src/features/editor/CodeSurface.test.tsx",
+    "src/features/editor/reveal.ts",
+    "src/features/editor/reveal.test.ts",
+    "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+    "src-tauri/src/features/explorer/mod.rs",
+    "src-tauri/src/features/explorer/commands.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/explorer.rs",
+    "package.json",
+    "src-tauri/Cargo.toml",
+    "src-tauri/tauri.conf.json"
+  ],
+  "components": [
+    {
+      "name": "WorkspaceWalk",
+      "path": "src-tauri/src/features/explorer/mod.rs",
+      "requirements": ["R1", "R2", "A1", "A2"]
+    },
+    {
+      "name": "WorkspaceCommands",
+      "path": "src-tauri/src/features/explorer/commands.rs",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "CommandRegistration",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "ExplorerApi",
+      "path": "src/api/explorer.ts",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "ShortcutRegistry",
+      "path": "src/shared/shortcuts.ts",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "AppShell",
+      "path": "src/App.tsx",
+      "requirements": ["R1", "R2", "R3", "R4"]
+    },
+    {
+      "name": "CommandPalette",
+      "path": "src/features/command-palette/CommandPalette.tsx",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "PaletteStyles",
+      "path": "src/features/command-palette/CommandPalette.module.css",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "ScopeModel",
+      "path": "src/features/finder/scope.ts",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "ScopeToggle",
+      "path": "src/features/finder/ScopeToggle.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "FinderRows",
+      "path": "src/features/finder/rows.ts",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "QuickOpenFiles",
+      "path": "src/features/finder/useQuickOpenFiles.ts",
+      "requirements": ["R1", "R3", "A1"]
+    },
+    {
+      "name": "QuickOpen",
+      "path": "src/features/finder/QuickOpen.tsx",
+      "requirements": ["R1", "R3"]
+    },
+    {
+      "name": "WorkspaceSearchData",
+      "path": "src/features/finder/useWorkspaceSearch.ts",
+      "requirements": ["R2", "R3", "A2"]
+    },
+    {
+      "name": "WorkspaceSearch",
+      "path": "src/features/finder/WorkspaceSearch.tsx",
+      "requirements": ["R2", "R3"]
+    },
+    {
+      "name": "EditorOpenAt",
+      "path": "src/state/useEditor.ts",
+      "requirements": ["R2", "A3"]
+    },
+    {
+      "name": "EditorReveal",
+      "path": "src/features/editor/reveal.ts",
+      "requirements": ["R2", "A3"]
+    },
+    {
+      "name": "EditorSurfaceReveal",
+      "path": "src/features/editor/EditorSurface.tsx",
+      "requirements": ["R2", "A3"]
+    },
+    {
+      "name": "CodeSurfaceReveal",
+      "path": "src/features/editor/CodeSurface.tsx",
+      "requirements": ["R2", "A3"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Bounded recursive workspace walk",
+      "why": "Quick open and content search must see files at every depth without a huge or looping folder freezing the app.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["data", "tests"],
+      "acceptance": [
+        "A walk skips node_modules, .git, target and dist by reusing HIDDEN_NAMES instead of a second list, at any depth.",
+        "A directory symbolic link or junction is not followed, so the walk cannot loop.",
+        "A walk stops at its entry and file caps and reports truncated instead of reading the whole disk, and a 100,000-file workspace still returns within the cap."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Safe content scanning",
+      "why": "A search must not crash on a binary or unreadable file or spend unlimited time and memory inside one huge file.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["data", "tests"],
+      "acceptance": [
+        "Binary files, unreadable files and files above the per-file size cap are skipped without failing the search.",
+        "Search reads files line by line and stops at its total-byte and match caps, marking the result limited.",
+        "A returned snippet is the matching line trimmed to a fixed length with ellipses; the full line is never sent."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Open the editor at a matched line",
+      "why": "Choosing a content-search result must land on the line that matched, not only open the file.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "Choosing a search hit opens that file as the active editor tab with the caret on the matched line.",
+        "The matched line is scrolled into view once per selection and the reveal is then cleared, so switching tabs does not jump again.",
+        "A line number past the end of the file is clamped to the last line and never throws."
+      ]
+    }
+  ]
+}

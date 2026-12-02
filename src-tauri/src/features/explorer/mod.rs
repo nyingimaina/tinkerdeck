@@ -5,6 +5,8 @@
 //! and capped so a huge folder can never make the window render or hold an unbounded list.
 
 pub mod commands;
+pub mod walk;
+pub mod walk_commands;
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -54,7 +56,7 @@ struct Row {
     is_dir: bool,
 }
 
-fn hidden(name: &str) -> bool {
+pub(crate) fn hidden(name: &str) -> bool {
     HIDDEN_NAMES.iter().any(|h| name.eq_ignore_ascii_case(h))
 }
 

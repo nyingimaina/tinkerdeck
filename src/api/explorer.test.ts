@@ -3,7 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
-import { explorerApi, type ExplorerEntry, type ExplorerListing, type ExplorerOp } from "./explorer";
+import {
+  explorerApi,
+  type ExplorerEntry,
+  type ExplorerListing,
+  type ExplorerOp,
+  type FinderFiles,
+  type FinderFind,
+} from "./explorer";
 
 const emptyListing = (path: string): ExplorerListing => ({ path, entries: [], total: 0, truncated: false, locked: false });
 const op = (path: string): ExplorerOp => ({ path, repaths: [], closed: [] });
@@ -99,5 +106,42 @@ describe("explorerApi", () => {
 
     await expect(explorerApi.remove("C:\\work\\proj\\a.txt")).resolves.toEqual(result);
     expect(invoke).toHaveBeenCalledWith("explorer_delete", { path: "C:\\work\\proj\\a.txt" });
+  });
+
+  it("R1 asks the core to index the roots with the request id, camelCased", async () => {
+    const result: FinderFiles = {
+      files: [{ root: "C:\\work\\one", path: "C:\\work\\one\\src\\a.ts" }],
+      truncated: false,
+      unreadable: [],
+      cancelled: false,
+    };
+    invoke.mockResolvedValue(result);
+
+    await expect(explorerApi.files(["C:\\work\\one"], 7)).resolves.toEqual(result);
+    expect(invoke).toHaveBeenCalledWith("explorer_files", { roots: ["C:\\work\\one"], requestId: 7 });
+  });
+
+  it("R2 searches the roots through explorer_find with the term and request id", async () => {
+    const result: FinderFind = {
+      hits: [{ root: "C:\\work\\one", path: "C:\\work\\one\\a.ts", line: 3, snippet: "const needle = 1" }],
+      truncated: false,
+      unreadable: [],
+      cancelled: false,
+    };
+    invoke.mockResolvedValue(result);
+
+    await expect(explorerApi.find(["C:\\work\\one"], "needle", 8)).resolves.toEqual(result);
+    expect(invoke).toHaveBeenCalledWith("explorer_find", {
+      roots: ["C:\\work\\one"],
+      term: "needle",
+      requestId: 8,
+    });
+  });
+
+  it("A4 cancels a running request through explorer_cancel", async () => {
+    invoke.mockResolvedValue(undefined);
+
+    await expect(explorerApi.cancel(9)).resolves.toBeUndefined();
+    expect(invoke).toHaveBeenCalledWith("explorer_cancel", { requestId: 9 });
   });
 });

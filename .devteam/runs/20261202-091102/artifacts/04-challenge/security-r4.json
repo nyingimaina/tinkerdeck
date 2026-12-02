@@ -1,0 +1,25 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "validate_roots is defined at src-tauri/src/features/explorer/walk.rs:214 and is called before any walk by explorer_files (walk_commands.rs:85) and explorer_find (walk_commands.rs:100) against workspace_roots() read from AppState.config (walk_commands.rs:69-76). It rejects empty/relative paths, '..' components and filesystem/drive roots (walk.rs:225-243), and accepts only an exact registered root or one that canonicalises to a registered root (walk.rs:244-256), so an arbitrary path such as C:\\Users\\<user>\\.ssh or C:\\Windows is refused before any directory is read. Test r1_r2_only_registered_workspace_roots_may_be_walked (src-tauri/tests/explorer_find.rs:32) proves acceptance of the registered root and rejection of a subfolder, an outside folder, a relative path, '..' traversal and a drive root. The guard is present in the current tree (not just the report)."
+    },
+    {
+      "id": "SEC-2",
+      "status": "fixed",
+      "evidence": "The pre-begin cancel registry is now a VecDeque bounded by MAX_EARLY_CANCELS=256 (walk_commands.rs:24) instead of an unbounded HashSet: cancel() evicts the oldest id with pop_front() before push_back() once the deque is full (walk_commands.rs:52-64), and end() also removes the id via retain (walk_commands.rs:47-50). A completed/superseded request can therefore leave at most a bounded tail, and a window script calling explorer_cancel with endless fresh ids cannot grow memory without bound. The unit test sec2_cancels_stay_bounded_and_are_honoured_before_begin (walk_commands.rs:112-142) asserts the entry count stays <= MAX_EARLY_CANCELS after ten completed-then-cancelled searches and after 1024 fresh cancels, while still honouring a cancel that arrives before begin()."
+    },
+    {
+      "id": "SEC-3",
+      "status": "fixed",
+      "evidence": "walk_root now runs under WalkLimits (walk.rs:90-101) with max_dirs=100_000 for the whole reply and max_entries_per_dir=MAX_SCANNED=10_000 per directory, the same per-directory bound the one-level lister uses. It returns WalkStop::Limit when the shared directory budget is exhausted (walk.rs:138-142) and when a single directory's scanned entries reach the cap (walk.rs:159-161), so the stack and the work per reply are bounded. Both walks apply the limits and set reply.truncated on WalkStop::Limit (walk.rs:278-306 for the index, walk.rs:469-515 for the search). Tests sec3_a_directory_cap_bounds_both_walks_and_sets_truncated and sec3_a_per_directory_entry_cap_bounds_both_walks_and_sets_truncated (src-tauri/tests/explorer_find.rs) prove both bounds stop each walk and report truncated."
+    },
+    {
+      "id": "SEC-4",
+      "status": "fixed",
+      "evidence": "Same root cause as SEC-3 and fixed by the same change: walk_root (walk.rs:126-184) is now bounded by WalkLimits (walk.rs:90-101) with a shared max_dirs budget checked at walk.rs:138-142 and a per-directory max_entries_per_dir checked at walk.rs:159-161, so neither an uncapped PathBuf stack nor unbounded per-directory scanning can occur; both index_roots_with_limits (walk.rs:272-278) and find_in_roots_with_limits (walk.rs:453-469) pass the limits and set truncated on WalkStop::Limit. The two sec3_* tests in src-tauri/tests/explorer_find.rs exercise both walks with a directory cap and a per-directory entry cap."
+    }
+  ]
+}

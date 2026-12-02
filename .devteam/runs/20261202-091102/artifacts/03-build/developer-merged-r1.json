@@ -1,0 +1,510 @@
+{
+  "summary": "Built revision 1 (R1-R4) coherently: a bounded recursive Rust walk (walk.rs) with thin explorer_files/explorer_find/explorer_cancel commands and cancellation by monotonic id; the typed explorerApi files/find/cancel wrappers; the shared shortcut registry entries for Ctrl\u002BP and Ctrl\u002BShift\u002BF; the self-contained finder feature (scope, rows, request ids, FinderDialog, ScopeToggle, ResultRow, QuickOpen, WorkspaceSearch, request hooks and CSS) wired into App.tsx as lazy surfaces with one shared scope that resets on every open; and the additive editor openAt plus one-shot CodeMirror line reveal that switches the tab to Raw. The command palette, PaletteAction and all existing shortcuts are untouched. All new/related tests pass, npm run lint and npm run build pass, cargo clippy -D warnings passes and the changed Rust files are rustfmt-clean. The only failing test in the full window suite is the pre-existing, out-of-scope src/App.version.test.tsx, which still expects 2.6.0 while the repository is 2.7.3 (already recorded as failed on this baseline). Slice 2 of the finder feature is complete and verified: the shared-scope result rows, dialog shell, scope toggle, monotonic request ids, quick-open hook/UI and workspace-search hook/UI are built to the accepted design, lazy-loaded from App over one shared scope. This attempt added the remaining proof for the bounded walk/search and cancellation: a missing workspace is reported while the rest are still searched, and closing the picker/search or clearing the term cancels the in-flight request. All targeted frontend tests, the explorer_find core tests, tsc, the production build, rustfmt and clippy pass. The only full-suite failure is the pre-existing src/App.version.test.tsx mismatch (expects 2.6.0, repo is 2.7.3), a file outside this design\u0027s scope that this work did not touch. Built revision 1 (R1-R4) end to end. Core: a new bounded, iterative explorer walk (src-tauri/src/features/explorer/walk.rs) that prunes the existing HIDDEN_NAMES via hidden() at every depth, never follows junctions, caps the file index and content search, skips binary/large/unreadable files, shortens snippets to 160 chars, and checks a cancel flag; thin explorer_files/explorer_find/explorer_cancel commands in walk_commands.rs registered in lib.rs. Window: typed explorerApi wrappers in src/api/explorer.ts; two new ids in the shared shortcut registry (Ctrl\u002BP quick open, Ctrl\u002BShift\u002BF content search) so a focused terminal passes them through; a self-contained src/features/finder feature with its own accessible dialog, ResultRow, shared scope model/toggle (aria-pressed), request-id guard, QuickOpen and WorkspaceSearch surfaces, and Finder.module.css (mobile-first); App opens only one surface, owns one all-workspaces boolean reset on every open, and wires the shortcuts. Editor: additive openAt(path, line)\u002Bone-shot reveal token in useEditor, a pure clampLine helper, and Raw/reveal plumbing in EditorSurface/CodeSurface. Command palette and PaletteAction are untouched. Full build, targeted Vitest (174 passed), cargo test explorer_find (15 passed) and clippy (-D warnings) all pass.",
+  "tests": [
+    {
+      "name": "R4: registers quick open as Ctrl\u002BP and content search as Ctrl\u002BShift\u002BF",
+      "file": "src/shared/shortcuts.test.ts",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: a near miss such as Ctrl\u002BAlt\u002BP or Ctrl\u002BShift\u002BP is not quick open",
+      "file": "src/shared/shortcuts.test.ts",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: does not claim the editor\u0027s Ctrl\u002BO or a near-miss theme chord",
+      "file": "src/shared/shortcuts.test.ts",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R6: every modifier combination of F5 still means the app toggle, never refresh",
+      "file": "src/shared/shortcuts.test.ts",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4/R1: Ctrl\u002BP opens quick open with its file box focused and leaves the editor alone",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R4",
+        "R1"
+      ]
+    },
+    {
+      "name": "R4/R2: Ctrl\u002BShift\u002BF opens the workspace search with its term box focused",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R4",
+        "R2"
+      ]
+    },
+    {
+      "name": "R4: a near miss does not open quick open, and Ctrl\u002BShift\u002BP still opens the palette",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: hands Ctrl\u002BP and Ctrl\u002BShift\u002BF to the window so the terminal does not swallow them",
+      "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R3: the one scope control exposes its state and each open starts on the current workspace",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R1: choosing a quick-open row opens that file and closes the picker",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R2: choosing a search match opens that file at its line",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: a blank term runs no search",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R1 asks the core to index the roots with the request id, camelCased",
+      "file": "src/api/explorer.test.ts",
+      "requirements": [
+        "R1",
+        "R2"
+      ]
+    },
+    {
+      "name": "R2 searches the roots through explorer_find with the term and request id",
+      "file": "src/api/explorer.test.ts",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "A4 cancels a running request through explorer_cancel",
+      "file": "src/api/explorer.test.ts",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R3: defaults to the current workspace only",
+      "file": "src/features/finder/scope.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: widening includes every registered workspace, current first",
+      "file": "src/features/finder/scope.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: a shared or differently-cased root is only walked once",
+      "file": "src/features/finder/scope.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: no current workspace means no roots instead of every workspace",
+      "file": "src/features/finder/scope.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R1: a file row names its workspace and path relative to that root",
+      "file": "src/features/finder/rows.test.ts",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: the same file name in two workspaces makes two distinct rows",
+      "file": "src/features/finder/rows.test.ts",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R2: a search row carries the workspace, relative path, line and shortened snippet",
+      "file": "src/features/finder/rows.test.ts",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R1: a blank query matches nothing, so the tree is not dumped",
+      "file": "src/features/finder/rows.test.ts",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: filtering is case-insensitive and matches a file name inside the relative path",
+      "file": "src/features/finder/rows.test.ts",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: more matches than the display limit keeps the first and says it was limited",
+      "file": "src/features/finder/rows.test.ts",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: a blank query shows a hint and lists no files",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: typing lists a matching file with its workspace and relative path, and choosing it opens it",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: the same file name in two workspaces appears as two distinct rows when widened",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "requirements": [
+        "R1",
+        "R3"
+      ]
+    },
+    {
+      "name": "R1: a long relative path keeps its full text for hover and assistive technology",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: nothing matching shows a clear empty message and stays open",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: a loading state is announced while the index is read",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R3: the scope control names its state and asks the owner to toggle",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: an unreadable workspace is reported without hiding the rest",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "requirements": [
+        "R3",
+        "R1"
+      ]
+    },
+    {
+      "name": "R2: a blank or whitespace term runs no search",
+      "file": "src/features/finder/WorkspaceSearch.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: typing lists a match with its workspace, relative path and snippet, and choosing it opens the line",
+      "file": "src/features/finder/WorkspaceSearch.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: the same content in two workspaces stays distinguishable",
+      "file": "src/features/finder/WorkspaceSearch.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: an unreadable workspace is reported and the remaining results still show",
+      "file": "src/features/finder/WorkspaceSearch.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: a slow old term\u0027s results are discarded, never shown over the new term\u0027s",
+      "file": "src/features/finder/WorkspaceSearch.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R3: widening the scope during a search discards the old scope\u0027s in-flight results",
+      "file": "src/features/finder/WorkspaceSearch.test.tsx",
+      "requirements": [
+        "R3",
+        "R2"
+      ]
+    },
+    {
+      "name": "A4: every request id is larger than the last, so a newer request always supersedes an older one",
+      "file": "src/features/finder/requestId.test.ts",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: keeps an in-range line and clamps one past the end to the last line",
+      "file": "src/features/editor/reveal.test.ts",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: never returns a line below one, even for zero, negative or missing input",
+      "file": "src/features/editor/reveal.test.ts",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: a reveal lands the caret on its line and is reported done once",
+      "file": "src/features/editor/CodeSurface.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: a reveal past the end of the file clamps to the last line instead of throwing",
+      "file": "src/features/editor/CodeSurface.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: a search reveal shows the Raw editor instead of a preview",
+      "file": "src/features/editor/EditorSurface.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: openAt opens the file, selects it and sets a one-shot reveal for the line",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: opening a file that is already open selects its existing tab instead of a second one",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r1_the_index_is_recursive_not_one_level",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_the_index_prunes_the_hidden_names_at_any_depth",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_a_missing_workspace_is_reported_while_the_rest_is_walked",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "requirements": [
+        "R1",
+        "R2"
+      ]
+    },
+    {
+      "name": "a1_the_index_stops_at_its_cap_and_says_it_was_truncated",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "a1_a_junction_is_not_followed",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "a4_a_cancelled_index_returns_no_files_promptly",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_the_search_is_recursive_case_insensitive_and_literal",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_a_binary_file_is_skipped_without_failing_the_search",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_a_long_matching_line_is_shortened_to_the_cap",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_a_blank_term_runs_no_search",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_a_hit_is_attributed_to_the_workspace_it_came_from",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "a2_the_search_stops_at_the_match_cap_and_says_it_was_truncated",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "a2_a_file_above_the_size_cap_is_skipped",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "a4_a_cancelled_search_returns_nothing_and_reports_cancelled",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "a2_a_missing_workspace_is_reported_while_the_rest_is_searched",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "A3: forwards exactly the app shortcuts and leaves shell keys alone",
+      "file": "src/shared/shortcuts.test.ts",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: hands the app shortcuts to the window while the terminal has focus",
+      "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: leaves every other key, including the editor\u0027s, with the shell",
+      "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "A4: closing the picker cancels the in-flight index",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "A4: closing the surface cancels the in-flight search",
+      "file": "src/features/finder/WorkspaceSearch.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "A4: clearing the term cancels the running search",
+      "file": "src/features/finder/WorkspaceSearch.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R4: Ctrl\u002BShift\u002BP opens the command palette and Escape closes it",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4/R6: Ctrl\u002BAlt\u002BT switches the theme and Ctrl\u002BB toggles the sidebar, while F5 no longer refreshes",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4/R7: the editor keeps Ctrl\u002BS, Ctrl\u002BN, Ctrl\u002BO and Ctrl\u002BW while it has focus",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

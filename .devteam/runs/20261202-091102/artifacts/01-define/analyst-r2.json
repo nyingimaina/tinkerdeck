@@ -1,0 +1,284 @@
+{
+  "summary": "Add keyboard-first navigation and search to Tinkerdeck: Ctrl+P opens a quick-file picker and Ctrl+Shift+F opens a project-wide text search, both scoped to the current workspace by default and widenable to every registered workspace through one shared toggle. Every result names the workspace it came from and its path relative to that workspace root, content-search results also show the matching line, and choosing a result opens it in the editor. A new bounded recursive core walk (reusing the existing hidden-folder rules) feeds both surfaces, and both shortcuts go through the shared registry so a focused terminal does not swallow them.",
+  "roles": [
+    "The local developer using Tinkerdeck on their own Windows machine to move around and search their registered workspace folders; one user, no accounts or roles."
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "In the window, pressing Ctrl+P opens a quick-file picker over the current scope. As the user types, it lists files whose name matches the typed text; each row shows the workspace name and the file's path relative to that workspace's root; choosing a row opens that file in the editor.",
+      "rationale": "Reaching a file by clicking through the file tree is slow, and the user often needs a file in another registered workspace; a keyboard-first picker that always shows where a file lives removes guesswork.",
+      "acceptance": [
+        "Pressing Ctrl+P opens the picker with its text box focused and does not change the file already open until a result is chosen.",
+        "Typing a fragment lists matching files and each row shows the workspace name and path relative to the workspace root.",
+        "Choosing a row with Enter or a click closes the picker and opens that file in the editor as the active tab.",
+        "Pressing Escape closes the picker without changing the open file or the editor contents.",
+        "When nothing matches, the picker shows a clear empty-state message and stays open."
+      ],
+      "edgeCases": [
+        "The same file name in two workspaces appears as two distinct rows, each labelled with its workspace.",
+        "The picker works while the integrated terminal has keyboard focus (see R4).",
+        "With an empty query the picker shows a hint to start typing and does not dump the whole file tree.",
+        "A file several folders deep is found; the picker is not limited to the one directory level the Files explorer reads.",
+        "A very long relative path is shortened on screen but its full text is available on hover and to a screen reader.",
+        "The picker never opens the operating-system file chooser."
+      ],
+      "pitfalls": [
+        "Capping the file list the walk collects at the 200-result display limit would hide real matches; the limit applies to matches shown, not to files the walk considers.",
+        "A result from another workspace must never look identical to a current-workspace result: workspace and relative path stay visible.",
+        "Opening a result must not create a second editor tab for a file the editor already has open; it selects the existing tab."
+      ],
+      "rules": ["PERF-001", "TAU-012"],
+      "facts": [
+        { "subject": "quick open row", "attribute": "shows", "op": "must", "value": "workspace name and path relative to the workspace root" },
+        { "subject": "quick open", "attribute": "scope", "op": "equals", "value": "the current scope chosen by the shared scope control" }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "In the window, pressing Ctrl+Shift+F opens a workspace text-search panel over the current scope. Typing a term lists the files that contain it, each labelled with its workspace name and relative path and showing the matching line or snippet; choosing a match opens that file in the editor at the matching line.",
+      "rationale": "A developer needs to find where something is defined or used across a project, sometimes across every registered workspace; naming the source workspace, path and matching line removes guesswork.",
+      "acceptance": [
+        "Pressing Ctrl+Shift+F opens the search panel with the term box focused.",
+        "Typing a term lists each matching file with its workspace name, relative path and the matching line or snippet.",
+        "When one file has several matches they are shown so each matching line is distinguishable.",
+        "Choosing a match closes the panel and opens that file with the view positioned at the matching line.",
+        "While searching, a loading state is shown and the search can be cancelled; closing the panel stops it.",
+        "A term with no matches shows a clear no-results message.",
+        "Binary and unreadable files are skipped without an error."
+      ],
+      "edgeCases": [
+        "The same content in two workspaces stays distinguishable by workspace name and relative path.",
+        "If one registered workspace is missing or unreadable, the others are still searched and the panel says which workspace could not be searched.",
+        "Changing the term while a search is running replaces the results, so stale results from the old term are never shown.",
+        "A very long matching line is shortened on screen with the full snippet available on hover and to a screen reader.",
+        "Switching the shared scope during a running search discards in-flight results from the previous scope (see R3)."
+      ],
+      "pitfalls": [
+        "The search must walk the whole workspace recursively, not only the folder level the Files explorer reads.",
+        "One unreadable or binary file must not abort the whole search.",
+        "A result must not be attributed to the wrong workspace or path.",
+        "No search is run for a blank or whitespace-only term."
+      ],
+      "rules": ["PERF-001", "TAU-012"],
+      "facts": [
+        { "subject": "content search result", "attribute": "shows", "op": "must", "value": "workspace name, relative path and matching line or snippet" },
+        { "subject": "content search", "attribute": "opens match at", "op": "equals", "value": "the matched line in the editor" }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "One scope control, shared by the quick-file picker and the workspace search, switches both between the current workspace (default) and all registered workspaces. The control shows which scope is active, and changing it re-runs the current query without the user retyping.",
+      "rationale": "The developer wants one fast way to widen or narrow both searches, with the common current-workspace case first, and wants to see at a glance whether results can come from other workspaces.",
+      "acceptance": [
+        "The same control appears in both surfaces and both reflect one shared state.",
+        "With the control off (the default) results come only from the current workspace; with it on results can come from every registered workspace.",
+        "Turning it on makes results include files from every registered workspace; turning it off limits results to the current workspace.",
+        "Switching updates the results for the current query without the user closing and reopening a surface or retyping.",
+        "The control has a text label or accessible name, exposes its on/off state (aria-pressed) and is operable by keyboard with a visible focus ring.",
+        "With only one registered workspace, turning it on shows the same files without duplicating results."
+      ],
+      "edgeCases": [
+        "Toggling while a content search is running replaces the in-flight results so results from the previous scope are not shown.",
+        "Toggling never requires closing and reopening the picker or panel.",
+        "A registered workspace that is missing or unreadable does not break the search; the remaining workspaces are still searched and the failure is reported.",
+        "Each time a surface is opened the control starts off, because the chosen scope is not remembered after the app restarts."
+      ],
+      "pitfalls": [
+        "There must not be two independent toggles with separate state; both surfaces read the same scope.",
+        "Toggling must not silently drop registered workspaces that are present.",
+        "The active scope must not be signalled by colour alone."
+      ],
+      "rules": ["TAU-012", "USR-002"],
+      "facts": [
+        { "subject": "quick open and content search", "attribute": "default scope", "op": "equals", "value": "current workspace" },
+        { "subject": "scope control", "attribute": "shared by", "op": "equals", "value": "quick open and content search" },
+        { "subject": "scope control", "attribute": "persistence across restart", "op": "must-not", "value": "remember the chosen scope" }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Both new shortcuts are registered in the shared app shortcut registry, so the window opens the picker or panel and a focused integrated terminal passes the keys back to the app instead of consuming them. Existing shortcuts and the editor's own keys keep their current meaning.",
+      "rationale": "A shortcut added only to the window handler is swallowed when the terminal has focus; one registry also keeps the window, the terminal and the palette in agreement.",
+      "acceptance": [
+        "The shared registry lists quick open as Ctrl+P and content search as Ctrl+Shift+F.",
+        "Pressing Ctrl+P or Ctrl+Shift+F while the integrated terminal has focus opens the corresponding surface and the terminal does not receive the keys.",
+        "With the editor focused, Ctrl+F still reaches the editor's own in-file find and is not claimed by the app, while Ctrl+P and Ctrl+Shift+F still open their app surfaces.",
+        "Existing shortcuts Ctrl+B, F5, Ctrl+Shift+P and Ctrl+Alt+T keep their current actions.",
+        "Ctrl+Shift+P still opens the command palette and is not confused with Ctrl+P."
+      ],
+      "edgeCases": [
+        "Every F5 modifier variant still means Start all / Stop all, never refresh.",
+        "A near miss such as Ctrl+Alt+P or Ctrl+P with Shift does not open quick open unless it is the registered chord.",
+        "The new chords are not swallowed by the editor's own key bindings."
+      ],
+      "pitfalls": [
+        "A binding added in one place but not in the shared registry will be consumed by a focused terminal.",
+        "Adding the new chords must not change the meaning of any existing registered chord."
+      ],
+      "rules": ["USR-004"],
+      "facts": [
+        { "subject": "quick open", "attribute": "shortcut keys", "op": "equals", "value": "Ctrl+P" },
+        { "subject": "content search", "attribute": "shortcut keys", "op": "equals", "value": "Ctrl+Shift+F" },
+        { "subject": "focused terminal", "attribute": "app shortcut handling", "op": "must", "value": "pass app shortcuts back to the window" }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "In the core, a bounded recursive workspace walk supplies both the quick-file list and the content search. It descends through every subfolder of a workspace root, always skips the existing hidden folders (node_modules, .git, target, dist) by reusing HIDDEN_NAMES, hides other hidden entries unless the existing show-hidden option is on, and, for content search, skips binary and unreadable files.",
+      "rationale": "Both surfaces need to see files below the top folder, without the noisy build and VCS folders and without one bad file stopping the whole search; reusing the existing rules keeps behaviour consistent and cheap.",
+      "acceptance": [
+        "A file several folders deep is returned, proving the walk is recursive rather than one level.",
+        "Contents of node_modules, .git, target and dist never appear, and the same HIDDEN_NAMES list is used rather than a second list.",
+        "With the show-hidden option off (its default) other hidden files and folders are omitted; turning it on includes them.",
+        "Content search returns matches from text files and silently skips binary and unreadable files.",
+        "An unreadable subfolder is skipped or noted but does not abort the walk.",
+        "A workspace root that no longer exists produces a readable message or an empty result with a note, not a crash or a hang."
+      ],
+      "edgeCases": [
+        "A symlink or junction that loops back to a parent folder must not cause endless recursion.",
+        "A very large workspace (tens of thousands of files) is handled within the walk's bounded limits without reading the whole tree into memory at once.",
+        "Filename comparisons for the hidden folders are case-insensitive, as Windows is.",
+        "A single enormous text file does not stop progress; it is bounded the same way as other work."
+      ],
+      "pitfalls": [
+        "The walk must never follow a path outside the workspace root it started from.",
+        "Binary detection must not read a huge file fully just to decide it is binary.",
+        "A failed read of one entry must not leave an open handle or half-finished state behind."
+      ],
+      "rules": ["PERF-001", "USR-003"],
+      "facts": [
+        { "subject": "tree walk", "attribute": "scope", "op": "equals", "value": "every subfolder under each registered workspace root" },
+        { "subject": "tree walk", "attribute": "skips folders named", "op": "one-of", "value": "node_modules, .git, target, dist" },
+        { "subject": "tree walk", "attribute": "other hidden entries", "op": "equals", "value": "shown only when the existing show-hidden option is on" },
+        { "subject": "content search", "attribute": "binary files", "op": "must-not", "value": "be searched" }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Each search shows at most the first 200 results and, when more exist, displays a visible note that results were limited. For quick open the limit applies to matching files after filtering; for content search it applies to matching lines.",
+      "rationale": "An uncapped list can freeze the window or render thousands of rows on a large project, while a silent cut would hide that more matches exist; a visible limit keeps both searches fast and honest.",
+      "acceptance": [
+        "When more than 200 files match the quick-open query, exactly 200 rows are shown and a results-limited note is visible.",
+        "When more than 200 lines match a content search, at most 200 matches are shown and the note is visible; a 201st match is not listed.",
+        "When 200 or fewer results match, no results-limited note appears.",
+        "The note is readable text, not a colour-only signal."
+      ],
+      "edgeCases": [
+        "A file whose name matches but sits beyond the first 200 files the walk happens to visit is still considered before the display limit is applied.",
+        "A content search may stop walking once it has found the 200th match.",
+        "A second identical search after clearing the term applies the same limit again."
+      ],
+      "pitfalls": [
+        "The app must never show a 201st result after saying results were limited.",
+        "The app must never claim results were limited when they were not.",
+        "The limit must not be applied by truncating the list of files the walk considers, only the matches shown."
+      ],
+      "rules": ["PERF-001"],
+      "facts": [
+        { "subject": "quick open", "attribute": "results shown", "op": "at-most", "value": "200", "unit": "matching files" },
+        { "subject": "content search", "attribute": "results shown", "op": "at-most", "value": "200", "unit": "matching lines" },
+        { "subject": "both searches", "attribute": "limited-results note", "op": "must", "value": "appear when more results exist than are shown" }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Matching is a case-insensitive, literal substring search: quick open matches the typed text against each file's name and path relative to the workspace root, and content search matches it against file text. A blank or whitespace-only query runs no search, and regular-expression syntax is treated as plain text.",
+      "rationale": "Developers type partial names in any case; treating input literally avoids surprising regex errors, and refusing to search on a blank query avoids pointless work over the whole workspace.",
+      "acceptance": [
+        "Typing the same letters in upper or lower case produces the same matches in both surfaces.",
+        "Typing part of a file name matches files that contain it anywhere in the name or relative path.",
+        "An empty or whitespace-only query shows a hint and performs no search.",
+        "A query containing characters such as dot, star or parentheses is matched literally, not as a pattern."
+      ],
+      "edgeCases": [
+        "A query that appears only inside a binary file returns no content-search match because binary files are skipped.",
+        "A very long query does not freeze the window; it is bounded rather than allowed to scan without limit.",
+        "Leading and trailing spaces in the query do not change a non-blank search result unexpectedly."
+      ],
+      "pitfalls": [
+        "User text must not be interpreted as a regular expression.",
+        "Blank input must not trigger a workspace walk.",
+        "Case folding must be applied the same way in both surfaces."
+      ],
+      "rules": ["PERF-001"],
+      "facts": [
+        { "subject": "quick open", "attribute": "matching", "op": "equals", "value": "case-insensitive literal substring of the file name or relative path" },
+        { "subject": "content search", "attribute": "matching", "op": "equals", "value": "case-insensitive literal substring of file text" },
+        { "subject": "both searches", "attribute": "blank query", "op": "must-not", "value": "run a search" },
+        { "subject": "both searches", "attribute": "regular expressions", "op": "must-not", "value": "be interpreted" }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Replacing text across files (find and replace); only search is built.",
+    "Searching anywhere outside the registered workspace roots, such as arbitrary or whole-disk folders.",
+    "Remembering the search term or the chosen scope after the app restarts; every surface starts with an empty query and current-workspace scope.",
+    "Using the operating-system file chooser as a substitute for quick open.",
+    "Fixing in-file Ctrl+F: it is expected to work through the editor's own find; if it does nothing with the editor focused, that is a separate in-file defect.",
+    "Making project-wide search conform to the old written spec that excluded it; this work deliberately reverses that recorded decision."
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "Both surfaces must stay responsive on a large project: with a 50,000-file workspace (including a few large text files), opening a surface and showing the first 200 results takes under 3 seconds on the development machine, the window keeps accepting input throughout, and repeated searches do not grow memory without bound.",
+      "acceptance": "On a generated 50,000-file workspace, Ctrl+P and Ctrl+Shift+F show results within 3 seconds, Escape is handled within 200 ms while a search runs, and memory returns to its starting level after ten searches."
+    },
+    {
+      "area": "accessibility",
+      "statement": "Every control is operable by keyboard with a visible focus, has a text label or accessible name, and the scope control exposes its on/off state; loading, empty, no-result and error states are announced as status or alert text and never signalled by colour alone.",
+      "acceptance": "A keyboard-only run can open each surface, type, move through results, toggle scope, choose a result and close the surface; a screen reader announces the dialog name and the loading, no-results and results-limited states."
+    },
+    {
+      "area": "reliability",
+      "statement": "Closing a surface stops its work and leaves nothing running; one failed or unreadable file or workspace never breaks the rest of the search; after the app restarts both surfaces open clean with the default scope and an empty query.",
+      "acceptance": "Closing a running search releases it, a workspace with an unreadable subfolder still returns results from the rest, and a restart shows both surfaces empty and scoped to the current workspace."
+    },
+    {
+      "area": "privacy",
+      "statement": "Searching stays entirely on the user's machine: file names, contents, queries and the chosen scope are never sent over the network and are not stored after the surface closes or the app restarts.",
+      "acceptance": "No network request is made while searching, and after closing and reopening the app neither the query nor the widened scope is remembered."
+    }
+  ],
+  "risks": [
+    "This reverses the written spec decision that excluded project-wide search (BRS-app-launcher.md:358), so the specification may need its recorded decision updated.",
+    "Searching every registered workspace is much slower and noisier than searching one; the 200-result cap helps but the interface must stay usable when the cap is hit immediately in each workspace.",
+    "Opening a content-search match at its exact line is a new editor capability; the editor's existing open call takes only a path, so this is the riskiest new window behavior.",
+    "Both surfaces reuse the existing command-palette row shell, which today shows only a label and one trailing hint; adding workspace, path and snippet fields risks changing how the command palette itself looks and behaves.",
+    "If either shortcut is added outside the shared registry, a focused terminal will consume it instead of opening the surface."
+  ],
+  "tensions": [
+    {
+      "requirements": ["R2", "R3"],
+      "scenario": "R3 requires switching the shared scope to update results as fast as possible without retyping, while R2 requires searching the contents of every file in every registered workspace. A developer with three large workspaces wants both an instant scope switch and exhaustive matches, and making the all-workspace search complete makes the switch slower."
+    }
+  ],
+  "glossary": [
+    "Workspace: a folder registered in the app and available for quick open and search; in this codebase the model is called AppDef, with a name and a root.",
+    "Registered workspace: a workspace the app keeps in its workspace list, whether or not it is currently open.",
+    "Current workspace: the workspace currently selected in the app.",
+    "Scope: whether a search covers the current workspace only or all registered workspaces.",
+    "Quick open: the Ctrl+P picker that filters file names and opens the chosen file.",
+    "Content search: the Ctrl+Shift+F search across file contents.",
+    "Match with snippet: a file and the line (or shortened line) where the search term occurs.",
+    "Hidden folders: the existing node_modules, .git, target and dist names plus other dot/hidden entries governed by the show-hidden option."
+  ],
+  "questions": [],
+  "coverage": [
+    { "topic": "users", "status": "answered", "note": "The local developer using their own machine; one user, no accounts or roles." },
+    { "topic": "data", "status": "answered", "note": "Results carry workspace name, relative path and (content search) matching line; nothing is stored. The result limit is the decided first 200 matches then a note. The four HIDDEN_NAMES are always skipped; other hidden entries follow the existing show-hidden default (off)." },
+    { "topic": "permissions", "status": "not-applicable", "note": "A local single-user desktop app with no accounts, ownership or sharing; anyone who can run the app can search the registered workspaces." },
+    { "topic": "validation", "status": "assumed", "note": "Case-insensitive literal substring matching; blank query runs no search; regex syntax treated as text." },
+    { "topic": "states", "status": "assumed", "note": "Blank query shows a hint, a running search shows loading and is cancellable, no matches shows a clear message, and an unreadable workspace is reported while the rest continue." },
+    { "topic": "duplicates", "status": "not-applicable", "note": "The feature only reads and opens existing files; it creates no records, so double submit does not apply." },
+    { "topic": "volume", "status": "answered", "note": "First 200 matches then a results-limited note (decided); the walk is bounded and designed for workspaces of tens of thousands of files. The limit is on matches shown, not on the files considered for matching." },
+    { "topic": "deletion", "status": "not-applicable", "note": "Quick open and search delete nothing." },
+    { "topic": "privacy", "status": "not-applicable", "note": "Single local user; results are shown only in the app, never sent over the network, and nothing is retained after the surface closes or the app restarts." },
+    { "topic": "quality", "status": "assumed", "note": "Performance, accessibility, reliability and privacy targets set from the stack defaults: results within 3 seconds on a 50k-file workspace, keyboard-operable labelled controls, cancellable work, and no network use." }
+  ],
+  "assumptions": [
+    "Matching is case-insensitive and literal (no regular expressions), applied to the file name and relative path for quick open and to file text for content search; a blank query runs no search. This follows the existing palette's case-insensitive filtering and avoids treating user input as a pattern.",
+    "Every surface handles its states: a blank query shows a hint, a running content search shows a loading state and can be cancelled, no matches shows a clear message, and an unreadable or missing workspace is reported without stopping the rest.",
+    "Performance and accessibility use sensible defaults: results appear within 3 seconds on a 50,000-file workspace without freezing the window, every control is keyboard-operable and labelled, the scope control exposes aria-pressed, and loading/empty/error states are announced."
+  ]
+}

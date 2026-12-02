@@ -1,0 +1,30 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src/features/finder/WorkspaceSearch.test.tsx:68-74 now types 'nomatch' and asserts findByText('No matches.'). The suite's default explorerApi.find resolves reply([]), so the term is non-blank, loading is false and there are no rows; deleting the WorkspaceSearch.tsx:46 message would make this test fail. Verified by running npx vitest run src/features/finder/WorkspaceSearch.test.tsx: 9/9 pass, including the new test."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "src/App.shortcuts.test.tsx:215-233 still asserts only waitFor(() => expect(h.ed.open).toHaveBeenCalledWith('E:\\\\q\\\\a.ts')); h.ed.open is editorApi.open, which both editor.openPath and editor.openAt call. App.tsx:1160-1163 does call editor.openAt(path, line) and useEditor.ts:204-218 sets the reveal, but no test asserts the line/reveal reaches the editor: changing App's search onOpen to editor.openPath(path) would still pass every test. The acceptance 'opens that file with the view positioned at the matching line' is therefore not proven end-to-end."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "src/features/finder/WorkspaceSearch.test.tsx:140-172 proves that the allWorkspaces prop changes the searched roots by rerendering, but it never queries or clicks the shared control: there is still no getByRole('button', { name: /Scope/ }) or aria-pressed assertion in the search suite (only QuickOpen.test.tsx:126-134 exercises the control). Removing <ScopeToggle .../> from WorkspaceSearch.tsx:61 would leave all tests green, so 'the same control appears in both surfaces and both reflect one shared state' is unproven for the search panel."
+    },
+    {
+      "id": "QA-4",
+      "status": "open",
+      "evidence": "src-tauri/tests/explorer_find.rs still uses only tiny fixtures (1-5 files; e.g. lines 90-113, 128-139, 265-283) and src/features/finder/*.test.* uses mocked replies. No test generates a 50,000-file workspace, and no test asserts the 3 s open, 200 ms Escape while searching, or memory-returns-to-baseline-after-ten-searches targets anywhere in the tree. The performance acceptance (USR-003) remains unproven."
+    },
+    {
+      "id": "QA-5",
+      "status": "open",
+      "evidence": "No test in src/features/finder/QuickOpen.test.tsx or src/App.shortcuts.test.tsx asserts that the picker avoids the operating-system file chooser. pickOpenPaths/pickFolder are mocked and only exercised by the editor's Ctrl+O path (App.shortcuts.test.tsx:302-304), so a regression where QuickOpen calls pickOpenPaths/pickFolder would pass every existing test. The R1 edge case is still uncovered."
+    }
+  ]
+}

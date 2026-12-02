@@ -1,0 +1,34 @@
+{
+  "findings": [
+    {
+      "cites": "USR-006",
+      "severity": "blocking",
+      "file": "src/features/editor/EditorSurface.tsx",
+      "line": 55,
+      "evidence": "rawAfterReveal[tabId] is set by the reveal effect (lines 49-53) and forces mode to 'raw' (pinnedRaw, line 55; mode, line 57). It is cleared only inside setMode (lines 58-61), and setMode is reachable only from the surface's own Raw/Preview buttons, which the workspace view does not render: App.tsx:1084 passes showActions={!(view === 'app' && onWorkspaceEditor)}, so a workspace editor tab gets showActions={false}. App.tsx:1085 passes mode but never onModeChange, and the workspace strip's Preview button calls App's setEditorMode (App.tsx:398-403), which only updates editorModes. The surface's own test shows the effect: EditorSurface.test.tsx:176-196 rerenders with mode='preview' after the reveal clears and asserts the preview is NOT shown. So after a Ctrl+Shift+F search reveal opens a workspace-owned markdown/html tab, pinnedRaw stays true for the rest of the session and the controlled mode can never become 'preview'.",
+      "description": "After a search reveal, a workspace-owned previewable file is permanently stuck in Raw: the strip's Preview control silently does nothing and overrides the user's explicit mode choice, so rawAfterReveal is never unpinned in the controlled (workspace strip) path."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "walk_commands.rs now keeps pre-begin cancels in a VecDeque capped at MAX_EARLY_CANCELS = 256 (lines 24, 58-63) and begin()/end() remove ids, so repeated searches or a flood of explorer_cancel ids cannot grow it without bound; the unbounded per-keystroke leak is gone (only a bounded few u64s remain)."
+    },
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "EditorSurface tracks rawAfterReveal per tab (line 41), sets it while the reveal is present (lines 49-53) and keeps mode 'raw' after clearReveal (lines 55-57), so a Preview tab no longer flips back when the one-shot reveal clears. The added test 'R2: a search reveal keeps the Raw editor on screen after the one-shot reveal is cleared' proves it."
+    },
+    {
+      "id": "REV-3",
+      "status": "fixed",
+      "evidence": "walk.rs search_file now reads only BINARY_SNIFF_BYTES into buf first (lines 404-411), returns on a NUL before reading the rest or adding to total_bytes (lines 412-414), and only then reads/charges the remaining text (lines 415-420). 'r2_a_binary_file_is_skipped_before_it_spends_the_text_budget' passes."
+    },
+    {
+      "id": "REV-4",
+      "status": "fixed",
+      "evidence": "WalkLimits gained max_entries (default 1_000_000) alongside max_dirs; walk_root decrements a shared entries_left budget for every entry and refuses to push past max_dirs on the pending stack (walk.rs:164-198), and both walks share the budget. 'r1_r2_a_directory_heavy_tree_is_bounded_by_the_total_entry_cap' passes and explorer_find now has 21 passing tests."
+    }
+  ]
+}

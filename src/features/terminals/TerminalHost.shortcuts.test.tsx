@@ -86,6 +86,15 @@ describe("TerminalHost app shortcuts", () => {
     }
   });
 
+  it("R4: hands Ctrl+P and Ctrl+Shift+F to the window so the terminal does not swallow them", async () => {
+    const handler = await show();
+    expect(handler(key({ key: "p", ctrlKey: true }))).toBe(false);
+    expect(handler(key({ key: "f", ctrlKey: true, shiftKey: true }))).toBe(false);
+    // The near miss and the editor's own Ctrl+F stay with the shell.
+    expect(handler(key({ key: "p", ctrlKey: true, altKey: true }))).toBe(true);
+    expect(handler(key({ key: "f", ctrlKey: true }))).toBe(true);
+  });
+
   it("R5: Ctrl+Shift+E is no longer an app shortcut, so the shell keeps it", async () => {
     const handler = await show();
     expect(handler(key({ key: "e", ctrlKey: true, shiftKey: true }))).toBe(true);

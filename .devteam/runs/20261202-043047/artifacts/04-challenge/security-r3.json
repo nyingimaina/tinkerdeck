@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-2",
+      "status": "fixed",
+      "evidence": "src/App.tsx:207-218 now memoises the request in `homeFolderRequest` and re-arms `let live = true` on every effect run: `if (!homeFolderRequest.current) homeFolderRequest.current = explorerApi.home().catch(() => null);` then `homeFolderRequest.current.then((folder) => { if (live) setHomeFolder(folder); })`. Under React.StrictMode (src/main.tsx:10) the second setup no longer early-returns, so it attaches a live callback to the same promise; the first run's cleanup only disarms its own flag. The new test 'R6/A1: under StrictMode the Home row still receives the core's home folder' (src/App.explorer.test.tsx:1038) renders the whole App in <StrictMode>, asserts explorerApi.home is called once, and asserts the Home explorer lists the core's folder and shows its entry; `npm test -- --run src/App.explorer.test.tsx` passes (52 tests)."
+    }
+  ]
+}

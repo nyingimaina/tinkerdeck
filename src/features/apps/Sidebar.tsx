@@ -16,7 +16,7 @@ interface Props {
   stateOf: (terminalId: string) => TermState;
   onSelectApp: (appId: string) => void;
   onSelectTerminal: (appId: string, terminalId: string) => void;
-  /** Adds a Home entry at the top when provided. */
+  /** Adds a Home entry at the bottom when provided. */
   onHome?: () => void;
   homeActive?: boolean;
   /** VS Code-style: the whole pane collapses to a narrow rail. */
@@ -24,6 +24,8 @@ interface Props {
   onTogglePane?: () => void;
   /** Builds one workspace's explorer on first expand; the panel is supplied by App (R2, R3). */
   renderExplorer?: (workspaceId: string, active: boolean) => ReactNode;
+  /** Builds the Home row's explorer only while that row is open (R6, A2). */
+  renderHomeExplorer?: (active: boolean) => ReactNode;
 }
 
 function WorkspacesIcon() {
@@ -48,6 +50,7 @@ export function Sidebar({
   paneCollapsed,
   onTogglePane,
   renderExplorer,
+  renderHomeExplorer,
 }: Props) {
   // One roll-up for the Workspaces label and the rail icon, recomputed only when the workspaces or
   // their live terminal states change (R7).
@@ -93,6 +96,11 @@ export function Sidebar({
     });
   }, [apps]);
 
+  // The Home row's fold state is session-only and kept apart from the workspace folds, so
+  // Collapse all leaves it alone (R8) and a restart starts it collapsed (R9).
+  const [homeOpen, setHomeOpen] = useState(false);
+  const toggleHome = useCallback(() => setHomeOpen((open) => !open), []);
+
   if (paneCollapsed) {
     return (
       <nav className={styles.rail} aria-label="Workspaces (collapsed)">
@@ -134,17 +142,15 @@ export function Sidebar({
   return (
     <nav className={styles.sidebar} aria-label="Workspaces">
       <div className={styles.topRow}>
-        {apps.length > 0 && (
-          <button
-            className={styles.collapseAllBtn}
-            onClick={toggleCollapseAll}
-            aria-pressed={allCollapsed}
-            aria-describedby={expandedWorkspacesStatusId}
-            title={allCollapsed ? "Expand all workspaces and their open Files rows" : "Collapse all workspaces and Files rows"}
-          >
-            Collapse all
-          </button>
-        )}
+        <button
+          className={styles.collapseAllBtn}
+          onClick={toggleCollapseAll}
+          aria-pressed={allCollapsed}
+          aria-describedby={apps.length > 0 ? expandedWorkspacesStatusId : undefined}
+          title={allCollapsed ? "Expand all workspaces and their open Files rows" : "Collapse all workspaces and Files rows"}
+        >
+          Collapse all
+        </button>
         {apps.length > 0 && (
           <>
             {/* The aggregate roll-up the Workspaces tab used to show stays visible here (R1, REV-1). */}
@@ -176,6 +182,9 @@ export function Sidebar({
           onToggleCollapsed={toggleWorkspaceCollapsed}
           onToggleFiles={toggleFiles}
           renderExplorer={renderExplorer}
+          homeOpen={homeOpen}
+          onToggleHome={toggleHome}
+          renderHomeExplorer={renderHomeExplorer}
         />
       </div>
     </nav>

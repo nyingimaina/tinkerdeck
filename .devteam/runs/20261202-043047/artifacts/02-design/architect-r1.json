@@ -1,0 +1,108 @@
+{
+  "summary": "This is window (React/TypeScript) work only: no core command, permission, dependency or stored setting changes. The single sidebar pane already has a per-workspace Files row; this revision adds the Home half. SidebarWorkspaces moves the Home entry from the top to a group after the last workspace. The Home name keeps its existing Home-view action (onHome), and a new chevron in the same row mounts one Home ExplorerPanel, so expanding the row never moves the developer out of the workspace they were viewing. The Home panel's folder is chosen by a new pure helper homeRowRoot in root.ts that reuses the existing explorerRoot branches: while view===\"editor\" and the editor's front tab is a loose (workspace-less) file it reuses the Misc parent-folder rule, otherwise it uses the home-folder rule. Its header context is always \"Home\" (never \"Misc\"). Sidebar owns one session-only Home open flag, deliberately separate from the workspace fold record so the existing Collapse all still folds only workspaces and their Files rows (R8) and nothing is persisted (R9). App fetches the user's home folder once through the existing explorerApi.home, derives the front editor tab's path, always renders the Sidebar (so the Home row exists with zero workspaces), and passes onHome unconditionally for both the relocated row name and the rail. The Home panel is mounted only while its row is open, so a closed Home row never reads a folder; workspace Files rows keep their existing first-expand mount-and-keep behaviour. All work is bounded and memoised: one home-folder read per session, one owner lookup memoised on view/front tab/workspaces, and at most one extra folder listing only when the Home row is expanded.",
+  "impact": {
+    "touches": [
+      "src/App.tsx (home-folder state, front-tab path, Home renderer, always-rendered Sidebar)",
+      "src/features/apps/Sidebar.tsx (Home open state and Collapse all exclusion)",
+      "src/features/apps/SidebarWorkspaces.tsx (Home group moved to the bottom with its explorer body)",
+      "src/features/apps/Sidebar.module.css (Home group styling; reuse the Files row/body classes)",
+      "src/features/explorer/root.ts (new homeRowRoot helper)",
+      "src/features/explorer/root.test.ts",
+      "src/features/apps/Sidebar.explorer.test.tsx",
+      "src/App.explorer.test.tsx"
+    ],
+    "reuses": [
+      "src/features/explorer/root.ts explorerRoot, its Misc parent-folder rule and its home-folder rule",
+      "src/state/editorGroups.ts ownerOf for the deepest-root loose-file check",
+      "src/features/explorer/ExplorerPanel.tsx (root, source, context=Home, workspaces, active, resetKey, editor bridge)",
+      "src/features/explorer/useExplorer.ts (reads one root level when the Home panel mounts)",
+      "src/api/explorer.ts explorerApi.home (existing explorer_home command)",
+      "the existing workspace Files row pattern (chevron, aria-expanded, aria-controls, hidden body) and the Sidebar fold record",
+      "the existing Home-view action onHome and its rail Home button"
+    ],
+    "adds": [
+      "homeRowRoot: a pure helper that maps view + loose front-tab path + home folder to an ExplorerRoot",
+      "one session-only Home open flag in Sidebar (separate from the workspace folds so Collapse all leaves it alone)",
+      "one renderHomeExplorer callback that builds a Home ExplorerPanel lazily while the row is open",
+      "tests for Home placement, root selection, Collapse all independence and restart defaults"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/features/apps/Sidebar.tsx",
+    "src/features/apps/SidebarWorkspaces.tsx",
+    "src/features/apps/Sidebar.module.css",
+    "src/features/explorer/root.ts",
+    "src/features/explorer/root.test.ts",
+    "src/features/apps/Sidebar.explorer.test.tsx",
+    "src/App.explorer.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "HomeRowRoot",
+      "path": "src/features/explorer/root.ts",
+      "requirements": ["R6", "R7"]
+    },
+    {
+      "name": "SidebarWorkspaces",
+      "path": "src/features/apps/SidebarWorkspaces.tsx",
+      "requirements": ["R6", "R8", "R9", "A2"]
+    },
+    {
+      "name": "Sidebar",
+      "path": "src/features/apps/Sidebar.tsx",
+      "requirements": ["R6", "R8", "R9"]
+    },
+    {
+      "name": "App",
+      "path": "src/App.tsx",
+      "requirements": ["R6", "R7", "R8", "R9", "A1", "A2"]
+    },
+    {
+      "name": "SidebarStyles",
+      "path": "src/features/apps/Sidebar.module.css",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "HomeRowRootTests",
+      "path": "src/features/explorer/root.test.ts",
+      "requirements": ["R6", "R7"]
+    },
+    {
+      "name": "SidebarExplorerTests",
+      "path": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R6", "R8", "R9"]
+    },
+    {
+      "name": "AppExplorerTests",
+      "path": "src/App.explorer.test.tsx",
+      "requirements": ["R6", "R7", "R8", "R9"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Read the user's home folder once for the Home row",
+      "why": "R6 says the Home row shows the user's home folder when no loose file applies, so the window must ask the core for that folder once instead of guessing a path.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["api", "ui"],
+      "acceptance": [
+        "With no loose file open while the editor view is active, expanding the Home row lists the folder the core reports as the home folder.",
+        "The home folder is requested once per running session, not on every render or every view switch."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "A collapsed Home row renders no explorer and reads no folder",
+      "why": "The Home row's folder can change with the view, so keeping a hidden explorer mounted would read a folder nobody is shown (PERF-001); the Home panel is therefore mounted only while its row is open.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["ui"],
+      "acceptance": [
+        "While the Home row is collapsed, no Home explorer region exists and no folder is listed for it.",
+        "Expanding the Home row reads its current root once; collapsing it removes the panel again."
+      ]
+    }
+  ]
+}

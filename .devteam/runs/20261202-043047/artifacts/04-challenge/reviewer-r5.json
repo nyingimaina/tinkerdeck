@@ -1,0 +1,24 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src/features/apps/Sidebar.module.css",
+      "line": 88,
+      "evidence": "`.homeRow` and `.homeRow:hover` (lines 88-100) now have no reference anywhere: the only user was the old top Home row, which this change replaced with `.homeGroup` + `.appRow` in SidebarWorkspaces.tsx. Grep over src finds the class only in this stylesheet.",
+      "description": "Moving the Home row left the old `.homeRow` styles dead in the stylesheet (technical debt left behind by the change). Remove them or keep the row on the class it still uses."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "src/App.tsx:209 memoises the request in homeFolderRequest.current and each effect run attaches its own `live` handler (lines 212-217); StrictMode's setup->cleanup->setup therefore shares one explorerApi.home() call and the second run's live handler applies the folder. Covered and passing: 'R6/A1: under StrictMode the Home row still receives the core's home folder' in src/App.explorer.test.tsx."
+    },
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "src/features/apps/SidebarWorkspaces.tsx:148 wraps the Home name button in `<div className={`${styles.appRow} ${homeActive ? styles.selected : \"\"}`}>`, matching workspace rows (line 88). Pinned by 'R6: the Home row shows its active highlight...' and 'R6: the Home row has no active highlight...' in src/features/apps/Sidebar.explorer.test.tsx, which pass."
+    }
+  ]
+}

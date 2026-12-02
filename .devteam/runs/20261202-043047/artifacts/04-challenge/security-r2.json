@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "SidebarWorkspaces.tsx:156 now renders {homeOpen ? \"\u25be\" : \"\u25b8\"} (U+25BE/U+25B8) and the workspace chevron at line 96 renders {isCollapsed ? \"\u25b8\" : \"\u25be\"}; no literal \"?\" remains. Sidebar.explorer.test.tsx adds tests asserting both chevrons change glyph with fold state."
+    },
+    {
+      "id": "SEC-2",
+      "status": "open",
+      "evidence": "App.tsx:205-220 is unchanged: the effect still early-returns on `if (homeFolderRequested.current) return;` and keeps the local `live` flag whose cleanup sets it false. Under React.StrictMode (main.tsx:10) setup -> cleanup -> setup re-enters line 206 and returns, so the first request's `if (live) setHomeFolder(folder)` never stores the folder; homeFolder stays null in dev. The developer's report only addressed SEC-1."
+    }
+  ]
+}

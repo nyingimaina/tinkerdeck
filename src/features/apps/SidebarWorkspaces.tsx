@@ -13,6 +13,9 @@ export interface WorkspaceFold {
 /** Stable id so a Files row can point its aria-controls at the panel it opens (R2, R3). */
 export const filesPanelId = (workspaceId: string): string => `sidebar-files-${workspaceId}`;
 
+/** Stable id for the Home row's explorer, which exists only while the row is open (R6, A2). */
+export const homePanelId = "sidebar-home-files";
+
 /** The workspace status dot shows only what Start all / Stop all would act on (R11). */
 export function workspaceRollup(workspace: AppDef, stateOf: (terminalId: string) => TermState): Rollup {
   return rollup(workspace.terminals.filter(isExecutable).map((t) => stateOf(t.id)));
@@ -33,7 +36,7 @@ interface Props {
   stateOf: (terminalId: string) => TermState;
   onSelectWorkspace: (workspaceId: string) => void;
   onSelectTerminal: (workspaceId: string, terminalId: string) => void;
-  /** Adds a Home entry at the top when provided. */
+  /** Adds a Home entry at the bottom when provided. */
   onHome?: () => void;
   homeActive?: boolean;
   /** Which workspaces and Files rows are folded. Owned by Sidebar so it survives a pane collapse. */
@@ -45,6 +48,11 @@ interface Props {
    * row is closed and is hidden by its wrapper, so a closed row reads no folder.
    */
   renderExplorer?: (workspaceId: string, active: boolean) => ReactNode;
+  /** The bottom Home row's own fold state, separate from the workspaces (R6, R8, R9). */
+  homeOpen: boolean;
+  onToggleHome: () => void;
+  /** Builds the Home explorer only while its row is open, so a closed row reads no folder (A2). */
+  renderHomeExplorer?: (active: boolean) => ReactNode;
 }
 
 /**
@@ -65,14 +73,12 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
   onToggleCollapsed,
   onToggleFiles,
   renderExplorer,
+  homeOpen,
+  onToggleHome,
+  renderHomeExplorer,
 }: Props) {
   return (
     <>
-      {onHome && (
-        <button className={`${styles.homeRow} ${homeActive ? styles.selected : ""}`} onClick={onHome} aria-current={homeActive ? "page" : undefined}>
-          {" "}Home
-        </button>
-      )}
       {workspaces.map((workspace) => {
         const fold = folds[workspace.id] ?? {};
         const isCollapsed = !!fold.collapsed;
@@ -87,7 +93,7 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
                 aria-expanded={!isCollapsed}
                 onClick={() => onToggleCollapsed(workspace.id)}
               >
-                {isCollapsed ? "?" : ""}
+                {isCollapsed ? "▸" : "▾"}
               </button>
               <button className={styles.appName} onClick={() => onSelectWorkspace(workspace.id)} title={workspace.root}>
                 <span className={styles.nameText}>{workspace.name}</span>
@@ -134,6 +140,37 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
           </div>
         );
       })}
+      {/* One Home row below every workspace (R6). Its fold state is separate from the workspace
+          folds, so Collapse all never changes it (R8), and the panel is mounted only while it is
+          open, so a closed row reads no folder (A2). */}
+      {onHome && (
+        <div className={styles.homeGroup}>
+          <div className={`${styles.appRow} ${homeActive ? styles.selected : ""}`}>
+            <button
+              className={styles.chevron}
+              aria-label={homeOpen ? "Hide home files" : "Show home files"}
+              aria-expanded={homeOpen}
+              aria-controls={homeOpen ? homePanelId : undefined}
+              onClick={onToggleHome}
+            >
+              {homeOpen ? "▾" : "▸"}
+            </button>
+            <button
+              className={styles.appName}
+              onClick={onHome}
+              aria-current={homeActive ? "page" : undefined}
+              title="Home"
+            >
+              <span className={styles.nameText}>Home</span>
+            </button>
+          </div>
+          {homeOpen && (
+            <div id={homePanelId} className={styles.filesBody}>
+              {renderHomeExplorer?.(true)}
+            </div>
+          )}
+        </div>
+      )}
     </>
   );
 });

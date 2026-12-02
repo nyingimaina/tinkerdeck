@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "USR-006",
+      "severity": "blocking",
+      "file": "src/features/apps/SidebarWorkspaces.tsx",
+      "line": 156,
+      "evidence": "The new Home row's expand/collapse button renders `{homeOpen ? \"?\" : \"?\"}`: both branches are the literal ASCII question mark (char code 63), so it shows \"?\" whether the row is open or closed. The sibling Files row at line 125 correctly uses \"\u25be\"/\"\u25b8\". The pre-existing workspace chevron at line 96 has the same literal-\"?\" mistake.",
+      "description": "The Home row's only visual affordance for folding its explorer is a frozen question mark, so sighted users cannot tell whether the row is open and the control looks broken. Replace it with the same chevron glyphs the Files row uses (\u25be open / \u25b8 closed) for the new Home row (and the workspace rows at line 96 while there)."
+    },
+    {
+      "cites": "A1",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 205,
+      "evidence": "The one-shot effect guards with `if (homeFolderRequested.current) return;` (line 206), sets the ref, then starts explorerApi.home() with a local `live` flag. Its cleanup (lines 217-219) sets `live = false`. Under React.StrictMode (enabled in src/main.tsx:10) effects run setup -> cleanup -> setup synchronously, so the second setup returns at line 206 without re-arming `live`; the first promise's `if (live) setHomeFolder(folder)` (line 212) then never stores the folder, leaving homeFolder null for the session.",
+      "description": "Under StrictMode the Home row never receives the core's home folder, so R6/A1's \"no loose file -> home folder\" case is empty in dev (npm run tauri dev or any StrictMode render). Keep the request/result across the double-invoke (memoise the promise in a ref like useCommitMessageGenerate, or re-arm `live = true` at the top of every effect run) so the folder is applied."
+    }
+  ],
+  "verifications": []
+}

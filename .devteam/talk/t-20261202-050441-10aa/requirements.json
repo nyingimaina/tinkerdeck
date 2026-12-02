@@ -1,0 +1,195 @@
+{
+  "summary": "The developer wants keyboard-driven navigation and search in the app built together as one piece: a Ctrl+P quick-open palette to jump to files by name and a Ctrl+Shift+F search across file contents. A single scope toggle switches both between the current workspace and all registered workspaces, every result is labelled with its workspace name and relative path, and content-search results also show the matching line or snippet. The assistant confirmed that neither exists today, that the command palette only filters fixed action names, that the explorer only reads one directory level, and that any new shortcut must go through the shared app shortcut registry so a focused terminal does not swallow it. The assistant proposed one tree-walk backend command that skips node_modules, .git, target and dist and respects the existing hidden-files setting. The toggle's default position, workspace size, result limits and performance targets are still not agreed. Ctrl+F in-file find appears to work through the editor already; if it truly does nothing it is a separate defect.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "A user can press Ctrl+P to open a quick-open palette, type part of a file name, and open the matching file. The palette searches either the current workspace or all registered workspaces, and every result shows which workspace it belongs to and its relative path.",
+      "acceptance": [
+        "Pressing Ctrl+P opens the quick-open palette.",
+        "Typing a file name fragment lists matching files and shows each result's workspace name and relative path.",
+        "The palette has a toggle that switches results between the current workspace and all registered workspaces.",
+        "Choosing a result opens that file in the editor."
+      ],
+      "rationale": "Finding a file by clicking through the file tree is slow, and the user often needs to reach a file in a different registered workspace; a keyboard-first quick open with visible workspace and path context lets them jump straight to it.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "When no file matches, the palette shows an empty state and stays open.",
+        "Pressing Escape closes the palette without changing the open file.",
+        "Ctrl+P works even when keyboard focus is inside the integrated terminal.",
+        "When scoped to all registered workspaces, the same file name in two workspaces appears as two distinct results, each labelled with its workspace.",
+        "Switching the scope toggle updates the result list for the current query without the user retyping it."
+      ],
+      "pitfalls": [
+        "Pressing Ctrl+P while the integrated terminal has focus must still open the palette instead of being consumed by the terminal.",
+        "The palette must not fall back to the operating-system file picker.",
+        "A result from another workspace must never look identical to a result from the current workspace; its workspace and path must stay visible."
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R2",
+      "text": "A user can press Ctrl+Shift+F to search text across the contents of files and see which files and lines match. Search covers either the current workspace or all registered workspaces, and every match shows its workspace name, relative path and the matching line or snippet.",
+      "acceptance": [
+        "Pressing Ctrl+Shift+F opens a workspace search view.",
+        "Entering a search term lists the files that contain it together with their matching lines, labelled by workspace name and relative path.",
+        "The search view has a toggle that switches scope between the current workspace and all registered workspaces.",
+        "Selecting a match opens the file at the matching line."
+      ],
+      "rationale": "The user needs to find where something is defined or used across a project, and sometimes across every registered workspace, so a content search that names the source workspace and path removes guesswork.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A search with no matches shows a clear no-results message.",
+        "A search that is still running shows a loading state and can be cancelled.",
+        "Binary or unreadable files are skipped without breaking the search.",
+        "Generated and vendor directories such as .git, node_modules, target and dist are skipped, and files hidden by the existing hidden-files setting are not searched.",
+        "When scoped to all registered workspaces, matches from different workspaces remain clearly attributable to their workspace.",
+        "Switching scope updates the results for the current query without the user retyping it.",
+        "If one registered workspace is unavailable or unreadable, the search continues over the rest and reports which workspace could not be searched."
+      ],
+      "pitfalls": [
+        "Pressing Ctrl+Shift+F while the integrated terminal has focus must still open workspace search instead of being consumed by the terminal.",
+        "Workspace search must walk the whole workspace, not stop at the one directory level the explorer listing reads.",
+        "All-workspace results must not blur together results from different workspaces; each match needs its workspace and path context."
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R3",
+      "text": "A user can press Ctrl+F to find text within the currently open file and move between matches.",
+      "acceptance": [
+        "Pressing Ctrl+F opens the find box for the currently open file.",
+        "Typing a term highlights its matches in the open file and shows the match count.",
+        "Pressing Enter moves to the next match."
+      ],
+      "rationale": "The developer reports that Ctrl+F does not find text in the open file, even though the editor already advertises find and replace.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A term with no matches in the open file shows a no-results indication and leaves the file unchanged.",
+        "Closing the find box leaves the file and its contents unchanged."
+      ],
+      "pitfalls": [
+        "If in-file find truly does nothing, treat it as a separate in-file defect and do not conflate it with workspace-wide search."
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R4",
+      "text": "A single UI control, shared by quick open and content search, toggles between searching the current workspace and searching all registered workspaces; switching it should update results as fast as possible and the control must show which scope is active.",
+      "acceptance": [
+        "The same toggle state applies to both quick open and content search.",
+        "Turning the toggle on makes results include files from every registered workspace; turning it off limits results to the current workspace.",
+        "The control visibly shows whether all-workspace scope is active.",
+        "Switching the toggle updates the results for the current query without the user reopening the palette or retyping."
+      ],
+      "rationale": "The developer wants one fast way to widen or narrow both searches rather than separate controls, and wants to see at a glance whether results can come from outside the current workspace.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "With only one registered workspace, turning the toggle on shows the same files as the current workspace without duplicating results.",
+        "If a registered workspace is missing or unreadable, turning the toggle on still searches the remaining workspaces and the failure does not break the search.",
+        "Toggling while a content search is running replaces the in-flight results so stale results from the previous scope are not shown."
+      ],
+      "pitfalls": [
+        "The toggle must not require the user to close and reopen the palette or search view.",
+        "Toggling must not silently drop registered workspaces that are present.",
+        "The toggle must not be a separate control in each search surface with independent state; both must reflect the same scope."
+      ],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "open",
+      "note": "Who may use the app and whether there are distinct roles was not discussed."
+    },
+    {
+      "topic": "data",
+      "status": "open",
+      "note": "Scope is now answered as one shared toggle between the current workspace and all registered workspaces, and results must carry workspace, relative path and (for content search) the matching line or snippet. The toggle's default position and whether search indexes files or reads them on demand remain undecided."
+    },
+    {
+      "topic": "permissions",
+      "status": "open",
+      "note": "Not discussed; the app is being talked about as working against local workspaces."
+    },
+    {
+      "topic": "validation",
+      "status": "open",
+      "note": "Empty queries and regular-expression input were not discussed; binary and unreadable files are expected to be skipped."
+    },
+    {
+      "topic": "states",
+      "status": "open",
+      "note": "R1 has an empty state, R2 has loading, cancel and no-results states, and R4 has an active-scope state; error behaviour and success affordances elsewhere were not discussed."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "The feature reads and opens existing files; it creates no records, so duplicate submission does not apply."
+    },
+    {
+      "topic": "volume",
+      "status": "open",
+      "note": "The scope can now span all registered workspaces, which multiplies how much is searched; workspace size, result limits, sorting and paging were not discussed."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "Quick open and search delete nothing."
+    },
+    {
+      "topic": "privacy",
+      "status": "open",
+      "note": "Searching all registered workspaces may expose file contents from projects the user is not currently working in; whether those contents are sensitive and how long results are retained was not discussed."
+    },
+    {
+      "topic": "quality",
+      "status": "open",
+      "note": "The developer asked that toggling and showing results be as fast as possible, but no numeric performance target or accessibility expectation was agreed, and walking a large or multi-workspace set on every search could be slow."
+    }
+  ],
+  "assumptions": [
+    "Quick open and workspace search are built together as one piece of work, not delivered separately.",
+    "One shared scope toggle controls both quick open and content search; on means all registered workspaces and off means the current workspace.",
+    "The existing hidden-files setting governs whether hidden files are included in search.",
+    "Every result shows at least its workspace name and relative path, and content-search results also show the matching line or snippet."
+  ],
+  "roles": [
+    "Developer using the app to navigate and edit one or more registered code workspaces"
+  ],
+  "outOfScope": [
+    "Replacing text across the workspace (find and replace).",
+    "Searching files outside the registered workspaces, such as arbitrary folders that were never registered in the app.",
+    "Remembering search terms or the chosen scope after the app restarts.",
+    "Using the operating-system file picker as a substitute for quick open."
+  ],
+  "nonFunctional": [],
+  "risks": [
+    "The written spec deliberately excluded project-wide search, so adding Ctrl+Shift+F reverses a recorded decision and may need spec sign-off.",
+    "The default position of the all-workspaces toggle has not been agreed, which changes what a user sees first and how much is searched on opening.",
+    "Searching all registered workspaces may be much slower than searching one workspace, especially over large workspaces.",
+    "Multi-workspace results may be noisy; result limits, ranking and sorting have not been agreed.",
+    "Searching all registered workspaces may surface file contents from projects the user did not intend to expose in the current context.",
+    "Shortcuts added outside the shared registry will be swallowed when the integrated terminal has focus."
+  ],
+  "tensions": [
+    {
+      "requirements": ["R2", "R4"],
+      "scenario": "R2 requires searching the contents of every file in every registered workspace, and R4 requires the scope switch to update results as fast as possible. A developer with several large workspaces wants both every match and an instant switch, and getting one makes the other harder."
+    }
+  ],
+  "glossary": [
+    "Workspace: a folder registered in the app and available for quick open and search.",
+    "Registered workspace: a folder the app keeps in its workspace list, whether or not it is currently open.",
+    "Current workspace: the registered workspace currently selected in the app.",
+    "Quick open: a keyboard palette that filters file names and opens the selected file.",
+    "Workspace search: a search across the contents of files in the current workspace or all registered workspaces.",
+    "In-file find: a search within the currently open file.",
+    "Scope toggle: the single on/off control that switches quick open and workspace search between the current workspace and all registered workspaces."
+  ]
+}

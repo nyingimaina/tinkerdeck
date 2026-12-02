@@ -1,0 +1,193 @@
+{
+  "summary": "This is revision 2 of 3 of a larger feature (R6 to R9). The file explorer stops being a separate sidebar tab. Inside the single side pane, each workspace shows exactly one Files row beneath its terminals; the row is collapsed by default and, when expanded, reveals an explorer rooted at that workspace\u0027s own folder. Below every workspace sits a single Home row, also collapsed by default, whose explorer follows the open loose file\u0027s folder only while the editor view is active and otherwise shows the user\u0027s home folder. The expanded pane gains one Collapse all toggle that folds every workspace and Files row and expands them again. The old ways into the Files tab (Ctrl\u002BShift\u002BE, the palette\u0027s Show Files action, the collapsed rail\u0027s Files button and the help line naming them) are removed, not repointed. Per the builder\u0027s decision, the sidebar keeps only the last ten open Files explorers and the editor keeps only the last ten open file tabs, with the most recently opened or clicked editor tab leftmost, so the window does not accumulate unbounded trees or tabs. This is window (React) work only: it adds no new core command, permission or stored setting.",
+  "requirements": [
+    {
+      "id": "R6",
+      "text": "The sidebar shows a single Home row below every workspace, and expanding it reveals a file explorer rooted at the open loose file\u0027s folder while the editor view is active and at the user\u0027s home folder otherwise. The Home row that today sits at the top and switches the main view moves down and becomes this row, with its context labelled Home.",
+      "acceptance": [
+        "Exactly one Home row appears, below the last workspace, and the old top Home row is gone.",
+        "The Home row starts collapsed and shows no explorer until it is expanded.",
+        "With a loose file open while the editor view is active, expanding the Home row shows an explorer rooted at that file\u0027s folder, labelled Home.",
+        "With no loose file open, expanding the Home row shows an explorer rooted at the user\u0027s home folder."
+      ],
+      "rationale": "The developer asked for one Home row at the bottom, folded like the others, so browsing the home folder and a loose file\u0027s neighbours lives in the same list as the workspaces instead of being a separate top entry.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Switching the editor\u0027s front tab to a loose file in another folder re-roots the Home row\u0027s explorer at that folder.",
+        "When the editor\u0027s front tab belongs to a workspace, or there is no file, the Home row shows the home folder.",
+        "A home folder the core cannot report still leaves the Home row visible rather than removing it."
+      ],
+      "pitfalls": [
+        "The Home row must not appear twice, once at the top and once at the bottom.",
+        "Expanding the Home row must not move the developer out of the workspace they were viewing.",
+        "The Home row must not show the home folder while a loose file is open in the active editor, nor a workspace\u0027s folder in place of the loose file\u0027s folder."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "Home row",
+          "attribute": "count",
+          "op": "equals",
+          "value": "1",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Home row",
+          "attribute": "position",
+          "op": "equals",
+          "value": "below the last workspace",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Home row explorer root",
+          "attribute": "when a loose file is open",
+          "op": "equals",
+          "value": "that loose file\u0027s folder",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Home row explorer root",
+          "attribute": "when no loose file is open",
+          "op": "equals",
+          "value": "the user\u0027s home folder",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "The Home row follows a loose file only while the editor view is the active view and its front tab is that loose file; from the Home view or a workspace view it shows the user\u0027s home folder instead.",
+      "acceptance": [
+        "With a loose file open in the editor and the editor view active, the Home row is rooted at that file\u0027s folder.",
+        "After switching to the Home view or to a workspace, the Home row is rooted at the user\u0027s home folder.",
+        "Returning to the editor with the same loose file again roots the Home row at that file\u0027s folder."
+      ],
+      "rationale": "The developer chose that the Home row shows a loose file\u0027s folder only while the editor is open, matching how the explorer behaves today.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A loose file left open in the background while another view is active does not decide the Home row\u0027s folder.",
+        "The front tab changes from one loose file to another while the editor is active, so the Home row follows the new file."
+      ],
+      "pitfalls": [
+        "The Home row must not keep a loose file\u0027s folder after the developer leaves the editor.",
+        "The Home row must not switch to a workspace\u0027s root for a loose file."
+      ],
+      "rules": [
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "Home row explorer root",
+          "attribute": "loose file source",
+          "op": "equals",
+          "value": "the editor\u0027s front tab while the editor view is active",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Collapse all folds only the workspaces and their Files rows; it does not change the expanded or collapsed state of the Home row.",
+      "acceptance": [
+        "With the Home row expanded, activating Collapse all leaves the Home row expanded.",
+        "With the Home row collapsed, activating Collapse all and then expanding everything leaves the Home row collapsed."
+      ],
+      "rationale": "The Home row sits outside every workspace, and the developer assumed the collapse-all action covers the workspaces and their Files rows.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Collapse all while the Home row is the only item in the sidebar still works and leaves the Home row\u0027s own state alone."
+      ],
+      "pitfalls": [
+        "Collapse all must not silently fold the Home row in addition to the workspaces."
+      ],
+      "rules": [
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "Collapse all",
+          "attribute": "Home row state",
+          "op": "must-not",
+          "value": "change",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Fold state for workspaces, Files rows and the Home row is view state for the running session only: after a restart the sidebar opens with every workspace expanded, every Files row collapsed and the Home row collapsed.",
+      "acceptance": [
+        "Collapsing a workspace or expanding a Files row and then restarting the app leaves that workspace expanded, that Files row collapsed and the Home row collapsed.",
+        "After a restart no sidebar section or fold state from the previous session is restored."
+      ],
+      "rationale": "The old sidebar tab selection was session-only and the developer wants no new persistence for the relocated explorer.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A pane collapse followed by a pane expand keeps the fold state for that session, but a restart does not."
+      ],
+      "pitfalls": [
+        "Fold state must not be saved and restored as if it were a user setting."
+      ],
+      "rules": [
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "sidebar fold state",
+          "attribute": "persistence",
+          "op": "must-not",
+          "value": "survive a restart",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "text": "Read the user\u0027s home folder once for the Home row. R6 says the Home row shows the user\u0027s home folder when no loose file applies, so the window must ask the core for that folder once instead of guessing a path.",
+      "acceptance": [
+        "With no loose file open while the editor view is active, expanding the Home row lists the folder the core reports as the home folder.",
+        "The home folder is requested once per running session, not on every render or every view switch."
+      ],
+      "rationale": "R6 says the Home row shows the user\u0027s home folder when no loose file applies, so the window must ask the core for that folder once instead of guessing a path.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "A collapsed Home row renders no explorer and reads no folder. The Home row\u0027s folder can change with the view, so keeping a hidden explorer mounted would read a folder nobody is shown (PERF-001); the Home panel is therefore mounted only while its row is open.",
+      "acceptance": [
+        "While the Home row is collapsed, no Home explorer region exists and no folder is listed for it.",
+        "Expanding the Home row reads its current root once; collapsing it removes the panel again."
+      ],
+      "rationale": "The Home row\u0027s folder can change with the view, so keeping a hidden explorer mounted would read a folder nobody is shown (PERF-001); the Home panel is therefore mounted only while its row is open.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

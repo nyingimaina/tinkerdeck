@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText, pickFolder, type ShellInfo } from "./api/tauri";
+import { explorerApi } from "./api/explorer";
 import { AppFooter } from "./features/apps/AppFooter";
 import { WorkspaceHeader } from "./features/apps/WorkspaceHeader";
 import { Banner } from "./features/apps/Banner";
@@ -14,7 +15,7 @@ import { HomeScreen } from "./features/home/HomeScreen";
 import { GlobalEditorView } from "./features/editor/EditorView";
 import { EditorStage } from "./features/editor/EditorStage";
 import { ExplorerPanel } from "./features/explorer/ExplorerPanel";
-import { explorerRoot } from "./features/explorer/root";
+import { explorerRoot, homeRowRoot } from "./features/explorer/root";
 import { relativePath } from "./features/explorer/relative";
 import { TabStrip } from "./features/terminals/TabStrip";
 import { TerminalHost } from "./features/terminals/TerminalHost";
@@ -36,7 +37,7 @@ import { useEditor, type OpenedFile } from "./state/useEditor";
 import { useGit } from "./state/useGit";
 import { ownerOf } from "./state/editorGroups";
 import { isBinaryPreview, previewKind } from "./state/previews";
-import { editorsOf, partitionTabs, selectedWorkspaceTab } from "./state/workspaceTabs";
+import { editorsOf, globalActiveTab, partitionTabs, selectedWorkspaceTab } from "./state/workspaceTabs";
 import { useThemeFinder } from "./themes/useThemeFinder";
 import { useThemes } from "./themes/useThemes";
 import { useLauncher } from "./state/useLauncher";
@@ -109,6 +110,8 @@ export function App() {
   const [folderExists, setFolderExists] = useState<Record<string, boolean>>({});
   const [shells, setShells] = useState<ShellInfo[]>([]);
   const [paneCollapsed, setPaneCollapsed] = useState(readCollapsed);
+  // The user's home folder, asked of the core once per session for the Home row (R6, A1).
+  const [homeFolder, setHomeFolder] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [consoleNotice, setConsoleNotice] = useState<Record<string, string>>({});
   // Start all / F5 has nothing executable to start: say so briefly instead of looking broken (A5).
@@ -123,6 +126,10 @@ export function App() {
   // The control that opened the git drawer, so closing it hands focus back instead of leaving
   // it on the now-hidden Close button (R8).
   const gitReturnFocus = useRef<HTMLElement | null>(null);
+  // The Home row needs the core's home folder once; later renders and view switches reuse it (A1).
+  // The request itself is memoised so StrictMode's double setup shares one call and still applies
+  // the result (the cancelled first run must not discard it).
+  const homeFolderRequest = useRef<Promise<string | null> | null>(null);
 
   const apps = L.config?.apps;
   const app = apps?.find((a) => a.id === L.selectedAppId) ?? null;
@@ -194,6 +201,21 @@ export function App() {
     const queued = pendingRoutes.current.splice(0);
     for (const opened of queued) routeRef.current(opened);
   }, [workspacesLoaded]);
+
+  // Ask the core for the user's home folder once per running session; the Home row reuses it
+  // whenever no loose file applies (R6, A1). A failure simply leaves the row without a root.
+  useEffect(() => {
+    if (!homeFolderRequest.current) {
+      homeFolderRequest.current = explorerApi.home().catch(() => null);
+    }
+    let live = true;
+    homeFolderRequest.current.then((folder) => {
+      if (live) setHomeFolder(folder);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   // The explorer's file operations keep the editor's tabs in step (R9). The bridge is memoised on
   // the editor's own stable callbacks so the explorer's memoised file rows are not re-rendered by
@@ -494,6 +516,33 @@ export function App() {
       );
     },
     [apps, editor.openPath, editorBridge, openTerminalHereStable],
+  );
+
+  // The Home row follows the editor's front tab only while the editor view is active (R6, R7).
+  // The global view's visible tab is the unowned one, so an owned file that merely happens to be
+  // active never becomes the Home row's folder.
+  const homeFrontTabId = view === "editor" ? globalActiveTab(ownership.unowned, editor.activeId) : null;
+  const homeFrontPath = homeFrontTabId ? (editor.tabs.find((t) => t.id === homeFrontTabId)?.path ?? null) : null;
+  const homeRoot = useMemo(
+    () => homeRowRoot({ view, workspaces: apps ?? [], activePath: homeFrontPath, homeFolder }),
+    [view, apps, homeFrontPath, homeFolder],
+  );
+  // The Home panel is built only while its row is open (A2); context is always "Home".
+  const renderHomeExplorer = useCallback(
+    (active: boolean) => (
+      <ExplorerPanel
+        root={homeRoot.root}
+        source={homeRoot.source}
+        context="Home"
+        workspaces={apps ?? []}
+        active={active}
+        resetKey={`home|${homeRoot.root ?? ""}`}
+        onOpenFile={editor.openPath}
+        editor={editorBridge}
+        onOpenTerminalHere={openTerminalHereStable}
+      />
+    ),
+    [homeRoot, apps, editor.openPath, editorBridge, openTerminalHereStable],
   );
 
   if (!L.loaded || !L.config || !apps) {
@@ -838,26 +887,25 @@ export function App() {
       )}
 
       <div className={styles.body}>
-        {apps.length > 0 && (
-          <Sidebar
-            apps={apps}
-            selectedAppId={view === "app" ? L.selectedAppId : null}
-            selectedTerminalId={view === "app" ? L.selectedTerminalId : null}
-            stateOf={L.stateOf}
-            paneCollapsed={paneCollapsed}
-            onTogglePane={toggleSidebar}
-            onHome={() => setView("home")}
-            homeActive={showHome}
-            onSelectApp={openApp}
-            onSelectTerminal={(a, t) => {
-              clearEditorSelection(a);
-              L.selectTerminal(a, t);
-              L.touchWorkspace(a);
-              setView("app");
-            }}
-            renderExplorer={renderWorkspaceExplorer}
-          />
-        )}
+        <Sidebar
+          apps={apps}
+          selectedAppId={view === "app" ? L.selectedAppId : null}
+          selectedTerminalId={view === "app" ? L.selectedTerminalId : null}
+          stateOf={L.stateOf}
+          paneCollapsed={paneCollapsed}
+          onTogglePane={toggleSidebar}
+          onHome={() => setView("home")}
+          homeActive={showHome}
+          onSelectApp={openApp}
+          onSelectTerminal={(a, t) => {
+            clearEditorSelection(a);
+            L.selectTerminal(a, t);
+            L.touchWorkspace(a);
+            setView("app");
+          }}
+          renderExplorer={renderWorkspaceExplorer}
+          renderHomeExplorer={renderHomeExplorer}
+        />
 
         <main className={styles.main}>
           {view === "editor" ? (

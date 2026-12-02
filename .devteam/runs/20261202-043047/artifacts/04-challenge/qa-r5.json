@@ -1,0 +1,19 @@
+{
+  "findings": [
+    {
+      "cites": "R9",
+      "severity": "advisory",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "line": 379,
+      "evidence": "The only restart test here ('R9: the Home row starts collapsed again after a restart', line 379) expands only the Home row before unmount. The other reload test ('R1: a reload starts on the workspace list again and no tab value is saved', src/App.explorer.test.tsx:820) expands only a Files row. No test collapses a workspace with 'Collapse Qonsol' and then remounts to assert that workspace is expanded again.",
+      "description": "R9's acceptance line 'Collapsing a workspace ... and then restarting the app leaves that workspace expanded' has no direct test; a regression that persisted a workspace's collapsed state across sessions would not fail any test. The Home and Files-row halves of R9 are covered."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src/App.explorer.test.tsx:980 now has 'R7: returning to the editor with the same loose tab re-roots the Home row at that file's folder': it opens the Home row on E:\\loose, switches to the Home view, then returns via Utilities > Editor and asserts the E:\\loose listing count rises past its value before leaving. A regression where the Home row keeps the home folder after returning would fail it. Targeted run of src/features/explorer/root.test.ts, src/features/apps/Sidebar.explorer.test.tsx and src/App.explorer.test.tsx: 115 tests passed; `npm run lint` (tsc --noEmit) is clean."
+    }
+  ]
+}

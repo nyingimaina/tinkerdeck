@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 206,
+      "evidence": "The home-folder effect guards with `homeFolderRequested.current` (line 206) and cancels its own request via `live` (lines 208-219). main.tsx:10 mounts App inside React.StrictMode, which runs every mount effect as setup -> cleanup -> setup: the first setup starts explorerApi.home(), the cleanup sets live=false, the second setup returns at line 206, so the first response is dropped and setHomeFolder is never called. I reproduced this exact ref-guard-plus-live-cancel pattern under StrictMode and the value never arrived ('none' instead of 'HOME').",
+      "description": "In `npm run tauri dev` the core's home folder is never stored, so with no loose file the Home row shows no root (its 'Open a workspace or a file' hint) instead of the user's home folder (R6 acceptance 4); A1's once-per-session read has no effect there. Fix: let the effect re-run idempotently (drop the ref guard) or keep the ref but do not cancel the only in-flight request (e.g. cache the promise)."
+    },
+    {
+      "cites": "USR-004",
+      "severity": "blocking",
+      "file": "src/features/apps/SidebarWorkspaces.tsx",
+      "line": 148,
+      "evidence": "The old top Home row applied `${homeActive ? styles.selected : \"\"}` (HEAD:src/features/apps/SidebarWorkspaces.tsx). The new bottom row wraps the name button in `<div className={styles.appRow}>` (line 148) and never applies `styles.selected`, even though `.selected { background: var(--panel-2) }` (Sidebar.module.css:39) is what marks a workspace as active at line 89. `homeActive` is now only used for aria-current and the rail; no test pins the highlight.",
+      "description": "Moving the Home row down silently drops its active/selected highlight: when the Home view is active the row no longer looks selected as it did before and as workspace rows still do. Existing behaviour was changed without a characterization test; R6 says the old row 'becomes this row'. Apply `${homeActive ? styles.selected : \"\"}` to the Home row wrapper."
+    },
+    {
+      "cites": "USR-006",
+      "severity": "advisory",
+      "file": "src/features/apps/SidebarWorkspaces.tsx",
+      "line": 156,
+      "evidence": "The Home chevron renders `{homeOpen ? \"?\" : \"?\"}` - the same ASCII \"?\" in both branches - so it looks identical collapsed and expanded. The workspace chevron (line 96) shows \"?\"/blank and the Files chevron (line 125) shows the triangles; no test asserts the glyph.",
+      "description": "The Home row gives no visual open/closed cue; use a state-dependent glyph like the Files row (or mirror the workspace chevron's collapsed/expanded rendering)."
+    }
+  ],
+  "verifications": []
+}

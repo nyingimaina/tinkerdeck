@@ -1,8 +1,10 @@
+import { StrictMode } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConfigView } from "./state/model";
 import type { ExplorerEntry, ExplorerListing } from "./api/explorer";
+import { homePanelId } from "./features/apps/SidebarWorkspaces";
 
 const h = vi.hoisted(() => ({
   view: null as unknown,
@@ -130,6 +132,16 @@ async function showFiles(workspace = "Qonsol") {
   const panel = document.getElementById(row.getAttribute("aria-controls") ?? "");
   const region = panel?.querySelector<HTMLElement>('section[aria-label="Files"]');
   if (!region) throw new Error(`No Files explorer for ${workspace}`);
+  return region;
+}
+
+// The Home row's explorer exists only while that row is open (R6, A2).
+async function showHome() {
+  const row = await screen.findByRole("button", { name: "Show home files" });
+  await userEvent.click(row);
+  const panel = document.getElementById(homePanelId);
+  const region = panel?.querySelector<HTMLElement>('section[aria-label="Files"]');
+  if (!region) throw new Error("No Home explorer");
   return region;
 }
 
@@ -594,12 +606,14 @@ describe("the single sidebar pane in the whole window", () => {
     expect(within(files).getByText("q")).toBeInTheDocument();
   });
 
-  it("R1: with no apps the sidebar stays hidden", async () => {
+  it("R6: with no workspaces the Home row still keeps the side pane visible", async () => {
     h.view = view({ apps: [] });
     render(<App />);
     await screen.findByText(/No workspaces yet/);
 
-    expect(screen.queryByRole("navigation", { name: "Workspaces" })).toBeNull();
+    const nav = within(screen.getByRole("navigation", { name: "Workspaces" }));
+    expect(nav.getByRole("button", { name: "Home" })).toBeInTheDocument();
+    expect(nav.getByRole("button", { name: "Show home files" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(h.ex.list).not.toHaveBeenCalled();
   });
@@ -888,5 +902,191 @@ describe("Open terminal here in the whole window (R10)", () => {
 
     await waitFor(() => expect(h.api.startTerminal).toHaveBeenCalledWith("a3", "console-a3:1"));
     expect(screen.getByRole("heading", { name: "Inner", level: 2 })).toBeInTheDocument();
+  });
+});
+
+describe("the bottom Home row in the whole window (R6, R7, R8, R9, A1, A2)", () => {
+  it("R6/A1: with no loose file, expanding Home lists the core's home folder and asks for it once", async () => {
+    h.ex.home.mockResolvedValue("C:\\Users\\me");
+    h.ex.list.mockImplementation(async (path: string) =>
+      path === "C:\\Users\\me" ? listing(path, [file("C:\\Users\\me\\note.txt")]) : listing(path),
+    );
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    const home = await showHome();
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
+    expect(within(home).getByText("Home")).toBeInTheDocument();
+    expect(within(home).getByText("me")).toBeInTheDocument();
+    expect(within(home).getByTitle("C:\\Users\\me\\note.txt")).toBeInTheDocument();
+    expect(h.ex.home).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "Home" }));
+    expect(h.ex.home).toHaveBeenCalledTimes(1);
+  });
+
+  it("R6: with a loose file in the active editor, Home roots at that file's folder, not home or a workspace", async () => {
+    h.ex.home.mockResolvedValue("C:\\Users\\me");
+    h.ed.takePending.mockResolvedValue(["E:/loose/notes.md"]);
+    h.ed.open.mockResolvedValue(doc("E:/loose/notes.md", "# hi"));
+    h.ex.list.mockImplementation(async (path: string) =>
+      path === "E:\\loose" ? listing(path, [file("E:\\loose\\notes.md")]) : listing(path),
+    );
+    render(<App />);
+    expect(await screen.findByRole("tab", { name: /notes\.md/ })).toBeInTheDocument();
+
+    const home = await showHome();
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\loose", false));
+    expect(within(home).getByText("Home")).toBeInTheDocument();
+    const roots = h.ex.list.mock.calls.map((call) => call[0]);
+    expect(roots).not.toContain("C:\\Users\\me");
+    expect(roots).not.toContain("E:\\q");
+  });
+
+  it("R6: switching the front loose tab to another folder re-roots the Home row there", async () => {
+    h.ed.takePending.mockResolvedValue(["E:/a/one.txt", "E:/b/two.txt"]);
+    h.ed.open.mockImplementation(async (path: string) => doc(path));
+    h.ex.list.mockImplementation(async (path: string) => listing(path, []));
+    render(<App />);
+    await screen.findByRole("tab", { name: /two\.txt/ });
+    await showHome();
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\b", false));
+
+    await userEvent.click(screen.getByRole("tab", { name: /one\.txt/ }));
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\a", false));
+  });
+
+  it("R7: leaving the editor roots the Home row at the home folder and never at the loose file's folder again", async () => {
+    h.ex.home.mockResolvedValue("C:\\Users\\me");
+    h.ed.takePending.mockResolvedValue(["E:/loose/notes.md"]);
+    h.ed.open.mockResolvedValue(doc("E:/loose/notes.md"));
+    h.ex.list.mockImplementation(async (path: string) => listing(path, []));
+    render(<App />);
+    await screen.findByRole("tab", { name: /notes\.md/ });
+    await showHome();
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\loose", false));
+    const looseReads = h.ex.list.mock.calls.filter((call) => call[0] === "E:\\loose").length;
+
+    await userEvent.click(screen.getByRole("button", { name: "Home" }));
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
+
+    await openApp();
+    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    expect(h.ex.list.mock.calls.filter((call) => call[0] === "E:\\loose").length).toBe(looseReads);
+    expect(h.ex.list.mock.calls.map((call) => call[0])).not.toContain("E:\\q");
+  });
+
+  it("R7: returning to the editor with the same loose tab re-roots the Home row at that file's folder", async () => {
+    h.ex.home.mockResolvedValue("C:\\Users\\me");
+    h.ed.takePending.mockResolvedValue(["E:/loose/notes.md"]);
+    h.ed.open.mockResolvedValue(doc("E:/loose/notes.md"));
+    h.ex.list.mockImplementation(async (path: string) => listing(path, []));
+    render(<App />);
+    await screen.findByRole("tab", { name: /notes\.md/ });
+    await showHome();
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\loose", false));
+    const looseReads = h.ex.list.mock.calls.filter((call) => call[0] === "E:\\loose").length;
+
+    await userEvent.click(screen.getByRole("button", { name: "Home" }));
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
+
+    await openEditor();
+    await waitFor(() =>
+      expect(h.ex.list.mock.calls.filter((call) => call[0] === "E:\\loose").length).toBeGreaterThan(looseReads),
+    );
+  });
+
+  it("R7: a loose file left open in the background does not decide the Home row's folder", async () => {
+    h.ex.home.mockResolvedValue("C:\\Users\\me");
+    h.ed.takePending.mockResolvedValue(["E:/loose/notes.md"]);
+    h.ed.open.mockResolvedValue(doc("E:/loose/notes.md"));
+    h.ex.list.mockImplementation(async (path: string) => listing(path, []));
+    render(<App />);
+    await screen.findByRole("tab", { name: /notes\.md/ });
+
+    await userEvent.click(screen.getByRole("button", { name: "Home" }));
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await showHome();
+
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
+    expect(h.ex.list.mock.calls.map((call) => call[0])).not.toContain("E:\\loose");
+  });
+
+  it("R6: when the core cannot report a home folder the Home row is still visible", async () => {
+    h.ex.home.mockResolvedValue(null);
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    const row = screen.getByRole("button", { name: "Show home files" });
+    await userEvent.click(row);
+    expect(screen.getByRole("button", { name: "Hide home files" })).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(homePanelId)).not.toBeNull();
+    expect(h.ex.list).not.toHaveBeenCalled();
+  });
+
+  it("A2: a collapsed Home row lists nothing, and collapsing then expanding reads its root once more", async () => {
+    h.ex.home.mockResolvedValue("C:\\Users\\me");
+    h.ex.list.mockImplementation(async (path: string) => listing(path, []));
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    expect(h.ex.list).not.toHaveBeenCalled();
+
+    await showHome();
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
+    expect(h.ex.list).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "Hide home files" }));
+    expect(document.getElementById(homePanelId)).toBeNull();
+    await showHome();
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledTimes(2));
+  });
+
+  it("R8: Collapse all leaves the expanded Home row expanded", async () => {
+    h.ex.home.mockResolvedValue("C:\\Users\\me");
+    h.ex.list.mockImplementation(async (path: string) => listing(path, []));
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await showHome();
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
+
+    await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(screen.getByRole("button", { name: "Hide home files" })).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(homePanelId)).not.toBeNull();
+  });
+
+  it("R6/A1: under StrictMode the Home row still receives the core's home folder", async () => {
+    h.ex.home.mockResolvedValue("C:\\Users\\me");
+    h.ex.list.mockImplementation(async (path: string) => listing(path, []));
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    const home = await showHome();
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
+    expect(within(home).getByText("me")).toBeInTheDocument();
+    expect(h.ex.home).toHaveBeenCalledTimes(1);
+  });
+
+  it("R9: a reload opens with the Home row collapsed and reads no Home folder", async () => {
+    h.ex.home.mockResolvedValue("C:\\Users\\me");
+    h.ex.list.mockImplementation(async (path: string) => listing(path, []));
+    const first = render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await showHome();
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
+    first.unmount();
+
+    h.ex.list.mockClear();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    expect(screen.getByRole("button", { name: "Show home files" })).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById(homePanelId)).toBeNull();
+    expect(h.ex.list).not.toHaveBeenCalled();
+    expect(Object.keys(localStorage).filter((key) => /fold|home/i.test(key))).toEqual([]);
   });
 });

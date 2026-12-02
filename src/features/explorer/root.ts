@@ -57,6 +57,28 @@ export function parentFolder(folder: string): string | null {
   return parent;
 }
 
+export interface HomeRowRootOptions {
+  view: ExplorerView;
+  workspaces: Pick<AppDef, "id" | "name" | "root">[];
+  /** The front editor tab's path while the editor view is active, else null. */
+  activePath: string | null;
+  /** The user's home folder from the core, or null when it cannot be determined (A1). */
+  homeFolder?: string | null;
+}
+
+/**
+ * The folder the Home row's explorer shows (R6, R7): a loose file's parent folder only while the
+ * editor view is active and its front tab is that loose file; the user's home folder otherwise.
+ * It reuses explorerRoot's Misc and home branches, so the two rows never disagree.
+ */
+export function homeRowRoot({ view, workspaces, activePath, homeFolder = null }: HomeRowRootOptions): ExplorerRoot {
+  if (view === "editor" && activePath && !ownerOf(activePath, workspaces)) {
+    const misc = explorerRoot({ view: "editor", workspaces, selectedWorkspaceId: null, activePath, homeFolder });
+    if (misc.source === "misc") return misc;
+  }
+  return explorerRoot({ view: "home", workspaces, selectedWorkspaceId: null, activePath: null, homeFolder });
+}
+
 export function explorerRoot({
   view,
   workspaces,

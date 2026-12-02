@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { explorerRoot, isDriveRoot, parentFolder, type ExplorerRootOptions } from "./root";
+import { explorerRoot, homeRowRoot, isDriveRoot, parentFolder, type ExplorerRootOptions, type HomeRowRootOptions } from "./root";
 
 const workspaces = [
   { id: "outer", name: "Outer", root: "C:\\work\\proj" },
@@ -137,5 +137,49 @@ describe("explorer root", () => {
 
   it("A1 without a home folder from the core an editor view with no path has no root", () => {
     expect(at({ view: "editor", activePath: null, homeFolder: null })).toEqual({ root: null, workspaceId: null, source: "none" });
+  });
+});
+
+describe("the Home row's root (R6, R7)", () => {
+  const homeAt = (over: Partial<HomeRowRootOptions>) =>
+    homeRowRoot({ view: "home", workspaces, activePath: null, ...over });
+
+  it("R6 a loose file in the active editor roots the Home row at that file's folder", () => {
+    expect(homeAt({ view: "editor", activePath: "E:\\loose\\notes.txt", homeFolder: "C:\\Users\\me" })).toEqual({
+      root: "E:\\loose",
+      workspaceId: null,
+      source: "misc",
+    });
+  });
+
+  it("R6 a workspace-owned front tab shows the home folder, not the workspace's root", () => {
+    expect(homeAt({ view: "editor", activePath: "C:\\work\\proj\\src\\a.ts", homeFolder: "C:\\Users\\me" })).toEqual({
+      root: "C:\\Users\\me",
+      workspaceId: null,
+      source: "home",
+    });
+  });
+
+  it("R6 with no loose file the Home row shows the user's home folder", () => {
+    expect(homeAt({ view: "editor", activePath: null, homeFolder: "C:\\Users\\me" }).root).toBe("C:\\Users\\me");
+    expect(homeAt({ view: "home", activePath: null, homeFolder: "C:\\Users\\me" }).source).toBe("home");
+  });
+
+  it("R7 a loose file left open in the background does not decide the Home row's folder", () => {
+    expect(homeAt({ view: "app", activePath: "E:\\loose\\notes.txt", homeFolder: "C:\\Users\\me" })).toEqual({
+      root: "C:\\Users\\me",
+      workspaceId: null,
+      source: "home",
+    });
+  });
+
+  it("R7 the Home row follows a new loose front tab to its folder", () => {
+    expect(homeAt({ view: "editor", activePath: "C:\\a\\one.txt", homeFolder: "C:\\Users\\me" }).root).toBe("C:\\a");
+    expect(homeAt({ view: "editor", activePath: "E:\\b\\two.txt", homeFolder: "C:\\Users\\me" }).root).toBe("E:\\b");
+  });
+
+  it("A1 without a home folder from the core the Home row still has no root", () => {
+    expect(homeAt({ view: "home", activePath: null, homeFolder: null })).toEqual({ root: null, workspaceId: null, source: "none" });
+    expect(homeAt({ view: "app", activePath: null, homeFolder: null }).source).toBe("none");
   });
 });

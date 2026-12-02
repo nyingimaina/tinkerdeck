@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "R7",
+      "severity": "blocking",
+      "file": "src/App.explorer.test.tsx",
+      "line": 958,
+      "evidence": "The only R7 whole-window test ('leaving the editor roots the Home row at the home folder and never at the loose file's folder again') opens the loose file, leaves the editor for the Home view and then a workspace, and stops there. The 'A2: going Home and back to the editor keeps every open editor tab' test (line 465) does return but never opens the Home row or asserts its root. No test returns to the editor with the same loose front tab and asserts the Home explorer re-roots at that file's folder (E:\\loose), so a regression where the Home row keeps the home folder after returning would not fail any test.",
+      "description": "R7 acceptance line 3 ('Returning to the editor with the same loose file again roots the Home row at that file's folder') has no test. Add a test that, after switching Home/workspace and back to the editor with the same loose tab, asserts the Home row's explorer re-reads that file's folder."
+    },
+    {
+      "cites": "R9",
+      "severity": "advisory",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "line": 368,
+      "evidence": "R9-named restart tests only cover the Home row ('the Home row starts collapsed again after a restart' and 'a pane collapse and expand keeps the Home row state for the session'). The workspace/files half of R9 acceptance 1 is proven only by R1/R3-tagged tests (App.explorer.test.tsx:819 expands a Files row then reloads; no test collapses a workspace before the remount).",
+      "description": "Coverage note, not a blocker: add an R9-named test that collapses a workspace, remounts, and asserts it opens expanded along with its Files row collapsed, so the workspace/files part of R9's restart default is tied to its own requirement id."
+    }
+  ],
+  "verifications": []
+}

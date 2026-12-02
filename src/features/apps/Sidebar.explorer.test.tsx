@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { Sidebar } from "./Sidebar";
-import { filesPanelId } from "./SidebarWorkspaces";
+import { filesPanelId, homePanelId } from "./SidebarWorkspaces";
 import type { AppDef, TermState } from "../../state/model";
 
 const apps: AppDef[] = [
@@ -38,6 +38,7 @@ const renderSidebar = (props: Props = {}, list = apps) => {
       homeActive={false}
       {...h}
       renderExplorer={(id, active) => <Probe id={id} active={active} mounts={mounts} />}
+      renderHomeExplorer={(active) => <Probe id="home" active={active} mounts={mounts} />}
       {...props}
     />,
   );
@@ -181,6 +182,7 @@ function Pane({ startCollapsed = false }: { startCollapsed?: boolean }) {
       paneCollapsed={collapsed}
       onTogglePane={() => setCollapsed((c) => !c)}
       renderExplorer={(id, active) => <Probe id={id} active={active} mounts={mounts} />}
+      renderHomeExplorer={(active) => <Probe id="home" active={active} mounts={mounts} />}
     />
   );
 }
@@ -291,5 +293,134 @@ describe("the existing pane behaviour is unchanged (A2)", () => {
     const h = renderSidebar();
     await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(h.onTogglePane).toHaveBeenCalled();
+  });
+});
+
+describe("the bottom Home row (R6, R8, R9, A2)", () => {
+  const homeRowButton = () => screen.getByRole("button", { name: "Home" });
+  const homeToggle = () => screen.getByRole("button", { name: /home files/ });
+  const homePanel = () => document.getElementById(homePanelId);
+
+  it("R6: the Home row shows its active highlight when Home is the active view, like a workspace row", () => {
+    renderSidebar({ homeActive: true });
+    expect(homeRowButton().parentElement?.className).toMatch(/selected/);
+    expect(screen.getByText("Qonsol").parentElement?.parentElement?.className).toMatch(/selected/);
+  });
+
+  it("R6: the Home row has no active highlight when Home is not the active view", () => {
+    renderSidebar({ homeActive: false });
+    expect(homeRowButton().parentElement?.className).not.toMatch(/selected/);
+  });
+
+  it("R6: exactly one Home row sits below the last workspace's Files row", () => {
+    renderSidebar();
+    expect(screen.getAllByRole("button", { name: "Home" })).toHaveLength(1);
+    const home = homeRowButton();
+    const lastFiles = filesRow("pdfer");
+    expect(lastFiles.compareDocumentPosition(home) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("R6: the Home row starts collapsed and expanding it never selects Home", async () => {
+    const h = renderSidebar();
+    expect(homeToggle()).toHaveAttribute("aria-expanded", "false");
+    expect(homePanel()).toBeNull();
+    expect(h.mounts.home).toBeUndefined();
+
+    await userEvent.click(homeToggle());
+
+    expect(homeToggle()).toHaveAttribute("aria-expanded", "true");
+    expect(within(homePanel() as HTMLElement).getByText("tree home")).toBeInTheDocument();
+    expect(h.mounts.home).toBe(1);
+    expect(h.onHome).not.toHaveBeenCalled();
+  });
+
+  it("A2: a collapsed Home row creates no explorer, and collapsing removes it again", async () => {
+    const h = renderSidebar();
+    expect(homePanel()).toBeNull();
+
+    await userEvent.click(homeToggle());
+    expect(h.mounts.home).toBe(1);
+
+    await userEvent.click(homeToggle());
+    expect(homePanel()).toBeNull();
+    expect(h.mounts.home).toBe(1);
+
+    await userEvent.click(homeToggle());
+    expect(h.mounts.home).toBe(2);
+  });
+
+  it("R8: Collapse all leaves an expanded Home row expanded", async () => {
+    renderSidebar();
+    await userEvent.click(homeToggle());
+    await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+
+    expect(homeToggle()).toHaveAttribute("aria-expanded", "true");
+    expect(within(homePanel() as HTMLElement).getByText("tree home")).toBeInTheDocument();
+  });
+
+  it("R8: Collapse all leaves a collapsed Home row collapsed", async () => {
+    renderSidebar();
+    await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+
+    expect(homeToggle()).toHaveAttribute("aria-expanded", "false");
+    expect(homePanel()).toBeNull();
+  });
+
+  it("R8: with the Home row as the only item Collapse all still leaves its state alone", async () => {
+    renderSidebar({}, []);
+    await userEvent.click(homeToggle());
+    await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+
+    expect(homeToggle()).toHaveAttribute("aria-expanded", "true");
+    expect(homePanel()).not.toBeNull();
+  });
+
+  it("R9: the Home row starts collapsed again after a restart", async () => {
+    const first = renderSidebar();
+    await userEvent.click(homeToggle());
+    expect(homeToggle()).toHaveAttribute("aria-expanded", "true");
+    expect(Object.keys(localStorage).filter((key) => /fold|home/i.test(key))).toEqual([]);
+    first.unmount();
+
+    renderSidebar();
+    expect(screen.getByRole("button", { name: "Show home files" })).toHaveAttribute("aria-expanded", "false");
+    expect(homePanel()).toBeNull();
+  });
+
+  it("R9: a pane collapse and expand keeps the Home row state for the session", async () => {
+    render(<Pane />);
+    await userEvent.click(homeToggle());
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
+
+    expect(homeToggle()).toHaveAttribute("aria-expanded", "true");
+    expect(within(homePanel() as HTMLElement).getByText("tree home")).toBeInTheDocument();
+  });
+
+  it("R6: the Home row stays visible even when no explorer can be built", () => {
+    renderSidebar({ renderHomeExplorer: undefined });
+    expect(homeRowButton()).toBeInTheDocument();
+    expect(homeToggle()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("R6: the Home row's chevron visibly shows whether it is open", async () => {
+    renderSidebar();
+    expect(homeToggle()).toHaveTextContent("▸");
+
+    await userEvent.click(homeToggle());
+    expect(homeToggle()).toHaveTextContent("▾");
+
+    await userEvent.click(homeToggle());
+    expect(homeToggle()).toHaveTextContent("▸");
+  });
+
+  it("R6: a workspace's chevron visibly shows whether it is collapsed", async () => {
+    renderSidebar();
+    const toggle = () => screen.getByRole("button", { name: /^(Collapse|Expand) Qonsol$/ });
+    expect(toggle()).toHaveTextContent("▾");
+
+    await userEvent.click(toggle());
+    expect(toggle()).toHaveTextContent("▸");
   });
 });

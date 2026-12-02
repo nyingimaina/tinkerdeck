@@ -18,27 +18,29 @@
     },
     {
       "rule": "USR-006",
-      "count": 6,
+      "count": 7,
       "runs": [
         "20261126-115005",
         "20261127-072115",
         "20261129-064257",
         "20261129-085447",
-        "20261130-054025"
+        "20261130-054025",
+        "20261202-043047"
       ],
-      "lastDescription": "R2 acceptance 4 (confirm label meets 4.5:1 in both themes) and the accessibility NFR are broken at runtime in both light themes: the danger label drops to 3.47:1 / 3.90:1, and the test that claims to check both themes cannot fail because it",
-      "lastFile": "src/styles/global.css"
+      "lastDescription": "The Home row\u0027s only visual affordance for folding its explorer is a frozen question mark, so sighted users cannot tell whether the row is open and the control looks broken. Replace it with the same chevron glyphs the Files row uses (\u25BE open ",
+      "lastFile": "src/features/apps/SidebarWorkspaces.tsx"
     },
     {
       "rule": "USR-004",
-      "count": 4,
+      "count": 5,
       "runs": [
         "20261127-045127",
         "20261127-102350",
-        "20261128-090131"
+        "20261128-090131",
+        "20261202-043047"
       ],
-      "lastDescription": "R11 needs a failed save reported in the workspace, but surfacing every editor.error re-breaks the already-shipped REV-3 behaviour that an unrelated editor failure is never shown as this workspace\u0027s alert. Track the save failure explicitly (",
-      "lastFile": "src/App.tsx"
+      "lastDescription": "Moving the Home row down silently drops its active/selected highlight: when the Home view is active the row no longer looks selected as it did before and as workspace rows still do. Existing behaviour was changed without a characterization ",
+      "lastFile": "src/features/apps/SidebarWorkspaces.tsx"
     },
     {
       "rule": "A2",
@@ -53,14 +55,15 @@
     },
     {
       "rule": "A1",
-      "count": 3,
+      "count": 4,
       "runs": [
         "20261127-102350",
         "20261129-064257",
-        "20261130-155840"
+        "20261130-155840",
+        "20261202-043047"
       ],
-      "lastDescription": "A1 acceptance 2 requires the listing to be read only up to 2 MiB; there is no test with an oversized/chatty listing, so the byte cap could regress silently.",
-      "lastFile": "src-tauri/src/features/hakiri/models.rs"
+      "lastDescription": "Under StrictMode the Home row never receives the core\u0027s home folder, so R6/A1\u0027s \u0022no loose file -\u003E home folder\u0022 case is empty in dev (npm run tauri dev or any StrictMode render). Keep the request/result across the double-invoke (memoise the ",
+      "lastFile": "src/App.tsx"
     },
     {
       "rule": "TEST-001",
@@ -84,16 +87,17 @@
   "files": [
     {
       "path": "src/App.tsx",
-      "count": 12,
+      "count": 14,
       "runs": [
         "20261125-153618",
         "20261125-202512",
         "20261126-075013",
         "20261127-102350",
-        "20261128-090131"
+        "20261128-090131",
+        "20261202-043047"
       ],
-      "lastDescription": "R14\u0027s edge case \u0027The tab that was selected in the old workspace becomes the selected tab in the new owner\u0027s strip\u0027 fails whenever more than one tab changes owner at once: the wrong tab is selected and the editor silently switches file (and ",
-      "lastRule": "USR-004"
+      "lastDescription": "Under StrictMode the Home row never receives the core\u0027s home folder, so R6/A1\u0027s \u0022no loose file -\u003E home folder\u0022 case is empty in dev (npm run tauri dev or any StrictMode render). Keep the request/result across the double-invoke (memoise the ",
+      "lastRule": "A1"
     },
     {
       "path": "docs/ui-tidy-up-plan.md",
@@ -144,11 +148,12 @@
     },
     {
       "path": "src/App.explorer.test.tsx",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261126-075013"
+        "20261126-075013",
+        "20261202-043047"
       ],
-      "lastDescription": "R3 acceptance \u0027Clicking an image or other binary-preview file opens the editor\u0027s existing preview form\u0027 has no test at all. Add a test that lists an image/PDF in the explorer, clicks it, and asserts the editor\u0027s preview form is shown (e.g. ",
+      "lastDescription": "R7 acceptance line 3 (\u0027Returning to the editor with the same loose file again roots the Home row at that file\u0027s folder\u0027) has no test. Add a test that, after switching Home/workspace and back to the editor with the same loose tab, asserts th",
       "lastRule": ""
     },
     {
@@ -465,6 +470,15 @@
       ],
       "lastDescription": "R6 acceptance says the list is bounded to at most 500 models per tool, but the 500 bound has no test that could fail if it were removed. Add a core test feeding 501\u002B models for one tool (e.g. through models::list/list_with) and assert the r",
       "lastRule": "USR-003"
+    },
+    {
+      "path": "src/features/apps/SidebarWorkspaces.tsx",
+      "count": 2,
+      "runs": [
+        "20261202-043047"
+      ],
+      "lastDescription": "The Home row\u0027s only visual affordance for folding its explorer is a frozen question mark, so sighted users cannot tell whether the row is open and the control looks broken. Replace it with the same chevron glyphs the Files row uses (\u25BE open ",
+      "lastRule": "USR-006"
     }
   ],
   "absorbed": [
@@ -487,7 +501,8 @@
     "20261130-155840",
     "20261201-080611",
     "20261201-120106",
-    "20261201-184346"
+    "20261201-184346",
+    "20261202-043047"
   ],
   "promotionAsked": {}
 }

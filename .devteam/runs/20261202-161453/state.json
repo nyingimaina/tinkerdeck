@@ -1,0 +1,871 @@
+{
+  "runId": "20261202-161453",
+  "options": {
+    "browser": "end",
+    "visible": false,
+    "document": false,
+    "referenceFolders": [],
+    "grantedFolders": []
+  },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "3FFE331B4E46FCB239346221875A593BAB02FB981ED778D1CB763E3C3915FFA1",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
+  "isVerification": false,
+  "stageSeconds": {
+    "define": 276.43927849999994,
+    "design": 2000.3342862999998,
+    "build": 2274.1408939000003,
+    "challenge": 2231.6089083
+  },
+  "timeCapExtensions": {},
+  "stageClockStart": {
+    "design": 1262.3447947,
+    "define": 0.0138955,
+    "build": 2233.5326561,
+    "challenge": 2230.4458092,
+    "prove": 0
+  },
+  "featureRequest": "This is revision 2 of 2 of a larger feature. Build only this revision.\r\n\r\nThe whole feature, as the person asked for it:\r\n# Ctrl\u002BP quick file open (and 5 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nThe developer wants VS Code-style quick file open (Ctrl\u002BP) and project-wide text search (Ctrl\u002BShift\u002BF), which the app does not have: Ctrl\u002BP is unbound, the command palette only filters fixed action labels, and the backend reads a single folder level with no tree walk or content grep. This is one piece of work: a quick-file picker and a content-search panel, both scoped by default to the open workspace with one shared toggle to widen to all registered workspaces, and both results showing workspace name, relative path and (for text search) the matching snippet. The written spec had deliberately excluded project-wide search, so this reverses that recorded decision. In-file Ctrl\u002BF is believed to work already and is treated as a separate issue if it does not.\r\n\r\n## What to build or fix\r\n\r\n### 1. Ctrl\u002BP quick file open (confirmed)\r\nAdd a Ctrl\u002BP shortcut that opens a quick-file picker. It must list files from the current scope (open workspace by default; all registered workspaces when the shared toggle is on), filter as the user types, and let the user open the chosen file in the editor. Each row must show the workspace name and the file\u0027s path relative to that workspace\u0027s root. Add Ctrl\u002BP to the shared app shortcut registry.\r\n\r\nEvidence:\r\n- src/shared/shortcuts.ts:11-16 (only Ctrl\u002BB, F5, Ctrl\u002BShift\u002BP, Ctrl\u002BAlt\u002BT are registered)\r\n- src/shared/shortcuts.ts:36-43 (matcher knows only those shortcuts)\r\n- src/features/command-palette/CommandPalette.tsx:71-74 (palette filters fixed action labels only)\r\n- src/App.tsx:750-765 (\u0022Open file\u2026\u0022 runs the OS file picker)\r\n- src/state/useEditor.ts:408-414\r\n- src/state/model.ts:34-36 (each workspace has a display name and a root path)\r\n- src/App.tsx:133,511 (App holds the full workspace list)\r\n\r\n### 2. Ctrl\u002BShift\u002BF project-wide content search (confirmed)\r\nAdd a Ctrl\u002BShift\u002BF shortcut that opens a text-search panel over the current scope (open workspace by default; all registered workspaces when the shared toggle is on). Results must show workspace name, relative path, and the matching line/snippet, and selecting a result should open that file at the match. Add Ctrl\u002BShift\u002BF to the shared app shortcut registry.\r\n\r\nEvidence:\r\n- src/shared/shortcuts.ts:11-16 (Ctrl\u002BShift\u002BF not registered)\r\n- src-tauri/src/features/explorer/commands.rs:186-191 (explorer reads one folder level only)\r\n- src-tauri/src/features/explorer/mod.rs:78 (single-level read_dir command)\r\n- git grep for walkdir/read_dir/grep/search in src-tauri returned only this single-level read_dir and editor index code (no tree walk or content search exists)\r\n- BRS-app-launcher.md:358 (spec explicitly excluded project-wide search; this reverses that decision)\r\n\r\n### 3. Backend tree-walk command for file listing and content search (confirmed)\r\nAdd a backend command that walks a workspace root recursively, for both the quick-file list and content search. It must skip the existing hidden-folder names (node_modules, .git, target, dist) by reusing HIDDEN_NAMES rather than a new list, and respect the existing hidden-files setting. It must skip binary files when searching contents. It should be bounded (see open questions on the result cap).\r\n\r\nEvidence:\r\n- src-tauri/src/features/explorer/commands.rs:186-191 (only a single-level listing command exists)\r\n- src-tauri/src/features/explorer/mod.rs:14 (HIDDEN_NAMES list)\r\n- src-tauri/src/features/explorer/mod.rs:57-59 (existing hidden-filter handling)\r\n- src-tauri/src/features/explorer/mod.rs:78\r\n\r\n### 4. Shared scope toggle: open workspace vs all workspaces (confirmed)\r\nOne toggle control, shared by both the quick-file picker and the content-search panel, switches scope between the open workspace and all registered workspaces. Default is the open workspace. Reuse the Files header\u0027s aria-pressed toggle pattern for the control. No new backend data is needed for the workspace list or names.\r\n\r\nEvidence:\r\n- src/features/explorer/ExplorerPanel.tsx:419-427 (existing aria-pressed toggle to copy)\r\n- src/state/model.ts:34-36 (workspace name \u002B root)\r\n- src/App.tsx:133,511 (App holds the full workspace list)\r\n- src-tauri/src/features/explorer/root.ts:4-5,26-33 (explorer rooted at selected workspace root; \u0022current workspace\u0022 is well-defined)\r\n- src/state/model.ts:36 (every workspace has a root)\r\n\r\n### 5. Palette row layout: add workspace, relative path, snippet (confirmed)\r\nExtend the palette row so a result can show the workspace name, the path relative to the workspace root, and (for text search) the matching snippet. Today a row is only a label plus one trailing hint, so these need new row fields and markup/CSS.\r\n\r\nEvidence:\r\n- src/features/command-palette/CommandPalette.tsx:100-125 (row is label \u002B one trailing hint)\r\n- src/features/command-palette/CommandPalette.module.css:87-93\r\n\r\n### 6. Terminal must not swallow the new shortcuts (confirmed)\r\nAny new Ctrl\u002BP / Ctrl\u002BShift\u002BF binding must be added to the shared shortcut registry so a focused terminal passes the key back to the app instead of consuming it.\r\n\r\nEvidence:\r\n- src/features/terminals/TerminalHost.tsx:75-78 (key passed back only when isAppShortcut matches)\r\n- src/shared/shortcuts.ts:49-51\r\n\r\n## Not part of this\r\n- In-file Ctrl\u002BF find: CodeMirror binds Mod-f via searchKeymap (src/features/editor/CodeSurface.tsx:17,90; CHANGELOG.md:44) and the app key handler lets unmatched keys through (src/App.tsx:272-278), so in-file find is expected to work. If it does nothing with the editor focused, treat that as a separate in-file bug and investigate it on its own.\r\n- Search-and-replace across files (only search is requested).\r\n- OS-wide / whole-disk search beyond registered workspace roots.\r\n- Reversing the spec decision in BRS-app-launcher.md:358 is acknowledged as part of this work, not a separate task.\r\n\r\n## Not settled yet (do not treat as fact)\r\n- Exact result cap (200 per search was proposed but not confirmed by the developer).\r\n- Case sensitivity: case-insensitive search was proposed but not explicitly confirmed.\r\n- Whether the hidden-files setting should hide hidden files from quick-file results as well as content search (it was stated for the tree walk but not pinned per-surface).\r\n- Whether the scope toggle\u0027s on/off state should persist between sessions.\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: A user can press Ctrl\u002BP to open a quick-open palette, type part of a file name, and open the matching file. The palette searches either the current workspace or all registered workspaces, and every result shows which workspace it belongs to and its relative path.\r\n  - Done when: Pressing Ctrl\u002BP opens the quick-open palette.\r\n  - Done when: Typing a file name fragment lists matching files and shows each result\u0027s workspace name and relative path.\r\n  - Done when: The palette has a toggle that switches results between the current workspace and all registered workspaces.\r\n  - Done when: Choosing a result opens that file in the editor.\r\n- **R2**: A user can press Ctrl\u002BShift\u002BF to search text across the contents of files and see which files and lines match. Search covers either the current workspace or all registered workspaces, and every match shows its workspace name, relative path and the matching line or snippet.\r\n  - Done when: Pressing Ctrl\u002BShift\u002BF opens a workspace search view.\r\n  - Done when: Entering a search term lists the files that contain it together with their matching lines, labelled by workspace name and relative path.\r\n  - Done when: The search view has a toggle that switches scope between the current workspace and all registered workspaces.\r\n  - Done when: Selecting a match opens the file at the matching line.\r\n- **R3**: A user can press Ctrl\u002BF to find text within the currently open file and move between matches.\r\n  - Done when: Pressing Ctrl\u002BF opens the find box for the currently open file.\r\n  - Done when: Typing a term highlights its matches in the open file and shows the match count.\r\n  - Done when: Pressing Enter moves to the next match.\r\n- **R4**: Both quick open and content search open scoped to the current workspace by default, and a single UI control shared by both toggles them to search all registered workspaces; switching it should update results as fast as possible and the control must show which scope is active.\r\n  - Done when: The same toggle state applies to both quick open and content search.\r\n  - Done when: Both quick open and content search start with the current workspace scope; turning the toggle on widens them to every registered workspace.\r\n  - Done when: Turning the toggle on makes results include files from every registered workspace; turning it off limits results to the current workspace.\r\n  - Done when: The control visibly shows whether all-workspace scope is active.\r\n  - Done when: Switching the toggle updates the results for the current query without the user reopening the palette or retyping.\r\n\r\nNot part of this: Replacing text across the workspace (find and replace).; Searching files outside the registered workspaces, such as arbitrary folders that were never registered in the app.; Remembering search terms or the chosen scope after the app restarts.; Using the operating-system file picker as a substitute for quick open.\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiVGhlIGRldmVsb3BlciB3YW50cyBrZXlib2FyZC1kcml2ZW4gbmF2aWdhdGlvbiBhbmQgc2VhcmNoIGluIHRoZSBhcHAgYnVpbHQgdG9nZXRoZXIgYXMgb25lIHBpZWNlOiBhIEN0cmxcdTAwMkJQIHF1aWNrLW9wZW4gcGFsZXR0ZSB0byBqdW1wIHRvIGZpbGVzIGJ5IG5hbWUgYW5kIGEgQ3RybFx1MDAyQlNoaWZ0XHUwMDJCRiBzZWFyY2ggYWNyb3NzIGZpbGUgY29udGVudHMuIEEgc2luZ2xlIHNjb3BlIHRvZ2dsZSBzd2l0Y2hlcyBib3RoIGJldHdlZW4gdGhlIGN1cnJlbnQgd29ya3NwYWNlIGFuZCBhbGwgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzLCBldmVyeSByZXN1bHQgaXMgbGFiZWxsZWQgd2l0aCBpdHMgd29ya3NwYWNlIG5hbWUgYW5kIHJlbGF0aXZlIHBhdGgsIGFuZCBjb250ZW50LXNlYXJjaCByZXN1bHRzIGFsc28gc2hvdyB0aGUgbWF0Y2hpbmcgbGluZSBvciBzbmlwcGV0LiBUaGUgZGV2ZWxvcGVyIGhhcyBub3cgc2V0dGxlZCB0aGUgbGFzdCBvcGVuIHNjb3BlIHBvaW50OiBib3RoIHNlYXJjaGVzIG9wZW4gc2NvcGVkIHRvIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBmaXJzdCwgYW5kIHRoZSBzaGFyZWQgdG9nZ2xlIHdpZGVucyB0aGVtIHRvIGFsbCByZWdpc3RlcmVkIHdvcmtzcGFjZXMuIFRoZSBhc3Npc3RhbnQgY29uZmlybWVkIHRoYXQgbmVpdGhlciBzZWFyY2ggZXhpc3RzIHRvZGF5LCB0aGF0IHRoZSBjb21tYW5kIHBhbGV0dGUgb25seSBmaWx0ZXJzIGZpeGVkIGFjdGlvbiBuYW1lcywgdGhhdCB0aGUgZXhwbG9yZXIgb25seSByZWFkcyBvbmUgZGlyZWN0b3J5IGxldmVsLCBhbmQgdGhhdCBhbnkgbmV3IHNob3J0Y3V0IG11c3QgZ28gdGhyb3VnaCB0aGUgc2hhcmVkIGFwcCBzaG9ydGN1dCByZWdpc3RyeSBzbyBhIGZvY3VzZWQgdGVybWluYWwgZG9lcyBub3Qgc3dhbGxvdyBpdC4gVGhlIGFzc2lzdGFudCBwcm9wb3NlZCBvbmUgdHJlZS13YWxrIGJhY2tlbmQgY29tbWFuZCB0aGF0IHNraXBzIG5vZGVfbW9kdWxlcywgLmdpdCwgdGFyZ2V0IGFuZCBkaXN0IGFuZCByZXNwZWN0cyB0aGUgZXhpc3RpbmcgaGlkZGVuLWZpbGVzIHNldHRpbmcsIGFuZCBzdWdnZXN0ZWQgYSAyMDAtcmVzdWx0IGNhcCwgY2FzZS1pbnNlbnNpdGl2ZSBtYXRjaGluZyBhbmQgc2tpcHBpbmcgYmluYXJ5IGZpbGVzLCBidXQgdGhlIGRldmVsb3BlciBoYXMgbm90IHlldCBhZ3JlZWQgdG8gdGhvc2UgdGhyZWUgbGltaXRzLiBDdHJsXHUwMDJCRiBpbi1maWxlIGZpbmQgYXBwZWFycyB0byB3b3JrIHRocm91Z2ggdGhlIGVkaXRvciBhbHJlYWR5OyBpZiBpdCB0cnVseSBkb2VzIG5vdGhpbmcgaXQgaXMgYSBzZXBhcmF0ZSBkZWZlY3QuIiwicmVxdWlyZW1lbnRzIjpbeyJpZCI6IlIxIiwidGV4dCI6IkEgdXNlciBjYW4gcHJlc3MgQ3RybFx1MDAyQlAgdG8gb3BlbiBhIHF1aWNrLW9wZW4gcGFsZXR0ZSwgdHlwZSBwYXJ0IG9mIGEgZmlsZSBuYW1lLCBhbmQgb3BlbiB0aGUgbWF0Y2hpbmcgZmlsZS4gVGhlIHBhbGV0dGUgc2VhcmNoZXMgZWl0aGVyIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBvciBhbGwgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzLCBhbmQgZXZlcnkgcmVzdWx0IHNob3dzIHdoaWNoIHdvcmtzcGFjZSBpdCBiZWxvbmdzIHRvIGFuZCBpdHMgcmVsYXRpdmUgcGF0aC4iLCJhY2NlcHRhbmNlIjpbIlByZXNzaW5nIEN0cmxcdTAwMkJQIG9wZW5zIHRoZSBxdWljay1vcGVuIHBhbGV0dGUuIiwiVHlwaW5nIGEgZmlsZSBuYW1lIGZyYWdtZW50IGxpc3RzIG1hdGNoaW5nIGZpbGVzIGFuZCBzaG93cyBlYWNoIHJlc3VsdFx1MDAyN3Mgd29ya3NwYWNlIG5hbWUgYW5kIHJlbGF0aXZlIHBhdGguIiwiVGhlIHBhbGV0dGUgaGFzIGEgdG9nZ2xlIHRoYXQgc3dpdGNoZXMgcmVzdWx0cyBiZXR3ZWVuIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBhbmQgYWxsIHJlZ2lzdGVyZWQgd29ya3NwYWNlcy4iLCJDaG9vc2luZyBhIHJlc3VsdCBvcGVucyB0aGF0IGZpbGUgaW4gdGhlIGVkaXRvci4iXSwicmF0aW9uYWxlIjoiRmluZGluZyBhIGZpbGUgYnkgY2xpY2tpbmcgdGhyb3VnaCB0aGUgZmlsZSB0cmVlIGlzIHNsb3csIGFuZCB0aGUgdXNlciBvZnRlbiBuZWVkcyB0byByZWFjaCBhIGZpbGUgaW4gYSBkaWZmZXJlbnQgcmVnaXN0ZXJlZCB3b3Jrc3BhY2U7IGEga2V5Ym9hcmQtZmlyc3QgcXVpY2sgb3BlbiB3aXRoIHZpc2libGUgd29ya3NwYWNlIGFuZCBwYXRoIGNvbnRleHQgbGV0cyB0aGVtIGp1bXAgc3RyYWlnaHQgdG8gaXQuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiV2hlbiBubyBmaWxlIG1hdGNoZXMsIHRoZSBwYWxldHRlIHNob3dzIGFuIGVtcHR5IHN0YXRlIGFuZCBzdGF5cyBvcGVuLiIsIlByZXNzaW5nIEVzY2FwZSBjbG9zZXMgdGhlIHBhbGV0dGUgd2l0aG91dCBjaGFuZ2luZyB0aGUgb3BlbiBmaWxlLiIsIkN0cmxcdTAwMkJQIHdvcmtzIGV2ZW4gd2hlbiBrZXlib2FyZCBmb2N1cyBpcyBpbnNpZGUgdGhlIGludGVncmF0ZWQgdGVybWluYWwuIiwiV2hlbiBzY29wZWQgdG8gYWxsIHJlZ2lzdGVyZWQgd29ya3NwYWNlcywgdGhlIHNhbWUgZmlsZSBuYW1lIGluIHR3byB3b3Jrc3BhY2VzIGFwcGVhcnMgYXMgdHdvIGRpc3RpbmN0IHJlc3VsdHMsIGVhY2ggbGFiZWxsZWQgd2l0aCBpdHMgd29ya3NwYWNlLiIsIlN3aXRjaGluZyB0aGUgc2NvcGUgdG9nZ2xlIHVwZGF0ZXMgdGhlIHJlc3VsdCBsaXN0IGZvciB0aGUgY3VycmVudCBxdWVyeSB3aXRob3V0IHRoZSB1c2VyIHJldHlwaW5nIGl0LiJdLCJwaXRmYWxscyI6WyJQcmVzc2luZyBDdHJsXHUwMDJCUCB3aGlsZSB0aGUgaW50ZWdyYXRlZCB0ZXJtaW5hbCBoYXMgZm9jdXMgbXVzdCBzdGlsbCBvcGVuIHRoZSBwYWxldHRlIGluc3RlYWQgb2YgYmVpbmcgY29uc3VtZWQgYnkgdGhlIHRlcm1pbmFsLiIsIlRoZSBwYWxldHRlIG11c3Qgbm90IGZhbGwgYmFjayB0byB0aGUgb3BlcmF0aW5nLXN5c3RlbSBmaWxlIHBpY2tlci4iLCJBIHJlc3VsdCBmcm9tIGFub3RoZXIgd29ya3NwYWNlIG11c3QgbmV2ZXIgbG9vayBpZGVudGljYWwgdG8gYSByZXN1bHQgZnJvbSB0aGUgY3VycmVudCB3b3Jrc3BhY2U7IGl0cyB3b3Jrc3BhY2UgYW5kIHBhdGggbXVzdCBzdGF5IHZpc2libGUuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjIiLCJ0ZXh0IjoiQSB1c2VyIGNhbiBwcmVzcyBDdHJsXHUwMDJCU2hpZnRcdTAwMkJGIHRvIHNlYXJjaCB0ZXh0IGFjcm9zcyB0aGUgY29udGVudHMgb2YgZmlsZXMgYW5kIHNlZSB3aGljaCBmaWxlcyBhbmQgbGluZXMgbWF0Y2guIFNlYXJjaCBjb3ZlcnMgZWl0aGVyIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBvciBhbGwgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzLCBhbmQgZXZlcnkgbWF0Y2ggc2hvd3MgaXRzIHdvcmtzcGFjZSBuYW1lLCByZWxhdGl2ZSBwYXRoIGFuZCB0aGUgbWF0Y2hpbmcgbGluZSBvciBzbmlwcGV0LiIsImFjY2VwdGFuY2UiOlsiUHJlc3NpbmcgQ3RybFx1MDAyQlNoaWZ0XHUwMDJCRiBvcGVucyBhIHdvcmtzcGFjZSBzZWFyY2ggdmlldy4iLCJFbnRlcmluZyBhIHNlYXJjaCB0ZXJtIGxpc3RzIHRoZSBmaWxlcyB0aGF0IGNvbnRhaW4gaXQgdG9nZXRoZXIgd2l0aCB0aGVpciBtYXRjaGluZyBsaW5lcywgbGFiZWxsZWQgYnkgd29ya3NwYWNlIG5hbWUgYW5kIHJlbGF0aXZlIHBhdGguIiwiVGhlIHNlYXJjaCB2aWV3IGhhcyBhIHRvZ2dsZSB0aGF0IHN3aXRjaGVzIHNjb3BlIGJldHdlZW4gdGhlIGN1cnJlbnQgd29ya3NwYWNlIGFuZCBhbGwgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzLiIsIlNlbGVjdGluZyBhIG1hdGNoIG9wZW5zIHRoZSBmaWxlIGF0IHRoZSBtYXRjaGluZyBsaW5lLiJdLCJyYXRpb25hbGUiOiJUaGUgdXNlciBuZWVkcyB0byBmaW5kIHdoZXJlIHNvbWV0aGluZyBpcyBkZWZpbmVkIG9yIHVzZWQgYWNyb3NzIGEgcHJvamVjdCwgYW5kIHNvbWV0aW1lcyBhY3Jvc3MgZXZlcnkgcmVnaXN0ZXJlZCB3b3Jrc3BhY2UsIHNvIGEgY29udGVudCBzZWFyY2ggdGhhdCBuYW1lcyB0aGUgc291cmNlIHdvcmtzcGFjZSBhbmQgcGF0aCByZW1vdmVzIGd1ZXNzd29yay4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJBIHNlYXJjaCB3aXRoIG5vIG1hdGNoZXMgc2hvd3MgYSBjbGVhciBuby1yZXN1bHRzIG1lc3NhZ2UuIiwiQSBzZWFyY2ggdGhhdCBpcyBzdGlsbCBydW5uaW5nIHNob3dzIGEgbG9hZGluZyBzdGF0ZSBhbmQgY2FuIGJlIGNhbmNlbGxlZC4iLCJCaW5hcnkgb3IgdW5yZWFkYWJsZSBmaWxlcyBhcmUgc2tpcHBlZCB3aXRob3V0IGJyZWFraW5nIHRoZSBzZWFyY2guIiwiR2VuZXJhdGVkIGFuZCB2ZW5kb3IgZGlyZWN0b3JpZXMgc3VjaCBhcyAuZ2l0LCBub2RlX21vZHVsZXMsIHRhcmdldCBhbmQgZGlzdCBhcmUgc2tpcHBlZCwgYW5kIGZpbGVzIGhpZGRlbiBieSB0aGUgZXhpc3RpbmcgaGlkZGVuLWZpbGVzIHNldHRpbmcgYXJlIG5vdCBzZWFyY2hlZC4iLCJXaGVuIHNjb3BlZCB0byBhbGwgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzLCBtYXRjaGVzIGZyb20gZGlmZmVyZW50IHdvcmtzcGFjZXMgcmVtYWluIGNsZWFybHkgYXR0cmlidXRhYmxlIHRvIHRoZWlyIHdvcmtzcGFjZS4iLCJTd2l0Y2hpbmcgc2NvcGUgdXBkYXRlcyB0aGUgcmVzdWx0cyBmb3IgdGhlIGN1cnJlbnQgcXVlcnkgd2l0aG91dCB0aGUgdXNlciByZXR5cGluZyBpdC4iLCJJZiBvbmUgcmVnaXN0ZXJlZCB3b3Jrc3BhY2UgaXMgdW5hdmFpbGFibGUgb3IgdW5yZWFkYWJsZSwgdGhlIHNlYXJjaCBjb250aW51ZXMgb3ZlciB0aGUgcmVzdCBhbmQgcmVwb3J0cyB3aGljaCB3b3Jrc3BhY2UgY291bGQgbm90IGJlIHNlYXJjaGVkLiJdLCJwaXRmYWxscyI6WyJQcmVzc2luZyBDdHJsXHUwMDJCU2hpZnRcdTAwMkJGIHdoaWxlIHRoZSBpbnRlZ3JhdGVkIHRlcm1pbmFsIGhhcyBmb2N1cyBtdXN0IHN0aWxsIG9wZW4gd29ya3NwYWNlIHNlYXJjaCBpbnN0ZWFkIG9mIGJlaW5nIGNvbnN1bWVkIGJ5IHRoZSB0ZXJtaW5hbC4iLCJXb3Jrc3BhY2Ugc2VhcmNoIG11c3Qgd2FsayB0aGUgd2hvbGUgd29ya3NwYWNlLCBub3Qgc3RvcCBhdCB0aGUgb25lIGRpcmVjdG9yeSBsZXZlbCB0aGUgZXhwbG9yZXIgbGlzdGluZyByZWFkcy4iLCJBbGwtd29ya3NwYWNlIHJlc3VsdHMgbXVzdCBub3QgYmx1ciB0b2dldGhlciByZXN1bHRzIGZyb20gZGlmZmVyZW50IHdvcmtzcGFjZXM7IGVhY2ggbWF0Y2ggbmVlZHMgaXRzIHdvcmtzcGFjZSBhbmQgcGF0aCBjb250ZXh0LiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlIzIiwidGV4dCI6IkEgdXNlciBjYW4gcHJlc3MgQ3RybFx1MDAyQkYgdG8gZmluZCB0ZXh0IHdpdGhpbiB0aGUgY3VycmVudGx5IG9wZW4gZmlsZSBhbmQgbW92ZSBiZXR3ZWVuIG1hdGNoZXMuIiwiYWNjZXB0YW5jZSI6WyJQcmVzc2luZyBDdHJsXHUwMDJCRiBvcGVucyB0aGUgZmluZCBib3ggZm9yIHRoZSBjdXJyZW50bHkgb3BlbiBmaWxlLiIsIlR5cGluZyBhIHRlcm0gaGlnaGxpZ2h0cyBpdHMgbWF0Y2hlcyBpbiB0aGUgb3BlbiBmaWxlIGFuZCBzaG93cyB0aGUgbWF0Y2ggY291bnQuIiwiUHJlc3NpbmcgRW50ZXIgbW92ZXMgdG8gdGhlIG5leHQgbWF0Y2guIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgcmVwb3J0cyB0aGF0IEN0cmxcdTAwMkJGIGRvZXMgbm90IGZpbmQgdGV4dCBpbiB0aGUgb3BlbiBmaWxlLCBldmVuIHRob3VnaCB0aGUgZWRpdG9yIGFscmVhZHkgYWR2ZXJ0aXNlcyBmaW5kIGFuZCByZXBsYWNlLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkEgdGVybSB3aXRoIG5vIG1hdGNoZXMgaW4gdGhlIG9wZW4gZmlsZSBzaG93cyBhIG5vLXJlc3VsdHMgaW5kaWNhdGlvbiBhbmQgbGVhdmVzIHRoZSBmaWxlIHVuY2hhbmdlZC4iLCJDbG9zaW5nIHRoZSBmaW5kIGJveCBsZWF2ZXMgdGhlIGZpbGUgYW5kIGl0cyBjb250ZW50cyB1bmNoYW5nZWQuIl0sInBpdGZhbGxzIjpbIklmIGluLWZpbGUgZmluZCB0cnVseSBkb2VzIG5vdGhpbmcsIHRyZWF0IGl0IGFzIGEgc2VwYXJhdGUgaW4tZmlsZSBkZWZlY3QgYW5kIGRvIG5vdCBjb25mbGF0ZSBpdCB3aXRoIHdvcmtzcGFjZS13aWRlIHNlYXJjaC4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNCIsInRleHQiOiJCb3RoIHF1aWNrIG9wZW4gYW5kIGNvbnRlbnQgc2VhcmNoIG9wZW4gc2NvcGVkIHRvIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBieSBkZWZhdWx0LCBhbmQgYSBzaW5nbGUgVUkgY29udHJvbCBzaGFyZWQgYnkgYm90aCB0b2dnbGVzIHRoZW0gdG8gc2VhcmNoIGFsbCByZWdpc3RlcmVkIHdvcmtzcGFjZXM7IHN3aXRjaGluZyBpdCBzaG91bGQgdXBkYXRlIHJlc3VsdHMgYXMgZmFzdCBhcyBwb3NzaWJsZSBhbmQgdGhlIGNvbnRyb2wgbXVzdCBzaG93IHdoaWNoIHNjb3BlIGlzIGFjdGl2ZS4iLCJhY2NlcHRhbmNlIjpbIlRoZSBzYW1lIHRvZ2dsZSBzdGF0ZSBhcHBsaWVzIHRvIGJvdGggcXVpY2sgb3BlbiBhbmQgY29udGVudCBzZWFyY2guIiwiQm90aCBxdWljayBvcGVuIGFuZCBjb250ZW50IHNlYXJjaCBzdGFydCB3aXRoIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBzY29wZTsgdHVybmluZyB0aGUgdG9nZ2xlIG9uIHdpZGVucyB0aGVtIHRvIGV2ZXJ5IHJlZ2lzdGVyZWQgd29ya3NwYWNlLiIsIlR1cm5pbmcgdGhlIHRvZ2dsZSBvbiBtYWtlcyByZXN1bHRzIGluY2x1ZGUgZmlsZXMgZnJvbSBldmVyeSByZWdpc3RlcmVkIHdvcmtzcGFjZTsgdHVybmluZyBpdCBvZmYgbGltaXRzIHJlc3VsdHMgdG8gdGhlIGN1cnJlbnQgd29ya3NwYWNlLiIsIlRoZSBjb250cm9sIHZpc2libHkgc2hvd3Mgd2hldGhlciBhbGwtd29ya3NwYWNlIHNjb3BlIGlzIGFjdGl2ZS4iLCJTd2l0Y2hpbmcgdGhlIHRvZ2dsZSB1cGRhdGVzIHRoZSByZXN1bHRzIGZvciB0aGUgY3VycmVudCBxdWVyeSB3aXRob3V0IHRoZSB1c2VyIHJlb3BlbmluZyB0aGUgcGFsZXR0ZSBvciByZXR5cGluZy4iXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciB3YW50cyBvbmUgZmFzdCB3YXkgdG8gd2lkZW4gb3IgbmFycm93IGJvdGggc2VhcmNoZXMgcmF0aGVyIHRoYW4gc2VwYXJhdGUgY29udHJvbHMsIHdhbnRzIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBzaG93biBmaXJzdCBzbyB0aGUgY29tbW9uIGNhc2Ugc3RheXMgZm9jdXNlZCwgYW5kIHdhbnRzIHRvIHNlZSBhdCBhIGdsYW5jZSB3aGV0aGVyIHJlc3VsdHMgY2FuIGNvbWUgZnJvbSBvdXRzaWRlIHRoZSBjdXJyZW50IHdvcmtzcGFjZS4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJPbiBmaXJzdCBvcGVuaW5nIHF1aWNrIG9wZW4gb3IgY29udGVudCBzZWFyY2ggd2l0aCB0aGUgdG9nZ2xlIG9mZiwgcmVzdWx0cyBjb21lIG9ubHkgZnJvbSB0aGUgY3VycmVudCB3b3Jrc3BhY2UuIiwiV2l0aCBvbmx5IG9uZSByZWdpc3RlcmVkIHdvcmtzcGFjZSwgdHVybmluZyB0aGUgdG9nZ2xlIG9uIHNob3dzIHRoZSBzYW1lIGZpbGVzIGFzIHRoZSBjdXJyZW50IHdvcmtzcGFjZSB3aXRob3V0IGR1cGxpY2F0aW5nIHJlc3VsdHMuIiwiSWYgYSByZWdpc3RlcmVkIHdvcmtzcGFjZSBpcyBtaXNzaW5nIG9yIHVucmVhZGFibGUsIHR1cm5pbmcgdGhlIHRvZ2dsZSBvbiBzdGlsbCBzZWFyY2hlcyB0aGUgcmVtYWluaW5nIHdvcmtzcGFjZXMgYW5kIHRoZSBmYWlsdXJlIGRvZXMgbm90IGJyZWFrIHRoZSBzZWFyY2guIiwiVG9nZ2xpbmcgd2hpbGUgYSBjb250ZW50IHNlYXJjaCBpcyBydW5uaW5nIHJlcGxhY2VzIHRoZSBpbi1mbGlnaHQgcmVzdWx0cyBzbyBzdGFsZSByZXN1bHRzIGZyb20gdGhlIHByZXZpb3VzIHNjb3BlIGFyZSBub3Qgc2hvd24uIl0sInBpdGZhbGxzIjpbIlRoZSB0b2dnbGUgbXVzdCBub3QgcmVxdWlyZSB0aGUgdXNlciB0byBjbG9zZSBhbmQgcmVvcGVuIHRoZSBwYWxldHRlIG9yIHNlYXJjaCB2aWV3LiIsIlRvZ2dsaW5nIG11c3Qgbm90IHNpbGVudGx5IGRyb3AgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzIHRoYXQgYXJlIHByZXNlbnQuIiwiVGhlIHRvZ2dsZSBtdXN0IG5vdCBiZSBhIHNlcGFyYXRlIGNvbnRyb2wgaW4gZWFjaCBzZWFyY2ggc3VyZmFjZSB3aXRoIGluZGVwZW5kZW50IHN0YXRlOyBib3RoIG11c3QgcmVmbGVjdCB0aGUgc2FtZSBzY29wZS4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119XSwicXVlc3Rpb25zIjpbXSwiY292ZXJhZ2UiOlt7InRvcGljIjoidXNlcnMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IldobyBtYXkgdXNlIHRoZSBhcHAgYW5kIHdoZXRoZXIgdGhlcmUgYXJlIGRpc3RpbmN0IHJvbGVzIHdhcyBub3QgZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJkYXRhIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJTY29wZSBpcyBhbnN3ZXJlZCBhcyBvbmUgc2hhcmVkIHRvZ2dsZSBiZXR3ZWVuIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBhbmQgYWxsIHJlZ2lzdGVyZWQgd29ya3NwYWNlcywgd2l0aCB0aGUgY3VycmVudCB3b3Jrc3BhY2Ugc2hvd24gZmlyc3QgYnkgZGVmYXVsdDsgcmVzdWx0cyBtdXN0IGNhcnJ5IHdvcmtzcGFjZSwgcmVsYXRpdmUgcGF0aCBhbmQgKGZvciBjb250ZW50IHNlYXJjaCkgdGhlIG1hdGNoaW5nIGxpbmUgb3Igc25pcHBldC4gV2hldGhlciBzZWFyY2ggaW5kZXhlcyBmaWxlcyBvciByZWFkcyB0aGVtIG9uIGRlbWFuZCByZW1haW5zIHVuZGVjaWRlZCwgYW5kIHRoZSBwcm9wb3NlZCAyMDAtcmVzdWx0IGNhcCBpcyBub3QgYWdyZWVkLiJ9LHsidG9waWMiOiJwZXJtaXNzaW9ucyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiTm90IGRpc2N1c3NlZDsgdGhlIGFwcCBpcyBiZWluZyB0YWxrZWQgYWJvdXQgYXMgd29ya2luZyBhZ2FpbnN0IGxvY2FsIHdvcmtzcGFjZXMuIn0seyJ0b3BpYyI6InZhbGlkYXRpb24iLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IkVtcHR5IHF1ZXJpZXMsIGNhc2Ugc2Vuc2l0aXZpdHkgYW5kIHJlZ3VsYXItZXhwcmVzc2lvbiBpbnB1dCB3ZXJlIG5vdCBhZ3JlZWQ7IHRoZSBhc3Npc3RhbnQgcHJvcG9zZWQgY2FzZS1pbnNlbnNpdGl2ZSBtYXRjaGluZyBidXQgdGhlIGRldmVsb3BlciBoYXMgbm90IGNvbmZpcm1lZCBpdC4gQmluYXJ5IGFuZCB1bnJlYWRhYmxlIGZpbGVzIGFyZSBleHBlY3RlZCB0byBiZSBza2lwcGVkLiJ9LHsidG9waWMiOiJzdGF0ZXMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IlIxIGhhcyBhbiBlbXB0eSBzdGF0ZSwgUjIgaGFzIGxvYWRpbmcsIGNhbmNlbCBhbmQgbm8tcmVzdWx0cyBzdGF0ZXMsIGFuZCBSNCBub3cgaGFzIGEgZGVmaW5lZCBkZWZhdWx0IHNjb3BlIHBsdXMgYW4gYWN0aXZlLXNjb3BlIHN0YXRlOyBlcnJvciBiZWhhdmlvdXIgYW5kIHN1Y2Nlc3MgYWZmb3JkYW5jZXMgZWxzZXdoZXJlIHdlcmUgbm90IGRpc2N1c3NlZC4ifSx7InRvcGljIjoiZHVwbGljYXRlcyIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6IlRoZSBmZWF0dXJlIHJlYWRzIGFuZCBvcGVucyBleGlzdGluZyBmaWxlczsgaXQgY3JlYXRlcyBubyByZWNvcmRzLCBzbyBkdXBsaWNhdGUgc3VibWlzc2lvbiBkb2VzIG5vdCBhcHBseS4ifSx7InRvcGljIjoidm9sdW1lIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJUaGUgc2NvcGUgY2FuIG5vdyBzcGFuIGFsbCByZWdpc3RlcmVkIHdvcmtzcGFjZXMsIHdoaWNoIG11bHRpcGxpZXMgaG93IG11Y2ggaXMgc2VhcmNoZWQ7IHdvcmtzcGFjZSBzaXplLCByZXN1bHQgbGltaXRzLCBzb3J0aW5nIGFuZCBwYWdpbmcgd2VyZSBub3QgYWdyZWVkLCBhbmQgdGhlIGFzc2lzdGFudFx1MDAyN3MgcHJvcG9zZWQgMjAwLXJlc3VsdCBjYXAgaGFzIG5vdCBiZWVuIGFjY2VwdGVkLiJ9LHsidG9waWMiOiJkZWxldGlvbiIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6IlF1aWNrIG9wZW4gYW5kIHNlYXJjaCBkZWxldGUgbm90aGluZy4ifSx7InRvcGljIjoicHJpdmFjeSIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiU2VhcmNoaW5nIGFsbCByZWdpc3RlcmVkIHdvcmtzcGFjZXMgbWF5IGV4cG9zZSBmaWxlIGNvbnRlbnRzIGZyb20gcHJvamVjdHMgdGhlIHVzZXIgaXMgbm90IGN1cnJlbnRseSB3b3JraW5nIGluOyB3aGV0aGVyIHRob3NlIGNvbnRlbnRzIGFyZSBzZW5zaXRpdmUgYW5kIGhvdyBsb25nIHJlc3VsdHMgYXJlIHJldGFpbmVkIHdhcyBub3QgZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJxdWFsaXR5Iiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJUaGUgZGV2ZWxvcGVyIGFza2VkIHRoYXQgdG9nZ2xpbmcgYW5kIHNob3dpbmcgcmVzdWx0cyBiZSBhcyBmYXN0IGFzIHBvc3NpYmxlLCBidXQgbm8gbnVtZXJpYyBwZXJmb3JtYW5jZSB0YXJnZXQgb3IgYWNjZXNzaWJpbGl0eSBleHBlY3RhdGlvbiB3YXMgYWdyZWVkLiBUaGUgYXNzaXN0YW50IHByb3Bvc2VkIGEgMjAwLXJlc3VsdCBjYXAsIGNhc2UtaW5zZW5zaXRpdmUgbWF0Y2hpbmcgYW5kIHNraXBwaW5nIGJpbmFyeSBmaWxlcywgYnV0IHRoZSBkZXZlbG9wZXIgaGFzIG5vdCB5ZXQgYWdyZWVkIHRvIHRob3NlIHRocmVlIGxpbWl0cy4ifV0sImFzc3VtcHRpb25zIjpbIlF1aWNrIG9wZW4gYW5kIHdvcmtzcGFjZSBzZWFyY2ggYXJlIGJ1aWx0IHRvZ2V0aGVyIGFzIG9uZSBwaWVjZSBvZiB3b3JrLCBub3QgZGVsaXZlcmVkIHNlcGFyYXRlbHkuIiwiT25lIHNoYXJlZCBzY29wZSB0b2dnbGUgY29udHJvbHMgYm90aCBxdWljayBvcGVuIGFuZCBjb250ZW50IHNlYXJjaDsgb2ZmIG1lYW5zIHRoZSBjdXJyZW50IHdvcmtzcGFjZSBhbmQgb24gbWVhbnMgYWxsIHJlZ2lzdGVyZWQgd29ya3NwYWNlcy4iLCJCb3RoIHNlYXJjaGVzIG9wZW4gaW4gY3VycmVudC13b3Jrc3BhY2Ugc2NvcGUgYnkgZGVmYXVsdDsgdGhlIHRvZ2dsZSB3aWRlbnMgdGhlbSB0byBhbGwgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzLiIsIlRoZSBleGlzdGluZyBoaWRkZW4tZmlsZXMgc2V0dGluZyBnb3Zlcm5zIHdoZXRoZXIgaGlkZGVuIGZpbGVzIGFyZSBpbmNsdWRlZCBpbiBzZWFyY2guIiwiRXZlcnkgcmVzdWx0IHNob3dzIGF0IGxlYXN0IGl0cyB3b3Jrc3BhY2UgbmFtZSBhbmQgcmVsYXRpdmUgcGF0aCwgYW5kIGNvbnRlbnQtc2VhcmNoIHJlc3VsdHMgYWxzbyBzaG93IHRoZSBtYXRjaGluZyBsaW5lIG9yIHNuaXBwZXQuIl0sInJvbGVzIjpbIkRldmVsb3BlciB1c2luZyB0aGUgYXBwIHRvIG5hdmlnYXRlIGFuZCBlZGl0IG9uZSBvciBtb3JlIHJlZ2lzdGVyZWQgY29kZSB3b3Jrc3BhY2VzIl0sIm91dE9mU2NvcGUiOlsiUmVwbGFjaW5nIHRleHQgYWNyb3NzIHRoZSB3b3Jrc3BhY2UgKGZpbmQgYW5kIHJlcGxhY2UpLiIsIlNlYXJjaGluZyBmaWxlcyBvdXRzaWRlIHRoZSByZWdpc3RlcmVkIHdvcmtzcGFjZXMsIHN1Y2ggYXMgYXJiaXRyYXJ5IGZvbGRlcnMgdGhhdCB3ZXJlIG5ldmVyIHJlZ2lzdGVyZWQgaW4gdGhlIGFwcC4iLCJSZW1lbWJlcmluZyBzZWFyY2ggdGVybXMgb3IgdGhlIGNob3NlbiBzY29wZSBhZnRlciB0aGUgYXBwIHJlc3RhcnRzLiIsIlVzaW5nIHRoZSBvcGVyYXRpbmctc3lzdGVtIGZpbGUgcGlja2VyIGFzIGEgc3Vic3RpdHV0ZSBmb3IgcXVpY2sgb3Blbi4iXSwibm9uRnVuY3Rpb25hbCI6W10sInJpc2tzIjpbIlRoZSB3cml0dGVuIHNwZWMgZGVsaWJlcmF0ZWx5IGV4Y2x1ZGVkIHByb2plY3Qtd2lkZSBzZWFyY2gsIHNvIGFkZGluZyBDdHJsXHUwMDJCU2hpZnRcdTAwMkJGIHJldmVyc2VzIGEgcmVjb3JkZWQgZGVjaXNpb24gYW5kIG1heSBuZWVkIHNwZWMgc2lnbi1vZmYuIiwiU2VhcmNoaW5nIGFsbCByZWdpc3RlcmVkIHdvcmtzcGFjZXMgbWF5IGJlIG11Y2ggc2xvd2VyIHRoYW4gc2VhcmNoaW5nIG9uZSB3b3Jrc3BhY2UsIGVzcGVjaWFsbHkgb3ZlciBsYXJnZSB3b3Jrc3BhY2VzLiIsIk11bHRpLXdvcmtzcGFjZSByZXN1bHRzIG1heSBiZSBub2lzeTsgcmVzdWx0IGxpbWl0cywgcmFua2luZyBhbmQgc29ydGluZyBoYXZlIG5vdCBiZWVuIGFncmVlZCwgYW5kIHRoZSBwcm9wb3NlZCAyMDAtcmVzdWx0IGNhcCBpcyBzdGlsbCB1bmNvbmZpcm1lZC4iLCJTZWFyY2hpbmcgYWxsIHJlZ2lzdGVyZWQgd29ya3NwYWNlcyBtYXkgc3VyZmFjZSBmaWxlIGNvbnRlbnRzIGZyb20gcHJvamVjdHMgdGhlIHVzZXIgZGlkIG5vdCBpbnRlbmQgdG8gZXhwb3NlIGluIHRoZSBjdXJyZW50IGNvbnRleHQuIiwiU2hvcnRjdXRzIGFkZGVkIG91dHNpZGUgdGhlIHNoYXJlZCByZWdpc3RyeSB3aWxsIGJlIHN3YWxsb3dlZCB3aGVuIHRoZSBpbnRlZ3JhdGVkIHRlcm1pbmFsIGhhcyBmb2N1cy4iLCJDYXNlIHNlbnNpdGl2aXR5IGhhcyBub3QgYmVlbiBhZ3JlZWQ7IHRoZSBhc3Npc3RhbnQgcHJvcG9zZWQgY2FzZS1pbnNlbnNpdGl2ZSBtYXRjaGluZyBidXQgdGhlIGRldmVsb3BlciBoYXMgbm90IGNvbmZpcm1lZCBpdC4iXSwidGVuc2lvbnMiOlt7InJlcXVpcmVtZW50cyI6WyJSMiIsIlI0Il0sInNjZW5hcmlvIjoiUjIgcmVxdWlyZXMgc2VhcmNoaW5nIHRoZSBjb250ZW50cyBvZiBldmVyeSBmaWxlIGluIGV2ZXJ5IHJlZ2lzdGVyZWQgd29ya3NwYWNlLCBhbmQgUjQgcmVxdWlyZXMgdGhlIHNjb3BlIHN3aXRjaCB0byB1cGRhdGUgcmVzdWx0cyBhcyBmYXN0IGFzIHBvc3NpYmxlLiBBIGRldmVsb3BlciB3aXRoIHNldmVyYWwgbGFyZ2Ugd29ya3NwYWNlcyB3YW50cyBib3RoIGV2ZXJ5IG1hdGNoIGFuZCBhbiBpbnN0YW50IHN3aXRjaCwgYW5kIGdldHRpbmcgb25lIG1ha2VzIHRoZSBvdGhlciBoYXJkZXIuIn1dLCJnbG9zc2FyeSI6WyJXb3Jrc3BhY2U6IGEgZm9sZGVyIHJlZ2lzdGVyZWQgaW4gdGhlIGFwcCBhbmQgYXZhaWxhYmxlIGZvciBxdWljayBvcGVuIGFuZCBzZWFyY2guIiwiUmVnaXN0ZXJlZCB3b3Jrc3BhY2U6IGEgZm9sZGVyIHRoZSBhcHAga2VlcHMgaW4gaXRzIHdvcmtzcGFjZSBsaXN0LCB3aGV0aGVyIG9yIG5vdCBpdCBpcyBjdXJyZW50bHkgb3Blbi4iLCJDdXJyZW50IHdvcmtzcGFjZTogdGhlIHJlZ2lzdGVyZWQgd29ya3NwYWNlIGN1cnJlbnRseSBzZWxlY3RlZCBpbiB0aGUgYXBwLiIsIlF1aWNrIG9wZW46IGEga2V5Ym9hcmQgcGFsZXR0ZSB0aGF0IGZpbHRlcnMgZmlsZSBuYW1lcyBhbmQgb3BlbnMgdGhlIHNlbGVjdGVkIGZpbGUuIiwiV29ya3NwYWNlIHNlYXJjaDogYSBzZWFyY2ggYWNyb3NzIHRoZSBjb250ZW50cyBvZiBmaWxlcyBpbiB0aGUgY3VycmVudCB3b3Jrc3BhY2Ugb3IgYWxsIHJlZ2lzdGVyZWQgd29ya3NwYWNlcy4iLCJJbi1maWxlIGZpbmQ6IGEgc2VhcmNoIHdpdGhpbiB0aGUgY3VycmVudGx5IG9wZW4gZmlsZS4iLCJTY29wZSB0b2dnbGU6IHRoZSBzaW5nbGUgb24vb2ZmIGNvbnRyb2wgdGhhdCBzd2l0Y2hlcyBxdWljayBvcGVuIGFuZCB3b3Jrc3BhY2Ugc2VhcmNoIGJldHdlZW4gdGhlIGN1cnJlbnQgd29ya3NwYWNlIGFuZCBhbGwgcmVnaXN0ZXJlZCB3b3Jrc3BhY2VzLiJdfQ==--\u003E\r\n\r\nThese parts are already built and committed on this branch (use them, do not rebuild them):\r\n- Revision 1: R1 to R4 (commit cb4168c)\r\n\r\nThis revision builds exactly these requirements (R5 to R7):\r\n- R5: In the core, a bounded recursive workspace walk supplies both the quick-file list and the content search. It descends through every subfolder of a workspace root, always skips the existing hidden folders (node_modules, .git, target, dist) by reusing HIDDEN_NAMES, hides other hidden entries unless the existing show-hidden option is on, and, for content search, skips binary and unreadable files.\r\n- R6: Each search shows at most the first 200 results and, when more exist, displays a visible note that results were limited. For quick open the limit applies to matching files after filtering; for content search it applies to matching lines.\r\n- R7: Matching is a case-insensitive, literal substring search: quick open matches the typed text against each file\u0027s name and path relative to the workspace root, and content search matches it against file text. A blank or whitespace-only query runs no search, and regular-expression syntax is treated as plain text.",
+  "packId": "tauri-desktop-app",
+  "status": "running",
+  "currentStage": "prove",
+  "stages": {
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "running"
+  },
+  "defineRound": 3,
+  "designRound": 3,
+  "buildRound": 6,
+  "slicesDone": 0,
+  "sliceReports": [],
+  "revisionsUsed": 5,
+  "requirementKickbacks": 0,
+  "planReviewRounds": 1,
+  "planConflictHashes": [
+    "9AD132C906F09F93",
+    "91B464CF56E1036F"
+  ],
+  "sizeApproved": false,
+  "lastPlanConflicts": [],
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2026-12-02T16:30:36.8123115+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R5",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src-tauri/src/features/explorer/walk.rs:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src-tauri/src/features/explorer/walk.rs:; the scope is src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/tests/explorer_find.rs, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder/useQuickOpen.ts, src/features/finder/useWorkspaceSearch.ts, src/features/finder/QuickOpen.tsx, src/features/finder/WorkspaceSearch.tsx, src/features/finder/rows.ts, src/features/finder/rows.test.ts, src/features/finder/QuickOpen.test.tsx, src/features/finder/WorkspaceSearch.test.tsx, src/features/finder/Finder.module.css, src/App.tsx, src/App.shortcuts.test.tsx, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+        },
+        {
+          "requirement": "R5",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src-tauri/src/features/explorer/walk_commands.rs:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src-tauri/src/features/explorer/walk_commands.rs:; the scope is src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/tests/explorer_find.rs, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder/useQuickOpen.ts, src/features/finder/useWorkspaceSearch.ts, src/features/finder/QuickOpen.tsx, src/features/finder/WorkspaceSearch.tsx, src/features/finder/rows.ts, src/features/finder/rows.test.ts, src/features/finder/QuickOpen.test.tsx, src/features/finder/WorkspaceSearch.test.tsx, src/features/finder/Finder.module.css, src/App.tsx, src/App.shortcuts.test.tsx, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+        },
+        {
+          "requirement": "R5",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src-tauri/tests/explorer_find.rs:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src-tauri/tests/explorer_find.rs:; the scope is src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/tests/explorer_find.rs, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder/useQuickOpen.ts, src/features/finder/useWorkspaceSearch.ts, src/features/finder/QuickOpen.tsx, src/features/finder/WorkspaceSearch.tsx, src/features/finder/rows.ts, src/features/finder/rows.test.ts, src/features/finder/QuickOpen.test.tsx, src/features/finder/WorkspaceSearch.test.tsx, src/features/finder/Finder.module.css, src/App.tsx, src/App.shortcuts.test.tsx, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+        },
+        {
+          "requirement": "R5",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src/features/finder/rows.ts:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src/features/finder/rows.ts:; the scope is src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/tests/explorer_find.rs, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder/useQuickOpen.ts, src/features/finder/useWorkspaceSearch.ts, src/features/finder/QuickOpen.tsx, src/features/finder/WorkspaceSearch.tsx, src/features/finder/rows.ts, src/features/finder/rows.test.ts, src/features/finder/QuickOpen.test.tsx, src/features/finder/WorkspaceSearch.test.tsx, src/features/finder/Finder.module.css, src/App.tsx, src/App.shortcuts.test.tsx, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+        },
+        {
+          "requirement": "R5",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src/features/finder/Finder.module.css:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src/features/finder/Finder.module.css:; the scope is src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/tests/explorer_find.rs, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder/useQuickOpen.ts, src/features/finder/useWorkspaceSearch.ts, src/features/finder/QuickOpen.tsx, src/features/finder/WorkspaceSearch.tsx, src/features/finder/rows.ts, src/features/finder/rows.test.ts, src/features/finder/QuickOpen.test.tsx, src/features/finder/WorkspaceSearch.test.tsx, src/features/finder/Finder.module.css, src/App.tsx, src/App.shortcuts.test.tsx, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+        },
+        {
+          "requirement": "R5",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src/App.tsx:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src/App.tsx:; the scope is src-tauri/src/features/explorer/walk.rs, src-tauri/src/features/explorer/walk_commands.rs, src-tauri/tests/explorer_find.rs, src/api/explorer.ts, src/api/explorer.test.ts, src/features/finder/useQuickOpen.ts, src/features/finder/useWorkspaceSearch.ts, src/features/finder/QuickOpen.tsx, src/features/finder/WorkspaceSearch.tsx, src/features/finder/rows.ts, src/features/finder/rows.test.ts, src/features/finder/QuickOpen.test.tsx, src/features/finder/WorkspaceSearch.test.tsx, src/features/finder/Finder.module.css, src/App.tsx, src/App.shortcuts.test.tsx, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json."
+        }
+      ],
+      "resolution": "Sent back to the architect, who revised the design to settle it."
+    },
+    {
+      "number": 2,
+      "at": "2026-12-02T16:40:09.6852706+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R6",
+          "against": "design",
+          "kind": "design",
+          "owner": "design",
+          "why": "R6 permits the results-limited note only when more than 200 results exist and forbids it when 200 or fewer match, but design A1 deliberately keeps showing the (generic) results-limited note when a byte budget stops a content search with fewer than 200 matches, so the note appears in a case R6 says must show none.",
+          "evidence": "R6: \u0027Each search shows at most the first 200 results and, when more exist, displays a visible note that results were limited.\u0027 and \u0027When 200 or fewer results match, no results-limited note appears.\u0027 Design A1: \u0027The content-search limited note is generic (results were limited) so a byte-cap stop with fewer than 200 matches does not falsely say 200 are shown.\u0027"
+        },
+        {
+          "requirement": "R5",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The shared show-hidden state is placed in src/App.tsx and its src/App.shortcuts.test.tsx, which the compatibility layer classes as old because they are in src outside features/, shared/ and api/. The design gives no technical reason why the boolean cannot live in a new features/finder module plus adapter and be provided to both finder surfaces; its only stated rationale is that App already holds the related finder state, which the compatibility section explicitly rejects as a reason.",
+          "evidence": "Compatibility: \u0027everything in src outside features/, shared/ and api/ that is not already in the standard\u0027s shape\u0027 is old; \u0027Old areas are changed only when a requirement cannot be met otherwise ... Convenience, \u0022it is where the related code is\u0022, and \u0022it is smaller\u0022 are not reasons.\u0027 Design scope/impact.touches: \u0027src/App.tsx\u0027, \u0027src/App.shortcuts.test.tsx\u0027. Design: \u0027App owns one shared boolean and both finder headers show the same aria-pressed Show hidden control\u0027; reuses \u0027App\u0027s existing finderSurface/finderAll state\u0027."
+        }
+      ],
+      "resolution": "You chose: Change the requirement to fit The next check found the plan consistent."
+    },
+    {
+      "number": 3,
+      "at": "2026-12-02T18:31:39.2861814+00:00",
+      "outcome": "consistent",
+      "conflicts": [],
+      "resolution": ""
+    }
+  ],
+  "planCheck": "consistent",
+  "planWaivedRules": [],
+  "setAsideRequirements": [],
+  "reusedChecks": {
+    "tauri-versions": "20261202-091102|2026-12-02T16:14:44.6837580\u002B00:00",
+    "tauri-web-typecheck": "20261202-091102|2026-12-02T16:14:44.6837580\u002B00:00",
+    "tauri-rust-format": "20261202-091102|2026-12-02T16:14:44.6837580\u002B00:00",
+    "tauri-web-build": "20261202-091102|2026-12-02T16:14:44.6837580\u002B00:00",
+    "tauri-rust-lints": "20261202-091102|2026-12-02T16:14:44.6837580\u002B00:00",
+    "tauri-rust-build": "20261202-091102|2026-12-02T16:14:44.6837580\u002B00:00"
+  },
+  "tensionPair": [],
+  "tensionDiagnoses": {},
+  "specialists": [],
+  "specialistsDone": [],
+  "specialistCallbacks": 0,
+  "specialistHashes": {},
+  "ran": [
+    "design",
+    "define",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "kickbackNote": "Earlier in this run other findings were fixed. What they changed is already in the project, so there is no need to find it again, and please do not undo it:\n- QA-1 (Two R6 edge cases have no test at all: the quick-open file-index walk-cap note, and re-ap\u2026): changed \u0060src/features/finder/QuickOpen.test.tsx\u0060\r\n- QA-2 (No test proves an unreadable subfolder or an unreadable/mid-walk-deleted file is skipped \u2026): changed \u0060src-tauri/tests/explorer_find.rs\u0060\r\n- SEC-1 (Bound the content-search term length (reject or cap it to a small fixed limit in the core\u2026): changed \u0060src-tauri/src/features/explorer/walk.rs\u0060, \u0060src-tauri/tests/explorer_find.rs\u0060",
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r3-add3.json",
+    "design/architect": "artifacts/02-design/architect-r3.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r3.json",
+    "design/arbiter": "artifacts/02-design/arbiter-r3.json",
+    "build/developer": "artifacts/03-build/developer-r5.json",
+    "challenge/security": "artifacts/04-challenge/security-r5.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r3.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r1.json"
+  },
+  "extraRounds": 5,
+  "queueIds": [
+    "QA-1",
+    "QA-2",
+    "CHK-tauri-rust-tests",
+    "SEC-1"
+  ],
+  "focusFindingId": "CHK-tauri-rust-tests",
+  "itemShift": 4,
+  "passStamps": {
+    "src-tauri/src/features/explorer/walk.rs": "20822:639318371344687642",
+    "src-tauri/tests/explorer_find.rs": "28119:639318371419946654",
+    "src/features/finder/QuickOpen.test.tsx": "11779:639318348547034502",
+    "src/features/finder/QuickOpen.tsx": "3700:639318334122514127",
+    "src/features/finder/rows.test.ts": "3692:639318334914470136",
+    "src/features/finder/WorkspaceSearch.test.tsx": "9923:639318335008572743",
+    "src/features/finder/WorkspaceSearch.tsx": "3723:639318334050911634"
+  },
+  "scopeRestored": [],
+  "configStamp": "639316131544266819",
+  "scopePush": false,
+  "acceptCut": false,
+  "hostStamps": {
+    "QA-1": "10267:639318334829582675",
+    "QA-2": "24020:639318337044622847",
+    "SEC-1": "20071:639318337044491295"
+  },
+  "verifying": [],
+  "settled": 0,
+  "confirmedSettles": 0,
+  "falseSettles": 0,
+  "preflightCalls": 0,
+  "groupRiders": [],
+  "groupHits": 0,
+  "groupMisses": 0,
+  "challengedTreeHash": "3FFE331B4E46FCB239346221875A593BAB02FB981ED778D1CB763E3C3915FFA1",
+  "fullChecksRequired": [],
+  "scopedChecks": [],
+  "scopedFiles": 0,
+  "provedChecks": [],
+  "buildRanSincePass": false,
+  "fixFiles": {
+    "QA-1": [
+      "src/features/finder/QuickOpen.test.tsx"
+    ],
+    "QA-2": [
+      "src-tauri/tests/explorer_find.rs"
+    ],
+    "SEC-1": [
+      "src-tauri/src/features/explorer/walk.rs",
+      "src-tauri/tests/explorer_find.rs"
+    ]
+  },
+  "acceptedByYou": [
+    {
+      "findingId": "CHK-tauri-rust-tests",
+      "cites": "TAU-011",
+      "description": "Automated check \u0027Core: tests\u0027 failed.",
+      "reason": "",
+      "by": "you, from web:dashboard",
+      "forApp": false,
+      "at": "2026-12-02T19:49:03.9573317+00:00"
+    }
+  ],
+  "appAcceptsLoaded": true,
+  "claimedBuilt": [],
+  "confirmedBuilt": 0,
+  "builtWrong": 0,
+  "canaryPasses": 1,
+  "parked": [],
+  "reviewPasses": 5,
+  "costUsd": 0.4437782819999999,
+  "budgetUsd": 10,
+  "agentCalls": 21,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 20
+  },
+  "startedAt": "2026-12-02T16:14:53.7900149+00:00",
+  "updatedAt": "2026-12-02T19:49:08.2650751+00:00",
+  "findings": [
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "R6",
+      "severity": "blocking",
+      "description": "Two R6 edge cases have no test at all: the quick-open file-index walk-cap note, and re-applying the limit after clearing and retyping the same term.",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "line": 265,
+      "evidence": "QuickOpen.test.tsx only exercises the 200-match note (lines 234-266) and never renders reply.truncated=true, so the separate \u0027The file index is limited, so some files may be missing.\u0027 status at QuickOpen.tsx:79-83 (R6 edge case: a quick-open index that hits its walk cap is reported as such and not as the 200-result note) is unproven. No test clears the query and retypes the same term either, so R6\u0027s \u0027clearing the term and typing the same term again applies the same limit again\u0027 has no test (a retype fetches a fresh index via QuickOpen.tsx:32).",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 2,
+      "note": "QuickOpen.test.tsx now has \u0027R6: an index that hits its walk cap reports that, not the 200-match note\u0027 (renders reply.truncated=true and asserts \u0027The file index is limited, so some files may be missing.\u0027 is shown while \u0027Showing the first 200 matches.\u0027 is absent) and \u0027R6: clearing and retyping the same term applies the limit again\u0027 (clears, waits for rows to empty, retypes \u0027hit\u0027, asserts 200 rows \u002B the 200 note return and explorerApi.files was called twice, proving a fresh walk). Both pass in the run npx vitest run src/features/finder/QuickOpen.test.tsx src/features/finder/WorkspaceSearch.test.tsx src/features/finder/rows.test.ts (39 passed).",
+      "repeats": 0
+    },
+    {
+      "id": "QA-2",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "blocking",
+      "description": "No test proves an unreadable subfolder or an unreadable/mid-walk-deleted file is skipped without aborting the walk.",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "line": 315,
+      "evidence": "The only unreadable case tested is a missing workspace *root* (r1_a_missing_workspace_is_reported_while_the_rest_is_walked at line 119 and a2_a_missing_workspace_is_reported_while_the_rest_is_searched at line 316). No test denies read access to a subfolder (walk.rs:153-161 \u0027Err(_) =\u003E continue\u0027) or makes an individual file fail to open/read (walk.rs:402-409 returns FileStop::Done), and no test deletes a file mid-walk, so R5 acceptance \u0027An unreadable subfolder is skipped or noted but does not abort the walk\u0027 and \u0027Content search ... silently skips binary and unreadable files\u0027, plus the reliability check \u0027a file deleted mid-walk or an unreadable folder does not fail the whole search\u0027, are unproven; the icacls deny pattern already used at explorer.rs:146 shows it is feasible.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 3,
+      "note": "src-tauri/tests/explorer_find.rs now has r5_an_unreadable_subfolder_is_skipped_while_the_rest_is_walked (line 219) and r5_an_unreadable_file_is_skipped_without_aborting_the_search (line 277). The first denies read access to a child folder with icacls (SID S-1-1-0, language-independent), then runs both index_roots and find_in_roots and asserts the readable sibling keep.txt is indexed/found, hidden.txt inside the denied folder is not descended into, reply.unreadable stays empty (not misreported as an unreadable root), and neither reply is cancelled. The second denies read access to one file so fs::File::open fails while listing still sees it, then asserts find_in_roots returns keep.txt\u0027s hit with exactly one hit and !cancelled, exercising walk.rs:402-409\u0027s FileStop::Done skip path. Both lift the deny before asserting. These fail if the walk aborts on an unreadable folder/file or descends into an unreadable folder, satisfying R5 acceptance \u0027An unreadable subfolder is skipped or noted but does not abort the walk\u0027 and the reliability check \u0027an unreadable folder does not fail the whole search\u0027.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-3",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "advisory",
+      "description": "The \u0027no separate show-hidden toggle\u0027 half of R5 acceptance 3 is not asserted by any finder test.",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "line": 147,
+      "evidence": "The finder surfaces render only the ScopeToggle (QuickOpen.tsx:62, WorkspaceSearch.tsx:61) and no test asserts the absence of a show-hidden control, so R5 acceptance 3\u0027s \u0027neither surface shows a separate show-hidden toggle\u0027 would not fail if one were added.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-4",
+      "source": "qa",
+      "cites": "R6",
+      "severity": "advisory",
+      "description": "Quick-open\u0027s results-limited note is not asserted to carry the status role.",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "line": 248,
+      "evidence": "The quick-open limited note is asserted only by its text; unlike WorkspaceSearch.test.tsx:231-232 it does not assert role=\u0022status\u0022 on the note (QuickOpen.tsx:75), so the accessibility check that the results-limited note is announced as a status is not proven for quick open.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-web-tests",
+      "source": "check:tauri-web-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Window: tests, with coverage\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00272.7.3\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00222.7.3\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-rust-tests",
+      "source": "check:tauri-rust-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Automated check \u0027Core: tests\u0027 failed.",
+      "file": "",
+      "evidence": "Failed twice in a row, so this is not a one-off.\n\u2026\ntest runtime::tests::empty_command_opens_interactive_shell_that_accepts_input ... ok\r\ntest themes::tests::a_damaged_file_starts_fresh_and_is_kept_aside ... ok\r\ntest themes::tests::nonsense_is_refused_and_the_old_file_is_kept ... ok\r\ntest themes::tests::nothing_saved_means_the_defaults ... ok\r\ntest themes::tests::the_chosen_theme_and_imported_themes_survive_a_restart ... ok\r\ntest update::tests::a_download_that_does_not_match_is_discarded_and_nothing_is_kept ... ok\r\ntest runtime::tests::t2_echo_hello_exits_zero_and_shows_output ... ok\r\ntest runtime::tests::t3_exit_code_is_reported ... ok\r\ntest update::tests::a_release_published_hours_after_the_last_check_is_found_without_a_restart ... ok\r\ntest runtime::tests::exit_zero_with_stop_command_is_detached_and_stop_runs_the_command ... ok\r\ntest update::tests::auto_checks_are_rate_limited_and_respect_the_setting ... ok\r\ntest update::tests::download_refuses_urls_outside_the_allowed_prefixes_before_any_request ... ok\r\ntest update::tests::a_manifest_changed_after_signing_or_signed_by_someone_else_is_refused ... ok\r\ntest update::tests::installers_listed_under_the_old_project_name_are_still_accepted ... ok\r\ntest update::tests::manifests_that_could_lead_somewhere_else_are_refused ... ok\r\ntest update::tests::a_valid_manifest_is_accepted_and_the_checksum_normalised ... ok\r\ntest update::tests::redirects_are_followed_like_github_release_downloads ... ok\r\ntest update::tests::a_newer_signed_release_is_found ... ok\r\ntest update::tests::the_cache_holds_the_latest_found_update ... ok\r\ntest update::tests::the_embedded_public_key_is_a_valid_ed25519_key ... ok\r\ntest update::tests::the_installer_runs_silently_closes_the_app_and_asks_to_relaunch ... ok\r\ntest update::tests::the_official_base_and_prefix_point_at_this_projects_releases ... ok\r\ntest update::tests::an_oversized_manifest_is_refused ... ok\r\ntest update::tests::versions_parse_and_compare ... ok\r\ntest update::tests::signatures_verify_only_for_the_right_key_and_the_exact_bytes ... ok\r\ntest git::tests::plain_push_sends_new_commits ... ok\r\ntest update::tests::verify_file_catches_truncation_and_corruption ... ok\r\ntest update::tests::download_verifies_reports_progress_and_leaves_one_clean_file ... ok\r\ntest themes::tests::there_is_a_limit_on_how_much_can_be_stored ... ok\r\ntest git::tests::push_is_rejected_when_behind_with_a_helpful_message_and_never_forces ... ok\r\ntest runtime::tests::t4_unknown_command_is_nonzero_and_error_visible ... ok\r\ntest runtime::tests::stopping_a_git_bash_terminal_kills_its_whole_tree ... ok\r\ntest runtime::tests::the_terminal_shell_overrides_the_default_and_a_missing_shell_fails_clearly ... ok\r\ntest git::tests::fetch_then_pull_brings_a_teammates_commit ... ok\r\ntest runtime::tests::git_bash_runs_commands_in_the_project_folder_with_real_exit_codes ... ok\r\ntest git::tests::sync_on_a_branch_without_upstream_just_pushes_it ... ok\r\ntest update::tests::missing_and_unreachable_servers_give_plain_messages ... ok\r\ntest git::tests::sync_stops_at_the_pull_when_diverged ... ok\r\ntest git::tests::sync_pulls_then_pushes ... ok\r\n\r\nfailures:\r\n\r\n---- engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\u0027 (46892) panicked at src\\engine.rs:1341:9:\r\nassertion \u0060left == right\u0060 failed: {\u0022elapsed_ms\u0022:2002,\u0022ready\u0022:true,\u0022terminals\u0022:[{\u0022name\u0022:\u0022db\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022},{\u0022name\u0022:\u0022api\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022}]}\r\n  left: (Some(true), None)\r\n right: (Some(false), Some(\u0022api\u0022))\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\r\n\r\ntest result: FAILED. 288 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 25.62s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 2.52s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e0f1a2c806aa57ae\\out\\tinkerdeck_lib-e0f1a2c806aa57ae.exe)\r\nerror: test failed, to rerun pass \u0060--lib\u0060",
+      "status": "advisory",
+      "raisedRound": 3,
+      "note": "Accepted by you.",
+      "repeats": 0
+    },
+    {
+      "id": "SEC-1",
+      "source": "security",
+      "cites": "USR-003",
+      "severity": "blocking",
+      "description": "Bound the content-search term length (reject or cap it to a small fixed limit in the core before lowercasing/scanning) so an arbitrarily long query cannot force superlinear matching work or a huge allocation and freeze the app; add a test on a multi-line fixture that a very long term still returns promptly.",
+      "file": "src-tauri/src/features/explorer/walk.rs",
+      "line": 511,
+      "evidence": "The content-search term has no length limit anywhere. explorer_find takes term: String (src-tauri/src/features/explorer/walk_commands.rs:97), passes it to find_in_roots, and find_in_roots_with_limits lowercases the whole untrimmed-length term at walk.rs:511 (\u0060let needle_lower = term.trim().to_lowercase();\u0060) before scanning. For every scanned line snippet_for calls \u0060line.to_lowercase()\u0060 and then \u0060lower.find(needle_lower)\u0060 (walk.rs:351-353), and Rust builds a fresh substring searcher from needle_lower on each call, so the per-line cost grows with the term length even when the term cannot match. Nothing caps the term in the window either: WorkspaceSearch.tsx:53-60 has no maxLength and useWorkspaceSearch.ts:35 passes term.trim() through. A window script (or a large paste) can therefore send a multi-megabyte term; the core allocates and lowercases it whole and multiplies that cost across up to MAX_TOTAL_BYTES (64 MiB) of text, so CPU and memory scale with term length x lines and can freeze the core or exhaust the low-spec machines USR-003 names. R7\u0027s stated edge case requires a very long query to be bounded, but the only test (r7_a_very_long_query_is_treated_as_plain_text, src-tauri/tests/explorer_find.rs:855) runs a 100k-character term against a single one-line file, so it proves nothing about bounded work.",
+      "status": "fixed",
+      "raisedRound": 4,
+      "fixedRound": 5,
+      "note": "The content-search term is now bounded in the core before any lowercasing or scanning. A new constant MAX_TERM_BYTES = 512 (src-tauri/src/features/explorer/walk.rs:36) and an early return at walk.rs:506-524 trim the term and, when trimmed.len() \u003E MAX_TERM_BYTES, return an empty, non-truncated reply before \u0060trimmed.to_lowercase()\u0060 runs, so an arbitrarily long window-supplied term can no longer multiply per-line search cost against the 64 MiB text budget or allocate a huge lowercased copy. All entry points (find_in_roots / find_in_roots_with / find_in_roots_with_limits, called from explorer_find at walk_commands.rs:103) funnel through this check. A new multi-line fixture test, r7_a_very_long_term_is_bounded_and_does_not_scan_every_line (src-tauri/tests/explorer_find.rs:866-893), runs a 1 MB term against 50,000 lines and asserts an empty reply in under 2 s, so an uncapped implementation would fail it. No remaining unbounded use of the term was found; the window still applies no maxLength but the core is now the gate, which is what the finding required.",
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.3356679,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1702583,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1532978,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1274053,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.1303392,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.1413108,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.1990069,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.505421,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 2.7.3 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 18.4624907,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@2.7.3 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.3421981,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 29.7661456,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\ndist/assets/julia-DuME0IfC.js              5.39 kB \u2502 gzip:   2.14 kB\r\ndist/assets/vbscript-BuJXcnF6.js           5.82 kB \u2502 gzip:   2.57 kB\r\ndist/assets/mirc-CjQqDB4T.js               5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/CommandPalette-U_5-1Her.js     6.12 kB \u2502 gzip:   2.51 kB\r\ndist/assets/cobol-CWcv1MsR.js              6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js             6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js             6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js             6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js            6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js               7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js              7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js         7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js               7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js            7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js             8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js            8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-BaS-q7bK.js              8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js               9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-D7GpVYcv.js          10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/HakiriSettings-gFYBWpyl.js    10.80 kB \u2502 gzip:   3.28 kB\r\ndist/assets/clojure-BMjYHr_A.js           10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/GitDrawer-BOKyZ5P6.js         11.62 kB \u2502 gzip:   4.06 kB\r\ndist/assets/idl-BEugSyMb.js               11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-DhZHGJYC.js              12.74 kB \u2502 gzip:   5.63 kB\r\ndist/assets/dist-BEIrHjX6.js              14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-BHqDnVNX.js              16.34 kB \u2502 gzip:   7.46 kB\r\ndist/assets/javascript-qCveANmP.js        17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-xKDCrAPh.js              20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-CGwyn2JN.js              22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js             22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-B8QXG_pE.js              23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js            25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-DmrXEu56.js             26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js               27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-s9aJNMnl.js              28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-qRUIx_6o.js              28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-DPvxoioe.js              30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js         31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-uINoG5M5.js              32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/sql-D0XecflT.js               37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/index-C3r9u_fH.js             43.67 kB \u2502 gzip:  15.03 kB\r\ndist/assets/dist-BFXOgbbz.js              45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-B0phdlhf.js              45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/dist-TrtEnLa5.js              50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js        55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-DmfZ3wgs.js              83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-CbFqZ5tE.js              87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-DzY3AY2N.js              98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-C-4POyM4.js             103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-BZGetQdN.js      364.83 kB \u2502 gzip: 117.56 kB\r\ndist/assets/index-BwTSFZ5d.js            832.16 kB \u2502 gzip: 249.50 kB\r\n\u2713 built in 17.14s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 14.6956196,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 1.6872078,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.32s",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 90.0219584,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00272.7.3\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00222.7.3\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 90.3654677,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\ntest runtime::tests::empty_command_opens_interactive_shell_that_accepts_input ... ok\r\ntest themes::tests::a_damaged_file_starts_fresh_and_is_kept_aside ... ok\r\ntest themes::tests::nonsense_is_refused_and_the_old_file_is_kept ... ok\r\ntest themes::tests::nothing_saved_means_the_defaults ... ok\r\ntest themes::tests::the_chosen_theme_and_imported_themes_survive_a_restart ... ok\r\ntest update::tests::a_download_that_does_not_match_is_discarded_and_nothing_is_kept ... ok\r\ntest runtime::tests::t2_echo_hello_exits_zero_and_shows_output ... ok\r\ntest runtime::tests::t3_exit_code_is_reported ... ok\r\ntest update::tests::a_release_published_hours_after_the_last_check_is_found_without_a_restart ... ok\r\ntest runtime::tests::exit_zero_with_stop_command_is_detached_and_stop_runs_the_command ... ok\r\ntest update::tests::auto_checks_are_rate_limited_and_respect_the_setting ... ok\r\ntest update::tests::download_refuses_urls_outside_the_allowed_prefixes_before_any_request ... ok\r\ntest update::tests::a_manifest_changed_after_signing_or_signed_by_someone_else_is_refused ... ok\r\ntest update::tests::installers_listed_under_the_old_project_name_are_still_accepted ... ok\r\ntest update::tests::manifests_that_could_lead_somewhere_else_are_refused ... ok\r\ntest update::tests::a_valid_manifest_is_accepted_and_the_checksum_normalised ... ok\r\ntest update::tests::redirects_are_followed_like_github_release_downloads ... ok\r\ntest update::tests::a_newer_signed_release_is_found ... ok\r\ntest update::tests::the_cache_holds_the_latest_found_update ... ok\r\ntest update::tests::the_embedded_public_key_is_a_valid_ed25519_key ... ok\r\ntest update::tests::the_installer_runs_silently_closes_the_app_and_asks_to_relaunch ... ok\r\ntest update::tests::the_official_base_and_prefix_point_at_this_projects_releases ... ok\r\ntest update::tests::an_oversized_manifest_is_refused ... ok\r\ntest update::tests::versions_parse_and_compare ... ok\r\ntest update::tests::signatures_verify_only_for_the_right_key_and_the_exact_bytes ... ok\r\ntest git::tests::plain_push_sends_new_commits ... ok\r\ntest update::tests::verify_file_catches_truncation_and_corruption ... ok\r\ntest update::tests::download_verifies_reports_progress_and_leaves_one_clean_file ... ok\r\ntest themes::tests::there_is_a_limit_on_how_much_can_be_stored ... ok\r\ntest git::tests::push_is_rejected_when_behind_with_a_helpful_message_and_never_forces ... ok\r\ntest runtime::tests::t4_unknown_command_is_nonzero_and_error_visible ... ok\r\ntest runtime::tests::stopping_a_git_bash_terminal_kills_its_whole_tree ... ok\r\ntest runtime::tests::the_terminal_shell_overrides_the_default_and_a_missing_shell_fails_clearly ... ok\r\ntest git::tests::fetch_then_pull_brings_a_teammates_commit ... ok\r\ntest runtime::tests::git_bash_runs_commands_in_the_project_folder_with_real_exit_codes ... ok\r\ntest git::tests::sync_on_a_branch_without_upstream_just_pushes_it ... ok\r\ntest update::tests::missing_and_unreachable_servers_give_plain_messages ... ok\r\ntest git::tests::sync_stops_at_the_pull_when_diverged ... ok\r\ntest git::tests::sync_pulls_then_pushes ... ok\r\n\r\nfailures:\r\n\r\n---- engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\u0027 (46892) panicked at src\\engine.rs:1341:9:\r\nassertion \u0060left == right\u0060 failed: {\u0022elapsed_ms\u0022:2002,\u0022ready\u0022:true,\u0022terminals\u0022:[{\u0022name\u0022:\u0022db\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022},{\u0022name\u0022:\u0022api\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022}]}\r\n  left: (Some(true), None)\r\n right: (Some(false), Some(\u0022api\u0022))\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\r\n\r\ntest result: FAILED. 288 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 25.62s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 2.52s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e0f1a2c806aa57ae\\out\\tinkerdeck_lib-e0f1a2c806aa57ae.exe)\r\nerror: test failed, to rerun pass \u0060--lib\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.3941577,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.0921475,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.0663434,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.0650893,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0520774,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.057097,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.1028038,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 104.37381389999999,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00272.7.3\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00222.7.3\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": true,
+      "seconds": 121.4984424,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\ntest r4_a_not_ready_setup_returns_next_steps_without_a_message ... ok\r\ntest r5_selected_untracked_files_are_included ... ok\r\ntest r5_paths_with_spaces_and_non_ascii_are_handled ... ok\r\ntest r5_binary_content_is_not_sent_as_raw_bytes ... ok\r\ntest r5_only_selected_changed_paths_are_read_and_included ... ok\r\ntest r7_a1_a_likely_secret_selection_needs_confirmation_and_sends_nothing ... ok\r\ntest r7_a_glob_like_selected_path_never_pulls_in_an_unselected_sibling ... ok\r\ntest r5_the_repository_is_authorized_before_its_worktree_is_read ... ok\r\ntest r7_a1_accepting_the_secret_warning_generates_the_message ... ok\r\n\r\ntest result: ok. 67 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.69s\r\n\r\n\r\nrunning 11 tests\r\ntest r7_a_stale_saved_location_does_not_fall_back_to_automatic_discovery ... ok\r\ntest r7_no_saved_location_uses_the_existing_automatic_search ... ok\r\ntest r7_an_existing_file_that_is_not_hakiri_is_accepted_and_only_test_reveals_it ... ok\r\ntest r7_a_saved_location_takes_precedence_over_automatic_discovery ... ok\r\ntest a1_clearing_the_location_returns_to_automatic_discovery ... ok\r\ntest a1_saving_a_location_does_not_change_the_saved_commit_message_model ... ok\r\ntest a1_a_relative_or_missing_path_is_rejected_and_keeps_the_previous_location ... ok\r\ntest a1_saving_an_existing_absolute_file_writes_only_the_path_and_reloads ... ok\r\ntest r7_a_path_with_spaces_and_non_english_characters_is_saved_and_used ... ok\r\ntest a1_a_corrupt_settings_file_is_treated_as_no_saved_location ... ok\r\ntest r6_a_tool_with_more_than_500_models_is_truncated_to_500 ... ok\r\n\r\ntest result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s\r\n\r\n\r\nrunning 6 tests\r\ntest r11_when_every_terminal_is_non_executable_the_bulk_action_has_nothing_to_do ... ok\r\ntest r11_the_flag_is_saved_so_it_survives_a_restart ... ok\r\ntest r11_a_saved_terminal_without_the_flag_loads_as_executable ... ok\r\ntest r11_start_all_and_stop_all_skip_non_executable_terminals ... ok\r\ntest r11_stop_all_command_stops_executable_terminals_and_leaves_a_hand_started_non_executable_one_running ... ok\r\ntest r11_start_all_command_starts_executable_terminals_and_skips_non_executable_ones ... ok\r\n\r\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.81s\r\n\r\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 8.23s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e0f1a2c806aa57ae\\out\\tinkerdeck_lib-e0f1a2c806aa57ae.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/89d1981bc806fdc5\\out\\tdk-89d1981bc806fdc5.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/b97a04c60f294207\\out\\tinkerdeck-b97a04c60f294207.exe)\r\n     Running tests\\console_folder.rs (src-tauri\\target\\debug\\build\\tinkerdeck/8e0c92fd5c119b7f\\out\\console_folder-8e0c92fd5c119b7f.exe)\r\n     Running tests\\editor_home.rs (src-tauri\\target\\debug\\build\\tinkerdeck/7160cd91b7f60e71\\out\\editor_home-7160cd91b7f60e71.exe)\r\n     Running tests\\editor_repath.rs (src-tauri\\target\\debug\\build\\tinkerdeck/fc17eba82b48565a\\out\\editor_repath-fc17eba82b48565a.exe)\r\n     Running tests\\explorer.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ef6dadf608238ec9\\out\\explorer-ef6dadf608238ec9.exe)\r\n     Running tests\\explorer_find.rs (src-tauri\\target\\debug\\build\\tinkerdeck/9747dc7edfeff029\\out\\explorer_find-9747dc7edfeff029.exe)\r\n     Running tests\\explorer_ops.rs (src-tauri\\target\\debug\\build\\tinkerdeck/7d21b0eb885c4e97\\out\\explorer_ops-7d21b0eb885c4e97.exe)\r\n     Running tests\\git_branch_tag.rs (src-tauri\\target\\debug\\build\\tinkerdeck/398140b9c6e2a857\\out\\git_branch_tag-398140b9c6e2a857.exe)\r\n     Running tests\\hakiri.rs (src-tauri\\target\\debug\\build\\tinkerdeck/05ae17b9d3f787ea\\out\\hakiri-05ae17b9d3f787ea.exe)\r\n     Running tests\\hakiri_settings.rs (src-tauri\\target\\debug\\build\\tinkerdeck/58906bbc524ae86d\\out\\hakiri_settings-58906bbc524ae86d.exe)\r\n     Running tests\\terminal_executable.rs (src-tauri\\target\\debug\\build\\tinkerdeck/23e07e21d93045e6\\out\\terminal_executable-23e07e21d93045e6.exe)\r\n   Doc-tests tinkerdeck_lib",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "D334A4C7DB19E5AFB742A73A82EC0BB9C4E2F3F7C8CD0ECAEE8792DC8A7FC783",
+    "tauri-web-typecheck": "4C52E915BD6AE7088DD6187911A8879D0DF725F378DF0ADEC3CEABB9B997FA9A",
+    "tauri-rust-format": "92C3BDCFC5673BC8E16E5BDD5800938DB1203DEB664D03EC43D3E5F7B73AEE73",
+    "tauri-web-build": "49AB2C93DFA16ED72F9C970933DB1D5D0AA34361D2CA4750D95CC91EBF61602B",
+    "tauri-rust-lints": "603A743C7E42F1745ABFAD63FFDBF89CA4859CE42A96004169E01C1694C86319",
+    "tauri-rust-build": "70D88CE11B907D664429F939D6C46AA60F9BA746EA3D49138E5D4E29CC3D6CB1"
+  },
+  "checkFailedOn": {
+    "tauri-web-tests": "C52300FA32399B904FA1406F660D5A9D8EDA6EF306FAFCBF82F854C84AADF189",
+    "tauri-rust-tests": "B9AE0434110F7A053CB1749DE15618E7A93A4A8DCDC58CB755A8CFD69E77BBD7"
+  },
+  "generatedByChecks": [],
+  "ignoredPaths": [],
+  "acceptedGaps": [],
+  "convertedFindings": [],
+  "scopeExtensions": [],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "CHK-tauri-rust-tests",
+      "codeHash": "*",
+      "reason": "accepted by you"
+    }
+  ],
+  "shortcuts": 0,
+  "routeHistory": [],
+  "amendments": [],
+  "scopeSeen": {},
+  "scopeRequestsMade": 0,
+  "skippedFolders": [],
+  "skippedFiles": [],
+  "skippedWhy": [],
+  "blockerRepeats": 0,
+  "additionsJudgedFor": "018A562347CEBF98",
+  "pendingAdditionIds": [],
+  "acceptedAdditions": [
+    {
+      "id": "A1",
+      "title": "Only claim results were limited when the list was actually cut short",
+      "parent": "R6",
+      "why": "The note must appear when a further match, file or budget stop cut the list short, and must not appear when exactly the limit was reached.",
+      "decidedBy": "arbiter",
+      "reason": "A1: R6 already says the limited note must appear only when more results exist or a size budget stopped the search, so making the note truthful\u2014and generic when fewer than 200 were shown\u2014is exactly what was asked, and the user sees nothing beyond that note.; A2: R7 already says a whitespace-only query runs no search and that leading or trailing spaces should not change a result, so trimming the term in the core just makes the search behave as already specified."
+    },
+    {
+      "id": "A2",
+      "title": "Trim the content-search term in the core",
+      "parent": "R7",
+      "why": "Leading and trailing spaces must not change a non-blank match, and whitespace-only input must run no search.",
+      "decidedBy": "arbiter",
+      "reason": "A1: R6 already says the limited note must appear only when more results exist or a size budget stopped the search, so making the note truthful\u2014and generic when fewer than 200 were shown\u2014is exactly what was asked, and the user sees nothing beyond that note.; A2: R7 already says a whitespace-only query runs no search and that leading or trailing spaces should not change a result, so trimming the term in the core just makes the search behave as already specified."
+    },
+    {
+      "id": "A3",
+      "title": "Start the quick-open index only after a non-blank query",
+      "parent": "R7",
+      "why": "R7 forbids a blank or whitespace-only query from running a workspace walk.",
+      "decidedBy": "arbiter",
+      "reason": "A1: R6 already says the limited note must appear only when more results exist or a size budget stopped the search, so making the note truthful\u2014and generic when fewer than 200 were shown\u2014is exactly what was asked, and the user sees nothing beyond that note.; A2: R7 already says a whitespace-only query runs no search and that leading or trailing spaces should not change a result, so trimming the term in the core just makes the search behave as already specified."
+    }
+  ],
+  "designSeeded": false,
+  "preflightAnswered": false,
+  "analystQuestions": 0,
+  "analysisClosed": true,
+  "youDecided": 0,
+  "requirementsApproved": true,
+  "seriesProposed": true,
+  "seriesDeclined": false,
+  "seriesId": "724e034c",
+  "revisionNumber": 2,
+  "title": "In the core, a bounded recursive workspace walk supplies both the quick-file\u2026 (and 2 more)",
+  "subtitle": "Revision 2 of 2 \u00B7 part of: Ctrl\u002BP quick file open (and 5 more)",
+  "seriesBoundaryAnswered": false,
+  "signOffRounds": 1,
+  "changedFiles": [
+    "src-tauri/src/features/explorer/walk.rs",
+    "src-tauri/tests/explorer_find.rs",
+    "src/features/finder/QuickOpen.test.tsx",
+    "src/features/finder/QuickOpen.tsx",
+    "src/features/finder/rows.test.ts",
+    "src/features/finder/WorkspaceSearch.test.tsx",
+    "src/features/finder/WorkspaceSearch.tsx"
+  ]
+}

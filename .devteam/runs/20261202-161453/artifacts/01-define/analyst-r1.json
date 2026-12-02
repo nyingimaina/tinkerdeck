@@ -1,0 +1,187 @@
+{
+  "summary": "This is revision 2 of 2 of a larger feature (R5 to R7). Add keyboard-first navigation and search to Tinkerdeck: Ctrl\u002BP opens a quick-file picker and Ctrl\u002BShift\u002BF opens a project-wide text search, both scoped to the current workspace by default and widenable to every registered workspace through one shared toggle. Every result names the workspace it came from and its path relative to that workspace root, content-search results also show the matching line, and choosing a result opens it in the editor. A new bounded recursive core walk (reusing the existing hidden-folder rules) feeds both surfaces, and both shortcuts go through the shared registry so a focused terminal does not swallow them.",
+  "requirements": [
+    {
+      "id": "R5",
+      "text": "In the core, a bounded recursive workspace walk supplies both the quick-file list and the content search. It descends through every subfolder of a workspace root, always skips the existing hidden folders (node_modules, .git, target, dist) by reusing HIDDEN_NAMES, hides other hidden entries unless the existing show-hidden option is on, and, for content search, skips binary and unreadable files.",
+      "acceptance": [
+        "A file several folders deep is returned, proving the walk is recursive rather than one level.",
+        "Contents of node_modules, .git, target and dist never appear, and the same HIDDEN_NAMES list is used rather than a second list.",
+        "With the show-hidden option off (its default) other hidden files and folders are omitted; turning it on includes them.",
+        "Content search returns matches from text files and silently skips binary and unreadable files.",
+        "An unreadable subfolder is skipped or noted but does not abort the walk.",
+        "A workspace root that no longer exists produces a readable message or an empty result with a note, not a crash or a hang."
+      ],
+      "rationale": "Both surfaces need to see files below the top folder, without the noisy build and VCS folders and without one bad file stopping the whole search; reusing the existing rules keeps behaviour consistent and cheap.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A symlink or junction that loops back to a parent folder must not cause endless recursion.",
+        "A very large workspace (tens of thousands of files) is handled within the walk\u0027s bounded limits without reading the whole tree into memory at once.",
+        "Filename comparisons for the hidden folders are case-insensitive, as Windows is.",
+        "A single enormous text file does not stop progress; it is bounded the same way as other work."
+      ],
+      "pitfalls": [
+        "The walk must never follow a path outside the workspace root it started from.",
+        "Binary detection must not read a huge file fully just to decide it is binary.",
+        "A failed read of one entry must not leave an open handle or half-finished state behind."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "tree walk",
+          "attribute": "scope",
+          "op": "equals",
+          "value": "every subfolder under each registered workspace root",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tree walk",
+          "attribute": "skips folders named",
+          "op": "one-of",
+          "value": "node_modules, .git, target, dist",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tree walk",
+          "attribute": "other hidden entries",
+          "op": "equals",
+          "value": "shown only when the existing show-hidden option is on",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "content search",
+          "attribute": "binary files",
+          "op": "must-not",
+          "value": "be searched",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Each search shows at most the first 200 results and, when more exist, displays a visible note that results were limited. For quick open the limit applies to matching files after filtering; for content search it applies to matching lines.",
+      "acceptance": [
+        "When more than 200 files match the quick-open query, exactly 200 rows are shown and a results-limited note is visible.",
+        "When more than 200 lines match a content search, at most 200 matches are shown and the note is visible; a 201st match is not listed.",
+        "When 200 or fewer results match, no results-limited note appears.",
+        "The note is readable text, not a colour-only signal."
+      ],
+      "rationale": "An uncapped list can freeze the window or render thousands of rows on a large project, while a silent cut would hide that more matches exist; a visible limit keeps both searches fast and honest.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A file whose name matches but sits beyond the first 200 files the walk happens to visit is still considered before the display limit is applied.",
+        "A content search may stop walking once it has found the 200th match.",
+        "A second identical search after clearing the term applies the same limit again."
+      ],
+      "pitfalls": [
+        "The app must never show a 201st result after saying results were limited.",
+        "The app must never claim results were limited when they were not.",
+        "The limit must not be applied by truncating the list of files the walk considers, only the matches shown."
+      ],
+      "rules": [
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "quick open",
+          "attribute": "results shown",
+          "op": "at-most",
+          "value": "200",
+          "unit": "matching files",
+          "scope": ""
+        },
+        {
+          "subject": "content search",
+          "attribute": "results shown",
+          "op": "at-most",
+          "value": "200",
+          "unit": "matching lines",
+          "scope": ""
+        },
+        {
+          "subject": "both searches",
+          "attribute": "limited-results note",
+          "op": "must",
+          "value": "appear when more results exist than are shown",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Matching is a case-insensitive, literal substring search: quick open matches the typed text against each file\u0027s name and path relative to the workspace root, and content search matches it against file text. A blank or whitespace-only query runs no search, and regular-expression syntax is treated as plain text.",
+      "acceptance": [
+        "Typing the same letters in upper or lower case produces the same matches in both surfaces.",
+        "Typing part of a file name matches files that contain it anywhere in the name or relative path.",
+        "An empty or whitespace-only query shows a hint and performs no search.",
+        "A query containing characters such as dot, star or parentheses is matched literally, not as a pattern."
+      ],
+      "rationale": "Developers type partial names in any case; treating input literally avoids surprising regex errors, and refusing to search on a blank query avoids pointless work over the whole workspace.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A query that appears only inside a binary file returns no content-search match because binary files are skipped.",
+        "A very long query does not freeze the window; it is bounded rather than allowed to scan without limit.",
+        "Leading and trailing spaces in the query do not change a non-blank search result unexpectedly."
+      ],
+      "pitfalls": [
+        "User text must not be interpreted as a regular expression.",
+        "Blank input must not trigger a workspace walk.",
+        "Case folding must be applied the same way in both surfaces."
+      ],
+      "rules": [
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "quick open",
+          "attribute": "matching",
+          "op": "equals",
+          "value": "case-insensitive literal substring of the file name or relative path",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "content search",
+          "attribute": "matching",
+          "op": "equals",
+          "value": "case-insensitive literal substring of file text",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "both searches",
+          "attribute": "blank query",
+          "op": "must-not",
+          "value": "run a search",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "both searches",
+          "attribute": "regular expressions",
+          "op": "must-not",
+          "value": "be interpreted",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

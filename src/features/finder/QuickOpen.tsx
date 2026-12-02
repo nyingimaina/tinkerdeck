@@ -28,7 +28,8 @@ export function QuickOpen({ apps, currentAppId, allWorkspaces, onToggleScope, on
   const input = useRef<HTMLInputElement>(null);
   const roots = useMemo(() => finderRoots(apps, currentAppId, allWorkspaces), [apps, currentAppId, allWorkspaces]);
   const paths = useMemo(() => rootPaths(roots), [roots]);
-  const data = useQuickOpen(paths, true);
+  // Start the index only after the first non-blank query, so opening Ctrl+P walks nothing (A3).
+  const data = useQuickOpen(paths, query.trim() !== "");
   const allRows = useMemo(() => data.files.map((file) => fileRow(file, apps)), [data.files, apps]);
   const { rows, limited } = useMemo(() => filterFileRows(allRows, query, RESULT_LIMIT), [allRows, query]);
 
@@ -42,7 +43,7 @@ export function QuickOpen({ apps, currentAppId, allWorkspaces, onToggleScope, on
       ? "Start typing to find a file."
       : data.loading
         ? "Loading files…"
-        : rows.length === 0
+        : rows.length === 0 && !data.truncated
           ? "No files match."
           : "";
 

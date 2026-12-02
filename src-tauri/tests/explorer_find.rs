@@ -216,6 +216,102 @@ fn r2_a_binary_file_is_skipped_without_failing_the_search() {
 }
 
 #[test]
+fn r5_an_unreadable_subfolder_is_skipped_while_the_rest_is_walked() {
+    let dir = tempdir().expect("temp dir");
+    file(&dir.path().join("keep.txt"), "needle\n");
+    let secret = dir.path().join("secret");
+    file(&secret.join("hidden.txt"), "needle\n");
+
+    // Deny everyone read access to the child folder, so descending into it would fail. The SID form
+    // keeps this independent of the Windows display language.
+    let denied = Command::new("icacls")
+        .arg(&secret)
+        .arg("/deny")
+        .arg("*S-1-1-0:(RX)")
+        .output()
+        .expect("run icacls to deny access");
+    assert!(
+        denied.status.success(),
+        "icacls could not deny access to the fixture"
+    );
+
+    // Walk both surfaces while the child is unreadable, then lift the deny before asserting.
+    let index = index_roots(&[root_text(dir.path())], &cancelled());
+    let found = find_in_roots(&[root_text(dir.path())], "needle", &cancelled());
+    let _ = Command::new("icacls")
+        .arg(&secret)
+        .arg("/remove:d")
+        .arg("*S-1-1-0")
+        .output();
+
+    assert!(
+        index.files.iter().any(|f| f.path.ends_with("keep.txt")),
+        "the readable sibling is still indexed"
+    );
+    assert!(
+        !index.files.iter().any(|f| f.path.ends_with("hidden.txt")),
+        "the unreadable subfolder is not descended into"
+    );
+    assert!(
+        !index.cancelled,
+        "an unreadable folder does not abort the walk"
+    );
+    assert!(
+        index.unreadable.is_empty(),
+        "an unreadable subfolder is skipped, not reported as an unreadable root"
+    );
+
+    assert_eq!(
+        found.hits.len(),
+        1,
+        "the readable sibling is still searched"
+    );
+    assert!(found.hits[0].path.ends_with("keep.txt"));
+    assert!(
+        !found.cancelled,
+        "an unreadable folder does not abort the content search"
+    );
+}
+
+#[test]
+fn r5_an_unreadable_file_is_skipped_without_aborting_the_search() {
+    let dir = tempdir().expect("temp dir");
+    let locked = dir.path().join("locked.txt");
+    file(&locked, "needle\n");
+    file(&dir.path().join("keep.txt"), "needle\n");
+
+    // Deny everyone read access to the file, so opening it fails while listing still sees it.
+    let denied = Command::new("icacls")
+        .arg(&locked)
+        .arg("/deny")
+        .arg("*S-1-1-0:(R)")
+        .output()
+        .expect("run icacls to deny access");
+    assert!(
+        denied.status.success(),
+        "icacls could not deny access to the fixture"
+    );
+
+    let found = find_in_roots(&[root_text(dir.path())], "needle", &cancelled());
+    let _ = Command::new("icacls")
+        .arg(&locked)
+        .arg("/remove:d")
+        .arg("*S-1-1-0")
+        .output();
+
+    assert_eq!(
+        found.hits.len(),
+        1,
+        "the readable file is searched despite the unreadable one"
+    );
+    assert!(found.hits[0].path.ends_with("keep.txt"));
+    assert!(
+        !found.cancelled,
+        "an unreadable file does not abort the search"
+    );
+}
+
+#[test]
 fn r2_a_binary_file_is_skipped_before_it_spends_the_text_budget() {
     // A binary workspace visited before a text workspace: if the binary file were read in full and
     // charged against the total text budget, the text file below would never be searched.
@@ -577,5 +673,221 @@ fn r1_r2_a_large_workspace_stays_responsive_and_releases_its_work() {
     assert!(
         growth < 2 * 1024 * 1024,
         "live heap grew by {growth} bytes after ten searches"
+    );
+}
+
+#[test]
+fn r5_the_content_search_descends_every_subfolder_and_reuses_the_hidden_names() {
+    let dir = tempdir().expect("temp dir");
+    file(&dir.path().join("a").join("b").join("deep.txt"), "needle\n");
+    // The hidden-folder names are skipped at every depth, case-insensitively as Windows is.
+    for name in ["node_modules", ".GIT", "Target", "dist"] {
+        file(
+            &dir.path().join("a").join(name).join("noise.txt"),
+            "needle\n",
+        );
+    }
+
+    let reply = find_in_roots(&[root_text(dir.path())], "needle", &cancelled());
+
+    assert_eq!(reply.hits.len(), 1, "only the deep text file is searched");
+    assert!(reply.hits[0].path.ends_with("deep.txt"));
+}
+
+#[test]
+fn r5_a_dot_file_that_is_not_a_hidden_name_is_kept() {
+    let dir = tempdir().expect("temp dir");
+    file(&dir.path().join(".env"), "needle\n");
+
+    let index = index_roots(&[root_text(dir.path())], &cancelled());
+    assert_eq!(
+        index.files.len(),
+        1,
+        "a dot file is not one of HIDDEN_NAMES"
+    );
+    assert!(index.files[0].path.ends_with(".env"));
+
+    let found = find_in_roots(&[root_text(dir.path())], "needle", &cancelled());
+    assert_eq!(found.hits.len(), 1);
+    assert!(found.hits[0].path.ends_with(".env"));
+}
+
+#[test]
+fn r6_a_content_search_with_exactly_the_limit_is_not_truncated() {
+    let dir = tempdir().expect("temp dir");
+    file(&dir.path().join("many.txt"), "needle\nneedle\n");
+
+    let reply = find_in_roots_with(
+        &[root_text(dir.path())],
+        "needle",
+        &cancelled(),
+        2,
+        1024,
+        4096,
+    );
+
+    assert_eq!(reply.hits.len(), 2);
+    assert!(
+        !reply.truncated,
+        "exactly the match cap is a complete search and must show no note"
+    );
+}
+
+#[test]
+fn r6_a_content_search_with_one_more_than_the_limit_is_truncated_and_hides_the_extra() {
+    let dir = tempdir().expect("temp dir");
+    file(&dir.path().join("many.txt"), "needle\nneedle\nneedle\n");
+
+    let reply = find_in_roots_with(
+        &[root_text(dir.path())],
+        "needle",
+        &cancelled(),
+        2,
+        1024,
+        4096,
+    );
+
+    assert_eq!(reply.hits.len(), 2, "the extra match is not listed");
+    assert!(
+        reply.truncated,
+        "the extra match proves the list was cut short"
+    );
+}
+
+#[test]
+fn r6_a_content_search_stopped_by_the_byte_budget_is_truncated_with_fewer_matches() {
+    let dir = tempdir().expect("temp dir");
+    let text = format!("needle\n{}", "x".repeat(400));
+    file(&dir.path().join("long.txt"), &text);
+
+    let reply = find_in_roots_with(
+        &[root_text(dir.path())],
+        "needle",
+        &cancelled(),
+        200,
+        4096,
+        64,
+    );
+
+    assert_eq!(
+        reply.hits.len(),
+        1,
+        "the match found before the budget stop is kept"
+    );
+    assert!(
+        reply.truncated,
+        "a byte budget that cuts the last file short still limits the results"
+    );
+}
+
+#[test]
+fn r6_a_quick_open_index_at_exactly_its_cap_is_not_truncated() {
+    let dir = tempdir().expect("temp dir");
+    for i in 0..2 {
+        file(&dir.path().join(format!("{i}.txt")), "x");
+    }
+
+    let reply = index_roots_with(&[root_text(dir.path())], &cancelled(), 2);
+
+    assert_eq!(reply.files.len(), 2);
+    assert!(!reply.truncated, "exactly the cap is complete");
+}
+
+#[test]
+fn r6_a_quick_open_index_one_past_its_cap_is_truncated() {
+    let dir = tempdir().expect("temp dir");
+    for i in 0..3 {
+        file(&dir.path().join(format!("{i}.txt")), "x");
+    }
+
+    let reply = index_roots_with(&[root_text(dir.path())], &cancelled(), 2);
+
+    assert_eq!(reply.files.len(), 2, "the extra file is not listed");
+    assert!(
+        reply.truncated,
+        "the extra file proves the index was cut short"
+    );
+}
+
+#[test]
+fn a2_the_content_term_is_trimmed_before_matching() {
+    let dir = tempdir().expect("temp dir");
+    file(&dir.path().join("a.txt"), "needle\n");
+
+    let padded = find_in_roots(&[root_text(dir.path())], "  needle  ", &cancelled());
+    let plain = find_in_roots(&[root_text(dir.path())], "needle", &cancelled());
+
+    assert_eq!(padded.hits, plain.hits);
+    assert_eq!(padded.hits.len(), 1);
+}
+
+#[test]
+fn a2_a_whitespace_only_term_starts_no_walk() {
+    let dir = tempdir().expect("temp dir");
+    file(&dir.path().join("a.txt"), "needle\n");
+
+    for term in [" ", "\t", "\n", " \t\n "] {
+        let reply = find_in_roots(&[root_text(dir.path())], term, &cancelled());
+        assert!(reply.hits.is_empty());
+        assert!(!reply.truncated);
+        assert!(!reply.cancelled);
+    }
+}
+
+#[test]
+fn r7_the_content_match_is_literal_not_a_regular_expression() {
+    let dir = tempdir().expect("temp dir");
+    file(&dir.path().join("a.txt"), "a.c\nabc\n(a)*\n");
+
+    // A dot matches one literal dot, not any character.
+    let dot = find_in_roots(&[root_text(dir.path())], ".", &cancelled());
+    assert_eq!(dot.hits.iter().map(|h| h.line).collect::<Vec<_>>(), vec![1]);
+
+    // Parentheses and a star are plain text too.
+    let parens = find_in_roots(&[root_text(dir.path())], "(a)*", &cancelled());
+    assert_eq!(
+        parens.hits.iter().map(|h| h.line).collect::<Vec<_>>(),
+        vec![3]
+    );
+}
+
+#[test]
+fn r7_a_very_long_query_is_treated_as_plain_text() {
+    let dir = tempdir().expect("temp dir");
+    file(&dir.path().join("a.txt"), "needle\n");
+
+    let query = "z".repeat(100_000);
+    let reply = find_in_roots(&[root_text(dir.path())], &query, &cancelled());
+
+    assert!(reply.hits.is_empty());
+    assert!(!reply.truncated);
+}
+
+#[test]
+fn r7_a_very_long_term_is_bounded_and_does_not_scan_every_line() {
+    let dir = tempdir().expect("temp dir");
+    // A multi-line fixture: an uncapped term would be lowercased and re-matched against every one
+    // of these lines, so an unbounded implementation shows up as slow work here.
+    let mut body = String::new();
+    for i in 0..50_000 {
+        body.push_str("needle ");
+        body.push_str(&i.to_string());
+        body.push('\n');
+    }
+    file(&dir.path().join("a.txt"), &body);
+
+    // A megabyte term is over the core's fixed cap, so it is refused before any lowercasing or
+    // per-line comparison instead of being multiplied across the whole file (SEC-1, R7).
+    let query = "z".repeat(1_000_000);
+    let start = Instant::now();
+    let reply = find_in_roots(&[root_text(dir.path())], &query, &cancelled());
+    let elapsed = start.elapsed();
+
+    assert!(reply.hits.is_empty());
+    assert!(!reply.truncated);
+    assert!(!reply.cancelled);
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "bounded term took {elapsed:?}"
     );
 }

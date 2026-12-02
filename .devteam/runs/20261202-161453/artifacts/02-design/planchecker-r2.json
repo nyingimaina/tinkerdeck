@@ -1,0 +1,21 @@
+{
+  "summary": "Mostly consistent, but the design shows the results-limited note for resource-cap stops that R6 forbids, and it edits the old app shell src/App.tsx without the compatibility justification the section requires.",
+  "conflicts": [
+    {
+      "requirement": "R6",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "R6 permits the results-limited note only when more than 200 results exist and forbids it when 200 or fewer match, but design A1 deliberately keeps showing the (generic) results-limited note when a byte budget stops a content search with fewer than 200 matches, so the note appears in a case R6 says must show none.",
+      "evidence": "R6: 'Each search shows at most the first 200 results and, when more exist, displays a visible note that results were limited.' and 'When 200 or fewer results match, no results-limited note appears.' Design A1: 'The content-search limited note is generic (results were limited) so a byte-cap stop with fewer than 200 matches does not falsely say 200 are shown.'"
+    },
+    {
+      "requirement": "R5",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The shared show-hidden state is placed in src/App.tsx and its src/App.shortcuts.test.tsx, which the compatibility layer classes as old because they are in src outside features/, shared/ and api/. The design gives no technical reason why the boolean cannot live in a new features/finder module plus adapter and be provided to both finder surfaces; its only stated rationale is that App already holds the related finder state, which the compatibility section explicitly rejects as a reason.",
+      "evidence": "Compatibility: 'everything in src outside features/, shared/ and api/ that is not already in the standard's shape' is old; 'Old areas are changed only when a requirement cannot be met otherwise ... Convenience, \"it is where the related code is\", and \"it is smaller\" are not reasons.' Design scope/impact.touches: 'src/App.tsx', 'src/App.shortcuts.test.tsx'. Design: 'App owns one shared boolean and both finder headers show the same aria-pressed Show hidden control'; reuses 'App's existing finderSurface/finderAll state'."
+    }
+  ]
+}

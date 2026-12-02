@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/explorer/walk.rs",
+      "line": 511,
+      "evidence": "The content-search term has no length limit anywhere. explorer_find takes term: String (src-tauri/src/features/explorer/walk_commands.rs:97), passes it to find_in_roots, and find_in_roots_with_limits lowercases the whole untrimmed-length term at walk.rs:511 (`let needle_lower = term.trim().to_lowercase();`) before scanning. For every scanned line snippet_for calls `line.to_lowercase()` and then `lower.find(needle_lower)` (walk.rs:351-353), and Rust builds a fresh substring searcher from needle_lower on each call, so the per-line cost grows with the term length even when the term cannot match. Nothing caps the term in the window either: WorkspaceSearch.tsx:53-60 has no maxLength and useWorkspaceSearch.ts:35 passes term.trim() through. A window script (or a large paste) can therefore send a multi-megabyte term; the core allocates and lowercases it whole and multiplies that cost across up to MAX_TOTAL_BYTES (64 MiB) of text, so CPU and memory scale with term length x lines and can freeze the core or exhaust the low-spec machines USR-003 names. R7's stated edge case requires a very long query to be bounded, but the only test (r7_a_very_long_query_is_treated_as_plain_text, src-tauri/tests/explorer_find.rs:855) runs a 100k-character term against a single one-line file, so it proves nothing about bounded work.",
+      "description": "Bound the content-search term length (reject or cap it to a small fixed limit in the core before lowercasing/scanning) so an arbitrarily long query cannot force superlinear matching work or a huge allocation and freeze the app; add a test on a multi-line fixture that a very long term still returns promptly."
+    }
+  ],
+  "verifications": []
+}

@@ -65,4 +65,30 @@ describe("finder rows (R1, R2)", () => {
     expect(result.rows).toHaveLength(RESULT_LIMIT);
     expect(result.limited).toBe(true);
   });
+
+  it("R6: exactly the display limit is complete, one more is limited", () => {
+    const exact = Array.from({ length: RESULT_LIMIT }, (_, i) =>
+      fileRow({ root: "C:\\one", path: `C:\\one\\hit-${i}.ts` }, apps),
+    );
+    expect(filterFileRows(exact, "hit")).toMatchObject({ limited: false });
+    expect(filterFileRows(exact, "hit").rows).toHaveLength(RESULT_LIMIT);
+
+    const over = [
+      ...exact,
+      fileRow({ root: "C:\\one", path: "C:\\one\\hit-extra.ts" }, apps),
+    ];
+    const result = filterFileRows(over, "hit");
+    expect(result.rows).toHaveLength(RESULT_LIMIT);
+    expect(result.limited).toBe(true);
+  });
+
+  it("R7: quick-open matching is case-insensitive, literal and scoped to the relative path", () => {
+    const rows = [
+      fileRow({ root: "C:\\one", path: "C:\\one\\src\\A.C" }, apps),
+      fileRow({ root: "C:\\one", path: "C:\\one\\src\\abc.ts" }, apps),
+    ];
+
+    expect(filterFileRows(rows, "a.c").rows.map((r) => r.relative)).toEqual(["src\\A.C"]);
+    expect(filterFileRows(rows, "ABC").rows.map((r) => r.relative)).toEqual(["src\\abc.ts"]);
+  });
 });

@@ -377,6 +377,54 @@
           "scope": ""
         }
       ]
+    },
+    {
+      "id": "A1",
+      "text": "Only claim results were limited when the list was actually cut short. The note must appear when a further match, file or budget stop cut the list short, and must not appear when exactly the limit was reached.",
+      "acceptance": [
+        "A content search with exactly 200 matching lines returns 200 hits and truncated=false, so no limited note is shown.",
+        "A content search with a 201st matching line returns 200 hits and truncated=true, and the 201st line is not listed.",
+        "A content search stopped by the total text budget before it could finish the last file returns truncated=true even with fewer than 200 matches.",
+        "A quick-file index with exactly its cap of files returns truncated=false, and one more file makes it truncated=true.",
+        "The content-search limited note reads only \u0027Results were limited.\u0027, never \u0027first 200\u0027, so a size-budget stop with fewer than 200 matches cannot falsely claim 200 were shown."
+      ],
+      "rationale": "The note must appear when a further match, file or budget stop cut the list short, and must not appear when exactly the limit was reached.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Trim the content-search term in the core. Leading and trailing spaces must not change a non-blank match, and whitespace-only input must run no search.",
+      "acceptance": [
+        "A term of \u0027  needle  \u0027 matches the same lines as \u0027needle\u0027.",
+        "A term of spaces, tabs or newlines returns no hits and starts no walk.",
+        "Dot, star and parentheses stay literal, so they are matched as plain text."
+      ],
+      "rationale": "Leading and trailing spaces must not change a non-blank match, and whitespace-only input must run no search.",
+      "derivedFrom": "R7",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "Start the quick-open index only after a non-blank query. R7 forbids a blank or whitespace-only query from running a workspace walk.",
+      "acceptance": [
+        "Opening Ctrl\u002BP with an empty query calls no explorer_files command and shows the start-typing hint.",
+        "Typing the first non-blank character starts exactly one index walk, and further typing filters the loaded index without walking again.",
+        "Clearing the query back to blank cancels any running index walk and starts no new walk.",
+        "A whitespace-only query starts no walk."
+      ],
+      "rationale": "R7 forbids a blank or whitespace-only query from running a workspace walk.",
+      "derivedFrom": "R7",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
     }
   ],
   "questions": [],

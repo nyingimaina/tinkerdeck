@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "The content-search term is now bounded in the core before any lowercasing or scanning. A new constant MAX_TERM_BYTES = 512 (src-tauri/src/features/explorer/walk.rs:36) and an early return at walk.rs:506-524 trim the term and, when trimmed.len() > MAX_TERM_BYTES, return an empty, non-truncated reply before `trimmed.to_lowercase()` runs, so an arbitrarily long window-supplied term can no longer multiply per-line search cost against the 64 MiB text budget or allocate a huge lowercased copy. All entry points (find_in_roots / find_in_roots_with / find_in_roots_with_limits, called from explorer_find at walk_commands.rs:103) funnel through this check. A new multi-line fixture test, r7_a_very_long_term_is_bounded_and_does_not_scan_every_line (src-tauri/tests/explorer_find.rs:866-893), runs a 1 MB term against 50,000 lines and asserts an empty reply in under 2 s, so an uncapped implementation would fail it. No remaining unbounded use of the term was found; the window still applies no maxLength but the core is now the gate, which is what the finding required."
+    }
+  ]
+}

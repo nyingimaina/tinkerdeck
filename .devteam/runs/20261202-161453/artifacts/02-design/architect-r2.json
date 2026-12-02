@@ -1,0 +1,205 @@
+{
+  "summary": "Revision 1 already supplies the finder surfaces, the shared scope toggle and a bounded recursive walk, so this revision tightens that existing walk instead of adding a second one. The Rust walk gains a show_hidden input (mirroring the existing list_level parameter), keeps pruning HIDDEN_NAMES at every depth, and additionally skips dot-prefixed and Windows-hidden entries when show_hidden is off; it reports truncation only after confirming that a further match or file exists, and it trims the content-search term. The two thin commands, the typed src/api wrapper and the finder hooks carry one show_hidden flag end to end; App owns one shared boolean and both finder headers show the same aria-pressed Show hidden control copied from the Files header. Quick open starts its index walk only on the first non-blank query and keeps that index for the surface, so a blank query performs no walk. R6's 200-result cap and R7's case-insensitive literal matching already exist in rows.ts and the walk and get verification tests. The walk stays bounded (directory, per-directory and total-entry budgets, a 100,000-file index cap, 200 matching lines, 2 MiB per file, 64 MiB total and an 8 KiB binary sniff) and adds only an O(1) name and cached-attribute check per entry, so it remains fast when the data grows a hundred times. No new dependency, permission, CSP change, network use or stored setting is introduced.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/features/explorer/walk.rs",
+      "src-tauri/src/features/explorer/walk_commands.rs",
+      "src-tauri/tests/explorer_find.rs",
+      "src/api/explorer.ts",
+      "src/api/explorer.test.ts",
+      "src/features/finder/useQuickOpen.ts",
+      "src/features/finder/useWorkspaceSearch.ts",
+      "src/features/finder/QuickOpen.tsx",
+      "src/features/finder/WorkspaceSearch.tsx",
+      "src/features/finder/rows.ts",
+      "src/features/finder/rows.test.ts",
+      "src/features/finder/QuickOpen.test.tsx",
+      "src/features/finder/WorkspaceSearch.test.tsx",
+      "src/features/finder/Finder.module.css",
+      "src/App.tsx",
+      "src/App.shortcuts.test.tsx",
+      "package.json",
+      "src-tauri/Cargo.toml",
+      "src-tauri/tauri.conf.json"
+    ],
+    "reuses": [
+      "HIDDEN_NAMES and hidden() in src-tauri/src/features/explorer/mod.rs instead of a second skip list",
+      "the existing list_level(dir, show_hidden) show-hidden parameter convention",
+      "WalkLimits, MAX_INDEX_FILES, MAX_MATCHES, MAX_FILE_BYTES, MAX_TOTAL_BYTES, SNIPPET_CHARS and BINARY_SNIFF_BYTES already in walk.rs",
+      "the existing spawn_blocking thin-command and validate_roots pattern in walk_commands.rs",
+      "the existing explorerApi typed boundary in src/api/explorer.ts",
+      "the finder's existing scope model, ResultRow, FinderDialog, request-id cancellation and 250 ms content-search debounce",
+      "the Files header aria-pressed Show hidden button pattern and its CSS",
+      "App's existing finderSurface/finderAll state and the editor's openPath/openAt routes",
+      "the existing src/features/finder and src-tauri/tests/explorer_find.rs tests as characterization of revision 1"
+    ],
+    "adds": [
+      "a show_hidden parameter threaded through walk, commands, API and finder hooks",
+      "dot-prefixed and Windows FILE_ATTRIBUTE_HIDDEN filtering for entries outside HIDDEN_NAMES",
+      "one App-owned finder show-hidden boolean with an aria-pressed control in both finder headers",
+      "an exact-truncation check that confirms one further file or matching line before setting truncated",
+      "a trimmed content-search term and a first-non-blank-query start for the quick-open index",
+      "new core and window tests for hidden entries, exact limits, literal matching and blank-query behaviour"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/features/explorer/walk.rs",
+    "src-tauri/src/features/explorer/walk_commands.rs",
+    "src-tauri/tests/explorer_find.rs",
+    "src/api/explorer.ts",
+    "src/api/explorer.test.ts",
+    "src/features/finder/useQuickOpen.ts",
+    "src/features/finder/useWorkspaceSearch.ts",
+    "src/features/finder/QuickOpen.tsx",
+    "src/features/finder/WorkspaceSearch.tsx",
+    "src/features/finder/rows.ts",
+    "src/features/finder/rows.test.ts",
+    "src/features/finder/QuickOpen.test.tsx",
+    "src/features/finder/WorkspaceSearch.test.tsx",
+    "src/features/finder/Finder.module.css",
+    "src/App.tsx",
+    "src/App.shortcuts.test.tsx",
+    "package.json",
+    "src-tauri/Cargo.toml",
+    "src-tauri/tauri.conf.json"
+  ],
+  "components": [
+    {
+      "name": "WorkspaceWalk",
+      "path": "src-tauri/src/features/explorer/walk.rs",
+      "requirements": ["R5", "R6", "R7"]
+    },
+    {
+      "name": "WalkCommands",
+      "path": "src-tauri/src/features/explorer/walk_commands.rs",
+      "requirements": ["R5", "R6", "R7"]
+    },
+    {
+      "name": "CoreWalkTests",
+      "path": "src-tauri/tests/explorer_find.rs",
+      "requirements": ["R5", "R6", "R7", "A1", "A3", "A4"]
+    },
+    {
+      "name": "ExplorerApi",
+      "path": "src/api/explorer.ts",
+      "requirements": ["R5", "R6", "R7"]
+    },
+    {
+      "name": "ExplorerApiTests",
+      "path": "src/api/explorer.test.ts",
+      "requirements": ["R5", "R6", "R7"]
+    },
+    {
+      "name": "QuickOpenData",
+      "path": "src/features/finder/useQuickOpen.ts",
+      "requirements": ["R5", "R6", "R7", "A2", "A3"]
+    },
+    {
+      "name": "WorkspaceSearchData",
+      "path": "src/features/finder/useWorkspaceSearch.ts",
+      "requirements": ["R5", "R6", "R7", "A2", "A4"]
+    },
+    {
+      "name": "QuickOpen",
+      "path": "src/features/finder/QuickOpen.tsx",
+      "requirements": ["R5", "R6", "R7", "A2", "A3"]
+    },
+    {
+      "name": "WorkspaceSearch",
+      "path": "src/features/finder/WorkspaceSearch.tsx",
+      "requirements": ["R5", "R6", "R7", "A1", "A2", "A4"]
+    },
+    {
+      "name": "FinderRows",
+      "path": "src/features/finder/rows.ts",
+      "requirements": ["R6", "R7"]
+    },
+    {
+      "name": "FinderStyles",
+      "path": "src/features/finder/Finder.module.css",
+      "requirements": ["R5", "A2"]
+    },
+    {
+      "name": "AppShell",
+      "path": "src/App.tsx",
+      "requirements": ["R5", "A2"]
+    },
+    {
+      "name": "FinderWindowTests",
+      "path": "src/features/finder/QuickOpen.test.tsx",
+      "requirements": ["R5", "R6", "R7", "A1", "A2", "A3"]
+    },
+    {
+      "name": "SearchWindowTests",
+      "path": "src/features/finder/WorkspaceSearch.test.tsx",
+      "requirements": ["R5", "R6", "R7", "A1", "A2", "A4"]
+    },
+    {
+      "name": "FinderRowTests",
+      "path": "src/features/finder/rows.test.ts",
+      "requirements": ["R6", "R7"]
+    },
+    {
+      "name": "AppFinderWiringTests",
+      "path": "src/App.shortcuts.test.tsx",
+      "requirements": ["R5", "A2"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Only claim results were limited when they were",
+      "why": "The note must appear when a further match or file exists and must not appear when exactly the limit was reached.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["data", "ui", "tests"],
+      "acceptance": [
+        "A content search with exactly 200 matching lines returns 200 hits and truncated=false, so no limited note is shown.",
+        "A content search with a 201st matching line returns 200 hits and truncated=true, and the 201st line is not listed.",
+        "A file index with exactly the index cap of files returns truncated=false, and one more file makes it truncated=true.",
+        "The content-search limited note is generic (results were limited) so a byte-cap stop with fewer than 200 matches does not falsely say 200 are shown."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "One shared Show hidden control for both finder surfaces",
+      "why": "R5's show-hidden gate needs a control the user can turn on, and the Files header toggle is per-panel, so the finder needs one shared boolean and one matching aria-pressed control.",
+      "parent": "R5",
+      "kind": "behaviour",
+      "touches": ["ui", "api", "tests"],
+      "acceptance": [
+        "Quick open and content search each show the same Show hidden control, defaulting to off and exposing aria-pressed.",
+        "Turning it on includes dot-prefixed and Windows-hidden files and folders and re-runs the current query without retyping; turning it off hides them again.",
+        "node_modules, .git, target and dist never appear even when Show hidden is on.",
+        "Both surfaces read the same App-owned boolean, so toggling it in one surface is reflected in the other."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Start the quick-open index only after a non-blank query",
+      "why": "R7 forbids a blank or whitespace-only query from triggering a workspace walk.",
+      "parent": "R7",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "Opening quick open with an empty query calls no explorer_files command and shows the start-typing hint.",
+        "Typing the first non-blank character starts exactly one index walk, and further typing filters the loaded index without walking again.",
+        "Clearing the query back to blank does not start another walk, and the loaded index is kept for the surface.",
+        "Changing scope or Show hidden starts a fresh walk for the new roots or hidden setting."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Trim the content-search term in the core",
+      "why": "Leading and trailing spaces in a non-blank term must not change what matches, and whitespace-only input must run no search.",
+      "parent": "R7",
+      "kind": "enabling",
+      "touches": ["data", "tests"],
+      "acceptance": [
+        "A term of '  needle  ' matches the same lines as 'needle'.",
+        "A term of spaces, tabs or newlines returns no hits and starts no walk.",
+        "Matching stays case-insensitive and literal, so dot, star and parentheses are matched as plain text."
+      ]
+    }
+  ]
+}

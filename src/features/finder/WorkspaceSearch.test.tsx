@@ -221,4 +221,39 @@ describe("workspace search (R2, R3)", () => {
 
     await waitFor(() => expect(explorerApi.cancel).toHaveBeenCalledWith(id));
   });
+
+  it("R6: a truncated search says results were limited and never claims a count", async () => {
+    vi.mocked(explorerApi.find).mockResolvedValue({ ...reply([hit()]), truncated: true });
+    renderSearch();
+
+    await userEvent.type(await screen.findByLabelText("Search workspace text"), "needle");
+
+    const limited = await screen.findByText("Results were limited.");
+    expect(limited).toHaveAttribute("role", "status");
+    expect(screen.queryByText(/first 200/i)).toBeNull();
+    expect(await screen.findByRole("option", { name: /Alpha/ })).toBeInTheDocument();
+  });
+
+  it("R6: a size-budget stop with no hits does not claim there were no matches", async () => {
+    vi.mocked(explorerApi.find).mockResolvedValue({ ...reply([]), truncated: true });
+    renderSearch();
+
+    await userEvent.type(await screen.findByLabelText("Search workspace text"), "needle");
+
+    expect(await screen.findByText("Results were limited.")).toBeInTheDocument();
+    expect(screen.queryByText("No matches.")).toBeNull();
+  });
+
+  it("A1: a complete search with exactly the limit shows no limited note", async () => {
+    const hits = Array.from({ length: 200 }, (_, i) =>
+      hit({ path: `C:\\one\\f${i}.ts`, line: i + 1 }),
+    );
+    vi.mocked(explorerApi.find).mockResolvedValue(reply(hits));
+    renderSearch();
+
+    await userEvent.type(await screen.findByLabelText("Search workspace text"), "needle");
+
+    expect(await screen.findAllByRole("option")).toHaveLength(200);
+    expect(screen.queryByText("Results were limited.")).toBeNull();
+  });
 });

@@ -30,6 +30,10 @@ pub const MAX_TOTAL_BYTES: u64 = 64 * 1024 * 1024;
 pub const SNIPPET_CHARS: usize = 160;
 /// How much of a file is sniffed for a NUL byte before it is treated as binary.
 pub const BINARY_SNIFF_BYTES: usize = 8 * 1024;
+/// The longest content-search term the core will scan. A longer term is refused before it is
+/// lowercased or compared, so an arbitrarily large query cannot force work that grows with the term
+/// length times the text budget, nor allocate its whole lowercased copy (SEC-1, R7).
+pub const MAX_TERM_BYTES: usize = 512;
 
 /// One indexed file, attributed to the workspace root the walk started from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -290,6 +294,9 @@ pub fn index_roots_with_limits(
     limits: WalkLimits,
 ) -> FilesReply {
     let paths = to_paths(roots);
+    // Collect one file past the cap so exactly `limit` files can be proven complete (A1); the
+    // extra file is dropped before the reply leaves, so the window never sees a 201st row.
+    let target = limit.saturating_add(1);
     let mut files: Vec<FileHit> = Vec::new();
     let mut unreadable: Vec<String> = Vec::new();
     let mut truncated = false;
@@ -309,17 +316,20 @@ pub fn index_roots_with_limits(
                     root: shown.clone(),
                     path: path.to_string_lossy().to_string(),
                 });
-                files.len() < limit
+                files.len() < target
             },
         );
         match stop {
             WalkStop::Cancelled => {
+                if files.len() > limit {
+                    files.truncate(limit);
+                }
                 return FilesReply {
                     files,
                     truncated,
                     unreadable,
                     cancelled: true,
-                }
+                };
             }
             WalkStop::Limit => {
                 truncated = true;
@@ -327,6 +337,10 @@ pub fn index_roots_with_limits(
             }
             WalkStop::Done => {}
         }
+    }
+    if files.len() > limit {
+        truncated = true;
+        files.truncate(limit);
     }
     FilesReply {
         files,
@@ -418,6 +432,10 @@ fn search_file(
         return FileStop::Done;
     }
     *total_bytes += buf.len() as u64;
+    // A file that reached reading is no larger than the per-file cap, so fewer bytes than its real
+    // size means the total text budget cut it short: the search must say it was limited even when
+    // this was the last file and fewer than the match cap were found (A1).
+    let cut_short = (buf.len() as u64) < meta.len();
     let text = String::from_utf8_lossy(&buf);
     for (index, raw) in text.split('\n').enumerate() {
         if cancelled.load(Ordering::Relaxed) {
@@ -435,6 +453,9 @@ fn search_file(
                 return FileStop::Limit;
             }
         }
+    }
+    if cut_short {
+        return FileStop::Limit;
     }
     FileStop::Done
 }
@@ -482,7 +503,8 @@ pub fn find_in_roots_with_limits(
     max_total_bytes: u64,
     limits: WalkLimits,
 ) -> FindReply {
-    if term.trim().is_empty() {
+    let trimmed = term.trim();
+    if trimmed.is_empty() {
         return FindReply {
             hits: Vec::new(),
             truncated: false,
@@ -490,7 +512,18 @@ pub fn find_in_roots_with_limits(
             cancelled: false,
         };
     }
-    let needle_lower = term.to_lowercase();
+    // Refuse an oversized term before lowercasing or scanning. Without this the per-line comparison
+    // cost and the lowercased allocation would grow with an arbitrary query length (SEC-1, R7).
+    if trimmed.len() > MAX_TERM_BYTES {
+        return FindReply {
+            hits: Vec::new(),
+            truncated: false,
+            unreadable: Vec::new(),
+            cancelled: false,
+        };
+    }
+    // Trim the term in the core too, so leading or trailing spaces never change a match (A2).
+    let needle_lower = trimmed.to_lowercase();
     let paths = to_paths(roots);
     let mut hits: Vec<FindHit> = Vec::new();
     let mut unreadable: Vec<String> = Vec::new();
@@ -498,8 +531,11 @@ pub fn find_in_roots_with_limits(
     let mut total_bytes: u64 = 0;
     let mut dirs_left = limits.max_dirs;
     let mut entries_left = limits.max_entries;
+    // Collect one matching line past the cap so exactly `max_matches` can be proven complete (A1);
+    // the extra line is dropped before the reply leaves, so the window never sees a 201st hit.
+    let target_matches = max_matches.saturating_add(1);
     let caps = Caps {
-        matches: max_matches,
+        matches: target_matches,
         file_bytes: max_file_bytes,
         total_bytes: max_total_bytes,
     };
@@ -535,12 +571,15 @@ pub fn find_in_roots_with_limits(
         );
         match stop.unwrap_or(walk) {
             WalkStop::Cancelled => {
+                if hits.len() > max_matches {
+                    hits.truncate(max_matches);
+                }
                 return FindReply {
                     hits,
                     truncated,
                     unreadable,
                     cancelled: true,
-                }
+                };
             }
             WalkStop::Limit => {
                 truncated = true;
@@ -548,6 +587,10 @@ pub fn find_in_roots_with_limits(
             }
             WalkStop::Done => {}
         }
+    }
+    if hits.len() > max_matches {
+        truncated = true;
+        hits.truncate(max_matches);
     }
     FindReply {
         hits,

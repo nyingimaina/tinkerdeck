@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "QuickOpen.test.tsx now has 'R6: an index that hits its walk cap reports that, not the 200-match note' (renders reply.truncated=true and asserts 'The file index is limited, so some files may be missing.' is shown while 'Showing the first 200 matches.' is absent) and 'R6: clearing and retyping the same term applies the limit again' (clears, waits for rows to empty, retypes 'hit', asserts 200 rows + the 200 note return and explorerApi.files was called twice, proving a fresh walk). Both pass in the run npx vitest run src/features/finder/QuickOpen.test.tsx src/features/finder/WorkspaceSearch.test.tsx src/features/finder/rows.test.ts (39 passed)."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "No test was added this round for an unreadable subfolder or an unreadable/mid-walk-deleted file. src-tauri/tests/explorer_find.rs still exercises only a missing workspace root (r1_a_missing_workspace_is_reported_while_the_rest_is_walked, a2_a_missing_workspace_is_reported_while_the_rest_is_searched), a file above the size cap (a2_a_file_above_the_size_cap_is_skipped) and a binary file; nothing denies read access to a subfolder (walk.rs:153-160 Err(_) => continue) or makes an individual file fail metadata/open (walk.rs:402-409 FileStop::Done), and nothing deletes a file mid-walk. R5 acceptance 'An unreadable subfolder is skipped or noted but does not abort the walk' and the reliability check 'a file deleted mid-walk or an unreadable folder does not fail the whole search' remain unproven; the developer report also states only QA-1 was fixed this round."
+    }
+  ]
+}

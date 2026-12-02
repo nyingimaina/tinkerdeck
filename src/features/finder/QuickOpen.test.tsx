@@ -17,6 +17,7 @@ import { open as osFileChooser, save as osSaveChooser } from "@tauri-apps/plugin
 import { explorerApi } from "../../api/explorer";
 import { pickFolder } from "../../api/tauri";
 import { QuickOpen } from "./QuickOpen";
+import { RESULT_LIMIT } from "./rows";
 
 const apps: AppDef[] = [
   { id: "one", name: "Alpha", root: "C:\\one", terminals: [] },
@@ -169,11 +170,136 @@ describe("quick open (R1, R3)", () => {
     vi.mocked(explorerApi.files).mockReturnValue(new Promise<FinderFiles>(() => {}));
     const view = renderQuick();
 
+    await userEvent.type(await screen.findByLabelText("Search files"), "a");
     await waitFor(() => expect(explorerApi.files).toHaveBeenCalledTimes(1));
     const id = vi.mocked(explorerApi.files).mock.calls[0][1];
 
     view.unmount();
 
     expect(explorerApi.cancel).toHaveBeenCalledWith(id);
+  });
+
+  it("A3: opening with a blank query starts no walk and shows the hint", async () => {
+    vi.mocked(explorerApi.files).mockResolvedValue(
+      reply([{ root: "C:\\one", path: "C:\\one\\a.ts" }]),
+    );
+    renderQuick();
+
+    expect(await screen.findByText("Start typing to find a file.")).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(explorerApi.files).not.toHaveBeenCalled();
+  });
+
+  it("A3: the first non-blank character starts exactly one walk and further typing filters", async () => {
+    vi.mocked(explorerApi.files).mockResolvedValue(
+      reply([
+        { root: "C:\\one", path: "C:\\one\\alpha.ts" },
+        { root: "C:\\one", path: "C:\\one\\alphabet.ts" },
+      ]),
+    );
+    renderQuick();
+
+    const input = await screen.findByLabelText("Search files");
+    await userEvent.type(input, "a");
+    await waitFor(() => expect(explorerApi.files).toHaveBeenCalledTimes(1));
+
+    await userEvent.type(input, "lpha");
+    expect(await screen.findAllByRole("option")).toHaveLength(2);
+    expect(explorerApi.files).toHaveBeenCalledTimes(1);
+  });
+
+  it("A3: a whitespace-only query starts no walk", async () => {
+    renderQuick();
+
+    await userEvent.type(await screen.findByLabelText("Search files"), "   ");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(explorerApi.files).not.toHaveBeenCalled();
+  });
+
+  it("A3: clearing the query cancels the running walk and starts no new one", async () => {
+    vi.mocked(explorerApi.files).mockReturnValue(new Promise<FinderFiles>(() => {}));
+    renderQuick();
+
+    const input = await screen.findByLabelText("Search files");
+    await userEvent.type(input, "a");
+    await waitFor(() => expect(explorerApi.files).toHaveBeenCalledTimes(1));
+    const id = vi.mocked(explorerApi.files).mock.calls[0][1];
+
+    await userEvent.clear(input);
+
+    await waitFor(() => expect(explorerApi.cancel).toHaveBeenCalledWith(id));
+    expect(explorerApi.files).toHaveBeenCalledTimes(1);
+  });
+
+  it("R6: more matches than the limit shows 200 rows and the 200 note", async () => {
+    vi.mocked(explorerApi.files).mockResolvedValue(
+      reply(
+        Array.from({ length: RESULT_LIMIT + 1 }, (_, i) => ({
+          root: "C:\\one",
+          path: `C:\\one\\hit-${i}.ts`,
+        })),
+      ),
+    );
+    renderQuick();
+
+    await userEvent.type(await screen.findByLabelText("Search files"), "hit");
+
+    expect(await screen.findAllByRole("option")).toHaveLength(RESULT_LIMIT);
+    expect(screen.getByText("Showing the first 200 matches.")).toBeInTheDocument();
+  });
+
+  it("R6: exactly the limit shows no note", async () => {
+    vi.mocked(explorerApi.files).mockResolvedValue(
+      reply(
+        Array.from({ length: RESULT_LIMIT }, (_, i) => ({
+          root: "C:\\one",
+          path: `C:\\one\\hit-${i}.ts`,
+        })),
+      ),
+    );
+    renderQuick();
+
+    await userEvent.type(await screen.findByLabelText("Search files"), "hit");
+
+    expect(await screen.findAllByRole("option")).toHaveLength(RESULT_LIMIT);
+    expect(screen.queryByText("Showing the first 200 matches.")).toBeNull();
+  });
+
+  it("R6: an index that hits its walk cap reports that, not the 200-match note", async () => {
+    vi.mocked(explorerApi.files).mockResolvedValue({
+      ...reply([{ root: "C:\\one", path: "C:\\one\\hit.ts" }]),
+      truncated: true,
+    });
+    renderQuick();
+
+    await userEvent.type(await screen.findByLabelText("Search files"), "hit");
+
+    expect(await screen.findByText("The file index is limited, so some files may be missing.")).toBeInTheDocument();
+    expect(screen.queryByText("Showing the first 200 matches.")).toBeNull();
+  });
+
+  it("R6: clearing and retyping the same term applies the limit again", async () => {
+    vi.mocked(explorerApi.files).mockResolvedValue(
+      reply(
+        Array.from({ length: RESULT_LIMIT + 1 }, (_, i) => ({
+          root: "C:\\one",
+          path: `C:\\one\\hit-${i}.ts`,
+        })),
+      ),
+    );
+    renderQuick();
+
+    const input = await screen.findByLabelText("Search files");
+    await userEvent.type(input, "hit");
+    expect(await screen.findAllByRole("option")).toHaveLength(RESULT_LIMIT);
+    expect(screen.getByText("Showing the first 200 matches.")).toBeInTheDocument();
+
+    await userEvent.clear(input);
+    await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
+
+    await userEvent.type(input, "hit");
+    expect(await screen.findAllByRole("option")).toHaveLength(RESULT_LIMIT);
+    expect(screen.getByText("Showing the first 200 matches.")).toBeInTheDocument();
+    expect(explorerApi.files).toHaveBeenCalledTimes(2);
   });
 });

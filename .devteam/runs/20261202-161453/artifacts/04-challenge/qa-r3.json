@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src-tauri/tests/explorer_find.rs now has r5_an_unreadable_subfolder_is_skipped_while_the_rest_is_walked (line 219) and r5_an_unreadable_file_is_skipped_without_aborting_the_search (line 277). The first denies read access to a child folder with icacls (SID S-1-1-0, language-independent), then runs both index_roots and find_in_roots and asserts the readable sibling keep.txt is indexed/found, hidden.txt inside the denied folder is not descended into, reply.unreadable stays empty (not misreported as an unreadable root), and neither reply is cancelled. The second denies read access to one file so fs::File::open fails while listing still sees it, then asserts find_in_roots returns keep.txt's hit with exactly one hit and !cancelled, exercising walk.rs:402-409's FileStop::Done skip path. Both lift the deny before asserting. These fail if the walk aborts on an unreadable folder/file or descends into an unreadable folder, satisfying R5 acceptance 'An unreadable subfolder is skipped or noted but does not abort the walk' and the reliability check 'an unreadable folder does not fail the whole search'."
+    }
+  ]
+}

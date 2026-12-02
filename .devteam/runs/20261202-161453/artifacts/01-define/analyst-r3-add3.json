@@ -1,0 +1,365 @@
+{
+  "summary": "This is revision 2 of 2 of a larger feature (R5 to R7), building on the R1-R4 quick-open palette and workspace text search already delivered. This revision makes the core walk that feeds both finder surfaces recursive and bounded: it descends every subfolder of a workspace root, always skips the four existing HIDDEN_NAMES folders (node_modules, .git, target, dist) at any depth, and adds no separate finder show-hidden toggle or shared show-hidden state. It caps each surface at 200 results with an honest results-limited note that also appears when a content search stops early on its size budget, without claiming 200 were shown. Matching is case-insensitive and literal, a blank query runs no walk, and regex syntax is treated as plain text. The person is a single developer using the app on their own machine against their own registered workspaces.",
+  "requirements": [
+    {
+      "id": "R5",
+      "text": "In the core, a bounded recursive workspace walk supplies both the quick-file list and the content search. It descends through every subfolder of a workspace root, always skips the existing hidden folders (node_modules, .git, target, dist) by reusing HIDDEN_NAMES at every depth, and, for content search, skips binary and unreadable files. Neither finder surface adds a separate show-hidden toggle: the same hidden-folder rule applies to both, and the walk introduces no shared show-hidden state.",
+      "acceptance": [
+        "A file several folders deep is returned, proving the walk is recursive rather than one level.",
+        "Contents of node_modules, .git, target and dist never appear at any depth, and the existing HIDDEN_NAMES list is reused rather than a second list.",
+        "Quick open and content search apply the same hidden-folder rule; neither surface shows a separate show-hidden toggle.",
+        "Content search returns matches from text files and silently skips binary and unreadable files.",
+        "An unreadable subfolder is skipped or noted but does not abort the walk.",
+        "A workspace root that no longer exists produces a readable message or an empty result with a note, not a crash or a hang."
+      ],
+      "rationale": "Both surfaces need to see files below the top folder, without the noisy build and VCS folders and without one bad file stopping the whole search; reusing the existing rule keeps behaviour consistent between the Files explorer and the finder and avoids adding a second hidden-files policy or a new shared setting.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A symlink or junction that loops back to a parent folder must not cause endless recursion.",
+        "A very large workspace (tens of thousands of files) is handled within the walk\u0027s bounded limits without reading the whole tree into memory at once.",
+        "Filename comparisons for the hidden folders are case-insensitive, as Windows is.",
+        "A single enormous text file does not stop progress; it is bounded the same way as other work.",
+        "Files whose names merely start with a dot are not one of the four HIDDEN_NAMES folders and are not removed by a second, finder-only rule."
+      ],
+      "pitfalls": [
+        "The walk must never follow a path outside the workspace root it started from.",
+        "Binary detection must not read a huge file fully just to decide it is binary.",
+        "A failed read of one entry must not leave an open handle or half-finished state behind.",
+        "The finder must not gain a second hidden-files policy or a shared setting that changes what the Files explorer shows."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "tree walk",
+          "attribute": "scope",
+          "op": "equals",
+          "value": "every subfolder under each registered workspace root",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tree walk",
+          "attribute": "skips folders named",
+          "op": "one-of",
+          "value": "node_modules, .git, target, dist",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "finder walk",
+          "attribute": "show-hidden toggle",
+          "op": "must-not",
+          "value": "exist as a separate control or shared app setting",
+          "unit": "",
+          "scope": "both finder surfaces"
+        },
+        {
+          "subject": "content search",
+          "attribute": "binary files",
+          "op": "must-not",
+          "value": "be searched",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Each search shows at most the first 200 results and shows a visible results-limited note whenever the list was cut short. For quick open the limit applies to matching files after filtering; for content search it applies to matching lines. The note also appears when a content search stops early on its size budget even with fewer than 200 matches, in which case it says only that results were limited and does not claim that 200 were shown.",
+      "acceptance": [
+        "When more than 200 files match the quick-open query, exactly 200 rows are shown and a results-limited note is visible.",
+        "When more than 200 lines match a content search, at most 200 matches are shown and the note is visible; a 201st match is not listed.",
+        "When a content search is stopped early by its size budget with fewer than 200 matches, a generic results-limited note appears and it does not claim that 200 results were shown.",
+        "When 200 or fewer results match and the search completed normally, no results-limited note appears.",
+        "The note is readable text, not a colour-only signal."
+      ],
+      "rationale": "An uncapped list can freeze the window or render thousands of rows on a large project, while a silent cut would hide that more matches exist; a visible, honest limit keeps both searches fast and truthful, and allowing a generic note when a size budget stops a search avoids showing no warning at all.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Exactly 200 results that are all the results show no note; only a 201st match or a size-budget stop produces one.",
+        "A content search stopped by its byte budget with, for example, 150 matches shows the generic note and does not say \u0027first 200\u0027.",
+        "A quick-open file index that hits its separate walk cap is reported as such and is not presented as the 200-result note.",
+        "Clearing the term and typing the same term again applies the same limit again.",
+        "A file whose name matches but is reached after the 200th displayed match is still considered when deciding whether a 201st exists."
+      ],
+      "pitfalls": [
+        "The app must never show a 201st result after saying results were limited.",
+        "The app must never claim results were limited when the search completed normally with 200 or fewer results.",
+        "The app must never say \u0027first 200\u0027 when fewer than 200 are shown because a size budget stopped the search.",
+        "The limit must apply to what is shown, not by discarding candidate files before they are matched."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "quick open",
+          "attribute": "results shown",
+          "op": "at-most",
+          "value": "200",
+          "unit": "matching files",
+          "scope": ""
+        },
+        {
+          "subject": "content search",
+          "attribute": "results shown",
+          "op": "at-most",
+          "value": "200",
+          "unit": "matching lines",
+          "scope": ""
+        },
+        {
+          "subject": "both searches",
+          "attribute": "results-limited note",
+          "op": "must",
+          "value": "appear when more results exist than are shown, or when a content search stops early on its size budget",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "both searches",
+          "attribute": "results-limited note",
+          "op": "must-not",
+          "value": "claim 200 results were shown when fewer were shown or when the search completed normally",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Matching is a case-insensitive, literal substring search: quick open matches the typed text against each file\u0027s name and path relative to the workspace root, and content search matches it against file text. A blank or whitespace-only query runs no search, and regular-expression syntax is treated as plain text.",
+      "acceptance": [
+        "Typing the same letters in upper or lower case produces the same matches in both surfaces.",
+        "Typing part of a file name matches files that contain it anywhere in the name or relative path.",
+        "An empty or whitespace-only query shows a hint and performs no search.",
+        "A query containing characters such as dot, star or parentheses is matched literally, not as a pattern."
+      ],
+      "rationale": "Developers type partial names in any case; treating input literally avoids surprising regex errors, and refusing to search on a blank query avoids pointless work over the whole workspace.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A query that appears only inside a binary file returns no content-search match because binary files are skipped.",
+        "A very long query does not freeze the window; it is bounded rather than allowed to scan without limit.",
+        "Leading and trailing spaces in the query do not change a non-blank search result unexpectedly."
+      ],
+      "pitfalls": [
+        "User text must not be interpreted as a regular expression.",
+        "Blank input must not trigger a workspace walk.",
+        "Case folding must be applied the same way in both surfaces."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "quick open",
+          "attribute": "matching",
+          "op": "equals",
+          "value": "case-insensitive literal substring of the file name or relative path",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "content search",
+          "attribute": "matching",
+          "op": "equals",
+          "value": "case-insensitive literal substring of file text",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "both searches",
+          "attribute": "blank query",
+          "op": "must-not",
+          "value": "run a search",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "both searches",
+          "attribute": "regular expressions",
+          "op": "must-not",
+          "value": "be interpreted",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "text": "Only claim results were limited when the list was actually cut short. The note must appear when a further match, file or budget stop cut the list short, and must not appear when exactly the limit was reached.",
+      "acceptance": [
+        "A content search with exactly 200 matching lines returns 200 hits and truncated=false, so no limited note is shown.",
+        "A content search with a 201st matching line returns 200 hits and truncated=true, and the 201st line is not listed.",
+        "A content search stopped by the total text budget before it could finish the last file returns truncated=true even with fewer than 200 matches.",
+        "A quick-file index with exactly its cap of files returns truncated=false, and one more file makes it truncated=true.",
+        "The content-search limited note reads only \u0027Results were limited.\u0027, never \u0027first 200\u0027, so a size-budget stop with fewer than 200 matches cannot falsely claim 200 were shown."
+      ],
+      "rationale": "The note must appear when a further match, file or budget stop cut the list short, and must not appear when exactly the limit was reached.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Trim the content-search term in the core. Leading and trailing spaces must not change a non-blank match, and whitespace-only input must run no search.",
+      "acceptance": [
+        "A term of \u0027  needle  \u0027 matches the same lines as \u0027needle\u0027.",
+        "A term of spaces, tabs or newlines returns no hits and starts no walk.",
+        "Dot, star and parentheses stay literal, so they are matched as plain text."
+      ],
+      "rationale": "Leading and trailing spaces must not change a non-blank match, and whitespace-only input must run no search.",
+      "derivedFrom": "R7",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "Start the quick-open index only after a non-blank query. R7 forbids a blank or whitespace-only query from running a workspace walk.",
+      "acceptance": [
+        "Opening Ctrl\u002BP with an empty query calls no explorer_files command and shows the start-typing hint.",
+        "Typing the first non-blank character starts exactly one index walk, and further typing filters the loaded index without walking again.",
+        "Clearing the query back to blank cancels any running index walk and starts no new walk.",
+        "A whitespace-only query starts no walk."
+      ],
+      "rationale": "R7 forbids a blank or whitespace-only query from running a workspace walk.",
+      "derivedFrom": "R7",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "One developer per machine; no sign-in, roles or sharing beyond the operating system\u0027s own file access."
+    },
+    {
+      "topic": "data",
+      "status": "assumed",
+      "note": "Nothing new is stored: the walk reads files on demand and returns transient results; the 200 cap, matching rules and HIDDEN_NAMES rule are fixed behaviour, not saved settings."
+    },
+    {
+      "topic": "permissions",
+      "status": "assumed",
+      "note": "Only roots that exactly match a registered workspace root may be walked, enforced in the core; OS file permissions decide what is readable."
+    },
+    {
+      "topic": "validation",
+      "status": "assumed",
+      "note": "Blank or whitespace-only queries run no search; regex syntax is literal; matching is case-insensitive. Settled by R7."
+    },
+    {
+      "topic": "states",
+      "status": "assumed",
+      "note": "Blank shows a hint, a running content search shows loading and can be cancelled, no matches shows a clear message, the 200 cap shows the results-limited note, an unreadable root is reported, and a failure shows an alert. The earlier revision already builds these states; R6 fixes the limited note."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "Quick open and content search are read-only and create no records, so double submission and duplicate records do not apply."
+    },
+    {
+      "topic": "volume",
+      "status": "assumed",
+      "note": "A workspace may hold tens of thousands of files and all-workspace scope multiplies that; the walk is bounded by directory, entry, byte and 200-match limits and keeps no persistent index."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "The feature deletes and changes nothing; it only reads and opens existing files."
+    },
+    {
+      "topic": "privacy",
+      "status": "assumed",
+      "note": "Only files under the user\u0027s registered workspace roots are read, results are transient and never persisted or sent off the machine, and a missing root is reported rather than searched elsewhere."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "Performance is bounded by the walk and match/byte budgets, security by registered-root validation, reliability by cancellation and skipping unreadable/binary files, and the results-limited note is readable non-colour text announced as a status."
+    }
+  ],
+  "assumptions": [
+    "This revision builds only R5 to R7 on top of the already-built R1 to R4 surfaces; it does not rebuild the quick-open palette, the search panel or the shared scope toggle.",
+    "A single developer uses the app on their own machine; there are no roles, sign-in or sharing beyond the operating system\u0027s file permissions.",
+    "The finder adds no separate show-hidden toggle and no shared show-hidden state; both surfaces always apply the existing HIDDEN_NAMES rule, which resolves the compatibility conflict without changing old app code.",
+    "Files whose names start with a dot but are not one of the four HIDDEN_NAMES folders keep their current behaviour and are not filtered by a finder-only rule.",
+    "A binary file is one containing a NUL byte in its first few kilobytes; such files are skipped by content search without being read fully.",
+    "The 200 cap is per surface: quick open counts matching files after filtering, and content search counts matching lines.",
+    "The results-limited note is generic whenever a size budget stops a content search with fewer than 200 matches, so it never falsely claims 200 results were shown.",
+    "Nothing is remembered after a restart: no search term, scope, cached index or results are persisted.",
+    "Reasonable performance target: first results within 3 seconds on a 50,000-file workspace without freezing the window."
+  ],
+  "roles": [
+    "A single developer working on their own machine, using quick open and workspace search against one or more folders they have registered as workspaces; there are no other roles, sign-in or sharing beyond the operating system\u0027s own file permissions."
+  ],
+  "outOfScope": [
+    "Replacing text across files (find and replace); only search is built.",
+    "In-file Ctrl\u002BF find, which is already covered by the earlier revision and is a separate issue if it does not work.",
+    "Searching anywhere outside the registered workspace roots, such as arbitrary folders or whole-disk folders.",
+    "Remembering the search term or the chosen scope after the app restarts; every surface starts with an empty query and current-workspace scope.",
+    "Persisting a file index or search results between searches or sessions.",
+    "Using the operating-system file picker as a substitute for quick open.",
+    "A separate finder show-hidden toggle or shared show-hidden setting; the finder always applies the existing HIDDEN_NAMES rule."
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "Quick open and content search return their first results within 3 seconds on a 50,000-file workspace, do not freeze the window while the walk runs, and keep memory bounded by the walk, match and byte budgets rather than by workspace size.",
+      "acceptance": "On a 50,000-file fixture the first results appear within 3 seconds, the window stays responsive while the walk runs, and a search stops at its match, byte and directory budgets instead of buffering the whole tree."
+    },
+    {
+      "area": "security",
+      "statement": "The core walks only roots that exactly match a registered workspace root; relative paths, \u0027..\u0027 traversal, drive roots and any path outside the registered workspaces are rejected before reading, and file contents never leave the machine.",
+      "acceptance": "A request for a relative, \u0027..\u0027 or outside path is refused with a readable message and reads nothing; a missing registered root is reported as unreadable while the remaining roots are still searched."
+    },
+    {
+      "area": "reliability",
+      "statement": "A running walk can be cancelled and stops promptly with no work left behind; an unreadable folder or file and a binary file are skipped without aborting the search.",
+      "acceptance": "Closing a surface or typing a new query cancels the previous walk and its late reply is ignored; a file deleted mid-walk or an unreadable folder does not fail the whole search."
+    },
+    {
+      "area": "accessibility",
+      "statement": "The results-limited note is ordinary readable text exposed as a status message, not a colour-only signal, so it is available to screen readers and remains legible in the default theme.",
+      "acceptance": "The note is announced through a status role and is readable in the default theme without relying on colour alone."
+    }
+  ],
+  "risks": [
+    "Searching every registered workspace can be much slower than searching one, especially over large trees; the match, byte and directory budgets plus the 200 cap limit the cost but can also stop a search before every matching workspace is reached.",
+    "A size-budget stop can hide matches that a fuller search would find; the generic results-limited note tells the user only that results were limited.",
+    "A long-running walk that is not cancelled after its surface closes would keep reading the disk; cancellation and request-id discard must stop it.",
+    "The hidden-folder rule is shared with the Files explorer, so a change to HIDDEN_NAMES affects both surfaces; that coupling is intentional but must be tested.",
+    "The compatibility decision means the finder must not introduce shared show-hidden state in old app code; any future request for a finder show-hidden toggle must place it in new finder code with an adapter."
+  ],
+  "tensions": [
+    {
+      "requirements": [
+        "R5",
+        "R6"
+      ],
+      "scenario": "R5 walks every subfolder of every workspace in scope, so a developer with several large workspaces can generate far more than 200 matching lines. R6 then shows only the first 200 and stops, so matches that exist later in the walk, or in later workspaces, are never listed; the more complete the walk, the more the 200 cap hides."
+    }
+  ],
+  "glossary": [
+    "Workspace: a folder registered in the app that can be opened, edited and searched.",
+    "Registered workspace: a folder the app keeps in its workspace list, whether or not it is currently open.",
+    "Current workspace: the registered workspace currently selected in the app.",
+    "Quick open: the keyboard palette that filters file names and opens the chosen file.",
+    "Content search (workspace search): a search across the text inside files in the current scope.",
+    "Scope: the set of workspaces a search runs over, either the current workspace or all registered workspaces.",
+    "Bounded walk: a recursive folder read that stops at fixed directory, entry, match and byte limits instead of reading an unbounded tree.",
+    "HIDDEN_NAMES: the existing list of noisy folders (node_modules, .git, target, dist) always skipped by the walk.",
+    "Results-limited note: the visible message that says results were cut short and does not claim a count it did not show."
+  ]
+}

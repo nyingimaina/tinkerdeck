@@ -2,7 +2,7 @@ import { Command } from "cmdk";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AppDef } from "../../state/model";
 import { FinderDialog } from "./FinderDialog";
-import { RESULT_LIMIT, searchRow } from "./rows";
+import { searchRow } from "./rows";
 import { ScopeToggle } from "./ScopeToggle";
 import { ResultRow } from "./ResultRow";
 import { finderRoots, rootPaths } from "./scope";
@@ -42,7 +42,7 @@ export function WorkspaceSearch({ apps, currentAppId, allWorkspaces, onToggleSco
       ? "Type a term to search the workspace."
       : data.loading
         ? "Searching…"
-        : rows.length === 0
+        : rows.length === 0 && !data.truncated
           ? "No matches."
           : "";
 
@@ -77,7 +77,7 @@ export function WorkspaceSearch({ apps, currentAppId, allWorkspaces, onToggleSco
         )}
         {data.truncated && (
           <p role="status" className={styles.status}>
-            Showing the first {RESULT_LIMIT} matches.
+            Results were limited.
           </p>
         )}
         {data.unreadable.length > 0 && (

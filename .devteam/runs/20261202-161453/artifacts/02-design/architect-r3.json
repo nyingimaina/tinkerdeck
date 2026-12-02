@@ -1,0 +1,123 @@
+{
+  "summary": "Revision 1 already ships the two finder surfaces and a bounded recursive walk, so this revision tightens the existing walk and the two surfaces instead of adding a second one. The walk keeps descending every subfolder, reuses HIDDEN_NAMES through hidden() at every depth, skips binary and unreadable files for content search, and adds no show-hidden control or shared show-hidden state (R5). The core trims the content-search term, collects one extra matching line (the 201st) before deciding the 200-result list was cut short, marks a search limited when the total text budget cuts the last file short, and confirms one further file before flagging the quick-file index truncated, so exactly the limit produces no note (R6). Quick open starts its index walk only after the first non-blank query; both surfaces show the generic 'Results were limited.' status when a search was cut short and suppress a false 'No matches.' while incomplete (R6/R7). Matching stays a case-insensitive literal substring in both the window filter and the core. No new command, permission, dependency, CSP change, cache or stored setting is introduced: the existing directory, per-directory, total-entry, per-file, total-byte and 200-match budgets bound the work, and the confirmation step costs at most one extra match or file inside those budgets, so a hundred-times larger workspace still yields bounded memory and the same first results.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/features/explorer/walk.rs",
+      "src-tauri/tests/explorer_find.rs",
+      "src/features/finder/QuickOpen.tsx",
+      "src/features/finder/QuickOpen.test.tsx",
+      "src/features/finder/WorkspaceSearch.tsx",
+      "src/features/finder/WorkspaceSearch.test.tsx",
+      "src/features/finder/rows.test.ts"
+    ],
+    "reuses": [
+      "HIDDEN_NAMES and hidden() in src-tauri/src/features/explorer/mod.rs, so the walk gains no second skip list",
+      "the existing WalkLimits, MAX_INDEX_FILES, MAX_MATCHES, MAX_FILE_BYTES, MAX_TOTAL_BYTES, SNIPPET_CHARS and BINARY_SNIFF_BYTES bounds in walk.rs",
+      "the existing explorer_files and explorer_find commands and their request-id cancellation in walk_commands.rs",
+      "the existing explorerApi typed boundary in src/api/explorer.ts, unchanged",
+      "the existing finder scope model, ResultRow, FinderDialog and 250 ms content-search debounce",
+      "the existing RESULT_LIMIT=200 filtering in src/features/finder/rows.ts",
+      "the existing App-owned finderSurface/finderAll wiring and the editor openPath/openAt routes",
+      "the existing finder and explorer_find.rs tests as characterization of revision 1"
+    ],
+    "adds": [
+      "a 201st-match confirmation before a content search reports truncated",
+      "a total-byte-budget cut check that marks content search limited when the last file is only partly read",
+      "one-extra-file confirmation before the quick-file index reports truncated",
+      "trimming the content-search term in the core",
+      "starting the quick-open index only after a non-blank query",
+      "a generic Results were limited status for content search and suppression of No matches while a search is incomplete",
+      "new core and window tests for exact limits, trimmed terms, hidden pruning at depth and blank queries"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/features/explorer/walk.rs",
+    "src-tauri/tests/explorer_find.rs",
+    "src/features/finder/QuickOpen.tsx",
+    "src/features/finder/QuickOpen.test.tsx",
+    "src/features/finder/WorkspaceSearch.tsx",
+    "src/features/finder/WorkspaceSearch.test.tsx",
+    "src/features/finder/rows.test.ts"
+  ],
+  "components": [
+    {
+      "name": "WorkspaceWalk",
+      "path": "src-tauri/src/features/explorer/walk.rs",
+      "requirements": ["R5", "R6", "R7", "A1", "A2"]
+    },
+    {
+      "name": "CoreWalkTests",
+      "path": "src-tauri/tests/explorer_find.rs",
+      "requirements": ["R5", "R6", "R7", "A1", "A2"]
+    },
+    {
+      "name": "QuickOpen",
+      "path": "src/features/finder/QuickOpen.tsx",
+      "requirements": ["R6", "R7", "A3"]
+    },
+    {
+      "name": "QuickOpenTests",
+      "path": "src/features/finder/QuickOpen.test.tsx",
+      "requirements": ["R6", "R7", "A3"]
+    },
+    {
+      "name": "WorkspaceSearch",
+      "path": "src/features/finder/WorkspaceSearch.tsx",
+      "requirements": ["R6", "A1"]
+    },
+    {
+      "name": "WorkspaceSearchTests",
+      "path": "src/features/finder/WorkspaceSearch.test.tsx",
+      "requirements": ["R6", "R7", "A1"]
+    },
+    {
+      "name": "FinderRowTests",
+      "path": "src/features/finder/rows.test.ts",
+      "requirements": ["R6", "R7"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Only claim results were limited when the list was actually cut short",
+      "why": "The note must appear when a further match, file or budget stop cut the list short, and must not appear when exactly the limit was reached.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["data", "ui", "tests"],
+      "acceptance": [
+        "A content search with exactly 200 matching lines returns 200 hits and truncated=false, so no limited note is shown.",
+        "A content search with a 201st matching line returns 200 hits and truncated=true, and the 201st line is not listed.",
+        "A content search stopped by the total text budget before it could finish the last file returns truncated=true even with fewer than 200 matches.",
+        "A quick-file index with exactly its cap of files returns truncated=false, and one more file makes it truncated=true.",
+        "The content-search limited note reads only 'Results were limited.', never 'first 200', so a size-budget stop with fewer than 200 matches cannot falsely claim 200 were shown."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Trim the content-search term in the core",
+      "why": "Leading and trailing spaces must not change a non-blank match, and whitespace-only input must run no search.",
+      "parent": "R7",
+      "kind": "enabling",
+      "touches": ["data", "tests"],
+      "acceptance": [
+        "A term of '  needle  ' matches the same lines as 'needle'.",
+        "A term of spaces, tabs or newlines returns no hits and starts no walk.",
+        "Dot, star and parentheses stay literal, so they are matched as plain text."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Start the quick-open index only after a non-blank query",
+      "why": "R7 forbids a blank or whitespace-only query from running a workspace walk.",
+      "parent": "R7",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "Opening Ctrl+P with an empty query calls no explorer_files command and shows the start-typing hint.",
+        "Typing the first non-blank character starts exactly one index walk, and further typing filters the loaded index without walking again.",
+        "Clearing the query back to blank cancels any running index walk and starts no new walk.",
+        "A whitespace-only query starts no walk."
+      ]
+    }
+  ]
+}

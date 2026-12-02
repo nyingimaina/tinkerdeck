@@ -1,0 +1,37 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "line": 265,
+      "evidence": "QuickOpen.test.tsx only exercises the 200-match note (lines 234-266) and never renders reply.truncated=true, so the separate 'The file index is limited, so some files may be missing.' status at QuickOpen.tsx:79-83 (R6 edge case: a quick-open index that hits its walk cap is reported as such and not as the 200-result note) is unproven. No test clears the query and retypes the same term either, so R6's 'clearing the term and typing the same term again applies the same limit again' has no test (a retype fetches a fresh index via QuickOpen.tsx:32).",
+      "description": "Two R6 edge cases have no test at all: the quick-open file-index walk-cap note, and re-applying the limit after clearing and retyping the same term."
+    },
+    {
+      "cites": "R5",
+      "severity": "blocking",
+      "file": "src-tauri/tests/explorer_find.rs",
+      "line": 315,
+      "evidence": "The only unreadable case tested is a missing workspace *root* (r1_a_missing_workspace_is_reported_while_the_rest_is_walked at line 119 and a2_a_missing_workspace_is_reported_while_the_rest_is_searched at line 316). No test denies read access to a subfolder (walk.rs:153-161 'Err(_) => continue') or makes an individual file fail to open/read (walk.rs:402-409 returns FileStop::Done), and no test deletes a file mid-walk, so R5 acceptance 'An unreadable subfolder is skipped or noted but does not abort the walk' and 'Content search ... silently skips binary and unreadable files', plus the reliability check 'a file deleted mid-walk or an unreadable folder does not fail the whole search', are unproven; the icacls deny pattern already used at explorer.rs:146 shows it is feasible.",
+      "description": "No test proves an unreadable subfolder or an unreadable/mid-walk-deleted file is skipped without aborting the walk."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "line": 147,
+      "evidence": "The finder surfaces render only the ScopeToggle (QuickOpen.tsx:62, WorkspaceSearch.tsx:61) and no test asserts the absence of a show-hidden control, so R5 acceptance 3's 'neither surface shows a separate show-hidden toggle' would not fail if one were added.",
+      "description": "The 'no separate show-hidden toggle' half of R5 acceptance 3 is not asserted by any finder test."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src/features/finder/QuickOpen.test.tsx",
+      "line": 248,
+      "evidence": "The quick-open limited note is asserted only by its text; unlike WorkspaceSearch.test.tsx:231-232 it does not assert role=\"status\" on the note (QuickOpen.tsx:75), so the accessibility check that the results-limited note is announced as a status is not proven for quick open.",
+      "description": "Quick-open's results-limited note is not asserted to carry the status role."
+    }
+  ],
+  "verifications": []
+}

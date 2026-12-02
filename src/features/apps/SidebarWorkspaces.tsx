@@ -48,10 +48,12 @@ interface Props {
    * row is closed and is hidden by its wrapper, so a closed row reads no folder.
    */
   renderExplorer?: (workspaceId: string, active: boolean) => ReactNode;
-  /** The bottom Home row's own fold state, separate from the workspaces (R6, R8, R9). */
+  /** The Home row has been expanded once, so its panel stays loaded while collapsed (R12). */
+  homeMounted: boolean;
+  /** The bottom Home row's open state, separate from the workspaces (R6, R8, R9). */
   homeOpen: boolean;
   onToggleHome: () => void;
-  /** Builds the Home explorer only while its row is open, so a closed row reads no folder (A2). */
+  /** Builds the Home explorer on first expand; kept loaded while collapsed (A2, R12). */
   renderHomeExplorer?: (active: boolean) => ReactNode;
 }
 
@@ -73,6 +75,7 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
   onToggleCollapsed,
   onToggleFiles,
   renderExplorer,
+  homeMounted,
   homeOpen,
   onToggleHome,
   renderHomeExplorer,
@@ -141,8 +144,9 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
         );
       })}
       {/* One Home row below every workspace (R6). Its fold state is separate from the workspace
-          folds, so Collapse all never changes it (R8), and the panel is mounted only while it is
-          open, so a closed row reads no folder (A2). */}
+          folds, so Collapse all never changes it (R8). Like a workspace Files row it mounts on the
+          first expand and stays loaded while collapsed, so a closed row reads no folder again and
+          counts as one of the ten open explorers (A2, R12). */}
       {onHome && (
         <div className={styles.homeGroup}>
           <div className={`${styles.appRow} ${homeActive ? styles.selected : ""}`}>
@@ -150,7 +154,7 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
               className={styles.chevron}
               aria-label={homeOpen ? "Hide home files" : "Show home files"}
               aria-expanded={homeOpen}
-              aria-controls={homeOpen ? homePanelId : undefined}
+              aria-controls={homeMounted ? homePanelId : undefined}
               onClick={onToggleHome}
             >
               {homeOpen ? "▾" : "▸"}
@@ -164,9 +168,9 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
               <span className={styles.nameText}>Home</span>
             </button>
           </div>
-          {homeOpen && (
-            <div id={homePanelId} className={styles.filesBody}>
-              {renderHomeExplorer?.(true)}
+          {homeMounted && (
+            <div id={homePanelId} className={styles.filesBody} hidden={!homeOpen}>
+              {renderHomeExplorer?.(homeOpen)}
             </div>
           )}
         </div>

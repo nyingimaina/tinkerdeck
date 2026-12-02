@@ -192,7 +192,8 @@ describe("useEditor", () => {
     expect(m.open).toHaveBeenCalledWith("C:/x/one.txt");
     expect(onOpened).toHaveBeenCalledTimes(1);
     await act(async () => openedCb?.("C:/x/two.txt"));
-    expect(ctl.current.tabs.map((t) => t.id)).toEqual(["one", "two"]);
+    // The most recently opened tab comes first (R13).
+    expect(ctl.current.tabs.map((t) => t.id)).toEqual(["two", "one"]);
     expect(ctl.current.activeId).toBe("two");
     expect(onOpened).toHaveBeenCalledTimes(2);
   });
@@ -251,7 +252,8 @@ describe("opening reports the file so the window can route it (R1, R2, R4)", () 
     await act(async () => ctl.current.openPath("C:/x/a.txt"));
     await act(async () => ctl.current.openPath("D:/loose/b.txt"));
 
-    expect(ctl.current.tabs.map((t) => t.id)).toEqual(["a", "b"]);
+    // Both tabs are kept, most recently opened first (R13).
+    expect(ctl.current.tabs.map((t) => t.id)).toEqual(["b", "a"]);
     expect(onOpened.mock.calls.map(([opened]) => opened)).toEqual([
       { id: "a", path: "C:/x/a.txt" },
       { id: "b", path: "D:/loose/b.txt" },
@@ -437,6 +439,117 @@ describe("a new document's home workspace (R13, A2, A1)", () => {
     await mount();
 
     expect(ctl.current.tabs[0]).toMatchObject({ id: "n", homeWorkspaceId: "shop", dirty: true });
+  });
+});
+
+describe("the ten open tabs, most recently used first (R13)", () => {
+  const openPaths = async (paths: string[]) => {
+    for (const path of paths) await act(async () => ctl.current.openPath(path));
+  };
+  const opened = () =>
+    m.open.mockImplementation(async (path: string) => {
+      const name = path.split("/").pop() ?? path;
+      return doc(name, `text of ${name}`, { path, title: name });
+    });
+
+  it("R13: opening fewer than ten files closes nothing", async () => {
+    opened();
+    await mount();
+    await openPaths(["C:/x/a.txt", "C:/x/b.txt", "C:/x/c.txt"]);
+
+    expect(ctl.current.tabs.map((t) => t.id)).toEqual(["c.txt", "b.txt", "a.txt"]);
+    expect(m.close).not.toHaveBeenCalled();
+  });
+
+  it("R13: opening an eleventh file closes the least recently used tab through the normal close path", async () => {
+    opened();
+    await mount();
+    await openPaths(Array.from({ length: 11 }, (_, i) => `C:/x/t${i}.txt`));
+
+    expect(ctl.current.tabs).toHaveLength(10);
+    expect(ctl.current.tabs.map((t) => t.id)).toEqual([
+      "t10.txt", "t9.txt", "t8.txt", "t7.txt", "t6.txt", "t5.txt", "t4.txt", "t3.txt", "t2.txt", "t1.txt",
+    ]);
+    expect(m.close).toHaveBeenCalledTimes(1);
+    expect(m.close).toHaveBeenCalledWith("t0.txt");
+  });
+
+  it("R13: opening a file that is already open moves it leftmost with no duplicate and no close", async () => {
+    opened();
+    await mount();
+    await openPaths(["C:/x/a.txt", "C:/x/b.txt"]);
+    expect(ctl.current.tabs.map((t) => t.id)).toEqual(["b.txt", "a.txt"]);
+
+    await openPaths(["C:/x/a.txt"]);
+
+    expect(ctl.current.tabs.map((t) => t.id)).toEqual(["a.txt", "b.txt"]);
+    expect(ctl.current.activeId).toBe("a.txt");
+    expect(m.close).not.toHaveBeenCalled();
+  });
+
+  it("R13: clicking an open tab makes it leftmost and leaves the selection on it, closing nothing", async () => {
+    opened();
+    await mount();
+    await openPaths(["C:/x/a.txt", "C:/x/b.txt", "C:/x/c.txt"]);
+
+    await act(async () => ctl.current.select("a.txt"));
+
+    expect(ctl.current.tabs.map((t) => t.id)).toEqual(["a.txt", "c.txt", "b.txt"]);
+    expect(ctl.current.activeId).toBe("a.txt");
+    expect(m.close).not.toHaveBeenCalled();
+  });
+
+  it("R13: a dirty tab evicted by the limit has its latest text snapshotted and goes to the bin", async () => {
+    opened();
+    await mount();
+    await openPaths(["C:/x/t0.txt"]);
+    act(() => ctl.current.setContent("t0.txt", "precious draft"));
+    m.list.mockResolvedValue({ open: [], bin: [entry("t0.txt", { dirty: true, binnedAt: 9 })] });
+
+    await openPaths(Array.from({ length: 10 }, (_, i) => `C:/x/t${i + 1}.txt`));
+
+    expect(ctl.current.tabs).toHaveLength(10);
+    expect(m.snapshot).toHaveBeenCalledWith("t0.txt", "precious draft");
+    expect(m.close).toHaveBeenCalledWith("t0.txt");
+    await flush();
+    expect(ctl.current.bin.map((b) => b.id)).toContain("t0.txt");
+  });
+
+  it("R13: an unsaved new document counts as a tab and its text goes to the bin when evicted", async () => {
+    opened();
+    m.newDoc.mockResolvedValue(doc("n", "", { path: null, title: "new 1" }));
+    await mount();
+    await act(async () => {
+      await ctl.current.newDoc();
+    });
+    act(() => ctl.current.setContent("n", "unsaved thought"));
+    m.list.mockResolvedValue({ open: [], bin: [entry("n", { path: null, title: "new 1", dirty: true, binnedAt: 9 })] });
+
+    await openPaths(Array.from({ length: 10 }, (_, i) => `C:/x/t${i}.txt`));
+
+    expect(ctl.current.tabs).toHaveLength(10);
+    expect(ctl.current.tabs.map((t) => t.id)).not.toContain("n");
+    expect(m.snapshot).toHaveBeenCalledWith("n", "unsaved thought");
+    expect(m.close).toHaveBeenCalledWith("n");
+    await flush();
+    expect(ctl.current.bin.map((b) => b.id)).toContain("n");
+  });
+
+  it("R13: startup keeps the ten most recently used tabs and closes the older ones to the bin", async () => {
+    const restored = Array.from({ length: 12 }, (_, i) => entry(`t${i}`, { lastUsed: i }));
+    m.list
+      .mockResolvedValueOnce({ open: restored, bin: [] })
+      .mockResolvedValue({ open: [], bin: [entry("t1", { dirty: true, binnedAt: 3 }), entry("t0", { dirty: true, binnedAt: 2 })] });
+    m.load.mockImplementation(async (id: string) => doc(id, "text"));
+
+    await mount();
+
+    expect(ctl.current.tabs.map((t) => t.id)).toEqual([
+      "t11", "t10", "t9", "t8", "t7", "t6", "t5", "t4", "t3", "t2",
+    ]);
+    expect(m.close).toHaveBeenCalledWith("t1");
+    expect(m.close).toHaveBeenCalledWith("t0");
+    expect(ctl.current.bin.map((b) => b.id)).toEqual(expect.arrayContaining(["t0", "t1"]));
   });
 });
 

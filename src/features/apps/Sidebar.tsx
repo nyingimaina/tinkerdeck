@@ -1,6 +1,12 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import type { AppDef, TermState } from "../../state/model";
 import { StatusDot } from "../terminals/StatusDot";
+import {
+  expandedKey,
+  HOME_EXPLORER_KEY,
+  workspaceExplorerKey,
+  workspaceIdFromExplorerKey,
+} from "./explorerWindow";
 import { SidebarWorkspaces, workspaceRollup, workspacesRollup, type WorkspaceFold } from "./SidebarWorkspaces";
 import styles from "./Sidebar.module.css";
 
@@ -24,8 +30,49 @@ interface Props {
   onTogglePane?: () => void;
   /** Builds one workspace's explorer on first expand; the panel is supplied by App (R2, R3). */
   renderExplorer?: (workspaceId: string, active: boolean) => ReactNode;
-  /** Builds the Home row's explorer only while that row is open (R6, A2). */
+  /** Builds the Home row's explorer on first expand; it stays loaded while collapsed (R6, R12). */
   renderHomeExplorer?: (active: boolean) => ReactNode;
+}
+
+interface ExplorerState {
+  /** Each workspace's fold and Files row, owned here so a pane collapse keeps it. */
+  folds: Record<string, WorkspaceFold>;
+  /** The Home row has been expanded at least once, so its panel stays loaded (R12). */
+  homeMounted: boolean;
+  /** The Home row is currently expanded; kept apart from the workspace folds (R8). */
+  homeOpen: boolean;
+  /** Loaded explorer keys, most recently expanded first (R12). */
+  loaded: string[];
+}
+
+const initialExplorerState: ExplorerState = { folds: {}, homeMounted: false, homeOpen: false, loaded: [] };
+
+/**
+ * Clear the panel and expanded state of every explorer that fell out of the window (R12), so an
+ * evicted row is visibly collapsed and re-reads its folder the next time it is expanded.
+ */
+function unloadEvicted(
+  evicted: readonly string[],
+  folds: Record<string, WorkspaceFold>,
+  homeMounted: boolean,
+  homeOpen: boolean,
+): { folds: Record<string, WorkspaceFold>; homeMounted: boolean; homeOpen: boolean } {
+  let nextFolds = folds;
+  let nextHomeMounted = homeMounted;
+  let nextHomeOpen = homeOpen;
+  for (const key of evicted) {
+    if (key === HOME_EXPLORER_KEY) {
+      nextHomeMounted = false;
+      nextHomeOpen = false;
+      continue;
+    }
+    const workspaceId = workspaceIdFromExplorerKey(key);
+    if (workspaceId === null) continue;
+    if (nextFolds === folds) nextFolds = { ...folds };
+    const fold = nextFolds[workspaceId] ?? {};
+    nextFolds[workspaceId] = { ...fold, filesMounted: false, filesOpen: false };
+  }
+  return { folds: nextFolds, homeMounted: nextHomeMounted, homeOpen: nextHomeOpen };
 }
 
 function WorkspacesIcon() {
@@ -58,48 +105,66 @@ export function Sidebar({
   // The per-workspace fold state lives here, not in SidebarWorkspaces, so the rail branch below
   // does not discard it when the pane is collapsed (USR-004: folding a workspace must survive
   // collapse/expand, and a Files row keeps the state it had before, R3). One record holds the
-  // workspace fold and its Files row, so there is no parallel all-collapsed flag (R4).
-  const [folds, setFolds] = useState<Record<string, WorkspaceFold>>({});
+  // workspace fold and its Files row, so there is no parallel all-collapsed flag (R4). The same
+  // record also holds the Home row and the sliding window of loaded explorers (R12).
+  const [explorers, setExplorers] = useState<ExplorerState>(initialExplorerState);
+  const { folds, homeMounted, homeOpen } = explorers;
   const toggleWorkspaceCollapsed = useCallback(
     (workspaceId: string) =>
-      setFolds((prev) => {
-        const fold = prev[workspaceId] ?? {};
-        return { ...prev, [workspaceId]: { ...fold, collapsed: !fold.collapsed } };
+      setExplorers((prev) => {
+        const fold = prev.folds[workspaceId] ?? {};
+        return {
+          ...prev,
+          folds: { ...prev.folds, [workspaceId]: { ...fold, collapsed: !fold.collapsed } },
+        };
       }),
     [],
   );
   // Expanding a Files row mounts its explorer for the first time; collapsing hides it while the row
-  // and its tree stay in place (R3).
+  // and its tree stay in place (R3). Only an expand counts as use, and admitting an eleventh row
+  // unloads the least recently used one (R12).
   const toggleFiles = useCallback(
     (workspaceId: string) =>
-      setFolds((prev) => {
-        const fold = prev[workspaceId] ?? {};
-        return { ...prev, [workspaceId]: { ...fold, filesMounted: true, filesOpen: !fold.filesOpen } };
+      setExplorers((prev) => {
+        const fold = prev.folds[workspaceId] ?? {};
+        const willOpen = !fold.filesOpen;
+        const nextFolds = { ...prev.folds, [workspaceId]: { ...fold, filesMounted: true, filesOpen: willOpen } };
+        if (!willOpen) return { ...prev, folds: nextFolds };
+        const change = expandedKey(prev.loaded, workspaceExplorerKey(workspaceId));
+        const cleared = unloadEvicted(change.evicted, nextFolds, prev.homeMounted, prev.homeOpen);
+        return { folds: cleared.folds, homeMounted: cleared.homeMounted, homeOpen: cleared.homeOpen, loaded: change.order };
       }),
     [],
   );
   // The single toggle's state is derived from the fold record: everything collapsed or not (R4).
   const allCollapsed = apps.length > 0 && apps.every((a) => folds[a.id]?.collapsed === true);
   const toggleCollapseAll = useCallback(() => {
-    setFolds((prev) => {
-      const everythingCollapsed = apps.length > 0 && apps.every((a) => prev[a.id]?.collapsed === true);
-      const next: Record<string, WorkspaceFold> = { ...prev };
+    setExplorers((prev) => {
+      const everythingCollapsed = apps.length > 0 && apps.every((a) => prev.folds[a.id]?.collapsed === true);
+      const next: Record<string, WorkspaceFold> = { ...prev.folds };
       for (const workspace of apps) {
-        const fold = prev[workspace.id] ?? {};
+        const fold = prev.folds[workspace.id] ?? {};
         next[workspace.id] = everythingCollapsed
           ? // Expanding reopens only rows that were already mounted, so it never reads a folder.
             { ...fold, collapsed: false, filesOpen: !!fold.filesMounted }
           : // Collapsing closes every open Files row so none is left expanded inside its group.
             { ...fold, collapsed: true, filesOpen: false };
       }
-      return next;
+      return { ...prev, folds: next };
     });
   }, [apps]);
 
   // The Home row's fold state is session-only and kept apart from the workspace folds, so
-  // Collapse all leaves it alone (R8) and a restart starts it collapsed (R9).
-  const [homeOpen, setHomeOpen] = useState(false);
-  const toggleHome = useCallback(() => setHomeOpen((open) => !open), []);
+  // Collapse all leaves it alone (R8) and a restart starts it collapsed (R9). Like a workspace
+  // Files row it stays loaded while collapsed after its first expand (R12).
+  const toggleHome = useCallback(() => {
+    setExplorers((prev) => {
+      if (prev.homeOpen) return { ...prev, homeOpen: false };
+      const change = expandedKey(prev.loaded, HOME_EXPLORER_KEY);
+      const cleared = unloadEvicted(change.evicted, prev.folds, true, true);
+      return { folds: cleared.folds, homeMounted: true, homeOpen: true, loaded: change.order };
+    });
+  }, []);
 
   if (paneCollapsed) {
     return (
@@ -182,6 +247,7 @@ export function Sidebar({
           onToggleCollapsed={toggleWorkspaceCollapsed}
           onToggleFiles={toggleFiles}
           renderExplorer={renderExplorer}
+          homeMounted={homeMounted}
           homeOpen={homeOpen}
           onToggleHome={toggleHome}
           renderHomeExplorer={renderHomeExplorer}

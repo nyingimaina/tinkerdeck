@@ -1026,7 +1026,7 @@ describe("the bottom Home row in the whole window (R6, R7, R8, R9, A1, A2)", () 
     expect(h.ex.list).not.toHaveBeenCalled();
   });
 
-  it("A2: a collapsed Home row lists nothing, and collapsing then expanding reads its root once more", async () => {
+  it("R12: a collapsed Home row lists nothing, and once expanded it stays loaded and collapsed without re-reading", async () => {
     h.ex.home.mockResolvedValue("C:\\Users\\me");
     h.ex.list.mockImplementation(async (path: string) => listing(path, []));
     render(<App />);
@@ -1038,9 +1038,12 @@ describe("the bottom Home row in the whole window (R6, R7, R8, R9, A1, A2)", () 
     expect(h.ex.list).toHaveBeenCalledTimes(1);
 
     await userEvent.click(screen.getByRole("button", { name: "Hide home files" }));
-    expect(document.getElementById(homePanelId)).toBeNull();
+    expect(screen.getByRole("button", { name: "Show home files" })).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById(homePanelId)).not.toBeNull();
+    expect(document.getElementById(homePanelId)).toHaveAttribute("hidden");
     await showHome();
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledTimes(2));
+    expect(document.getElementById(homePanelId)).not.toHaveAttribute("hidden");
+    expect(h.ex.list).toHaveBeenCalledTimes(1);
   });
 
   it("R8: Collapse all leaves the expanded Home row expanded", async () => {
@@ -1088,5 +1091,91 @@ describe("the bottom Home row in the whole window (R6, R7, R8, R9, A1, A2)", () 
     expect(document.getElementById(homePanelId)).toBeNull();
     expect(h.ex.list).not.toHaveBeenCalled();
     expect(Object.keys(localStorage).filter((key) => /fold|home/i.test(key))).toEqual([]);
+  });
+});
+
+describe("the ten Files explorers in the whole window (R12)", () => {
+  it("R12: an eleventh expand evicts the least recently used, which re-reads only when re-expanded and never changes a file", async () => {
+    const workspaces = Array.from({ length: 11 }, (_, i) => ({
+      id: `w${i}`,
+      name: `W${i}`,
+      root: `E:\\w${i}`,
+      terminals: [],
+    }));
+    h.view = view({ apps: workspaces });
+    h.ex.list.mockImplementation(async (path: string) => listing(path));
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    for (let i = 0; i < 10; i++) await showFiles(`W${i}`);
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\w0", false));
+    expect(h.ex.list.mock.calls.filter((call) => call[0] === "E:\\w0")).toHaveLength(1);
+
+    await showFiles("W10");
+
+    expect(screen.getByRole("button", { name: "Files for W0" })).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById("sidebar-files-w0")).toHaveAttribute("hidden");
+    expect(h.ex.list.mock.calls.filter((call) => call[0] === "E:\\w0")).toHaveLength(1);
+
+    await showFiles("W0");
+
+    await waitFor(() => expect(h.ex.list.mock.calls.filter((call) => call[0] === "E:\\w0")).toHaveLength(2));
+    expect(h.ex.create).not.toHaveBeenCalled();
+    expect(h.ex.rename).not.toHaveBeenCalled();
+    expect(h.ex.move).not.toHaveBeenCalled();
+    expect(h.ex.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe("an empty workspace list in the whole window (R10)", () => {
+  it("R10: with no workspaces the pane shows the Home row and the collapsed rail still expands into it", async () => {
+    h.view = view({ apps: [] });
+    render(<App />);
+    await screen.findByText(/No workspaces yet/);
+
+    const nav = within(screen.getByRole("navigation", { name: "Workspaces" }));
+    expect(nav.getByRole("button", { name: "Show home files" })).toHaveAttribute("aria-expanded", "false");
+    expect(nav.getByRole("button", { name: "Home" })).toBeInTheDocument();
+    expect(nav.queryByRole("button", { name: /^Files for / })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Workspaces" }));
+
+    const reopened = within(screen.getByRole("navigation", { name: "Workspaces" }));
+    expect(reopened.getByRole("button", { name: "Show home files" })).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).toBeNull();
+  });
+
+  it("R10: expanding the Home row with no workspaces reveals the home-folder explorer", async () => {
+    h.view = view({ apps: [] });
+    render(<App />);
+    await screen.findByText(/No workspaces yet/);
+
+    await userEvent.click(screen.getByRole("button", { name: "Show home files" }));
+
+    const row = screen.getByRole("button", { name: "Hide home files" });
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    const panel = document.getElementById(homePanelId) as HTMLElement;
+    expect(panel).not.toHaveAttribute("hidden");
+  });
+});
+
+describe("the rest of the sidebar keeps working in the whole window (R11)", () => {
+  it("R11: collapsing while a Files row is expanded and reopening keeps the workspace list and its fold state", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await openApp();
+    await showFiles();
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
+
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    const rail = within(screen.getByRole("navigation", { name: "Workspaces (collapsed)" }));
+    expect(rail.getByRole("button", { name: "Open Qonsol" })).toHaveTextContent("Q");
+    expect(rail.getAllByRole("img", { name: "Workspace status: grey" })).toHaveLength(2);
+    await userEvent.click(rail.getByRole("button", { name: "Workspaces" }));
+
+    expect(await screen.findByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
   });
 });

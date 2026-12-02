@@ -1,0 +1,108 @@
+{
+  "summary": "Revision 3 adds the empty-list case and two ten-item bounds to the sidebar/editor work already shipped in revisions 1-2, and changes window code only. R10 and R11 already hold in the code: App renders Sidebar unconditionally, always passes onHome, the expanded pane always shows its top collapse button/Collapse all row, the rail and roll-ups are untouched, and SidebarWorkspaces already renders the Home row below every workspace. This revision therefore mostly freezes R10/R11 with characterization tests, and adds two bounded windows. (1) In Sidebar one state object holds the existing per-workspace fold record, the Home row's fold record and one most-recently-expanded list of loaded explorer rows. Expanding a Files row or the Home row admits its row key through a small pure module (src/features/apps/explorerWindow.ts); when an eleventh row would be loaded the least recently used loaded row is evicted, its mounted flag cleared and its row collapsed, so it re-reads its folder on the next expand. The just-expanded row is moved to the front first and can never be the victim. Workspace panels already stay mounted while collapsed; the Home panel changes from unmount-on-collapse to stay-loaded-while-collapsed with the same hidden wrapper, which is what R12 asks for. (2) In useEditor the single tab order becomes most-recently-opened-or-clicked first and is capped at ten across all strips through a new pure helper under src/features/editor/editorOrder.ts (the amended R13 location, not src/state): select() moves a tab to the front, opening/new/restore admit a tab and evict the order's last entry through the existing close path, and startup trims the restored list to the ten highest lastUsed values, closing the rest through the same core close rule (clean removed, dirty binned). Because partitionTabs/groupTabs preserve the incoming order inside each strip, every strip shows its most recently used tab leftmost with no strip component change. At a hundred times the data at most ten explorer trees and ten editor tabs stay mounted; every expand, open and select is O(10); Collapse all is a single O(workspaces) pass only when pressed; startup does one linear top-ten pass over the restored list. There is no polling, no new network, storage, permission, CSP change or dependency, and collapse or eviction releases the evicted tree/tab immediately.",
+  "impact": {
+    "touches": [
+      "src/features/apps/Sidebar.tsx",
+      "src/features/apps/SidebarWorkspaces.tsx",
+      "src/state/useEditor.ts",
+      "src/features/apps/Sidebar.explorer.test.tsx",
+      "src/features/apps/Sidebar.collapse.test.tsx",
+      "src/state/useEditor.test.tsx",
+      "src/App.explorer.test.tsx",
+      "src/App.editor.test.tsx"
+    ],
+    "reuses": [
+      "Sidebar's existing per-workspace fold record (collapsed/filesMounted/filesOpen) and its mount-on-first-expand, keep-while-collapsed pattern, now shared by the Home row",
+      "The existing renderExplorer / renderHomeExplorer callbacks and the existing Home row and Collapse all control; no new sidebar UI is added",
+      "ExplorerPanel and useExplorer, including their root/context/active/resetKey props, root-read-on-mount and accepted reset-on-re-root behaviour",
+      "Sidebar's existing workspaceCollapsed and toggleCollapseAll logic; Collapse all still folds workspaces and their Files rows only",
+      "The existing editor close path (flush, then editor_close, which removes clean tabs and bins dirty ones) for eviction and startup trim; no new core command",
+      "partitionTabs -> groupTabs, which preserves the incoming editor.tabs order inside every strip",
+      "The existing editor_list payload's lastUsed field, used only to trim restored tabs at startup",
+      "The existing status dots, rail, top collapse button, CSP, permissions and dependency set"
+    ],
+    "adds": [
+      "src/features/apps/explorerWindow.ts",
+      "src/features/apps/explorerWindow.test.ts",
+      "src/features/editor/editorOrder.ts",
+      "src/features/editor/editorOrder.test.ts"
+    ]
+  },
+  "scope": [
+    "src/features/apps/Sidebar.tsx",
+    "src/features/apps/SidebarWorkspaces.tsx",
+    "src/features/apps/explorerWindow.ts",
+    "src/features/apps/explorerWindow.test.ts",
+    "src/features/apps/Sidebar.explorer.test.tsx",
+    "src/features/apps/Sidebar.collapse.test.tsx",
+    "src/features/editor/editorOrder.ts",
+    "src/features/editor/editorOrder.test.ts",
+    "src/state/useEditor.ts",
+    "src/state/useEditor.test.tsx",
+    "src/App.explorer.test.tsx",
+    "src/App.editor.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "SidebarExplorerWindow",
+      "path": "src/features/apps/Sidebar.tsx",
+      "requirements": ["R10", "R11", "R12"]
+    },
+    {
+      "name": "SidebarWorkspaces",
+      "path": "src/features/apps/SidebarWorkspaces.tsx",
+      "requirements": ["R10", "R11", "R12"]
+    },
+    {
+      "name": "ExplorerWindowRules",
+      "path": "src/features/apps/explorerWindow.ts",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "ExplorerWindowRulesTest",
+      "path": "src/features/apps/explorerWindow.test.ts",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "SidebarExplorerTests",
+      "path": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R10", "R11", "R12"]
+    },
+    {
+      "name": "SidebarCollapseTests",
+      "path": "src/features/apps/Sidebar.collapse.test.tsx",
+      "requirements": ["R10", "R11"]
+    },
+    {
+      "name": "EditorTabOrder",
+      "path": "src/features/editor/editorOrder.ts",
+      "requirements": ["R13"]
+    },
+    {
+      "name": "EditorTabOrderTest",
+      "path": "src/features/editor/editorOrder.test.ts",
+      "requirements": ["R13"]
+    },
+    {
+      "name": "UseEditor",
+      "path": "src/state/useEditor.ts",
+      "requirements": ["R13"]
+    },
+    {
+      "name": "UseEditorTests",
+      "path": "src/state/useEditor.test.tsx",
+      "requirements": ["R13"]
+    },
+    {
+      "name": "AppExplorerTests",
+      "path": "src/App.explorer.test.tsx",
+      "requirements": ["R10", "R11"]
+    },
+    {
+      "name": "AppEditorTests",
+      "path": "src/App.editor.test.tsx",
+      "requirements": ["R13"]
+    }
+  ],
+  "additions": []
+}

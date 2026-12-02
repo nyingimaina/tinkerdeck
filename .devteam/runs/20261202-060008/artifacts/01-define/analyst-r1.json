@@ -1,0 +1,172 @@
+{
+  "summary": "This is revision 3 of 3 of a larger feature (R10 to R13). The file explorer stops being a separate sidebar tab. Inside the single side pane, each workspace shows exactly one Files row beneath its terminals; the row is collapsed by default and, when expanded, reveals an explorer rooted at that workspace\u0027s own folder. Below every workspace sits a single Home row, also collapsed by default, whose explorer follows the open loose file\u0027s folder only while the editor view is active and otherwise shows the user\u0027s home folder. The expanded pane gains one Collapse all toggle that folds every workspace and Files row and expands them again. The old ways into the Files tab (Ctrl\u002BShift\u002BE, the palette\u0027s Show Files action, the collapsed rail\u0027s Files button and the help line naming them) are removed, not repointed. Per the builder\u0027s decision, the sidebar keeps only the last ten open Files explorers and the editor keeps only the last ten open file tabs, with the most recently opened or clicked editor tab leftmost, so the window does not accumulate unbounded trees or tabs. This is window (React) work only: it adds no new core command, permission or stored setting.",
+  "requirements": [
+    {
+      "id": "R10",
+      "text": "The sidebar renders and shows the Home row even when there are no workspaces, so the side pane stays reachable with an empty workspace list.",
+      "acceptance": [
+        "With no workspaces configured, the sidebar is shown with the Home row at the bottom.",
+        "Expanding the Home row with no workspaces reveals the home-folder explorer."
+      ],
+      "rationale": "The Home row must work with zero workspaces, since today the sidebar is hidden when there are no apps and no explorer root and the Home row is now the only entry.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "An empty workspace list shows the Home row without a blank-looking pane above it.",
+        "The collapsed rail with no workspaces still expands into this pane."
+      ],
+      "pitfalls": [
+        "The sidebar must not stay hidden just because there are no workspaces.",
+        "The Home row must not disappear when the workspace list is empty."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "Home row",
+          "attribute": "visibility with zero workspaces",
+          "op": "equals",
+          "value": "shown",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "The rest of the sidebar keeps working as before: the top collapse button still collapses the pane to the rail and back, the rail still selects workspaces, and each workspace\u0027s status roll-up still reflects its terminals.",
+      "acceptance": [
+        "The top collapse button collapses to the rail and the rail\u0027s expand button reopens the pane.",
+        "Selecting a workspace or terminal in the sidebar still changes the main view as before.",
+        "Each workspace\u0027s status dot still matches the state of its executable terminals."
+      ],
+      "rationale": "The change only relocates the explorer and removes its entry points; existing sidebar behaviour must not regress.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Collapsing the pane while a Files row is expanded and reopening it keeps the workspace list and its fold state.",
+        "The rail\u0027s Workspaces button still shows the roll-up and expands the pane."
+      ],
+      "pitfalls": [
+        "Removing the Files tab plumbing must not remove the top collapse button, the rail or the workspace roll-up.",
+        "The sidebar must not lose the selected workspace when the pane collapses and expands."
+      ],
+      "rules": [
+        "USR-004",
+        "TAU-012",
+        "USR-003"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R12",
+      "text": "The sidebar keeps at most ten Files explorers open at once, counting every workspace\u0027s Files row and the Home row; when an eleventh is expanded, the least recently used open explorer is unloaded and its row returns to collapsed, so it re-reads its folder if expanded again.",
+      "acceptance": [
+        "With ten Files explorers open, expanding an eleventh unloads the least recently used one and opens the new one, so exactly ten stay open.",
+        "The unloaded row is collapsed; expanding it again lists its folder again while no file on disk is changed.",
+        "Re-expanding any of the ten most recently used rows shows its tree without a new folder listing.",
+        "With fewer than ten rows open, opening another unloads nothing."
+      ],
+      "rationale": "The builder chose a sliding window of the ten most recently used explorers so many workspaces do not keep many cached trees in memory; the rest stay reachable and re-read from disk when opened again.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The Home row counts toward the ten and can be the row unloaded when an eleventh workspace Files row is expanded.",
+        "Re-opening the same row after it was unloaded is treated as the most recent use, so it is kept and the next least recently used row is the candidate for unloading.",
+        "A workspace whose folder has become unavailable still shows its row and reports the error inside that row when expanded."
+      ],
+      "pitfalls": [
+        "Unloading an explorer must not delete or change any file on disk.",
+        "Only an expand may count as use; a row that is shown collapsed initially must not consume a place in the window.",
+        "Unloading must hit the least recently used explorer, never a row the developer is currently looking at."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "sidebar Files explorers",
+          "attribute": "open at once",
+          "op": "at-most",
+          "value": "10",
+          "unit": "explorers",
+          "scope": ""
+        },
+        {
+          "subject": "sidebar explorer eviction",
+          "attribute": "victim",
+          "op": "equals",
+          "value": "the least recently used open explorer",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "The editor keeps at most ten open file tabs across all strips; opening a file when ten are open first closes the least recently used tab, whose file stays on disk and whose unsaved text goes to the editor\u0027s bin, and each strip orders its tabs most recently opened or clicked first so that tab is leftmost.",
+      "acceptance": [
+        "Opening an eleventh file when ten tabs are open leaves exactly ten open: the least recently used tab closes and the new file\u0027s tab appears.",
+        "The closed tab\u0027s file remains on disk and, if it had unsaved text, that text can be restored from the editor\u0027s bin.",
+        "After opening or clicking a tab, that tab is leftmost in its strip; clicking an existing tab moves it to the leftmost position without closing anything.",
+        "With fewer than ten tabs open, opening a file closes nothing."
+      ],
+      "rationale": "The builder asked for only the last ten files to stay open and for the most recently clicked tab to sit leftmost, so a developer always finds their most-used files quickly without the window accumulating unbounded tabs.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Opening a file that is already open selects it and moves it leftmost rather than creating a duplicate tab or closing another tab.",
+        "A workspace-owned file and a loose file count toward the same ten and are evicted by the same least-recently-used rule.",
+        "A tab with unsaved changes that is closed to honour the limit is recoverable from the bin exactly as one closed by hand.",
+        "Tabs restored when the app starts count toward the ten and are trimmed to the ten most recently used, with the older ones closed to the bin."
+      ],
+      "pitfalls": [
+        "The limit must never delete a file from disk.",
+        "Closing a tab to make room must not lose unsaved text: it goes to the bin as it does when closed by hand.",
+        "Opening a file that is already open must not create a second tab for it.",
+        "Reordering must not change which tab is selected or which workspace strip owns a file."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "editor open file tabs",
+          "attribute": "open at once",
+          "op": "at-most",
+          "value": "10",
+          "unit": "tabs",
+          "scope": ""
+        },
+        {
+          "subject": "editor tab order",
+          "attribute": "leftmost",
+          "op": "equals",
+          "value": "the most recently opened or clicked tab",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "editor tab eviction",
+          "attribute": "victim",
+          "op": "equals",
+          "value": "the least recently used tab",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

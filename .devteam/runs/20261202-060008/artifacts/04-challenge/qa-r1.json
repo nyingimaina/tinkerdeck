@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R12",
+      "severity": "advisory",
+      "file": "src/App.explorer.test.tsx",
+      "line": 1098,
+      "evidence": "In isolation this test passes (2782ms), but in the full `vitest run` it exceeded the 5000ms default and failed: 'R12: an eleventh expand evicts the least recently used, which re-reads only when re-expanded and never changes a file' (Test timed out in 5000ms). It drives 11 userEvent expands plus several waitFor calls.",
+      "description": "The app-level R12 proof is slow enough to time out under the full parallel suite, so the suite is not reliably green even though the behaviour is proven. Give this test an explicit longer timeout or reduce the per-step wait cost; no functional change is implied."
+    },
+    {
+      "cites": "R13",
+      "severity": "advisory",
+      "file": "src/state/useEditor.test.tsx",
+      "line": 464,
+      "evidence": "The eleventh-open/eviction tests assert m.close/m.snapshot calls and that the bin contains the evicted id, but nothing asserts that an eviction-triggered close never calls a file-writing path (save/remove/rename) or that the file's on-disk content is unchanged. By contrast, the R12 app test explicitly asserts h.ex.create/rename/move/remove were not called.",
+      "description": "The reliability check 'After an eviction, every file on disk is unchanged' is proven for explorer eviction but not for tab eviction. Add an assertion that eviction only uses the editor close path and never modifies the file (mirroring the R12 no-file-op assertion)."
+    },
+    {
+      "cites": "R11",
+      "severity": "advisory",
+      "file": "src/features/apps/Sidebar.tsx",
+      "line": 175,
+      "evidence": "The rail's Workspaces button carries its aggregate roll-up through aria-describedby={railWorkspacesStatusId} and the srOnly 'Workspace status: {tabRollup}' span (lines 175-184), but no test asserts this button's accessible description or that the aggregate changes with terminal state. The R11 rail test only checks the per-workspace dots (Sidebar.collapse.test.tsx:220-221).",
+      "description": "The R11 edge case 'The rail's Workspaces button still shows the roll-up and expands the pane' is only half-proven: expansion is tested, the aggregate roll-up on that button is not. A test asserting the Workspaces button's accessible description tracks the terminal states would close the gap."
+    }
+  ],
+  "verifications": []
+}

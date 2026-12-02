@@ -1,0 +1,106 @@
+{
+  "summary": "Revision 3 adds bounds and the empty-list case on top of the sidebar/editor work already shipped in revisions 1-2, and changes window code only. R10 and R11 already hold in the existing app: App renders Sidebar unconditionally and always passes onHome, and the rail/collapse/roll-up logic is unchanged, so this revision mainly freezes them with tests. The new work is two bounded windows. In Sidebar, every explorer row (each workspace's Files row plus the Home row) joins one ten-entry most-recently-expanded window; expanding an eleventh unmounts the least recently used row and clears its fold so it is collapsed and re-reads its folder next time, while Home gains a mounted flag so a cached row re-expands without another folder read. In useEditor, the open-tab list becomes most-recently-opened-or-clicked order and is capped at ten across all strips; opening an eleventh reuses the existing editor_close path, which leaves the file on disk and bins unsaved text, and each strip inherits the order through partitionTabs/groupTabs with no strip component change. At a hundred times the data only ten explorer instances and ten editor tabs stay mounted, every expand/click is O(10), Collapse all is a single O(workspaces) pass only when pressed, and there is no polling, no new network, storage, permission, CSP change or dependency; collapsing a row or closing a tab releases its memory immediately.",
+  "impact": {
+    "touches": [
+      "src/features/apps/Sidebar.tsx",
+      "src/features/apps/SidebarWorkspaces.tsx",
+      "src/state/useEditor.ts",
+      "src/features/apps/Sidebar.explorer.test.tsx",
+      "src/features/apps/Sidebar.collapse.test.tsx",
+      "src/state/useEditor.test.tsx",
+      "src/App.explorer.test.tsx",
+      "src/App.editor.test.tsx"
+    ],
+    "reuses": [
+      "Sidebar's existing folds record (collapsed/filesMounted/filesOpen) for workspace rows",
+      "The existing renderExplorer / renderHomeExplorer callbacks and the mount-on-first-expand, keep-afterwards pattern",
+      "ExplorerPanel and useExplorer, including their root/context/active/resetKey props",
+      "editorApi close/open/touch and the core's existing editor_close bin behaviour (clean removed, dirty binned)",
+      "partitionTabs -> groupTabs, which preserves the incoming editor.tabs order inside every strip",
+      "The existing status dots, rail, top collapse button and Collapse all toggle; no new sidebar UI is added",
+      "The existing ExplorerWindow-free CSP, permissions and dependency set"
+    ],
+    "adds": [
+      "src/features/apps/explorerWindow.ts: pure ten-entry LRU helpers shared by the workspace Files rows and the Home row",
+      "src/state/editorOrder.ts: pure MRU order, overflow and restored-order helpers for editor tabs",
+      "Unit tests for both pure helpers and rewritten sidebar/editor behaviour tests"
+    ]
+  },
+  "scope": [
+    "src/features/apps/Sidebar.tsx",
+    "src/features/apps/SidebarWorkspaces.tsx",
+    "src/features/apps/explorerWindow.ts",
+    "src/features/apps/explorerWindow.test.ts",
+    "src/features/apps/Sidebar.explorer.test.tsx",
+    "src/features/apps/Sidebar.collapse.test.tsx",
+    "src/state/useEditor.ts",
+    "src/state/editorOrder.ts",
+    "src/state/editorOrder.test.ts",
+    "src/state/useEditor.test.tsx",
+    "src/App.explorer.test.tsx",
+    "src/App.editor.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "SidebarExplorerWindow",
+      "path": "src/features/apps/Sidebar.tsx",
+      "requirements": ["R10", "R11", "R12"]
+    },
+    {
+      "name": "SidebarWorkspaces",
+      "path": "src/features/apps/SidebarWorkspaces.tsx",
+      "requirements": ["R10", "R11", "R12"]
+    },
+    {
+      "name": "ExplorerWindowRules",
+      "path": "src/features/apps/explorerWindow.ts",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "EditorTabOrder",
+      "path": "src/state/editorOrder.ts",
+      "requirements": ["R13"]
+    },
+    {
+      "name": "UseEditor",
+      "path": "src/state/useEditor.ts",
+      "requirements": ["R13"]
+    },
+    {
+      "name": "ExplorerWindowRulesTest",
+      "path": "src/features/apps/explorerWindow.test.ts",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "SidebarExplorerTests",
+      "path": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R11", "R12"]
+    },
+    {
+      "name": "SidebarCollapseTests",
+      "path": "src/features/apps/Sidebar.collapse.test.tsx",
+      "requirements": ["R10", "R11"]
+    },
+    {
+      "name": "EditorTabOrderTest",
+      "path": "src/state/editorOrder.test.ts",
+      "requirements": ["R13"]
+    },
+    {
+      "name": "UseEditorTests",
+      "path": "src/state/useEditor.test.tsx",
+      "requirements": ["R13"]
+    },
+    {
+      "name": "AppExplorerTests",
+      "path": "src/App.explorer.test.tsx",
+      "requirements": ["R10", "R11", "R12"]
+    },
+    {
+      "name": "AppEditorTests",
+      "path": "src/App.editor.test.tsx",
+      "requirements": ["R13"]
+    }
+  ],
+  "additions": []
+}

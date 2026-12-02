@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { editorApi as api } from "../api/editor";
 import { errorText } from "../api/tauri";
+import { touchedTab, trimRestoredTabs } from "../features/editor/editorOrder";
 import type { EditorDoc, EditorEntry } from "./editor";
 
 const QUIET_MS = 800;
@@ -127,12 +128,53 @@ export function useEditor({
     }
   }, []);
 
-  const addDoc = useCallback((d: EditorDoc) => {
-    setDocs((prev) => ({ ...prev, [d.id]: { ...tabOf(d), content: d.content, error: null } }));
-    setOrder((prev) => (prev.includes(d.id) ? prev : [...prev, d.id]));
-    latest.current[d.id] = d.content;
-    setActiveId(d.id);
+  const flush = useCallback((id: string) => {
+    const t = timers.current[id];
+    if (t === undefined) return;
+    clearTimeout(t);
+    delete timers.current[id];
+    const text = latest.current[id];
+    if (text !== undefined) void Promise.resolve(api.snapshot(id, text)).catch(fail);
   }, []);
+
+  const close = useCallback(
+    async (id: string) => {
+      flush(id);
+      try {
+        await api.close(id);
+      } catch (e) {
+        fail(e);
+        return;
+      }
+      const at = orderRef.current.indexOf(id);
+      const rest = orderRef.current.filter((x) => x !== id);
+      orderRef.current = rest;
+      setOrder(rest);
+      setDocs((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      delete latest.current[id];
+      setActiveId((cur) => (cur === id ? (rest[Math.min(at, rest.length - 1)] ?? null) : cur));
+      await refreshBin();
+    },
+    [flush, refreshBin],
+  );
+
+  const addDoc = useCallback(
+    (d: EditorDoc) => {
+      setDocs((prev) => ({ ...prev, [d.id]: { ...tabOf(d), content: d.content, error: null } }));
+      // Most recently opened or clicked first, capped at ten: an eleventh closes the oldest (R13).
+      const change = touchedTab(orderRef.current, d.id);
+      orderRef.current = change.order;
+      setOrder(change.order);
+      latest.current[d.id] = d.content;
+      setActiveId(d.id);
+      for (const id of change.evicted) void close(id);
+    },
+    [close],
+  );
 
   const openPath = useCallback(
     async (path: string) => {
@@ -156,16 +198,37 @@ export function useEditor({
       try {
         const l = await api.list();
         if (!live) return;
-        setOrder(l.open.map((e) => e.id));
-        setDocs(Object.fromEntries(l.open.map((e) => [e.id, tabOf(e)])));
-        setBin(l.bin);
+        // Keep only the ten most recently used restored tabs; the rest are closed to the bin (R13).
+        const { kept, evicted } = trimRestoredTabs(l.open);
+        for (const e of evicted) {
+          try {
+            await api.close(e.id);
+          } catch (err) {
+            if (live) fail(err);
+          }
+        }
+        if (!live) return;
+        let storedBin = l.bin;
+        if (evicted.length > 0) {
+          try {
+            storedBin = (await api.list()).bin;
+          } catch (err) {
+            if (live) fail(err);
+          }
+          if (!live) return;
+        }
+        const keptIds = kept.map((e) => e.id);
+        orderRef.current = keptIds;
+        setOrder(keptIds);
+        setDocs(Object.fromEntries(kept.map((e) => [e.id, tabOf(e)])));
+        setBin(storedBin);
         let remembered: string | null = null;
         try {
           remembered = localStorage.getItem(ACTIVE_KEY);
         } catch {
           /* none */
         }
-        setActiveId(l.open.find((e) => e.id === remembered)?.id ?? l.open[0]?.id ?? null);
+        setActiveId(kept.find((e) => e.id === remembered)?.id ?? kept[0]?.id ?? null);
       } catch (e) {
         if (live) fail(e);
       }
@@ -215,15 +278,6 @@ export function useEditor({
       /* none */
     }
   }, [activeId]);
-
-  const flush = useCallback((id: string) => {
-    const t = timers.current[id];
-    if (t === undefined) return;
-    clearTimeout(t);
-    delete timers.current[id];
-    const text = latest.current[id];
-    if (text !== undefined) void Promise.resolve(api.snapshot(id, text)).catch(fail);
-  }, []);
 
   // Before a delete closes tabs, the last keystrokes must reach the core so the tab keeps its
   // latest text in the bin rather than only what the quiet timer had already sent (A4).
@@ -353,33 +407,15 @@ export function useEditor({
   );
 
   const select = useCallback((id: string) => {
+    // Clicking an open tab makes it the most recently used, so it moves leftmost (R13).
+    if (orderRef.current.includes(id)) {
+      const change = touchedTab(orderRef.current, id);
+      orderRef.current = change.order;
+      setOrder(change.order);
+    }
     setActiveId(id);
     void Promise.resolve(api.touch(id)).catch(() => {});
   }, []);
-
-  const close = useCallback(
-    async (id: string) => {
-      flush(id);
-      try {
-        await api.close(id);
-      } catch (e) {
-        fail(e);
-        return;
-      }
-      const at = orderRef.current.indexOf(id);
-      const rest = orderRef.current.filter((x) => x !== id);
-      setOrder(rest);
-      setDocs((prev) => {
-        const next = { ...prev };
-        delete next[id];
-        return next;
-      });
-      delete latest.current[id];
-      setActiveId((cur) => (cur === id ? (rest[Math.min(at, rest.length - 1)] ?? null) : cur));
-      await refreshBin();
-    },
-    [flush, refreshBin],
-  );
 
   const restore = useCallback(
     async (id: string) => {

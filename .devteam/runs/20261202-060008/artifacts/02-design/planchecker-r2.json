@@ -1,0 +1,13 @@
+{
+  "summary": "The plan is consistent except that R13's new editor-order code is added and the existing useEditor hook is edited in src/state, an area the compatibility layer calls old, with no compatibility reason and no characterization-tests-first statement.",
+  "conflicts": [
+    {
+      "requirement": "R13",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "R13's new module (editorOrder.ts and editorOrder.test.ts) is new code placed in src/state, and R13 also edits the existing useEditor.ts there; the compatibility layer calls everything in src outside features/, shared/ and api/ old, and the design gives no technical reason why the new code cannot live in src/features/editor or src/shared and be called from useEditor through a thin adapter, nor which characterization tests freeze useEditor's current tab behaviour first. Convenience or proximity is not a valid reason.",
+      "evidence": "Design scope/impact.adds: 'src/state/useEditor.ts', 'src/state/editorOrder.ts', 'src/state/editorOrder.test.ts'; components UseEditor at 'src/state/useEditor.ts' and EditorTabOrder at 'src/state/editorOrder.ts'. Compatibility layer: 'New code goes in the new places below and reaches old code only through adapters.' and old is 'everything in src outside features/, shared/ and api/ that is not already in the standard's shape'. Project map: src/state/useEditor.ts and the other src/state modules are listed under 'Other files (130)', not under 'Shared code' or a feature folder."
+    }
+  ]
+}

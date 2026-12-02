@@ -296,6 +296,127 @@ describe("the existing pane behaviour is unchanged (A2)", () => {
   });
 });
 
+describe("the ten-explorer window (R12)", () => {
+  const makeApps = (count: number): AppDef[] =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `a${i}`,
+      name: `App ${i}`,
+      root: `E:\\p${i}`,
+      terminals: [],
+    }));
+  const homeToggle = () => screen.getByRole("button", { name: /home files/ });
+  const homePanel = () => document.getElementById(homePanelId);
+  const isOpen = (workspaceId: string) => panel(workspaceId).getAttribute("hidden") === null;
+
+  it("R12: expanding an eleventh Files explorer unloads the least recently used one and collapses its row", async () => {
+    const list = makeApps(11);
+    const h = renderSidebar({}, list);
+    for (let i = 0; i < 10; i++) await userEvent.click(filesRow(`App ${i}`));
+    expect(h.mounts.a0).toBe(1);
+    expect(list.filter((a) => isOpen(a.id))).toHaveLength(10);
+
+    await userEvent.click(filesRow("App 10"));
+
+    expect(filesRow("App 10")).toHaveAttribute("aria-expanded", "true");
+    expect(h.mounts.a10).toBe(1);
+    expect(filesRow("App 0")).toHaveAttribute("aria-expanded", "false");
+    expect(panel("a0")).toHaveAttribute("hidden");
+    expect(within(panel("a0")).queryByText("tree a0")).toBeNull();
+    expect(h.mounts.a0).toBe(1);
+    expect(list.filter((a) => isOpen(a.id))).toHaveLength(10);
+  });
+
+  it("R12: re-opening a row after it was unloaded counts as the most recent use and evicts the next least recently used", async () => {
+    const list = makeApps(11);
+    const h = renderSidebar({}, list);
+    for (let i = 0; i < 11; i++) await userEvent.click(filesRow(`App ${i}`));
+    expect(h.mounts.a0).toBe(1);
+
+    await userEvent.click(filesRow("App 0"));
+
+    expect(h.mounts.a0).toBe(2);
+    expect(filesRow("App 0")).toHaveAttribute("aria-expanded", "true");
+    expect(filesRow("App 1")).toHaveAttribute("aria-expanded", "false");
+    expect(panel("a1")).toHaveAttribute("hidden");
+    expect(h.mounts.a1).toBe(1);
+  });
+
+  it("R12: the Home row counts as one of the ten and can be the row unloaded", async () => {
+    const list = makeApps(10);
+    const h = renderSidebar({}, list);
+    await userEvent.click(homeToggle());
+    for (let i = 0; i < 9; i++) await userEvent.click(filesRow(`App ${i}`));
+    expect(h.mounts.home).toBe(1);
+
+    await userEvent.click(filesRow("App 9"));
+
+    expect(homeToggle()).toHaveAttribute("aria-expanded", "false");
+    expect(homePanel()).toBeNull();
+    expect(filesRow("App 9")).toHaveAttribute("aria-expanded", "true");
+
+    await userEvent.click(homeToggle());
+    expect(h.mounts.home).toBe(2);
+    expect(filesRow("App 0")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("R12: only an expand counts as use, so re-expanding a loaded row evicts nothing and never re-reads", async () => {
+    const list = makeApps(10);
+    const h = renderSidebar({}, list);
+    for (let i = 0; i < 10; i++) await userEvent.click(filesRow(`App ${i}`));
+
+    await userEvent.click(filesRow("App 0"));
+    await userEvent.click(filesRow("App 0"));
+
+    expect(filesRow("App 0")).toHaveAttribute("aria-expanded", "true");
+    expect(filesRow("App 9")).toHaveAttribute("aria-expanded", "true");
+    expect(h.mounts.a0).toBe(1);
+    expect(list.filter((a) => isOpen(a.id))).toHaveLength(10);
+  });
+
+  it("R12: a manually collapsed row keeps its place until an eleventh expand evicts the least recently used", async () => {
+    const list = makeApps(11);
+    const h = renderSidebar({}, list);
+    for (let i = 0; i < 10; i++) await userEvent.click(filesRow(`App ${i}`));
+    await userEvent.click(filesRow("App 9"));
+    expect(panel("a9")).toHaveAttribute("hidden");
+
+    await userEvent.click(filesRow("App 10"));
+
+    expect(filesRow("App 9")).toHaveAttribute("aria-expanded", "false");
+    expect(panel("a9")).toHaveAttribute("hidden");
+    expect(within(panel("a9")).getByText("tree a9")).toBeInTheDocument();
+    expect(h.mounts.a9).toBe(1);
+    expect(filesRow("App 0")).toHaveAttribute("aria-expanded", "false");
+    expect(within(panel("a0")).queryByText("tree a0")).toBeNull();
+  });
+
+  it("R12: expanding one workspace's Files row leaves the other row rooted at its own workspace", async () => {
+    renderSidebar();
+    await userEvent.click(filesRow("Qonsol"));
+    await userEvent.click(filesRow("pdfer"));
+    expect(within(panel("a1")).getByText("tree a1")).toBeInTheDocument();
+    expect(within(panel("a2")).getByText("tree a2")).toBeInTheDocument();
+  });
+
+  it("R12: a workspace whose folder cannot be read still shows its row and reports the error inside it", async () => {
+    renderSidebar({
+      renderExplorer: (id) =>
+        id === "a1" ? (
+          <section aria-label="Explorer a1">
+            <div role="alert">The system cannot find the path specified.</div>
+          </section>
+        ) : (
+          <section aria-label={`Explorer ${id}`}>tree {id}</section>
+        ),
+    });
+
+    await userEvent.click(filesRow("Qonsol"));
+
+    expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "true");
+    expect(within(panel("a1")).getByRole("alert")).toHaveTextContent("cannot find the path");
+  });
+});
+
 describe("the bottom Home row (R6, R8, R9, A2)", () => {
   const homeRowButton = () => screen.getByRole("button", { name: "Home" });
   const homeToggle = () => screen.getByRole("button", { name: /home files/ });
@@ -334,7 +455,7 @@ describe("the bottom Home row (R6, R8, R9, A2)", () => {
     expect(h.onHome).not.toHaveBeenCalled();
   });
 
-  it("A2: a collapsed Home row creates no explorer, and collapsing removes it again", async () => {
+  it("R12: a collapsed Home row creates no explorer, and once expanded it stays loaded while collapsed", async () => {
     const h = renderSidebar();
     expect(homePanel()).toBeNull();
 
@@ -342,11 +463,15 @@ describe("the bottom Home row (R6, R8, R9, A2)", () => {
     expect(h.mounts.home).toBe(1);
 
     await userEvent.click(homeToggle());
-    expect(homePanel()).toBeNull();
+    expect(homeToggle()).toHaveAttribute("aria-expanded", "false");
+    expect(homePanel()).not.toBeNull();
+    expect(homePanel()).toHaveAttribute("hidden");
+    expect(within(homePanel() as HTMLElement).getByText("tree home")).toBeInTheDocument();
     expect(h.mounts.home).toBe(1);
 
     await userEvent.click(homeToggle());
-    expect(h.mounts.home).toBe(2);
+    expect(homePanel()).not.toHaveAttribute("hidden");
+    expect(h.mounts.home).toBe(1);
   });
 
   it("R8: Collapse all leaves an expanded Home row expanded", async () => {

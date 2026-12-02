@@ -1,0 +1,288 @@
+{
+  "summary": "This is revision 3 of 3 of a larger feature (R10 to R13). It is window (React) work only: it adds no new core command, permission, stored setting, dependency or network access. R10 keeps the sidebar and its bottom Home row reachable when there are no workspaces. R11 freezes the sidebar behaviour that must not regress (top collapse button, rail workspace selection and status roll-ups). R12 bounds the number of Files explorers the sidebar keeps open to the ten most recently used, counting every workspace's Files row and the Home row; expanding an eleventh unloads the least recently used explorer, collapses its row and makes it re-read its folder next time, while rows that stay loaded re-expand without another folder read. R13 bounds the editor to ten open file tabs across all strips, closes the least recently used tab into the existing bin when an eleventh file is opened, and puts the most recently opened or clicked tab leftmost in its strip. Per the compatibility layer and the builder's decision on the R13 scope conflict, R13's new ordering-and-cap logic lives in the standard window folders (src/features or src/shared) and is called from the existing src/state editor hook through a thin adapter, after characterization tests freeze that hook's current tab behaviour.",
+  "roles": [
+    "Developer using Tinkerdeck on their own machine: works in workspace terminals and browses files through each workspace's Files row, the Home row and editor tabs."
+  ],
+  "requirements": [
+    {
+      "id": "R10",
+      "text": "In the window, the sidebar renders and shows the Home row even when there are no workspaces, so the side pane stays reachable with an empty workspace list.",
+      "rationale": "The sidebar must not stay hidden merely because the workspace list is empty, because the Home row is now the way to reach files when nothing else exists.",
+      "acceptance": [
+        "With no workspaces configured, the sidebar is shown with the Home row at the bottom.",
+        "Expanding the Home row with no workspaces reveals the home-folder explorer.",
+        "The collapsed rail still expands into this sidebar when no workspaces exist."
+      ],
+      "edgeCases": [
+        "An empty workspace list shows the Home row without a blank-looking pane above it.",
+        "The collapsed rail with no workspaces still expands into this pane."
+      ],
+      "pitfalls": [
+        "The sidebar must not stay hidden just because there are no workspaces.",
+        "The Home row must not disappear when the workspace list is empty."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "Home row",
+          "attribute": "visibility with zero workspaces",
+          "op": "equals",
+          "value": "shown",
+          "unit": "",
+          "scope": ""
+        }
+      ],
+      "derivedFrom": ""
+    },
+    {
+      "id": "R11",
+      "text": "In the window, the rest of the sidebar keeps working as before: the top collapse button still collapses the pane to the rail and back, the rail still selects workspaces, and each workspace's status roll-up still reflects its terminals.",
+      "rationale": "This revision only adds bounds to explorer and tab state; the sidebar controls that already work must not regress while that state is reworked.",
+      "acceptance": [
+        "The top collapse button collapses to the rail and the rail's expand button reopens the pane.",
+        "Selecting a workspace or terminal in the sidebar still changes the main view as before.",
+        "Each workspace's status dot still matches the state of its executable terminals."
+      ],
+      "edgeCases": [
+        "Collapsing the pane while a Files row is expanded and reopening it keeps the workspace list and its fold state.",
+        "The rail's Workspaces button still shows the roll-up and expands the pane."
+      ],
+      "pitfalls": [
+        "Changing how explorers are kept must not remove the top collapse button, the rail or the workspace roll-up.",
+        "The sidebar must not lose the selected workspace when the pane collapses and expands."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [],
+      "derivedFrom": ""
+    },
+    {
+      "id": "R12",
+      "text": "In the window, the sidebar keeps at most ten Files explorers open at once, counting every workspace's Files row and the Home row; expanding a row when ten are open unloads the least recently used open explorer, whose row returns to collapsed, so it re-reads its folder if expanded again. Once opened, a row stays loaded while collapsed until it is evicted, and the Home row follows the same rule as a workspace Files row.",
+      "rationale": "The builder chose a sliding window of the ten most recently used explorers so many workspaces do not keep many cached trees in memory; the rest stay reachable and re-read from disk when opened again.",
+      "acceptance": [
+        "With ten Files explorers open, expanding an eleventh unloads the least recently used one and opens the new one, so exactly ten stay open.",
+        "The unloaded row is collapsed; expanding it again lists its folder again while no file on disk is changed.",
+        "Re-expanding any of the ten most recently used rows, including one collapsed by hand, shows its tree without a new folder listing.",
+        "With fewer than ten rows open, opening another unloads nothing.",
+        "The Home row counts as one of the ten, stays loaded when collapsed after its first expand, and can be the row unloaded when an eleventh row is expanded."
+      ],
+      "edgeCases": [
+        "The Home row can be the row unloaded when an eleventh workspace Files row is expanded.",
+        "Manually collapsing an expanded row keeps its place in the window until an eleventh expand evicts it.",
+        "Re-opening a row after it was unloaded is treated as the most recent use, so it is kept and the next least recently used row becomes the candidate for unloading.",
+        "A workspace whose folder has become unavailable still shows its row and reports the error inside that row when expanded.",
+        "Expanding one workspace's Files row does not change the folder another workspace's row is rooted at."
+      ],
+      "pitfalls": [
+        "Unloading an explorer must not delete or change any file on disk.",
+        "Only an expand may count as use; a row that has never been expanded must not consume a place in the window.",
+        "Unloading must hit the least recently used explorer, never the row the developer just expanded and is now looking at.",
+        "Eviction must clear both the loaded panel and the row's expanded state, so the row is visibly collapsed afterwards."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "sidebar Files explorers",
+          "attribute": "open at once",
+          "op": "at-most",
+          "value": "10",
+          "unit": "explorers",
+          "scope": ""
+        },
+        {
+          "subject": "sidebar explorer eviction",
+          "attribute": "victim",
+          "op": "equals",
+          "value": "the least recently used open explorer",
+          "unit": "",
+          "scope": ""
+        }
+      ],
+      "derivedFrom": ""
+    },
+    {
+      "id": "R13",
+      "text": "In the window, the editor keeps at most ten open file tabs across all strips; opening a file when ten are open first closes the least recently used tab, whose file stays on disk and whose unsaved text goes to the editor's bin, and each strip orders its tabs most recently opened or clicked first so that tab is leftmost. The new ordering-and-cap logic lives under src/features or src/shared, and the existing src/state editor hook calls it through a thin adapter after characterization tests freeze the hook's current tab behaviour.",
+      "rationale": "The builder asked for only the last ten files to stay open and for the most recently clicked tab to sit leftmost, so a developer always finds their most-used files quickly without the window accumulating unbounded tabs. The compatibility layer does not allow new code to be added under src/state, and the existing editor hook is old code that may only be changed after tests freeze what it does today.",
+      "acceptance": [
+        "Opening an eleventh file when ten tabs are open leaves exactly ten open: the least recently used tab closes and the new file's tab appears.",
+        "The closed tab's file remains on disk and, if it had unsaved text, that text can be restored from the editor's bin.",
+        "After opening or clicking a tab, that tab is leftmost in its strip; clicking an existing tab moves it to the leftmost position without closing anything.",
+        "With fewer than ten tabs open, opening a file closes nothing.",
+        "The new ordering-and-cap code is under src/features or src/shared, and the existing src/state editor hook contains only a thin call into it rather than a copy of the logic.",
+        "Characterization tests covering the hook's current open, select, close, restore and startup-restore tab behaviour pass before the hook is changed, and all other editor behaviour is unchanged."
+      ],
+      "edgeCases": [
+        "Opening a file that is already open selects it and moves it leftmost rather than creating a duplicate tab or closing another tab.",
+        "A workspace-owned file and a loose file count toward the same ten and are evicted by the same least-recently-used rule.",
+        "A tab with unsaved changes that is closed to honour the limit is recoverable from the bin exactly as one closed by hand.",
+        "An unsaved new document counts as an open tab like any other; if it is evicted while dirty, its text is recoverable from the bin.",
+        "Tabs restored when the app starts count toward the ten and are trimmed to the ten most recently used, with the older ones closed to the bin."
+      ],
+      "pitfalls": [
+        "The limit must never delete a file from disk.",
+        "Closing a tab to make room must not lose unsaved text: it goes to the bin as it does when closed by hand.",
+        "Opening a file that is already open must not create a second tab for it.",
+        "Reordering must not change which tab is selected or which workspace strip owns a file.",
+        "New tab-order files must not be added under src/state, and the old hook must not be rewritten beyond the thin adapter call."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "editor open file tabs",
+          "attribute": "open at once",
+          "op": "at-most",
+          "value": "10",
+          "unit": "tabs",
+          "scope": ""
+        },
+        {
+          "subject": "editor tab order",
+          "attribute": "leftmost",
+          "op": "equals",
+          "value": "the most recently opened or clicked tab",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "editor tab eviction",
+          "attribute": "victim",
+          "op": "equals",
+          "value": "the least recently used tab",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "new editor tab-order code",
+          "attribute": "location",
+          "op": "one-of",
+          "value": "src/features, src/shared",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "existing editor tab hook",
+          "attribute": "characterization tests",
+          "op": "must",
+          "value": "freeze current tab behaviour before it is changed",
+          "unit": "",
+          "scope": ""
+        }
+      ],
+      "derivedFrom": ""
+    }
+  ],
+  "outOfScope": [
+    "Changing how files are opened, edited, renamed or deleted from an explorer.",
+    "Sharing a sidebar, workspace or file tab with another person.",
+    "Making the ten-explorer or ten-tab limits user-configurable.",
+    "Moving the rest of the old src/state or src-tauri code to the standard layout; only the R13 adapter call and its characterization tests touch the existing editor hook."
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "At the caps the window keeps at most ten explorer trees and ten editor tabs mounted, so expanding an eleventh explorer or opening an eleventh tab evicts exactly one item and stays O(10); re-expanding a loaded row does not read its folder again, and startup keeps at most ten restored tabs.",
+      "acceptance": "With ten explorers and ten tabs open, expanding or opening an eleventh completes with exactly one eviction; a test that counts folder reads sees no new read for a re-expanded loaded row and at most one for a newly expanded row."
+    },
+    {
+      "area": "reliability",
+      "statement": "Evicting an explorer or closing a tab to honour a cap never deletes or modifies a file, and any unsaved editor text remains recoverable from the bin.",
+      "acceptance": "After an eviction, every file on disk is unchanged and an evicted dirty tab appears in the bin with its latest unsaved text."
+    }
+  ],
+  "risks": [
+    "R13 closes the least recently used tab by reusing the core's existing close path; if that path ever stops binning dirty text, the ten-tab cap would lose work.",
+    "The core returns open tabs in insertion order, not recency, so the startup trim must use its stored last-used time or it will keep the wrong ten tabs.",
+    "The new tab-order code must live in src/features or src/shared; placing it under src/state would repeat the compatibility-layer conflict this revision resolves.",
+    "The Home row follows the editor's front tab only while the editor view is active, so a loose file left open in the background does not re-root the Home row.",
+    "Automatic eviction must never pick the row the developer just expanded, or its panel would vanish as they open it."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Workspace: a named group of terminals shown in the sidebar.",
+    "Files row: the collapsed entry under a workspace's terminals that reveals that workspace's own file explorer.",
+    "Home row: the collapsed entry at the bottom of the sidebar that reveals the explorer for the open loose file's folder, or the user's home folder when no loose file is open.",
+    "Loose file: a file opened in the editor that does not belong to any workspace.",
+    "Open explorer: a sidebar Files row or Home row whose explorer has been expanded at least once and is still kept loaded, whether or not it is currently visible.",
+    "Least recently used (LRU): the open explorer or tab that was opened, expanded or clicked longest ago.",
+    "Bin: the editor's existing recoverable area for tabs closed with unsaved text."
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "One local developer uses the app on their own machine; this revision adds no other roles."
+    },
+    {
+      "topic": "data",
+      "status": "assumed",
+      "note": "No new data is stored: fold state, open explorers and tab order live in window memory, and the existing core editor store keeps its current fields. The only new fixed values are the two limits of ten."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "Local single-user app; no ownership, sharing or record-level permissions are introduced."
+    },
+    {
+      "topic": "validation",
+      "status": "not-applicable",
+      "note": "No user-entered values are validated in this revision; the only rules are automatic limits on open explorers and open tabs."
+    },
+    {
+      "topic": "states",
+      "status": "assumed",
+      "note": "R10 covers the empty workspace list, R12 covers fewer than ten open explorers, the eleventh expand, a collapsed-but-loaded row and an unavailable folder, and R13 covers fewer than ten tabs, the eleventh open, startup restore and a dirty evicted tab. Loading and error inside an explorer stay as today."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "No records are created; opening an already-open file selects its existing tab instead of duplicating it (R13 edge case)."
+    },
+    {
+      "topic": "volume",
+      "status": "assumed",
+      "note": "The builder set fixed bounds of ten open explorers and ten open tabs; a few hundred workspaces, terminals and files is assumed, and the caps keep each expand, open or click at O(10)."
+    },
+    {
+      "topic": "deletion",
+      "status": "answered",
+      "note": "Eviction closes a tab to the existing bin (dirty text recoverable, file kept on disk) and unloads an explorer without touching files (R12, R13)."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "Only local workspace, folder and file names are shown, as today; no personal or sensitive data handling changes."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "Defaults: bounded memory from the two ten-item windows, no new network, storage or permissions, no new UI control, and actions stay responsive at the bounds. Recorded in the assumptions."
+    }
+  ],
+  "assumptions": [
+    "The app is used by one local developer on their own machine; there are no additional roles or permissions for this revision.",
+    "Only window (React) code changes for R10 to R13; no new core command, stored setting, permission, network access, dependency or CSP change is added.",
+    "The ten-explorer and ten-tab limits are fixed at ten and are not user-configurable.",
+    "R13's new tab-order and cap code lives under src/features or src/shared, and the existing src/state editor hook delegates to it through a thin call after characterization tests freeze its current tab behaviour.",
+    "Unloading an explorer or evicting a tab never deletes or modifies a file; unsaved editor text goes to the existing bin.",
+    "The Home row counts as one of the ten explorer slots and stays loaded while collapsed after its first expand, like a workspace Files row.",
+    "Tabs restored at startup are trimmed to the ten most recently used using the core's stored last-used time, with older ones closed to the bin.",
+    "Empty, loading and error states inside an explorer stay as they are today; this revision adds no new explorer UI.",
+    "A few hundred workspaces, terminals and files are the expected scale; the fixed caps keep each expand, open or click at O(10)."
+  ]
+}

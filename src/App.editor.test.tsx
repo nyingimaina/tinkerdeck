@@ -723,3 +723,70 @@ describe("a new document's home and a tab that changes owner (R13, R14)", () => 
     expect(screen.getByRole("tab", { name: /u3\.ts/ })).toBeInTheDocument();
   });
 });
+
+describe("the ten-tab window and tab order in the window (R13)", () => {
+  const tabIndex = (re: RegExp) => screen.getAllByRole("tab").findIndex((tab) => re.test(tab.textContent ?? ""));
+  const fileTabCount = () =>
+    screen.getAllByRole("tab").filter((tab) => /\.(ts|txt|md)/.test(tab.textContent ?? "")).length;
+
+  it("R13: clicking an open file tab moves it leftmost in its strip without closing anything", async () => {
+    h.ed.pickOpenPaths.mockResolvedValue(["E:/q/a.ts", "E:/q/b.ts", "E:/q/c.ts"]);
+    h.ed.open.mockImplementation(async (path: string) => doc(path, path, "text", path.split("/").pop() ?? path));
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await toggleEditor();
+    await openFromPalette();
+    await screen.findByRole("tab", { name: /c\.ts/ });
+    await screen.findByRole("tab", { name: /a\.ts/ });
+
+    // The newest tab is leftmost, the oldest rightmost.
+    expect(tabIndex(/c\.ts/)).toBeLessThan(tabIndex(/b\.ts/));
+    expect(tabIndex(/b\.ts/)).toBeLessThan(tabIndex(/a\.ts/));
+
+    await userEvent.click(screen.getByRole("tab", { name: /a\.ts/ }));
+
+    await waitFor(() => expect(tabIndex(/a\.ts/)).toBeLessThan(tabIndex(/c\.ts/)));
+    expect(tabIndex(/c\.ts/)).toBeLessThan(tabIndex(/b\.ts/));
+    expect(screen.getByRole("tab", { name: /a\.ts/ })).toHaveAttribute("aria-selected", "true");
+    expect(fileTabCount()).toBe(3);
+    expect(h.ed.close).not.toHaveBeenCalled();
+  });
+
+  it("R13: a workspace file and a loose file share the ten and an eleventh open evicts the least recently used", async () => {
+    // Ten restored tabs, ranked by last used: the loose file is newest, the workspace's f0 is oldest.
+    const stored = (id: string, path: string, lastUsed: number) => ({
+      ...entry(id, path),
+      title: path.split("/").pop() ?? id,
+      lastUsed,
+    });
+    h.ed.list.mockResolvedValue({
+      open: [
+        ...Array.from({ length: 9 }, (_, i) => stored(`f${i}`, `E:/q/f${i}.ts`, i + 1)),
+        stored("u", "C:/loose/u.txt", 100),
+      ],
+      bin: [],
+    });
+    h.ed.load.mockImplementation(async (id: string) =>
+      id === "u" ? doc("u", "C:/loose/u.txt", "text", "u.txt") : doc(id, `C:/x/${id}.txt`),
+    );
+    h.ed.pickOpenPaths.mockResolvedValue(["E:/q/f9.ts"]);
+    h.ed.open.mockResolvedValue(doc("f9", "E:/q/f9.ts", "nine", "f9.ts"));
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
+    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await openFromPalette();
+
+    await waitFor(() => expect(h.ed.close).toHaveBeenCalledTimes(1));
+    // The least recently used workspace file is closed; the newer loose file was kept.
+    expect(h.ed.close.mock.calls[0][0]).toBe("f0");
+    expect(await screen.findByRole("tab", { name: /f9\.ts/ })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /f0\.ts/ })).toBeNull();
+
+    // Nine workspace files plus the loose tab in the global strip are still exactly ten open.
+    expect(fileTabCount()).toBe(9);
+    await toggleEditor();
+    expect(await screen.findByRole("tab", { name: /u\.txt/ })).toBeInTheDocument();
+    expect(fileTabCount()).toBe(1);
+  });
+});

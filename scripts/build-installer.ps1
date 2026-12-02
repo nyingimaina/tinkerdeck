@@ -4,6 +4,23 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
 
+# The ~\.cargo\bin\cargo.exe shim is a symlink to rustup.exe. When Windows reports
+# "untrusted mount point" (os error 448, e.g. a volume flagged for repair) it can't
+# be followed. Fall back to the real toolchain binaries, which are not symlinks.
+$cargoOk = $true
+try { & cargo --version *> $null; if ($LASTEXITCODE -ne 0) { $cargoOk = $false } } catch { $cargoOk = $false }
+if (-not $cargoOk) {
+  $real = & "$env:USERPROFILE\.cargo\bin\rustup.exe" which cargo 2>$null
+  if ($real -and (Test-Path $real)) {
+    $tb = Split-Path -Parent $real
+    $env:PATH = "$tb;$env:PATH"
+    $env:CARGO = $real
+    $env:RUSTC = Join-Path $tb "rustc.exe"
+    $env:RUSTDOC = Join-Path $tb "rustdoc.exe"
+    Write-Host "cargo shim unusable; using toolchain at $tb"
+  }
+}
+
 Write-Host "==> icons"
 node scripts/make-icons.mjs
 if ($LASTEXITCODE -ne 0) { throw "icon generation failed" }

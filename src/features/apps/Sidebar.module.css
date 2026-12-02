@@ -8,7 +8,7 @@
   background: var(--panel);
   border-right: 1px solid var(--border);
 }
-/* The tab strip row is fixed at the top of the pane; only the tab panels below it scroll (R2). */
+/* The top row is fixed at the top of the pane; only the workspace list below it scrolls (R1). */
 .topRow {
   flex: none;
   display: flex;
@@ -16,29 +16,11 @@
   gap: 6px;
   margin-bottom: 8px;
 }
-/* Both tab panels fill the remaining height; the selected content alone scrolls (R1, R2). */
+/* The single workspace pane fills the remaining height and owns the scrolling (R1). */
 .panel {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-}
-.panel[hidden] {
-  display: none;
-}
-/* The Files tab fills the pane so the explorer owns the scrolling instead of the sidebar (R1). */
-.filesPanel {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.filesPanel[hidden] {
-  display: none;
-}
-.filesPanel > section {
-  flex: 1 1 auto;
-  min-height: 0;
 }
 .group {
   margin-bottom: 6px;
@@ -112,6 +94,34 @@
 .homeRow:hover {
   background: var(--hover);
 }
+/* One Collapse all control above the list: it folds every workspace and Files row, then expands
+   them again on a second activation (R4). */
+.collapseAllBtn {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.collapseAllBtn:hover {
+  background: var(--hover);
+}
+.collapseAllBtn[aria-pressed="true"] {
+  color: var(--text);
+}
+/* The aggregate workspace roll-up that used to sit on the Workspaces tab, kept in the top row (R1, REV-1). */
+.topStatus {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
 .collapseBtn {
   flex: none;
   width: 26px;
@@ -123,6 +133,40 @@
 }
 .collapseBtn:hover {
   background: var(--hover);
+}
+/* The one Files row under a workspace's terminals (R2, R3). */
+.filesRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px 0 34px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+}
+.filesRow:hover {
+  background: var(--hover);
+}
+.filesChevron {
+  width: 12px;
+  flex: none;
+  font-size: 10px;
+}
+/* The mounted explorer is kept while the row is closed and hidden by this wrapper (R3). */
+.filesBody {
+  margin-left: 18px;
+  border-left: 1px solid var(--border);
+}
+.filesBody[hidden] {
+  display: none;
+}
+.filesBody > section {
+  height: 280px;
+  min-height: 0;
 }
 .rail {
   width: 48px;

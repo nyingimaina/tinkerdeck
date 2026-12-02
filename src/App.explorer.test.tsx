@@ -122,10 +122,15 @@ async function openEditor() {
   await screen.findByRole("button", { name: "Open…" });
 }
 
-// The Files explorer is its own sidebar tab now, so it only mounts once that tab is chosen.
-async function showFiles() {
-  await userEvent.click(await screen.findByRole("tab", { name: "Files" }));
-  return await screen.findByRole("region", { name: "Files" });
+// Each workspace's Files row mounts its own explorer on first expand (R2, R3). Scoping the region
+// through the row's aria-controls keeps two open rows from making the query ambiguous.
+async function showFiles(workspace = "Qonsol") {
+  const row = await screen.findByRole("button", { name: `Files for ${workspace}` });
+  if (row.getAttribute("aria-expanded") !== "true") await userEvent.click(row);
+  const panel = document.getElementById(row.getAttribute("aria-controls") ?? "");
+  const region = panel?.querySelector<HTMLElement>('section[aria-label="Files"]');
+  if (!region) throw new Error(`No Files explorer for ${workspace}`);
+  return region;
 }
 
 async function openPalette() {
@@ -348,195 +353,117 @@ describe("opening files from the Files explorer", () => {
   });
 });
 
-describe("the explorer root follows the user", () => {
-  it("R4: in the app view it is the selected app's root and follows a newly selected app", async () => {
-    render(<App />);
-    await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openApp();
-
-    await showFiles();
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\q", false));
-
-    // Choosing another app happens in Projects and leaves the Files tab as it was (R4).
-    await userEvent.click(screen.getByRole("tab", { name: "Workspaces" }));
-    await userEvent.click(screen.getByTitle("E:\\p"));
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\p", false));
-    expect(screen.getByRole("tab", { name: "Workspaces" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByRole("tablist", { name: "Open editors" })).toBeNull();
-  });
-
-  it("R4: in the editor view it is the deepest owning app's root", async () => {
-    h.view = view({
-      apps: [
-        { id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api")] },
-        { id: "a3", name: "Inner", root: "E:\\q\\inner", terminals: [] },
-      ],
-    });
-    h.ed.list.mockResolvedValue({ open: [entry("E:\\q\\inner\\src\\a.ts")], bin: [] });
-    render(<App />);
-    await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openEditor();
-    await showFiles();
-
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\q\\inner", false));
-  });
-
-  it("R4: opening a file under the current root keeps the same owning app, so the root does not jump", async () => {
+describe("each workspace's Files row (R2, R3)", () => {
+  it("R2: each workspace's row is rooted at its own folder and shows the workspace name as its context", async () => {
     h.ex.list.mockImplementation(async (path: string) =>
-      path === "E:\\q" ? listing(path, [file("E:\\q\\README.md")]) : listing(path),
+      path === "E:\\q" ? listing(path, [file("E:\\q\\README.md")]) : listing(path, [file("E:\\p\\web.txt")]),
     );
-    h.ed.open.mockResolvedValue(doc("E:\\q\\README.md"));
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openApp();
-    const files = await showFiles();
-
-    await userEvent.click(within(files).getByTitle("E:\\q\\README.md"));
-    await screen.findByRole("tab", { name: /README\.md/ });
-
-    const roots = h.ex.list.mock.calls.map((c) => c[0]);
-    expect(new Set(roots)).toEqual(new Set(["E:\\q"]));
+    const q = await showFiles("Qonsol");
+    const p = await showFiles("pdfer");
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\q", false));
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\p", false));
+    expect(within(q).getByText("Qonsol")).toBeInTheDocument();
+    expect(within(q).getByText("q")).toBeInTheDocument();
+    expect(within(p).getByText("pdfer")).toBeInTheDocument();
+    expect(within(p).getByText("p")).toBeInTheDocument();
   });
 
-  it("R4: an app root that no longer exists shows as unreadable instead of raising", async () => {
+  it("R2: expanding one workspace's row never changes which folder another row shows", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await showFiles("Qonsol");
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\q", false));
+    const qReads = h.ex.list.mock.calls.filter((c) => c[0] === "E:\\q").length;
+
+    await showFiles("pdfer");
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\p", false));
+
+    expect(h.ex.list.mock.calls.filter((c) => c[0] === "E:\\q").length).toBe(qReads);
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Files for pdfer" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("R2: a workspace whose folder is missing still shows its row and reports the failure inside that explorer", async () => {
     h.ex.list.mockImplementation(async (path: string) => {
       if (path === "E:\\q") throw new Error("The system cannot find the path specified.");
       return listing(path);
     });
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openApp();
 
-    const files = await showFiles();
+    const files = await showFiles("Qonsol");
     await waitFor(() => expect(within(files).getByText(/can.t be read/)).toBeInTheDocument());
-    expect(await screen.findByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Files for pdfer" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("R3: no workspace folder is read until its Files row is opened", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    expect(h.ex.list).not.toHaveBeenCalled();
+
+    await showFiles("Qonsol");
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\q", false));
+    expect(h.ex.list.mock.calls.map((c) => c[0])).not.toContain("E:\\p");
+  });
+
+  it("R3: collapsing an open row keeps its explorer and root, and reopening reads nothing again", async () => {
+    h.ex.list.mockImplementation(async (path: string) =>
+      path === "E:\\q" ? listing(path, [folder("E:\\q\\src")]) : listing(path, [file(`${path}\\a.ts`)]),
+    );
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    const files = await showFiles("Qonsol");
+    await userEvent.click(within(files).getByTitle("E:\\q\\src"));
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\q\\src", false));
+    const calls = h.ex.list.mock.calls.length;
+
+    await userEvent.click(screen.getByRole("button", { name: "Files for Qonsol" }));
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(screen.getByRole("button", { name: "Files for Qonsol" }));
+
+    const back = await showFiles("Qonsol");
+    expect(within(back).getByTitle("E:\\q\\src")).toHaveAttribute("aria-expanded", "true");
+    expect(h.ex.list.mock.calls.length).toBe(calls);
+  });
+
+  it("R2: opening a Files row does not change the selected workspace or the main view", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await showFiles("pdfer");
+    expect(screen.getByRole("heading", { name: "Home", level: 2 })).toBeInTheDocument();
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
   });
 });
 
-describe("a Misc (app-less) tab", () => {
-  it("R5/A2: a workspace-owned active tab is never shown in the global view; the unowned tab is selected and roots at its parent", async () => {
+describe("editor tabs stay partitioned in the single pane (A2)", () => {
+  it("A2: a workspace-owned tab is never shown in the global editor view; the unowned tab is selected", async () => {
     h.ed.list.mockResolvedValue({ open: [entry("E:\\q\\src\\a.ts"), entry("C:\\loose\\notes.txt")], bin: [] });
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await openEditor();
-    await showFiles();
 
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\loose", false));
     expect(screen.queryByRole("tab", { name: /a\.ts/ })).toBeNull();
     expect(screen.getByRole("tab", { name: /notes\.txt/ })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("R5: a Misc file in a deep path roots at its parent folder, not the home folder", async () => {
-    h.ed.list.mockResolvedValue({ open: [entry("C:\\Users\\me\\work\\loose\\notes.txt")], bin: [] });
-    render(<App />);
-    await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openEditor();
-    await showFiles();
-
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me\\work\\loose", false));
-    const roots = h.ex.list.mock.calls.map((c) => c[0]);
-    expect(roots).not.toContain("C:\\Users\\me");
-  });
-
-  it("R5: a Misc file at a drive root roots at the drive and Up reaches the drive list", async () => {
-    h.ed.list.mockResolvedValue({ open: [entry("D:\\file.txt")], bin: [] });
-    render(<App />);
-    await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openEditor();
-    await showFiles();
-
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("D:\\", false));
-    await userEvent.click(await screen.findByRole("button", { name: "Up" }));
-
-    await waitFor(() => expect(h.ex.drives).toHaveBeenCalled());
-    expect(await screen.findByRole("button", { name: /C:/ })).toBeInTheDocument();
-  });
-});
-
-describe("the Files section with no apps", () => {
-  it("R9: a loose file still gets the sidebar and its Files section", async () => {
-    h.view = view({ apps: [] });
-    h.ed.takePending.mockResolvedValue(["C:/loose/notes.txt"]);
-    h.ed.open.mockResolvedValue(doc("C:/loose/notes.txt"));
-    render(<App />);
-
-    expect(await screen.findByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
-    const files = await showFiles();
-    expect(files).toBeInTheDocument();
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\loose", false));
-    expect(screen.queryByRole("button", { name: /Home/ })).toBeNull();
-  });
-});
-
-describe("the home folder root (R13)", () => {
-  it("R13: the home view roots the explorer at the user's home folder", async () => {
-    h.ex.home.mockResolvedValue("C:\\Users\\me");
-    render(<App />);
-    await screen.findByRole("heading", { name: "Home", level: 2 });
-
-    const files = await showFiles();
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
-    expect(files).toBeInTheDocument();
-  });
-
-  it("R13: the editor view with no tab open roots at the home folder", async () => {
-    h.ex.home.mockResolvedValue("C:\\Users\\me");
-    render(<App />);
-    await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openEditor();
-    await showFiles();
-
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
-  });
-
-  it("R13: switching back to the home view keeps every open editor tab", async () => {
-    h.ex.home.mockResolvedValue("C:\\Users\\me");
+  it("A2: going Home and back to the editor keeps every open editor tab", async () => {
     h.ed.list.mockResolvedValue({ open: [entry("C:\\loose\\notes.txt")], bin: [] });
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await openEditor();
-    await showFiles();
     expect(await screen.findByRole("tab", { name: /notes\.txt/ })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("tab", { name: "Workspaces" }));
     await userEvent.click(screen.getByRole("button", { name: /Home/ }));
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
     expect(h.ed.close).not.toHaveBeenCalled();
 
     await openEditor();
     expect(await screen.findByRole("tab", { name: /notes\.txt/ })).toBeInTheDocument();
-  });
-
-  it("R13: switching from an app-owned tab to a misc file roots at its parent, and Up still reaches the drive list", async () => {
-    h.ex.home.mockResolvedValue("C:\\Users\\me");
-    h.ed.list.mockResolvedValue({ open: [entry("E:\\q\\src\\a.ts"), entry("C:\\loose\\notes.txt")], bin: [] });
-    render(<App />);
-    await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openEditor();
-    await showFiles();
-
-    // The app-owned tab is not part of the global view, which stays on the unowned file (A2).
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\loose", false));
-
-    await userEvent.click(screen.getByRole("button", { name: "Up" }));
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\", false));
-    await userEvent.click(screen.getByRole("button", { name: "Up" }));
-    await waitFor(() => expect(h.ex.drives).toHaveBeenCalled());
-  });
-
-  it("R13: an unreadable home folder shows as locked and the rest of the app stays usable", async () => {
-    h.ex.home.mockResolvedValue("C:\\Users\\me");
-    h.ex.list.mockImplementation(async (path: string) => {
-      if (path === "C:\\Users\\me") throw new Error("Access denied");
-      return listing(path);
-    });
-    render(<App />);
-
-    const files = await showFiles();
-    await waitFor(() => expect(within(files).getByText(/can.t be read/)).toBeInTheDocument());
-    expect(screen.getByRole("heading", { name: "Home", level: 2 })).toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
   });
 });
 
@@ -600,13 +527,13 @@ describe("the explorer's file operations keep the editor tabs in step (R9)", () 
 
     await waitFor(() => expect(h.ex.remove).toHaveBeenCalledWith("E:\\q\\a.txt"));
     await waitFor(() => expect(screen.queryByRole("tab", { name: /a\.txt/ })).toBeNull());
-    // Re-pointing and closing editor tabs never switches the sidebar tab by itself (R4).
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
+    // Re-pointing and closing editor tabs never closes the workspace's Files row by itself (R2).
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
   });
 });
 
-describe("the Files tab is loaded on first use (A1)", () => {
-  it("A1: starting on Projects reads no folder, Files lists once, and coming back keeps it", async () => {
+describe("a Files row's explorer is loaded on first use (R3, A1)", () => {
+  it("A1: starting on the workspace list reads no folder, the row lists once, and reopening keeps it", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await openApp();
@@ -616,14 +543,14 @@ describe("the Files tab is loaded on first use (A1)", () => {
     await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\q", false));
     expect(h.ex.list).toHaveBeenCalledTimes(1);
 
-    await userEvent.click(screen.getByRole("tab", { name: "Workspaces" }));
-    await userEvent.click(screen.getByRole("tab", { name: "Files" }));
-    expect(screen.getByRole("region", { name: "Files" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Files for Qonsol" }));
+    await userEvent.click(screen.getByRole("button", { name: "Files for Qonsol" }));
+    expect(await showFiles()).toBeInTheDocument();
     expect(h.ex.list).toHaveBeenCalledTimes(1);
   });
 });
 
-describe("the Projects | Files sidebar tabs in the whole window", () => {
+describe("the single sidebar pane in the whole window", () => {
   const filesPanel = () => screen.findByRole("region", { name: "Files" });
 
   it("R1: the expanded sidebar still lists the Home row, every app and terminal with a roll-up dot", async () => {
@@ -651,44 +578,24 @@ describe("the Projects | Files sidebar tabs in the whole window", () => {
     expect(rail.getAllByRole("img", { name: "Workspace status: grey" })).toHaveLength(2);
   });
 
-  it("R1: it opens on Projects showing the Home row and apps, and Files shows only the explorer", async () => {
+  it("R1: it opens on the workspace list and a Files row expands beneath its workspace", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
 
-    expect(screen.getAllByRole("tab", { name: /^(Workspaces|Files)$/ })).toHaveLength(2);
-    expect(screen.getByRole("tab", { name: "Workspaces" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tablist")).toBeNull();
     const nav = within(screen.getByRole("navigation", { name: "Workspaces" }));
     expect(nav.getByRole("button", { name: /Home/ })).toBeInTheDocument();
     expect(nav.getByText("Qonsol")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
 
     const files = await showFiles();
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tabpanel", { name: "Files" })).toContainElement(files);
-    expect(screen.queryByRole("button", { name: /Home/ })).toBeNull();
-    expect(nav.queryByRole("button", { name: /Qonsol/ })).toBeNull();
-    expect(nav.queryByRole("button", { name: /api/ })).toBeNull();
+    expect(nav.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
+    expect(nav.getByRole("button", { name: /Home/ })).toBeInTheDocument();
+    expect(within(files).getByText("q")).toBeInTheDocument();
   });
 
-  it("R1: with no apps but a folder to show, both tabs are there and Files shows the explorer", async () => {
+  it("R1: with no apps the sidebar stays hidden", async () => {
     h.view = view({ apps: [] });
-    h.ex.home.mockResolvedValue("C:\\Users\\me");
-    render(<App />);
-    await screen.findByText(/No workspaces yet/);
-
-    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Workspaces" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Files" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Home/ })).toBeNull();
-
-    const files = await showFiles();
-    expect(files).toBeInTheDocument();
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
-  });
-
-  it("R1: with no apps and no folder to root at, the sidebar stays hidden as it is today", async () => {
-    h.view = view({ apps: [] });
-    h.ex.home.mockResolvedValue(null);
     render(<App />);
     await screen.findByText(/No workspaces yet/);
 
@@ -697,12 +604,11 @@ describe("the Projects | Files sidebar tabs in the whole window", () => {
     expect(h.ex.list).not.toHaveBeenCalled();
   });
 
-  it("R1: switching tabs leaves the selected app and its terminals alone", async () => {
+  it("R2: expanding a Files row leaves the selected app and its terminals alone", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await openApp();
     await showFiles();
-    await userEvent.click(screen.getByRole("tab", { name: "Workspaces" }));
 
     expect(await screen.findByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
     expect(h.api.startTerminal).not.toHaveBeenCalled();
@@ -711,7 +617,7 @@ describe("the Projects | Files sidebar tabs in the whole window", () => {
     expect(h.ed.open).not.toHaveBeenCalled();
   });
 
-  it("R1: switching tabs never changes the active editor file, its tab or its text", async () => {
+  it("R2: collapsing a Files row never changes the active editor file, its tab or its text", async () => {
     h.ex.list.mockImplementation(async (path: string) =>
       path === "E:\\q" ? listing(path, [file("E:\\q\\README.md")]) : listing(path),
     );
@@ -726,8 +632,8 @@ describe("the Projects | Files sidebar tabs in the whole window", () => {
     expect(openTab).toHaveAttribute("aria-selected", "true");
     expect(h.ed.open).toHaveBeenCalledTimes(1);
 
-    await userEvent.click(screen.getByRole("tab", { name: "Workspaces" }));
-    await userEvent.click(screen.getByRole("tab", { name: "Files" }));
+    await userEvent.click(screen.getByRole("button", { name: "Files for Qonsol" }));
+    await userEvent.click(screen.getByRole("button", { name: "Files for Qonsol" }));
 
     expect(screen.getByRole("tab", { name: /README\.md/ })).toHaveAttribute("aria-selected", "true");
     expect(h.ed.open).toHaveBeenCalledTimes(1);
@@ -735,25 +641,29 @@ describe("the Projects | Files sidebar tabs in the whole window", () => {
     expect(await screen.findByTestId("surface")).toHaveValue("# readme");
   });
 
-  it("R3: the rail Files and Projects icons expand the pane straight onto their tab", async () => {
+  it("R1: the rail Workspaces button expands into the single pane", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Files" }));
-    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
-    expect(await filesPanel()).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     await userEvent.click(screen.getByRole("button", { name: "Workspaces" }));
-    expect(screen.getByRole("tab", { name: "Workspaces" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.getByRole("button", { name: /Home/ })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
   });
 
-  it("R3: clicking Home or an app initial in the rail keeps today's behaviour and leaves the tab alone", async () => {
+  it("R5: the rail has no Files button", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+
+    const rail = within(screen.getByRole("navigation", { name: "Workspaces (collapsed)" }));
+    expect(rail.queryByRole("button", { name: "Files" })).toBeNull();
+    expect(rail.getByRole("button", { name: "Workspaces" })).toBeInTheDocument();
+  });
+
+  it("R3: clicking Home or an app initial in the rail keeps the Files row state", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await showFiles();
@@ -766,10 +676,10 @@ describe("the Projects | Files sidebar tabs in the whole window", () => {
     expect(await screen.findByRole("heading", { name: "Home", level: 2 })).toBeInTheDocument();
 
     await userEvent.click(rail.getByRole("button", { name: "Expand sidebar" }));
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("R4: choosing Home from the palette does not switch the sidebar tab", async () => {
+  it("R4: choosing Home from the palette does not close the workspace's Files row", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await openApp();
@@ -779,22 +689,22 @@ describe("the Projects | Files sidebar tabs in the whole window", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: /Go to Home/ }));
     expect(await screen.findByRole("heading", { name: "Home", level: 2 })).toBeInTheDocument();
 
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("region", { name: "Files" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
+    expect(await filesPanel()).toBeInTheDocument();
   });
 
-  it("R4: selecting an app from the Home screen leaves the sidebar tab alone", async () => {
+  it("R4: selecting an app from the Home screen leaves the Files row as it was", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await showFiles();
 
     await openApp();
     expect(await screen.findByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("region", { name: "Files" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
+    expect(await filesPanel()).toBeInTheDocument();
   });
 
-  it("R4: a delete that closes an editor tab keeps the sidebar on Files", async () => {
+  it("R2: a delete that closes an editor tab keeps the workspace's Files row open", async () => {
     h.ex.list.mockImplementation(async (path: string) =>
       path === "E:\\q" ? listing(path, [file("E:\\q\\a.txt")]) : listing(path),
     );
@@ -815,48 +725,28 @@ describe("the Projects | Files sidebar tabs in the whole window", () => {
 
     await waitFor(() => expect(h.ex.remove).toHaveBeenCalledWith("E:\\q\\a.txt"));
     await waitFor(() => expect(screen.queryByRole("tab", { name: /a\.txt/ })).toBeNull());
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
   });
 });
 
-describe("the Files header context in the whole window (R6)", () => {
-  it("R6: an app root shows the app's name and the folder name", async () => {
+describe("the Files header uses the workspace as its context (R2)", () => {
+  it("R2: each workspace's explorer shows that workspace's name and its folder name", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openApp();
-    const files = await showFiles();
+    const q = await showFiles("Qonsol");
+    const p = await showFiles("pdfer");
     await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\q", false));
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\p", false));
 
-    expect(within(files).getByText("Qonsol")).toBeInTheDocument();
-    expect(within(files).getByText("q")).toBeInTheDocument();
-  });
-
-  it("R6: a loose file's folder shows Misc and the folder name", async () => {
-    h.ed.list.mockResolvedValue({ open: [entry("C:\\loose\\notes.txt")], bin: [] });
-    render(<App />);
-    await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openEditor();
-    const files = await showFiles();
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\loose", false));
-
-    expect(within(files).getByText("Misc")).toBeInTheDocument();
-    expect(within(files).getByText("loose")).toBeInTheDocument();
-  });
-
-  it("R6: the home folder shows Home and the folder name", async () => {
-    h.ex.home.mockResolvedValue("C:\\Users\\me");
-    render(<App />);
-    await screen.findByRole("heading", { name: "Home", level: 2 });
-    const files = await showFiles();
-    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
-
-    expect(within(files).getByText("Home")).toBeInTheDocument();
-    expect(within(files).getByText("me")).toBeInTheDocument();
+    expect(within(q).getByText("Qonsol")).toBeInTheDocument();
+    expect(within(q).getByText("q")).toBeInTheDocument();
+    expect(within(p).getByText("pdfer")).toBeInTheDocument();
+    expect(within(p).getByText("p")).toBeInTheDocument();
   });
 });
 
-describe("the Files tab keeps its place across a tab switch (R10)", () => {
-  it("R10: the same folder stays expanded, the root is unchanged and nothing is listed twice", async () => {
+describe("a Files row keeps its place when it is closed and reopened (R3)", () => {
+  it("R3: the same folder stays expanded, the root is unchanged and nothing is listed twice", async () => {
     h.ex.list.mockImplementation(async (path: string) =>
       path === "E:\\q" ? listing(path, [folder("E:\\q\\src")]) : listing(path, [file(`${path}\\a.ts`)]),
     );
@@ -868,70 +758,67 @@ describe("the Files tab keeps its place across a tab switch (R10)", () => {
     await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\q\\src", false));
     const calls = h.ex.list.mock.calls.length;
 
-    await userEvent.click(screen.getByRole("tab", { name: "Workspaces" }));
-    await userEvent.click(screen.getByRole("tab", { name: "Files" }));
+    await userEvent.click(screen.getByRole("button", { name: "Files for Qonsol" }));
+    const back = await showFiles();
 
-    const back = screen.getByRole("region", { name: "Files" });
     expect(within(back).getByTitle("E:\\q\\src")).toHaveAttribute("aria-expanded", "true");
     expect(within(back).getByText("a.ts")).toBeInTheDocument();
     expect(h.ex.list.mock.calls.length).toBe(calls);
     expect(new Set(h.ex.list.mock.calls.map((c) => c[0]))).toEqual(new Set(["E:\\q", "E:\\q\\src"]));
   });
 
-  it("R10: a change that genuinely re-roots the explorer still resets it", async () => {
+  it("R3: a Files row stays rooted at its own workspace when another row is opened", async () => {
     h.ex.list.mockImplementation(async (path: string) => listing(path, []));
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openApp();
-    await showFiles();
+    await showFiles("Qonsol");
     await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\q", false));
 
-    await userEvent.click(screen.getByRole("tab", { name: "Workspaces" }));
-    await userEvent.click(screen.getByTitle("E:\\p"));
+    await showFiles("pdfer");
     await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\p", false));
 
-    await userEvent.click(screen.getByRole("tab", { name: "Files" }));
     const roots = h.ex.list.mock.calls.map((c) => c[0]);
+    expect(roots).toContain("E:\\q");
     expect(roots).toContain("E:\\p");
-    expect(new Set(roots)).not.toContain("E:\\q\\src");
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Files for pdfer" })).toHaveAttribute("aria-expanded", "true");
   });
 });
 
-describe("the sidebar tab is kept for the session (R8)", () => {
-  it("R8: it starts on Projects and shows Files again after collapsing and expanding", async () => {
+describe("the fold state is session-only (R1, R3)", () => {
+  it("R3: a row keeps its state across a pane collapse and expand, including Ctrl+B", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    expect(screen.getByRole("tab", { name: "Workspaces" })).toHaveAttribute("aria-selected", "true");
-
     await showFiles();
+
     await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
 
-    // Ctrl+B collapses and expands too, and the chosen tab still survives both directions.
     fireEvent.keyDown(window, { key: "b", ctrlKey: true });
     expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "b", ctrlKey: true });
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("region", { name: "Files" })).toBeInTheDocument();
   });
 
-  it("R8: a reload starts on Projects again and no tab value is saved", async () => {
+  it("R1: a reload starts on the workspace list again and no tab value is saved", async () => {
     const first = render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await showFiles();
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
     expect(Object.keys(localStorage)).not.toContain("td.sidebarTab");
     first.unmount();
 
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    expect(screen.getByRole("tab", { name: "Workspaces" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
     expect(Object.keys(localStorage)).not.toContain("td.sidebarTab");
   });
 
-  it("R8: with storage throwing, startup and tab switching still work and no tab value is written", async () => {
+  it("R3: with storage throwing, the pane and its Files rows still work", async () => {
     const get = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("storage denied");
     });
@@ -942,42 +829,14 @@ describe("the sidebar tab is kept for the session (R8)", () => {
       render(<App />);
       await screen.findByRole("heading", { name: "Home", level: 2 });
       expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
-      expect(screen.getByRole("tab", { name: "Workspaces" })).toHaveAttribute("aria-selected", "true");
 
-      await userEvent.click(screen.getByRole("tab", { name: "Files" }));
-      expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
+      await showFiles();
+      expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
       expect(screen.getByRole("region", { name: "Files" })).toBeInTheDocument();
     } finally {
       get.mockRestore();
       set.mockRestore();
     }
-  });
-
-  it("R8: choosing a file, an app or Home leaves the session tab on Files", async () => {
-    h.ex.list.mockImplementation(async (path: string) =>
-      path === "E:\\q" ? listing(path, [file("E:\\q\\README.md")]) : listing(path),
-    );
-    h.ed.open.mockResolvedValue(doc("E:\\q\\README.md"));
-    render(<App />);
-    await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openApp();
-    const files = await showFiles();
-
-    // A file opened from Files keeps the tab.
-    await userEvent.click(within(files).getByTitle("E:\\q\\README.md"));
-    await screen.findByRole("tab", { name: /README\.md/ });
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
-
-    // Selecting an app from the rail and then Home still leaves Files selected.
-    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-    await userEvent.click(screen.getByRole("button", { name: "Open pdfer" }));
-    await userEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
-
-    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-    await userEvent.click(screen.getByRole("button", { name: "Home" }));
-    await userEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
   });
 });
 

@@ -1,13 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText, pickFolder, type ShellInfo } from "./api/tauri";
-import { explorerApi } from "./api/explorer";
 import { AppFooter } from "./features/apps/AppFooter";
 import { WorkspaceHeader } from "./features/apps/WorkspaceHeader";
 import { Banner } from "./features/apps/Banner";
 import { Dialog } from "./features/apps/Dialog";
 import { EmptyState } from "./features/apps/EmptyState";
 import { Sidebar } from "./features/apps/Sidebar";
-import type { SidebarTab } from "./features/apps/SidebarTabs";
 import { TopBar } from "./features/apps/TopBar";
 import { GitBar } from "./features/git/GitBar";
 import type { GitTab } from "./features/git/GitDrawer";
@@ -110,11 +108,7 @@ export function App() {
   const [manualCheck, setManualCheck] = useState(false); // the user pressed Check for updates: show its result
   const [folderExists, setFolderExists] = useState<Record<string, boolean>>({});
   const [shells, setShells] = useState<ShellInfo[]>([]);
-  const [homeFolder, setHomeFolder] = useState<string | null>(null);
   const [paneCollapsed, setPaneCollapsed] = useState(readCollapsed);
-  // The chosen sidebar tab lasts for the running session only, so it is plain state: it starts on
-  // Workspaces every launch and is never read from or written to storage (R8).
-  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("workspaces");
   const [refreshKey, setRefreshKey] = useState(0);
   const [consoleNotice, setConsoleNotice] = useState<Record<string, string>>({});
   // Start all / F5 has nothing executable to start: say so briefly instead of looking broken (A5).
@@ -248,21 +242,6 @@ export function App() {
       return !c;
     });
 
-  // Show the Files tab, expanding the pane first when it is collapsed (R9). The tab itself is
-  // session-only, and only the existing collapsed flag is ever written (R8).
-  const showFilesTab = () => {
-    setSidebarTab("files");
-    setPaneCollapsed((collapsed) => {
-      if (!collapsed) return collapsed;
-      try {
-        localStorage.setItem(COLLAPSE_KEY, "0");
-      } catch {
-        /* per-viewer convenience only */
-      }
-      return false;
-    });
-  };
-
   // keyboard: the shared registry drives Ctrl+B, F5 (Start all / Stop all), Ctrl+Shift+P and
   // Ctrl+Alt+T (VS Code habits). F5 is always prevented, so it never reloads the webview (R6).
   useEffect(() => {
@@ -274,7 +253,6 @@ export function App() {
       else if (id === "toggleApp") toggleAppNow.current();
       else if (id === "commandPalette") setPaletteOpen(true);
       else if (id === "toggleTheme") void T.toggleKind();
-      else if (id === "showFiles") showFilesTab();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -287,20 +265,6 @@ export function App() {
     Promise.resolve()
       .then(() => api.listShells())
       .then((s) => live && setShells(s))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  // The user's home folder comes from the core once, so the explorer can root there in the home
-  // view or an editor with no file without the window guessing a path (R13, A1). When the core
-  // cannot report one, it stays null and the explorer keeps its existing no-root hint.
-  useEffect(() => {
-    let live = true;
-    explorerApi
-      .home()
-      .then((path) => live && setHomeFolder(path))
       .catch(() => {});
     return () => {
       live = false;
@@ -500,6 +464,38 @@ export function App() {
     });
   }, [ownerById, workspacesLoaded]);
 
+  // One explorer per workspace, built through a stable renderer only when that row is first
+  // expanded (R3). The existing workspace branch of explorerRoot decides each row's folder, so a
+  // row can only ever be rooted at its own workspace's root, and the workspace name is its context
+  // (R2). The "Open terminal here" handler is defined after the loading guard, so the renderer
+  // calls the latest one through a ref.
+  const openTerminalHereRef = useRef<(folder: string, workspaceId: string) => void>(() => {});
+  const openTerminalHereStable = useCallback(
+    (folder: string, workspaceId: string) => openTerminalHereRef.current(folder, workspaceId),
+    [],
+  );
+  const renderWorkspaceExplorer = useCallback(
+    (workspaceId: string, active: boolean) => {
+      const workspace = (apps ?? []).find((a) => a.id === workspaceId);
+      if (!workspace) return null;
+      const root = explorerRoot({ view: "app", workspaces: apps ?? [], selectedWorkspaceId: workspaceId, activePath: null });
+      return (
+        <ExplorerPanel
+          root={root.root}
+          source={root.source}
+          context={workspace.name}
+          workspaces={apps ?? []}
+          active={active}
+          resetKey={`workspace|${workspaceId}|${root.root ?? ""}`}
+          onOpenFile={editor.openPath}
+          editor={editorBridge}
+          onOpenTerminalHere={openTerminalHereStable}
+        />
+      );
+    },
+    [apps, editor.openPath, editorBridge, openTerminalHereStable],
+  );
+
   if (!L.loaded || !L.config || !apps) {
     return <div className={styles.loading}>{L.error ? L.error : "Loading…"}</div>;
   }
@@ -576,6 +572,7 @@ export function App() {
     hideGitTab();
     L.addConsole(workspaceId, null, relative || null);
   };
+  openTerminalHereRef.current = openTerminalHere;
 
   const commit = async (next: AppDef[]) => {
     if (await L.saveWorkspaces(next)) setEditing(null);
@@ -695,35 +692,12 @@ export function App() {
     if (onConsole) hideConsole();
   };
 
-  // The Files explorer follows where the user is (R4, R5, R13): the selected app's root in the app
-  // view, the root of the workspace that owns the active editor tab, the parent folder of a Misc
-  // (workspace-less) file, or the user's home folder when no workspace root or file path applies.
-  // The same deepest-root lookup the tab groups use decides the owner.
-  const activePath = editor.tabs.find((t) => t.id === editor.activeId)?.path ?? null;
-  const explorer = explorerRoot({ view, workspaces: apps ?? [], selectedWorkspaceId: L.selectedAppId, activePath, homeFolder });
-  // A change of view, selected workspace or root discards any temporary Up navigation (R4, R5). The
-  // resolved root, not the active path, is the trigger, so re-pointing a renamed tab to a new
-  // path under the same root does not throw away the tree the user was browsing (R9).
-  const explorerResetKey = `${view}|${L.selectedAppId ?? ""}|${explorer.root ?? ""}`;
-  // The Files header names the context whose folder is shown: the owning workspace's name, "Misc"
-  // for a loose file's folder, or "Home" for the home folder (R6). It is null when no root applies,
-  // so the header never invents one. The root selection rules in root.ts are untouched.
-  const filesContext =
-    explorer.source === "misc"
-      ? "Misc"
-      : explorer.source === "home"
-        ? "Home"
-        : explorer.source === "workspace"
-          ? (apps?.find((a) => a.id === explorer.workspaceId)?.name ?? null)
-          : null;
-
   // The palette lists every app-level command the window offers, each with the shortcut that
   // also runs it or a visible note when it has none (R7). Commands that only exist while an app
   // is open are added then, and ones that cannot run now (no repository, no console) stay out
   // rather than failing when chosen.
   const paletteActions: PaletteAction[] = [
     { id: "toggleSidebar", label: "Toggle sidebar", shortcut: shortcutKeys("toggleSidebar"), run: toggleSidebar },
-    { id: "showFiles", label: "Show Files", shortcut: shortcutKeys("showFiles"), run: showFilesTab },
     // Refresh has no keyboard shortcut any more: F5 is the app toggle (R6).
     { id: "refresh", label: "Refresh everything", run: refreshAll },
     { id: "toggleTheme", label: "Switch light/dark theme", shortcut: shortcutKeys("toggleTheme"), run: () => void T.toggleKind() },
@@ -864,7 +838,7 @@ export function App() {
       )}
 
       <div className={styles.body}>
-        {(apps.length > 0 || explorer.root !== null) && (
+        {apps.length > 0 && (
           <Sidebar
             apps={apps}
             selectedAppId={view === "app" ? L.selectedAppId : null}
@@ -872,9 +846,7 @@ export function App() {
             stateOf={L.stateOf}
             paneCollapsed={paneCollapsed}
             onTogglePane={toggleSidebar}
-            tab={sidebarTab}
-            onTabChange={setSidebarTab}
-            onHome={apps.length > 0 ? () => setView("home") : undefined}
+            onHome={() => setView("home")}
             homeActive={showHome}
             onSelectApp={openApp}
             onSelectTerminal={(a, t) => {
@@ -883,19 +855,7 @@ export function App() {
               L.touchWorkspace(a);
               setView("app");
             }}
-            explorer={
-              <ExplorerPanel
-                root={explorer.root}
-                source={explorer.source}
-                context={filesContext}
-                workspaces={apps ?? []}
-                active={sidebarTab === "files"}
-                resetKey={explorerResetKey}
-                onOpenFile={editor.openPath}
-                editor={editorBridge}
-                onOpenTerminalHere={openTerminalHere}
-              />
-            }
+            renderExplorer={renderWorkspaceExplorer}
           />
         )}
 

@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src/features/apps/Sidebar.tsx",
+      "line": 134,
+      "evidence": "The expanded pane's top row (Sidebar.tsx:134-146) now renders only the Collapse all button and the collapse button; there is no StatusDot for the aggregate workspace status. tabRollup (Sidebar.tsx:52) is consumed only inside the collapsed-rail branch at Sidebar.tsx:104 and 108. The removed SidebarTabs rendered that same workspacesRollup dot and its assistive description in the expanded pane's Workspaces tab, and the tests that pinned it ('the Projects roll-up dot (R7)' in the old Sidebar.tabs.test.tsx) were deleted wholesale in this diff (Sidebar.tabs.test.tsx went from 551 to 72 lines), so the regression is not covered by any remaining test.",
+      "description": "R1's pitfall says removing the tab must not break the workspace roll-up, but while the pane is expanded the aggregate workspace status roll-up no longer appears anywhere: it survives only on the collapsed rail. Expanding the pane therefore loses the at-a-glance status that the Workspaces tab used to show, which is exactly the behaviour the pitfall requires to stay intact. Keep an aggregate workspace roll-up (dot or equivalent) in the expanded top row, or preserve it in whatever takes the tab's place."
+    }
+  ],
+  "verifications": []
+}

@@ -1,0 +1,173 @@
+{
+  "summary": "Revision 1 of the sidebar relocation, window-only (React and TypeScript). The expanded Sidebar becomes one scrolling pane: the existing Home row kept at the top in this revision, and every workspace with its terminals followed by exactly one Files row per workspace. Moving the Home row to the bottom and giving it a Files child is R6 and is not built here. The Workspaces and Files tab strip, the SidebarTab type and its ids, the App sidebarTab state, showFilesTab(), the tab and onTabChange props, the single global ExplorerPanel node and the single filesMounted first-use flag are removed. App keeps the workspace-root rule in root.ts and builds one memoised per-workspace ExplorerPanel renderer, threaded through Sidebar into SidebarWorkspaces; before first expand a row renders no panel, after first expand the panel stays mounted and is hidden with the hidden attribute while the row is closed, so a collapsed row reads no folder and an open row keeps its tree. Each panel is rooted at its own workspace's folder (resolved with the existing explorerRoot workspace branch) and uses the workspace name as its context. Sidebar widens its existing collapsedWorkspaces state into one per-workspace fold record holding collapsed, filesMounted and filesOpen; it is the only fold state and there is no parallel all-collapsed flag. A single Collapse all toggle in the top row is derived from whether every workspace is collapsed: collapsing sets collapsed for every workspace and closes every open Files row, while a second activation expands every workspace and reopens only rows that were already mounted, so the control reads no folder. The folded rail keeps Expand, Workspaces with its roll-up and Home but loses its Files button. showFiles leaves the AppShortcutId union, the APP_SHORTCUTS registry, matchShortcut, the App key branch, the palette action and the help bullet; Ctrl+B, F5, Ctrl+Shift+P and Ctrl+Alt+T are untouched. No new command, capability, CSP entry, crate, npm package or stored setting is added; fold state is session-only React state. This revision mounts a row's explorer on first expand and keeps it mounted; the later ten-open-explorers limit (R12) is not built here.",
+  "impact": {
+    "touches": [
+      "src/App.tsx (remove the SidebarTab import and state, showFilesTab, the showFiles key branch, the Show Files palette action and the single ExplorerPanel node; remove the unused global explorer root, filesContext, explorerResetKey, activePath and homeFolder read; add a memoised per-workspace ExplorerPanel renderer; show the sidebar only when at least one workspace exists)",
+      "src/features/apps/Sidebar.tsx (remove the SidebarTabs plumbing, the local and active tab, chooseTab, expandOnto and the single filesMounted flag; widen collapsedWorkspaces into one per-workspace fold record; add the Files-row toggle and a Collapse all control; render one pane; keep the rail Workspaces roll-up and Home but drop the Files button)",
+      "src/features/apps/SidebarWorkspaces.tsx (keep the Home row and workspace rows; render one Files row under each workspace's terminals inside the expanded group, with aria-expanded, aria-controls and a workspace-named accessible label; mount the row's renderer only after first expand and keep it hidden while closed)",
+      "src/features/apps/Sidebar.module.css (remove the filesPanel and tab-strip rules; add the Files row, files body and Collapse all styles using the existing tokens)",
+      "src/features/apps/SidebarTabs.tsx (delete; the tab strip, SidebarTab type, sidebarTabId, sidebarPanelId and roll-up status line have no consumer)",
+      "src/features/apps/SidebarTabs.module.css (delete with the module)",
+      "src/shared/shortcuts.ts (remove showFiles from AppShortcutId, APP_SHORTCUTS, matchShortcut and the doc comment; no retargeting)",
+      "src/features/command-palette/CommandPalette.tsx (remove the help bullet that names Show Files and Ctrl+Shift+E)",
+      "src/shared/shortcuts.test.ts (stop asserting showFiles; assert Ctrl+Shift+E is not an app shortcut)",
+      "src/App.shortcuts.test.tsx (replace the Ctrl+Shift+E and palette Show Files tests with removal checks)",
+      "src/features/terminals/TerminalHost.shortcuts.test.tsx (stop expecting Ctrl+Shift+E to be handed to the app)",
+      "src/features/command-palette/CommandPalette.test.tsx (stop expecting a Show Files help line)",
+      "src/features/apps/Sidebar.explorer.test.tsx (rewrite for the single pane and the Files rows; add one collapsed-by-default row per workspace, no panel before first expand, per-workspace roots and Collapse all)",
+      "src/features/apps/Sidebar.tabs.test.tsx (rewrite the tab, rail and strip assertions for the single pane, the Files rows and the Collapse all toggle)",
+      "src/features/apps/Sidebar.collapse.test.tsx (drop the strip assertions; keep the rail, Home and fold-survival behaviour; add the Files-row fold)",
+      "src/App.explorer.test.tsx (rewrite the showFiles helper to expand the relevant workspace's Files row; keep the workspace-file cases; remove or defer the loose-file and home-folder cases that depend on R6; drop the sidebarTab persistence assertions)"
+    ],
+    "reuses": [
+      "src/features/explorer/root.ts explorerRoot workspace branch for the normalized workspace folder (drive roots and separators stay as today)",
+      "src/features/explorer/ExplorerPanel.tsx with its existing root, source, context, workspaces, active, resetKey, onOpenFile, editor and onOpenTerminalHere props (unchanged)",
+      "src/features/explorer/useExplorer.ts existing one-level-at-a-time reads and mount-on-root behaviour",
+      "src/state/model.ts workspaceRollup, workspacesRollup and StatusDot for the unchanged per-workspace and rail roll-ups",
+      "src/features/apps/SidebarWorkspaces.tsx memoisation and the existing workspace and terminal row markup and CSS tokens",
+      "App's existing editorBridge, editor.openPath and openTerminalHere callbacks for the per-workspace panels",
+      "the existing native sidebar button pattern and CSS variables (no library or dependency added)",
+      "session-only React state (no local or saved storage for any fold state)"
+    ],
+    "adds": [
+      "Per-workspace ExplorerPanel elements built in src/App.tsx and threaded through src/features/apps/Sidebar.tsx into src/features/apps/SidebarWorkspaces.tsx",
+      "One collapsed-by-default Files row per workspace with its expand toggle and lazy mount bookkeeping in src/features/apps/SidebarWorkspaces.tsx",
+      "One Collapse all toggle and the widened per-workspace fold record in src/features/apps/Sidebar.tsx",
+      "Files row, files body and Collapse all styles in src/features/apps/Sidebar.module.css",
+      "Rewritten row and pane tests in src/features/apps/Sidebar.explorer.test.tsx, src/features/apps/Sidebar.tabs.test.tsx and src/features/apps/Sidebar.collapse.test.tsx",
+      "Rewritten explorer shell tests in src/App.explorer.test.tsx and the shortcut and palette removal tests in src/shared/shortcuts.test.ts, src/App.shortcuts.test.tsx, src/features/terminals/TerminalHost.shortcuts.test.tsx and src/features/command-palette/CommandPalette.test.tsx"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App.explorer.test.tsx",
+    "src/App.shortcuts.test.tsx",
+    "src/shared/shortcuts.ts",
+    "src/shared/shortcuts.test.ts",
+    "src/features/apps/Sidebar.tsx",
+    "src/features/apps/SidebarWorkspaces.tsx",
+    "src/features/apps/Sidebar.module.css",
+    "src/features/apps/SidebarTabs.tsx",
+    "src/features/apps/SidebarTabs.module.css",
+    "src/features/apps/Sidebar.explorer.test.tsx",
+    "src/features/apps/Sidebar.tabs.test.tsx",
+    "src/features/apps/Sidebar.collapse.test.tsx",
+    "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+    "src/features/command-palette/CommandPalette.tsx",
+    "src/features/command-palette/CommandPalette.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "WindowShell",
+      "path": "src/App.tsx",
+      "requirements": ["R1", "R2", "R3", "R5", "A1"]
+    },
+    {
+      "name": "SidebarPane",
+      "path": "src/features/apps/Sidebar.tsx",
+      "requirements": ["R1", "R2", "R3", "R4", "R5", "A1"]
+    },
+    {
+      "name": "SidebarWorkspaces",
+      "path": "src/features/apps/SidebarWorkspaces.tsx",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "SidebarStyles",
+      "path": "src/features/apps/Sidebar.module.css",
+      "requirements": ["R1", "R2", "R3", "R4"]
+    },
+    {
+      "name": "ShortcutRegistry",
+      "path": "src/shared/shortcuts.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "CommandPaletteHelp",
+      "path": "src/features/command-palette/CommandPalette.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "SidebarFilesTests",
+      "path": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R1", "R2", "R3", "R4", "A2", "A3"]
+    },
+    {
+      "name": "SidebarPaneTests",
+      "path": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["R1", "R4", "R5", "A3"]
+    },
+    {
+      "name": "SidebarCollapseTests",
+      "path": "src/features/apps/Sidebar.collapse.test.tsx",
+      "requirements": ["R1", "R4", "R5", "A2", "A3"]
+    },
+    {
+      "name": "AppExplorerTests",
+      "path": "src/App.explorer.test.tsx",
+      "requirements": ["R1", "R2", "R3", "R4", "R5", "A3"]
+    },
+    {
+      "name": "AppShortcutTests",
+      "path": "src/App.shortcuts.test.tsx",
+      "requirements": ["R5", "A3"]
+    },
+    {
+      "name": "ShortcutTests",
+      "path": "src/shared/shortcuts.test.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "TerminalShortcutTests",
+      "path": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "CommandPaletteTests",
+      "path": "src/features/command-palette/CommandPalette.test.tsx",
+      "requirements": ["R5", "A3"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Retire the SidebarTabs module and its styles",
+      "why": "The tab strip, its two tab ids and the roll-up status line have no consumer once the pane is single, and dead plumbing would keep the old type alive.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "No file imports SidebarTabs, SidebarTab, sidebarTabId or sidebarPanelId after the change.",
+        "src/features/apps/SidebarTabs.tsx and src/features/apps/SidebarTabs.module.css are deleted and the window type check passes.",
+        "No test reads SidebarTabs.module.css from disk or asserts a Workspaces and Files tab strip."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Pin the sidebar behaviour that must not regress before removing the tab",
+      "why": "The rail, the top collapse button, the per-workspace fold and the status roll-ups are already merged, so their current behaviour must be frozen before the tab plumbing is removed.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Passing tests first show the rail expands and collapses the pane, Home and workspace initials still select, a folded workspace stays folded across a pane collapse, and each workspace's dot matches its terminals.",
+        "Those tests still pass after the change, adjusted only where the Files tab and its rail button were deliberately removed.",
+        "A new test shows one collapsed-by-default Files row per workspace, no explorer mounted while collapsed, and each expanded row rooted at that workspace's folder with the workspace name as its context."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Bring every test that pins the removed entry points in step",
+      "why": "More than the four named files assert the old tab or shortcut (Sidebar.tabs, Sidebar.collapse and the CommandPalette help test), and any missed pin fails the suite.",
+      "parent": "R5",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "No test asserts a sidebar Files tab, a rail Files button, Ctrl+Shift+E acting as an app shortcut, a Show Files palette action or a Files help bullet.",
+        "New coverage exists for Collapse all folding every workspace and closing every open Files row, and for a second activation expanding every workspace and reopening only previously mounted rows.",
+        "The loose-file and home-folder explorer cases that depend on R6 are removed or clearly deferred to that revision rather than left failing; the workspace-file cases still pass with the rewritten showFiles helper.",
+        "npm test passes with no assertion still naming the removed behaviour."
+      ]
+    }
+  ]
+}

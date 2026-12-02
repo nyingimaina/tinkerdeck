@@ -29,19 +29,21 @@ describe("collapsible left pane", () => {
     expect(h.onTogglePane).toHaveBeenCalled();
   });
 
-  it("A2: expanded keeps the Home row and app rows beside the new Projects | Files strip", () => {
+  it("A2: expanded keeps the Home row and app rows in the single pane, with no tab strip", () => {
     setup(false);
-    expect(screen.getByRole("tablist")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Workspaces" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getByRole("button", { name: /Home/ })).toBeInTheDocument();
     expect(screen.getByText("Qonsol")).toBeInTheDocument();
     expect(screen.getByText("api")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Home/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toBeInTheDocument();
   });
 
-  it("R3: the collapsed rail marks the active tab and leaves the other one inactive", () => {
+  it("R5: the collapsed rail has no Files button and keeps the workspace roll-up", () => {
     setup(true);
-    expect(screen.getByRole("button", { name: "Workspaces" }).className).toContain("railOn");
-    expect(screen.getByRole("button", { name: "Files" }).className).not.toContain("railOn");
+    expect(screen.getByRole("button", { name: "Workspaces" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Files" })).toBeNull();
+    expect(screen.getByRole("img", { name: "Workspace status: green" })).toBeInTheDocument();
   });
 
   it("collapsed: a narrow rail with expand, Home and one button per app with its status dot", async () => {
@@ -49,7 +51,6 @@ describe("collapsible left pane", () => {
     expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
     expect(screen.queryByText("pdfer")).toBeNull(); // names are hidden
     expect(screen.getByRole("button", { name: "Open Qonsol" })).toHaveTextContent("Q");
-    expect(screen.getByRole("img", { name: "Workspace status: green" })).toBeInTheDocument(); // Qonsol is running
     await userEvent.click(screen.getByRole("button", { name: "Open pdfer" }));
     expect(h.onSelectApp).toHaveBeenCalledWith("a2");
     await userEvent.click(screen.getByRole("button", { name: "Home" }));
@@ -86,5 +87,34 @@ describe("collapsible left pane", () => {
     expect(screen.getByText("Qonsol")).toBeInTheDocument();
     expect(screen.queryByText("api")).toBeNull(); // still folded, not re-expanded
     expect(screen.getByRole("button", { name: "Expand Qonsol" })).toBeInTheDocument();
+  });
+
+  it("USR-004: an open Files row survives a pane collapse and expand", async () => {
+    function Harness() {
+      const [collapsed, setCollapsed] = useState(false);
+      return (
+        <Sidebar
+          apps={apps}
+          selectedAppId="a1"
+          selectedTerminalId="t1"
+          stateOf={stateOf}
+          homeActive={false}
+          onSelectApp={vi.fn()}
+          onSelectTerminal={vi.fn()}
+          onHome={vi.fn()}
+          paneCollapsed={collapsed}
+          onTogglePane={() => setCollapsed((c) => !c)}
+          renderExplorer={(id) => <section aria-label={`Explorer ${id}`}>tree {id}</section>}
+        />
+      );
+    }
+    render(<Harness />);
+    await userEvent.click(screen.getByRole("button", { name: "Files for Qonsol" }));
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
+
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("region", { name: "Explorer a1" })).toBeInTheDocument();
   });
 });

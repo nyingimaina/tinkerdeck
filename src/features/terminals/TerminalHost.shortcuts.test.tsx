@@ -81,15 +81,14 @@ describe("TerminalHost app shortcuts", () => {
       key({ key: "F5" }),
       key({ key: "p", ctrlKey: true, shiftKey: true }),
       key({ key: "t", ctrlKey: true, altKey: true }),
-      key({ key: "e", ctrlKey: true, shiftKey: true }),
     ]) {
       expect(handler(e)).toBe(false);
     }
   });
 
-  it("R9: Ctrl+Shift+E is handed to the app instead of the focused shell", async () => {
+  it("R5: Ctrl+Shift+E is no longer an app shortcut, so the shell keeps it", async () => {
     const handler = await show();
-    expect(handler(key({ key: "e", ctrlKey: true, shiftKey: true }))).toBe(false);
+    expect(handler(key({ key: "e", ctrlKey: true, shiftKey: true }))).toBe(true);
     // A plain or differently-modified e still belongs to the shell.
     expect(handler(key({ key: "e" }))).toBe(true);
     expect(handler(key({ key: "e", ctrlKey: true }))).toBe(true);

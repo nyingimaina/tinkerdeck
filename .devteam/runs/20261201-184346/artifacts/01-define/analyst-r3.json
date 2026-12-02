@@ -1,0 +1,85 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "Your note on the R2/R3 clash says to keep only the last 10 files open and to put the most recently clicked tab first. R2 and R3 were about how many sidebar Files explorers stay open in memory at once. Which should the 10-file limit and most-recent-first order apply to?",
+    "why": "It decides whether this change only caps the sidebar's memory cost, starts a separate editor-tab behaviour, or does both.",
+    "topic": "volume",
+    "options": [
+      {
+        "label": "The sidebar's Files explorers",
+        "consequence": "At most the 10 most recently expanded Files explorers stay open; the rest unload until reopened. Each workspace has only one Files row, so the most-recent-first tab sorting would not apply here, and editor tabs stay as they are.",
+        "recommended": true
+      },
+      {
+        "label": "The editor's open file tabs",
+        "consequence": "The editor keeps at most 10 open tabs (closing the least recently used while keeping the file and any unsaved text) and moves the most recently clicked tab to the left; the sidebar's Files explorers all stay open."
+      },
+      {
+        "label": "Both the sidebar explorers and the editor tabs",
+        "consequence": "Both limits are added: the sidebar caps how many Files explorers stay open at 10, and the editor also keeps only 10 tabs sorted most-recent-first. A noticeably larger change."
+      }
+    ]
+  },
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "A single developer uses the app on their own machine; there are no other roles, sharing or sign-in."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "Each workspace's Files row shows that workspace's own folder; the Home row shows the open loose file's folder while the editor view is active, otherwise the user's home folder. No new stored fields are introduced."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "The sidebar only shows the local user's own workspaces and files; no sharing or record ownership exists."
+    },
+    {
+      "topic": "validation",
+      "status": "not-applicable",
+      "note": "No text or form input is added; the change relocates explorer controls and removes entry points. Missing-folder behaviour is covered under states and reliability."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "The builder chose that the Home row follows a loose file's folder only while the editor view is active and shows the home folder from any other view. Collapsed-by-default, render-on-first-expand, missing-folder error and empty-list behaviour are settled from the previous round."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "The change rearranges view controls and creates no records, so double submits and duplicate records do not arise."
+    },
+    {
+      "topic": "volume",
+      "status": "open",
+      "note": "The builder's note asks for a sliding window of the last 10 files and most-recent-first order, but it does not say whether that applies to the sidebar's Files explorers or to the editor's open file tabs."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "No delete action is added or changed; collapsing is view state, not deletion."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "Only local workspace, terminal and file names are shown; no personal or sensitive data handling is involved."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "Accessibility follows TAU-012 (named controls, keyboard operation, visible focus, state not shown by colour alone), performance follows PERF-001 (collapsed rows read no folder), and reliability keeps the existing explorer's error and empty behaviour with a passing suite."
+    }
+  ],
+  "assumptions": [
+    "A single developer uses the app on their own machine; there are no other roles, sharing or sign-in.",
+    "Typical use is up to a few dozen workspaces, each with a handful of terminals and a normal project tree; folder contents are read only when a row is expanded.",
+    "The relocated explorers keep the existing explorer's empty, loading, error and missing-folder behaviour; accessibility follows TAU-012 and performance follows PERF-001.",
+    "Collapse all folds the workspaces and their Files rows only and leaves the Home row's own fold state alone.",
+    "Every Files row and the Home row start collapsed and load on first expand; a workspace itself starts expanded.",
+    "Fold state is session-only: no sidebar tab selection or fold state is persisted across restarts."
+  ]
+}

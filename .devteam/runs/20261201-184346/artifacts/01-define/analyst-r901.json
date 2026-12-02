@@ -1,0 +1,233 @@
+{
+  "summary": "This is revision 1 of 3 of a larger feature (R1 to R5). The file explorer stops being a separate sidebar tab. Inside the single side pane, each workspace shows exactly one Files row beneath its terminals; the row is collapsed by default and, when expanded, reveals an explorer rooted at that workspace\u0027s own folder. Below every workspace sits a single Home row, also collapsed by default, whose explorer follows the open loose file\u0027s folder only while the editor view is active and otherwise shows the user\u0027s home folder. The expanded pane gains one Collapse all toggle that folds every workspace and Files row and expands them again. The old ways into the Files tab (Ctrl\u002BShift\u002BE, the palette\u0027s Show Files action, the collapsed rail\u0027s Files button and the help line naming them) are removed, not repointed. Per the builder\u0027s decision, the sidebar keeps only the last ten open Files explorers and the editor keeps only the last ten open file tabs, with the most recently opened or clicked editor tab leftmost, so the window does not accumulate unbounded trees or tabs. This is window (React) work only: it adds no new core command, permission or stored setting.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The sidebar no longer offers the file explorer as its own tab: the Workspaces | Files tab strip is gone and the expanded side pane shows the workspace list directly.",
+      "acceptance": [
+        "The expanded sidebar shows no Workspaces | Files tab strip and no Files tab.",
+        "Opening the sidebar shows the Home row and the workspace list without first choosing a section.",
+        "No blank panel remains where the Files tab used to render."
+      ],
+      "rationale": "The developer considers a separate Files tab a mistake because it competes with the workspace list instead of living inside it.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A sidebar that ended a previous session with Files selected reopens on the workspace list, because that selection was session-only and is not restored.",
+        "The collapsed rail still expands into the single pane rather than into a tab strip."
+      ],
+      "pitfalls": [
+        "Removing the tab must not remove the explorer itself; it must stay reachable through the new rows.",
+        "Removing the tab must not break the top collapse button, the rail or the workspace roll-up."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "sidebar",
+          "attribute": "Files tab",
+          "op": "must-not",
+          "value": "exist",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Each workspace shows exactly one Files row below its terminals, and expanding that row reveals a file explorer rooted at that workspace\u0027s own root folder with the workspace name as its context.",
+      "acceptance": [
+        "A workspace with terminals shows them followed by exactly one Files row.",
+        "Expanding the row reveals the explorer for that workspace\u0027s own folder without leaving the workspace.",
+        "Two workspaces each expand their own Files row independently and each shows its own folder."
+      ],
+      "rationale": "Files belong to the workspace they are worked on in, so the explorer should sit under that workspace\u0027s terminals rather than in a global tab.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A workspace with no terminals still shows the Files row beneath the empty terminal area.",
+        "A workspace whose folder is missing or unreadable still shows the Files row and reports the failure inside that row\u0027s explorer.",
+        "Expanding one workspace\u0027s Files row does not change which folder another workspace\u0027s row shows."
+      ],
+      "pitfalls": [
+        "Expanding files must not change the selected workspace or the main view.",
+        "One workspace\u0027s explorer must not be rooted at another workspace\u0027s folder."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "workspace",
+          "attribute": "Files rows",
+          "op": "equals",
+          "value": "1",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "workspace Files row",
+          "attribute": "root",
+          "op": "equals",
+          "value": "the workspace\u0027s own root folder",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Each workspace\u0027s Files row starts collapsed, and its explorer is created only when the row is first expanded, so no workspace folder is read until its Files row is opened.",
+      "acceptance": [
+        "A workspace whose Files row has never been expanded shows it collapsed and mounts no explorer.",
+        "Clicking the collapsed Files row expands it and shows the workspace\u0027s explorer.",
+        "Collapsing an open row hides the explorer while the row stays in place, and expanding it again shows the same tree without re-reading the folder while it remains among the ten open explorers (R12)."
+      ],
+      "rationale": "The developer asked for files to be collapsed by default so the sidebar stays focused on terminals until files are needed, and the existing explorer reads its root folder as soon as it mounts.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A workspace with no files still shows the collapsed Files row rather than hiding it.",
+        "After a pane collapse and expand, the workspace\u0027s Files row keeps the state it had before."
+      ],
+      "pitfalls": [
+        "No workspace folder may be read while its Files row is collapsed.",
+        "Collapsing the row must not change which folder the explorer is rooted at."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "workspace Files row",
+          "attribute": "initial expansion",
+          "op": "equals",
+          "value": "collapsed",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "workspace Files row explorer",
+          "attribute": "creation",
+          "op": "equals",
+          "value": "on first expand",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The expanded side pane has a single Collapse all control that folds every workspace and every Files row in one activation, shows whether everything is currently expanded, and expands them all again on a second activation.",
+      "acceptance": [
+        "The expanded side pane shows a Collapse all control with an accessible name.",
+        "One activation collapses every workspace and any expanded Files row in the list.",
+        "A second activation expands all workspaces and their Files rows again."
+      ],
+      "rationale": "The developer asked for one action that folds every workspace instead of clicking each one.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Activating Collapse all when everything is already collapsed still leaves a clear, consistent state, and the control can expand everything again.",
+        "Workspaces scrolled out of view are collapsed too."
+      ],
+      "pitfalls": [
+        "Collapse all must not change which workspace is selected or which main view is shown.",
+        "Collapse all must not leave a Files row expanded inside a workspace it collapsed."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-002",
+        "USR-003",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "Collapse all",
+          "attribute": "scope",
+          "op": "equals",
+          "value": "every workspace and every Files row",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Collapse all",
+          "attribute": "mode",
+          "op": "equals",
+          "value": "toggle",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "The old ways into the file explorer are removed rather than repointed: Ctrl\u002BShift\u002BE does nothing, the command palette has no Show Files action, the collapsed rail has no Files button, and the help dialog names neither a Files shortcut nor a Files tab.",
+      "acceptance": [
+        "Pressing Ctrl\u002BShift\u002BE leaves the app on the view and state it was showing and raises no error.",
+        "The command palette lists no Show Files action.",
+        "The collapsed rail shows no Files button.",
+        "The help dialog contains no line naming Ctrl\u002BShift\u002BE or a Files tab."
+      ],
+      "rationale": "The developer decided to drop these entry points instead of retargeting them, and the help text would otherwise promise a shortcut and tab that no longer exist.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A developer who still presses Ctrl\u002BShift\u002BE out of habit sees nothing happen and no error message.",
+        "The other shortcuts (Ctrl\u002BB, F5, Ctrl\u002BShift\u002BP, Ctrl\u002BAlt\u002BT) still work unchanged."
+      ],
+      "pitfalls": [
+        "Removing the entry points must not make the explorer unreachable; each workspace\u0027s Files row and the Home row remain the ways in.",
+        "The help dialog must not keep a Files line that describes a shortcut or tab that no longer exists."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "Ctrl\u002BShift\u002BE",
+          "attribute": "effect",
+          "op": "must",
+          "value": "do nothing",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "command palette",
+          "attribute": "Show Files action",
+          "op": "must-not",
+          "value": "exist",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "collapsed rail",
+          "attribute": "Files button",
+          "op": "must-not",
+          "value": "exist",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "help dialog",
+          "attribute": "Files shortcut or Files tab line",
+          "op": "must-not",
+          "value": "exist",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

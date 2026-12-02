@@ -551,44 +551,40 @@ describe("App app-level shortcuts", () => {
     expect(screen.queryByRole("complementary", { name: "Consoles" })).toBeNull();
   });
 
-  it("R9: Ctrl+Shift+E shows Files, expanding a sidebar that started collapsed", async () => {
+  it("R5: Ctrl+Shift+E does nothing, raising no error and leaving the view and sidebar alone", async () => {
     localStorage.setItem("td.sidebarCollapsed", "1");
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
 
     const e = press("E", { ctrlKey: true, shiftKey: true });
-    expect(e.defaultPrevented).toBe(true);
-    expect(await screen.findByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
-    expect(await screen.findByRole("region", { name: "Files" })).toBeInTheDocument();
-  });
-
-  it("R9: Ctrl+Shift+E while already on Files changes nothing and raises no error", async () => {
-    render(<App />);
-    await screen.findByRole("heading", { name: "Home", level: 2 });
-    press("E", { ctrlKey: true, shiftKey: true });
-    await screen.findByRole("region", { name: "Files" });
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
-
-    press("E", { ctrlKey: true, shiftKey: true });
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("region", { name: "Files" })).toBeInTheDocument();
+    expect(e.defaultPrevented).toBe(false);
+    expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Home", level: 2 })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
   });
 
-  it("R9: the palette lists Show Files with Ctrl+Shift+E and choosing it opens Files", async () => {
+  it("R5: the command palette has no Show Files action", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
 
     fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
     const dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
-    const showFiles = within(dialog).getByRole("button", { name: /Show Files/ });
-    expect(showFiles).toHaveTextContent("Ctrl+Shift+E");
+    expect(within(dialog).queryByRole("button", { name: /Show Files/ })).toBeNull();
+    expect(dialog).not.toHaveTextContent("Ctrl+Shift+E");
+  });
 
-    await userEvent.click(showFiles);
-    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
-    expect(await screen.findByRole("region", { name: "Files" })).toBeInTheDocument();
+  it("R5: the help dialog names neither a Files shortcut nor a Files tab", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
+    const palette = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
+    await userEvent.click(within(palette).getByRole("button", { name: /^Help/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Help" });
+    expect(dialog).not.toHaveTextContent("Show Files");
+    expect(dialog).not.toHaveTextContent("Ctrl+Shift+E");
+    expect(dialog).not.toHaveTextContent(/Files tab/);
   });
 });
 

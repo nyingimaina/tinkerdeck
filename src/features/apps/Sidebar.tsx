@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import type { AppDef, TermState } from "../../state/model";
 import { StatusDot } from "../terminals/StatusDot";
-import { SidebarWorkspaces, workspaceRollup, workspacesRollup } from "./SidebarWorkspaces";
-import { SidebarTabs, sidebarPanelId, sidebarTabId, type SidebarTab } from "./SidebarTabs";
+import { SidebarWorkspaces, workspaceRollup, workspacesRollup, type WorkspaceFold } from "./SidebarWorkspaces";
 import styles from "./Sidebar.module.css";
 
 /** Id of the visually hidden roll-up line the rail's Workspaces button describes itself with (R7, REV-1). */
 const railWorkspacesStatusId = "sidebar-rail-workspaces-status";
+/** Same roll-up line for the expanded top row, so the tab's lost status stays at a glance (R1, REV-1). */
+const expandedWorkspacesStatusId = "sidebar-expanded-workspaces-status";
 
 interface Props {
   apps: AppDef[];
@@ -21,11 +22,8 @@ interface Props {
   /** VS Code-style: the whole pane collapses to a narrow rail. */
   paneCollapsed?: boolean;
   onTogglePane?: () => void;
-  /** The Files explorer, shown in the Files tab of the expanded pane. */
-  explorer?: ReactNode;
-  /** The active tab when the app shell owns it (R8); without it the sidebar keeps its own. */
-  tab?: SidebarTab;
-  onTabChange?: (tab: SidebarTab) => void;
+  /** Builds one workspace's explorer on first expand; the panel is supplied by App (R2, R3). */
+  renderExplorer?: (workspaceId: string, active: boolean) => ReactNode;
 }
 
 function WorkspacesIcon() {
@@ -34,20 +32,6 @@ function WorkspacesIcon() {
       <rect x="2.5" y="2.8" width="11" height="2.4" rx="1" fill="currentColor" />
       <rect x="2.5" y="6.8" width="11" height="2.4" rx="1" fill="currentColor" opacity="0.75" />
       <rect x="2.5" y="10.8" width="11" height="2.4" rx="1" fill="currentColor" opacity="0.5" />
-    </svg>
-  );
-}
-
-function FilesIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
-      <path
-        d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.7l1.6 2h4.7A1.5 1.5 0 0 1 14 6.5v5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
     </svg>
   );
 }
@@ -63,45 +47,51 @@ export function Sidebar({
   homeActive,
   paneCollapsed,
   onTogglePane,
-  explorer,
-  tab,
-  onTabChange,
+  renderExplorer,
 }: Props) {
-  // The active tab is owned by the app shell when it passes one, so a tab click, a rail icon and
-  // the Show Files shortcut all set the same value (R8). Without it (standalone tests) the
-  // sidebar keeps its own local tab exactly as before. It is never derived from the view, the
-  // selected workspace or the active editor file, and it is never persisted.
-  const [localTab, setLocalTab] = useState<SidebarTab>("workspaces");
-  const activeTab = tab ?? localTab;
-  // The Files panel is mounted on first use and kept afterwards, so opening on Workspaces reads no
-  // folder and coming back to Files keeps the expanded tree without a second listing (A1).
-  const [filesMounted, setFilesMounted] = useState(false);
-  useEffect(() => {
-    if (activeTab === "files") setFilesMounted(true);
-  }, [activeTab]);
   // One roll-up for the Workspaces label and the rail icon, recomputed only when the workspaces or
-  // their live terminal states change, never on a tab switch (R7).
+  // their live terminal states change (R7).
   const tabRollup = useMemo(() => workspacesRollup(apps, stateOf), [apps, stateOf]);
   // The per-workspace fold state lives here, not in SidebarWorkspaces, so the rail branch below
   // does not discard it when the pane is collapsed (USR-004: folding a workspace must survive
-  // collapse/expand).
-  const [collapsedWorkspaces, setCollapsedWorkspaces] = useState<Record<string, boolean>>({});
+  // collapse/expand, and a Files row keeps the state it had before, R3). One record holds the
+  // workspace fold and its Files row, so there is no parallel all-collapsed flag (R4).
+  const [folds, setFolds] = useState<Record<string, WorkspaceFold>>({});
   const toggleWorkspaceCollapsed = useCallback(
-    (workspaceId: string) => setCollapsedWorkspaces((c) => ({ ...c, [workspaceId]: !c[workspaceId] })),
+    (workspaceId: string) =>
+      setFolds((prev) => {
+        const fold = prev[workspaceId] ?? {};
+        return { ...prev, [workspaceId]: { ...fold, collapsed: !fold.collapsed } };
+      }),
     [],
   );
-
-  const chooseTab = (next: SidebarTab) => {
-    if (tab === undefined) setLocalTab(next);
-    onTabChange?.(next);
-    if (next === "files") setFilesMounted(true);
-  };
-
-  // From the rail one click both expands the pane and selects the tab (R3).
-  const expandOnto = (next: SidebarTab) => {
-    chooseTab(next);
-    onTogglePane?.();
-  };
+  // Expanding a Files row mounts its explorer for the first time; collapsing hides it while the row
+  // and its tree stay in place (R3).
+  const toggleFiles = useCallback(
+    (workspaceId: string) =>
+      setFolds((prev) => {
+        const fold = prev[workspaceId] ?? {};
+        return { ...prev, [workspaceId]: { ...fold, filesMounted: true, filesOpen: !fold.filesOpen } };
+      }),
+    [],
+  );
+  // The single toggle's state is derived from the fold record: everything collapsed or not (R4).
+  const allCollapsed = apps.length > 0 && apps.every((a) => folds[a.id]?.collapsed === true);
+  const toggleCollapseAll = useCallback(() => {
+    setFolds((prev) => {
+      const everythingCollapsed = apps.length > 0 && apps.every((a) => prev[a.id]?.collapsed === true);
+      const next: Record<string, WorkspaceFold> = { ...prev };
+      for (const workspace of apps) {
+        const fold = prev[workspace.id] ?? {};
+        next[workspace.id] = everythingCollapsed
+          ? // Expanding reopens only rows that were already mounted, so it never reads a folder.
+            { ...fold, collapsed: false, filesOpen: !!fold.filesMounted }
+          : // Collapsing closes every open Files row so none is left expanded inside its group.
+            { ...fold, collapsed: true, filesOpen: false };
+      }
+      return next;
+    });
+  }, [apps]);
 
   if (paneCollapsed) {
     return (
@@ -109,7 +99,7 @@ export function Sidebar({
         <button onClick={onTogglePane} aria-label="Expand sidebar" title="Expand sidebar (Ctrl+B)">
           »
         </button>
-        <button onClick={() => expandOnto("workspaces")} aria-label="Workspaces" title="Workspaces" aria-describedby={railWorkspacesStatusId} className={activeTab === "workspaces" ? styles.railOn : ""}>
+        <button onClick={onTogglePane} aria-label="Workspaces" title="Workspaces" aria-describedby={railWorkspacesStatusId}>
           <WorkspacesIcon />
           {/* The same one roll-up dot, decorative so the button's name stays "Workspaces" (R7). */}
           <span aria-hidden="true">
@@ -119,9 +109,6 @@ export function Sidebar({
           <span id={railWorkspacesStatusId} className={styles.srOnly}>
             Workspace status: {tabRollup}
           </span>
-        </button>
-        <button onClick={() => expandOnto("files")} aria-label="Files" title="Files" className={activeTab === "files" ? styles.railOn : ""}>
-          <FilesIcon />
         </button>
         {onHome && (
           <button onClick={onHome} aria-label="Home" className={homeActive ? styles.railOn : ""} title="Home">
@@ -147,21 +134,35 @@ export function Sidebar({
   return (
     <nav className={styles.sidebar} aria-label="Workspaces">
       <div className={styles.topRow}>
-        <SidebarTabs active={activeTab} onChange={chooseTab} workspacesRollup={tabRollup} />
+        {apps.length > 0 && (
+          <button
+            className={styles.collapseAllBtn}
+            onClick={toggleCollapseAll}
+            aria-pressed={allCollapsed}
+            aria-describedby={expandedWorkspacesStatusId}
+            title={allCollapsed ? "Expand all workspaces and their open Files rows" : "Collapse all workspaces and Files rows"}
+          >
+            Collapse all
+          </button>
+        )}
+        {apps.length > 0 && (
+          <>
+            {/* The aggregate roll-up the Workspaces tab used to show stays visible here (R1, REV-1). */}
+            <span className={styles.topStatus} aria-hidden="true">
+              <StatusDot rollup={tabRollup} />
+            </span>
+            <span id={expandedWorkspacesStatusId} className={styles.srOnly}>
+              Workspace status: {tabRollup}
+            </span>
+          </>
+        )}
         {onTogglePane && (
           <button className={styles.collapseBtn} onClick={onTogglePane} aria-label="Collapse sidebar" title="Collapse sidebar (Ctrl+B)">
             «
           </button>
         )}
       </div>
-      <div
-        className={styles.panel}
-        id={sidebarPanelId("workspaces")}
-        role="tabpanel"
-        aria-label="Workspaces"
-        aria-labelledby={sidebarTabId("workspaces")}
-        hidden={activeTab !== "workspaces"}
-      >
+      <div className={styles.panel}>
         <SidebarWorkspaces
           workspaces={apps}
           selectedWorkspaceId={selectedAppId}
@@ -171,22 +172,12 @@ export function Sidebar({
           onSelectTerminal={onSelectTerminal}
           onHome={onHome}
           homeActive={homeActive}
-          collapsed={collapsedWorkspaces}
+          folds={folds}
           onToggleCollapsed={toggleWorkspaceCollapsed}
+          onToggleFiles={toggleFiles}
+          renderExplorer={renderExplorer}
         />
       </div>
-      {explorer && filesMounted && (
-        <div
-          className={styles.filesPanel}
-          id={sidebarPanelId("files")}
-          role="tabpanel"
-          aria-label="Files"
-          aria-labelledby={sidebarTabId("files")}
-          hidden={activeTab !== "files"}
-        >
-          {explorer}
-        </div>
-      )}
     </nav>
   );
 }

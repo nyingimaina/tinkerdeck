@@ -1,0 +1,78 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "Today, if you open a loose file (one that does not belong to a workspace) and then switch away from the editor to Home or to a workspace, should the bottom Home row still show that loose file's folder, or should it show your home folder until you go back to the editor?",
+    "why": "It decides what the Home row's explorer points at whenever the editor is not the screen in front of you, which changes both the behaviour and the tests for the Home row.",
+    "topic": "states",
+    "options": [
+      {
+        "label": "Show the loose file's folder only while the editor is open",
+        "consequence": "From Home or a workspace the Home row shows your home folder, exactly as the explorer behaves today.",
+        "recommended": true
+      },
+      {
+        "label": "Always show the last open loose file's folder",
+        "consequence": "The Home row keeps showing that loose file's folder even from Home or a workspace, until another loose file is opened."
+      }
+    ]
+  },
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "A single developer uses the app on their own machine; there are no other roles, sharing or sign-in."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "Each workspace's Files row lists that workspace's own folder; the Home row lists the open loose file's folder when there is one, otherwise the user's home folder."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "The sidebar only exposes the local user's own workspaces and files; no sharing or record ownership exists."
+    },
+    {
+      "topic": "validation",
+      "status": "not-applicable",
+      "note": "No text or form input is added; the change moves controls and removes entry points."
+    },
+    {
+      "topic": "states",
+      "status": "open",
+      "note": "Whether the Home row follows a loose file only in the editor view or from any view is the open question; the collapsed-by-default, render-on-expand and empty/error behaviour come from the existing explorer."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "The change rearranges view controls and creates no records, so double submits and duplicate records do not arise."
+    },
+    {
+      "topic": "volume",
+      "status": "assumed",
+      "note": "Typical use is up to a few dozen workspaces, each with a handful of terminals and a normal project tree; folder contents are read only when a row is expanded."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "No delete action is added or changed; collapsing is view state, not deletion."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "Only local workspace, terminal and file names are shown; no personal or sensitive data handling is involved."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "The relocated explorers keep the existing explorer's empty, loading and error behaviour; accessibility follows TAU-012 (labelled controls, keyboard, visible focus) and performance follows PERF-001 (collapsed rows read no folder)."
+    }
+  ],
+  "assumptions": [
+    "A single developer uses the app on their own machine; there are no other roles, sharing or sign-in.",
+    "Typical use is up to a few dozen workspaces, each with a handful of terminals and a normal project tree; folder contents are read only when a row is expanded.",
+    "The relocated explorers keep the existing explorer's empty, loading and error behaviour; accessibility follows TAU-012 and performance follows PERF-001."
+  ]
+}

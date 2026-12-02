@@ -1,0 +1,532 @@
+{
+  "summary": "Revision 1 of the sidebar relocation, window-only. The Workspaces | Files tab strip, the SidebarTabs module and its styles, the App sidebarTab state/showFilesTab/shortcut/palette entry and the single global ExplorerPanel are removed. The expanded sidebar is now one scrolling pane: the Home row and every workspace with its terminals followed by exactly one collapsed-by-default Files row. Each row mounts its own explorer, rooted at that workspace\u0027s own folder with the workspace name as its context, only on first expand and keeps it mounted (hidden) afterwards. Sidebar owns a single per-workspace fold record (collapsed, filesMounted, filesOpen) and a derived Collapse all toggle that folds every workspace and closes every Files row, then expands every workspace and reopens only previously mounted rows without re-reading any folder. The collapsed rail keeps Expand, Workspaces with its roll-up and Home but loses its Files button. showFiles is gone from the shortcut registry, the palette action and the help bullet; Ctrl\u002BB, F5, Ctrl\u002BShift\u002BP and Ctrl\u002BAlt\u002BT are unchanged. No new command, dependency or stored setting was added. All changed suites and the window build pass; the full window run has one unrelated pre-existing failure, src/App.version.test.tsx, which still asserts 2.6.0 while every manifest is 2.7.1 and that file is outside the design scope. Built revision 1 (R1-R5) of the sidebar relocation as specified by the accepted design. The Workspaces | Files tab strip and the SidebarTabs module are deleted; the expanded pane is one scrolling workspace list with the Home row and one Files row under each workspace\u0027s terminals. Each Files row starts collapsed, mounts its explorer only on first expand, keeps the tree mounted (hidden) while closed, is rooted at its own workspace folder via the existing explorerRoot workspace branch and uses the workspace name as context. The pane gains a single Collapse all toggle driven by one per-workspace fold record that also closes every Files row; a second activation expands all workspaces and only reopens rows that were already mounted, so it reads no folder. The collapsed rail keeps Expand, Workspaces (with the roll-up) and Home but loses its Files button. Ctrl\u002BShift\u002BE is removed from the shortcut registry, the App key handler, the palette action and the help dialog, while Ctrl\u002BB, F5, Ctrl\u002BShift\u002BP and Ctrl\u002BAlt\u002BT are unchanged. No core, dependency or stored-setting change. Verified with npm run lint, npm run build, the seven targeted test files (90 passing) and App.explorer.test.tsx (42 passing). Full npm test: 980 passing, with only the pre-existing baseline failure in src/App.version.test.tsx (it hardcodes 2.6.0 while the repo is already 2.7.1; the file is unchanged and out of scope).",
+  "tests": [
+    {
+      "name": "R1: the expanded pane has no Workspaces | Files tab strip and shows the workspace list directly",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: a stored Files tab selection from an old session is not restored",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: the collapsed rail expands into the single pane, not into a tab strip",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: the expanded sidebar has no Workspaces | Files tab strip or tab panel",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R1",
+        "R5"
+      ]
+    },
+    {
+      "name": "R1: the collapsed rail expands into the same single pane",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: it opens on the workspace list and a Files row expands beneath its workspace",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: a reload starts on the workspace list again and no tab value is saved",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R2: each workspace shows exactly one Files row below its terminals",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: a workspace with no terminals still shows its Files row",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: expanding one workspace\u0027s row reveals only that workspace\u0027s explorer",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: two workspaces expand their own row independently and each keeps its own explorer",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: expanding Files never selects a workspace, a terminal or Home",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: each workspace\u0027s row is rooted at its own folder and shows the workspace name as its context",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: expanding one workspace\u0027s row never changes which folder another row shows",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: a workspace whose folder is missing still shows its row and reports the failure inside that explorer",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: opening a Files row does not change the selected workspace or the main view",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: each workspace\u0027s explorer shows that workspace\u0027s name and its folder name",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R3: every row starts collapsed and no explorer is created",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: the explorer is created on first expand and kept, hidden, when the row is closed",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: a workspace with no files still shows the collapsed Files row",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: collapsing an open row keeps the explorer rooted at the same workspace",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: no workspace folder is read until its Files row is opened",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: collapsing an open row keeps its explorer and root, and reopening reads nothing again",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: a row keeps its state across a pane collapse and expand, including Ctrl\u002BB",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R4: it is a single control with an accessible name that reports whether all are collapsed",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: one activation collapses every workspace and closes every open Files row",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: a second activation expands every workspace and reopens only rows that were mounted",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: activating it when everything is already collapsed expands everything again",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: workspaces outside the visible area are collapsed too",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: expanding a workspace after Collapse all leaves its Files row collapsed",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: it never selects a workspace, a terminal or Home",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: choosing Home from the palette does not close the workspace\u0027s Files row",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: there is exactly one Collapse all control with an accessible name and a pressed state",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: it folds every workspace and Files row in one activation, then expands them again",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R5: the collapsed rail has no Files button",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: the rail keeps Expand, Workspaces and Home but has no Files button",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: Ctrl\u002BShift\u002BE does nothing, raising no error and leaving the view and sidebar alone",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: the command palette has no Show Files action",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: the help dialog names neither a Files shortcut nor a Files tab",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: Ctrl\u002BShift\u002BE is no longer an app shortcut and every other shortcut is unchanged",
+      "file": "src/shared/shortcuts.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: Ctrl\u002BShift\u002BE is no longer an app shortcut, so the shell keeps it",
+      "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: the help no longer lists Show Files or Ctrl\u002BShift\u002BE",
+      "file": "src/features/command-palette/CommandPalette.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "A1: its component and stylesheet are gone",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "A1: starting on the workspace list reads no folder, the row lists once, and reopening keeps it",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "A2: Home and workspace initials still select, and each workspace keeps its roll-up dot",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "A2: a folded workspace and its Files row survive a pane collapse and expand",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "A2: a workspace-owned tab is never shown in the global editor view; the unowned tab is selected",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "USR-004: a folded app stays folded after the pane collapses and expands again",
+      "file": "src/features/apps/Sidebar.collapse.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R1: the top collapse button still collapses the pane from the new single pane",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: no tab selection is stored for a later session",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: the top row stays fixed and only the workspace list scrolls",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R5: every workspace initial stays on the rail with its status dot",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "A2: expanded keeps the Home row and app rows in the single pane, with no tab strip",
+      "file": "src/features/apps/Sidebar.collapse.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R5: the collapsed rail has no Files button and keeps the workspace roll-up",
+      "file": "src/features/apps/Sidebar.collapse.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "USR-004: an open Files row survives a pane collapse and expand",
+      "file": "src/features/apps/Sidebar.collapse.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R2: expanding a Files row leaves the selected app and its terminals alone",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: collapsing a Files row never changes the active editor file, its tab or its text",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: a delete that closes an editor tab keeps the workspace\u0027s Files row open",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: a file row stays memoised, so an unrelated App update does not re-render every file",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R3: the same folder stays expanded, the root is unchanged and nothing is listed twice",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: a Files row stays rooted at its own workspace when another row is opened",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: with storage throwing, the pane and its Files rows still work",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: clicking Home or an app initial in the rail keeps the Files row state",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R1: the expanded sidebar still lists the Home row, every app and terminal with a roll-up dot",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: the collapsed rail still keeps Expand, Home and the app initials with their dots",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: with no apps the sidebar stays hidden",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: the rail Workspaces button expands into the single pane",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R5: the rail has no Files button",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R4: selecting an app from the Home screen leaves the Files row as it was",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "A2: going Home and back to the editor keeps every open editor tab",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R4/R6: Ctrl\u002BAlt\u002BT switches the theme and Ctrl\u002BB toggles the sidebar, while F5 no longer refreshes",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R4: Ctrl\u002BShift\u002BP opens the command palette and Escape closes it",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R6: maps Ctrl\u002BB, F5, Ctrl\u002BShift\u002BP and Ctrl\u002BAlt\u002BT to their actions",
+      "file": "src/shared/shortcuts.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "A3: forwards exactly the app shortcuts and leaves shell keys alone",
+      "file": "src/shared/shortcuts.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R4: hands the app shortcuts to the window while the terminal has focus",
+      "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

@@ -1,0 +1,431 @@
+{
+  "summary": "The file explorer stops being a separate sidebar tab. Inside the single side pane, each workspace shows exactly one Files row beneath its terminals; the row is collapsed by default and, when expanded, reveals an explorer rooted at that workspace's own folder. Below every workspace sits a single Home row, also collapsed by default, whose explorer follows the open loose file's folder only while the editor view is active and otherwise shows the user's home folder. The expanded pane gains one Collapse all toggle that folds every workspace and Files row and expands them again. The old ways into the Files tab (Ctrl+Shift+E, the palette's Show Files action, the collapsed rail's Files button and the help line naming them) are removed, not repointed. Per the builder's decision, the sidebar keeps only the last ten open Files explorers and the editor keeps only the last ten open file tabs, with the most recently opened or clicked editor tab leftmost, so the window does not accumulate unbounded trees or tabs. This is window (React) work only: it adds no new core command, permission or stored setting.",
+  "roles": [
+    "Developer using the app on their own machine: works in workspaces, browses files from each workspace's Files row and from the bottom Home row, opens and switches editor files, and uses the sidebar controls."
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The sidebar no longer offers the file explorer as its own tab: the Workspaces | Files tab strip is gone and the expanded side pane shows the workspace list directly.",
+      "rationale": "The developer considers a separate Files tab a mistake because it competes with the workspace list instead of living inside it.",
+      "acceptance": [
+        "The expanded sidebar shows no Workspaces | Files tab strip and no Files tab.",
+        "Opening the sidebar shows the Home row and the workspace list without first choosing a section.",
+        "No blank panel remains where the Files tab used to render."
+      ],
+      "edgeCases": [
+        "A sidebar that ended a previous session with Files selected reopens on the workspace list, because that selection was session-only and is not restored.",
+        "The collapsed rail still expands into the single pane rather than into a tab strip."
+      ],
+      "pitfalls": [
+        "Removing the tab must not remove the explorer itself; it must stay reachable through the new rows.",
+        "Removing the tab must not break the top collapse button, the rail or the workspace roll-up."
+      ],
+      "rules": ["TAU-012", "USR-004"],
+      "facts": [
+        { "subject": "sidebar", "attribute": "Files tab", "op": "must-not", "value": "exist" }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Each workspace shows exactly one Files row below its terminals, and expanding that row reveals a file explorer rooted at that workspace's own root folder with the workspace name as its context.",
+      "rationale": "Files belong to the workspace they are worked on in, so the explorer should sit under that workspace's terminals rather than in a global tab.",
+      "acceptance": [
+        "A workspace with terminals shows them followed by exactly one Files row.",
+        "Expanding the row reveals the explorer for that workspace's own folder without leaving the workspace.",
+        "Two workspaces each expand their own Files row independently and each shows its own folder."
+      ],
+      "edgeCases": [
+        "A workspace with no terminals still shows the Files row beneath the empty terminal area.",
+        "A workspace whose folder is missing or unreadable still shows the Files row and reports the failure inside that row's explorer.",
+        "Expanding one workspace's Files row does not change which folder another workspace's row shows."
+      ],
+      "pitfalls": [
+        "Expanding files must not change the selected workspace or the main view.",
+        "One workspace's explorer must not be rooted at another workspace's folder."
+      ],
+      "rules": ["PERF-001", "TAU-012", "USR-003"],
+      "facts": [
+        { "subject": "workspace", "attribute": "Files rows", "op": "equals", "value": "1" },
+        { "subject": "workspace Files row", "attribute": "root", "op": "equals", "value": "the workspace's own root folder" }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Each workspace's Files row starts collapsed, and its explorer is created only when the row is first expanded, so no workspace folder is read until its Files row is opened.",
+      "rationale": "The developer asked for files to be collapsed by default so the sidebar stays focused on terminals until files are needed, and the existing explorer reads its root folder as soon as it mounts.",
+      "acceptance": [
+        "A workspace whose Files row has never been expanded shows it collapsed and mounts no explorer.",
+        "Clicking the collapsed Files row expands it and shows the workspace's explorer.",
+        "Collapsing an open row hides the explorer while the row stays in place, and expanding it again shows the same tree without re-reading the folder while it remains among the ten open explorers (R12)."
+      ],
+      "edgeCases": [
+        "A workspace with no files still shows the collapsed Files row rather than hiding it.",
+        "After a pane collapse and expand, the workspace's Files row keeps the state it had before."
+      ],
+      "pitfalls": [
+        "No workspace folder may be read while its Files row is collapsed.",
+        "Collapsing the row must not change which folder the explorer is rooted at."
+      ],
+      "rules": ["PERF-001", "USR-003"],
+      "facts": [
+        { "subject": "workspace Files row", "attribute": "initial expansion", "op": "equals", "value": "collapsed" },
+        { "subject": "workspace Files row explorer", "attribute": "creation", "op": "equals", "value": "on first expand" }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The expanded side pane has a single Collapse all control that folds every workspace and every Files row in one activation, shows whether everything is currently expanded, and expands them all again on a second activation.",
+      "rationale": "The developer asked for one action that folds every workspace instead of clicking each one.",
+      "acceptance": [
+        "The expanded side pane shows a Collapse all control with an accessible name.",
+        "One activation collapses every workspace and any expanded Files row in the list.",
+        "A second activation expands all workspaces and their Files rows again."
+      ],
+      "edgeCases": [
+        "Activating Collapse all when everything is already collapsed still leaves a clear, consistent state, and the control can expand everything again.",
+        "Workspaces scrolled out of view are collapsed too."
+      ],
+      "pitfalls": [
+        "Collapse all must not change which workspace is selected or which main view is shown.",
+        "Collapse all must not leave a Files row expanded inside a workspace it collapsed."
+      ],
+      "rules": ["TAU-012", "USR-001", "USR-002", "USR-003", "USR-006"],
+      "facts": [
+        { "subject": "Collapse all", "attribute": "scope", "op": "equals", "value": "every workspace and every Files row" },
+        { "subject": "Collapse all", "attribute": "mode", "op": "equals", "value": "toggle" }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "The old ways into the file explorer are removed rather than repointed: Ctrl+Shift+E does nothing, the command palette has no Show Files action, the collapsed rail has no Files button, and the help dialog names neither a Files shortcut nor a Files tab.",
+      "rationale": "The developer decided to drop these entry points instead of retargeting them, and the help text would otherwise promise a shortcut and tab that no longer exist.",
+      "acceptance": [
+        "Pressing Ctrl+Shift+E leaves the app on the view and state it was showing and raises no error.",
+        "The command palette lists no Show Files action.",
+        "The collapsed rail shows no Files button.",
+        "The help dialog contains no line naming Ctrl+Shift+E or a Files tab."
+      ],
+      "edgeCases": [
+        "A developer who still presses Ctrl+Shift+E out of habit sees nothing happen and no error message.",
+        "The other shortcuts (Ctrl+B, F5, Ctrl+Shift+P, Ctrl+Alt+T) still work unchanged."
+      ],
+      "pitfalls": [
+        "Removing the entry points must not make the explorer unreachable; each workspace's Files row and the Home row remain the ways in.",
+        "The help dialog must not keep a Files line that describes a shortcut or tab that no longer exists."
+      ],
+      "rules": ["TAU-012", "USR-003"],
+      "facts": [
+        { "subject": "Ctrl+Shift+E", "attribute": "effect", "op": "must", "value": "do nothing" },
+        { "subject": "command palette", "attribute": "Show Files action", "op": "must-not", "value": "exist" },
+        { "subject": "collapsed rail", "attribute": "Files button", "op": "must-not", "value": "exist" },
+        { "subject": "help dialog", "attribute": "Files shortcut or Files tab line", "op": "must-not", "value": "exist" }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "The sidebar shows a single Home row below every workspace, and expanding it reveals a file explorer rooted at the open loose file's folder while the editor view is active and at the user's home folder otherwise. The Home row that today sits at the top and switches the main view moves down and becomes this row, with its context labelled Home.",
+      "rationale": "The developer asked for one Home row at the bottom, folded like the others, so browsing the home folder and a loose file's neighbours lives in the same list as the workspaces instead of being a separate top entry.",
+      "acceptance": [
+        "Exactly one Home row appears, below the last workspace, and the old top Home row is gone.",
+        "The Home row starts collapsed and shows no explorer until it is expanded.",
+        "With a loose file open while the editor view is active, expanding the Home row shows an explorer rooted at that file's folder, labelled Home.",
+        "With no loose file open, expanding the Home row shows an explorer rooted at the user's home folder."
+      ],
+      "edgeCases": [
+        "Switching the editor's front tab to a loose file in another folder re-roots the Home row's explorer at that folder.",
+        "When the editor's front tab belongs to a workspace, or there is no file, the Home row shows the home folder.",
+        "A home folder the core cannot report still leaves the Home row visible rather than removing it."
+      ],
+      "pitfalls": [
+        "The Home row must not appear twice, once at the top and once at the bottom.",
+        "Expanding the Home row must not move the developer out of the workspace they were viewing.",
+        "The Home row must not show the home folder while a loose file is open in the active editor, nor a workspace's folder in place of the loose file's folder."
+      ],
+      "rules": ["PERF-001", "TAU-012", "USR-003"],
+      "facts": [
+        { "subject": "Home row", "attribute": "count", "op": "equals", "value": "1" },
+        { "subject": "Home row", "attribute": "position", "op": "equals", "value": "below the last workspace" },
+        { "subject": "Home row explorer root", "attribute": "when a loose file is open", "op": "equals", "value": "that loose file's folder" },
+        { "subject": "Home row explorer root", "attribute": "when no loose file is open", "op": "equals", "value": "the user's home folder" }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "The Home row follows a loose file only while the editor view is the active view and its front tab is that loose file; from the Home view or a workspace view it shows the user's home folder instead.",
+      "rationale": "The developer chose that the Home row shows a loose file's folder only while the editor is open, matching how the explorer behaves today.",
+      "acceptance": [
+        "With a loose file open in the editor and the editor view active, the Home row is rooted at that file's folder.",
+        "After switching to the Home view or to a workspace, the Home row is rooted at the user's home folder.",
+        "Returning to the editor with the same loose file again roots the Home row at that file's folder."
+      ],
+      "edgeCases": [
+        "A loose file left open in the background while another view is active does not decide the Home row's folder.",
+        "The front tab changes from one loose file to another while the editor is active, so the Home row follows the new file."
+      ],
+      "pitfalls": [
+        "The Home row must not keep a loose file's folder after the developer leaves the editor.",
+        "The Home row must not switch to a workspace's root for a loose file."
+      ],
+      "rules": ["TAU-012"],
+      "facts": [
+        { "subject": "Home row explorer root", "attribute": "loose file source", "op": "equals", "value": "the editor's front tab while the editor view is active" }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Collapse all folds only the workspaces and their Files rows; it does not change the expanded or collapsed state of the Home row.",
+      "rationale": "The Home row sits outside every workspace, and the developer assumed the collapse-all action covers the workspaces and their Files rows.",
+      "acceptance": [
+        "With the Home row expanded, activating Collapse all leaves the Home row expanded.",
+        "With the Home row collapsed, activating Collapse all and then expanding everything leaves the Home row collapsed."
+      ],
+      "edgeCases": [
+        "Collapse all while the Home row is the only item in the sidebar still works and leaves the Home row's own state alone."
+      ],
+      "pitfalls": [
+        "Collapse all must not silently fold the Home row in addition to the workspaces."
+      ],
+      "rules": ["TAU-012"],
+      "facts": [
+        { "subject": "Collapse all", "attribute": "Home row state", "op": "must-not", "value": "change" }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Fold state for workspaces, Files rows and the Home row is view state for the running session only: after a restart the sidebar opens with every workspace expanded, every Files row collapsed and the Home row collapsed.",
+      "rationale": "The old sidebar tab selection was session-only and the developer wants no new persistence for the relocated explorer.",
+      "acceptance": [
+        "Collapsing a workspace or expanding a Files row and then restarting the app leaves that workspace expanded, that Files row collapsed and the Home row collapsed.",
+        "After a restart no sidebar section or fold state from the previous session is restored."
+      ],
+      "edgeCases": [
+        "A pane collapse followed by a pane expand keeps the fold state for that session, but a restart does not."
+      ],
+      "pitfalls": [
+        "Fold state must not be saved and restored as if it were a user setting."
+      ],
+      "rules": ["PERF-001"],
+      "facts": [
+        { "subject": "sidebar fold state", "attribute": "persistence", "op": "must-not", "value": "survive a restart" }
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "The sidebar renders and shows the Home row even when there are no workspaces, so the side pane stays reachable with an empty workspace list.",
+      "rationale": "The Home row must work with zero workspaces, since today the sidebar is hidden when there are no apps and no explorer root and the Home row is now the only entry.",
+      "acceptance": [
+        "With no workspaces configured, the sidebar is shown with the Home row at the bottom.",
+        "Expanding the Home row with no workspaces reveals the home-folder explorer."
+      ],
+      "edgeCases": [
+        "An empty workspace list shows the Home row without a blank-looking pane above it.",
+        "The collapsed rail with no workspaces still expands into this pane."
+      ],
+      "pitfalls": [
+        "The sidebar must not stay hidden just because there are no workspaces.",
+        "The Home row must not disappear when the workspace list is empty."
+      ],
+      "rules": ["TAU-012", "USR-003"],
+      "facts": [
+        { "subject": "Home row", "attribute": "visibility with zero workspaces", "op": "equals", "value": "shown" }
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "The rest of the sidebar keeps working as before: the top collapse button still collapses the pane to the rail and back, the rail still selects workspaces, and each workspace's status roll-up still reflects its terminals.",
+      "rationale": "The change only relocates the explorer and removes its entry points; existing sidebar behaviour must not regress.",
+      "acceptance": [
+        "The top collapse button collapses to the rail and the rail's expand button reopens the pane.",
+        "Selecting a workspace or terminal in the sidebar still changes the main view as before.",
+        "Each workspace's status dot still matches the state of its executable terminals."
+      ],
+      "edgeCases": [
+        "Collapsing the pane while a Files row is expanded and reopening it keeps the workspace list and its fold state.",
+        "The rail's Workspaces button still shows the roll-up and expands the pane."
+      ],
+      "pitfalls": [
+        "Removing the Files tab plumbing must not remove the top collapse button, the rail or the workspace roll-up.",
+        "The sidebar must not lose the selected workspace when the pane collapses and expands."
+      ],
+      "rules": ["USR-004", "TAU-012", "USR-003"],
+      "facts": []
+    },
+    {
+      "id": "R12",
+      "text": "The sidebar keeps at most ten Files explorers open at once, counting every workspace's Files row and the Home row; when an eleventh is expanded, the least recently used open explorer is unloaded and its row returns to collapsed, so it re-reads its folder if expanded again.",
+      "rationale": "The builder chose a sliding window of the ten most recently used explorers so many workspaces do not keep many cached trees in memory; the rest stay reachable and re-read from disk when opened again.",
+      "acceptance": [
+        "With ten Files explorers open, expanding an eleventh unloads the least recently used one and opens the new one, so exactly ten stay open.",
+        "The unloaded row is collapsed; expanding it again lists its folder again while no file on disk is changed.",
+        "Re-expanding any of the ten most recently used rows shows its tree without a new folder listing.",
+        "With fewer than ten rows open, opening another unloads nothing."
+      ],
+      "edgeCases": [
+        "The Home row counts toward the ten and can be the row unloaded when an eleventh workspace Files row is expanded.",
+        "Re-opening the same row after it was unloaded is treated as the most recent use, so it is kept and the next least recently used row is the candidate for unloading.",
+        "A workspace whose folder has become unavailable still shows its row and reports the error inside that row when expanded."
+      ],
+      "pitfalls": [
+        "Unloading an explorer must not delete or change any file on disk.",
+        "Only an expand may count as use; a row that is shown collapsed initially must not consume a place in the window.",
+        "Unloading must hit the least recently used explorer, never a row the developer is currently looking at."
+      ],
+      "rules": ["PERF-001", "USR-003", "USR-004", "TAU-012"],
+      "facts": [
+        { "subject": "sidebar Files explorers", "attribute": "open at once", "op": "at-most", "value": "10", "unit": "explorers" },
+        { "subject": "sidebar explorer eviction", "attribute": "victim", "op": "equals", "value": "the least recently used open explorer" }
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "The editor keeps at most ten open file tabs across all strips; opening a file when ten are open first closes the least recently used tab, whose file stays on disk and whose unsaved text goes to the editor's bin, and each strip orders its tabs most recently opened or clicked first so that tab is leftmost.",
+      "rationale": "The builder asked for only the last ten files to stay open and for the most recently clicked tab to sit leftmost, so a developer always finds their most-used files quickly without the window accumulating unbounded tabs.",
+      "acceptance": [
+        "Opening an eleventh file when ten tabs are open leaves exactly ten open: the least recently used tab closes and the new file's tab appears.",
+        "The closed tab's file remains on disk and, if it had unsaved text, that text can be restored from the editor's bin.",
+        "After opening or clicking a tab, that tab is leftmost in its strip; clicking an existing tab moves it to the leftmost position without closing anything.",
+        "With fewer than ten tabs open, opening a file closes nothing."
+      ],
+      "edgeCases": [
+        "Opening a file that is already open selects it and moves it leftmost rather than creating a duplicate tab or closing another tab.",
+        "A workspace-owned file and a loose file count toward the same ten and are evicted by the same least-recently-used rule.",
+        "A tab with unsaved changes that is closed to honour the limit is recoverable from the bin exactly as one closed by hand.",
+        "Tabs restored when the app starts count toward the ten and are trimmed to the ten most recently used, with the older ones closed to the bin."
+      ],
+      "pitfalls": [
+        "The limit must never delete a file from disk.",
+        "Closing a tab to make room must not lose unsaved text: it goes to the bin as it does when closed by hand.",
+        "Opening a file that is already open must not create a second tab for it.",
+        "Reordering must not change which tab is selected or which workspace strip owns a file."
+      ],
+      "rules": ["PERF-001", "USR-003", "USR-004"],
+      "facts": [
+        { "subject": "editor open file tabs", "attribute": "open at once", "op": "at-most", "value": "10", "unit": "tabs" },
+        { "subject": "editor tab order", "attribute": "leftmost", "op": "equals", "value": "the most recently opened or clicked tab" },
+        { "subject": "editor tab eviction", "attribute": "victim", "op": "equals", "value": "the least recently used tab" }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Changing how files are opened, edited, renamed, moved or deleted from the explorer.",
+    "Browsing a workspace-owned editor tab from the Home row; workspace-owned files stay under that workspace's Files row.",
+    "Preserving a tree's expanded state when the Home row re-roots, which is accepted as it behaves today.",
+    "Any new rule for choosing an explorer root beyond the workspace and Home rules above.",
+    "Persisting the old sidebar tab selection or any new fold state across restarts.",
+    "Sharing a sidebar or workspace with another person.",
+    "Auto-saving unsaved edits into the user's original files when a tab is closed to honour the ten-tab limit; the existing bin and snapshot keep them recoverable instead."
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "Collapsed rows do no file-system work: opening the sidebar with a few dozen workspaces reads no workspace folder, and at most ten sidebar explorers and ten editor tabs are kept open at once so memory stays bounded.",
+      "acceptance": "With about 40 workspaces and every Files row collapsed, no explorer folder listing is requested; expanding one workspace's Files row requests only that workspace's folder; after opening more than ten Files rows the open count stays at ten, and after opening more than ten editor files the open tab count stays at ten."
+    },
+    {
+      "area": "accessibility",
+      "statement": "Every Files row, the Home row and the Collapse all control has an accessible name, is operable by keyboard with a visible focus, exposes its expanded or collapsed state, and never relies on colour alone.",
+      "acceptance": "Using only the keyboard, a developer can expand and collapse each Files row and the Home row and activate Collapse all; a screen reader announces each row's name and whether it is expanded."
+    },
+    {
+      "area": "reliability",
+      "statement": "A missing or unreadable workspace or home folder is reported inside that row's explorer without stopping the rest of the sidebar, and the automated suite is updated for this change and passes.",
+      "acceptance": "Pointing a workspace at a folder that does not exist shows the explorer's error in that row while other workspaces still expand; the four tests that pinned the Files tab or Ctrl+Shift+E are rewritten and no test still asserts them; new tests cover the collapsed Files rows, panels not mounted while collapsed, each row's root, the Home row's loose-else-home root, the Home row with zero workspaces, Collapse all, the ten-explorer limit and the ten-tab most-recent-first limit; `npm test` passes."
+    },
+    {
+      "area": "security",
+      "statement": "No new file-system access, permission or startup work is added: each explorer reads only inside the folder it is rooted at, through the app's existing explorer commands, and the change adds no new core command or Tauri capability.",
+      "acceptance": "Expanding a workspace row lists only that workspace's folder and attempts no read outside it; no new Tauri capability or permission entry is introduced; no new core command is added."
+    }
+  ],
+  "risks": [
+    "The ten-tab editor limit and most-recent-first ordering are a larger change than the sidebar relocation the request described, and they change existing editor behaviour already merged to master, so characterization tests of the current editor behaviour are required before the change (USR-004).",
+    "Auto-closing the least recently used tab can surprise a developer; the unsaved text is preserved in the existing bin and the file stays on disk, but the tab itself is gone until the developer restores it.",
+    "The Home row re-roots when the front tab becomes a loose file in another folder, discarding that tree's expanded state and selection, as today; the developer did not ask to preserve it.",
+    "The Home row follows only the editor's front tab while the editor view is active; a loose file left open in the background does not affect it.",
+    "Keeping a Files explorer mounted while it is among the ten most recently expanded trades memory for instant reopening; beyond ten the oldest tree is unloaded and re-reads when reopened.",
+    "Four existing test files pin the Files tab or shortcut and must be rewritten with the feature; a missed pin will fail the suite.",
+    "The developer did not specify the collapse-all control's exact placement, wording or icon; the implementation follows the default recorded here."
+  ],
+  "tensions": [
+    {
+      "requirements": ["R3", "R12"],
+      "scenario": "A developer with forty workspaces expands more than ten Files rows. R3 lets an open row be collapsed and reopened with its tree intact and no new folder read, but R12 keeps only the ten most recently used explorers open, so an older row is unloaded and re-reads its folder the next time it is opened; the more trees kept mounted, the fewer re-reads, and the more memory the sidebar uses."
+    }
+  ],
+  "glossary": [
+    "Workspace: a named group of terminals, with its own root folder, shown in the sidebar.",
+    "Files row: the collapsed entry beneath a workspace's terminals that reveals that workspace's own file explorer.",
+    "Home row: the collapsed entry at the bottom of the sidebar that reveals the active loose file's folder, or the user's home folder when no loose file is open in the active editor.",
+    "Loose file: a file opened in the editor that does not belong to any workspace.",
+    "Collapse all: the side-pane control that folds every workspace and its Files row in one action.",
+    "Fold state: whether a workspace, Files row or the Home row is expanded or collapsed; view state for the session only.",
+    "Open-explorer window: the ten most recently expanded Files explorers (workspace rows plus the Home row) that stay mounted; older ones unload and re-read when opened again.",
+    "Editor tab window: the ten most recently opened or clicked file tabs the editor keeps across all strips; older ones close to the bin while their files stay on disk."
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "A single developer uses the app on their own machine; there are no other roles, sharing or sign-in."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "Each workspace's Files row lists that workspace's own root folder; the Home row lists the active loose file's parent folder while the editor view is active, otherwise the user's home folder. The ten-explorer and ten-tab windows are view state; no new stored fields are introduced, and editor files and unsaved text keep using the existing editor store and bin."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "The sidebar only exposes the local user's own workspaces, files and editor tabs; no sharing or record ownership exists."
+    },
+    {
+      "topic": "validation",
+      "status": "not-applicable",
+      "note": "No text or form input is added; the change relocates explorer controls, removes entry points and bounds open explorers and tabs. Folder-missing behaviour is covered under states and reliability."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "Settled: the Home row follows a loose file's folder only while the editor is active; rows are collapsed by default and mount on first expand; a missing folder is reported in its row; the sidebar shows with zero workspaces; an eleventh sidebar explorer unloads the least recently used (R12); an eleventh editor tab closes the least recently used (R13)."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "The change creates no records, so double submits and duplicate records do not arise; opening a file that is already open selects its existing tab rather than duplicating it (R13)."
+    },
+    {
+      "topic": "volume",
+      "status": "answered",
+      "note": "The builder chose both limits: the sidebar keeps at most ten Files explorers open (workspace rows plus the Home row) and the editor keeps at most ten file tabs, each ordered most recently used first, with the least recently used evicted beyond ten."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "No delete action is added or changed; collapsing is view state, and evicting a tab to honour the limit closes it to the bin while its file stays on disk, so it is recoverable rather than deleted."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "Only local workspace, terminal, file and tab names are shown; no personal or sensitive data handling is involved."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "Accessibility follows TAU-012 (named controls, keyboard operation, visible focus, state not shown by colour alone), performance follows PERF-001 (collapsed rows read no folder; open explorers and tabs are capped at ten), and reliability requires the existing explorer's error and empty behaviour to be kept with a passing, updated suite."
+    }
+  ],
+  "assumptions": [
+    "A single developer uses the app on their own machine; there are no other roles, sharing or sign-in.",
+    "Typical use is up to a few dozen workspaces, each with a handful of terminals and a normal project tree; folder contents are read only when a row is expanded.",
+    "The relocated explorers keep the existing explorer's empty, loading, error and missing-folder behaviour; accessibility follows TAU-012 and performance follows PERF-001.",
+    "Collapse all folds the workspaces and their Files rows only and leaves the Home row's own fold state alone, matching the conversation's assumption.",
+    "Collapse all is a toggle labelled 'Collapse all' with an accessible expanded state, placed with the expanded side pane's other top controls (beside the pane collapse button); its icon is decorative.",
+    "A workspace's Files row and the Home row are read on first expand; a workspace itself starts expanded, while every Files row and the Home row start collapsed.",
+    "Fold state is session-only: no sidebar tab selection or fold state is persisted across restarts.",
+    "The ten-item sidebar window counts every Files explorer (workspace rows and the Home row) together, and the ten-item editor window counts open file tabs across every strip together.",
+    "The editor keeps its existing per-workspace grouping; most-recent-first ordering applies within each strip, so the tab opened or clicked most recently appears leftmost in its strip.",
+    "A tab closed to honour the ten-tab limit uses the existing close path, so its unsaved text goes to the existing bin and its file stays on disk; no working-directory cache and no silent overwrite of the user's file is added."
+  ]
+}

@@ -1,7 +1,17 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { isExecutable, rollup, type AppDef, type Rollup, type TermState } from "../../state/model";
 import { StatusDot } from "../terminals/StatusDot";
 import styles from "./Sidebar.module.css";
+
+/** The session-only fold state for one workspace: the group and its Files row. */
+export interface WorkspaceFold {
+  collapsed?: boolean;
+  filesMounted?: boolean;
+  filesOpen?: boolean;
+}
+
+/** Stable id so a Files row can point its aria-controls at the panel it opens (R2, R3). */
+export const filesPanelId = (workspaceId: string): string => `sidebar-files-${workspaceId}`;
 
 /** The workspace status dot shows only what Start all / Stop all would act on (R11). */
 export function workspaceRollup(workspace: AppDef, stateOf: (terminalId: string) => TermState): Rollup {
@@ -26,15 +36,21 @@ interface Props {
   /** Adds a Home entry at the top when provided. */
   onHome?: () => void;
   homeActive?: boolean;
-  /** Which workspaces are folded. Owned by Sidebar so it survives a pane collapse/expand. */
-  collapsed: Record<string, boolean>;
+  /** Which workspaces and Files rows are folded. Owned by Sidebar so it survives a pane collapse. */
+  folds: Record<string, WorkspaceFold>;
   onToggleCollapsed: (workspaceId: string) => void;
+  onToggleFiles: (workspaceId: string) => void;
+  /**
+   * Builds one workspace's explorer on first expand (R3). The returned node stays mounted while the
+   * row is closed and is hidden by its wrapper, so a closed row reads no folder.
+   */
+  renderExplorer?: (workspaceId: string, active: boolean) => ReactNode;
 }
 
 /**
- * The Workspaces tab's content: the Home row and every workspace with its terminals, exactly as the
- * sidebar showed it before the tabs. Memoised so switching to Files and back never reconciles
- * the (possibly 500-row) list (R1, R2, R4).
+ * The expanded pane's content: the Home row and every workspace with its terminals followed by
+ * exactly one Files row (R1, R2). Memoised so an App update never reconciles the (possibly 500-row)
+ * list without cause.
  */
 export const SidebarWorkspaces = memo(function SidebarWorkspaces({
   workspaces,
@@ -45,8 +61,10 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
   onSelectTerminal,
   onHome,
   homeActive,
-  collapsed,
+  folds,
   onToggleCollapsed,
+  onToggleFiles,
+  renderExplorer,
 }: Props) {
   return (
     <>
@@ -56,7 +74,10 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
         </button>
       )}
       {workspaces.map((workspace) => {
-        const isCollapsed = collapsed[workspace.id];
+        const fold = folds[workspace.id] ?? {};
+        const isCollapsed = !!fold.collapsed;
+        const filesMounted = !!fold.filesMounted;
+        const filesOpen = !!fold.filesOpen;
         return (
           <div key={workspace.id} className={styles.group}>
             <div className={`${styles.appRow} ${workspace.id === selectedWorkspaceId ? styles.selected : ""}`}>
@@ -73,19 +94,43 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
                 <StatusDot rollup={workspaceRollup(workspace, stateOf)} />
               </button>
             </div>
-            {!isCollapsed &&
-              workspace.terminals.map((t) => (
+            {!isCollapsed && (
+              <>
+                {workspace.terminals.map((t) => (
+                  <button
+                    key={t.id}
+                    className={`${styles.termRow} ${
+                      workspace.id === selectedWorkspaceId && t.id === selectedTerminalId ? styles.termSelected : ""
+                    }`}
+                    onClick={() => onSelectTerminal(workspace.id, t.id)}
+                  >
+                    <StatusDot state={stateOf(t.id)} />
+                    <span className={styles.nameText}>{t.name}</span>
+                  </button>
+                ))}
                 <button
-                  key={t.id}
-                  className={`${styles.termRow} ${
-                    workspace.id === selectedWorkspaceId && t.id === selectedTerminalId ? styles.termSelected : ""
-                  }`}
-                  onClick={() => onSelectTerminal(workspace.id, t.id)}
+                  className={styles.filesRow}
+                  aria-label={`Files for ${workspace.name}`}
+                  aria-expanded={filesOpen}
+                  aria-controls={filesPanelId(workspace.id)}
+                  onClick={() => onToggleFiles(workspace.id)}
                 >
-                  <StatusDot state={stateOf(t.id)} />
-                  <span className={styles.nameText}>{t.name}</span>
+                  <span className={styles.filesChevron} aria-hidden="true">
+                    {filesOpen ? "▾" : "▸"}
+                  </span>
+                  <span className={styles.nameText}>Files</span>
                 </button>
-              ))}
+              </>
+            )}
+            {/* Kept mounted even while its workspace is folded, so Collapse all can expand again
+                without re-reading the folder (R3, R4). */}
+            <div
+              id={filesPanelId(workspace.id)}
+              className={styles.filesBody}
+              hidden={isCollapsed || !filesMounted || !filesOpen}
+            >
+              {filesMounted ? renderExplorer?.(workspace.id, filesOpen) : null}
+            </div>
           </div>
         );
       })}

@@ -145,7 +145,7 @@ describe("CommandPalette", () => {
     expect(dialog).not.toHaveTextContent("F5");
   });
 
-  it("R9: the help lists Show Files with Ctrl+Shift+E", () => {
+  it("R5: the help no longer lists Show Files or Ctrl+Shift+E", () => {
     render(
       <HelpDialog
         version="2.2.0"
@@ -160,8 +160,9 @@ describe("CommandPalette", () => {
       />,
     );
     const dialog = screen.getByRole("dialog", { name: "Help" });
-    expect(dialog).toHaveTextContent("Show Files");
-    expect(dialog).toHaveTextContent("Ctrl+Shift+E");
+    expect(dialog).not.toHaveTextContent("Show Files");
+    expect(dialog).not.toHaveTextContent("Ctrl+Shift+E");
+    expect(dialog).not.toHaveTextContent(/Files tab/);
   });
 
   it("R7: the help text calls the registered concept a Workspace, never an App or Project", () => {

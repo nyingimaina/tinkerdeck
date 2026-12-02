@@ -2,7 +2,7 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 15,
+      "count": 23,
       "runs": [
         "20261126-075013",
         "20261126-163957",
@@ -11,24 +11,26 @@
         "20261129-064257",
         "20261129-085447",
         "20261130-085504",
-        "20261130-155840"
+        "20261130-155840",
+        "20261202-091102"
       ],
-      "lastDescription": "After \u0060hakiri --models\u0060 exits normally, models::run joins its inherited stdout/stderr pipes with no timeout; if a surviving descendant holds those pipes open the join never returns, leaking threads and permanently starving the process-wide ",
-      "lastFile": "src-tauri/src/features/hakiri/models.rs"
+      "lastDescription": "A pathological workspace (one directory with hundreds of thousands of children, or a wide tree of directories) makes the walk push an unbounded number of PathBufs and run for an unbounded time before any file cap is hit, exhausting memory/C",
+      "lastFile": "src-tauri/src/features/explorer/walk.rs"
     },
     {
       "rule": "USR-006",
-      "count": 7,
+      "count": 8,
       "runs": [
         "20261126-115005",
         "20261127-072115",
         "20261129-064257",
         "20261129-085447",
         "20261130-054025",
-        "20261202-043047"
+        "20261202-043047",
+        "20261202-091102"
       ],
-      "lastDescription": "The Home row\u0027s only visual affordance for folding its explorer is a frozen question mark, so sighted users cannot tell whether the row is open and the control looks broken. Replace it with the same chevron glyphs the Files row uses (\u25BE open ",
-      "lastFile": "src/features/apps/SidebarWorkspaces.tsx"
+      "lastDescription": "After a search reveal, a workspace-owned previewable file is permanently stuck in Raw: the strip\u0027s Preview control silently does nothing and overrides the user\u0027s explicit mode choice, so rawAfterReveal is never unpinned in the controlled (w",
+      "lastFile": "src/features/editor/EditorSurface.tsx"
     },
     {
       "rule": "USR-004",
@@ -177,11 +179,12 @@
     },
     {
       "path": "src/App.shortcuts.test.tsx",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261126-115005"
+        "20261126-115005",
+        "20261202-091102"
       ],
-      "lastDescription": "R6\u0027s edge case \u0022Pressing F5 twice quickly does not leave the app half-started or start a terminal twice\u0022 and the reliability acceptance \u0022Pressing F5 rapidly during an in-progress start or stop leaves the app in a single, consistent started ",
+      "lastDescription": "The end-to-end path from a chosen search hit to editor.openAt(path, line) is unproven, so \u0027opens that file with the view positioned at the matching line\u0027 could break without a failing test.",
       "lastRule": ""
     },
     {
@@ -479,6 +482,60 @@
       ],
       "lastDescription": "The Home row\u0027s only visual affordance for folding its explorer is a frozen question mark, so sighted users cannot tell whether the row is open and the control looks broken. Replace it with the same chevron glyphs the Files row uses (\u25BE open ",
       "lastRule": "USR-006"
+    },
+    {
+      "path": "src-tauri/src/features/explorer/walk_commands.rs",
+      "count": 3,
+      "runs": [
+        "20261202-091102"
+      ],
+      "lastDescription": "The cancellation registry leaks one entry per search or keystroke that is superseded, so memory does not return to its starting level after ten searches (the performance NFR\u0027s explicit check) and grows for the life of the window. A window s",
+      "lastRule": "USR-003"
+    },
+    {
+      "path": "src/features/editor/EditorSurface.tsx",
+      "count": 2,
+      "runs": [
+        "20261202-091102"
+      ],
+      "lastDescription": "After a search reveal, a workspace-owned previewable file is permanently stuck in Raw: the strip\u0027s Preview control silently does nothing and overrides the user\u0027s explicit mode choice, so rawAfterReveal is never unpinned in the controlled (w",
+      "lastRule": "USR-006"
+    },
+    {
+      "path": "src-tauri/src/features/explorer/walk.rs",
+      "count": 4,
+      "runs": [
+        "20261202-091102"
+      ],
+      "lastDescription": "A pathological workspace (one directory with hundreds of thousands of children, or a wide tree of directories) makes the walk push an unbounded number of PathBufs and run for an unbounded time before any file cap is hit, exhausting memory/C",
+      "lastRule": "USR-003"
+    },
+    {
+      "path": "src/features/finder/WorkspaceSearch.test.tsx",
+      "count": 2,
+      "runs": [
+        "20261202-091102"
+      ],
+      "lastDescription": "That the same scope control appears in the search panel and that both surfaces reflect one shared state is unproven; omitting ScopeToggle from WorkspaceSearch.tsx:61 would not fail any test.",
+      "lastRule": ""
+    },
+    {
+      "path": "src-tauri/tests/explorer_find.rs",
+      "count": 1,
+      "runs": [
+        "20261202-091102"
+      ],
+      "lastDescription": "The performance acceptance (50,000 files, results under 3 s, Escape under 200 ms, memory back to baseline after ten searches) has no test at all.",
+      "lastRule": "USR-003"
+    },
+    {
+      "path": "src/features/finder/QuickOpen.test.tsx",
+      "count": 1,
+      "runs": [
+        "20261202-091102"
+      ],
+      "lastDescription": "The R1 edge case \u0027the picker never opens the operating-system file chooser\u0027 is uncovered.",
+      "lastRule": ""
     }
   ],
   "absorbed": [
@@ -503,7 +560,8 @@
     "20261201-120106",
     "20261201-184346",
     "20261202-043047",
-    "20261202-060008"
+    "20261202-060008",
+    "20261202-091102"
   ],
   "promotionAsked": {}
 }

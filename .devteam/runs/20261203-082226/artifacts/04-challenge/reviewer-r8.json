@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "src-tauri/src/features/shell_integration/mod.rs:38 captures `$?` as the first statement, line 39 reads LASTEXITCODE, lines 41-45 emit `633;D` with a code only for a real code and otherwise emit `633;D` with no verdict, and line 52 clears LASTEXITCODE so a native code never carries into a later cmdlet. The user prompt is preserved via `$function:prompt` capture and re-invocation (lines 36, 47-51). Verified with a real pwsh run: a failing Get-Item emits `633;D` (no code), `cmd /c exit 7` emits `633;D;7`, and the following successful Get-Date emits `633;D` (no stale 5/7). The repo tests src-tauri/tests/shell_integration.rs:189,221,256,281 also pass (11/11 shell_integration tests green)."
+    },
+    {
+      "id": "REV-3",
+      "status": "fixed",
+      "evidence": "src-tauri/src/features/shell_integration/mod.rs:21 now sets BASH_PS0 to raw prompt escapes (`\\033]133;B\\a\\033]133;C\\a`) instead of a literal printf command, and the comment explains PS0 is displayed like a prompt, not executed. Verified with a real interactive Git Bash run using the shipped PS0: 133;B and 133;C are emitted, td-hello runs, and no literal 'printf' appears. The test src-tauri/tests/shell_integration.rs:120 (r6_git_bash_ps0_emits_marks_without_showing_a_printf_command) passes against the real shell."
+    }
+  ]
+}

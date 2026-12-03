@@ -1,0 +1,35 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/shell_integration/mod.rs",
+      "line": 27,
+      "evidence": "R6 acceptance says a non-zero exit is shown as failed and the edge cases forbid a wrong verdict. POWERSHELL_HOOK does `$__tdCode = $global:LASTEXITCODE` (line 26) and only then tests `$?` (line 27). A failed PowerShell cmdlet (e.g. `Get-Item C:\\missing`) leaves LASTEXITCODE unset/stale; the assignment itself sets `$?` to $true, so the hook emits `OSC 633;D;0` and the Console reports Succeeded. Reproduced in pwsh 7: after the failed cmdlet `$?` is False, but after the hook's assignment `$?` is True and `$__tdCode` is empty, so `emitted=0`. The only R6 hook tests (src-tauri/tests/shell_integration.rs, r6_powershell_and_pwsh_consoles_get_an_osc_633_hook) assert the args contain \"633\"/\"prompt\" and never execute the hook, so they pass with the wrong verdict; no test would fail if PowerShell success/failure reporting broke.",
+      "description": "A failed cmdlet in a PowerShell/pwsh Console is reported as Succeeded (wrong verdict) because the hook reads `$?` after an assignment; the acceptance that a non-zero/failing command shows failed is not met or proven for PowerShell."
+    },
+    {
+      "cites": "USR-006",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/shell_integration/mod.rs",
+      "line": 19,
+      "evidence": "BASH_PS0 is set to `printf '\\033]133;B\\a\\033]133;C\\a'`. PS0 is a bash prompt string, not a command, so bash expands the escapes (emitting the OSC B/C marks) but also prints the surrounding literal text. Captured from git bash 5.2: the terminal receives `printf '` + ESC]133;B BEL + ESC]133;C BEL + `'` before each command's output, i.e. stray \"printf ''\" on screen. The R6 Git Bash/WSL tests only assert the env value contains \"133;\", not what the Console renders.",
+      "description": "Git Bash and WSL Consoles now show stray `printf ''` text before every command because the PS0 hook is a literal printf wrapped in a prompt string; completion still works but the output is polluted."
+    },
+    {
+      "cites": "R8",
+      "severity": "advisory",
+      "file": "src-tauri/src/lib.rs",
+      "line": 127,
+      "evidence": "The app-started terminal notification path is the Runtime emitter closure calling `long_tasks.observe(&payload.terminal_id, task_event(&payload.state), Instant::now())` and `notifications::emit_installed(&task)` at src-tauri/src/lib.rs:125-135. No test drives this observer or `task_event`; src-tauri/tests/notifications.rs only calls `TaskNotifications::observe` directly. If the wiring stopped calling observe (or task_event mapped Running wrongly) every test would still pass.",
+      "description": "R8 acceptance 1 (an app-started terminal that runs a minute and finishes raises one notification) is only proven at the rule level, not through the emitter wiring that actually produces it; existing proof is thin for this path."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src/App.zen.preserve.test.tsx:117 now has 'R9: a live taskbar update keeps a hidden terminal's output instance and the visible terminal's focus'. It visits Beta, returns to Qonsol so Beta's host is hidden, focuses the visible host, then fires a terminal state change through the captured onTerminalState callback; it asserts the taskbar entry re-labels to Starting (a real update), the hidden host keeps the same data-instance and data-visible=false, the visible host keeps its instance and data-visible=true, document.activeElement is still the visible host, and no start/stop/restart is called. I ran it (npm vitest, 4/4 in that file, 38/38 across the five touched suites) and it passes."
+    }
+  ]
+}

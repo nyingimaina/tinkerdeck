@@ -7,6 +7,8 @@ import { isAppShortcut } from "../../shared/shortcuts";
 import { isUp, type TermState } from "../../state/model";
 import { terminalTheme } from "../../themes/terminal";
 import type { Theme } from "../../themes/types";
+import { ConsoleCompletion } from "./ConsoleCompletion";
+import { useConsoleCompletion } from "./useConsoleCompletion";
 import styles from "./TerminalHost.module.css";
 
 interface Props {
@@ -33,6 +35,7 @@ export function TerminalHost({ appId, terminalId, visible, state, theme, palette
   const fit = useRef<FitAddon | null>(null);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
+  const completion = useConsoleCompletion(terminalId);
 
   const doFit = () => {
     const el = box.current;
@@ -95,6 +98,20 @@ export function TerminalHost({ appId, terminalId, visible, state, theme, palette
 
     void attachTerminal(appId, terminalId, (bytes) => t.write(bytes)).catch(() => {});
 
+    // Shell-integration marks arrive through xterm's own OSC callbacks; no per-byte parsing (R6).
+    const oscHandlers: { dispose: () => void }[] = [];
+    const parser = (
+      t as unknown as {
+        parser?: {
+          registerOscHandler?: (ident: number, cb: (data: string) => boolean) => { dispose: () => void };
+        };
+      }
+    ).parser;
+    if (parser?.registerOscHandler) {
+      oscHandlers.push(parser.registerOscHandler(133, (data) => completion.onOsc(133, data)));
+      oscHandlers.push(parser.registerOscHandler(633, (data) => completion.onOsc(633, data)));
+    }
+
     let timer: number | undefined;
     const ro = new ResizeObserver(() => {
       window.clearTimeout(timer);
@@ -106,6 +123,7 @@ export function TerminalHost({ appId, terminalId, visible, state, theme, palette
     return () => {
       window.clearTimeout(timer);
       ro.disconnect();
+      for (const handler of oscHandlers) handler.dispose();
       t.dispose();
       term.current = null;
       fit.current = null;
@@ -132,6 +150,7 @@ export function TerminalHost({ appId, terminalId, visible, state, theme, palette
   return (
     <div className={`${styles.host} ${visible ? "" : styles.hidden}`} data-terminal={terminalId}>
       <div ref={box} className={`${styles.term} ${up ? "" : styles.dim}`} />
+      <ConsoleCompletion completion={completion.state} />
       {!up && (
         <div className={styles.banner} role="status">
           {state.kind === "exited" && <span>Process exited with code {state.code}. Press Start to run again.</span>}

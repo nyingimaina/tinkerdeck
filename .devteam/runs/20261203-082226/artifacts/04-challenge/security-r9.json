@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "src-tauri/capabilities/default.json:6-9 now grants only \"core:default\" and \"dialog:allow-open\" to the \"main\" window; it no longer contains \"notification:default\" or any other notification:* permission. Nothing in the window needs one: src/api/notifications.ts:15-16 invokes the app's own notify_console_finished command, and the toast is raised in Rust by TauriNotifier::show (src-tauri/src/lib.rs:50-60) through app.notification().builder().show(), which on desktop resolves to the plugin's NotificationBuilder::show (tauri-plugin-notification-2.8.1 desktop.rs:435-439) and performs no webview ACL check. The plugin is still registered (lib.rs:95) so the Rust toast works. A regression test, src-tauri/tests/notifications.rs:211-228 (sec1_the_window_is_not_granted_webview_notification_permissions), reads the capability file and fails if any notification:* permission returns. The over-broad capability is gone."
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "summary": "The plan is mostly consistent, but it places new code in old files without the compatibility justification, drops success/failure from the Console notification, and omits the required src/api command test.",
+  "conflicts": [
+    {
+      "requirement": "R6",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design's scope puts new code in old files (ConsoleNotifyCommand in src-tauri/src/commands.rs, ShellLaunchSpec in shells.rs, TerminalExitNotifier in runtime.rs) and conditionally edits src/App.tsx, yet it never states why the new features/shell_integration and features/notifications modules plus an adapter cannot meet R6/R8, nor names characterization tests that freeze those old files' behaviour first; 'where the related code is' is explicitly not a reason.",
+      "evidence": "Design scope: \"src-tauri/src/shells.rs\", \"src-tauri/src/runtime.rs\", \"src-tauri/src/commands.rs\", \"src/App.tsx\"; components: \"ConsoleNotifyCommand\", \"path\": \"src-tauri/src/commands.rs\"; impact: \"src/App.tsx zen layout boundary if the focus test exposes a gap\". Compatibility layer: \"Old areas are touched only for a very valid technical reason: the design must say why the requirement cannot be met by new code plus an adapter in the new place ... and that the old behaviour gets tests first. Convenience, 'it is where the related code is', and 'it is smaller' are not reasons.\""
+    },
+    {
+      "requirement": "R8",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "R8 says the notification carries success or failure when the exit code is known, but the design routes only finish plus elapsed time for Console commands to Rust; the parsed Console verdict never reaches the toast, so a Console command's OS notification cannot report success or failure.",
+      "evidence": "R8: \"the app raises a Windows OS notification that it finished (with success or failure when the exit code is known)\". Design summary: \"Console commands hand finish plus elapsed time from the window to a thin command that applies the same 60-second filter.\" A5: \"the finish and duration must cross the typed boundary once.\""
+    },
+    {
+      "requirement": "R8",
+      "against": "TAU-011",
+      "kind": "rule",
+      "owner": "design",
+      "why": "The design adds a new Rust command (notify_console_command) and its typed wrapper but plans no test of src/api against the command's shape, which TAU-011 requires for every new command.",
+      "evidence": "TAU-011: \"a test of src/api itself against the shape of the Rust commands. Every new command, screen and rule has a test that fails without it.\" Design adds: \"notify_console_command Tauri command and its typed src/api wrapper\" and component \"TypedNotificationApi\" at \"src/api/tauri.ts\"; the only test components are TerminalHost.completion.test.tsx, shellMarks.test.ts, shell_integration.rs and notifications.rs, with no src/api test in scope."
+    }
+  ]
+}

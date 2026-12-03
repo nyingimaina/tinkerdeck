@@ -20,21 +20,57 @@ mod paths;
 mod ready;
 mod ring;
 pub mod runtime;
-mod shells;
-mod state;
+pub mod shells;
+pub mod state;
 mod themes;
 mod themes_cmds;
 mod update;
 
 use commands::AppState;
+use features::notifications::{self, TaskEvent, TaskNotifications};
 use parking_lot::Mutex;
 use runtime::Runtime;
+use state::TermState;
 use std::sync::Arc;
+use std::time::Instant;
 use tauri::{Emitter, Manager, WindowEvent};
+use tauri_plugin_notification::NotificationExt;
 
 #[derive(Clone, serde::Serialize)]
 struct CloseRequested {
     running: usize,
+}
+
+/// Raises the long-task finish toast through the Tauri notification plugin (R8, A3). A blocked or
+/// missing permission returns an error that the feature logs; the task has already finished.
+struct TauriNotifier {
+    app: tauri::AppHandle,
+}
+
+impl notifications::Notifier for TauriNotifier {
+    fn show(&self, notification: &notifications::Notification) -> Result<(), String> {
+        self.app
+            .notification()
+            .builder()
+            .title(&notification.title)
+            .body(&notification.body)
+            .show()
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// Map a terminal transition to the notification feature's event (R8, A4). Recording starts at
+/// Running and only a natural finish (Exited, or exit-0 Detached) can raise a toast.
+fn task_event(state: &TermState) -> TaskEvent {
+    match state {
+        TermState::Running => TaskEvent::Running,
+        TermState::Exited { code } => TaskEvent::Exited { code: *code },
+        TermState::Detached => TaskEvent::Detached,
+        TermState::Stopped
+        | TermState::Starting
+        | TermState::Stopping
+        | TermState::FailedToStart { .. } => TaskEvent::NotRunning,
+    }
 }
 
 pub fn run() {
@@ -56,6 +92,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let dir = app.path().app_config_dir()?;
             logger::init(&dir);
@@ -80,8 +117,20 @@ pub fn run() {
                 }
             };
             let config = config::ConfigStore::load(&dir);
+            // The one process-wide notifier, installed once; without it a finish is still recorded
+            // and the task still runs (R8, A3).
+            notifications::install_notifier(Arc::new(TauriNotifier { app: app.handle().clone() }));
+            let long_tasks = TaskNotifications::new();
             let handle = app.handle().clone();
             let rt = Runtime::new(Arc::new(move |payload| {
+                // The finish is the trigger: a Running record, then one natural finish event (R8, A4).
+                if let Some(task) = long_tasks.observe(
+                    &payload.terminal_id,
+                    task_event(&payload.state),
+                    Instant::now(),
+                ) {
+                    notifications::emit_installed(&task);
+                }
                 let _ = handle.emit("terminal-state", payload);
             }));
             rt.spawn_flusher();
@@ -212,6 +261,7 @@ pub fn run() {
             features::hakiri::commands::hakiri_models,
             features::hakiri::commands::set_hakiri_commit_message_model,
             features::hakiri::commands::set_hakiri_executable,
+            features::notifications::commands::notify_console_finished,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| {

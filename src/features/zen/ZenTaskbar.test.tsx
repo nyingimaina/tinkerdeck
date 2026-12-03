@@ -161,3 +161,64 @@ describe("ZenTaskbar", () => {
     }
   });
 });
+
+describe("ZenTaskbar running count (R7)", () => {
+  const props = (stateOf: (id: string) => TermState, onSelectTerminal = vi.fn(), onOpenStartMenu = vi.fn()) => ({
+    apps,
+    stateOf,
+    onSelectTerminal,
+    onOpenStartMenu,
+  });
+
+  it("R7: each group shows a visible count equal to the entries it lists, counting starting and detached", () => {
+    setup({
+      stateOf: stateFrom({ a1: running, a2: { kind: "starting" }, b1: { kind: "detached" } }),
+    });
+    const alpha = screen.getByRole("group", { name: "Alpha: 2 running" });
+    const beta = screen.getByRole("group", { name: "Beta: 1 running" });
+    expect(within(alpha).getByTitle("2 running")).toHaveTextContent("2");
+    expect(within(alpha).getAllByRole("button", { name: /Alpha:/ })).toHaveLength(2);
+    expect(within(beta).getByTitle("1 running")).toHaveTextContent("1");
+    expect(within(beta).getAllByRole("button", { name: /Beta:/ })).toHaveLength(1);
+  });
+
+  it("R7: updates the count as terminal states change and keeps stopped or exited terminals out", () => {
+    const h = setup();
+    expect(within(screen.getByRole("group", { name: /Alpha:/ })).getByTitle("1 running")).toHaveTextContent("1");
+
+    h.rerender(<ZenTaskbar {...props(stateFrom({ a1: running, a2: running, b1: running }))} />);
+    expect(within(screen.getByRole("group", { name: /Alpha:/ })).getByTitle("2 running")).toHaveTextContent("2");
+
+    h.rerender(<ZenTaskbar {...props(stateFrom({ a1: { kind: "exited", code: 1 }, a2: running, b1: running }))} />);
+    const alpha = screen.getByRole("group", { name: /Alpha:/ });
+    expect(within(alpha).getByTitle("1 running")).toHaveTextContent("1");
+    expect(within(alpha).queryByRole("button", { name: /a1/ })).not.toBeInTheDocument();
+  });
+
+  it("R7: hides a group when its last terminal finishes and leaves no stale count", () => {
+    const h = setup();
+    expect(screen.getByRole("group", { name: "Beta: 1 running" })).toBeInTheDocument();
+
+    h.rerender(<ZenTaskbar {...props(stateFrom({ a1: running }))} />);
+    expect(screen.queryByRole("group", { name: /Beta:/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("group")).toHaveLength(1);
+    expect(screen.getByRole("group", { name: "Alpha: 1 running" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Beta:/ })).not.toBeInTheDocument();
+  });
+
+  it("R7: several terminals finishing close together leave the count showing the final state", () => {
+    const h = setup({ stateOf: stateFrom({ a1: running, a2: running, b1: running }) });
+    // One state update after another, as the window receives them.
+    h.rerender(<ZenTaskbar {...props(stateFrom({ a2: running, b1: running }))} />);
+    h.rerender(<ZenTaskbar {...props(stateFrom({ b1: running }))} />);
+    expect(screen.queryByRole("group", { name: /Alpha:/ })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Beta: 1 running" })).getByTitle("1 running")).toHaveTextContent("1");
+    expect(screen.getByRole("status")).toHaveTextContent("1 running terminal in 1 workspace");
+  });
+
+  it("R7: shows no stale count when nothing is running", () => {
+    setup({ stateOf: stateFrom({}) });
+    expect(screen.getByRole("status")).toHaveTextContent("No running terminals");
+    expect(screen.queryByTitle(/running$/)).not.toBeInTheDocument();
+  });
+});

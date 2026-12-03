@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "useConsoleCompletion.ts:42-44 now detects the just-appended report by object identity (`report !== previousReport`) instead of comparing array length, and reduceShellMark always creates a fresh report object (shellMarks.ts:86-94) even when `.slice(-MAX_REPORTS)` keeps the list at 20. The new regression test 'still notifies a long finish after the report cap has filled' (src/features/terminals/TerminalHost.completion.test.tsx:159-177) fills MAX_REPORTS+2 quick reports, then runs a 61s command and asserts consoleFinished is called once with (t1, 61000, 0); under the old length check this assertion would fail. Ran `npx vitest run src/features/terminals/TerminalHost.completion.test.tsx src/features/terminals/shellMarks.test.ts src/App.zen.preserve.test.tsx src/features/zen/ZenTaskbar.test.tsx`: 4 files, 35 tests passed. The app also compiled in the Challenge checks (tauri-rust-build and tauri-web-build passed)."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "No test was added. src/App.zen.preserve.test.tsx still contains only the same three R9 tests (toggle twice, off-screen Console, rapid taskbar selection); none changes a terminal's state while zen is on, so no test performs a taskbar update under zen. The TerminalHost mock at App.zen.preserve.test.tsx:46-53 renders a bare div with only data-visible/data-instance and models no output/scrollback/focus, so even the 'stays mounted with its output' test asserts nothing about output. ZenTaskbar.test.tsx:85-98 checks focus of a taskbar entry during a state update, not the terminal host. R9 acceptance 'A taskbar update does not clear a hidden terminal's scrollback or steal focus from the visible one' remains untested."
+    }
+  ]
+}

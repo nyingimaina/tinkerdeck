@@ -1,0 +1,229 @@
+{
+  "summary": "Revision 1 already built the zen layout, taskbar, palette-as-start-menu and Ctrl+Alt+Z toggle, and this revision extends that work rather than adding a second layout. R7 is a small visible count rendered from the same memoised zenGroups pass that already lists the entries: one linear pass over the terminals the window already holds, no new subscription, polling or state. R6 adds a tiny, pure shell-integration feature beside shells.rs that injects OSC 633 (PowerShell/pwsh) or OSC 133 (Git Bash/WSL bash) only into interactive Consoles; cmd.exe and every non-interactive app command keep their current arguments. A pure window-side reducer turns the xterm OSC callbacks into a per-command completion report, so there is no per-byte parsing beyond xterm's own parser and no work when a shell emits no marks. R8 stores one Instant per live task, reads it once at natural exit (including exit-0-to-Detached) and raises a best-effort Windows toast through a new notification feature and the Tauri notification plugin; Console commands hand finish plus elapsed time from the window to a thin command that applies the same 60-second filter. A blocked or missing toast is logged and never delays the transition, and the in-app result is unchanged. R9 needs no new state plumbing: TerminalHost stays mounted, keyed and outside the hidden chrome exactly as today, and a characterization test toggles zen twice to pin the same host instance, visibility, focus and zero start/stop calls. At a hundred times the data the taskbar still costs one linear pass over in-memory terminals, marks cost O(1) per OSC sequence, and each finished long task costs one short-lived notification thread. All window-to-core calls stay typed in src/api, the CSP does not change, and the version is bumped together in package.json, Cargo.toml and tauri.conf.json (TAU-013).",
+  "impact": {
+    "touches": [
+      "src-tauri/src/shells.rs interactive launch rules",
+      "src-tauri/src/runtime.rs spawn and natural-exit path",
+      "src-tauri/src/commands.rs and src-tauri/src/lib.rs wiring",
+      "src-tauri/capabilities/default.json and Cargo.toml/Cargo.lock",
+      "src/features/terminals/TerminalHost.tsx and its module CSS",
+      "src/features/zen/ZenTaskbar.tsx and its module CSS",
+      "src/api/tauri.ts typed command surface",
+      "src/App.tsx zen layout boundary if the focus test exposes a gap",
+      "package.json, package-lock.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json version alignment"
+    ],
+    "reuses": [
+      "src/state/model.ts TermState, isUp, isFailed and state labels",
+      "src/features/zen/zenGroups.ts running-terminal grouping from revision 1",
+      "src/features/zen/ZenTaskbar.tsx Start-menu and taskbar surface from revision 1",
+      "src/shared/shortcuts.ts Ctrl+Alt+Z zen toggle from revision 1",
+      "src-tauri/src/state.rs terminal state machine and Detached transition",
+      "src-tauri/src/runtime.rs StatePayload, Live registry and finish_exit path",
+      "src/api/tauri.ts one typed invoke boundary (TAU-002)",
+      "@xterm/xterm parser.registerOscHandler and the existing raw-byte attach path",
+      "src/features/terminals/StatusDot.tsx state display"
+    ],
+    "adds": [
+      "src-tauri/src/features/shell_integration (hook scripts and launch augmentation)",
+      "src-tauri/src/features/notifications (60-second filter, message text, best-effort toast)",
+      "src/features/terminals/shellMarks.ts (pure OSC 133/633 completion reducer)",
+      "tauri-plugin-notification dependency and notification:default capability",
+      "notify_console_command Tauri command and its typed src/api wrapper",
+      "tests for shell hooks, mark parsing, completion display, notification threshold and zen preservation"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/shells.rs",
+    "src-tauri/src/features/shell_integration/**",
+    "src-tauri/src/features/notifications/**",
+    "src-tauri/src/features/mod.rs",
+    "src-tauri/src/runtime.rs",
+    "src-tauri/src/commands.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/Cargo.toml",
+    "src-tauri/Cargo.lock",
+    "src-tauri/tauri.conf.json",
+    "src-tauri/capabilities/default.json",
+    "src-tauri/tests/shell_integration.rs",
+    "src-tauri/tests/notifications.rs",
+    "src/api/tauri.ts",
+    "src/features/terminals/TerminalHost.tsx",
+    "src/features/terminals/TerminalHost.module.css",
+    "src/features/terminals/shellMarks.ts",
+    "src/features/terminals/shellMarks.test.ts",
+    "src/features/terminals/TerminalHost.completion.test.tsx",
+    "src/features/zen/ZenTaskbar.tsx",
+    "src/features/zen/ZenTaskbar.module.css",
+    "src/features/zen/ZenTaskbar.test.tsx",
+    "src/App.tsx",
+    "src/App.layout.test.tsx",
+    "package.json",
+    "package-lock.json"
+  ],
+  "components": [
+    {
+      "name": "ConsoleShellHooks",
+      "path": "src-tauri/src/features/shell_integration/mod.rs",
+      "requirements": ["R6", "A1", "A2"]
+    },
+    {
+      "name": "ShellLaunchSpec",
+      "path": "src-tauri/src/shells.rs",
+      "requirements": ["R6", "A1"]
+    },
+    {
+      "name": "ShellMarkParser",
+      "path": "src/features/terminals/shellMarks.ts",
+      "requirements": ["R6", "A2"]
+    },
+    {
+      "name": "ConsoleCompletionView",
+      "path": "src/features/terminals/TerminalHost.tsx",
+      "requirements": ["R6", "R8", "A2", "A5"]
+    },
+    {
+      "name": "ConsoleNotifyCommand",
+      "path": "src-tauri/src/commands.rs",
+      "requirements": ["R8", "A5"]
+    },
+    {
+      "name": "TaskNotifications",
+      "path": "src-tauri/src/features/notifications/mod.rs",
+      "requirements": ["R8", "A3", "A4"]
+    },
+    {
+      "name": "TerminalExitNotifier",
+      "path": "src-tauri/src/runtime.rs",
+      "requirements": ["R8", "A4"]
+    },
+    {
+      "name": "NotificationWiring",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R8", "A3"]
+    },
+    {
+      "name": "NotificationPluginDependency",
+      "path": "src-tauri/Cargo.toml",
+      "requirements": ["R8", "A3"]
+    },
+    {
+      "name": "NotificationPermission",
+      "path": "src-tauri/capabilities/default.json",
+      "requirements": ["R8", "A3"]
+    },
+    {
+      "name": "TypedNotificationApi",
+      "path": "src/api/tauri.ts",
+      "requirements": ["R8", "A5"]
+    },
+    {
+      "name": "ZenGroupCount",
+      "path": "src/features/zen/ZenTaskbar.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "ZenTaskbarCountTests",
+      "path": "src/features/zen/ZenTaskbar.test.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "ZenTogglePreservationTests",
+      "path": "src/App.layout.test.tsx",
+      "requirements": ["R9", "A6"]
+    },
+    {
+      "name": "ShellHooksTests",
+      "path": "src-tauri/tests/shell_integration.rs",
+      "requirements": ["R6", "A1", "A2"]
+    },
+    {
+      "name": "ShellMarkParserTests",
+      "path": "src/features/terminals/shellMarks.test.ts",
+      "requirements": ["R6", "A2"]
+    },
+    {
+      "name": "ConsoleCompletionTests",
+      "path": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": ["R6", "R8", "A5"]
+    },
+    {
+      "name": "NotificationCoreTests",
+      "path": "src-tauri/tests/notifications.rs",
+      "requirements": ["R8", "A3"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Inject per-shell completion hooks into interactive Consoles",
+      "why": "The Console shells must announce when each command starts and ends so the app can show a completion and verdict without guessing.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["api", "tests"],
+      "acceptance": [
+        "PowerShell, pwsh, Git Bash and WSL Consoles start with their OSC 633 or OSC 133 hook.",
+        "cmd.exe and every non-interactive app command keep their current launch arguments."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Parse OSC 133/633 marks in the window",
+      "why": "The shell's start, finish and exit-code marks must become an in-app completion report, with no verdict when the shell supplies none.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "A finish mark carrying an exit code becomes a succeeded or failed report with the exact code.",
+        "A finish mark without an exit code becomes a completion with no verdict.",
+        "A Console whose shell emits no marks shows nothing new and keeps working."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Add the Tauri notification plugin and its narrow permission",
+      "why": "A Windows toast needs a notification mechanism and permission that the app does not have today.",
+      "parent": "R8",
+      "kind": "enabling",
+      "touches": ["security", "api"],
+      "acceptance": [
+        "The app registers tauri-plugin-notification and the main window requests only notification:default.",
+        "No other new permission and no content-security-policy change are made."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Record each task's start time in memory",
+      "why": "The one-minute rule needs the elapsed time, and no start time is stored today.",
+      "parent": "R8",
+      "kind": "enabling",
+      "touches": ["data"],
+      "acceptance": [
+        "Each live app-started task keeps one in-memory spawn Instant.",
+        "Elapsed time is read once when the process ends and is never persisted."
+      ]
+    },
+    {
+      "id": "A5",
+      "title": "Hand a finished Console command to Rust for the toast",
+      "why": "The UI sees the Console marks while Rust owns the notification, so the finish and duration must cross the typed boundary once.",
+      "parent": "R8",
+      "kind": "enabling",
+      "touches": ["api", "tests"],
+      "acceptance": [
+        "A Console finish mark of at least 60 seconds makes exactly one typed notification call.",
+        "A finish mark under 60 seconds makes no notification call and does not delay the Console."
+      ]
+    },
+    {
+      "id": "A6",
+      "title": "Pin zen toggle terminal preservation with a characterization test",
+      "why": "R9 requires proof that a layout change never restarts, drops or duplicates running work, so the existing behaviour is frozen before it can regress.",
+      "parent": "R9",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "An app-level test toggles zen on and off twice and finds the same terminal host instance, the same visible terminal and no start, stop or restart calls."
+      ]
+    }
+  ]
+}

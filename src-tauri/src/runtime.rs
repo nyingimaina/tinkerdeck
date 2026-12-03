@@ -223,7 +223,11 @@ impl Runtime {
             })
             .map_err(|e| format!("Could not open a terminal: {e}"))?;
 
-        let launch = shells::spec(shell, &program, &def.command, &cwd);
+        let launch = crate::features::shell_integration::augment(
+            shells::spec(shell, &program, &def.command, &cwd),
+            shell,
+            &def.command,
+        );
         let mut cmd = CommandBuilder::new(&launch.program);
         for a in &launch.args {
             cmd.arg(a);

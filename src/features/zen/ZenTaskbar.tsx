@@ -82,6 +82,13 @@ export function ZenTaskbar({ apps, stateOf, onSelectTerminal, onOpenStartMenu }:
                 <span className={styles.groupName} aria-hidden="true">
                   {group.appName}
                 </span>
+                <span
+                  className={styles.groupCount}
+                  aria-hidden="true"
+                  title={`${group.terminals.length} running`}
+                >
+                  {group.terminals.length}
+                </span>
                 <ul className={styles.entries}>
                   {group.terminals.map((terminal) => (
                     <li key={terminal.terminalId} className={styles.entryItem}>

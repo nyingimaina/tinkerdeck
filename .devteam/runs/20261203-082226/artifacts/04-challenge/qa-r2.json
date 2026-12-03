@@ -1,0 +1,61 @@
+{
+  "findings": [
+    {
+      "cites": "R8",
+      "severity": "blocking",
+      "file": "src/features/terminals/useConsoleCompletion.ts",
+      "line": 41,
+      "evidence": "reduceShellMark appends a report and then does `slice(-MAX_REPORTS)` (shellMarks.ts:93). Once a Console session already holds MAX_REPORTS (20) reports, appending one keeps the length at 20, so `next.reports.length > before.reports.length` at useConsoleCompletion.ts:41 is false and the finish is never handed to notificationsApi.consoleFinished.",
+      "description": "After the 20th finished command in one Console session, every later command that runs at least 60 seconds raises no OS notification, breaking R8's 'a Console command that runs at least one minute and then finishes raises one OS notification' for busy sessions. No test combines the report cap with a long finish: shellMarks.test.ts:76 feeds 23 commands but only checks the report length, and TerminalHost.completion.test.tsx uses at most two commands."
+    },
+    {
+      "cites": "R9",
+      "severity": "blocking",
+      "file": "src/App.zen.preserve.test.tsx",
+      "line": 117,
+      "evidence": "The R9 tests only toggle zen and compare each host's data-instance/data-visible. None changes a terminal's state while zen is on, so no test performs a taskbar update. No test asserts a hidden host's scrollback or the visible terminal's focus after such an update; ZenTaskbar.test.tsx:85 checks focus of a taskbar entry, not the terminal host.",
+      "description": "R9 acceptance 'A taskbar update does not clear a hidden terminal's scrollback or steal focus from the visible one' has no test that would fail if that behaviour broke."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src-tauri/src/runtime.rs",
+      "line": 226,
+      "evidence": "runtime.rs:226-230 is the only place augment() is applied to a real launch, but every R6 hook test calls augment() directly (shell_integration.rs:34,47,59,78,95). The inline runtime test at runtime.rs:762 starts an interactive PowerShell but only checks it accepts input, not that the hook was injected; removing the adapter call leaves all R6 tests green.",
+      "description": "Hook injection is unit-tested but its production launch seam is not, so a regression that dropped the adapter would not be caught."
+    },
+    {
+      "cites": "R8",
+      "severity": "advisory",
+      "file": "src-tauri/src/lib.rs",
+      "line": 125,
+      "evidence": "The Runtime emitter observer that feeds TaskNotifications and emit_installed (lib.rs:125-135) and the notify_console_finished command's call into emit_installed (features/notifications/commands.rs:31) have no test; notifications.rs exercises observe/emit/console_notice directly only.",
+      "description": "The app-level notification wiring is unproven: removing the observer or the command's emit call would keep every R8 test passing."
+    },
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src/features/zen/ZenTaskbar.test.tsx",
+      "line": 185,
+      "evidence": "The count-update tests rerender ZenTaskbar directly with a new stateOf; no app-level test emits a terminal-state change while zen is on to prove the count updates without leaving zen.",
+      "description": "R7's 'updates as terminal states change without leaving or reopening zen mode' is proven only at component level, not through the app's live state path."
+    },
+    {
+      "cites": "R8",
+      "severity": "advisory",
+      "file": "src-tauri/tests/notifications.rs",
+      "line": 185,
+      "evidence": "The blocked-notifier test asserts emit() returns false and the FinishedTask keeps its exit code, but does not show the Console/in-app result still renders when the toast fails.",
+      "description": "The edge case 'If OS notifications are unavailable or blocked, the task still runs and finishes and the in-app result is still shown' is only partly asserted."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "line": 102,
+      "evidence": "r6_an_app_started_command_still_reports_its_exact_exit_code asserts only TermState::Exited{code:5}; the success/failure indication the acceptance line names is covered only by pre-existing model tests (model.test.ts:44-59) that do not cite R6.",
+      "description": "The R6-named test freezes the exact exit code but not the success/failure indication for an app-started terminal."
+    }
+  ],
+  "verifications": []
+}

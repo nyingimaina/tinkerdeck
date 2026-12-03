@@ -1,0 +1,210 @@
+{
+  "summary": "This is revision 2 of 3 of a larger feature (R6 to R9). Tinkerdeck gains an in-app zen mode inside its normal decorated Windows window: it hides the top bar, sidebar/rail, git bar and footer and shows a taskbar of every workspace\u0027s running terminals grouped by workspace with a live per-group running count, the existing command palette as the start menu, a visible exit control and a zen-toggle shortcut. In the same build, Consoles gain per-command completion and success/failure from shell-emitted OSC marks for PowerShell, pwsh, Git Bash and WSL (not cmd.exe, and never guessed from prompt text), and tasks that run at least 60 seconds raise a Windows OS notification when they finish. Everything is for the single local user of the desktop app and must not disturb running terminals.",
+  "requirements": [
+    {
+      "id": "R6",
+      "text": "In a Console running PowerShell, pwsh, Git Bash or WSL, finishing a command shows that it completed and, when the shell supplies the exit code, whether it succeeded or failed; when the shell supplies no completion marks, no verdict is shown and the Console works as before.",
+      "acceptance": [
+        "PowerShell, pwsh, Git Bash and WSL Consoles emit per-command completion marks and show a per-command completion report.",
+        "A non-zero exit code is reported as failed and a zero exit code as succeeded.",
+        "A Console whose shell supplies no marks shows no success/failure verdict and keeps working as it does today.",
+        "cmd.exe Consoles are not given per-command completion.",
+        "An app-started terminal still shows its exact exit status (exited with code N) with a success or failure indication."
+      ],
+      "rationale": "The developer wants to know when Console commands finish and whether they succeeded or failed, without the app guessing.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Each command in a Console session gets its own report; a session running several commands reports each one separately.",
+        "A long-running command keeps showing as still running until it actually finishes.",
+        "Starting a Console in a shell that cannot emit marks behaves exactly as it does today.",
+        "A WSL distro that defaults to zsh is out of scope and shows no verdict rather than a wrong one."
+      ],
+      "pitfalls": [
+        "Never infer success or failure from prompt text.",
+        "Do not report a command as completed before it has actually finished.",
+        "Shell integration must not stop the Console from being usable when the hook fails."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "console completion",
+          "attribute": "supported shells",
+          "op": "one-of",
+          "value": "PowerShell, pwsh, Git Bash, WSL",
+          "unit": "",
+          "scope": "shell id"
+        },
+        {
+          "subject": "console completion",
+          "attribute": "cmd.exe per-command completion",
+          "op": "must-not",
+          "value": "supported",
+          "unit": "",
+          "scope": "shell id"
+        },
+        {
+          "subject": "console completion",
+          "attribute": "verdict",
+          "op": "must",
+          "value": "only when the shell supplies the exit code",
+          "unit": "",
+          "scope": "per command"
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "The zen taskbar shows on each workspace group a live count of that group\u0027s running terminals, which matches exactly the entries the group lists and updates as terminal states change; a group with no running terminals is hidden.",
+      "acceptance": [
+        "Each workspace group on the taskbar shows the number of its running terminals, and the number equals the group\u0027s listed entries.",
+        "When a terminal starts or finishes, the count updates without leaving or reopening zen mode.",
+        "A workspace with no running terminals has no group on the taskbar.",
+        "When nothing is running, the taskbar shows its empty state and no stale count."
+      ],
+      "rationale": "The developer asked for a dynamic badge that is the zen strip\u0027s own live running-terminal count per workspace group, so the strip shows at a glance how much work is running.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "When the last terminal in a group finishes, the group disappears and no stale count remains.",
+        "Several terminals starting or finishing close together leave the count showing the final state.",
+        "A starting or detached terminal counts as running, matching the listed entries."
+      ],
+      "pitfalls": [
+        "The count must not keep counting a terminal after it finishes.",
+        "The count must not count stopped, exited or failed-to-start terminals."
+      ],
+      "rules": [
+        "USR-001",
+        "USR-005",
+        "USR-006",
+        "PERF-001",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "zen taskbar badge",
+          "attribute": "count",
+          "op": "equals",
+          "value": "the group\u0027s listed running terminals",
+          "unit": "",
+          "scope": "workspace group"
+        },
+        {
+          "subject": "zen taskbar",
+          "attribute": "empty group visibility",
+          "op": "must",
+          "value": "hidden",
+          "unit": "",
+          "scope": "workspace group"
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "When a task the app is running finishes after running for at least 60 seconds, the app raises a Windows OS notification that it finished (with success or failure when the exit code is known); the finish triggers it, and a task that finishes sooner raises no notification.",
+      "acceptance": [
+        "An app-started terminal that runs at least one minute and then finishes raises one OS notification.",
+        "A Console command that runs at least one minute and then finishes raises one OS notification.",
+        "A task that finishes in under one minute raises no OS notification.",
+        "The notification is raised when the task finishes, not when it reaches one minute.",
+        "A terminal that exits 0 into Detached (because it has a stop command) counts as finished and may raise the notification."
+      ],
+      "rationale": "The developer wants an OS-level alert when a long task finishes while they look away; the finish is the trigger and the one-minute mark is only a filter.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A task that runs for exactly one minute counts as long-running.",
+        "A task that runs for several minutes raises no notification while running, only at finish.",
+        "Several long tasks finishing raise one notification each.",
+        "If OS notifications are unavailable or blocked, the task still runs and finishes and the in-app result is still shown."
+      ],
+      "pitfalls": [
+        "Do not raise the notification before the task has actually finished.",
+        "Do not raise a long-running notification for a task that finished under one minute.",
+        "Do not let a blocked or missing notification permission stop, fail or delay the task."
+      ],
+      "rules": [
+        "USR-003",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "OS notification",
+          "attribute": "minimum task duration",
+          "op": "at-least",
+          "value": "60",
+          "unit": "seconds",
+          "scope": ""
+        },
+        {
+          "subject": "OS notification",
+          "attribute": "trigger",
+          "op": "equals",
+          "value": "task finish",
+          "unit": "",
+          "scope": "per task"
+        },
+        {
+          "subject": "OS notification",
+          "attribute": "notifications per finished task",
+          "op": "at-most",
+          "value": "1",
+          "unit": "notifications",
+          "scope": ""
+        },
+        {
+          "subject": "OS notification",
+          "attribute": "detached exit-0 transition",
+          "op": "must",
+          "value": "counts as finished",
+          "unit": "",
+          "scope": "task"
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Turning zen mode on or off does not restart, stop, drop or duplicate any terminal, and a running terminal keeps its process, output and focus across the toggle; hidden terminals stay mounted and keep their output while the taskbar updates.",
+      "acceptance": [
+        "Toggling zen on and off repeatedly leaves the same set of running terminals with their process and output intact.",
+        "A terminal whose workspace is not on screen stays mounted and keeps receiving output while zen is on.",
+        "A taskbar update does not clear a hidden terminal\u0027s scrollback or steal focus from the visible one.",
+        "No terminal is started or stopped as a side effect of entering or leaving zen."
+      ],
+      "rationale": "The developer requires zen to be purely a layout change so that focusing the app never interrupts the work it is doing.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A Console running in a workspace other than the one on screen keeps its shell and scrollback across a zen toggle.",
+        "Selecting taskbar entries rapidly does not duplicate a terminal instance."
+      ],
+      "pitfalls": [
+        "Do not remount terminal hosts or recreate xterm instances when the layout changes.",
+        "Do not pause or drop output for hidden terminals."
+      ],
+      "rules": [
+        "USR-003",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "zen toggle",
+          "attribute": "terminal side effects",
+          "op": "must-not",
+          "value": "restart, stop, drop or duplicate terminals",
+          "unit": "",
+          "scope": "running terminals"
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

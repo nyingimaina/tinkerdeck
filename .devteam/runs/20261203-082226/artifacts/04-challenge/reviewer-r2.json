@@ -1,0 +1,45 @@
+{
+  "findings": [
+    {
+      "cites": "R8",
+      "severity": "blocking",
+      "file": "src/features/terminals/useConsoleCompletion.ts",
+      "line": 41,
+      "evidence": "The only Console notification call is gated on `next.reports.length > before.reports.length`. `reduceShellMark` (src/features/terminals/shellMarks.ts:93) caps the list with `.slice(-MAX_REPORTS)` and MAX_REPORTS is 20 (shellMarks.ts:31). From the 21st finished command onward the length stays 20, so the condition is false and `notificationsApi.consoleFinished` is never called, even for a command that ran >=60s.",
+      "description": "A Console command that finishes after 20 earlier commands never raises its long-task OS notification, so R8's finish-triggered notification is not met for long Console sessions. Detect the appended report by identity (or a finish timestamp), not by array length."
+    },
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/shell_integration/mod.rs",
+      "line": 27,
+      "evidence": "The PowerShell/pwsh prompt hook reads `$global:LASTEXITCODE` and falls back to `$?` after the assignment and the `if` condition have already run, so `$?` no longer describes the finished command. Running the exact hook in pwsh: a failing `Get-Item` with no prior native command emits `633;D;0` (succeeded), and `cmd /c exit 5` followed by a successful `Get-Item` emits `633;D;5` (failed). Non-native PowerShell commands never set LASTEXITCODE, so the hook also invents a verdict when the shell has no exit code. The same function also replaces the user's prompt with a fixed `PS ...> ` string.",
+      "description": "PowerShell and pwsh Consoles show wrong success/failure (failed cmdlets as succeeded; successful cmdlets as failed after a native command) and fabricate a code when none exists, violating R6's 'when the exit code is available' and 'show completion, not a guessed verdict' rules. Capture `$?` before any other statement and emit OSC 633;D without a code for commands that have no real exit code, and preserve the existing prompt."
+    },
+    {
+      "cites": "USR-006",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/shell_integration/mod.rs",
+      "line": 19,
+      "evidence": "BASH_PS0 is `printf '\\033]133;B\\a\\033]133;C\\a'` and is exported as PS0 for Git Bash (lines 63-64) and WSL (lines 83-84). Bash expands and displays PS0 like a prompt; it does not execute it. Verified with Git Bash: PS0=`printf \"XXXX\"` prints the literal `printf \"XXXX\"`, and with the shipped PS0 every command prints the literal `printf '` and `'` around the OSC 133;B/133;C marks (xterm consumes the marks, leaving `printf ''` visible).",
+      "description": "Git Bash and WSL Consoles are polluted with stray `printf ''` text on every command, so the shell's prompt/output is visibly corrupted. Use a command substitution (`$(printf ...)`) or raw escaped characters in PS0, not a literal printf command."
+    },
+    {
+      "cites": "R8",
+      "severity": "advisory",
+      "file": "src-tauri/src/lib.rs",
+      "line": 132,
+      "evidence": "`notifications::emit_installed(&task)` is called synchronously inside the Runtime emitter before `handle.emit(\"terminal-state\", payload)` (line 134). The notifier's `show` is a blocking plugin call, so a slow or permission-blocked toast delays delivery of the terminal's finished state to the window.",
+      "description": "A best-effort notification should not delay the in-app finish: forward the terminal-state event first (or raise the toast on a separate thread), then notify."
+    },
+    {
+      "cites": "USR-006",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/shell_integration/mod.rs",
+      "line": 30,
+      "evidence": "The injected prompt function returns `\"PS $($ExecutionContext.SessionState.Path.CurrentLocation)> \"` instead of calling the prompt that was in effect before the hook was installed. After `-Command` runs, that function remains the session's prompt for every PowerShell/pwsh Console.",
+      "description": "Every PowerShell/pwsh Console loses the user's own prompt (oh-my-posh, Starship, profile prompts). Capture the existing prompt function first and call it after writing the OSC marks instead of replacing it."
+    }
+  ],
+  "verifications": []
+}

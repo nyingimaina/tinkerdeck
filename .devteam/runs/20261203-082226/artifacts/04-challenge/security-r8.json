@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "TAU-005",
+      "severity": "blocking",
+      "file": "src-tauri/capabilities/default.json",
+      "line": 9,
+      "evidence": "Line 9 grants \"notification:default\" to the \"main\" webview. That permission set is not narrow: the plugin's default.toml grants 17 permissions (allow-notify, allow-batch, allow-cancel, allow-register-listener, allow-remove-listener, allow-register-action-types, allow-get-pending, allow-get-active, allow-remove-active, allow-create-channel, allow-delete-channel, allow-list-channels, allow-request-permission, allow-check-permissions, allow-permission-state, ...). Nothing in the window calls the notification plugin: src/api/notifications.ts invokes the app command notify_console_finished, and the toast is raised entirely in Rust by TauriNotifier::show (src-tauri/src/lib.rs:51-59) calling app.notification().builder().show(), which does not go through the webview ACL (the plugin's desktop.rs show() performs no permission check). The capability is therefore both unnecessary and far broader than the feature needs.",
+      "description": "The main window is granted the entire notification plugin API for a feature whose toast is raised from the Rust core. Remove \"notification:default\" (the Rust-side show() needs no capability); if a webview permission is ever genuinely required, list the single specific permission (notification:allow-notify) instead of the whole default set. Over-broad capabilities increase what a compromised window can do."
+    }
+  ],
+  "verifications": []
+}

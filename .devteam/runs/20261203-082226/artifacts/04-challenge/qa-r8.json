@@ -1,0 +1,19 @@
+{
+  "findings": [
+    {
+      "cites": "R8",
+      "severity": "advisory",
+      "file": "src-tauri/src/lib.rs",
+      "line": 125,
+      "evidence": "The R8 acceptance 'An app-started terminal that runs at least one minute and then finishes raises one OS notification' is proven only by tests that call TaskNotifications::observe directly (src-tauri/tests/notifications.rs). No test drives the production wiring: the Runtime emitter closure at lib.rs:125-134 and the pure task_event mapping at lib.rs:64-74 are private and untested, so deleting the observe/emit_installed calls or mapping Exited to NotRunning would leave every R8 test green. Proof depth, not a broken behaviour: lib.rs:64-74 maps Running/Exited/Detached correctly and lib.rs:125-133 observes then emits. An inline unit test for task_event, or a test seam for the observer closure, would make that acceptance line falsifiable.",
+      "description": "R8's app-started-terminal notification path is not covered end to end; only the notification rule beneath it is."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-8",
+      "status": "fixed",
+      "evidence": "src-tauri/src/features/shell_integration/mod.rs:38 now reads `$__tdOk = $?` as the first line of the prompt hook, before assigning $__tdCode/$__tdHasCode, and only emits `OSC 633;D;<code>` when LASTEXITCODE is non-null (with the `$?` guard); a failed cmdlet leaves LASTEXITCODE null and emits `OSC 633;D` with no code, so the Console shows 'Finished', never 'Succeeded'. The new tests r6_powershell_completed_cmdlets_without_an_exit_code_show_no_verdict and r6_powershell_native_commands_report_their_real_exit_code execute the shipped hook in real powershell.exe/pwsh.exe (they fail if no shell runs) and assert no code for cmdlets and the exact 7/0 codes for native commands; I ran `cargo test --test shell_integration` and all 11 tests pass, including r6_powershell_does_not_carry_a_native_code_into_a_later_cmdlet. The wrong 'Succeeded' verdict QA-8 reported can no longer occur."
+    }
+  ]
+}

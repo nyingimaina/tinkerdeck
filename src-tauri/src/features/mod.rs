@@ -4,3 +4,5 @@
 pub mod console;
 pub mod explorer;
 pub mod hakiri;
+pub mod notifications;
+pub mod shell_integration;

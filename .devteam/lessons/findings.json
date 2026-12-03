@@ -2,7 +2,7 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 25,
+      "count": 26,
       "runs": [
         "20261126-075013",
         "20261126-163957",
@@ -14,14 +14,15 @@
         "20261130-155840",
         "20261202-091102",
         "20261202-161453",
-        "20261203-061313"
+        "20261203-061313",
+        "20261203-082226"
       ],
-      "lastDescription": "The volume non-functional requirement (50 terminals across 10 workspaces, every entry reachable by scrolling, no paging) has no scale/edge-size test, so a silent per-strip limit would ship unnoticed. Add one test at that size asserting all ",
-      "lastFile": "src/features/zen/zenGroups.test.ts"
+      "lastDescription": "A failed cmdlet in a PowerShell/pwsh Console is reported as Succeeded (wrong verdict) because the hook reads \u0060$?\u0060 after an assignment; the acceptance that a non-zero/failing command shows failed is not met or proven for PowerShell.",
+      "lastFile": "src-tauri/src/features/shell_integration/mod.rs"
     },
     {
       "rule": "USR-006",
-      "count": 8,
+      "count": 9,
       "runs": [
         "20261126-115005",
         "20261127-072115",
@@ -29,10 +30,11 @@
         "20261129-085447",
         "20261130-054025",
         "20261202-043047",
-        "20261202-091102"
+        "20261202-091102",
+        "20261203-082226"
       ],
-      "lastDescription": "After a search reveal, a workspace-owned previewable file is permanently stuck in Raw: the strip\u0027s Preview control silently does nothing and overrides the user\u0027s explicit mode choice, so rawAfterReveal is never unpinned in the controlled (w",
-      "lastFile": "src/features/editor/EditorSurface.tsx"
+      "lastDescription": "Git Bash and WSL Consoles are polluted with stray \u0060printf \u0027\u0027\u0060 text on every command, so the shell\u0027s prompt/output is visibly corrupted. Use a command substitution (\u0060$(printf ...)\u0060) or raw escaped characters in PS0, not a literal printf comm",
+      "lastFile": "src-tauri/src/features/shell_integration/mod.rs"
     },
     {
       "rule": "USR-004",
@@ -86,6 +88,15 @@
       ],
       "lastDescription": "The already-derived RepoInfo and change list are thrown away and recomputed at every layer, so four O(working-tree) git status scans happen per explicit user action where one would do. On a large repository that is needless repeat work on t",
       "lastFile": "src-tauri/src/features/hakiri/commands.rs"
+    },
+    {
+      "rule": "TAU-005",
+      "count": 1,
+      "runs": [
+        "20261203-082226"
+      ],
+      "lastDescription": "The main window is granted the entire notification plugin API for a feature whose toast is raised from the Rust core. Remove \u0022notification:default\u0022 (the Rust-side show() needs no capability); if a webview permission is ever genuinely requir",
+      "lastFile": "src-tauri/capabilities/default.json"
     }
   ],
   "files": [
@@ -551,6 +562,42 @@
       ],
       "lastDescription": "The volume non-functional requirement (50 terminals across 10 workspaces, every entry reachable by scrolling, no paging) has no scale/edge-size test, so a silent per-strip limit would ship unnoticed. Add one test at that size asserting all ",
       "lastRule": "USR-003"
+    },
+    {
+      "path": "src/features/terminals/useConsoleCompletion.ts",
+      "count": 2,
+      "runs": [
+        "20261203-082226"
+      ],
+      "lastDescription": "After the 20th finished command in one Console session, every later command that runs at least 60 seconds raises no OS notification, breaking R8\u0027s \u0027a Console command that runs at least one minute and then finishes raises one OS notification",
+      "lastRule": ""
+    },
+    {
+      "path": "src-tauri/src/features/shell_integration/mod.rs",
+      "count": 3,
+      "runs": [
+        "20261203-082226"
+      ],
+      "lastDescription": "A failed cmdlet in a PowerShell/pwsh Console is reported as Succeeded (wrong verdict) because the hook reads \u0060$?\u0060 after an assignment; the acceptance that a non-zero/failing command shows failed is not met or proven for PowerShell.",
+      "lastRule": "USR-003"
+    },
+    {
+      "path": "src/App.zen.preserve.test.tsx",
+      "count": 1,
+      "runs": [
+        "20261203-082226"
+      ],
+      "lastDescription": "R9 acceptance \u0027A taskbar update does not clear a hidden terminal\u0027s scrollback or steal focus from the visible one\u0027 has no test that would fail if that behaviour broke.",
+      "lastRule": ""
+    },
+    {
+      "path": "src-tauri/capabilities/default.json",
+      "count": 1,
+      "runs": [
+        "20261203-082226"
+      ],
+      "lastDescription": "The main window is granted the entire notification plugin API for a feature whose toast is raised from the Rust core. Remove \u0022notification:default\u0022 (the Rust-side show() needs no capability); if a webview permission is ever genuinely requir",
+      "lastRule": "TAU-005"
     }
   ],
   "absorbed": [
@@ -578,7 +625,8 @@
     "20261202-060008",
     "20261202-091102",
     "20261202-161453",
-    "20261203-061313"
+    "20261203-061313",
+    "20261203-082226"
   ],
   "promotionAsked": {}
 }

@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/notifications/mod.rs",
+      "line": 104,
+      "evidence": "fn console_workspace_id(terminal_id: &str) -> Option<&str> { let rest = terminal_id.strip_prefix(\"console-\")?; let id = rest.split(':').next().unwrap_or(\"\"); (!id.is_empty()).then_some(id) } re-implements the exact same Console-id parsing that already exists as the public crate::model::console_workspace_id (src-tauri/src/model.rs:252-257), which commands.rs:5/71 and engine.rs:256 already import and use.",
+      "description": "The new notifications feature duplicates the existing Console workspace-id parser instead of reusing model::console_workspace_id. This is code duplication the house rule forbids (and a drift risk: if the Console id format changes in model.rs, the toast fallback silently diverges). Import and call the existing helper."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/notifications/mod.rs",
+      "line": 145,
+      "evidence": "clean_name iterates every char of raw and pushes into `out` (lines 145-161); the NAME_LIMIT cap is only applied afterwards at lines 162-168 with `out.chars().count() > NAME_LIMIT`. The doc comment itself claims 'Bounded by NAME_LIMIT'. A long task_name/workspace_name arriving through the notify_console_finished command (commands.rs:34-40, supplied by the webview) therefore allocates and processes the entire input before truncation, rather than stopping at the small display cap.",
+      "description": "Name cleaning is not bounded by the display cap while it builds the string: a very long supplied name causes allocation/CPU proportional to the whole input, contrary to the design's 'bounded by a small display cap' claim and the rule against unbounded memory/resource use. Stop appending once the cap is reached (and only then add the ellipsis)."
+    }
+  ],
+  "verifications": []
+}

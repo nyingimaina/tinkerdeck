@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/notifications/mod.rs",
+      "line": 148,
+      "evidence": "The new window-callable endpoint notify_console_finished (src-tauri/src/features/notifications/commands.rs:34-38) takes task_name and workspace_name as Option<String> with no length limit; terminal_id is also unbounded. Those strings are copied whole (src-tauri/src/features/notifications/mod.rs:93-94 copies terminal_id/workspace_id; :126-127 copies task_name/workspace_name) and then clean_name (:145-169) iterates every char of raw (:148), pushing each into a growing String (out.push at :160) and only caps to NAME_LIMIT afterwards (:162-163, plus another full out.chars().count() scan). display_or (:171-175) also runs clean_name over the fallback terminal_id/workspace_id. So CPU and memory scale with the untrusted string length on every call, and there is no size check at the command boundary before the copies/scan.",
+      "description": "Unbounded input/work on a new endpoint. The window is the untrusted caller of the core, yet the finish-notification command forwards arbitrary-length task/workspace names straight into name cleaning, which allocates and scans the whole value before truncating it to 48 chars. A large or repeated payload therefore costs CPU/memory proportional to the input each call (a resource-exhaustion/denial-of-service path against the core). USR-003 forbids resource hogs and unbounded resource use. Bound the input at the command (reject or truncate names over a hard maximum, and stop clean_name from collecting characters once NAME_LIMIT is reached) rather than relying on the UI's 40-char name cap, which is not a trust boundary."
+    }
+  ],
+  "verifications": []
+}

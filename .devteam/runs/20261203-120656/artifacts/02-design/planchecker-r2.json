@@ -1,0 +1,13 @@
+{
+  "summary": "Consistent except the design puts new name-lookup logic in src-tauri/src/lib.rs, an old area, without the technical justification and characterization tests the compatibility layer requires.",
+  "conflicts": [
+    {
+      "requirement": "R10",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "R10 needs the task and workspace names resolved in the core, but the design implements the NameSource trait and its live-config adapter as new logic inside src-tauri/src/lib.rs, which the compatibility layer treats as an old area. The design does not say why the trait/adapter cannot live under src-tauri/src/features/notifications with only wiring in lib.rs, and it names no characterization test that freezes lib.rs's current behaviour first.",
+      "evidence": "Design scope: \"src-tauri/src/lib.rs\"; design impact.adds: \"a NameSource trait with a live-config adapter in lib.rs\"; component TaskNameLookup has path \"src-tauri/src/lib.rs\". Compatibility layer: \"Everything in src-tauri/src outside features/ and shared/ ... [is old]. Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).\""
+    }
+  ]
+}

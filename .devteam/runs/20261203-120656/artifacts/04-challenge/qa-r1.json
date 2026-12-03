@@ -1,0 +1,53 @@
+{
+  "findings": [
+    {
+      "cites": "R11",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/shell_integration/mod.rs",
+      "line": 59,
+      "evidence": "The hook-failure path is the empty `catch { }` at line 59, and no test in src-tauri/tests/shell_integration.rs runs a shell with the hook absent or throwing. Every PowerShell execution test supplies the full hook, and the Git Bash execution test starts bash with `--norc --noprofile` plus both hook environment variables, so R11 acceptance 2 ('A shell whose init hook is missing or fails still opens and works, just without a completion verdict') has no test that would fail if that fallback broke.",
+      "description": "R11 acceptance 2 (missing or failing init hook still opens and works without a verdict) is unproven."
+    },
+    {
+      "cites": "R12",
+      "severity": "blocking",
+      "file": "src-tauri/src/lib.rs",
+      "line": 133,
+      "evidence": "The core state observer calls `notifications::emit_installed(&task)` at line 133 and only then `handle.emit(\"terminal-state\", payload)` at line 135, so a slow or blocked notifier holds up the window's state change. No test exercises a finish while the window is unfocused/backgrounded, and none asserts the terminal-state event is emitted independently of the toast, so the non-functional performance check 'a task that finishes while the window is in the background ... its state change is not held up by the toast' has no test and the current ordering can violate it.",
+      "description": "R12 background/not-delayed finish is untested, and the toast is attempted before the state event is forwarded."
+    },
+    {
+      "cites": "R12",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/notifications/mod.rs",
+      "line": 223,
+      "evidence": "The `emit_installed` None branch (lines 223-230) is never exercised: the only failure test uses the Blocked notifier (src-tauri/tests/notifications.rs:423-429), and no window test makes `notificationsApi.consoleFinished` reject to prove the in-app result still renders. The non-functional reliability check names 'the notifier missing' and 'its in-app result is visible'.",
+      "description": "Missing-notifier and in-app-result-while-notification-fails paths are not covered."
+    },
+    {
+      "cites": "R11",
+      "severity": "advisory",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "line": 322,
+      "evidence": "The custom-prompt edge case is exercised only for PowerShell/pwsh by `r6_powershell_preserves_the_users_own_prompt`; the Git Bash execution test (line 120) deliberately uses `--norc --noprofile` and never loads a user profile, and WSL bash is never executed. The covering test is also named r6, not R11.",
+      "description": "The 'user shell profile sets a custom prompt' edge case is covered for one shell family only."
+    },
+    {
+      "cites": "R13",
+      "severity": "advisory",
+      "file": "src/App.layout.test.tsx",
+      "line": 620,
+      "evidence": "The R13 test only filters localStorage keys with `/zen/i` (lines 620 and 626). It does not assert that entering zen leaves the saved workspace config / saveWorkspaces payload free of a zen field, so a zen value stored under another key or in the config file would still pass.",
+      "description": "R13 'no new setting or file is written' assertion is narrower than the requirement."
+    },
+    {
+      "cites": "R12",
+      "severity": "advisory",
+      "file": "src-tauri/tests/notifications.rs",
+      "line": 432,
+      "evidence": "`r12_several_long_finishes_each_raise_their_own_notification` uses only two tasks, and the long-duration case uses 300s (`r8_a_task_running_several_minutes_raises_nothing_until_it_finishes`, line 107) rather than the 10-minute example. There is no many-long-task test asserting one lookup and one toast attempt each.",
+      "description": "Scale/edge-size proof for 'several/many long tasks' and the 10-minute case is thin."
+    }
+  ],
+  "verifications": []
+}

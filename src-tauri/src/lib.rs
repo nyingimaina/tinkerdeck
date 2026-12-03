@@ -124,14 +124,17 @@ pub fn run() {
             let handle = app.handle().clone();
             let rt = Runtime::new(Arc::new(move |payload| {
                 // The finish is the trigger: a Running record, then one natural finish event (R8, A4).
-                if let Some(task) = long_tasks.observe(
+                let task = long_tasks.observe(
                     &payload.terminal_id,
+                    &payload.workspace_id,
                     task_event(&payload.state),
                     Instant::now(),
-                ) {
-                    notifications::emit_installed(&task);
-                }
-                let _ = handle.emit("terminal-state", payload);
+                );
+                // Forward the state change first so a slow or blocked notifier never holds up the
+                // window's update (R12).
+                notifications::forward_then_emit_installed(task, || {
+                    let _ = handle.emit("terminal-state", payload);
+                });
             }));
             rt.spawn_flusher();
             let state = Arc::new(AppState { config: Mutex::new(config), rt, config_dir: dir.clone(), job_warning });

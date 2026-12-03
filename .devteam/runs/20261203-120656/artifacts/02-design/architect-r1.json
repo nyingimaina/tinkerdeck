@@ -1,0 +1,164 @@
+{
+  "summary": "Revision 3 closes the last gaps left by revisions 1 and 2 rather than rebuilding them. The notification plugin, Rust-side TauriNotifier, in-memory start times and Console finish hand-off already exist; the only content change is R10: FinishedTask grows a task name and a workspace name, message() names both (trimmed and length-capped, never command output or environment values), the Console command accepts those names from the window, and the app-started path resolves them from the live config at finish through a small lib.rs adapter. R11 needs one real launch change: the interactive WSL branch in shells.rs starts bash explicitly (--cd <path> -e bash --login -i) so the existing OSC 133 hook can load, while Git Bash/PowerShell keep their current rules, non-interactive app commands stay byte-for-byte unchanged, and a distro without bash simply shows no verdict; regression tests freeze the cwd/login/interactive rules. R12 is already met by the plugin dependency and core wiring, and this revision adds exactly one narrow capability file granting notification:allow-notify to the main window (the single specific permission the requirement names); default.json stays untouched so SEC-1 remains valid. R13 needs no production change: zen is a plain useState(false) with no store, and the existing App.layout restart test is extended to pin it. At scale the only added work is one bounded config scan per finished long task, names are capped before display, no polling or persistence is added, and the capability adds no CSP change. Reuses the existing notifications feature, TaskNotifications, TauriNotifier, shells::Spec, shell_integration hooks, zen session state and the typed src/api boundary; nothing outside the declared scope changes.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/features/notifications/mod.rs notification content and FinishedTask",
+      "src-tauri/src/features/notifications/commands.rs Console finish command arguments",
+      "src-tauri/src/lib.rs app-started name lookup and finish wiring",
+      "src-tauri/src/shells.rs interactive WSL launch branch",
+      "src-tauri/src/features/shell_integration/mod.rs WSL hook comment/columns kept in step",
+      "src-tauri/capabilities/notifications.json new narrow notification capability",
+      "src-tauri/tests/notifications.rs, shell_integration.rs and terminal_launch.rs",
+      "src/api/notifications.ts typed Console finish payload",
+      "src/features/terminals/useConsoleCompletion.ts hand-off with names",
+      "src/features/terminals/TerminalHost.tsx optional task/workspace name props",
+      "src/App.tsx TerminalHost call sites pass workspace and terminal/Console names",
+      "src/App.layout.test.tsx R13 restart/no-store assertion"
+    ],
+    "reuses": [
+      "src-tauri/src/features/notifications TaskNotifications, is_long, message, emit_installed and Notifier",
+      "src-tauri/src/lib.rs TauriNotifier and the single state-emitter finish observation point",
+      "tauri-plugin-notification and its Rust-side builder already registered in revision 2",
+      "src-tauri/src/shells.rs Spec and spec() launch rules",
+      "src-tauri/src/features/shell_integration augment, BASH_PROMPT_COMMAND and BASH_PS0",
+      "src-tauri/src/model.rs WorkspaceDef and TerminalDef names read from the live config",
+      "src/state/model.ts config shape and the existing src/api typed boundary",
+      "src/features/zen and the session-only zen state from revision 1",
+      "the existing App.layout.test.tsx restart test"
+    ],
+    "adds": [
+      "task and workspace display names on FinishedTask and on the Console finish command",
+      "one bounded, capped display-name helper used by every toast body",
+      "a small live-config name lookup adapter in lib.rs for app-started terminals",
+      "explicit interactive bash launch for WSL Consoles",
+      "src-tauri/capabilities/notifications.json with notification:allow-notify only",
+      "R10 name, R11 WSL/interactive and R13 restart regression tests"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/features/notifications/**",
+    "src-tauri/src/lib.rs",
+    "src-tauri/src/shells.rs",
+    "src-tauri/src/features/shell_integration/**",
+    "src-tauri/capabilities/notifications.json",
+    "src-tauri/tests/notifications.rs",
+    "src-tauri/tests/shell_integration.rs",
+    "src-tauri/tests/terminal_launch.rs",
+    "src/api/notifications.ts",
+    "src/api/notifications.test.ts",
+    "src/features/terminals/useConsoleCompletion.ts",
+    "src/features/terminals/TerminalHost.tsx",
+    "src/features/terminals/TerminalHost.completion.test.tsx",
+    "src/App.tsx",
+    "src/App.layout.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "NotificationContent",
+      "path": "src-tauri/src/features/notifications/mod.rs",
+      "requirements": ["R10", "R12", "A1", "A2"]
+    },
+    {
+      "name": "ConsoleNotificationCommand",
+      "path": "src-tauri/src/features/notifications/commands.rs",
+      "requirements": ["R10", "R12"]
+    },
+    {
+      "name": "TaskNameLookup",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R10", "R12", "A1"]
+    },
+    {
+      "name": "NotificationPermission",
+      "path": "src-tauri/capabilities/notifications.json",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "WslConsoleLaunch",
+      "path": "src-tauri/src/shells.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "ConsoleShellHooks",
+      "path": "src-tauri/src/features/shell_integration/mod.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "TypedNotificationApi",
+      "path": "src/api/notifications.ts",
+      "requirements": ["R10", "R12"]
+    },
+    {
+      "name": "ConsoleFinishHandoff",
+      "path": "src/features/terminals/useConsoleCompletion.ts",
+      "requirements": ["R10", "R12"]
+    },
+    {
+      "name": "TerminalHostNames",
+      "path": "src/features/terminals/TerminalHost.tsx",
+      "requirements": ["R10"]
+    },
+    {
+      "name": "TerminalHostCallSites",
+      "path": "src/App.tsx",
+      "requirements": ["R10", "R13"]
+    },
+    {
+      "name": "NotificationContentTests",
+      "path": "src-tauri/tests/notifications.rs",
+      "requirements": ["R10", "R12", "A1", "A2"]
+    },
+    {
+      "name": "NotificationApiShapeTests",
+      "path": "src/api/notifications.test.ts",
+      "requirements": ["R10", "R12"]
+    },
+    {
+      "name": "ConsoleCompletionTests",
+      "path": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": ["R10", "R12"]
+    },
+    {
+      "name": "ShellLaunchTests",
+      "path": "src-tauri/tests/shell_integration.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "LaunchCharacterizationTests",
+      "path": "src-tauri/tests/terminal_launch.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "ZenRestartTests",
+      "path": "src/App.layout.test.tsx",
+      "requirements": ["R13"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Resolve the task and workspace display names for a toast",
+      "why": "The toast must name the task and its workspace, but the core only holds ids and a Console's title is not in the saved config.",
+      "parent": "R10",
+      "kind": "enabling",
+      "touches": ["api", "data"],
+      "acceptance": [
+        "An app-started terminal toast shows the terminal's saved name and its workspace's saved name, read from the live config at finish.",
+        "A Console command toast shows the workspace name and the Console title supplied by the window.",
+        "If a name cannot be resolved the toast falls back to the stored id without failing the finish."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Trim and cap every name before it reaches the OS toast",
+      "why": "A very long name must stay readable and user-supplied text must not leak control characters into a system notification.",
+      "parent": "R10",
+      "kind": "enabling",
+      "touches": ["security", "api"],
+      "acceptance": [
+        "A name longer than the display limit is shortened with an ellipsis before it is shown.",
+        "Whitespace is collapsed and control characters are not emitted; the body contains no command output or environment values."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,148 @@
+{
+  "summary": "This is revision 3 of 3 of a larger feature (R10 to R13). Tinkerdeck gains an in-app zen mode inside its normal decorated Windows window: it hides the top bar, sidebar/rail, git bar and footer and shows a taskbar of every workspace\u0027s running terminals grouped by workspace with a live per-group running count, the existing command palette as the start menu, a visible exit control and a zen-toggle shortcut. In the same build, Consoles gain per-command completion and success/failure from shell-emitted OSC marks for PowerShell, pwsh, Git Bash and WSL (not cmd.exe, and never guessed from prompt text), and tasks that run at least 60 seconds raise a Windows OS notification when they finish. Everything is for the single local user of the desktop app and must not disturb running terminals.",
+  "requirements": [
+    {
+      "id": "R10",
+      "text": "The OS notification names the task and its workspace and says whether it finished successfully or failed when that is known; it does not include command output, environment values or secrets.",
+      "acceptance": [
+        "The notification identifies the workspace and terminal (or Console command) that finished and shows success or failure when the exit code is known.",
+        "The notification does not contain command output or environment-variable values."
+      ],
+      "rationale": "Notifications can appear on a lock screen, so only the minimum information needed to identify the finished task should be shown.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A terminal whose name is very long is shortened so the notification stays readable.",
+        "When the exit code is unknown, the notification says it finished without a success or failure claim."
+      ],
+      "pitfalls": [
+        "Do not put raw command output or secrets into a notification."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "OS notification",
+          "attribute": "content",
+          "op": "must-not",
+          "value": "command output, environment values or secrets",
+          "unit": "",
+          "scope": "notification"
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Shell integration changes how PowerShell, pwsh, Git Bash and WSL Consoles start so they can emit completion marks, while keeping each shell\u0027s existing working directory, login behaviour and interactive use; app-started terminals keep their current command execution and exact exit codes.",
+      "acceptance": [
+        "Each supported shell still opens in the workspace folder as today, and its existing interactive behaviour is preserved.",
+        "A shell whose init hook is missing or fails still opens and works, just without a completion verdict.",
+        "App-started terminal commands still run exactly once and report their exact exit code."
+      ],
+      "rationale": "The current launch rules are pinned by tests, and changing how a shell starts risks breaking shell startup or changing what commands do.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A user\u0027s own shell profile that sets a custom prompt does not prevent completion marks or break the prompt.",
+        "WSL starts bash explicitly; a distro that defaults to zsh is out of scope and shows no verdict.",
+        "Launching a Console twice quickly starts only one shell."
+      ],
+      "pitfalls": [
+        "Do not pass command text through the new init hook in a way that changes its quoting or runs it twice.",
+        "Do not infer completion from prompt text."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "console shell integration",
+          "attribute": "interactive launch behaviour",
+          "op": "must",
+          "value": "preserve cwd, login and interactive use",
+          "unit": "",
+          "scope": "PowerShell, pwsh, Git Bash, WSL"
+        }
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "The app adds the Windows OS notification mechanism as a new core dependency and permission, raises notifications from the core so they still fire when the window is not in focus, and for app-started terminals records a spawn time and reuses the captured exit code; for Console commands the window hands the finish and elapsed time to the core.",
+      "acceptance": [
+        "The notification plugin and its capability are present, and Windows OS notifications are raised by the app\u0027s core.",
+        "An app-started terminal that runs at least one minute raises its notification from the core at exit.",
+        "A Console command that runs at least one minute reaches the core as a finish with its elapsed time and raises its notification.",
+        "No new window permission beyond the notification capability is added."
+      ],
+      "rationale": "The app has no notification plugin or capability today, and the developer asked Rust to raise the toast so a long task does not need the window in front.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If the notification capability is missing or denied, the task and its in-app result are unaffected.",
+        "The notification is not attempted before the task finishes."
+      ],
+      "pitfalls": [
+        "Do not require the window to stay in front for an app-started terminal\u0027s notification.",
+        "Do not expose a new broad window permission for notifications."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "notification permission",
+          "attribute": "new capability",
+          "op": "equals",
+          "value": "notification plugin capability",
+          "unit": "",
+          "scope": "tauri capabilities"
+        },
+        {
+          "subject": "app-started terminal notification",
+          "attribute": "raised by",
+          "op": "equals",
+          "value": "core (Rust)",
+          "unit": "",
+          "scope": "task finish"
+        }
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Zen mode is a view of the running app and does not persist across app restarts: after the app is closed and reopened it starts in the normal layout, and no new setting is written to store zen state.",
+      "acceptance": [
+        "Restarting the app after using zen mode shows the normal layout.",
+        "No new setting or file is written to store zen state."
+      ],
+      "rationale": "The feature adds no stored setting; a stale zen state restored after a restart could confuse someone who no longer remembers turning it on.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Closing the app while zen is on and reopening it does not crash or restore a half-zen layout."
+      ],
+      "pitfalls": [
+        "Do not persist zen state in the saved workspace configuration."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "zen mode",
+          "attribute": "persistence",
+          "op": "must-not",
+          "value": "persist across app restarts",
+          "unit": "",
+          "scope": "app restart"
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

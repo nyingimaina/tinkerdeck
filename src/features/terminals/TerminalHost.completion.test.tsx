@@ -56,9 +56,18 @@ import { TerminalHost } from "./TerminalHost";
 
 let now = 1_000;
 
-async function show() {
+async function show(names?: { taskName?: string; workspaceName?: string }) {
   render(
-    <TerminalHost appId="a1" terminalId="t1" visible state={{ kind: "running" }} theme="dark" onEdit={vi.fn()} />
+    <TerminalHost
+      appId="a1"
+      terminalId="t1"
+      visible
+      state={{ kind: "running" }}
+      theme="dark"
+      taskName={names?.taskName}
+      workspaceName={names?.workspaceName}
+      onEdit={vi.fn()}
+    />
   );
   await waitFor(() => expect(h.osc[133]).toBeTypeOf("function"));
 }
@@ -174,5 +183,58 @@ describe("R8 Console finish notifications", () => {
 
     expect(notificationsApi.consoleFinished).toHaveBeenCalledTimes(1);
     expect(notificationsApi.consoleFinished).toHaveBeenCalledWith("t1", 61_000, 0);
+  });
+});
+
+describe("R10/R12/A1 Console finish display names", () => {
+  it("R10/A1: carries the Console title and workspace name the window already holds", async () => {
+    await show({ taskName: "Console 1", workspaceName: "Web App" });
+    await mark(133, "B");
+
+    now = 1_000 + 61_000;
+    await mark(133, "D;0");
+
+    expect(notificationsApi.consoleFinished).toHaveBeenCalledTimes(1);
+    expect(notificationsApi.consoleFinished).toHaveBeenCalledWith("t1", 61_000, 0, {
+      taskName: "Console 1",
+      workspaceName: "Web App",
+    });
+  });
+
+  it("A1: a missing display name is omitted so the core falls back to the stable id", async () => {
+    await show();
+    await mark(133, "B");
+
+    now = 1_000 + 61_000;
+    await mark(133, "D;1");
+
+    expect(notificationsApi.consoleFinished).toHaveBeenCalledWith("t1", 61_000, 1);
+    expect(vi.mocked(notificationsApi.consoleFinished).mock.calls[0]).toHaveLength(3);
+  });
+
+  it("R10/A1: an unknown exit code still carries the names and claims no verdict", async () => {
+    await show({ taskName: "Console 2", workspaceName: "Web App" });
+    await mark(133, "B");
+
+    now = 1_000 + 61_000;
+    await mark(133, "D");
+
+    expect(notificationsApi.consoleFinished).toHaveBeenCalledWith("t1", 61_000, null, {
+      taskName: "Console 2",
+      workspaceName: "Web App",
+    });
+  });
+
+  it("R12: several long commands finishing close together each raise their own finish", async () => {
+    await show({ taskName: "Console 1", workspaceName: "Web App" });
+    await mark(133, "B");
+    now += 61_000;
+    await mark(133, "D;0");
+
+    await mark(133, "B");
+    now += 60_000;
+    await mark(133, "D;0");
+
+    expect(notificationsApi.consoleFinished).toHaveBeenCalledTimes(2);
   });
 });

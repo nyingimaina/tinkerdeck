@@ -1043,6 +1043,8 @@ export function App() {
                           state={L.stateOf(t.id)}
                           theme={config.theme}
                           palette={T.active}
+                          taskName={t.name}
+                          workspaceName={a.name}
                           onEdit={() => openEdit(a)}
                         />
                       )),
@@ -1055,6 +1057,8 @@ export function App() {
                         state={L.stateOf(c.id)}
                         theme={config.theme}
                         palette={T.active}
+                        taskName={consoleTitle(c)}
+                        workspaceName={a.name}
                         onEdit={() => openEdit(a)}
                       />
                     )),

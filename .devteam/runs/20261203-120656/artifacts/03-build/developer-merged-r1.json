@@ -1,0 +1,217 @@
+{
+  "summary": "Implemented build slice 1 of revision 3. The notification feature now carries optional task/workspace display names on FinishedTask, cleans each name (trim, drop control characters, collapse whitespace, cap at 48 chars with an ellipsis) and composes \u0027\u003Ctask\u003E in \u003Cworkspace\u003E \u003Coutcome\u003E after \u003Cduration\u003E\u0027 without output, environment values or secrets; an app-started finish forwards the workspace id already in StatePayload and falls back to stable ids. notify_console_finished and notificationsApi accept the window-supplied Console title and workspace name while staying backward compatible with the old 3-field call. Added the narrow main-window notification:allow-notify capability in its own file (default.json and CSP untouched). Interactive WSL Consoles now start bash explicitly via shell_integration::augment as \u0027--cd \u003Cpath\u003E -e bash --login -i\u0027, preserving the working directory, login and interactive behaviour while keeping app-started launch args and exit codes unchanged. Tests: 23 notifications, 12 shell_integration and 3 notifications API pass; lint, npm run build and clippy pass. Full npm test still has two unrelated pre-existing failures (App.version expects 2.6.0 while the repo is 2.7.5; a flaky App.shortcuts quick-open lookup), and the full core suite has two unrelated engine up-with-wait timing failures (290 passed). Slice 2 of revision 3: Console finish display names now travel from the window to the core and onto the toast, and zen restart behaviour is pinned. useConsoleCompletion takes optional ConsoleFinishNames, keeps the latest in a ref so the once-registered OSC callback never goes stale, and passes them as the fourth consoleFinished argument only when present (so unnamed finishes still use the stable id). TerminalHost gains optional taskName/workspaceName props and forwards them. App.tsx passes t.name/a.name for app terminals and consoleTitle(c)/a.name for Consoles at the existing call sites. Added R10/A1 name-handoff tests, the A1 no-name fallback test, the R10 unknown-exit-with-names test, the R12 several-long-finishes test, renamed the API tests to name their requirements, and added an R13 test that closes the app while zen is on and proves the reopened window is in the normal layout with no zen key stored. No Rust files changed in this slice; the core notifications/shell-integration work from slice 1 is untouched. Verified: npm run lint, npm run build, targeted vitest (43 tests) and full npm test (1182 passed, 1 pre-existing App.version 2.6.0 vs 2.7.5 failure unrelated to this change).",
+  "tests": [
+    {
+      "name": "r10_a_console_finish_names_the_task_and_workspace_from_the_window",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R10",
+        "A1"
+      ]
+    },
+    {
+      "name": "r10_an_app_started_finish_uses_its_ids_and_states_success_or_failure",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R10",
+        "A1"
+      ]
+    },
+    {
+      "name": "r10_an_unknown_exit_code_says_finished_without_a_verdict",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "r10_a_notification_never_carries_command_output_environment_values_or_secrets",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "a1_a_console_finish_carries_the_names_the_window_holds",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "a1_an_app_started_finish_keeps_its_terminal_and_workspace_ids",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "a1_a_missing_display_name_falls_back_to_the_stable_id_and_still_finishes",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "a2_a_name_longer_than_the_limit_is_shortened_with_an_ellipsis",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A2"
+      ]
+    },
+    {
+      "name": "a2_control_characters_and_repeated_whitespace_are_cleaned_before_display",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A2"
+      ]
+    },
+    {
+      "name": "r12_a_notification_is_not_attempted_before_the_task_finishes",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_a_blocked_notifier_never_stops_or_changes_the_finish",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_several_long_finishes_each_raise_their_own_notification",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_the_main_window_gets_only_the_narrow_notification_permission",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r11_wsl_console_starts_bash_explicitly_with_the_working_directory_and_hook",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": [
+        "R11"
+      ]
+    },
+    {
+      "name": "r11_launching_a_console_twice_quickly_starts_only_one_shell",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": [
+        "R11"
+      ]
+    },
+    {
+      "name": "r6_powershell_preserves_the_users_own_prompt",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": [
+        "R11"
+      ]
+    },
+    {
+      "name": "r6_git_bash_ps0_emits_marks_without_showing_a_printf_command",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": [
+        "R11"
+      ]
+    },
+    {
+      "name": "r6_an_app_started_command_still_reports_its_exact_exit_code",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": [
+        "R11"
+      ]
+    },
+    {
+      "name": "sends a finished Console command to notify_console_finished with camelCase fields",
+      "file": "src/api/notifications.test.ts",
+      "requirements": [
+        "R10",
+        "R12"
+      ]
+    },
+    {
+      "name": "carries the Console and workspace display names from the window",
+      "file": "src/api/notifications.test.ts",
+      "requirements": [
+        "R10",
+        "A1"
+      ]
+    },
+    {
+      "name": "R12: sends a finished Console command to notify_console_finished with camelCase fields",
+      "file": "src/api/notifications.test.ts",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "R10: passes an unknown exit code as null",
+      "file": "src/api/notifications.test.ts",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R10/A1: carries the Console and workspace display names from the window",
+      "file": "src/api/notifications.test.ts",
+      "requirements": [
+        "R10",
+        "A1"
+      ]
+    },
+    {
+      "name": "R10/A1: carries the Console title and workspace name the window already holds",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": [
+        "R10",
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: a missing display name is omitted so the core falls back to the stable id",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "R10/A1: an unknown exit code still carries the names and claims no verdict",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": [
+        "R10",
+        "A1"
+      ]
+    },
+    {
+      "name": "R12: several long commands finishing close together each raise their own finish",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "sends one notification carrying the measured duration and exit code after a minute",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "R13: closing while zen is on and reopening starts in the normal layout with no zen setting saved",
+      "file": "src/App.layout.test.tsx",
+      "requirements": [
+        "R13"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

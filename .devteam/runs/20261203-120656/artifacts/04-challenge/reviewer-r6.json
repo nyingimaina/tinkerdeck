@@ -1,0 +1,24 @@
+{
+  "findings": [
+    {
+      "cites": "R13",
+      "severity": "advisory",
+      "file": "src/App.layout.test.tsx",
+      "line": 620,
+      "evidence": "The new R13 test only asserts that no localStorage key matches /zen/i (lines 620 and 626). This app persists workspace settings in tinkerdeck.json through save_workspaces, not localStorage, so the assertion cannot detect a zen value written to the real store and never inspects the saved workspace config.",
+      "description": "R13 acceptance 2 ('no new setting or file is written to store zen state') is not actually exercised: the test proves the restart layout (acceptance 1) but its no-store check watches the wrong store. The production code is session-only useState, so the requirement holds, but the added regression test gives no coverage of the actual persistence path."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "The local duplicate is gone from src-tauri/src/features/notifications/mod.rs; console_finished now calls model::console_workspace_id(terminal_id) (mod.rs:120) with `use crate::model;` (mod.rs:11). `cargo test --test notifications` passes (29 tests)."
+    },
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "clean_name now breaks out of the input loop as soon as `used + extra > NAME_LIMIT` (mod.rs:160-163) and appends the ellipsis by truncating the already-bounded output (mod.rs:173-175), so it never builds a string larger than NAME_LIMIT. Test `a2_a_very_long_name_is_cleaned_to_the_display_cap_without_building_it_all` (100k chars) passes in `cargo test --test notifications`."
+    }
+  ]
+}

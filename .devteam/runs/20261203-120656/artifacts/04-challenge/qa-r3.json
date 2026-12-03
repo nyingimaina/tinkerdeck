@@ -1,0 +1,32 @@
+{
+  "findings": [
+    {
+      "cites": "R11",
+      "severity": "advisory",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "line": 103,
+      "evidence": "Every Git Bash execution test drives bash with --norc --noprofile (run_bash_console_with, line 103), while the real Console launch is `--login -i` (shells.rs:56-66). The R11 edge case 'a user's own shell profile that sets a custom prompt does not prevent completion marks or break the prompt' is proven only for PowerShell by r6_powershell_preserves_the_users_own_prompt (line 460); there is no test that a login profile overriding PROMPT_COMMAND/PS0 still leaves the bash hooks emitting marks and the prompt intact.",
+      "description": "The bash-profile variant of the custom-prompt edge case is not exercised; only the PowerShell prompt is proven."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/notifications/mod.rs",
+      "line": 104,
+      "evidence": "The new private `console_workspace_id` (notifications/mod.rs:104-108) duplicates the identical, already-exported `model::console_workspace_id` (src-tauri/src/model.rs:252-257): both strip CONSOLE_PREFIX, take the segment before ':', and reject an empty id. The feature could reuse the model function instead of re-implementing it.",
+      "description": "Code duplication introduced by this revision; reuse the existing model helper (USR-003)."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "Two new R11 tests drive real shells through the fallback. r11_a_shell_whose_hook_is_missing_still_opens_and_runs_without_a_verdict (src-tauri/tests/shell_integration.rs:183) runs PowerShell/pwsh with no hook and Git Bash with no PROMPT_COMMAND/PS0 and asserts the command still runs and no OSC marks appear. r11_a_shell_whose_hook_fails_still_opens_and_runs_without_a_verdict (shell_integration.rs:225) shadows Set-PSReadLineKeyHandler so the call in the shipped hook throws (the catch { } at mod.rs:59 must swallow it) and gives Git Bash an erroring PROMPT_COMMAND, then asserts the command still runs and no verdict is invented. If the catch were removed, the PowerShell script would stop before printing td-still-works and osc_exit_code would panic on a missing 633;D mark, so the test genuinely fails when the fallback breaks."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "src-tauri/src/lib.rs:133 still calls notifications::emit_installed(&task) synchronously before handle.emit(\"terminal-state\", payload) at line 135, so a slow or blocked notifier still holds up the window's state change. No test in src-tauri/tests/notifications.rs finishes a task while the window is unfocused/backgrounded, and none asserts the terminal-state event is emitted independently of the toast. The non-functional performance acceptance 'a task that finishes while the window is in the background ... its state change is not held up by the toast' therefore has no test and the current ordering can violate it."
+    }
+  ]
+}

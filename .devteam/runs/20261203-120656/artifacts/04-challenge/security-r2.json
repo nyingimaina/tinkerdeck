@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "The window-callable notify_console_finished at src-tauri/src/features/notifications/commands.rs:57-79 now bounds every untrusted string before copying: terminal_id through bounded_id (commands.rs:30-32, MAX_ID_CHARS=256) and task_name/workspace_name through bounded_name (commands.rs:25-27, MAX_NAME_CHARS=256), applied at lines 64-66; take_chars (commands.rs:19-21) iterates only `max` chars so an oversized payload is never copied or scanned in full. clean_name at src-tauri/src/features/notifications/mod.rs:147-180 also stops as soon as NAME_LIMIT (48) would be exceeded (break at :161-164) instead of collecting the whole raw string and performing a second out.chars().count(); display_or (:182-187) likewise only cleans already-bounded inputs. Rust test sec1_the_finish_command_bounds_the_names_and_ids_it_accepts (src-tauri/tests/notifications.rs:405-414) asserts a 50,000-char input collapses to 256 chars for both name and id. CPU/memory per call are now constant-bounded rather than proportional to the caller's input."
+    }
+  ]
+}

@@ -1,0 +1,221 @@
+{
+  "summary": "Fixed only the open finding REV-1. The notifications feature had its own private console_workspace_id that re-implemented the Console-id parsing already exported by crate::model. Removed the duplicate and call model::console_workspace_id(terminal_id) instead (src-tauri/src/features/notifications/mod.rs:120), with use crate::model;. This removes the drift risk and duplication the house rule forbids; no behaviour changes. cargo test --test notifications: 29 passed; rustfmt --check clean. No other files or behaviour changed.",
+  "tests": [
+    {
+      "name": "r10_a_console_finish_names_the_task_and_workspace_from_the_window",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["R10", "A1"]
+    },
+    {
+      "name": "r10_an_app_started_finish_uses_its_ids_and_states_success_or_failure",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["R10", "A1"]
+    },
+    {
+      "name": "r10_an_unknown_exit_code_says_finished_without_a_verdict",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["R10"]
+    },
+    {
+      "name": "r10_a_notification_never_carries_command_output_environment_values_or_secrets",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "a1_a_console_finish_carries_the_names_the_window_holds",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "a1_an_app_started_finish_keeps_its_terminal_and_workspace_ids",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "a1_a_missing_display_name_falls_back_to_the_stable_id_and_still_finishes",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "a2_a_name_longer_than_the_limit_is_shortened_with_an_ellipsis",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "a2_control_characters_and_repeated_whitespace_are_cleaned_before_display",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "a2_a_very_long_name_is_cleaned_to_the_display_cap_without_building_it_all",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "a2_a_name_exactly_at_the_display_cap_is_kept_whole",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "sec1_the_finish_command_bounds_the_names_and_ids_it_accepts",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "r12_a_notification_is_not_attempted_before_the_task_finishes",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "r12_a_blocked_notifier_never_stops_or_changes_the_finish",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "r12_a_finish_forwards_state_before_a_slow_or_blocked_toast",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "r12_a_missing_notifier_still_forwards_the_state_change",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "r12_a_short_finish_forwards_state_without_attempting_a_toast",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "r12_several_long_finishes_each_raise_their_own_notification",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "r12_the_main_window_gets_only_the_narrow_notification_permission",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "sec1_the_window_is_not_granted_webview_notification_permissions",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "r6_powershell_and_pwsh_consoles_get_an_osc_633_hook",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "r6_git_bash_console_gets_the_osc_133_prompt_hook",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "r6_git_bash_ps0_emits_marks_without_showing_a_printf_command",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "r11_a_shell_whose_hook_is_missing_still_opens_and_runs_without_a_verdict",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "r11_a_shell_whose_hook_fails_still_opens_and_runs_without_a_verdict",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "r11_wsl_console_starts_bash_explicitly_with_the_working_directory_and_hook",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "r11_launching_a_console_twice_quickly_starts_only_one_shell",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "r6_cmd_consoles_get_no_completion_hooks",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "r6_every_app_started_command_keeps_its_launch_exactly",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "r6_powershell_native_commands_report_their_real_exit_code",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "r6_powershell_preserves_the_users_own_prompt",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "r6_an_app_started_command_still_reports_its_exact_exit_code",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "R12: sends a finished Console command to notify_console_finished with camelCase fields",
+      "file": "src/api/notifications.test.ts",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "R10: passes an unknown exit code as null",
+      "file": "src/api/notifications.test.ts",
+      "requirements": ["R10"]
+    },
+    {
+      "name": "R10/A1: carries the Console and workspace display names from the window",
+      "file": "src/api/notifications.test.ts",
+      "requirements": ["R10", "A1"]
+    },
+    {
+      "name": "R10/A1: carries the Console title and workspace name the window already holds",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": ["R10", "A1"]
+    },
+    {
+      "name": "A1: a missing display name is omitted so the core falls back to the stable id",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "R10/A1: an unknown exit code still carries the names and claims no verdict",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": ["R10", "A1"]
+    },
+    {
+      "name": "R12: several long commands finishing close together each raise their own finish",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "sends one notification carrying the measured duration and exit code after a minute",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "sends no notification for a command that finishes under a minute",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "still notifies a long finish after the report cap has filled",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "R13: closing while zen is on and reopening starts in the normal layout with no zen setting saved",
+      "file": "src/App.layout.test.tsx",
+      "requirements": ["R13"]
+    }
+  ],
+  "kickbacks": []
+}

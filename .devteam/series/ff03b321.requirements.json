@@ -510,34 +510,6 @@
       ]
     },
     {
-      "id": "A1",
-      "text": "Freeze today\u0027s chrome and terminal mounting with characterization tests. App.tsx is already-shipped code, so tests must pin that the normal layout and every opened terminal stay mounted before the zen edits are made.",
-      "acceptance": [
-        "With zen off, a test shows the top bar, sidebar (or rail), git bar and footer together and every opened terminal still mounted with exactly one visible.",
-        "The same characterization tests pass after the zen change, and a zen on/off cycle calls neither startTerminal nor stopTerminal."
-      ],
-      "rationale": "App.tsx is already-shipped code, so tests must pin that the normal layout and every opened terminal stay mounted before the zen edits are made.",
-      "derivedFrom": "R1",
-      "edgeCases": [],
-      "pitfalls": [],
-      "rules": [],
-      "facts": []
-    },
-    {
-      "id": "A2",
-      "text": "Zen mode is session-only. Persisting zen across restarts was not agreed, so the app starts in the normal layout and no new saved setting or storage key is introduced.",
-      "acceptance": [
-        "After an app restart the normal layout is shown with zen off.",
-        "Turning zen on and off writes no new localStorage or config value."
-      ],
-      "rationale": "Persisting zen across restarts was not agreed, so the app starts in the normal layout and no new saved setting or storage key is introduced.",
-      "derivedFrom": "R1",
-      "edgeCases": [],
-      "pitfalls": [],
-      "rules": [],
-      "facts": []
-    },
-    {
       "id": "A3",
       "text": "One pure, memoized helper defines the workspace groups. The taskbar\u0027s groups must be derived once from the existing live terminal map so the strip stays cheap at scale and any later per-group running count reuses the same definition.",
       "acceptance": [
@@ -560,6 +532,36 @@
       ],
       "rationale": "The start menu reuses paletteActions, so the zen action belongs in that same list rather than in a second command system; this is the visible way back that R2 needs.",
       "derivedFrom": "R2",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A1",
+      "text": "Carry a finish\u0027s display names without new core tracking. A Console\u0027s display names are only known in the window, while an app-started finish is observed in the core with ids only, so the finish report carries optional names and falls back to the stable id instead of adding a config lookup to old code.",
+      "acceptance": [
+        "A Console finish carries the Console title and its workspace\u0027s display name supplied by the window.",
+        "An app-started finish keeps its stable terminal id and the workspace id the core already receives.",
+        "A missing or empty display name falls back to the stable id and never blocks the finish."
+      ],
+      "rationale": "A Console\u0027s display names are only known in the window, while an app-started finish is observed in the core with ids only, so the finish report carries optional names and falls back to the stable id instead of adding a config lookup to old code.",
+      "derivedFrom": "R10",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Clean every name before it reaches the OS toast. User-supplied names can be very long or contain control characters, so each name is trimmed, whitespace-collapsed and capped before it is shown.",
+      "acceptance": [
+        "A name longer than the display limit is shortened with an ellipsis.",
+        "Control characters and repeated whitespace are removed before display.",
+        "The toast text contains only task name, workspace name, outcome and duration."
+      ],
+      "rationale": "User-supplied names can be very long or contain control characters, so each name is trimmed, whitespace-collapsed and capped before it is shown.",
+      "derivedFrom": "R10",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],

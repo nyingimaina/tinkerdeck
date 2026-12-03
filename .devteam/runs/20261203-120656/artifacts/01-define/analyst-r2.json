@@ -1,0 +1,300 @@
+{
+  "summary": "Revision 3 completes the zen and notification feature delivered in revisions 1 and 2. It makes the Windows finish notification identify the finished task and its workspace with the app's display names (Console names supplied by the window, app-started names taken from what the app already holds, stable-id fallback) without command output, environment values or secrets; it keeps PowerShell, pwsh, Git Bash and WSL Consoles starting with their existing working directory, login and interactive behaviour while they emit completion marks; it provides the notification mechanism as a core dependency with a narrow permission and raises toasts from the core; and it pins zen mode as a session-only view that is never persisted. It is for the single local user of the desktop app and must not disturb running terminals.",
+  "roles": [
+    "App user: the single local person running Tinkerdeck on their Windows machine, who starts terminals and Consoles and receives the finish notifications."
+  ],
+  "requirements": [
+    {
+      "id": "R10",
+      "text": "The OS notification identifies the finished task and its workspace with the app's display names, and says whether it finished successfully or failed when the exit code is known. The task and workspace names for a Console command come from the window with its finish report; for an app-started terminal the notification uses the names the app already holds and falls back to the stable terminal identifier when a name is not available. It never includes command output, environment values or secrets.",
+      "rationale": "Notifications can appear on a lock screen, so only the minimum identifying information should be shown. The window is the natural source of a Console's title and workspace name, while for an app-started terminal the core already holds the identifiers and should not need new tracking just to name a toast.",
+      "acceptance": [
+        "A Console command that finishes raises a notification showing the Console's title and workspace name supplied by the window, plus success or failure from the exit code.",
+        "An app-started terminal that finishes raises a notification showing its terminal and workspace names when the app has them, otherwise its stable terminal identifier, plus success or failure from the exit code.",
+        "No notification contains command output or environment-variable values, and a missing display name never fails or blocks the finish."
+      ],
+      "edgeCases": [
+        "A terminal or workspace name longer than the display limit is shortened with an ellipsis so the notification stays readable.",
+        "When the exit code is unknown, the notification says the task finished without claiming success or failure.",
+        "A name with leading or trailing whitespace, or with control characters, is cleaned up before it is shown."
+      ],
+      "pitfalls": [
+        "Do not put raw command output, environment values or secrets into a notification.",
+        "Do not make naming depend on changing how the core tracks running terminals or when it observes a finish; use names the app already holds and fall back to the stable id."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "OS notification",
+          "attribute": "content",
+          "op": "must-not",
+          "value": "command output, environment values or secrets",
+          "unit": "",
+          "scope": "notification"
+        },
+        {
+          "subject": "Console finish notification",
+          "attribute": "task and workspace name source",
+          "op": "equals",
+          "value": "window finish report",
+          "unit": "",
+          "scope": "Console command"
+        },
+        {
+          "subject": "app-started terminal notification",
+          "attribute": "name fallback",
+          "op": "equals",
+          "value": "stable terminal identifier",
+          "unit": "",
+          "scope": "task finish"
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Shell integration changes how PowerShell, pwsh, Git Bash and WSL Consoles start so they can emit completion marks, while keeping each shell's existing working directory, login behaviour and interactive use; app-started terminals keep their current command execution and exact exit codes.",
+      "rationale": "The current launch rules are pinned by tests, and changing how a shell starts risks breaking shell startup or changing what commands do.",
+      "acceptance": [
+        "Each supported shell still opens in the workspace folder as today, and its existing login and interactive behaviour is preserved.",
+        "A shell whose init hook is missing or fails still opens and works, just without a completion verdict.",
+        "App-started terminal commands still run exactly once and report their exact exit code."
+      ],
+      "edgeCases": [
+        "A user's own shell profile that sets a custom prompt does not prevent completion marks or break the prompt.",
+        "WSL starts bash explicitly; a distro that defaults to zsh is out of scope and shows no verdict.",
+        "Launching a Console twice quickly starts only one shell."
+      ],
+      "pitfalls": [
+        "Do not pass command text through the new init hook in a way that changes its quoting or runs it twice.",
+        "Do not infer completion from prompt text.",
+        "Do not change a non-interactive app command's launch arguments while adding the interactive Console hooks."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "console shell integration",
+          "attribute": "interactive launch behaviour",
+          "op": "must",
+          "value": "preserve cwd, login and interactive use",
+          "unit": "",
+          "scope": "PowerShell, pwsh, Git Bash, WSL"
+        },
+        {
+          "subject": "app-started terminal command execution",
+          "attribute": "behaviour",
+          "op": "must",
+          "value": "unchanged, with exact exit codes",
+          "unit": "",
+          "scope": "non-interactive terminals"
+        }
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "The app raises Windows OS notifications from its core through a notification dependency and a narrow notification permission, so they still fire when the window is not in focus; for app-started terminals the core records a spawn time and reuses the captured exit code, and for Console commands the window hands the finish and elapsed time to the core.",
+      "rationale": "The app had no notification mechanism or permission, and the developer asked the core to raise the toast so a long task does not need the window in front.",
+      "acceptance": [
+        "The core raises Windows OS notifications through the notification dependency, and the main window holds only the narrow notification permission.",
+        "An app-started terminal that runs at least one minute raises its notification from the core at finish, even when the window is not in focus.",
+        "A Console command that runs at least one minute reaches the core as a finish with its elapsed time and its exit code when one is known, and raises its notification.",
+        "No new broad window permission beyond the narrow notification capability is added."
+      ],
+      "edgeCases": [
+        "If the notification capability is missing, denied or blocked by the OS, the task and its in-app result are unaffected.",
+        "The notification is not attempted before the task finishes.",
+        "Several long tasks finishing close together each raise their own notification."
+      ],
+      "pitfalls": [
+        "Do not require the window to stay in front for an app-started terminal's notification.",
+        "Do not expose a new broad window permission for notifications.",
+        "Do not let a failed notification attempt change the task's state or block its finish."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "notification permission",
+          "attribute": "new capability",
+          "op": "equals",
+          "value": "narrow notification:allow-notify capability",
+          "unit": "",
+          "scope": "main window"
+        },
+        {
+          "subject": "app-started terminal notification",
+          "attribute": "raised by",
+          "op": "equals",
+          "value": "core (Rust)",
+          "unit": "",
+          "scope": "task finish"
+        },
+        {
+          "subject": "Console command notification",
+          "attribute": "timing source",
+          "op": "equals",
+          "value": "finish and elapsed time handed to the core",
+          "unit": "",
+          "scope": "Console command"
+        }
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Zen mode is a view of the running app and does not persist across app restarts: after the app is closed and reopened it starts in the normal layout, and no new setting is written to store zen state.",
+      "rationale": "The feature adds no stored setting; a stale zen state restored after a restart could confuse someone who no longer remembers turning it on.",
+      "acceptance": [
+        "Restarting the app after using zen mode shows the normal layout.",
+        "No new setting or file is written to store zen state."
+      ],
+      "edgeCases": [
+        "Closing the app while zen is on and reopening it does not crash or restore a half-zen layout."
+      ],
+      "pitfalls": [
+        "Do not persist zen state in the saved workspace configuration."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "zen mode",
+          "attribute": "persistence",
+          "op": "must-not",
+          "value": "persist across app restarts",
+          "unit": "",
+          "scope": "app restart"
+        }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "A frameless, always-on-top, fullscreen or otherwise OS-level window change; zen remains an in-app layout inside the normal decorated window.",
+    "Replacing or integrating with the Windows taskbar, jump lists, a tray icon or icon overlay badges.",
+    "A separate command system; the existing command palette and Utilities menu remain the only command list.",
+    "Listing Console or editor work in the zen taskbar; the taskbar is for running terminals only.",
+    "Guessing success or failure from Console prompt text; a verdict appears only when the shell supplies the exit code.",
+    "Per-command completion for cmd.exe Consoles.",
+    "Per-shell integration for a WSL distro that defaults to zsh.",
+    "Switching a Console to a different shell in order to gain completion marks.",
+    "Putting command output, environment values or secrets into an OS notification.",
+    "Persisting zen state across app restarts."
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "A finish notification is raised when the task finishes, without waiting for the user to return to the app, and the task is not delayed.",
+      "acceptance": "A task that finishes while the window is in the background raises its toast at finish and its state change is not held up by the toast."
+    },
+    {
+      "area": "reliability",
+      "statement": "A blocked, denied or unavailable OS notification never stops, fails, restarts or delays the task, and the in-app completion result still shows.",
+      "acceptance": "With notifications blocked or the notifier missing, a long task still finishes and its in-app result is visible."
+    },
+    {
+      "area": "reliability",
+      "statement": "Only a task that actually ran at least 60 seconds before finishing raises a notification; exactly 60 seconds counts as long enough.",
+      "acceptance": "A 59-second finish raises nothing, a 60-second finish raises exactly one notification, and a 10-minute task raises nothing until it finishes and then raises exactly one."
+    },
+    {
+      "area": "privacy",
+      "statement": "A notification contains at most the task name, workspace name, outcome and duration, and never command output, environment values or secrets.",
+      "acceptance": "An inspection of the toast text for a command that printed secrets or environment values finds none of that text in the notification."
+    },
+    {
+      "area": "accessibility",
+      "statement": "The OS notification supplements the app's own completion display rather than replacing it, so the result stays available inside the app.",
+      "acceptance": "A long task's success or failure is visible in the app whether or not the OS notification appears."
+    },
+    {
+      "area": "performance",
+      "statement": "Naming and timing add only an in-memory lookup per finished task; no polling, network call or stored setting is added.",
+      "acceptance": "Finishing many short tasks raises no notification and writes no file, and finishing many long tasks adds only one lookup and one toast attempt each."
+    }
+  ],
+  "risks": [
+    "A WSL distro that defaults to zsh shows no completion verdict because the bash hook does not load.",
+    "A shell init hook that fails or is overridden by a user profile silently yields no verdict; the Console must remain usable.",
+    "Windows toast delivery differs between a dev build and an installed build; the installer creates the Start Menu entry that makes toasts reliable.",
+    "If a display name cannot be resolved, the notification shows the stable terminal id, which is less readable on a lock screen.",
+    "A malformed or duplicated shell finish mark could raise a duplicate or early notification if not guarded.",
+    "If notification permission is blocked, the user sees no toast and no in-app explanation; the task still completes."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Console: the app's plain interactive shell inside a workspace; the app sees only the shell process, not the commands typed into it.",
+    "Completion mark: a shell-emitted OSC 133 or OSC 633 sequence that tells the app when a command starts and ends and what its exit code was.",
+    "OS notification: a Windows toast raised through the operating system's notification system, outside the app window.",
+    "Long-running task: a task that has run for at least 60 seconds before it finishes.",
+    "Display name: the human-readable terminal or workspace name the app shows in its own interface.",
+    "Spawn time: the in-memory moment an app-started terminal's process started, used only to apply the one-minute rule."
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "The app is a single-user local Windows desktop tool; the person who runs it is the only user, with no sharing or roles. Notifications are shown to that same Windows user."
+    },
+    {
+      "topic": "data",
+      "status": "assumed",
+      "note": "No new persistent data is stored. Spawn and command-start times live only in memory for the one-minute rule; Console reports live in the window; zen state is not stored (R13)."
+    },
+    {
+      "topic": "permissions",
+      "status": "answered",
+      "note": "R12 adds one narrow notification capability so the core can raise Windows toasts; there is no record ownership or sharing. The OS user must allow notifications, and a blocked or missing permission never stops the task."
+    },
+    {
+      "topic": "validation",
+      "status": "answered",
+      "note": "There is no free-text input in this revision. Completion input comes only from shell-emitted marks; an unknown exit code produces no success/failure verdict, and a missing display name falls back to a stable id."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "Covered: no shell marks means no verdict and the Console works as before; a blocked notification is logged and the in-app result still shows; a missing name falls back; an app restart starts in the normal layout (R13)."
+    },
+    {
+      "topic": "duplicates",
+      "status": "assumed",
+      "note": "One finish produces one notification; start times are removed when a task finishes or is stopped, so the same finish cannot notify twice. A burst of finishes raises one toast per task."
+    },
+    {
+      "topic": "volume",
+      "status": "assumed",
+      "note": "Bounded: one in-memory start entry per running task, pruned at finish or stop; names are capped before display; no polling and no new list growth beyond the existing in-memory task and Console state."
+    },
+    {
+      "topic": "deletion",
+      "status": "assumed",
+      "note": "Start times are deleted when the task finishes or is stopped; notifications are transient OS toasts and are not stored; nothing else is deleted."
+    },
+    {
+      "topic": "privacy",
+      "status": "answered",
+      "note": "R10 allows only the task display name, workspace name, outcome and duration in a toast; command output, environment values and secrets are excluded. Notifications may appear on a lock screen."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "Notifications are raised at finish without delaying the task; a blocked or unavailable notification never changes task state or the in-app result; Console verdicts are exact when shown and absent when the shell supplies no exit code."
+    }
+  ],
+  "assumptions": [
+    "The app is used by one local Windows user; this revision adds no roles, sharing or ownership.",
+    "No new persistent data is stored; only in-memory start times and the existing terminal and Console state are used.",
+    "Console finish display names come from the window with the finish report; app-started terminals use names the app already holds and fall back to the stable terminal id.",
+    "The notification permission is the narrow notification:allow-notify capability for the main window; a denied or blocked OS notification is logged and does not add a new settings screen.",
+    "One finished task raises at most one notification; several tasks finishing together raise one each and are not merged.",
+    "The one-minute threshold is measured from spawn (app-started) or command-start mark (Console) to finish; exactly 60 seconds counts as long enough.",
+    "Zen mode is session-only and is never written to any store (R13).",
+    "cmd.exe and a WSL distro that defaults to zsh remain out of scope for completion verdicts."
+  ]
+}

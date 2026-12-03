@@ -10,7 +10,7 @@ beforeEach(() => {
 });
 
 describe("R8 notifications api", () => {
-  it("sends a finished Console command to notify_console_finished with camelCase fields", async () => {
+  it("R12: sends a finished Console command to notify_console_finished with camelCase fields", async () => {
     invoke.mockResolvedValue(true);
 
     await expect(notificationsApi.consoleFinished("console-app:1", 61_000, 2)).resolves.toBe(true);
@@ -21,7 +21,7 @@ describe("R8 notifications api", () => {
     });
   });
 
-  it("passes an unknown exit code as null", async () => {
+  it("R10: passes an unknown exit code as null", async () => {
     invoke.mockResolvedValue(false);
 
     await expect(notificationsApi.consoleFinished("console-app:1", 61_000, null)).resolves.toBe(false);
@@ -29,6 +29,24 @@ describe("R8 notifications api", () => {
       terminalId: "console-app:1",
       durationMs: 61_000,
       exitCode: null,
+    });
+  });
+
+  it("R10/A1: carries the Console and workspace display names from the window", async () => {
+    invoke.mockResolvedValue(true);
+
+    await expect(
+      notificationsApi.consoleFinished("console-app:1", 61_000, 0, {
+        taskName: "Console 1",
+        workspaceName: "Web App",
+      })
+    ).resolves.toBe(true);
+    expect(invoke).toHaveBeenCalledWith("notify_console_finished", {
+      terminalId: "console-app:1",
+      durationMs: 61_000,
+      exitCode: 0,
+      taskName: "Console 1",
+      workspaceName: "Web App",
     });
   });
 });

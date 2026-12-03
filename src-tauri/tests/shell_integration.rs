@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 use tinkerdeck_lib::features::shell_integration::{
-    augment, hooks_supported, BASH_PROMPT_COMMAND, BASH_PS0,
+    augment, hooks_supported, BASH_PROMPT_COMMAND, BASH_PS0, POWERSHELL_HOOK,
 };
 use tinkerdeck_lib::model::TerminalDef;
 use tinkerdeck_lib::runtime::Runtime;
@@ -92,11 +92,22 @@ fn r6_git_bash_console_gets_the_osc_133_prompt_hook() {
 /// Drive a real interactive bash with the shipped hooks and return stdout+stderr combined (bash
 /// writes the `PS0` prompt to stderr, which a Console's pty shows just the same).
 fn run_bash_console(program: &str, body: &str) -> String {
+    run_bash_console_with(
+        program,
+        body,
+        &[("PROMPT_COMMAND", BASH_PROMPT_COMMAND), ("PS0", BASH_PS0)],
+    )
+}
+
+/// Drive an interactive bash with exactly `env` set (an empty slice means no hook at all).
+fn run_bash_console_with(program: &str, body: &str, env: &[(&str, &str)]) -> String {
     use std::io::Write;
-    let mut child = std::process::Command::new(program)
-        .args(["--norc", "--noprofile", "-i"])
-        .env("PROMPT_COMMAND", BASH_PROMPT_COMMAND)
-        .env("PS0", BASH_PS0)
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(["--norc", "--noprofile", "-i"]);
+    for (key, value) in env {
+        cmd.env(key, value);
+    }
+    let mut child = cmd
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -109,6 +120,31 @@ fn run_bash_console(program: &str, body: &str) -> String {
         .write_all(format!("{body}\nexit\n").as_bytes())
         .expect("write bash commands");
     let output = child.wait_with_output().expect("wait for bash");
+    let mut combined = String::from_utf8_lossy(&output.stdout).into_owned();
+    combined.push_str(&String::from_utf8_lossy(&output.stderr));
+    combined
+}
+
+/// Drive a real interactive PowerShell with `extra_args` (an empty slice means no hook) and return
+/// stdout+stderr combined. The interactive Console launch is `-NoLogo -NoExit`; commands arrive
+/// through stdin just as they would from the pty.
+fn run_powershell_console(program: &str, extra_args: &[&str], body: &str) -> String {
+    use std::io::Write;
+    let mut child = std::process::Command::new(program)
+        .args(["-NoLogo", "-NoProfile", "-NoExit"])
+        .args(extra_args)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn powershell");
+    child
+        .stdin
+        .take()
+        .expect("powershell stdin")
+        .write_all(format!("{body}\nexit\n").as_bytes())
+        .expect("write powershell commands");
+    let output = child.wait_with_output().expect("wait for powershell");
     let mut combined = String::from_utf8_lossy(&output.stdout).into_owned();
     combined.push_str(&String::from_utf8_lossy(&output.stderr));
     combined
@@ -141,23 +177,166 @@ fn r6_git_bash_ps0_emits_marks_without_showing_a_printf_command() {
     );
 }
 
+/// R11 acceptance 2: a Console whose completion hook is missing still opens and runs commands,
+/// just without a completion verdict (no OSC marks, so no success/failure is claimed).
 #[test]
-fn r6_wsl_console_forwards_the_osc_133_hook_without_forcing_a_shell() {
+fn r11_a_shell_whose_hook_is_missing_still_opens_and_runs_without_a_verdict() {
+    let mut ran = false;
+
+    for id in [shells::POWERSHELL, shells::PWSH] {
+        let Some(program) = shells::resolve(id) else {
+            continue;
+        };
+        ran = true;
+        let output = run_powershell_console(&program, &[], "Write-Output td-no-hook");
+        assert!(
+            output.contains("td-no-hook"),
+            "{id}: the Console must still run commands without the hook: {output:?}"
+        );
+        assert!(
+            !output.contains("633;"),
+            "{id}: a missing hook must not emit completion marks: {output:?}"
+        );
+    }
+
+    if let Some(program) = shells::resolve(shells::GITBASH) {
+        ran = true;
+        let output = run_bash_console_with(&program, "echo td-no-hook", &[]);
+        assert!(
+            output.contains("td-no-hook"),
+            "git bash: the Console must still run commands without the hook: {output:?}"
+        );
+        assert!(
+            !output.contains("133;"),
+            "git bash: a missing hook must not emit completion marks: {output:?}"
+        );
+    }
+
+    assert!(
+        ran,
+        "no supported shell available to run the missing-hook fallback"
+    );
+}
+
+/// R11 acceptance 2: a Console whose hook fails still opens and runs commands, just without a
+/// completion verdict. For PowerShell the shipped hook's `catch { }` swallows a setup error (a host
+/// without PSReadLine); for Git Bash a `PROMPT_COMMAND` that errors at each prompt must not stop it.
+#[test]
+fn r11_a_shell_whose_hook_fails_still_opens_and_runs_without_a_verdict() {
+    let mut ran = false;
+
+    for id in [shells::POWERSHELL, shells::PWSH] {
+        let Some(program) = shells::resolve(id) else {
+            continue;
+        };
+        ran = true;
+        // Shadowing the cmdlet makes the hook's setup throw exactly like a host without PSReadLine;
+        // the shipped try/catch must swallow it so the shell keeps working.
+        let failing_hook = format!(
+            "function global:Set-PSReadLineKeyHandler {{ throw 'td-hook-threw' }}\n{POWERSHELL_HOOK}"
+        );
+        let output = run_hook_body(
+            &program,
+            &failing_hook,
+            "Write-Output td-still-works\nprompt | Out-Null",
+        );
+        assert!(
+            output.contains("td-still-works"),
+            "{id}: a failing hook must not stop the Console working: {output:?}"
+        );
+        assert!(
+            !output.contains("td-hook-threw"),
+            "{id}: the hook error must be swallowed, not shown: {output:?}"
+        );
+        // The prompt still reports a finish with no code, so no success/failure verdict is invented.
+        assert_eq!(
+            osc_exit_code(&output, id),
+            "",
+            "{id}: a failing hook must not invent a verdict, got {output:?}"
+        );
+    }
+
+    if let Some(program) = shells::resolve(shells::GITBASH) {
+        ran = true;
+        let output = run_bash_console_with(
+            &program,
+            "echo td-still-works",
+            &[("PROMPT_COMMAND", "td_no_such_command_xyz")],
+        );
+        assert!(
+            output.contains("td-still-works"),
+            "git bash: a failing hook must not stop the Console working: {output:?}"
+        );
+        assert!(
+            !output.contains("133;"),
+            "git bash: a failing hook must not emit completion marks: {output:?}"
+        );
+    }
+
+    assert!(
+        ran,
+        "no supported shell available to run the failing-hook fallback"
+    );
+}
+
+#[test]
+fn r11_wsl_console_starts_bash_explicitly_with_the_working_directory_and_hook() {
     let launch = augment(interactive(shells::WSL), shells::WSL, "");
     let env = launch
         .env
         .iter()
         .cloned()
         .collect::<std::collections::HashMap<_, _>>();
-    assert!(env["PROMPT_COMMAND"].contains("133;D"), "{env:?}");
-    assert!(env["WSLENV"].contains("PROMPT_COMMAND"), "{env:?}");
-    // The distro's own default shell still decides; a non-bash default simply shows no verdict.
+    // The existing --cd comes first, so the workspace folder is unchanged; bash is named
+    // explicitly and stays a login, interactive shell (R11).
     assert_eq!(
         launch.args,
-        ["--cd", "E:\\code\\Qonsol\\frontend"],
+        [
+            "--cd",
+            "E:\\code\\Qonsol\\frontend",
+            "-e",
+            "bash",
+            "--login",
+            "-i"
+        ],
         "{:?}",
         launch.args
     );
+    assert!(env["PROMPT_COMMAND"].contains("133;D"), "{env:?}");
+    assert!(env["WSLENV"].contains("PROMPT_COMMAND"), "{env:?}");
+}
+
+#[test]
+fn r11_launching_a_console_twice_quickly_starts_only_one_shell() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().display().to_string();
+    let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = events.clone();
+    let rt = Runtime::new(std::sync::Arc::new(move |payload| {
+        recorded.lock().expect("events lock").push(payload);
+    }));
+    let def = TerminalDef {
+        id: "console-app:1".into(),
+        name: "Console 1".into(),
+        cwd: ".".into(),
+        command: String::new(),
+        shell: Some(shells::CMD.into()),
+        ..Default::default()
+    };
+    rt.start("app", &root, &def, shells::CMD);
+    // A second launch while the first is starting or running must be ignored: only the first
+    // launch accepts a Start transition, so exactly one shell is spawned.
+    rt.start("app", &root, &def, shells::CMD);
+    let term = rt.get("console-app:1").expect("the console started");
+    let starts = events
+        .lock()
+        .expect("events lock")
+        .iter()
+        .filter(|p| p.terminal_id == "console-app:1" && matches!(p.state, TermState::Starting))
+        .count();
+    assert_eq!(starts, 1, "a second launch must not start another shell");
+    rt.stop(&term);
+    assert_eq!(term.state(), TermState::Stopped);
 }
 
 #[test]

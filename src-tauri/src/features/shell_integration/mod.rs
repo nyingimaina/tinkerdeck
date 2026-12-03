@@ -88,8 +88,8 @@ fn with_bash_env(mut spec: Spec) -> Spec {
 }
 
 /// WSLENV controls which Windows variables pass into the distro. Keep whatever the user already
-/// forwards, and add the two hooks once. A distro whose default shell is not bash simply ignores
-/// them and shows no verdict (R6 edge case), instead of being forced into another shell.
+/// forwards, and add the two hooks once. Only bash reads them; a distro without bash shows no
+/// verdict, which is out of scope (R6/R11 edge case).
 fn wsl_env_value() -> String {
     let existing = std::env::var("WSLENV").unwrap_or_default();
     let mut parts: Vec<&str> = existing
@@ -102,6 +102,15 @@ fn wsl_env_value() -> String {
 }
 
 fn with_wsl_env(mut spec: Spec) -> Spec {
+    // A WSL Console starts bash explicitly so the OSC 133 hooks below actually load (R11). The
+    // existing `--cd <path>` stays first, so the working directory is unchanged; `--login` keeps
+    // the distro's login behaviour and `-i` keeps it interactive. A distro that has no bash still
+    // fails to start with its own message rather than being silently switched to another shell.
+    spec.args.extend(
+        ["-e", "bash", "--login", "-i"]
+            .into_iter()
+            .map(String::from),
+    );
     set_env(&mut spec, "PROMPT_COMMAND", BASH_PROMPT_COMMAND);
     set_env(&mut spec, "PS0", BASH_PS0);
     let forwarded = wsl_env_value();

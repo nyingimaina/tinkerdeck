@@ -1,0 +1,110 @@
+{
+  "summary": "Revision 3 closes the last gaps without touching the old window shell. R10 no longer needs names passed from the window: the existing StatePayload already carries the workspace id for an app-started terminal and a Console id already carries its workspace and number, so a small NameSource adapter installed in lib.rs reads the live AppState config at finish; notifications::message then names the task and its workspace (trimmed and capped by A2) with an id fallback. That removes src/App.tsx and the TerminalHost name plumbing from this revision, because the core can supply every name from data it already has. R11 is done entirely inside the new shell_integration feature: for an interactive WSL Console only, augment appends -e bash --login -i to the existing --cd spec (cwd and login preserved) and keeps the existing OSC 133 PROMPT_COMMAND/PS0/ WSLENV hooks; shells.rs and its pinned spec() rules, and every non-interactive app command, stay untouched. R12's plugin, Rust-side TauriNotifier, in-memory start timing and Console finish hand-off already exist; this revision adds only the narrow notification:allow-notify capability for the main window (default.json untouched, no CSP change) and reuses the Rust notifier so toasts fire while the window is unfocused. R13 is already satisfied and pinned: zen is a plain useState(false) with no store, and the existing App.layout restart test is extended to assert that no zen key is written and a restart starts in the normal layout. At scale the only added work is one bounded in-memory config lookup per long-task finish, names are capped before display, and nothing new is polled, persisted or kept resident; the taskbar and zen session state from revision 1 are reused unchanged.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/features/notifications/mod.rs toast content, display names and the name-source seam",
+      "src-tauri/src/features/notifications/commands.rs Console finish resolves task and workspace names before emitting",
+      "src-tauri/src/lib.rs installs the live-config NameSource adapter at the single finish observation point",
+      "src-tauri/src/features/shell_integration/mod.rs interactive WSL launch extension and hook docs",
+      "src-tauri/capabilities/notifications.json new narrow notification permission",
+      "src-tauri/tests/notifications.rs and src-tauri/tests/shell_integration.rs",
+      "src/App.layout.test.tsx R13 restart/no-store regression assertion"
+    ],
+    "reuses": [
+      "src-tauri/src/features/notifications TaskNotifications, is_long, console_finished, message, emit, emit_installed and Notifier",
+      "src-tauri/src/lib.rs TauriNotifier and the already-registered tauri-plugin-notification",
+      "src-tauri/src/commands.rs AppState live ConfigStore and its workspace/terminal lookup",
+      "src-tauri/src/model.rs WorkspaceDef and TerminalDef saved names",
+      "src-tauri/src/shells.rs Spec and spec() launch rules, left unchanged",
+      "src-tauri/src/features/shell_integration augment, BASH_PROMPT_COMMAND, BASH_PS0 and WSLENV forwarding",
+      "the console id format from src/state/console.ts, mirrored by a tiny core naming helper",
+      "src/api/notifications.ts and src/features/terminals/useConsoleCompletion.ts finish hand-off, left unchanged",
+      "the session-only zen state and the existing zen tests in src/App.layout.test.tsx"
+    ],
+    "adds": [
+      "task and workspace display names on FinishedTask and in the toast body",
+      "a NameSource trait with a live-config adapter in lib.rs and a small Console-id naming helper",
+      "explicit interactive bash launch for WSL Consoles inside the shell_integration feature",
+      "src-tauri/capabilities/notifications.json granting only notification:allow-notify",
+      "R10 naming, R11 WSL launch and R13 restart regression coverage"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/features/notifications/**",
+    "src-tauri/src/lib.rs",
+    "src-tauri/src/features/shell_integration/**",
+    "src-tauri/capabilities/notifications.json",
+    "src-tauri/tests/notifications.rs",
+    "src-tauri/tests/shell_integration.rs",
+    "src/App.layout.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "NotificationContent",
+      "path": "src-tauri/src/features/notifications/mod.rs",
+      "requirements": ["R10", "R12", "A1", "A2"]
+    },
+    {
+      "name": "ConsoleNotificationCommand",
+      "path": "src-tauri/src/features/notifications/commands.rs",
+      "requirements": ["R10", "R12"]
+    },
+    {
+      "name": "TaskNameLookup",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R10", "R12", "A1"]
+    },
+    {
+      "name": "NotificationPermission",
+      "path": "src-tauri/capabilities/notifications.json",
+      "requirements": ["R12"]
+    },
+    {
+      "name": "ConsoleShellHooks",
+      "path": "src-tauri/src/features/shell_integration/mod.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "NotificationContentTests",
+      "path": "src-tauri/tests/notifications.rs",
+      "requirements": ["R10", "R12", "A1", "A2"]
+    },
+    {
+      "name": "ShellLaunchTests",
+      "path": "src-tauri/tests/shell_integration.rs",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "ZenRestartTests",
+      "path": "src/App.layout.test.tsx",
+      "requirements": ["R13"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Resolve the task and workspace display names in the core",
+      "why": "The toast must name the task and its workspace, but it is raised in Rust at the finish, not in the window, and the core already holds the ids and the live config needed to name them.",
+      "parent": "R10",
+      "kind": "enabling",
+      "touches": ["data"],
+      "acceptance": [
+        "An app-started terminal toast shows the terminal's saved name and its workspace's saved name, read from the live config at finish.",
+        "A Console command toast shows the workspace name and a Console task name derived from the Console id, matching the title the window shows.",
+        "If a name cannot be resolved the toast falls back to the stored id without failing the finish."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Trim and cap every name before it reaches the OS toast",
+      "why": "A very long name must stay readable and user-supplied text must not leak control characters into a system notification.",
+      "parent": "R10",
+      "kind": "enabling",
+      "touches": ["security", "api"],
+      "acceptance": [
+        "A name longer than the display limit is shortened with an ellipsis before it is shown.",
+        "Whitespace is collapsed and control characters are not emitted; the body contains no command output or environment values."
+      ]
+    }
+  ]
+}

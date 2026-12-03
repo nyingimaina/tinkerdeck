@@ -3,7 +3,7 @@
 // to xterm and the typed notification call.
 
 import { useCallback, useRef, useState } from "react";
-import { notificationsApi } from "../../api/notifications";
+import { notificationsApi, type ConsoleFinishNames } from "../../api/notifications";
 import {
   initialCompletion,
   parseShellMark,
@@ -20,10 +20,17 @@ export interface ConsoleCompletion {
   onOsc: (ident: number, data: string) => boolean;
 }
 
-export function useConsoleCompletion(terminalId: string): ConsoleCompletion {
+export function useConsoleCompletion(
+  terminalId: string,
+  names?: ConsoleFinishNames
+): ConsoleCompletion {
   const [state, setState] = useState<ConsoleCompletionState>(initialCompletion);
   const stateRef = useRef(state);
   stateRef.current = state;
+  // The display names the window already holds travel with the finish (R10, A1). Keep the latest
+  // in a ref so a rename does not recreate the OSC callback the host registered once per terminal.
+  const namesRef = useRef(names);
+  namesRef.current = names;
 
   const onOsc = useCallback(
     (ident: number, data: string) => {
@@ -43,9 +50,12 @@ export function useConsoleCompletion(terminalId: string): ConsoleCompletion {
       const previousReport = before.reports[before.reports.length - 1];
       if (mark.kind === "commandFinished" && report && report !== previousReport) {
         if ((report.durationMs ?? 0) >= LONG_COMMAND_MS) {
-          void notificationsApi
-            .consoleFinished(terminalId, report.durationMs ?? 0, report.exitCode)
-            .catch(() => {});
+          const duration = report.durationMs ?? 0;
+          const finishNames = namesRef.current;
+          const call = finishNames
+            ? notificationsApi.consoleFinished(terminalId, duration, report.exitCode, finishNames)
+            : notificationsApi.consoleFinished(terminalId, duration, report.exitCode);
+          void call.catch(() => {});
         }
       }
       return true;

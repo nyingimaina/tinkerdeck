@@ -608,4 +608,21 @@ describe("Zen mode layout (R1-R5, A1, A2, A4)", () => {
     expect(screen.queryByRole("region", { name: "Running terminals" })).toBeNull();
     chromeShown();
   });
+
+  it("R13: closing while zen is on and reopening starts in the normal layout with no zen setting saved", async () => {
+    const first = render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await enterZen();
+    expect(screen.getByRole("region", { name: "Running terminals" })).toBeInTheDocument();
+
+    // Close the app with zen still on; nothing about it may be stored.
+    first.unmount();
+    expect(Object.keys(localStorage).filter((key) => /zen/i.test(key))).toEqual([]);
+
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    expect(screen.queryByRole("region", { name: "Running terminals" })).toBeNull();
+    chromeShown();
+    expect(Object.keys(localStorage).filter((key) => /zen/i.test(key))).toEqual([]);
+  });
 });

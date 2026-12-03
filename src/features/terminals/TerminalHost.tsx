@@ -19,6 +19,10 @@ interface Props {
   theme: "light" | "dark";
   /** The colour theme in use; without one the plain dark/light colours are used. */
   palette?: Theme;
+  /** The task's display name the window already holds, for a Console finish notification (R10, A1). */
+  taskName?: string;
+  /** The workspace display name the window already holds, for the same finish (R10, A1). */
+  workspaceName?: string;
   onEdit: () => void;
 }
 
@@ -29,13 +33,28 @@ const LIGHT = { background: "#ffffff", foreground: "#1b2140", cursor: "#0b6bcb",
  * One xterm instance per terminal, created once and kept alive (hidden with CSS)
  * so scrollback and cursor state survive tab switches.
  */
-export function TerminalHost({ appId, terminalId, visible, state, theme, palette, onEdit }: Props) {
+export function TerminalHost({
+  appId,
+  terminalId,
+  visible,
+  state,
+  theme,
+  palette,
+  taskName,
+  workspaceName,
+  onEdit,
+}: Props) {
   const box = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
   const fit = useRef<FitAddon | null>(null);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
-  const completion = useConsoleCompletion(terminalId);
+  const completion = useConsoleCompletion(
+    terminalId,
+    taskName !== undefined || workspaceName !== undefined
+      ? { taskName: taskName ?? "", workspaceName: workspaceName ?? "" }
+      : undefined
+  );
 
   const doFit = () => {
     const el = box.current;

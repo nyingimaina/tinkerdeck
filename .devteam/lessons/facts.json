@@ -23,326 +23,6 @@
       ]
     },
     {
-      "text": "resolve_configured_with(a sources, saved) returns the saved path only if is_file, and returns None (no automatic fallback) when a saved path is stale.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/resolve.rs",
-          "hash": "0a2d1a722fb843f0f077"
-        }
-      ],
-      "at": "2026-12-01T17:30:38.6026262+00:00",
-      "runs": [
-        "20261201-120106"
-      ]
-    },
-    {
-      "text": "hakiri_status.executable_path is the SAVED path (None = automatic discovery) while available uses resolve_configured; hakiri_models returns Result and resolves through the saved location; set_hakiri_executable is a thin HakiriLocationStore.set.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/commands.rs",
-          "hash": "e0cd0a211c2b2bc28a81"
-        }
-      ],
-      "at": "2026-12-01T17:30:38.6175948+00:00",
-      "runs": [
-        "20261201-120106"
-      ]
-    },
-    {
-      "text": "groups = found \u0026\u0026 listsModels \u0026\u0026 models.length\u003E0; unlistable = found \u0026\u0026 !listsModels; unreported = saved model not in any group; listed:false yields fallback \u0022notListed\u0022 before the noTools/noModels checks.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/hakiri/modelChoices.ts",
-          "hash": "ebb129d8dd0f870b52f0"
-        }
-      ],
-      "at": "2026-12-01T17:30:38.6380861+00:00",
-      "runs": [
-        "20261201-120106"
-      ]
-    },
-    {
-      "text": "one hakiriStatus read \u002B at most one listing per mount (started ref, StrictMode safe); select when canList else typed fallback; location row Browse/.exe picker \u002B clear; runTest calls api.hakiriModels and never saves.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/hakiri/HakiriSettings.tsx",
-          "hash": "0885c525e6c697e82a3b"
-        }
-      ],
-      "at": "2026-12-01T17:30:38.6577191+00:00",
-      "runs": [
-        "20261201-120106"
-      ]
-    },
-    {
-      "text": "MAX_MODELS_PER_TOOL=500 enforced in normalize() at line 261; tests cover the 64-tool cap (80 tools) but no test feeds \u003E500 models.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/models.rs",
-          "hash": "3a96e23f11569a594294"
-        }
-      ],
-      "at": "2026-12-01T17:30:58.2956779+00:00",
-      "runs": [
-        "20261201-120106"
-      ]
-    },
-    {
-      "text": "groups only tools with found \u0026\u0026 listsModels \u0026\u0026 models.length\u003E0; unlistable tools and the saved-but-unreported model are returned separately.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/hakiri/modelChoices.ts",
-          "hash": "ebb129d8dd0f870b52f0"
-        }
-      ],
-      "at": "2026-12-01T17:30:58.3147043+00:00",
-      "runs": [
-        "20261201-120106"
-      ]
-    },
-    {
-      "text": "hakiri_status, hakiri_models and Generate resolve via resolve_executable -\u003E resolve_configured(saved from HakiriLocationStore); executable_path is reported even for a stale saved path.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/commands.rs",
-          "hash": "e0cd0a211c2b2bc28a81"
-        }
-      ],
-      "at": "2026-12-01T17:30:58.3290813+00:00",
-      "runs": [
-        "20261201-120106"
-      ]
-    },
-    {
-      "text": "the saved executable goes through list_with\u0027s same bounds (15s timeout, 2MiB stdout, 64KiB stderr, 64 tools/500 models) so a slow or chatty chosen binary cannot hang or flood the listing.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/models.rs",
-          "hash": "3a96e23f11569a594294"
-        }
-      ],
-      "at": "2026-12-01T17:40:32.4255363+00:00",
-      "runs": [
-        "20261201-120106"
-      ]
-    },
-    {
-      "text": "MAX_MODELS_PER_TOOL=500 enforced in normalize() at line 261; the 64-tool cap (80 tools) and the 500-model cap (600 models, src-tauri/tests/hakiri_settings.rs:278) are both tested.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/models.rs",
-          "hash": "3a96e23f11569a594294"
-        }
-      ],
-      "at": "2026-12-01T17:41:05.6184774+00:00",
-      "runs": [
-        "20261201-120106"
-      ]
-    },
-    {
-      "text": "stale saved path still renders because reload always sets savedPath from status.executablePath, even when available is false; runTest reports the unlisted listing as a clear failure.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/hakiri/HakiriSettings.tsx",
-          "hash": "0885c525e6c697e82a3b"
-        }
-      ],
-      "at": "2026-12-01T17:41:05.6446943+00:00",
-      "runs": [
-        "20261201-120106"
-      ]
-    },
-    {
-      "text": "the commit drawer builds its own optgroup list from api.hakiriModels at 113-131 and always offers a typed fallback, unlike modelChoices.ts which groups only found\u002BlistsModels tools.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/ChangesView.tsx",
-          "hash": "9443512813b642e1799f"
-        }
-      ],
-      "at": "2026-12-01T17:41:05.6657115+00:00",
-      "runs": [
-        "20261201-120106"
-      ]
-    },
-    {
-      "text": "listing_for() writes JSON to a temp file and runs a PowerShell stub through list_with, so it exercises parse/normalize (the real cap logic), not just the window.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/hakiri_settings.rs",
-          "hash": "3baa62f101093d223f6c"
-        }
-      ],
-      "at": "2026-12-01T17:41:05.6861343+00:00",
-      "runs": [
-        "20261201-120106"
-      ]
-    },
-    {
-      "text": "showFiles() at 126-129 clicks the sidebar Files tab and is reused by ~40 tests; rewrite it to expand the relevant workspace Files row.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.explorer.test.tsx",
-          "hash": "827365967d752a636bc6"
-        }
-      ],
-      "at": "2026-12-01T19:55:29.3749562+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "the single filesMounted lazy-mount at 76-81/178-189 and collapsedWorkspaces at 88-92 are the existing state to replace; state declared before the paneCollapsed early return survives a pane collapse.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "38df69290018ba6e00f2"
-        }
-      ],
-      "at": "2026-12-01T19:55:29.4012539+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "exports SidebarTab, sidebarTabId, sidebarPanelId and sidebarWorkspacesStatusId; only Sidebar.tsx and App.tsx import them, so the module can be deleted after both change.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/SidebarTabs.tsx",
-          "hash": "9ab41bd694aa3f584912"
-        }
-      ],
-      "at": "2026-12-01T19:55:29.4221614+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "634 lines pin the two-tab strip, rail Files icon, tab roll-up and CSS read from disk; rewrite rather than trim.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tabs.test.tsx",
-          "hash": "3c6ace808c34cf54d3c5"
-        }
-      ],
-      "at": "2026-12-01T19:55:29.4406392+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": ".panel is the scrolling list container and .filesPanel is the tab-only fill rule; reuse .panel scrolling for the single pane and drop .filesPanel.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.module.css",
-          "hash": "658baba220a54432ddef"
-        }
-      ],
-      "at": "2026-12-01T19:55:29.5280103+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "tests at 82-124 render Sidebar without any explorer prop, so a new per-workspace Files renderer must stay optional or those untouched tests gain rows.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/components.test.tsx",
-          "hash": "e0c5bc482c7c76dd77fc"
-        }
-      ],
-      "at": "2026-12-01T20:01:59.6495253+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "The design puts WindowShell at src/App.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "ce97b41cc39aa551bd89"
-        }
-      ],
-      "at": "2026-12-01T20:06:30.9662231+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "The design puts SidebarPane at src/features/apps/Sidebar.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "38df69290018ba6e00f2"
-        }
-      ],
-      "at": "2026-12-01T20:01:59.7422962+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
       "text": "The design puts SidebarWorkspaces at src/features/apps/SidebarWorkspaces.tsx.",
       "role": "architect",
       "stage": "Design",
@@ -361,23 +41,6 @@
       ]
     },
     {
-      "text": "The design puts SidebarStyles at src/features/apps/Sidebar.module.css.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.module.css",
-          "hash": "b14a76616a6fd6be620d"
-        }
-      ],
-      "at": "2026-12-02T04:48:12.4851114+00:00",
-      "runs": [
-        "20261201-184346",
-        "20261202-043047"
-      ]
-    },
-    {
       "text": "The design puts ShortcutRegistry at src/shared/shortcuts.ts.",
       "role": "architect",
       "stage": "Design",
@@ -392,54 +55,6 @@
       "runs": [
         "20261201-184346",
         "20261202-091102"
-      ]
-    },
-    {
-      "text": "The design puts CommandPaletteHelp at src/features/command-palette/CommandPalette.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/command-palette/CommandPalette.tsx",
-          "hash": "6682a63738a08cbca2b2"
-        }
-      ],
-      "at": "2026-12-01T20:01:59.8166633+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "The design puts SidebarFilesTests at src/features/apps/Sidebar.explorer.test.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.explorer.test.tsx",
-          "hash": "18e52a6f78da15a28426"
-        }
-      ],
-      "at": "2026-12-01T20:01:59.835188+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "The design puts SidebarPaneTests at src/features/apps/Sidebar.tabs.test.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tabs.test.tsx",
-          "hash": "3c6ace808c34cf54d3c5"
-        }
-      ],
-      "at": "2026-12-01T20:01:59.853854+00:00",
-      "runs": [
-        "20261201-184346"
       ]
     },
     {
@@ -478,486 +93,6 @@
       ]
     },
     {
-      "text": "The design puts AppShortcutTests at src/App.shortcuts.test.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/App.shortcuts.test.tsx",
-          "hash": "9ee8866b7da00c40388e"
-        }
-      ],
-      "at": "2026-12-01T20:01:59.9069994+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "The design puts ShortcutTests at src/shared/shortcuts.test.ts.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/shared/shortcuts.test.ts",
-          "hash": "41463181cc4020ba2fc5"
-        }
-      ],
-      "at": "2026-12-01T20:01:59.959003+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "The design puts TerminalShortcutTests at src/features/terminals/TerminalHost.shortcuts.test.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
-          "hash": "fc68a4daa2279a76d794"
-        }
-      ],
-      "at": "2026-12-01T20:01:59.9746717+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "The design puts CommandPaletteTests at src/features/command-palette/CommandPalette.test.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/command-palette/CommandPalette.test.tsx",
-          "hash": "e4d6a761d2bead8ea09d"
-        }
-      ],
-      "at": "2026-12-01T20:01:59.9911971+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "per-workspace ExplorerPanel renderer is memoised via useCallback and passed as renderExplorer; openTerminalHere is delegated through a ref so the renderer can be defined before the loading guard.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "54b7ed99713acd85070c"
-        }
-      ],
-      "at": "2026-12-02T04:08:08.3500144+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "single fold record {collapsed, filesMounted, filesOpen} per workspace; allCollapsed derived, no parallel flag; Collapse all only reopens files rows that were already mounted.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "9b058d3b68370718653a"
-        }
-      ],
-      "at": "2026-12-02T04:08:08.3805186+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "Files row is rendered inside !isCollapsed block; the files body stays mounted after first expand and is toggled by the hidden attribute.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/SidebarWorkspaces.tsx",
-          "hash": "90b5c9d8f3518de16e67"
-        }
-      ],
-      "at": "2026-12-02T04:08:08.4035674+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "baseline failure, hardcodes 2.6.0 while the repo is 2.7.1; not caused by this change.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.version.test.tsx",
-          "hash": "8c60488f53a1885ee477"
-        }
-      ],
-      "at": "2026-12-02T04:08:08.426472+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "filesMounted is set true on first Files-row expand and never reset, so each workspace explorer stays mounted for the whole session (R12 will need to cap this).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "9b058d3b68370718653a"
-        }
-      ],
-      "at": "2026-12-02T04:15:10.9028871+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "MAX_CACHED_LEVELS=100 is per ExplorerPanel instance, so N mounted workspace explorers can each hold up to 100 cached folder levels simultaneously.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/useExplorer.ts",
-          "hash": "6452c82a5c83dc3497a0"
-        }
-      ],
-      "at": "2026-12-02T04:15:10.9165869+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "fold state is one Record\u003Cstring, WorkspaceFold\u003E (collapsed, filesMounted, filesOpen); allCollapsed is derived only from workspace \u0060collapsed\u0060, and Collapse all reopens only previously mounted Files rows.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "9b058d3b68370718653a"
-        }
-      ],
-      "at": "2026-12-02T04:15:31.1575479+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "Files row lives inside the !isCollapsed block; the files body is always rendered but calls renderExplorer only when filesMounted, and is hidden while closed.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/SidebarWorkspaces.tsx",
-          "hash": "90b5c9d8f3518de16e67"
-        }
-      ],
-      "at": "2026-12-02T04:15:31.1786889+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "renderWorkspaceExplorer roots each row via explorerRoot({view:\u0022app\u0022,selectedWorkspaceId}) and passes context=workspace.name; panels mount lazily through renderExplorer.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "54b7ed99713acd85070c"
-        }
-      ],
-      "at": "2026-12-02T04:15:31.2174459+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "showFiles is gone; only toggleSidebar (Ctrl\u002BB), toggleApp (F5), commandPalette (Ctrl\u002BShift\u002BP), toggleTheme (Ctrl\u002BAlt\u002BT) remain.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/shared/shortcuts.ts",
-          "hash": "e0bcacee8c4456435045"
-        }
-      ],
-      "at": "2026-12-02T04:15:31.2557546+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "unchanged baseline failure expects 2.6.0 while package.json/Cargo/tauri say 2.7.1; not caused by this feature.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.version.test.tsx",
-          "hash": "8c60488f53a1885ee477"
-        }
-      ],
-      "at": "2026-12-02T04:15:31.2848815+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "the aggregate workspacesRollup is computed as tabRollup and rendered only in the collapsed rail (lines 102-109); the expanded topRow (134-146) has no StatusDot, so the expanded pane lost the workspace roll-up that the old SidebarTabs tab label showed.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "9b058d3b68370718653a"
-        }
-      ],
-      "at": "2026-12-02T04:18:14.222602+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "a workspace\u0027s explorer is rendered inside the always-present hidden filesBody wrapper once filesMounted is true, so a closed row keeps its panel mounted without re-reading the folder.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/SidebarWorkspaces.tsx",
-          "hash": "90b5c9d8f3518de16e67"
-        }
-      ],
-      "at": "2026-12-02T04:18:14.2345345+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "openTerminalHere bails when relativePath(folder, owning.root) is null, so a per-workspace explorer cannot open a console in a folder outside its own workspace root.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "54b7ed99713acd85070c"
-        }
-      ],
-      "at": "2026-12-02T04:28:38.9122125+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "the aggregate workspacesRollup is computed as tabRollup and rendered in both the collapsed rail (102-109) and the expanded top row (148-158) as an aria-hidden StatusDot plus an sr-only line wired to the Collapse all button via aria-describedby; REV-1 is fixed.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "75fcbc278d777eb2c8a8"
-        }
-      ],
-      "at": "2026-12-02T04:30:09.9433238+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "lines 143-177 pin the restored aggregate roll-up (one data-kind dot in the top row, red/grey colour, accessible description); lines 92-115 pin the single Collapse all control.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tabs.test.tsx",
-          "hash": "de4f10e7886b7fda43e1"
-        }
-      ],
-      "at": "2026-12-02T04:30:09.9618052+00:00",
-      "runs": [
-        "20261201-184346"
-      ]
-    },
-    {
-      "text": "renders \u003CSidebar\u003E only when apps.length \u003E 0 (around the body block); it does not currently import explorerApi or keep activePath/homeFolder, although the pre-rev1 App did.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "54b7ed99713acd85070c"
-        }
-      ],
-      "at": "2026-12-02T04:43:28.7445891+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "the workspace fold record (folds) and toggleCollapseAll live here; toggleCollapseAll iterates only apps, so a separate Home open flag is naturally left alone by Collapse all.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "75fcbc278d777eb2c8a8"
-        }
-      ],
-      "at": "2026-12-02T04:43:28.7968988+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "the Home row currently renders first when onHome is provided and calls onHome; workspace rows render one \u0022Files for \u003Cname\u003E\u0022 row inside !isCollapsed and keep their panel mounted after first expand via filesMounted \u002B hidden filesBody.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/SidebarWorkspaces.tsx",
-          "hash": "90b5c9d8f3518de16e67"
-        }
-      ],
-      "at": "2026-12-02T04:43:28.8206036+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "explorerRoot has view \u0022editor\u0022 (workspace root for an owned file, Misc parent folder for a loose file) and view \u0022home\u0022 (homeFolder); homeFolder is an existing option that App currently never passes.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/root.ts",
-          "hash": "fc0c3aad80f742fa335c"
-        }
-      ],
-      "at": "2026-12-02T04:43:28.8474113+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "props root/source/context/workspaces/active/resetKey; the header renders context / folder, so the Home panel needs context=\u0022Home\u0022 while reusing the misc or home source.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/ExplorerPanel.tsx",
-          "hash": "cf8a732bec2de7acc6e7"
-        }
-      ],
-      "at": "2026-12-02T04:43:28.878024+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "explorerApi.home() already wraps the explorer_home command and returns string | null; no new API or Rust work is needed for the Home folder.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/api/explorer.ts",
-          "hash": "12d102921c71f5669f7b"
-        }
-      ],
-      "at": "2026-12-02T04:43:28.9059245+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "The design puts HomeRowRoot at src/features/explorer/root.ts.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/explorer/root.ts",
-          "hash": "fc0c3aad80f742fa335c"
-        }
-      ],
-      "at": "2026-12-02T04:48:12.3744681+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "The design puts Sidebar at src/features/apps/Sidebar.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "75fcbc278d777eb2c8a8"
-        }
-      ],
-      "at": "2026-12-02T04:48:12.4221453+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "The design puts App at src/App.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "54b7ed99713acd85070c"
-        }
-      ],
-      "at": "2026-12-02T04:48:12.4438525+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "The design puts HomeRowRootTests at src/features/explorer/root.test.ts.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/explorer/root.test.ts",
-          "hash": "ddbb4c8442a8f5c007e4"
-        }
-      ],
-      "at": "2026-12-02T04:48:12.4886736+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
       "text": "The design puts SidebarExplorerTests at src/features/apps/Sidebar.explorer.test.tsx.",
       "role": "planchecker",
       "stage": "Design",
@@ -972,182 +107,6 @@
       "runs": [
         "20261202-043047",
         "20261202-060008"
-      ]
-    },
-    {
-      "text": "explorerApi.home() already wraps an existing explorer_home core command (registered in src-tauri/src/lib.rs and implemented in src-tauri/src/features/explorer/commands.rs), so A1 needs no new API or Rust work.",
-      "role": "arbiter",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/api/explorer.ts",
-          "hash": "12d102921c71f5669f7b"
-        }
-      ],
-      "at": "2026-12-02T04:50:00.9713575+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "homeRowRoot reuses explorerRoot\u0027s Misc branch for a loose front tab and its home branch otherwise; it is pure and disk-free.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/root.ts",
-          "hash": "9c715868517308826676"
-        }
-      ],
-      "at": "2026-12-02T05:04:33.0637403+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "homeOpen is a separate useState flag, so toggleCollapseAll (which loops apps only) never touches it; Collapse all now renders even with zero workspaces.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "30e4604a37cf664e891f"
-        }
-      ],
-      "at": "2026-12-02T05:04:33.0875012+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "the Home row renders after workspaces.map; its panel (id sidebar-home-files) mounts only while homeOpen, unlike a workspace Files body which stays mounted.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/SidebarWorkspaces.tsx",
-          "hash": "380425ea1adf62303c29"
-        }
-      ],
-      "at": "2026-12-02T05:04:33.1059934+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "homeFolder is read once via explorerApi.home() into state; the Home renderer uses context=\u0022Home\u0022 and homeRowRoot(view, unowned front tab path, homeFolder).",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "f957733e8fc23a26223f"
-        }
-      ],
-      "at": "2026-12-02T05:04:33.1255779+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "showHome() opens the Home row via the \u0022Show home files\u0022 chevron; the Home name button still switches the main view.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.explorer.test.tsx",
-          "hash": "02f87ddd7b97cf2a9430"
-        }
-      ],
-      "at": "2026-12-02T05:04:33.147512+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "the one-shot home-folder effect (lines 205-220) early-returns on React.StrictMode\u0027s second setup, so the first request\u0027s local \u0060live\u0060 flag stays false and setHomeFolder never runs (dev only).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "f957733e8fc23a26223f"
-        }
-      ],
-      "at": "2026-12-02T05:15:09.8630727+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "the new Home chevron at line 156 renders a literal ASCII \u0022?\u0022 in both open and closed states; the Files row at line 125 uses real glyphs (U\u002B25BE/U\u002B25B8).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/SidebarWorkspaces.tsx",
-          "hash": "380425ea1adf62303c29"
-        }
-      ],
-      "at": "2026-12-02T05:15:09.8826623+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "the pre-existing workspace chevron at line 96 also uses a literal \u0022?\u0022 (old code, not part of this diff).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/SidebarWorkspaces.tsx",
-          "hash": "380425ea1adf62303c29"
-        }
-      ],
-      "at": "2026-12-02T05:15:09.9036314+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "App is always wrapped in React.StrictMode (line 10), so effects are double-invoked in dev/test.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/main.tsx",
-          "hash": "e1982ea35d7b426b37ca"
-        }
-      ],
-      "at": "2026-12-02T05:15:09.928855+00:00",
-      "runs": [
-        "20261202-043047"
-      ]
-    },
-    {
-      "text": "main.tsx wraps App in StrictMode (main.tsx:10); the home-folder effect (App.tsx:205-220) combines a ref guard with a \u0060live\u0060 cancel, so the second StrictMode setup early-returns and the first request\u0027s result is discarded -\u003E homeFolder stays null in dev.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "f957733e8fc23a26223f"
-        }
-      ],
-      "at": "2026-12-02T05:19:38.2851282+00:00",
-      "runs": [
-        "20261202-043047"
       ]
     },
     {
@@ -6414,6 +5373,1046 @@
       "at": "2026-12-03T12:06:03.5507105+00:00",
       "runs": [
         "20261203-082226"
+      ]
+    },
+    {
+      "text": "FinishedTask carries only terminal_id; message() builds the toast from the id \u002B outcome \u002B duration, so R10 needs task/workspace display names added here.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/mod.rs",
+          "hash": "d2a89390d98f80ce2525"
+        }
+      ],
+      "at": "2026-12-03T12:23:45.2081068+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "TaskNotifications.observe records a start Instant on TaskEvent::Running and returns a FinishedTask once at Exited (real code) or exit-0 Detached; no persistence.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/mod.rs",
+          "hash": "d2a89390d98f80ce2525"
+        }
+      ],
+      "at": "2026-12-03T12:23:45.2269783+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "TauriNotifier raises the toast in Rust and is installed once; task_event maps TermState; the emitter closure is the single finish observation point.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "8968f7b56e2a0a37cf10"
+        }
+      ],
+      "at": "2026-12-03T12:23:45.2456789+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "the emitter closure is constructed before Arc\u003CAppState\u003E; name lookup needs a late-bound handle (e.g. OnceLock\u003CArc\u003CAppState\u003E\u003E) because AppState owns rt.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "8968f7b56e2a0a37cf10"
+        }
+      ],
+      "at": "2026-12-03T12:23:45.2653356+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "only core:default and dialog:allow-open; src-tauri/tests/notifications.rs:211-229 asserts it carries no notification: permission.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/capabilities/default.json",
+          "hash": "fb46fc757d2d09e4b9e8"
+        }
+      ],
+      "at": "2026-12-03T12:23:45.3634431+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts NotificationContent at src-tauri/src/features/notifications/mod.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/mod.rs",
+          "hash": "d2a89390d98f80ce2525"
+        }
+      ],
+      "at": "2026-12-03T12:26:56.3037877+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts ConsoleNotificationCommand at src-tauri/src/features/notifications/commands.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/commands.rs",
+          "hash": "0dda833abda72e807037"
+        }
+      ],
+      "at": "2026-12-03T12:26:56.3354822+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts TaskNameLookup at src-tauri/src/lib.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "8968f7b56e2a0a37cf10"
+        }
+      ],
+      "at": "2026-12-03T12:26:56.3496082+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts WslConsoleLaunch at src-tauri/src/shells.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/shells.rs",
+          "hash": "e666b63ff5375e9ca1f5"
+        }
+      ],
+      "at": "2026-12-03T12:26:56.3784489+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts ConsoleShellHooks at src-tauri/src/features/shell_integration/mod.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/shell_integration/mod.rs",
+          "hash": "27424fb37bf0a8c06785"
+        }
+      ],
+      "at": "2026-12-03T12:26:56.3914382+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts TypedNotificationApi at src/api/notifications.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/api/notifications.ts",
+          "hash": "6bbd514db7605b3affdf"
+        }
+      ],
+      "at": "2026-12-03T12:26:56.4381078+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts ConsoleFinishHandoff at src/features/terminals/useConsoleCompletion.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/terminals/useConsoleCompletion.ts",
+          "hash": "e9c6aed120eb3347d9b6"
+        }
+      ],
+      "at": "2026-12-03T13:51:38.5587605+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts TerminalHostNames at src/features/terminals/TerminalHost.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/terminals/TerminalHost.tsx",
+          "hash": "cbeba15d3e5e674b0b51"
+        }
+      ],
+      "at": "2026-12-03T13:51:38.5788986+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts TerminalHostCallSites at src/App.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "34e341029d2d4d2c462a"
+        }
+      ],
+      "at": "2026-12-03T13:51:38.613011+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts NotificationContentTests at src-tauri/tests/notifications.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/notifications.rs",
+          "hash": "4641eaee2b2d3868d60d"
+        }
+      ],
+      "at": "2026-12-03T12:26:56.5150142+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts NotificationApiShapeTests at src/api/notifications.test.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/api/notifications.test.ts",
+          "hash": "33af874dfe49aa839bfc"
+        }
+      ],
+      "at": "2026-12-03T12:26:56.52867+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts ConsoleCompletionTests at src/features/terminals/TerminalHost.completion.test.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/terminals/TerminalHost.completion.test.tsx",
+          "hash": "17db01126cabd128df63"
+        }
+      ],
+      "at": "2026-12-03T13:51:38.5966607+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts ShellLaunchTests at src-tauri/tests/shell_integration.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/shell_integration.rs",
+          "hash": "ffbdf2d8f943a909d98d"
+        }
+      ],
+      "at": "2026-12-03T12:26:56.5660025+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts LaunchCharacterizationTests at src-tauri/tests/terminal_launch.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/terminal_launch.rs",
+          "hash": "b36334868166eb21dc37"
+        }
+      ],
+      "at": "2026-12-03T12:26:56.5824456+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts ZenRestartTests at src/App.layout.test.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/App.layout.test.tsx",
+          "hash": "fa204c930f88ed38dffc"
+        }
+      ],
+      "at": "2026-12-03T12:26:56.6016939+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "FinishedTask carries only terminal_id; message() builds the toast from id \u002B outcome \u002B duration, so R10 needs task/workspace display names added here.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/mod.rs",
+          "hash": "d2a89390d98f80ce2525"
+        }
+      ],
+      "at": "2026-12-03T12:32:53.5593368+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "only core:default and dialog:allow-open; src-tauri/tests/notifications.rs:211-229 asserts it carries no notification: permission, so a separate narrow capability file is needed.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/capabilities/default.json",
+          "hash": "fb46fc757d2d09e4b9e8"
+        }
+      ],
+      "at": "2026-12-03T12:32:53.6834403+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "FinishedTask has only terminal_id/duration_ms/exit_code and message() uses terminal_id as the body, so R10 naming needs fields added here, not in old core code.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/mod.rs",
+          "hash": "d2a89390d98f80ce2525"
+        }
+      ],
+      "at": "2026-12-03T13:37:58.4756048+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "notify_console_finished takes terminal_id/duration_ms/exit_code only; revised R10 lets the window add Console task/workspace display names to this payload.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/commands.rs",
+          "hash": "0dda833abda72e807037"
+        }
+      ],
+      "at": "2026-12-03T13:37:58.4909262+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "app-started finish observation at 125-135 only has terminal_id/workspace_id from StatePayload; revised R10 permits stable-id fallback so no new live-config adapter is required in this old file.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "8968f7b56e2a0a37cf10"
+        }
+      ],
+      "at": "2026-12-03T13:37:58.508086+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "spawn_inner receives TerminalDef (has name) and WorkspaceDef root, but Terminal/StatePayload carry only ids; naming an app-started toast from names would need new core tracking, which revised R10 avoids.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/runtime.rs",
+          "hash": "ffce3f49bbdef5802528"
+        }
+      ],
+      "at": "2026-12-03T13:37:58.5241558+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "ConsoleFinishedNotice is terminalId/durationMs/exitCode; add optional task/workspace names here for revised R10.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/api/notifications.ts",
+          "hash": "6bbd514db7605b3affdf"
+        }
+      ],
+      "at": "2026-12-03T13:37:58.5407199+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "only sends terminalId/durationMs/exitCode on a \u003E=60s finish; it is where Console display names would be handed off.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/useConsoleCompletion.ts",
+          "hash": "e9c6aed120eb3347d9b6"
+        }
+      ],
+      "at": "2026-12-03T13:37:58.5576129+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "spec() interactive WSL branch emits only --cd \u003Cpath\u003E; revision design keeps spec() pinned and extends WSL args in shell_integration::augment instead.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/shells.rs",
+          "hash": "e666b63ff5375e9ca1f5"
+        }
+      ],
+      "at": "2026-12-03T13:37:58.5791555+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "augment() is applied once at spawn and only changes empty-command launches, so interactive WSL -e bash --login -i belongs here without touching app-started commands.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/shell_integration/mod.rs",
+          "hash": "27424fb37bf0a8c06785"
+        }
+      ],
+      "at": "2026-12-03T13:37:58.595617+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "only core:default and dialog:allow-open; the notification capability must go in a separate narrow file so SEC-1 stays valid.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/capabilities/default.json",
+          "hash": "fb46fc757d2d09e4b9e8"
+        }
+      ],
+      "at": "2026-12-03T13:37:58.6137188+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "tauri_plugin_notification is already registered at line 95 and TauriNotifier at 46-60, so R12 needs only the narrow capability.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "8968f7b56e2a0a37cf10"
+        }
+      ],
+      "at": "2026-12-03T13:37:58.6329316+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "zen is session-only useState today, and src/App.layout.test.tsx already pins the restart/normal-layout behaviour for R13.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "34e341029d2d4d2c462a"
+        }
+      ],
+      "at": "2026-12-03T13:37:58.6538323+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "uses FinishedTask struct literals plus console_notice/observe signatures, so new name fields and the observe workspace-id argument require updating this test alongside the feature.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/notifications.rs",
+          "hash": "4641eaee2b2d3868d60d"
+        }
+      ],
+      "at": "2026-12-03T13:49:14.0244172+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts FinishObservationWiring at src-tauri/src/lib.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "8968f7b56e2a0a37cf10"
+        }
+      ],
+      "at": "2026-12-03T13:51:38.4948032+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts NotificationApi at src/api/notifications.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/api/notifications.ts",
+          "hash": "6bbd514db7605b3affdf"
+        }
+      ],
+      "at": "2026-12-03T13:51:38.5130189+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "The design puts NotificationApiTests at src/api/notifications.test.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/api/notifications.test.ts",
+          "hash": "33af874dfe49aa839bfc"
+        }
+      ],
+      "at": "2026-12-03T13:51:38.5275131+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "message() now composes \u003Ctask\u003E in \u003Cworkspace\u003E \u003Coutcome\u003E after \u003Cduration\u003E.; clean_name trims, drops control chars, collapses whitespace and caps at NAME_LIMIT (48) with an ellipsis.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/mod.rs",
+          "hash": "02130fe92e142c691895"
+        }
+      ],
+      "at": "2026-12-03T14:11:45.5329692+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "FinishedTask carries optional workspace_id/task_name/workspace_name; app-started observe() gets workspace_id as a 2nd arg and official ids are the fallback.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/mod.rs",
+          "hash": "02130fe92e142c691895"
+        }
+      ],
+      "at": "2026-12-03T14:11:45.5564577+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "notify_console_finished takes optional taskName/workspaceName (camelCase) before durationMs/exitCode; omitted -\u003E None, so old 3-field window calls still work.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/commands.rs",
+          "hash": "193538fb04a1e8d22c34"
+        }
+      ],
+      "at": "2026-12-03T14:11:45.5759985+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "an interactive WSL Console now launches --cd \u003Cpath\u003E -e bash --login -i via augment; non-interactive and other shells untouched.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/shell_integration/mod.rs",
+          "hash": "51eed686542cff33bf1a"
+        }
+      ],
+      "at": "2026-12-03T14:11:45.5948215+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "grants only notification:allow-notify to the main window; default.json still has no notification permission.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/capabilities/notifications.json",
+          "hash": "a488414e047f9acc6bc2"
+        }
+      ],
+      "at": "2026-12-03T14:11:45.6134458+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "consoleFinished(terminalId, durationMs, exitCode, names?) adds an optional { taskName, workspaceName } 4th arg; omitting it keeps the old payload.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/api/notifications.ts",
+          "hash": "f6fb74e55a24782ababf"
+        }
+      ],
+      "at": "2026-12-03T14:11:45.6342762+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "useConsoleCompletion(terminalId, names?) keeps names in a ref; passes names as 4th consoleFinished arg only when defined.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/useConsoleCompletion.ts",
+          "hash": "84cbed519aeef9608209"
+        }
+      ],
+      "at": "2026-12-03T14:20:51.8397005+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "TerminalHost takes optional taskName/workspaceName and forwards them to useConsoleCompletion.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/TerminalHost.tsx",
+          "hash": "5661ac0716dbd5d91d55"
+        }
+      ],
+      "at": "2026-12-03T14:20:51.8552632+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "app TerminalHost gets t.name/a.name; Console gets consoleTitle(c)/a.name for finish names.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "bd03e054fa7acc466b69"
+        }
+      ],
+      "at": "2026-12-03T14:20:51.8694257+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "already exposes console_workspace_id() (CONSOLE_PREFIX parse); the notifications feature added a duplicate console_workspace_id at src-tauri/src/features/notifications/mod.rs:104.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/model.rs",
+          "hash": "277b64bba847863cc826"
+        }
+      ],
+      "at": "2026-12-03T14:32:04.3652547+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "clean_name caps the output at NAME_LIMIT=48 but scans/allocates the entire raw input first (line 148-169), and notify_console_finished passes window-supplied names in without any length bound.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/mod.rs",
+          "hash": "02130fe92e142c691895"
+        }
+      ],
+      "at": "2026-12-03T14:32:04.4045416+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "message() now composes \u003Ctask\u003E in \u003Cworkspace\u003E \u003Coutcome\u003E after \u003Cduration\u003E.; clean_name trims, drops control chars, collapses whitespace, never builds past NAME_LIMIT (48) and appends the ellipsis only when there is more content.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/mod.rs",
+          "hash": "94b9b5c51f54cda61219"
+        }
+      ],
+      "at": "2026-12-03T14:49:59.073463+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "notify_console_finished bounds terminal_id and both supplied names via bounded_id/bounded_name (MAX_ID_CHARS/MAX_NAME_CHARS = 256) before the feature copies or cleans them.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/commands.rs",
+          "hash": "74a335586ac8f300519d"
+        }
+      ],
+      "at": "2026-12-03T14:49:59.0880034+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "notify_console_finished bounds terminal_id/task_name/workspace_name to 256 chars via bounded_id/bounded_name before copying (SEC-1 fixed); take_chars only iterates \u0060max\u0060 chars.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/commands.rs",
+          "hash": "74a335586ac8f300519d"
+        }
+      ],
+      "at": "2026-12-03T14:54:46.0339576+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "clean_name stops at NAME_LIMIT=48 (break) instead of scanning all input; message body = task/workspace name \u002B outcome \u002B duration only.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/mod.rs",
+          "hash": "94b9b5c51f54cda61219"
+        }
+      ],
+      "at": "2026-12-03T14:54:46.0564846+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "narrow notification:allow-notify scoped to windows [\u0022main\u0022]; default.json has no notification permission.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/capabilities/notifications.json",
+          "hash": "a488414e047f9acc6bc2"
+        }
+      ],
+      "at": "2026-12-03T14:54:46.0747007+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "install_notifier uses a process-wide OnceLock; TauriNotifier.show maps plugin errors to a logged best-effort failure, never panics.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "843f9268a35d9511f2f0"
+        }
+      ],
+      "at": "2026-12-03T14:54:46.0939969+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "the state observer calls notifications::forward_then_emit_installed(task, || emit terminal-state) so the window update is emitted before any toast; forward_then_notify(task, notifier, forward) is the tested pure ordering.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "97ccd3b2deb2d0dc0f09"
+        }
+      ],
+      "at": "2026-12-03T15:17:25.0856585+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "OrderedNotifier logs \u0022state\u0022/\u0022toast\u0022 order; r12 tests prove the state is forwarded before and independently of a blocked or missing toast.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/notifications.rs",
+          "hash": "8d8df5d10f2ea22aed86"
+        }
+      ],
+      "at": "2026-12-03T15:17:25.1039415+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "console_finished reuses the shared crate::model::console_workspace_id (no local duplicate); model.rs is the one source of Console-id parsing.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/mod.rs",
+          "hash": "25c1535fdf382b085833"
+        }
+      ],
+      "at": "2026-12-03T15:22:35.0764849+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "finish observer calls notifications::forward_then_emit_installed so the terminal-state event is emitted before any toast attempt (R12 ordering).",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "97ccd3b2deb2d0dc0f09"
+        }
+      ],
+      "at": "2026-12-03T15:47:36.5207322+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "separate capability grants only notification:allow-notify to windows [main]; capabilities/default.json stays unchanged with no notification permission.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/capabilities/notifications.json",
+          "hash": "a488414e047f9acc6bc2"
+        }
+      ],
+      "at": "2026-12-03T15:47:36.5381215+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "29 tests cover R8/R10/R12/A1/A2 names, cleaning, one-minute rule, blocked/missing notifier and capability checks; src-tauri/tests/shell_integration.rs has 14 R6/R11 tests.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/notifications.rs",
+          "hash": "8d8df5d10f2ea22aed86"
+        }
+      ],
+      "at": "2026-12-03T15:47:36.553988+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "clean_name stops at NAME_LIMIT (48) then appends an ellipsis; console_finished derives workspace via model::console_workspace_id.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/mod.rs",
+          "hash": "25c1535fdf382b085833"
+        }
+      ],
+      "at": "2026-12-03T15:53:51.5391322+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "notify_console_finished takes optional taskName/workspaceName (Tauri treats missing Option keys as None) and bounds id/names to 256 chars.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/notifications/commands.rs",
+          "hash": "74a335586ac8f300519d"
+        }
+      ],
+      "at": "2026-12-03T15:53:51.5620332+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "augment appends \u0022-e bash --login -i\u0022 only for interactive WSL (empty command); non-interactive commands are returned unchanged.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/shell_integration/mod.rs",
+          "hash": "51eed686542cff33bf1a"
+        }
+      ],
+      "at": "2026-12-03T15:53:51.5872873+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "the runtime observer forwards \u0022terminal-state\u0022 before the toast via notifications::forward_then_emit_installed.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "97ccd3b2deb2d0dc0f09"
+        }
+      ],
+      "at": "2026-12-03T15:53:51.6230074+00:00",
+      "runs": [
+        "20261203-120656"
+      ]
+    },
+    {
+      "text": "consoleFinished omits taskName/workspaceName from the invoke payload when names are not supplied.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/api/notifications.ts",
+          "hash": "f6fb74e55a24782ababf"
+        }
+      ],
+      "at": "2026-12-03T15:53:51.6652768+00:00",
+      "runs": [
+        "20261203-120656"
       ]
     }
   ]

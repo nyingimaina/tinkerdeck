@@ -1,0 +1,27 @@
+{
+  "findings": [
+    {
+      "cites": "R11",
+      "severity": "advisory",
+      "file": "src-tauri/tests/shell_integration.rs",
+      "line": 106,
+      "evidence": "The real Git Bash Console launch is `--login -i` (src-tauri/src/shells.rs), but every bash execution test drives bash with `--norc --noprofile` (run_bash_console_with, line 106). The R11 edge case that a user's own shell profile keeps completion marks while preserving the prompt is proven only for PowerShell (r6_powershell_preserves_the_users_own_prompt, line 460); no test loads a login profile that sets a custom prompt/PROMPT_COMMAND for bash or WSL bash.",
+      "description": "The bash/WSL login-profile variant of the custom-prompt edge case is untested; only the PowerShell prompt is exercised. Advisory: the PowerShell test does fail if the prompt wrap breaks, and the missing/failing-hook fallback is separately covered."
+    },
+    {
+      "cites": "R10",
+      "severity": "advisory",
+      "file": "src-tauri/tests/notifications.rs",
+      "line": 338,
+      "evidence": "r10_a_notification_never_carries_command_output_environment_values_or_secrets builds a FinishedTask via long_console() and inspects message() text; it never runs a command that printed secrets or environment values, and FinishedTask carries no output field. The test could not fail if output leaked through some other path.",
+      "description": "The privacy acceptance ('inspection of the toast text for a command that printed secrets or environment values') is proven synthetically rather than from a command that actually printed such text. Advisory: message() has no output input, so the guarantee is largely structural and no realistic leak path exists."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src-tauri/src/lib.rs:133 now calls notifications::forward_then_emit_installed(task, || handle.emit(\"terminal-state\", payload)); forward_then_notify (src-tauri/src/features/notifications/mod.rs) runs forward() before any toast attempt, so the window's state update is emitted first and independently of a slow, blocked or missing notifier. New tests r12_a_finish_forwards_state_before_a_slow_or_blocked_toast and r12_a_missing_notifier_still_forwards_the_state_change assert the ordering and independence. cargo test --test notifications: 29 passed; cargo test --test shell_integration: 14 passed; vitest notifications.api/TerminalHost.completion/App.layout: 43 passed."
+    }
+  ]
+}

@@ -23,16 +23,38 @@ describe("app shortcut registry", () => {
       ["toggleApp", "F5"],
       ["commandPalette", "Ctrl+Shift+P"],
       ["toggleTheme", "Ctrl+Alt+T"],
+      ["toggleZen", "Ctrl+Alt+Z"],
       ["quickOpen", "Ctrl+P"],
       ["workspaceSearch", "Ctrl+Shift+F"],
     ]);
     expect(shortcutKeys("commandPalette")).toBe("Ctrl+Shift+P");
   });
 
+  it("R2: maps Ctrl+Alt+Z to the zen toggle and leaves the six existing shortcuts unchanged", () => {
+    expect(matchShortcut(key("z", { ctrlKey: true, altKey: true }))).toBe("toggleZen");
+    expect(matchShortcut(key("Z", { ctrlKey: true, altKey: true }))).toBe("toggleZen");
+    expect(shortcutKeys("toggleZen")).toBe("Ctrl+Alt+Z");
+    expect(isAppShortcut(key("z", { ctrlKey: true, altKey: true }))).toBe(true);
+    expect(matchShortcut(key("b", { ctrlKey: true }))).toBe("toggleSidebar");
+    expect(matchShortcut(key("F5"))).toBe("toggleApp");
+    expect(matchShortcut(key("p", { ctrlKey: true, shiftKey: true }))).toBe("commandPalette");
+    expect(matchShortcut(key("t", { ctrlKey: true, altKey: true }))).toBe("toggleTheme");
+    expect(matchShortcut(key("p", { ctrlKey: true }))).toBe("quickOpen");
+    expect(matchShortcut(key("f", { ctrlKey: true, shiftKey: true }))).toBe("workspaceSearch");
+  });
+
+  it("R2: near misses such as Ctrl+Z, Ctrl+Shift+Z or Ctrl+Alt+Shift+Z are not the zen toggle", () => {
+    expect(matchShortcut(key("z", { ctrlKey: true }))).toBeNull();
+    expect(matchShortcut(key("z", { ctrlKey: true, shiftKey: true }))).toBeNull();
+    expect(matchShortcut(key("z", { ctrlKey: true, altKey: true, shiftKey: true }))).toBeNull();
+    expect(matchShortcut(key("z"))).toBeNull();
+    expect(isAppShortcut(key("z", { ctrlKey: true }))).toBe(false);
+  });
+
   it("R5: Ctrl+Shift+E is no longer an app shortcut and every other shortcut is unchanged", () => {
     expect(matchShortcut(key("e", { ctrlKey: true, shiftKey: true }))).toBeNull();
     expect(isAppShortcut(key("e", { ctrlKey: true, shiftKey: true }))).toBe(false);
-    expect(APP_SHORTCUTS).toHaveLength(6);
+    expect(APP_SHORTCUTS).toHaveLength(7);
     // No existing shortcut moves, and a near miss is not claimed.
     expect(matchShortcut(key("b", { ctrlKey: true }))).toBe("toggleSidebar");
     expect(matchShortcut(key("F5"))).toBe("toggleApp");

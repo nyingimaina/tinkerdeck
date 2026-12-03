@@ -807,3 +807,56 @@ describe("the palette shows the real F5 hint (R12)", () => {
     expect(refresh).not.toHaveTextContent("F5");
   });
 });
+
+describe("zen mode shortcuts (R2, R4)", () => {
+  it("R2: Ctrl+Alt+Z turns zen on and off, and a double press ends in the normal layout", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    const first = press("z", { ctrlKey: true, altKey: true });
+    expect(first.defaultPrevented).toBe(true);
+    expect(await screen.findByRole("region", { name: "Running terminals" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Utilities" })).toBeNull();
+
+    press("z", { ctrlKey: true, altKey: true });
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Running terminals" })).toBeNull());
+    expect(screen.getByRole("button", { name: "Utilities" })).toBeInTheDocument();
+
+    press("z", { ctrlKey: true, altKey: true });
+    press("z", { ctrlKey: true, altKey: true });
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Running terminals" })).toBeNull());
+    expect(screen.getByRole("button", { name: "Utilities" })).toBeInTheDocument();
+  });
+
+  it("R2: the zen shortcut reaches the app from a focused terminal", async () => {
+    h.repo = repo();
+    render(<App />);
+    await openApp();
+    const host = screen.getByTestId("host-t1");
+
+    fireEvent.keyDown(host, { key: "z", ctrlKey: true, altKey: true });
+    expect(await screen.findByRole("region", { name: "Running terminals" })).toBeInTheDocument();
+    expect(screen.getByTestId("host-t1")).toHaveAttribute("data-visible", "true");
+
+    fireEvent.keyDown(host, { key: "z", ctrlKey: true, altKey: true });
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Running terminals" })).toBeNull());
+  });
+
+  it("R4/A4: the palette offers Enter zen while off and Exit zen while on, and choosing either switches the layout", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
+    let dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
+    const enter = within(dialog).getByRole("button", { name: /Enter zen mode/ });
+    expect(enter).toHaveTextContent("Ctrl+Alt+Z");
+    await userEvent.click(enter);
+    expect(await screen.findByRole("region", { name: "Running terminals" })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
+    dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
+    await userEvent.click(within(dialog).getByRole("button", { name: /Exit zen mode/ }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Running terminals" })).toBeNull());
+    expect(screen.getByRole("button", { name: "Utilities" })).toBeInTheDocument();
+  });
+});

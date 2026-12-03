@@ -1,0 +1,249 @@
+{
+  "summary": "Slice 1 of 2 for zen mode: added the Ctrl\u002BAlt\u002BZ zen-toggle shortcut to the shared registry (AppShortcutId, APP_SHORTCUTS, matchShortcut) and extended the existing shortcut tests (7 shortcuts now); proved TerminalHost forwards it from a focused terminal. Added src/features/zen/zenGroups.ts, one pure linear helper that derives running/starting/detached terminals grouped in workspace order and omits empty workspaces, plus its tests. Added the lazy-ready ZenTaskbar component and its CSS module: one always-visible Start menu control (opens the existing palette), every workspace\u0027s live terminal entries grouped by workspace with StatusDot and the state written as text, a non-blocking empty state, arrow/Tab keyboard reach, no focus stealing, no polling and memoised grouping. App.tsx wiring (zen state, hiding chrome, palette Enter/Exit action, shortcut branch) is slice 2 and was deliberately not changed here. npm run lint and npm run build pass; the full window suite ran 1132 tests with 1131 passing and one pre-existing unrelated failure in src/App.version.test.tsx (it hard-codes 2.6.0 while the repo is 2.7.5; package.json was not touched). Built revision 1 of zen mode inside the existing decorated window. src/shared/shortcuts.ts registers Ctrl\u002BAlt\u002BZ as toggleZen. App.tsx holds one session-only zen boolean, adds Enter/Exit zen mode to the same paletteActions list the palette and start menu share, and wraps TopBar, Sidebar, GitBar and AppFooter in display:contents wrappers that stay mounted and become hidden together in zen. The lazy ZenTaskbar strip renders at the bottom of the shell only while zen is on, derived from the live launcher state via the pure memoized zenGroups helper, grouped by workspace with StatusDot plus readable state text, an empty state, a Start menu control, and a selection path identical to the Sidebar\u0027s (clearEditorSelection -\u003E selectTerminal -\u003E touchWorkspace -\u003E setView). No terminal is started, stopped, unmounted or duplicated, nothing is polled or persisted, and no Rust, Tauri config, capability, dependency or window API is touched. Added the AppZenLayout and AppZenShortcut suites; the earlier slice\u0027s ZenShortcut, ZenGroups and ZenTaskbar suites still pass.",
+  "tests": [
+    {
+      "name": "R2: maps Ctrl\u002BAlt\u002BZ to the zen toggle and leaves the six existing shortcuts unchanged",
+      "file": "src/shared/shortcuts.test.ts",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: near misses such as Ctrl\u002BZ, Ctrl\u002BShift\u002BZ or Ctrl\u002BAlt\u002BShift\u002BZ are not the zen toggle",
+      "file": "src/shared/shortcuts.test.ts",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R6: F5 is the app toggle and refresh has no key at all",
+      "file": "src/shared/shortcuts.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R2: hands Ctrl\u002BAlt\u002BZ to the window so the zen toggle works while the terminal has focus",
+      "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R3/A3: lists only running, starting or detached terminals and groups them in workspace order",
+      "file": "src/features/zen/zenGroups.test.ts",
+      "requirements": [
+        "R3",
+        "A3"
+      ]
+    },
+    {
+      "name": "A3: omits a workspace with no live terminal so it leaves no empty group",
+      "file": "src/features/zen/zenGroups.test.ts",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "R3: excludes stopping, exited and failed-to-start terminals but keeps the live ones around them",
+      "file": "src/features/zen/zenGroups.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: includes workspaces other than the current one and ends with an empty list when nothing runs",
+      "file": "src/features/zen/zenGroups.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: taskbar entries carry only the workspace and terminal name, never command output or environment",
+      "file": "src/features/zen/zenGroups.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R1: shows the zen surface with its Start menu control and the live terminal entries",
+      "file": "src/features/zen/ZenTaskbar.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R2: keeps the Start menu reachable with an empty taskbar and opens the palette only when chosen",
+      "file": "src/features/zen/ZenTaskbar.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R3: groups every workspace\u0027s terminals, including workspaces other than the one on screen",
+      "file": "src/features/zen/ZenTaskbar.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: choosing an entry asks the app to switch workspace and show that terminal",
+      "file": "src/features/zen/ZenTaskbar.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: a terminal that finishes drops off without disturbing the others",
+      "file": "src/features/zen/ZenTaskbar.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: a state update does not steal focus from an entry the user is on",
+      "file": "src/features/zen/ZenTaskbar.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: shows an empty state instead of disappearing when nothing runs or no workspace is open",
+      "file": "src/features/zen/ZenTaskbar.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: reaches every entry with the arrow keys and writes each state as text, not only colour",
+      "file": "src/features/zen/ZenTaskbar.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R4: the single Start menu control is the only command surface the taskbar adds",
+      "file": "src/features/zen/ZenTaskbar.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "A3: derives the groups once per workspace/state change and schedules no timer",
+      "file": "src/features/zen/ZenTaskbar.test.tsx",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "R1/A1: zen hides the four chrome regions together and keeps the same work mounted and visible",
+      "file": "src/App.layout.test.tsx",
+      "requirements": [
+        "R1",
+        "A1"
+      ]
+    },
+    {
+      "name": "R1: zen keeps an active Console visible instead of switching to a terminal",
+      "file": "src/App.layout.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1/R3: with no repository the missing git bar leaves no gap and an empty taskbar still shows its empty state",
+      "file": "src/App.layout.test.tsx",
+      "requirements": [
+        "R1",
+        "R3"
+      ]
+    },
+    {
+      "name": "R2/A4: with an empty taskbar the visible Start menu stays reachable and holds the Exit zen command",
+      "file": "src/App.layout.test.tsx",
+      "requirements": [
+        "R2",
+        "A4"
+      ]
+    },
+    {
+      "name": "R2: pressing the zen shortcut twice quickly ends in the normal layout, not a half-toggled state",
+      "file": "src/App.layout.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R3: lists terminals of workspaces other than the one on screen and switches to the chosen one",
+      "file": "src/App.layout.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: with no workspace open the empty taskbar is shown instead of a blank or blocking canvas",
+      "file": "src/App.layout.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R4: the start menu lists the same commands as the non-zen palette at that moment",
+      "file": "src/App.layout.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: choosing a command from the zen start menu closes it and runs that command",
+      "file": "src/App.layout.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: with no workspace open a query that matches nothing shows an empty message",
+      "file": "src/App.layout.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R5: toggling zen changes only what the window renders, never the window itself",
+      "file": "src/App.layout.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "A2: zen starts off, is never saved, and a restart shows the normal layout again",
+      "file": "src/App.layout.test.tsx",
+      "requirements": [
+        "A2"
+      ]
+    },
+    {
+      "name": "R2: Ctrl\u002BAlt\u002BZ turns zen on and off, and a double press ends in the normal layout",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: the zen shortcut reaches the app from a focused terminal",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R4/A4: the palette offers Enter zen while off and Exit zen while on, and choosing either switches the layout",
+      "file": "src/App.shortcuts.test.tsx",
+      "requirements": [
+        "R4",
+        "A4"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

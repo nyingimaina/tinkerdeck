@@ -86,6 +86,16 @@ describe("TerminalHost app shortcuts", () => {
     }
   });
 
+  it("R2: hands Ctrl+Alt+Z to the window so the zen toggle works while the terminal has focus", async () => {
+    const handler = await show();
+    expect(handler(key({ key: "z", ctrlKey: true, altKey: true }))).toBe(false);
+    expect(handler(key({ key: "Z", ctrlKey: true, altKey: true }))).toBe(false);
+    // Ctrl+Z, Ctrl+Shift+Z and Ctrl+Alt+Shift+Z stay with the shell.
+    expect(handler(key({ key: "z", ctrlKey: true }))).toBe(true);
+    expect(handler(key({ key: "z", ctrlKey: true, shiftKey: true }))).toBe(true);
+    expect(handler(key({ key: "z", ctrlKey: true, altKey: true, shiftKey: true }))).toBe(true);
+  });
+
   it("R4: hands Ctrl+P and Ctrl+Shift+F to the window so the terminal does not swallow them", async () => {
     const handler = await show();
     expect(handler(key({ key: "p", ctrlKey: true }))).toBe(false);

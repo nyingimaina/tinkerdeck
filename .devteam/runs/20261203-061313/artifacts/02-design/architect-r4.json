@@ -1,0 +1,152 @@
+{
+  "summary": "Revision 1 of 3 (R1-R5) stays entirely inside the existing React window: no Rust, Tauri configuration, capability, CSP, dependency, lockfile or version file is changed, and that untouched boundary is what keeps R5 true. App.tsx gains one session-only boolean (zen); each of the four named chrome regions (TopBar, Sidebar, GitBar, AppFooter) is wrapped in a plain div that is display:contents in the normal layout and display:none in zen, so none of them unmounts, the existing flex layout is unchanged when zen is off, and the already-mounted flat TerminalHost list is never disturbed. WorkspaceHeader and TabStrip stay visible because only the four named regions are hidden. The zen surface is one lazy src/features/zen/ZenTaskbar.tsx strip at the bottom of the shell: it derives its groups from the same apps + L.stateOf data using the existing isUp definition (running/starting/detached; Consoles are a separate map and are excluded because the taskbar is terminals only), shows StatusDot plus the state as readable text, always renders a Start menu control that opens the existing palette, shows an empty-state line when nothing runs, and selecting an entry runs the same clearEditorSelection -> L.selectTerminal -> L.touchWorkspace -> setView('app') path the Sidebar already uses, so no terminal is restarted, stopped, dropped or duplicated. R4 reuses the existing lazy CommandPalette and paletteActions unchanged; one toggling zen action (Enter/Exit zen mode with Ctrl+Alt+Z) is added to that same list so it cannot drift from Utilities, and the user leaves zen through that palette command or the zen shortcut, so no separate exit button is added. R2 adds toggleZen (Ctrl+Alt+Z) to AppShortcutId, APP_SHORTCUTS and matchShortcut in src/shared/shortcuts.ts; TerminalHost already forwards every isAppShortcut key, so only its test is extended. Grouping is memoized on apps/state changes, the strip scrolls instead of paging, and nothing polls or persists: one O(terminals) pass per real state change, no extra timers, storage, IPC or startup cost.",
+  "impact": {
+    "touches": [
+      "src/App.tsx",
+      "src/App.module.css",
+      "src/App.layout.test.tsx",
+      "src/App.shortcuts.test.tsx",
+      "src/shared/shortcuts.ts",
+      "src/shared/shortcuts.test.ts",
+      "src/features/terminals/TerminalHost.shortcuts.test.tsx"
+    ],
+    "reuses": [
+      "APP_SHORTCUTS, shortcutKeys, matchShortcut and isAppShortcut from src/shared/shortcuts.ts",
+      "useLauncher apps, stateOf, selectTerminal, touchWorkspace and the already-mounted flat TerminalHost list, so hidden work is never unmounted",
+      "isUp and TermState from src/state/model.ts and the existing StatusDot component for each entry",
+      "paletteActions and the existing lazy CommandPalette (Ctrl+Shift+P) as the start menu, so commands cannot drift",
+      "the existing TopBar, Sidebar, GitBar and AppFooter, kept mounted and hidden with a wrapper",
+      "the existing window keydown listener and TerminalHost custom key handler for shortcut forwarding",
+      "the existing Sidebar select sequence (clearEditorSelection, selectTerminal, touchWorkspace, setView) for taskbar selection"
+    ],
+    "adds": [
+      "src/features/zen/ZenTaskbar.tsx",
+      "src/features/zen/ZenTaskbar.module.css",
+      "src/features/zen/ZenTaskbar.test.tsx",
+      "src/features/zen/zenGroups.ts",
+      "src/features/zen/zenGroups.test.ts"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App.module.css",
+    "src/App.layout.test.tsx",
+    "src/App.shortcuts.test.tsx",
+    "src/shared/shortcuts.ts",
+    "src/shared/shortcuts.test.ts",
+    "src/features/zen/**",
+    "src/features/terminals/TerminalHost.shortcuts.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "ZenShortcut",
+      "path": "src/shared/shortcuts.ts",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "ZenShortcutTests",
+      "path": "src/shared/shortcuts.test.ts",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "TerminalShortcutForwardingTests",
+      "path": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "ZenGroups",
+      "path": "src/features/zen/zenGroups.ts",
+      "requirements": ["R3", "A3"]
+    },
+    {
+      "name": "ZenGroupsTests",
+      "path": "src/features/zen/zenGroups.test.ts",
+      "requirements": ["R3", "A3"]
+    },
+    {
+      "name": "ZenTaskbar",
+      "path": "src/features/zen/ZenTaskbar.tsx",
+      "requirements": ["R1", "R3", "R4", "A3"]
+    },
+    {
+      "name": "ZenTaskbarStyles",
+      "path": "src/features/zen/ZenTaskbar.module.css",
+      "requirements": ["R1", "R3"]
+    },
+    {
+      "name": "ZenTaskbarTests",
+      "path": "src/features/zen/ZenTaskbar.test.tsx",
+      "requirements": ["R1", "R3", "R4", "A3"]
+    },
+    {
+      "name": "AppZenLayout",
+      "path": "src/App.tsx",
+      "requirements": ["R1", "R2", "R3", "R4", "R5", "A1", "A2", "A4"]
+    },
+    {
+      "name": "AppZenStyles",
+      "path": "src/App.module.css",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "AppZenLayoutTests",
+      "path": "src/App.layout.test.tsx",
+      "requirements": ["R1", "R2", "R3", "R4", "R5", "A1", "A2"]
+    },
+    {
+      "name": "AppZenShortcutTests",
+      "path": "src/App.shortcuts.test.tsx",
+      "requirements": ["R2", "R4"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Freeze today's chrome and terminal mounting with characterization tests",
+      "why": "App.tsx is already-shipped code, so tests must pin that the normal layout and every opened terminal stay mounted before the zen edits are made.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "With zen off, a test shows the top bar, sidebar (or rail), git bar and footer together and every opened terminal still mounted with exactly one visible.",
+        "The same characterization tests pass after the zen change, and a zen on/off cycle calls neither startTerminal nor stopTerminal."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Zen mode is session-only",
+      "why": "Persisting zen across restarts was not agreed, so the app starts in the normal layout and no new saved setting or storage key is introduced.",
+      "parent": "R1",
+      "kind": "behaviour",
+      "touches": ["ui"],
+      "acceptance": [
+        "After an app restart the normal layout is shown with zen off.",
+        "Turning zen on and off writes no new localStorage or config value."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "One pure, memoized helper defines the workspace groups",
+      "why": "The taskbar's groups must be derived once from the existing live terminal map so the strip stays cheap at scale and any later per-group running count reuses the same definition.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "zenGroups returns only running, starting or detached terminals grouped in workspace order and omits a workspace with none.",
+        "ZenTaskbar memoizes the grouping on workspace and state changes and adds no polling, timer or extra per-render scan."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Enter and exit zen from the one command list",
+      "why": "The start menu reuses paletteActions, so the zen action belongs in that same list rather than in a second command system; this is the visible way back that R2 needs.",
+      "parent": "R2",
+      "kind": "behaviour",
+      "touches": ["ui"],
+      "acceptance": [
+        "With zen on, the palette lists Exit zen mode with Ctrl+Alt+Z and choosing it restores the normal layout.",
+        "With zen off, the same list offers Enter zen mode, and no second command array or separate start-menu command list is created."
+      ]
+    }
+  ]
+}

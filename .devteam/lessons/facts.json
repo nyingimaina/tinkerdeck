@@ -23,23 +23,6 @@
       ]
     },
     {
-      "text": "The design puts HakiriSettingsModel at src-tauri/src/model.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/model.rs",
-          "hash": "277b64bba847863cc826"
-        }
-      ],
-      "at": "2026-12-01T09:34:22.0266036+00:00",
-      "runs": [
-        "20261130-155840",
-        "20261201-080611"
-      ]
-    },
-    {
       "text": "The design puts HakiriCommands at src-tauri/src/features/hakiri/commands.rs.",
       "role": "planchecker",
       "stage": "Design",
@@ -54,774 +37,6 @@
       "runs": [
         "20261130-155840",
         "20261201-120106"
-      ]
-    },
-    {
-      "text": "run_diff passes selected paths as bare git pathspecs after \u0060--\u0060 (340-343), no --literal-pathspecs; a changed file named a[1].txt pulls a1.txt into the diff (probed).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/diff.rs",
-          "hash": "0e02e1c50e4436941718"
-        }
-      ],
-      "at": "2026-11-30T17:10:43.2031579+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "Generate and the model picker render only when generate.available === true; tool titles/models/errors go through React text/attributes (no dangerouslySetInnerHTML).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/ChangesView.tsx",
-          "hash": "62210c06009299bc1fba"
-        }
-      ],
-      "at": "2026-11-30T17:10:43.2241985+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "run_diff adds global --literal-pathspecs so a selected path like a[1].txt never glob-matches an unselected sibling (SEC-1).",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/diff.rs",
-          "hash": "3cb459cb95a64a06ad2f"
-        }
-      ],
-      "at": "2026-11-30T17:16:41.3099125+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "list_with_timeout runs one \u0060--models\u0060 child (CREATE_NO_WINDOW, 2 MiB stdout, 64 KiB stderr to log, 15s taskkill), caps 64 tools / 500 models each; no admission gate in the core.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/models.rs",
-          "hash": "9ad7352be5aed2259a53"
-        }
-      ],
-      "at": "2026-11-30T17:22:21.3232004+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "hakiri_status is a resolve() file check only; hakiri_models (196-204) is resolve()\u002Bspawn_blocking with no gate/cache (SEC-2 open); generate reads the saved model from the config lock, then authorize_then_capture, then generate_with_model.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/commands.rs",
-          "hash": "e27f7780ab7cd6ca8509"
-        }
-      ],
-      "at": "2026-11-30T17:22:21.34002+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "run_diff now passes global --literal-pathspecs (diff.rs:335) before the pathspecs, so a[1].txt no longer pulls a1.txt; regression test tests/hakiri.rs:412 passes.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/diff.rs",
-          "hash": "3cb459cb95a64a06ad2f"
-        }
-      ],
-      "at": "2026-11-30T17:22:21.3608365+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "hakiri_models (200-210) now takes models::listing_gate().try_enter() before resolve/spawn; a concurrent call gets ModelListing::unlisted(); generation still uses session::generation_gate.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/commands.rs",
-          "hash": "2ef3c5314a77af76a718"
-        }
-      ],
-      "at": "2026-11-30T17:39:17.5404235+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "run() joins stdout/stderr reader threads with no deadline after the parent exits (145-148); only the timeout/error branches taskkill_tree, so a surviving descendant holding the inherited pipe would block the join and never release the listing permit.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/models.rs",
-          "hash": "2705467321938cd73db7"
-        }
-      ],
-      "at": "2026-11-30T17:39:17.5609582+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "a1_a_second_model_listing_is_refused_while_one_is_in_progress (1416) and r5_the_repository_is_authorized_before_its_worktree_is_read (1178) both pass.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/hakiri.rs",
-          "hash": "5680aa3b96e0c47dcbac"
-        }
-      ],
-      "at": "2026-11-30T17:39:17.5920939+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "run() puts the listing child in a kill-on-close Job and calls job.terminate() on every exit path, then joins reader threads via join_bounded (JOIN_GRACE) so a pipe-holding descendant cannot starve the listing gate (SEC-6).",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/models.rs",
-          "hash": "325bc3884cdac8a2f161"
-        }
-      ],
-      "at": "2026-11-30T17:45:26.5344856+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "read_capped keeps at most MAX_STDOUT_BYTES (2 MiB) but drains the rest so the child never blocks; padded-JSON test a1_a_listing_over_two_mebibytes pins it.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/models.rs",
-          "hash": "325bc3884cdac8a2f161"
-        }
-      ],
-      "at": "2026-11-30T17:51:26.1649336+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "scan(paths,diff) returns Vec\u003CHit\u003E where Hit{path, kinds:Vec\u003CSecretKind\u003E}; SecretKind::label() gives a value-free kind name for the R7 warning.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/secrets.rs",
-          "hash": "adb83ebeb385e6f3c331"
-        }
-      ],
-      "at": "2026-11-30T18:01:23.1504026+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "the tauri-no-signing-key check forbids regex \u0027-----BEGIN [A-Z ]*PRIVATE KEY-----\u0027, so the R7 private-key fixture builds the marker from split literals via format! at r7_the_warning_names_the_kind_of_secret_it_detected.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/hakiri.rs",
-          "hash": "7e8dec16814ece6dd01c"
-        }
-      ],
-      "at": "2026-11-30T18:07:00.3798803+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "generate_with_saved_model(\u0026Mutex\u003CConfigStore\u003E,...) reads hakiri.commit_message.model then generate_captured; the tauri command holds the generation gate and calls it after authorize_then_capture.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/commands.rs",
-          "hash": "4df513cb441584b0a1bc"
-        }
-      ],
-      "at": "2026-11-30T18:21:01.9249651+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "generate_with_saved_model reads hakiri.commit_message.model from ConfigStore then calls generate_captured; hakiri_generate_commit_message is the only production caller and never accepts a model from the window.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/commands.rs",
-          "hash": "4df513cb441584b0a1bc"
-        }
-      ],
-      "at": "2026-11-30T18:28:12.2620067+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "scan(paths,diff) returns Vec\u003CHit{path,kinds}\u003E; Hit kinds feed Suggestion::needs_confirmation\u0027s message labels (generate.rs:73-101).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/secrets.rs",
-          "hash": "adb83ebeb385e6f3c331"
-        }
-      ],
-      "at": "2026-11-30T18:28:12.276585+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "read_capped caps stdout at 2 MiB (MAX_STDOUT_BYTES) while draining the pipe, then joins readers with JOIN_GRACE; listing_gate single permit.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/models.rs",
-          "hash": "325bc3884cdac8a2f161"
-        }
-      ],
-      "at": "2026-11-30T18:28:12.2935856+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "run() puts the listing child in a kill-on-close Job, calls job.terminate() on every exit path and joins readers via join_bounded(JOIN_GRACE=2s), so a pipe-holding descendant cannot starve the listing gate (SEC-6 fixed).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/models.rs",
-          "hash": "325bc3884cdac8a2f161"
-        }
-      ],
-      "at": "2026-11-30T18:28:29.7788157+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "production generate authorizes (authorize_then_capture) before Snapshot::capture, then takes generation_gate and calls generate_captured (no second gate); the model is read from ConfigStore, never from the window.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/commands.rs",
-          "hash": "4df513cb441584b0a1bc"
-        }
-      ],
-      "at": "2026-11-30T18:28:29.7962333+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "set_hakiri_commit_message_model clones the whole Config, trims and caps the model at MAX_HAKIRI_MODEL_CHARS (200), writes atomically; version and other fields untouched.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/config.rs",
-          "hash": "b68f6f66f35be96432c8"
-        }
-      ],
-      "at": "2026-11-30T18:28:29.810838+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "scan() returns Vec\u003CHit\u003E{path, kinds:Vec\u003CSecretKind\u003E}; the warning names only fixed kind labels, never matched values.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/secrets.rs",
-          "hash": "adb83ebeb385e6f3c331"
-        }
-      ],
-      "at": "2026-11-30T18:28:29.8296173+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": "run_diff passes --literal-pathspecs so a selected path with glob chars cannot pull in an unselected sibling; untracked reads reject symlink/reparse and require inside_root canonicalization.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/diff.rs",
-          "hash": "3cb459cb95a64a06ad2f"
-        }
-      ],
-      "at": "2026-11-30T18:28:29.8480699+00:00",
-      "runs": [
-        "20261130-155840"
-      ]
-    },
-    {
-      "text": ".msgRow (line 102) holds textarea \u002B modelPicker \u002B Generate; picker and Generate each use a separate \u0060generate.available === true \u0026\u0026\u0060 guard today.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/ChangesView.tsx",
-          "hash": "e685dafc4854e1d11cd4"
-        }
-      ],
-      "at": "2026-12-01T09:22:40.0270012+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": ".msgBox width:100%; .msgRow .msgBox flex:1 min-width:0; .modelPicker flex:0 1 220px column; .generate flex:none.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/Git.module.css",
-          "hash": "24480d0dbdd35c435618"
-        }
-      ],
-      "at": "2026-12-01T09:22:40.0504638+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "hakiri_status returns {available, commitMessageModel}; hakiri_models takes models::listing_gate then spawn_blocking(models::list); resolve::resolve() is automatic-only.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/commands.rs",
-          "hash": "815898dd00466c56e40a"
-        }
-      ],
-      "at": "2026-12-01T09:22:40.0725834+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "list() -\u003E ModelListing via bounded run (15s timeout, 2MiB stdout, 64 tools/500 models); unlisted() on any failure; serialized camelCase.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/models.rs",
-          "hash": "3a96e23f11569a594294"
-        }
-      ],
-      "at": "2026-12-01T09:22:40.0941931+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "set_hakiri_commit_message_model clones config, sets only model, commit() is atomic with .bak \u002B lock; MAX_HAKIRI_MODEL_CHARS=200.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/config.rs",
-          "hash": "b68f6f66f35be96432c8"
-        }
-      ],
-      "at": "2026-12-01T09:22:40.1168343+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "HakiriSettings { commit_message: HakiriCommitMessage { model: Option\u003CString\u003E } }; no executable field; CONFIG_VERSION=2.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/model.rs",
-          "hash": "277b64bba847863cc826"
-        }
-      ],
-      "at": "2026-12-01T09:22:40.1351834+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "HakiriStatus {available, commitMessageModel}; api.hakiriStatus/hakiriModels/setHakiriCommitMessageModel; pickFolder only opens directories.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/api/tauri.ts",
-          "hash": "713f685ef1f1082ca1b9"
-        }
-      ],
-      "at": "2026-12-01T09:22:40.1544518+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "menu items Editor, Check for updates, Refresh, Help; props must be extended for a new item.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/UtilitiesMenu.tsx",
-          "hash": "e283981d9941f8d2afa9"
-        }
-      ],
-      "at": "2026-12-01T09:22:40.1758814+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "forwards UtilitiesMenu props; App renders TopBar around line 786.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/TopBar.tsx",
-          "hash": "4112e28114cc28c554e2"
-        }
-      ],
-      "at": "2026-12-01T09:22:40.1982677+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "paletteActions array ~line 720; HelpDialog lazy import line 61 and rendered ~line 1226; \u0060help\u0060 boolean state.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "c6f67a0cbac138dc7613"
-        }
-      ],
-      "at": "2026-12-01T09:22:40.2196799+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "HelpDialog is defined here and shares the palette\u0027s lazy chunk.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/command-palette/CommandPalette.tsx",
-          "hash": "6682a63738a08cbca2b2"
-        }
-      ],
-      "at": "2026-12-01T09:22:40.237986+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "config dir is app.path().app_config_dir(); commands registered in generate_handler ~lines 128-211.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "738811b054c93d06441a"
-        }
-      ],
-      "at": "2026-12-01T09:22:40.2569721+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "only core:default and dialog:allow-open; no shell spawn permission.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/capabilities/default.json",
-          "hash": "fb46fc757d2d09e4b9e8"
-        }
-      ],
-      "at": "2026-12-01T09:22:40.2738505+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "CSP default-src \u0027self\u0027, style-src \u0027self\u0027 \u0027unsafe-inline\u0027, no unsafe-eval; version 2.7.0.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/tauri.conf.json",
-          "hash": "839353111d0800982e4c"
-        }
-      ],
-      "at": "2026-12-01T09:22:40.2911809+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "Dialog wraps SidePane (title/body/actions, optional \u0060card\u0060 prop), so a new Hakiri settings dialog reuses it unchanged.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Dialog.tsx",
-          "hash": "c20fdbcf4f5ad850b0d3"
-        }
-      ],
-      "at": "2026-12-01T09:34:21.7053745+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "The design puts ChangesViewLayout at src/features/git/ChangesView.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/git/ChangesView.tsx",
-          "hash": "e685dafc4854e1d11cd4"
-        }
-      ],
-      "at": "2026-12-01T09:34:21.7214999+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "The design puts GitCommitLayoutStyles at src/features/git/Git.module.css.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/git/Git.module.css",
-          "hash": "24480d0dbdd35c435618"
-        }
-      ],
-      "at": "2026-12-01T09:34:21.738724+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "The design puts ChangesViewCharacterization at src/features/git/ChangesView.generate.test.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/git/ChangesView.generate.test.tsx",
-          "hash": "706932de9449686e5f4b"
-        }
-      ],
-      "at": "2026-12-01T09:52:42.1458178+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "The design puts UtilitiesMenuEntry at src/features/apps/UtilitiesMenu.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/UtilitiesMenu.tsx",
-          "hash": "e283981d9941f8d2afa9"
-        }
-      ],
-      "at": "2026-12-01T09:34:21.8438945+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "The design puts UtilitiesMenuTests at src/features/apps/UtilitiesMenu.test.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/UtilitiesMenu.test.tsx",
-          "hash": "6aacf9622e052d5aeea7"
-        }
-      ],
-      "at": "2026-12-01T09:34:21.8599608+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "The design puts TopBarEntry at src/features/apps/TopBar.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/TopBar.tsx",
-          "hash": "4112e28114cc28c554e2"
-        }
-      ],
-      "at": "2026-12-01T09:34:21.8889156+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "The design puts TopBarTests at src/features/apps/TopBar.test.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/TopBar.test.tsx",
-          "hash": "f9439da4bf8dd47b0a17"
-        }
-      ],
-      "at": "2026-12-01T09:34:21.9074922+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "The design puts AppHakiriEntryPoints at src/App.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "c6f67a0cbac138dc7613"
-        }
-      ],
-      "at": "2026-12-01T09:34:21.928766+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "The design puts TauriApiBoundary at src/api/tauri.ts.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/api/tauri.ts",
-          "hash": "713f685ef1f1082ca1b9"
-        }
-      ],
-      "at": "2026-12-01T09:34:21.9622066+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "The design puts HakiriSettingsCommands at src-tauri/src/features/hakiri/commands.rs.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/commands.rs",
-          "hash": "815898dd00466c56e40a"
-        }
-      ],
-      "at": "2026-12-01T09:34:21.9796434+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "The design puts HakiriModelVerification at src-tauri/src/features/hakiri/models.rs.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/models.rs",
-          "hash": "3a96e23f11569a594294"
-        }
-      ],
-      "at": "2026-12-01T09:34:21.9957495+00:00",
-      "runs": [
-        "20261201-080611"
       ]
     },
     {
@@ -856,246 +71,6 @@
       "runs": [
         "20261201-080611",
         "20261201-120106"
-      ]
-    },
-    {
-      "text": "commit textarea is a direct child of .changes; model picker \u002B Generate live in a new .commitActions row that renders only while generate.available === true.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/ChangesView.tsx",
-          "hash": "9443512813b642e1799f"
-        }
-      ],
-      "at": "2026-12-01T10:11:40.7038036+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": ".commitActions is the lower row; .modelPicker is flex:1 1 auto and .generate flex:none; the old .msgRow squeeze rule is gone.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/Git.module.css",
-          "hash": "6fb7382206899c65cf75"
-        }
-      ],
-      "at": "2026-12-01T10:11:40.740589+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "reads hakiriStatus once on mount (no listing), saves trimmed model via setHakiriCommitMessageModel, Test calls hakiriModels once while disabled and matches the shown unsaved model.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/hakiri/HakiriSettings.tsx",
-          "hash": "b23ff3a8910b3af304c6"
-        }
-      ],
-      "at": "2026-12-01T10:11:40.7573108+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "hakiriOpen state mounts the lazy HakiriSettings; palette action \u0022Hakiri settings\u0022 follows Help; TopBar forwards onHakiri to UtilitiesMenu.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "ce97b41cc39aa551bd89"
-        }
-      ],
-      "at": "2026-12-01T10:11:40.7799653+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "normalize() sets listed = !tools.is_empty(), so an empty tools list comes back as listed:false.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/models.rs",
-          "hash": "3a96e23f11569a594294"
-        }
-      ],
-      "at": "2026-12-01T10:11:40.8203505+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "asserts 2.6.0 while the repo is 2.7.0, so the full npm test has one pre-existing failure unrelated to this change.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.version.test.tsx",
-          "hash": "8c60488f53a1885ee477"
-        }
-      ],
-      "at": "2026-12-01T10:11:40.8343233+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "model and all status/results render as plain React text (no innerHTML); Test calls api.hakiriModels() with no argument and matches the typed model locally against tool.models.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/hakiri/HakiriSettings.tsx",
-          "hash": "b23ff3a8910b3af304c6"
-        }
-      ],
-      "at": "2026-12-01T10:23:06.6132073+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "set_hakiri_commit_message_model trims, drops blank, caps at MAX_HAKIRI_MODEL_CHARS=200, then commits atomically (.tmp \u002B .bak) only if not locked.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/config.rs",
-          "hash": "b68f6f66f35be96432c8"
-        }
-      ],
-      "at": "2026-12-01T10:23:06.6280787+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "ConfigStore::load uses app.path().app_config_dir(), so the model is written to the per-user config folder, never the project.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "738811b054c93d06441a"
-        }
-      ],
-      "at": "2026-12-01T10:23:06.6447509+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "\u0060hakiri --models\u0060 is bounded by LIST_TIMEOUT 15s, MAX_STDOUT 2MiB, MAX_TOOLS 64, MAX_MODELS_PER_TOOL 500, kill-on-close job, and a single-permit listing gate.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/models.rs",
-          "hash": "3a96e23f11569a594294"
-        }
-      ],
-      "at": "2026-12-01T10:23:06.6657951+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "no new commands in this revision; window never supplies the executable path or model to the listing (hakiri_models takes no args; generation reads the saved model from core config).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/commands.rs",
-          "hash": "815898dd00466c56e40a"
-        }
-      ],
-      "at": "2026-12-01T10:23:06.6868422+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "reads api.hakiriStatus once on mount (no listing); Test calls api.hakiriModels once while the button is disabled, then checks the shown trimmed model against every tool\u0027s models[] (listed:false / empty installed tools / missing model =\u003E failure).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/hakiri/HakiriSettings.tsx",
-          "hash": "b23ff3a8910b3af304c6"
-        }
-      ],
-      "at": "2026-12-01T10:26:43.3773277+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "the commit textarea is a direct child of .changes; the picker\u002BGenerate live in .commitActions (textarea.nextElementSibling) rendered only when generate.available===true.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/ChangesView.tsx",
-          "hash": "9443512813b642e1799f"
-        }
-      ],
-      "at": "2026-12-01T10:26:43.3936587+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": ".commitActions display:flex, .modelPicker flex:1 1 auto min-width:0, .generate flex:none; there is no .msgRow rule any more.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/Git.module.css",
-          "hash": "6fb7382206899c65cf75"
-        }
-      ],
-      "at": "2026-12-01T10:26:43.4077085+00:00",
-      "runs": [
-        "20261201-080611"
-      ]
-    },
-    {
-      "text": "LIST_TIMEOUT 15s; list_with_timeout is the testable path and a hung listing is stopped/leaves no process (test a1_a_hung_model_listing_is_stopped_and_leaves_no_process, src-tauri/tests/hakiri.rs:1471).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/models.rs",
-          "hash": "3a96e23f11569a594294"
-        }
-      ],
-      "at": "2026-12-01T10:26:43.4268528+00:00",
-      "runs": [
-        "20261201-080611"
       ]
     },
     {
@@ -6418,6 +5393,1030 @@
       "at": "2026-12-02T19:47:54.6790061+00:00",
       "runs": [
         "20261202-161453"
+      ]
+    },
+    {
+      "text": "APP_SHORTCUTS has six ids (toggleSidebar/toggleApp/commandPalette/toggleTheme/quickOpen/workspaceSearch); matchShortcut/isAppShortcut are pure and shared by the window handler and TerminalHost.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/shared/shortcuts.ts",
+          "hash": "5636d8a4892da2a1efbb"
+        }
+      ],
+      "at": "2026-12-03T06:26:19.9881598+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "one xterm per terminal created once and hidden with CSS; forwards app shortcuts, writes raw bytes via attachTerminal; allowProposedApi is true.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/TerminalHost.tsx",
+          "hash": "47d6eb8b00a9fbca78f2"
+        }
+      ],
+      "at": "2026-12-03T06:26:20.0070606+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "isUp = running | starting | detached; isFailed; dotKind; TermState includes exited{code} and failedToStart{reason}.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/model.ts",
+          "hash": "51f94e1d9958c77aa795"
+        }
+      ],
+      "at": "2026-12-03T06:26:20.0270902+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "Detached is only reached from ProcessExited with code 0 and has_stop_command true; is_up includes Detached; TermState carries no timestamps.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/state.rs",
+          "hash": "8ccbdf43967c843dc02b"
+        }
+      ],
+      "at": "2026-12-03T06:26:20.0456707+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "the waiter reads status.exit_code() and calls finish_exit; StatePayload is terminalId/workspaceId/state only; spawn point is in the same function.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/runtime.rs",
+          "hash": "49c6e7a025d0ea3314eb"
+        }
+      ],
+      "at": "2026-12-03T06:26:20.0659333+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "spec() interactive args are pinned by a test (PowerShell -NoLogo, cmd /D, Git Bash --login -i, WSL --cd \u003Cpath\u003E); WSL passes no shell, so bash must be started explicitly for hooks.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/shells.rs",
+          "hash": "e666b63ff5375e9ca1f5"
+        }
+      ],
+      "at": "2026-12-03T06:26:20.0849764+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "cmdk-based; PaletteAction = id/label/shortcut/disabled/disabledReason/run; empty text shows when the filtered list is empty.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/command-palette/CommandPalette.tsx",
+          "hash": "9898826635898a2932ac"
+        }
+      ],
+      "at": "2026-12-03T06:26:20.103756+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "paletteActions builds the app command list; window keydown uses matchShortcut; terminals are mounted flat with apps.flatMap and a per-host visible flag; TopBar/Sidebar/GitBar/AppFooter render unconditionally.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "2a7f3bcbcf6a68f52fd3"
+        }
+      ],
+      "at": "2026-12-03T06:26:20.1241446+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "selectTerminal(appId, terminalId) sets the selected app and that app\u0027s selected terminal.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/useLauncher.ts",
+          "hash": "d02142016aa917afe347"
+        }
+      ],
+      "at": "2026-12-03T06:26:20.144953+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "only tauri-plugin-dialog and tauri-plugin-single-instance are Tauri plugins.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/Cargo.toml",
+          "hash": "e428dc1efd4c4c7c62fd"
+        }
+      ],
+      "at": "2026-12-03T06:26:20.1640057+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "the builder registers only single-instance and dialog plugins.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "86b2e236a81e1291fb07"
+        }
+      ],
+      "at": "2026-12-03T06:26:20.1814105+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "only core:default and dialog:allow-open.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/capabilities/default.json",
+          "hash": "fb46fc757d2d09e4b9e8"
+        }
+      ],
+      "at": "2026-12-03T06:26:20.2374205+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "standard decorated window; bundle.active is false.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tauri.conf.json",
+          "hash": "1d2b65fe85ee18ce8e48"
+        }
+      ],
+      "at": "2026-12-03T06:26:20.2560365+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "@xterm/xterm ^5.5.0 and cmdk 1.1.1; test=vitest run, lint=tsc --noEmit.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "package.json",
+          "hash": "75cacaea07a288c4f491"
+        }
+      ],
+      "at": "2026-12-03T06:26:20.2780015+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "TopBar/Sidebar/GitBar/AppFooter render unconditionally; apps.flatMap(...) mounts every opened terminal and Console with a per-host visible flag; paletteActions and the window keydown listener are here.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "2a7f3bcbcf6a68f52fd3"
+        }
+      ],
+      "at": "2026-12-03T06:34:38.4111808+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": ".shell is a column flex, .body a row flex, .main a column; a display:contents wrapper can keep existing chrome layout while the hidden attribute hides it in zen.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.module.css",
+          "hash": "5b383fa13ededf727a57"
+        }
+      ],
+      "at": "2026-12-03T06:34:38.4273412+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "AppShortcutId union \u002B APP_SHORTCUTS array \u002B matchShortcut \u002B isAppShortcut; add toggleZen in all three places and TerminalHost forwarding follows automatically.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/shared/shortcuts.ts",
+          "hash": "5636d8a4892da2a1efbb"
+        }
+      ],
+      "at": "2026-12-03T06:34:38.4410604+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "xterm is created once per terminalId; attachCustomKeyEventHandler returns false for isAppShortcut so app keys bubble; visible only toggles CSS and focus.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/TerminalHost.tsx",
+          "hash": "47d6eb8b00a9fbca78f2"
+        }
+      ],
+      "at": "2026-12-03T06:34:38.4582803+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "renders dotKind(state) with an aria-label/title from stateLabel, reusable for each taskbar entry.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/StatusDot.tsx",
+          "hash": "00dbb0eccb1077b913c9"
+        }
+      ],
+      "at": "2026-12-03T06:34:38.4792901+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "isUp = running|starting|detached; stateLabel/dotKind; TermState; use this for both taskbar entries and any later group count.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/model.ts",
+          "hash": "51f94e1d9958c77aa795"
+        }
+      ],
+      "at": "2026-12-03T06:34:38.4941607+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "selectTerminal(appId, terminalId) sets selectedAppId and selectedByApp; stateOf(id) reads the live states map; consoles live in a separate map.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/useLauncher.ts",
+          "hash": "d02142016aa917afe347"
+        }
+      ],
+      "at": "2026-12-03T06:34:38.512033+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "explorer folds/loaded rows are component state, so keep Sidebar mounted and hidden rather than unmounting it when zen starts.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.tsx",
+          "hash": "a86821134d7cf5a73b26"
+        }
+      ],
+      "at": "2026-12-03T06:34:38.5287992+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "lazy on-demand surface; PaletteAction is id/label/shortcut/disabled/disabledReason/run; Escape fallback focus looks for button[aria-label=\u0022Toggle sidebar\u0022].",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/command-palette/CommandPalette.tsx",
+          "hash": "9898826635898a2932ac"
+        }
+      ],
+      "at": "2026-12-03T06:34:38.5805426+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "unchanged reuse keeps the start menu and Utilities in sync; add the Exit zen action to App.tsx paletteActions instead.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/command-palette/CommandPalette.tsx",
+          "hash": "9898826635898a2932ac"
+        }
+      ],
+      "at": "2026-12-03T06:34:38.5965078+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "The design puts ZenShortcut at src/shared/shortcuts.ts.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/shared/shortcuts.ts",
+          "hash": "5636d8a4892da2a1efbb"
+        }
+      ],
+      "at": "2026-12-03T06:38:31.4514022+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "The design puts ZenShortcutTests at src/shared/shortcuts.test.ts.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/shared/shortcuts.test.ts",
+          "hash": "c1c266f1e75c0e3e57c2"
+        }
+      ],
+      "at": "2026-12-03T06:38:31.4657507+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "The design puts TerminalShortcutForwardingTests at src/features/terminals/TerminalHost.shortcuts.test.tsx.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+          "hash": "3f06286fc32ba79f42b3"
+        }
+      ],
+      "at": "2026-12-03T06:38:31.4816355+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "The design puts AppZenLayout at src/App.tsx.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "2a7f3bcbcf6a68f52fd3"
+        }
+      ],
+      "at": "2026-12-03T06:38:31.5748758+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "The design puts AppZenStyles at src/App.module.css.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/App.module.css",
+          "hash": "5b383fa13ededf727a57"
+        }
+      ],
+      "at": "2026-12-03T06:41:31.4430979+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "The design puts AppZenLayoutTests at src/App.layout.test.tsx.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/App.layout.test.tsx",
+          "hash": "57b990e4e441e2952915"
+        }
+      ],
+      "at": "2026-12-03T06:38:31.6057132+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "The design puts AppZenShortcutTests at src/App.shortcuts.test.tsx.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/App.shortcuts.test.tsx",
+          "hash": "5296c63e182ee91f4812"
+        }
+      ],
+      "at": "2026-12-03T06:38:31.6212272+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "only jattac-web-poller, zest-responsive-layout and zest-tabs are installed; zest-button and overflow-menu (named by USR-001) are not, so a zen control cannot use them without a new dependency.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "package.json",
+          "hash": "75cacaea07a288c4f491"
+        }
+      ],
+      "at": "2026-12-03T07:05:31.439039+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "the suite pins APP_SHORTCUTS length 6 and the exact id/keys list, so adding toggleZen must update that expectation and its R6 mapping test.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/shared/shortcuts.test.ts",
+          "hash": "c1c266f1e75c0e3e57c2"
+        }
+      ],
+      "at": "2026-12-03T07:09:56.0292203+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "mocks TerminalHost and api; existing suites open workspaces via role name \u0022Open \u003Cname\u003E\u0022 and read hosts by data-testid host-\u003Cid\u003E with data-visible.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.layout.test.tsx",
+          "hash": "57b990e4e441e2952915"
+        }
+      ],
+      "at": "2026-12-03T07:09:56.0461705+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "renders a contentinfo footer with the visible sidebar toggle, so it is the named footer chrome zen must keep mounted but hide.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/AppFooter.tsx",
+          "hash": "e6f2fc64da95635b4e68"
+        }
+      ],
+      "at": "2026-12-03T07:09:56.0635564+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "paletteActions is rebuilt every render and includes the app toggle hint shortcutKeys(\u0022toggleApp\u0022); adding one zen action there is enough for R4 and the Exit way back.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "2a7f3bcbcf6a68f52fd3"
+        }
+      ],
+      "at": "2026-12-03T07:09:56.0800544+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "props apps, stateOf, onSelectTerminal(appId, terminalId), onOpenStartMenu; one Start menu button \u002B grouped entries, no separate exit button.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/zen/ZenTaskbar.tsx",
+          "hash": "957f4a1951492cec7ad7"
+        }
+      ],
+      "at": "2026-12-03T07:23:44.8819103+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "zenGroups(apps, stateOf) returns ZenWorkspaceGroup[] using isUp, workspace order, empty workspaces omitted.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/zen/zenGroups.ts",
+          "hash": "d84a0c2abd2f4845c93e"
+        }
+      ],
+      "at": "2026-12-03T07:23:44.9002212+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "toggleZen (Ctrl\u002BAlt\u002BZ) added to union, APP_SHORTCUTS and matchShortcut; APP_SHORTCUTS now 7 long.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/shared/shortcuts.ts",
+          "hash": "676826031c7e0bdbc3d4"
+        }
+      ],
+      "at": "2026-12-03T07:23:44.9196037+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "keydown handler at line ~277 has no toggleZen branch yet; slice 2 must add setZen and hide chrome here.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "2a7f3bcbcf6a68f52fd3"
+        }
+      ],
+      "at": "2026-12-03T07:23:44.9370363+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "zen is one session-only boolean; TopBar/Sidebar/GitBar/AppFooter each wrapped in a display:contents div with hidden={zen}, so they stay mounted and are hidden from the a11y tree in zen.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "34e341029d2d4d2c462a"
+        }
+      ],
+      "at": "2026-12-03T07:34:46.1850717+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "ZenTaskbar is lazy-mounted only while zen is on; its onSelectTerminal runs clearEditorSelection -\u003E L.selectTerminal -\u003E touchWorkspace -\u003E setView(\u0027app\u0027), the same path Sidebar uses.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "34e341029d2d4d2c462a"
+        }
+      ],
+      "at": "2026-12-03T07:34:46.2013453+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": ".chrome{display:contents} keeps the flex layout; .chrome[hidden]{display:none} hides it in zen.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.module.css",
+          "hash": "a77b694d3f441d5ef18c"
+        }
+      ],
+      "at": "2026-12-03T07:34:46.2295548+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "only isUp (running/starting/detached) terminals enter groups, so stateLabel never surfaces failedToStart reason or output/environment; labels are appName/terminalName only.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/zen/zenGroups.ts",
+          "hash": "d84a0c2abd2f4845c93e"
+        }
+      ],
+      "at": "2026-12-03T07:38:46.238488+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "zen is one session-only boolean; TopBar/Sidebar/GitBar/AppFooter each wrapped in div.chrome with hidden={zen}; ZenTaskbar lazy-mounted only while zen; toggleZen added to the one paletteActions list.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "34e341029d2d4d2c462a"
+        }
+      ],
+      "at": "2026-12-03T07:44:03.8014874+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": ".chrome is display:contents normally and display:none when [hidden], so the wrapped chrome stays mounted but leaves no box.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.module.css",
+          "hash": "a77b694d3f441d5ef18c"
+        }
+      ],
+      "at": "2026-12-03T07:44:03.8179117+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "memoises zenGroups on [apps, stateOf]; Start-menu button always rendered; entries are native buttons with StatusDot \u002B visible state text; arrow keys rove focus via [data-zen-entry]; empty state is role=status.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/zen/ZenTaskbar.tsx",
+          "hash": "957f4a1951492cec7ad7"
+        }
+      ],
+      "at": "2026-12-03T07:44:03.8349766+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "one linear pass over apps/terminals; uses isUp (running/starting/detached), omits workspaces with no live terminal.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/zen/zenGroups.ts",
+          "hash": "d84a0c2abd2f4845c93e"
+        }
+      ],
+      "at": "2026-12-03T07:44:03.8527898+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "stateOf is useCallback([states]) and only changes on real state events (runtime emits on transitions only), so the zenGroups memo is not triggered by terminal output.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/useLauncher.ts",
+          "hash": "d02142016aa917afe347"
+        }
+      ],
+      "at": "2026-12-03T07:44:03.8698239+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "toggleZen (Ctrl\u002BAlt\u002BZ) added to AppShortcutId, APP_SHORTCUTS (now 7) and matchShortcut; isAppShortcut forwards it from a focused terminal.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/shared/shortcuts.ts",
+          "hash": "676826031c7e0bdbc3d4"
+        }
+      ],
+      "at": "2026-12-03T07:44:03.8882176+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "reuses paletteActions unchanged; closes then runs the chosen action; disabled actions cannot run.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/command-palette/CommandPalette.tsx",
+          "hash": "9898826635898a2932ac"
+        }
+      ],
+      "at": "2026-12-03T07:44:03.9074251+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "pure linear helper; only isUp (running/starting/detached), workspace order, omits empty groups.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/zen/zenGroups.ts",
+          "hash": "d84a0c2abd2f4845c93e"
+        }
+      ],
+      "at": "2026-12-03T07:44:51.4459842+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "lazy zen strip; one Start menu button \u002B grouped entries; groups memoised on [apps, stateOf], no timer.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/zen/ZenTaskbar.tsx",
+          "hash": "957f4a1951492cec7ad7"
+        }
+      ],
+      "at": "2026-12-03T07:44:51.4605435+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "session zen boolean; TopBar/Sidebar/GitBar/AppFooter each wrapped in .chrome display:contents and hidden={zen}; ZenTaskbar only while zen; toggleZen lives in paletteActions.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "34e341029d2d4d2c462a"
+        }
+      ],
+      "at": "2026-12-03T07:44:51.4760971+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "Ctrl\u002BAlt\u002BZ registered as toggleZen in APP_SHORTCUTS and matchShortcut (7 shortcuts).",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/shared/shortcuts.ts",
+          "hash": "676826031c7e0bdbc3d4"
+        }
+      ],
+      "at": "2026-12-03T07:44:51.4911989+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "zen helpers zenKey/enterZen/chromeHidden around line 353; zen suite covers console but not editor as active work.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.layout.test.tsx",
+          "hash": "cf91786f3798d336d572"
+        }
+      ],
+      "at": "2026-12-03T07:44:51.5077847+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "stateOf is useCallback([states]); opened accumulates every selected terminal, so switching selection never unmounts other hosts.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/useLauncher.ts",
+          "hash": "d02142016aa917afe347"
+        }
+      ],
+      "at": "2026-12-03T07:44:51.5229601+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "TerminalHost is rendered for every app\u0027s opened terminals via apps.flatMap, so switching workspace keeps other workspaces\u0027 hosts mounted with visible=false (App.tsx:1034).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "34e341029d2d4d2c462a"
+        }
+      ],
+      "at": "2026-12-03T08:05:32.0126472+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "labels render only appName/terminalName/state as React text; no dangerouslySetInnerHTML, no IPC, no storage; groups memoised on [apps, stateOf].",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/zen/ZenTaskbar.tsx",
+          "hash": "957f4a1951492cec7ad7"
+        }
+      ],
+      "at": "2026-12-03T08:11:00.9140006+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "toggleZen (Ctrl\u002BAlt\u002BZ) sits in the one APP_SHORTCUTS list and matchShortcut; no Tauri/Rust/config/capability change accompanies zen.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/shared/shortcuts.ts",
+          "hash": "676826031c7e0bdbc3d4"
+        }
+      ],
+      "at": "2026-12-03T08:11:00.9318953+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "zen helpers zenKey/enterZen/chromeHidden around line 353; zen suite now covers both Console and editor as active work.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.layout.test.tsx",
+          "hash": "fa204c930f88ed38dffc"
+        }
+      ],
+      "at": "2026-12-03T08:14:13.7529035+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "max input is 5 terminals/2 workspaces; no 50-terminal/10-workspace scale test exists for the volume requirement.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/zen/zenGroups.test.ts",
+          "hash": "e4c8559fc0b46c572f35"
+        }
+      ],
+      "at": "2026-12-03T08:14:13.772196+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "now has a 10-workspace x 5-terminal (50 live) scale test asserting 50 unique ids across 10 groups (QA-9).",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/zen/zenGroups.test.ts",
+          "hash": "46ff1bca4a308989e192"
+        }
+      ],
+      "at": "2026-12-03T08:21:42.4494719+00:00",
+      "runs": [
+        "20261203-061313"
+      ]
+    },
+    {
+      "text": "renders 50 entries/10 groups and asserts the \u002750 running terminals in 10 workspaces\u0027 status, so a per-strip cap would fail.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/zen/ZenTaskbar.test.tsx",
+          "hash": "8a21ba469c8607d1e171"
+        }
+      ],
+      "at": "2026-12-03T08:21:42.4669873+00:00",
+      "runs": [
+        "20261203-061313"
       ]
     }
   ]

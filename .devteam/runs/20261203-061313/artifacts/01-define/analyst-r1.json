@@ -1,0 +1,441 @@
+{
+  "summary": "Tinkerdeck gains an in-app zen mode inside its normal decorated Windows window: it hides the top bar, sidebar/rail, git bar and footer and shows a taskbar of every workspace's running terminals grouped by workspace with a live per-group running count, the existing command palette as the start menu, a visible exit control and a zen-toggle shortcut. In the same build, Consoles gain per-command completion and success/failure from shell-emitted OSC marks for PowerShell, pwsh, Git Bash and WSL (not cmd.exe, and never guessed from prompt text), and tasks that run at least 60 seconds raise a Windows OS notification when they finish. Everything is for the single local user of the desktop app and must not disturb running terminals.",
+  "roles": [
+    "App user: the one local person running Tinkerdeck on their Windows machine; they switch zen mode on and off, use the taskbar and start menu, watch Console completion, and receive OS notifications."
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "A user can turn on zen mode for the whole app window; while it is on, the top bar, the sidebar (including its collapsed rail), the git bar and the footer are hidden together, and the current work stays visible and usable.",
+      "rationale": "The developer wants the app to feel like a focused, near-shell layout over the OS, with unnecessary interface chrome out of the way.",
+      "acceptance": [
+        "With zen mode on, the top bar, sidebar/rail, git bar and footer are all hidden at the same time.",
+        "The selected workspace's current work (open terminal, Console or editor) remains visible and usable in the window.",
+        "With zen mode on and no workspace open, the window still shows a usable minimal layout rather than a blank canvas."
+      ],
+      "edgeCases": [
+        "Chrome that is already absent on the current screen (for example the git bar outside a repository, or the sidebar when there are no workspaces) leaves no empty gap when zen is on.",
+        "Turning zen on while a Console or editor is the active work keeps that work visible instead of switching to a terminal."
+      ],
+      "pitfalls": [
+        "Hiding the chrome must not hide or unmount the work itself.",
+        "Zen must not leave an empty-looking window while a workspace is open."
+      ],
+      "rules": ["USR-005", "USR-006", "TAU-012"],
+      "facts": [
+        { "subject": "zen mode", "attribute": "hidden chrome", "op": "must", "value": "top bar, sidebar/rail, git bar, footer", "scope": "layout" }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "While zen mode is on, a visible exit control stays reachable at all times, even with an empty taskbar, and a zen-toggle keyboard shortcut registered with the app shortcuts switches zen on and off, including while a terminal has focus.",
+      "rationale": "Hiding the normal layout must not trap the user: the app requires that nothing become unreachable, and the developer asked for both a visible exit and a shortcut.",
+      "acceptance": [
+        "With zen mode on, a visible control leaves zen mode and restores the normal layout.",
+        "After leaving zen, the previous layout and open work are shown again.",
+        "The zen-toggle shortcut turns zen on and then off, and works when a terminal has focus.",
+        "The exit control stays visible when there is no running terminal and when every workspace is closed."
+      ],
+      "edgeCases": [
+        "Leaving zen while a terminal is running keeps the terminal running with its output intact.",
+        "Pressing the zen shortcut twice quickly ends in the normal layout, not a half-toggled state."
+      ],
+      "pitfalls": [
+        "Do not hide the only way back together with the rest of the chrome.",
+        "Do not make the shortcut depend on which surface has focus; it must reach the app from a focused terminal."
+      ],
+      "rules": ["USR-001", "USR-005", "USR-006", "TAU-012"],
+      "facts": [
+        { "subject": "zen toggle", "attribute": "keyboard shortcut", "op": "equals", "value": "Ctrl+Alt+Z", "unit": "key" },
+        { "subject": "zen exit control", "attribute": "availability", "op": "must", "value": "always reachable while zen is on", "scope": "zen mode" }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "While zen mode is on, a taskbar lists every running terminal across all workspaces, grouped by workspace, including terminals of workspaces other than the one on screen; choosing an entry switches to that workspace and shows that terminal.",
+      "rationale": "The developer asked for a taskbar of every workspace's running terminals so ongoing work can be reached without leaving the focused layout.",
+      "acceptance": [
+        "The taskbar groups terminals by workspace and shows terminals from every workspace, not only the current one.",
+        "Choosing an entry selects that workspace and shows that terminal.",
+        "The taskbar shows an empty state when no terminal is running.",
+        "A terminal that is starting or detached is listed; a stopped, exited or failed-to-start terminal is not."
+      ],
+      "edgeCases": [
+        "Switching to a taskbar entry does not stop, restart, unmount or duplicate any other running terminal.",
+        "A terminal that finishes drops off the taskbar without disturbing the other entries.",
+        "When no workspace is open or no terminal is running, the taskbar shows its empty state instead of disappearing or blocking the window."
+      ],
+      "pitfalls": [
+        "The taskbar must not steal focus from a running terminal when it updates.",
+        "Do not unmount hidden work to simplify the taskbar."
+      ],
+      "rules": ["USR-001", "USR-005", "USR-006", "TAU-012", "PERF-001"],
+      "facts": [
+        { "subject": "zen taskbar", "attribute": "listed terminals", "op": "one-of", "value": "running, starting, detached", "scope": "terminal state" },
+        { "subject": "zen taskbar", "attribute": "grouping", "op": "equals", "value": "by workspace", "scope": "all workspaces" }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "While zen mode is on, the existing command palette (opened with Ctrl+Shift+P) serves as the start menu, listing the same app-level commands as the palette and Utilities menu and running the chosen command.",
+      "rationale": "Reusing the existing palette keeps commands from drifting apart; the developer asked for a start menu for important commands.",
+      "acceptance": [
+        "The start menu opens from zen mode and lists the same app-level commands as the command palette and Utilities menu.",
+        "Choosing a command closes the menu and runs that command.",
+        "A command that cannot run now is shown with its reason and does not run when chosen.",
+        "Opening and closing the start menu leaves the taskbar and ongoing work unchanged."
+      ],
+      "edgeCases": [
+        "Opening the start menu with no workspace open shows the commands available then, and an empty message rather than nothing when none match.",
+        "The start menu opened from zen mode shows the same commands as the non-zen palette at that moment."
+      ],
+      "pitfalls": [
+        "Do not create a second command list that can drift from the palette and Utilities menu."
+      ],
+      "rules": ["USR-001", "USR-005", "USR-006", "TAU-012"],
+      "facts": []
+    },
+    {
+      "id": "R5",
+      "text": "Zen mode is an in-app layout: turning it on or off changes only what the app renders inside its existing window, and the OS window keeps its normal title bar, borders, minimise, maximise and close controls.",
+      "rationale": "The developer explicitly chose an in-app zen layout that keeps the normal OS window and deferred any OS-level shell to a later step.",
+      "acceptance": [
+        "With zen mode on, the OS window keeps its normal decorations and can be moved, resized, minimised and closed.",
+        "Turning zen on or off does not make the window frameless, fullscreen or always-on-top."
+      ],
+      "edgeCases": [
+        "Snapping or maximising the window from the OS still works while zen is on.",
+        "Closing or minimising the app while zen is on behaves as in the normal layout."
+      ],
+      "pitfalls": [
+        "Turning zen on must not move the app into a different kind of window or hide the OS close control."
+      ],
+      "rules": [],
+      "facts": [
+        { "subject": "zen mode", "attribute": "OS window", "op": "must", "value": "keep normal decorated window", "scope": "window" }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "In a Console running PowerShell, pwsh, Git Bash or WSL, finishing a command shows that it completed and, when the shell supplies the exit code, whether it succeeded or failed; when the shell supplies no completion marks, no verdict is shown and the Console works as before.",
+      "rationale": "The developer wants to know when Console commands finish and whether they succeeded or failed, without the app guessing.",
+      "acceptance": [
+        "PowerShell, pwsh, Git Bash and WSL Consoles emit per-command completion marks and show a per-command completion report.",
+        "A non-zero exit code is reported as failed and a zero exit code as succeeded.",
+        "A Console whose shell supplies no marks shows no success/failure verdict and keeps working as it does today.",
+        "cmd.exe Consoles are not given per-command completion.",
+        "An app-started terminal still shows its exact exit status (exited with code N) with a success or failure indication."
+      ],
+      "edgeCases": [
+        "Each command in a Console session gets its own report; a session running several commands reports each one separately.",
+        "A long-running command keeps showing as still running until it actually finishes.",
+        "Starting a Console in a shell that cannot emit marks behaves exactly as it does today.",
+        "A WSL distro that defaults to zsh is out of scope and shows no verdict rather than a wrong one."
+      ],
+      "pitfalls": [
+        "Never infer success or failure from prompt text.",
+        "Do not report a command as completed before it has actually finished.",
+        "Shell integration must not stop the Console from being usable when the hook fails."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        { "subject": "console completion", "attribute": "supported shells", "op": "one-of", "value": "PowerShell, pwsh, Git Bash, WSL", "scope": "shell id" },
+        { "subject": "console completion", "attribute": "cmd.exe per-command completion", "op": "must-not", "value": "supported", "scope": "shell id" },
+        { "subject": "console completion", "attribute": "verdict", "op": "must", "value": "only when the shell supplies the exit code", "scope": "per command" }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "The zen taskbar shows on each workspace group a live count of that group's running terminals, which matches exactly the entries the group lists and updates as terminal states change; a group with no running terminals is hidden.",
+      "rationale": "The developer asked for a dynamic badge that is the zen strip's own live running-terminal count per workspace group, so the strip shows at a glance how much work is running.",
+      "acceptance": [
+        "Each workspace group on the taskbar shows the number of its running terminals, and the number equals the group's listed entries.",
+        "When a terminal starts or finishes, the count updates without leaving or reopening zen mode.",
+        "A workspace with no running terminals has no group on the taskbar.",
+        "When nothing is running, the taskbar shows its empty state and no stale count."
+      ],
+      "edgeCases": [
+        "When the last terminal in a group finishes, the group disappears and no stale count remains.",
+        "Several terminals starting or finishing close together leave the count showing the final state.",
+        "A starting or detached terminal counts as running, matching the listed entries."
+      ],
+      "pitfalls": [
+        "The count must not keep counting a terminal after it finishes.",
+        "The count must not count stopped, exited or failed-to-start terminals."
+      ],
+      "rules": ["USR-001", "USR-005", "USR-006", "PERF-001", "TAU-012"],
+      "facts": [
+        { "subject": "zen taskbar badge", "attribute": "count", "op": "equals", "value": "the group's listed running terminals", "scope": "workspace group" },
+        { "subject": "zen taskbar", "attribute": "empty group visibility", "op": "must", "value": "hidden", "scope": "workspace group" }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "When a task the app is running finishes after running for at least 60 seconds, the app raises a Windows OS notification that it finished (with success or failure when the exit code is known); the finish triggers it, and a task that finishes sooner raises no notification.",
+      "rationale": "The developer wants an OS-level alert when a long task finishes while they look away; the finish is the trigger and the one-minute mark is only a filter.",
+      "acceptance": [
+        "An app-started terminal that runs at least one minute and then finishes raises one OS notification.",
+        "A Console command that runs at least one minute and then finishes raises one OS notification.",
+        "A task that finishes in under one minute raises no OS notification.",
+        "The notification is raised when the task finishes, not when it reaches one minute.",
+        "A terminal that exits 0 into Detached (because it has a stop command) counts as finished and may raise the notification."
+      ],
+      "edgeCases": [
+        "A task that runs for exactly one minute counts as long-running.",
+        "A task that runs for several minutes raises no notification while running, only at finish.",
+        "Several long tasks finishing raise one notification each.",
+        "If OS notifications are unavailable or blocked, the task still runs and finishes and the in-app result is still shown."
+      ],
+      "pitfalls": [
+        "Do not raise the notification before the task has actually finished.",
+        "Do not raise a long-running notification for a task that finished under one minute.",
+        "Do not let a blocked or missing notification permission stop, fail or delay the task."
+      ],
+      "rules": ["USR-003", "PERF-001"],
+      "facts": [
+        { "subject": "OS notification", "attribute": "minimum task duration", "op": "at-least", "value": "60", "unit": "seconds" },
+        { "subject": "OS notification", "attribute": "trigger", "op": "equals", "value": "task finish", "scope": "per task" },
+        { "subject": "OS notification", "attribute": "notifications per finished task", "op": "at-most", "value": "1", "unit": "notifications" },
+        { "subject": "OS notification", "attribute": "detached exit-0 transition", "op": "must", "value": "counts as finished", "scope": "task" }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Turning zen mode on or off does not restart, stop, drop or duplicate any terminal, and a running terminal keeps its process, output and focus across the toggle; hidden terminals stay mounted and keep their output while the taskbar updates.",
+      "rationale": "The developer requires zen to be purely a layout change so that focusing the app never interrupts the work it is doing.",
+      "acceptance": [
+        "Toggling zen on and off repeatedly leaves the same set of running terminals with their process and output intact.",
+        "A terminal whose workspace is not on screen stays mounted and keeps receiving output while zen is on.",
+        "A taskbar update does not clear a hidden terminal's scrollback or steal focus from the visible one.",
+        "No terminal is started or stopped as a side effect of entering or leaving zen."
+      ],
+      "edgeCases": [
+        "A Console running in a workspace other than the one on screen keeps its shell and scrollback across a zen toggle.",
+        "Selecting taskbar entries rapidly does not duplicate a terminal instance."
+      ],
+      "pitfalls": [
+        "Do not remount terminal hosts or recreate xterm instances when the layout changes.",
+        "Do not pause or drop output for hidden terminals."
+      ],
+      "rules": ["USR-003", "PERF-001"],
+      "facts": [
+        { "subject": "zen toggle", "attribute": "terminal side effects", "op": "must-not", "value": "restart, stop, drop or duplicate terminals", "scope": "running terminals" }
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "The OS notification names the task and its workspace and says whether it finished successfully or failed when that is known; it does not include command output, environment values or secrets.",
+      "rationale": "Notifications can appear on a lock screen, so only the minimum information needed to identify the finished task should be shown.",
+      "acceptance": [
+        "The notification identifies the workspace and terminal (or Console command) that finished and shows success or failure when the exit code is known.",
+        "The notification does not contain command output or environment-variable values."
+      ],
+      "edgeCases": [
+        "A terminal whose name is very long is shortened so the notification stays readable.",
+        "When the exit code is unknown, the notification says it finished without a success or failure claim."
+      ],
+      "pitfalls": [
+        "Do not put raw command output or secrets into a notification."
+      ],
+      "rules": ["USR-003"],
+      "facts": [
+        { "subject": "OS notification", "attribute": "content", "op": "must-not", "value": "command output, environment values or secrets", "scope": "notification" }
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Shell integration changes how PowerShell, pwsh, Git Bash and WSL Consoles start so they can emit completion marks, while keeping each shell's existing working directory, login behaviour and interactive use; app-started terminals keep their current command execution and exact exit codes.",
+      "rationale": "The current launch rules are pinned by tests, and changing how a shell starts risks breaking shell startup or changing what commands do.",
+      "acceptance": [
+        "Each supported shell still opens in the workspace folder as today, and its existing interactive behaviour is preserved.",
+        "A shell whose init hook is missing or fails still opens and works, just without a completion verdict.",
+        "App-started terminal commands still run exactly once and report their exact exit code."
+      ],
+      "edgeCases": [
+        "A user's own shell profile that sets a custom prompt does not prevent completion marks or break the prompt.",
+        "WSL starts bash explicitly; a distro that defaults to zsh is out of scope and shows no verdict.",
+        "Launching a Console twice quickly starts only one shell."
+      ],
+      "pitfalls": [
+        "Do not pass command text through the new init hook in a way that changes its quoting or runs it twice.",
+        "Do not infer completion from prompt text."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        { "subject": "console shell integration", "attribute": "interactive launch behaviour", "op": "must", "value": "preserve cwd, login and interactive use", "scope": "PowerShell, pwsh, Git Bash, WSL" }
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "The app adds the Windows OS notification mechanism as a new core dependency and permission, raises notifications from the core so they still fire when the window is not in focus, and for app-started terminals records a spawn time and reuses the captured exit code; for Console commands the window hands the finish and elapsed time to the core.",
+      "rationale": "The app has no notification plugin or capability today, and the developer asked Rust to raise the toast so a long task does not need the window in front.",
+      "acceptance": [
+        "The notification plugin and its capability are present, and Windows OS notifications are raised by the app's core.",
+        "An app-started terminal that runs at least one minute raises its notification from the core at exit.",
+        "A Console command that runs at least one minute reaches the core as a finish with its elapsed time and raises its notification.",
+        "No new window permission beyond the notification capability is added."
+      ],
+      "edgeCases": [
+        "If the notification capability is missing or denied, the task and its in-app result are unaffected.",
+        "The notification is not attempted before the task finishes."
+      ],
+      "pitfalls": [
+        "Do not require the window to stay in front for an app-started terminal's notification.",
+        "Do not expose a new broad window permission for notifications."
+      ],
+      "rules": ["USR-003"],
+      "facts": [
+        { "subject": "notification permission", "attribute": "new capability", "op": "equals", "value": "notification plugin capability", "scope": "tauri capabilities" },
+        { "subject": "app-started terminal notification", "attribute": "raised by", "op": "equals", "value": "core (Rust)", "scope": "task finish" }
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Zen mode is a view of the running app and does not persist across app restarts: after the app is closed and reopened it starts in the normal layout, and no new setting is written to store zen state.",
+      "rationale": "The feature adds no stored setting; a stale zen state restored after a restart could confuse someone who no longer remembers turning it on.",
+      "acceptance": [
+        "Restarting the app after using zen mode shows the normal layout.",
+        "No new setting or file is written to store zen state."
+      ],
+      "edgeCases": [
+        "Closing the app while zen is on and reopening it does not crash or restore a half-zen layout."
+      ],
+      "pitfalls": [
+        "Do not persist zen state in the saved workspace configuration."
+      ],
+      "rules": ["USR-003"],
+      "facts": [
+        { "subject": "zen mode", "attribute": "persistence", "op": "must-not", "value": "persist across app restarts", "scope": "app restart" }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Any OS-level window change: frameless, fullscreen or always-on-top is not part of this build; zen stays inside the normal decorated window with its normal title bar, borders, minimise, maximise and close.",
+    "Replacing or integrating with the Windows taskbar, jump lists, a system tray entry, or a Windows taskbar icon overlay badge (setOverlayIcon); the confirmed badge is the zen strip's own running count.",
+    "A separate command system that replaces the existing command palette and Utilities menu.",
+    "Listing Console or editor work in the zen taskbar; the taskbar is for running terminals only.",
+    "Guessing Console success or failure from prompt text; a verdict is shown only when the shell supplies the exit code.",
+    "Per-command completion for cmd.exe Consoles; cmd.exe emits no completion marks and the developer does not use it.",
+    "Per-shell integration for a WSL distro that defaults to zsh, unless the developer says they use one.",
+    "Switching a Console to a different shell just to gain completion marks.",
+    "Persisting zen mode across app restarts, or adding any new saved setting for zen."
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "Entering or leaving zen mode takes effect immediately and does not restart the app, reload the window or disturb running terminals.",
+      "acceptance": "Toggling zen with ten running terminals keeps every process and its output, with no visible delay."
+    },
+    {
+      "area": "performance",
+      "statement": "The taskbar and its per-group count are derived from terminal state the window already has; there is no polling and no second source of truth, and terminal output is not delayed by completion parsing.",
+      "acceptance": "With a terminal producing continuous output, the Console stays responsive and the count changes only on real state changes."
+    },
+    {
+      "area": "performance",
+      "statement": "Shell init hooks add no visible delay to command start and do not buffer or reorder terminal output.",
+      "acceptance": "A command that prints one line and exits shows its prompt and its completion report without a visible pause."
+    },
+    {
+      "area": "reliability",
+      "statement": "A failed, blocked or unavailable OS notification never changes the task's result or timing.",
+      "acceptance": "With Windows notifications disabled, a long task still finishes, shows its in-app result and raises no error dialog."
+    },
+    {
+      "area": "reliability",
+      "statement": "A missing or failing shell init hook degrades to today's behaviour for that Console, with no verdict and no broken input.",
+      "acceptance": "Without the injected hook the Console still accepts input and runs commands; no success or failure verdict is shown."
+    },
+    {
+      "area": "reliability",
+      "statement": "Repeated zen toggles and taskbar updates never leave duplicate terminal instances or count drift.",
+      "acceptance": "Toggling zen twenty times with several terminals running leaves the terminal set, output and counts unchanged."
+    },
+    {
+      "area": "security",
+      "statement": "The notification capability is the only new permission, and shell completion data is treated as untrusted display input: marks are parsed, never executed, and only a well-formed mark carrying an exit code changes the verdict.",
+      "acceptance": "Terminal output that merely resembles a completion mark does not by itself change the verdict, and no shell command is run from terminal output."
+    },
+    {
+      "area": "accessibility",
+      "statement": "Every zen control (taskbar entries, group counts, start menu and exit control) is reachable by keyboard with a visible focus and an accessible name, and status is never conveyed by colour alone.",
+      "acceptance": "Tab and arrow keys move through taskbar entries and the exit control; each entry and count is spoken as text and its state is written, not only coloured."
+    },
+    {
+      "area": "accessibility",
+      "statement": "The taskbar announces its empty and running states, and a group's count is readable as text.",
+      "acceptance": "A screen reader reads each group with its running count and each terminal's state; the empty state is announced."
+    },
+    {
+      "area": "privacy",
+      "statement": "Notifications and taskbar labels show only the minimum information needed to identify the work; no command output, environment values or secrets are displayed outside the terminal.",
+      "acceptance": "Inspecting a notification and a taskbar label shows the workspace and task name and the result, with no command output or secret values."
+    },
+    {
+      "area": "volume",
+      "statement": "The taskbar remains usable with many running terminals by scrolling, and it lists every running terminal without paging any away.",
+      "acceptance": "With fifty running terminals across ten workspaces, every entry is reachable by scrolling and the window stays responsive."
+    }
+  ],
+  "risks": [
+    "The exact OSC 133/633 sequences each shell emits, and that they carry the start/finish and the exit code, were not actually run; they must be verified while wiring so the verdict is exact or absent.",
+    "The WSL distro may default to zsh; the plan starts bash explicitly, so a zsh default would show no verdict until handled.",
+    "Injected shell init hooks can conflict with a user's own profile or prompt customisation and must fall back to today's behaviour when they fail.",
+    "OS toast reliability differs between a dev build and an installed build, and Windows Focus Assist or a blocked permission can suppress notifications; the task must be unaffected either way.",
+    "Terminal output that resembles an OSC mark could spoof a verdict if parsing is too loose; only well-formed shell marks with an exit code may change the report.",
+    "Hidden terminals must stay mounted; a taskbar that unmounts or remounts hosts would drop output and focus.",
+    "The Rust core has no task timestamps today, so a missed or late spawn time could misclassify a task as short-running; elapsed time must be measured reliably.",
+    "Adding the notification plugin and capability is a new core dependency and permission that must be recorded, while no new window permission may be introduced."
+  ],
+  "tensions": [
+    {
+      "requirements": ["R1", "R3"],
+      "scenario": "A user with four workspaces and twelve running terminals wants a distraction-free window (R1), but the taskbar must list every running terminal grouped by workspace (R3), so the strip can grow to dominate the minimal surface it was meant to clear away."
+    },
+    {
+      "requirements": ["R1", "R2"],
+      "scenario": "R2 requires a visible exit control at all times, which adds a permanent control to the stripped surface of R1; a large control hurts the minimal look, while a tiny one risks becoming hard to find."
+    },
+    {
+      "requirements": ["R1", "R8"],
+      "scenario": "Zen mode strips the window of chrome to help the user focus (R1), but a long task finishing during zen raises a Windows OS notification (R8) that can pop over the window and pull attention away."
+    }
+  ],
+  "glossary": [
+    "Zen mode: a minimal in-app layout that hides the normal chrome and keeps ongoing work and important commands reachable inside the usual OS window.",
+    "Chrome: the app's surrounding interface, namely the top bar, sidebar/rail, git bar and footer.",
+    "Taskbar: the zen-mode strip that lists every workspace's running terminals, grouped by workspace.",
+    "Taskbar badge: the zen strip's own live number of running terminals in each workspace group, not a Windows taskbar icon overlay.",
+    "Start menu: the zen-mode entry point that reuses the existing command palette to run app commands.",
+    "Console: the app's plain interactive shell, where the app sees only the shell process and not the commands typed inside it.",
+    "Shell integration: shell-emitted marks (OSC 133, or OSC 633 for the PowerShell variant) that tell the app when each command starts and ends and what its exit code was.",
+    "Completion report: the in-app indication that a Console command or terminal process finished, with success or failure when the exit code is known.",
+    "OS notification: a notification raised through the Windows notification system, outside the app window.",
+    "Long-running task: a task that has been running for at least one minute before it finishes."
+  ],
+  "questions": [],
+  "coverage": [
+    { "topic": "users", "status": "answered", "note": "One local user (the app's owner) on their own Windows machine; the app has no accounts, roles or sharing." },
+    { "topic": "data", "status": "assumed", "note": "No new persistent user data or saved setting: the core keeps a task's spawn time and elapsed time in memory only, and notifications are transient; the taskbar count is derived live." },
+    { "topic": "permissions", "status": "not-applicable", "note": "There are no records with owners or sharing in a single-user local app. The only new permission is the Windows notification capability requested by the core; denial must not affect tasks." },
+    { "topic": "validation", "status": "answered", "note": "These features add no free-text input; completion data comes from the shell and is shown only when a well-formed mark carries an exit code. No marks means no verdict, never a guess." },
+    { "topic": "states", "status": "answered", "note": "Confirmed: empty taskbar state, no-verdict when the shell supplies no marks, and a blocked or unavailable OS notification still leaves the task and its in-app result working; loading is not a separate state because the taskbar derives from live state." },
+    { "topic": "duplicates", "status": "answered", "note": "Confirmed: toggling zen never restarts, stops, drops or duplicates terminals; each finished task raises at most one notification; the taskbar shows one entry per live terminal." },
+    { "topic": "volume", "status": "assumed", "note": "Typical use is tens of running terminals across a few workspaces; the taskbar lists every running terminal and scrolls when more than fit, and a burst of finishes raises one notification per task." },
+    { "topic": "deletion", "status": "answered", "note": "Confirmed: a terminal leaves the taskbar and its group's count as soon as it is no longer up (stopped, exited or failed to start); these features delete no user data, and notifications are transient." },
+    { "topic": "privacy", "status": "assumed", "note": "OS notifications and taskbar labels show the workspace and task name plus success/failure only, never command output or environment values, and follow the OS notification settings." },
+    { "topic": "quality", "status": "answered", "note": "The request fixes the reliability rules: no terminal restart on toggle, exact-or-absent Console verdicts, notification only at finish and only at 60 seconds or more, and a count that follows live state. Performance and accessibility baselines are recorded in nonFunctional and the house rules." }
+  ],
+  "assumptions": [
+    "Zen mode applies to the whole app window, not to one workspace at a time, and is available even when no workspace is open.",
+    "Only the four named chrome pieces are hidden (top bar, sidebar/rail, git bar, footer); the workspace header and tab strip stay visible.",
+    "Zen mode is not persisted: the app always starts in the normal layout and no new saved setting is added.",
+    "The zen-toggle keyboard shortcut is Ctrl+Alt+Z, matching the existing Ctrl+Alt+T pattern and leaving the existing six app shortcuts unchanged.",
+    "The taskbar lists every running terminal (running, starting or detached) and scrolls when there are more than fit; there is no paging or hiding of entries.",
+    "A terminal that exits 0 into Detached because it has a stop command counts as a finished task and may raise the OS notification.",
+    "The OS notification shows the workspace and terminal or command name with success/failure only, never command output or environment values.",
+    "WSL Consoles start bash explicitly for completion marks; a distro that defaults to zsh is out of scope and shows no verdict.",
+    "A blocked or unavailable OS notification is not surfaced as a prompt; the notification is skipped silently and the task and in-app result continue unchanged.",
+    "Console completion is reported only for shells that emit the expected OSC marks; cmd.exe and any shell without marks keep today's behaviour with no verdict."
+  ]
+}

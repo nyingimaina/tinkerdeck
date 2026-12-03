@@ -7,34 +7,514 @@
     "referenceFolders": [],
     "grantedFolders": []
   },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "65938DE4F93CA75B6D3E70DCDAEBF8CB051D58997D6DFC4F79C1ED1A8945B240",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
   "isVerification": false,
-  "stageSeconds": {},
+  "stageSeconds": {
+    "define": 932.3977318000001,
+    "design": 1338.5054518,
+    "build": 2203.7777687,
+    "challenge": 1801.5344873
+  },
   "timeCapExtensions": {},
-  "stageClockStart": {},
+  "stageClockStart": {
+    "design": 805.0492491,
+    "define": 449.1151704,
+    "build": 2046.8670395999998,
+    "challenge": 1514.798174,
+    "prove": 0
+  },
   "featureRequest": "# Zen layout mode (hide chrome, keep the OS window, taskbar, start menu, exit and shortcut) (and 3 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nThe developer wants an in-app zen mode (keeping the normal decorated OS window) that hides the top bar, sidebar/rail, git bar and footer, and shows instead a taskbar of every workspace\u0027s running terminals grouped by workspace, the command palette as the start menu, a live running-terminal count per workspace group, and a visible exit plus a shortcut. Folded into the same build, Consoles should report per-command completion and success/failure via injected shell completion marks for PowerShell, pwsh, Git Bash and WSL; cmd.exe is out. Rust should also raise a Windows OS notification when any task finishes after running at least one minute. None of this exists today: the chrome always renders, Consoles have no per-command signal, and there is no notification plugin or permission.\r\n\r\n## What to build or fix\r\n\r\n### 1. Zen layout mode (hide chrome, keep the OS window, taskbar, start menu, exit and shortcut) (confirmed)\r\nAdd a new in-app zen mode for the whole window. When on, hide the top bar, the sidebar including its collapsed rail, the git bar and the footer together, while keeping the normal decorated Tauri window (no frameless, fullscreen or always-on-top; no new window permissions). Show instead: (a) a taskbar listing every opened terminal across all workspaces whose state is up (running, starting or detached), grouped by workspace, including terminals of workspaces other than the one on screen; selecting an entry switches to that workspace and shows that terminal via the existing selectTerminal(appId, terminalId); hidden terminals must stay mounted and must not lose focus or output when the taskbar updates; show an empty state when nothing is running. (b) the existing command palette (Ctrl\u002BShift\u002BP) reused as the start menu rather than a new command list, so commands cannot drift from Utilities. (c) a visible exit control that is always reachable, even with an empty taskbar, plus a new zen-toggle keyboard shortcut registered in APP_SHORTCUTS/shortcuts.ts and handed back from a focused terminal through the existing isAppShortcut path. Turning zen on or off must not restart, stop, drop or duplicate any terminal, and a running terminal must keep its process and output across the toggle.\r\n\r\nEvidence:\r\n- src/App.tsx:784-809 TopBar is always rendered\r\n- src/App.tsx:860-896 Sidebar is rendered whenever there are workspaces or a root\r\n- src/App.tsx:927-938 GitBar always rendered in the workspace view\r\n- src/App.tsx:1098-1102 AppFooter always rendered\r\n- src/shared/shortcuts.ts:11-17 the five app shortcuts; there is no zen toggle\r\n- src/shared/shortcuts.ts:38-46 matchShortcut; src/features/terminals/TerminalHost.tsx:75-77 focused terminal forwards app shortcuts\r\n- src/App.tsx:994-1021 every opened terminal for every workspace is mounted in one flat list with a per-host visible flag\r\n- src/state/useLauncher.ts:231-234 selectTerminal sets the selected workspace and that workspace\u0027s terminal\r\n- src/state/model.ts:3-10 and :89 TermState and isUp = running|starting|detached\r\n- src/App.tsx:720-782 paletteActions lists every app-level command; src/features/command-palette/CommandPalette.tsx:37-134 palette implementation\r\n- src-tauri/tauri.conf.json:12-24 standard decorated window; src-tauri/capabilities/default.json:6-9 only core:default and dialog:allow-open\r\n- docs/ui-tidy-up-plan.md:203-204 and :296-297 every hide control must have a named way back; nothing may become unreachable\r\n\r\n### 2. Per-command completion and success/failure in Consoles (confirmed)\r\nAdd shell integration so each Console\u0027s shell emits per-command completion marks, and register an xterm OSC handler to turn them into an in-app completion report with success/failure when the exit code is present. Cover PowerShell and pwsh (an init script that wraps the prompt and emits OSC 633 ending each command with $LASTEXITCODE), Git Bash (a PROMPT_COMMAND that emits OSC 133 with $?), and WSL (start bash explicitly and inject the same bash hook). Do not cover cmd.exe. If a shell emits no marks, show no verdict and keep the Console working exactly as today; never infer success/failure from prompt text. App-started terminals already report exact exit codes and need no change. This changes how Consoles launch in shells.rs::spec and must update the test that pins the current interactive args. Rust forwards raw bytes and does not parse OSC, so parsing can stay in the UI. The exact OSC 133/633 sequences each shell emits, and that they carry the start/finish and exit code, must be verified while wiring.\r\n\r\nEvidence:\r\n- src-tauri/src/shells.rs:51-96 fixed launch rules; :56-74 Git Bash --login -i and WSL only --cd \u003Cpath\u003E\r\n- src-tauri/src/shells.rs:205-214 the test pins interactive args (PowerShell -NoLogo, cmd /D, Git Bash --login -i, WSL --cd root)\r\n- src-tauri/src/model.rs:249-268 a Console is an empty-command interactive shell\r\n- src/features/terminals/TerminalHost.tsx:50-96 xterm is created with allowProposedApi: true (:57) and raw bytes go straight to t.write (:96); no OSC handler\r\n- package.json:28 @xterm/xterm ^5.5.0\r\n- src/state/console.ts:63-71 Console exit logic reacts only to the whole shell ending\r\n- src-tauri/src/runtime.rs:289-300 PTY reader forwards raw bytes; :522-543 flusher sends raw bytes to the UI\r\n- src-tauri/src/ansi.rs:30-44 OSC sequences are stripped only for logs; src-tauri/src/engine.rs:547 and :576 use the stripper for CLI/MCP output\r\n- src/state/model.ts:9 and :89-112 exited-with-code, isFailed and dotKind already define success/failure for app-started terminals\r\n- src/features/terminals/TerminalHost.tsx:137 exited banner shows the exact code\r\n\r\n### 3. Live running-terminal count per workspace group on the zen taskbar (confirmed)\r\nIn the zen taskbar, show on each workspace group header a live count of that group\u0027s running terminals, matching exactly the entries the group lists. Derive it from the existing isUp definition (running, starting, detached) over the already-mounted flat terminal map, so it updates as terminal states change with no new state plumbing. Do not count stopped, exited or failed terminals, and do not keep counting a terminal after it finishes. A group with no running terminals is hidden (assistant-proposed default); the taskbar still shows an empty state when no group is running. Whether \u0027detached\u0027 should be excluded from the count is not settled (isUp includes it today).\r\n\r\nEvidence:\r\n- src/App.tsx:994-1021 the same flat map that feeds the group list also carries each terminal\u0027s live state\r\n- src/state/model.ts:3-10 and :89 TermState and isUp\r\n- src/state/model.ts:90-112 isFailed and dotKind\r\n- src/features/terminals/StatusDot.tsx renders a terminal\u0027s live state\r\n- src/features/apps/Sidebar.tsx:131-142 the collapsed rail already renders a per-workspace roll-up dot from the same state\r\n- src/App.tsx:920-926 WorkspaceHeader already builds a states array from app.terminals\r\n\r\n### 4. Windows OS notification when a task finishes after one minute or more (confirmed)\r\nWhen any task the app is running finishes, if it ran at least 60 seconds, raise a Windows OS notification that it finished (with success/failure where the exit code is known). The finish triggers it; the minute is only a filter, never a trigger. For app-started terminals: record a spawn time in Rust (none is stored today), reuse the exit code already captured when the process ends, compare elapsed time at exit and fire the toast from Rust. This needs a notification mechanism: add the Tauri notification plugin and its capability (the app currently has only core:default and dialog:allow-open, and only the single-instance and dialog plugins). For Console commands the finish and elapsed time are observed from the OSC marks in the UI, so the UI must hand finish\u002Bduration to Rust to raise the toast (or move mark parsing into Rust). One notification per finished task, never before it finishes, never under 60 seconds; a blocked or unavailable notification must not stop or delay the task, and the in-app result must still show. Note: a terminal that exits 0 while it has a stop command becomes Detached (still up), so a \u0027notify only on Exited\u0027 rule would miss it; decide whether that transition should notify.\r\n\r\nEvidence:\r\n- src-tauri/src/runtime.rs:319-323 the waiter reads the process exit code\r\n- src-tauri/src/runtime.rs:330-367 finish_exit logs the exit (:359) and transitions the terminal\r\n- src-tauri/src/runtime.rs:303-311 the spawn point where a start time could be recorded\r\n- src-tauri/src/state.rs:7-15 TermState has no timestamp; TermState fields carry no time\r\n- src-tauri/src/runtime.rs:32-36 StatePayload is terminalId/workspaceId/state only\r\n- src-tauri/src/state.rs:66-73 exit 0 with a stop command becomes Detached\r\n- src-tauri/Cargo.toml:28-44 only tauri, tauri-plugin-dialog and tauri-plugin-single-instance are Tauri plugins\r\n- src-tauri/src/lib.rs:40-58 the builder registers only single-instance and dialog\r\n- src-tauri/capabilities/default.json:6-9 only core:default and dialog:allow-open\r\n- src/features/terminals/TerminalHost.tsx:96 raw bytes reach xterm, so Console marks are seen in the UI, not Rust\r\n- src-tauri/src/ansi.rs:30-44 Rust only strips OSC for logs\r\n\r\n## Not part of this\r\n- Any OS-level window change: frameless, fullscreen or always-on-top is not part of this build; zen stays inside the normal decorated window with its normal title bar, borders, minimise/maximise/close.\r\n- Replacing or integrating with the Windows taskbar, jump lists, and adding a system tray entry; these were already declared out of scope in BRS-app-launcher.md:40.\r\n- A Windows taskbar icon overlay badge (setOverlayIcon): the confirmed badge is the zen strip\u0027s own running count, not the OS icon.\r\n- A separate new command system: reuse the existing command palette/Utilities commands rather than defining a second list.\r\n- Listing Console or editor work in the zen taskbar; the taskbar is for running terminals only.\r\n- Guessing Console success/failure from prompt text; a verdict is shown only when the shell supplies the exit code.\r\n- Per-command completion for cmd.exe; cmd.exe emits no completion marks and the developer does not use it.\r\n- Per-shell integration for a WSL distro that defaults to zsh, unless the developer says they use one.\r\n- Switching a Console to a different shell just to gain completion marks.\r\n\r\n## Not settled yet (do not treat as fact)\r\n- WSL: confirm the distro\u0027s default shell is bash (the plan starts bash explicitly); a zsh default would need a different hook.\r\n- The exact OSC 133/633 sequences each shell emits, and that they carry the command-start/finish and the exit code, were not actually run; verify them when wiring the hooks.\r\n- Is the existing command palette (Ctrl\u002BShift\u002BP) accepted as the start menu, or is a distinct start-menu surface wanted? The assistant proposed reusing the palette; this was not explicitly confirmed.\r\n- Should the zen layout also hide the workspace header and tab strip, or only the top bar, sidebar/rail, git bar and footer that were named?\r\n- A terminal that exits 0 into Detached (because it has a stop command) still counts as up; should that transition raise the finish notification?\r\n- Should a finished terminal linger on the zen taskbar as exited/stopped until closed, or drop off at once? The assistant offered lingering and the developer has not replied; the current assumption is drop-off.\r\n- Should zen mode persist across app restarts? Not discussed.\r\n- How should a blocked or unavailable OS notification permission be surfaced to the user? Not discussed.\r\n- Taskbar overflow and bursts (many running terminals; several tasks finishing at once) were not discussed.\r\n- Windows toast reliability from a dev build versus an installed build was not tested (the installer creates a Start Menu shortcut; tauri.conf.json bundle.active is false).\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: The app offers a zen mode that presents a minimal, near-shell layout, hiding the non-essential interface chrome (top bar, sidebar/rail, git bar and footer) so the work fills the window.\r\n  - Done when: Turning zen mode on hides the top bar, sidebar/rail, git bar and footer together.\r\n  - Done when: With zen mode on, the current work remains visible and usable in the window.\r\n- **R2**: The user can leave zen mode at any time through a visible control that remains available while zen mode is on.\r\n  - Done when: While zen mode is on, a visible control leaves zen mode and restores the normal layout.\r\n  - Done when: After leaving, the previous layout and open work are shown again.\r\n- **R3**: While zen mode is on, a taskbar lists the running terminals of every workspace, grouped by workspace, and selecting an entry brings that terminal into view.\r\n  - Done when: The taskbar lists running terminals from every workspace, grouped by workspace, including workspaces other than the one currently shown.\r\n  - Done when: Selecting a running terminal in the taskbar switches to its workspace and shows that terminal.\r\n- **R4**: While zen mode is on, the user can open a start menu that lists the app\u0027s important commands and run one from it.\r\n  - Done when: The start menu can be opened from zen mode and lists the app\u0027s important commands.\r\n  - Done when: Choosing a listed command runs it.\r\n- **R5**: Zen mode is an in-app layout: turning it on changes only what the app renders inside its existing window, and the OS window keeps its normal title bar, borders, minimise, maximise and close controls.\r\n  - Done when: With zen mode on, the OS window still shows its normal decorations and can be moved, resized, minimised and closed as before.\r\n  - Done when: Turning zen mode on or off does not turn the window into a frameless, fullscreen or always-on-top window.\r\n- **R6**: In a Console, when a command finishes, the app shows that it completed and, where the shell reports the exit code, whether it succeeded or failed; a terminal the app itself started continues to report its exact exit status as success or failure.\r\n  - Done when: A terminal the app started still shows its exact exit status (exited with code N) with a success or failure indication.\r\n  - Done when: In a Console running one of the shells the developer uses (PowerShell, pwsh, Git Bash or WSL), finishing a command shows completion and, when the exit code is available, whether it succeeded or failed.\r\n  - Done when: In a Console whose shell provides no completion marks, the app does not label the command as success or failure by guessing, and the Console keeps working as before.\r\n- **R7**: The zen taskbar shows a dynamic badge, in the form of the strip\u0027s own live running-terminal count, that updates as terminals start and finish, showing the number of running terminals in each workspace group.\r\n  - Done when: The badge shows one running count per workspace group, and that count matches the group\u0027s running terminals.\r\n  - Done when: When a terminal starts or finishes, the badge updates without the user leaving or reopening zen mode.\r\n- **R8**: When a task the app is running finishes, if it has been running for at least one minute, the app raises an operating-system notification that the task finished; the one-minute mark is only a threshold and the finish is what triggers the notification.\r\n  - Done when: A terminal started by the app that runs for at least one minute and then finishes raises an OS notification.\r\n  - Done when: A Console command that runs for at least one minute and then finishes raises an OS notification.\r\n  - Done when: A task that finishes in under one minute raises no OS notification.\r\n  - Done when: The notification is raised at the moment the task finishes, not when it reaches one minute.\r\n\r\nNot part of this: A frameless, always-on-top or fullscreen OS window in this version; the developer confirmed zen stays an in-app layout inside the normal OS window, with an OS-level shell deferred to a later step.; Replacing or integrating with the Windows taskbar, including jump lists and icon overlay badges, and adding a system tray entry; these were already declared out of scope for the app, and the developer confirmed the badge is the zen strip\u0027s count rather than a Windows taskbar icon overlay.; A separate command system that replaces the existing command palette and Utilities menu.; Listing Console or editor work in the zen taskbar; the developer specified running terminals only.; Guessing success or failure from Console prompt text; the app reports a verdict only when the shell provides the exit code.; Per-command completion verdicts for cmd.exe Consoles; cmd.exe emits no completion marks and the developer does not use it.; Per-shell integration for a WSL distro that defaults to zsh, unless the developer says they use one.; Switching a Console to a different shell in order to gain completion marks.\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiVGhlIGFwcCBnYWlucyBhbiBpbi1hcHAgemVuIG1vZGU6IGEgbWluaW1hbCBsYXlvdXQgaW5zaWRlIGl0cyBub3JtYWwgT1Mgd2luZG93IHRoYXQgaGlkZXMgdGhlIG5vcm1hbCBpbnRlcmZhY2UgY2hyb21lIGFuZCBzaG93cyBhIHRhc2tiYXIgZm9yIG9uZ29pbmcgd29yaywgbGlzdGluZyB0aGUgcnVubmluZyB0ZXJtaW5hbHMgb2YgZXZlcnkgd29ya3NwYWNlIGdyb3VwZWQgYnkgd29ya3NwYWNlLCB3aXRoIGEgbGl2ZSBydW5uaW5nLXRlcm1pbmFsIGNvdW50IHBlciB3b3Jrc3BhY2UgZ3JvdXAgYXMgdGhlIHRhc2tiYXJcdTAwMjdzIGJhZGdlIChjb25maXJtZWQgYXMgdGhlIHplbiBzdHJpcCBpdHNlbGYsIG5vdCBhIFdpbmRvd3MgdGFza2JhciBpY29uIG92ZXJsYXkpLCBwbHVzIHRoZSBjb21tYW5kIHBhbGV0dGUgYXMgYSBzdGFydCBtZW51LCBzbyB0aGUgdXNlciBjYW4gZm9jdXMgd2hpbGUgZXZlcnl0aGluZyBpbXBvcnRhbnQgc3RheXMgcmVhY2hhYmxlLiBGb2xkZWQgaW50byB0aGUgc2FtZSBidWlsZCwgQ29uc29sZXMgZ2FpbiBwZXItY29tbWFuZCBjb21wbGV0aW9uLCBhbmQgbG9uZy1ydW5uaW5nIHRhc2tzIGFkZGl0aW9uYWxseSByYWlzZSBPUy1sZXZlbCBub3RpZmljYXRpb25zIHRocm91Z2ggdGhlIFJ1c3Qgc2lkZSB3aGVuIHRoZXkgZmluaXNoIGFmdGVyIHJ1bm5pbmcgZm9yIGEgbWludXRlIG9yIG1vcmUuIFRoZSBkZXZlbG9wZXIgY29uZmlybWVkIHplbiBpcyBhbiBpbi1hcHAgbGF5b3V0IHRoYXQga2VlcHMgdGhlIG5vcm1hbCBPUyB3aW5kb3csIGRlZmVycmVkIGFuIE9TLWxldmVsIHNoZWxsIHRvIGEgbGF0ZXIgc3RlcCwgZXhwbGljaXRseSBhc2tlZCB0byBmb2xkIENvbnNvbGUgY29tbWFuZCBjb21wbGV0aW9uIGluIG5vdywgYW5kIGNvbmZpcm1lZCB0aGUgQ29uc29sZXMgaW4gdXNlIGFyZSBQb3dlclNoZWxsLCBwd3NoLCBHaXQgQmFzaCBhbmQgV1NMLCBhbGwgb2Ygd2hpY2ggY2FuIHJlcG9ydCBwZXItY29tbWFuZCBjb21wbGV0aW9uLCB3aXRoIGNtZC5leGUgb3V0IG9mIHNjb3BlLiBUaGUgZGV2ZWxvcGVyIGFsc28gY29uZmlybWVkIHRoZSB0YXNrYmFyIGJhZGdlIGlzIHRoZSB6ZW4gc3RyaXBcdTAwMjdzIGxpdmUgcnVubmluZyBjb3VudCBwZXIgd29ya3NwYWNlIGdyb3VwLCBhbmQgYXNrZWQgZm9yIFJ1c3QgdG8gdXNlIHRoZSBPUyBub3RpZmljYXRpb24gc3lzdGVtIGZvciB0YXNrcyB0aGF0IHJ1biBhIG1pbnV0ZSBvciBtb3JlLCBsaWZ0aW5nIHRoZSBlYXJsaWVyIGluLWFwcC1vbmx5IG5vdGlmaWNhdGlvbiBsaW1pdCwgYW5kIGNvbmZpcm1lZCB0aGUgbm90aWZpY2F0aW9uIGZpcmVzIHdoZW4gdGhlIHRhc2sgZmluaXNoZXMsIHdpdGggdGhlIG9uZS1taW51dGUgbWFyayBzZXJ2aW5nIG9ubHkgYXMgYSBmaWx0ZXIgdGhhdCBkZWNpZGVzIHdoZXRoZXIgaXQgZmlyZXMuIiwicmVxdWlyZW1lbnRzIjpbeyJpZCI6IlIxIiwidGV4dCI6IlRoZSBhcHAgb2ZmZXJzIGEgemVuIG1vZGUgdGhhdCBwcmVzZW50cyBhIG1pbmltYWwsIG5lYXItc2hlbGwgbGF5b3V0LCBoaWRpbmcgdGhlIG5vbi1lc3NlbnRpYWwgaW50ZXJmYWNlIGNocm9tZSAodG9wIGJhciwgc2lkZWJhci9yYWlsLCBnaXQgYmFyIGFuZCBmb290ZXIpIHNvIHRoZSB3b3JrIGZpbGxzIHRoZSB3aW5kb3cuIiwiYWNjZXB0YW5jZSI6WyJUdXJuaW5nIHplbiBtb2RlIG9uIGhpZGVzIHRoZSB0b3AgYmFyLCBzaWRlYmFyL3JhaWwsIGdpdCBiYXIgYW5kIGZvb3RlciB0b2dldGhlci4iLCJXaXRoIHplbiBtb2RlIG9uLCB0aGUgY3VycmVudCB3b3JrIHJlbWFpbnMgdmlzaWJsZSBhbmQgdXNhYmxlIGluIHRoZSB3aW5kb3cuIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgd2FudHMgdGhlIGFwcCB0byBmZWVsIGxpa2UgYSBzaGVsbCBvdmVyIHRoZSBPUywgd2l0aCB1bm5lY2Vzc2FyeSBlbGVtZW50cyBvdXQgb2YgdGhlIHdheS4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJaZW4gbW9kZSB0dXJuZWQgb24gd2l0aCBubyB3b3Jrc3BhY2Ugb3BlbiBzdGlsbCBzaG93cyBhIHVzYWJsZSBtaW5pbWFsIGxheW91dCByYXRoZXIgdGhhbiBhIGJsYW5rIHdpbmRvdy4iLCJDaHJvbWUgdGhhdCBpcyBhYnNlbnQgb24gdGhlIGN1cnJlbnQgc2NyZWVuIChmb3IgZXhhbXBsZSB0aGUgZ2l0IGJhciBvdXRzaWRlIGEgcmVwb3NpdG9yeSkgZG9lcyBub3QgbGVhdmUgYSBnYXAgd2hlbiB6ZW4gbW9kZSBpcyBvbi4iXSwicGl0ZmFsbHMiOlsiSGlkaW5nIHRoZSBjaHJvbWUgbXVzdCBub3QgaGlkZSB0aGUgd29yayBpdHNlbGYgb3IgbGVhdmUgYW4gZW1wdHktbG9va2luZyB3aW5kb3cuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjIiLCJ0ZXh0IjoiVGhlIHVzZXIgY2FuIGxlYXZlIHplbiBtb2RlIGF0IGFueSB0aW1lIHRocm91Z2ggYSB2aXNpYmxlIGNvbnRyb2wgdGhhdCByZW1haW5zIGF2YWlsYWJsZSB3aGlsZSB6ZW4gbW9kZSBpcyBvbi4iLCJhY2NlcHRhbmNlIjpbIldoaWxlIHplbiBtb2RlIGlzIG9uLCBhIHZpc2libGUgY29udHJvbCBsZWF2ZXMgemVuIG1vZGUgYW5kIHJlc3RvcmVzIHRoZSBub3JtYWwgbGF5b3V0LiIsIkFmdGVyIGxlYXZpbmcsIHRoZSBwcmV2aW91cyBsYXlvdXQgYW5kIG9wZW4gd29yayBhcmUgc2hvd24gYWdhaW4uIl0sInJhdGlvbmFsZSI6IkhpZGluZyB0aGUgbm9ybWFsIGxheW91dCBtdXN0IG5vdCB0cmFwIHRoZSB1c2VyOyB0aGUgYXBwIGFscmVhZHkgcmVxdWlyZXMgdGhhdCBub3RoaW5nIGJlY29tZXMgdW5yZWFjaGFibGUuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiTGVhdmluZyB6ZW4gbW9kZSB3aGlsZSBhIHRlcm1pbmFsIGlzIHJ1bm5pbmcga2VlcHMgdGhlIHRlcm1pbmFsIHJ1bm5pbmcgYW5kIGl0cyBvdXRwdXQgaW50YWN0LiIsIlRoZSBleGl0IGNvbnRyb2wgc3RheXMgdmlzaWJsZSBldmVuIHdoZW4gdGhlIHRhc2tiYXIgaXMgZW1wdHkgb3IgZXZlcnkgd29ya3NwYWNlIGlzIGNsb3NlZC4iXSwicGl0ZmFsbHMiOlsiRG8gbm90IGhpZGUgdGhlIG9ubHkgd2F5IGJhY2sgdG9nZXRoZXIgd2l0aCB0aGUgcmVzdCBvZiB0aGUgY2hyb21lLiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlIzIiwidGV4dCI6IldoaWxlIHplbiBtb2RlIGlzIG9uLCBhIHRhc2tiYXIgbGlzdHMgdGhlIHJ1bm5pbmcgdGVybWluYWxzIG9mIGV2ZXJ5IHdvcmtzcGFjZSwgZ3JvdXBlZCBieSB3b3Jrc3BhY2UsIGFuZCBzZWxlY3RpbmcgYW4gZW50cnkgYnJpbmdzIHRoYXQgdGVybWluYWwgaW50byB2aWV3LiIsImFjY2VwdGFuY2UiOlsiVGhlIHRhc2tiYXIgbGlzdHMgcnVubmluZyB0ZXJtaW5hbHMgZnJvbSBldmVyeSB3b3Jrc3BhY2UsIGdyb3VwZWQgYnkgd29ya3NwYWNlLCBpbmNsdWRpbmcgd29ya3NwYWNlcyBvdGhlciB0aGFuIHRoZSBvbmUgY3VycmVudGx5IHNob3duLiIsIlNlbGVjdGluZyBhIHJ1bm5pbmcgdGVybWluYWwgaW4gdGhlIHRhc2tiYXIgc3dpdGNoZXMgdG8gaXRzIHdvcmtzcGFjZSBhbmQgc2hvd3MgdGhhdCB0ZXJtaW5hbC4iXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBhc2tlZCBmb3IgYSB0YXNrYmFyIG9mIGV2ZXJ5IHdvcmtzcGFjZVx1MDAyN3MgcnVubmluZyB0ZXJtaW5hbHMsIGdyb3VwZWQgYnkgd29ya3NwYWNlLCBzbyBvbmdvaW5nIHdvcmsgY2FuIGJlIHNlZW4gYW5kIHJlYWNoZWQgd2l0aG91dCBsZWF2aW5nIHRoZSBmb2N1c2VkIGxheW91dC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJBIHRlcm1pbmFsIHRoYXQgZmluaXNoZXMgZHJvcHMgb2ZmIHRoZSB0YXNrYmFyIHdpdGhvdXQgYWZmZWN0aW5nIHRoZSBvdGhlciBydW5uaW5nIHRlcm1pbmFscy4iLCJTd2l0Y2hpbmcgdG8gYSB0YXNrYmFyIGVudHJ5IGRvZXMgbm90IHN0b3AsIHJlc3RhcnQgb3IgdW5tb3VudCBvdGhlciBydW5uaW5nIHRlcm1pbmFscy4iLCJXaGVuIG5vIHRlcm1pbmFsIGlzIHJ1bm5pbmcsIHRoZSB0YXNrYmFyIHNob3dzIGFuIGVtcHR5IHN0YXRlIGluc3RlYWQgb2YgZGlzYXBwZWFyaW5nIG9yIGJsb2NraW5nIHRoZSB3aW5kb3cuIl0sInBpdGZhbGxzIjpbIlRoZSB0YXNrYmFyIG11c3Qgbm90IHN0ZWFsIGZvY3VzIGZyb20gYSBydW5uaW5nIHRlcm1pbmFsIHdoZW4gaXQgdXBkYXRlcy4iLCJEbyBub3QgdW5tb3VudCBoaWRkZW4gd29yayBpbiBvcmRlciB0byBzaW1wbGlmeSB0aGUgdGFza2Jhci4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNCIsInRleHQiOiJXaGlsZSB6ZW4gbW9kZSBpcyBvbiwgdGhlIHVzZXIgY2FuIG9wZW4gYSBzdGFydCBtZW51IHRoYXQgbGlzdHMgdGhlIGFwcFx1MDAyN3MgaW1wb3J0YW50IGNvbW1hbmRzIGFuZCBydW4gb25lIGZyb20gaXQuIiwiYWNjZXB0YW5jZSI6WyJUaGUgc3RhcnQgbWVudSBjYW4gYmUgb3BlbmVkIGZyb20gemVuIG1vZGUgYW5kIGxpc3RzIHRoZSBhcHBcdTAwMjdzIGltcG9ydGFudCBjb21tYW5kcy4iLCJDaG9vc2luZyBhIGxpc3RlZCBjb21tYW5kIHJ1bnMgaXQuIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgYXNrZWQgZm9yIGEgc3RhcnQgbWVudSBmb3IgaW1wb3J0YW50IGNvbW1hbmRzLCBzbyBjb21tYW5kcyBzdGF5IHJlYWNoYWJsZSB3aGlsZSB0aGUgbm9ybWFsIGNocm9tZSBpcyBoaWRkZW4uIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQSBjb21tYW5kIHRoYXQgaXMgbm90IGF2YWlsYWJsZSBpbiB0aGUgY3VycmVudCBzdGF0ZSBkb2VzIG5vdCBydW4gc2lsZW50bHk7IHRoZSB1c2VyIGNhbiBzZWUgaXQgaXMgdW5hdmFpbGFibGUuIiwiT3BlbmluZyBhbmQgY2xvc2luZyB0aGUgc3RhcnQgbWVudSBsZWF2ZXMgdGhlIHRhc2tiYXIgYW5kIG9uZ29pbmcgd29yayB1bmNoYW5nZWQuIiwiT3BlbmluZyB0aGUgc3RhcnQgbWVudSB3aGVuIG5vIGNvbW1hbmRzIGFyZSBhdmFpbGFibGUgc2hvd3MgYW4gZW1wdHkgc3RhdGUgcmF0aGVyIHRoYW4gbm90aGluZyBoYXBwZW5pbmcuIl0sInBpdGZhbGxzIjpbIkRvIG5vdCBjcmVhdGUgYSBzZXBhcmF0ZSBjb21tYW5kIGxpc3QgdGhhdCBkcmlmdHMgZnJvbSB0aGUgZXhpc3RpbmcgY29tbWFuZCBwYWxldHRlIGFuZCBVdGlsaXRpZXMgbWVudS4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNSIsInRleHQiOiJaZW4gbW9kZSBpcyBhbiBpbi1hcHAgbGF5b3V0OiB0dXJuaW5nIGl0IG9uIGNoYW5nZXMgb25seSB3aGF0IHRoZSBhcHAgcmVuZGVycyBpbnNpZGUgaXRzIGV4aXN0aW5nIHdpbmRvdywgYW5kIHRoZSBPUyB3aW5kb3cga2VlcHMgaXRzIG5vcm1hbCB0aXRsZSBiYXIsIGJvcmRlcnMsIG1pbmltaXNlLCBtYXhpbWlzZSBhbmQgY2xvc2UgY29udHJvbHMuIiwiYWNjZXB0YW5jZSI6WyJXaXRoIHplbiBtb2RlIG9uLCB0aGUgT1Mgd2luZG93IHN0aWxsIHNob3dzIGl0cyBub3JtYWwgZGVjb3JhdGlvbnMgYW5kIGNhbiBiZSBtb3ZlZCwgcmVzaXplZCwgbWluaW1pc2VkIGFuZCBjbG9zZWQgYXMgYmVmb3JlLiIsIlR1cm5pbmcgemVuIG1vZGUgb24gb3Igb2ZmIGRvZXMgbm90IHR1cm4gdGhlIHdpbmRvdyBpbnRvIGEgZnJhbWVsZXNzLCBmdWxsc2NyZWVuIG9yIGFsd2F5cy1vbi10b3Agd2luZG93LiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIGV4cGxpY2l0bHkgY2hvc2UgYW4gaW4tYXBwIHplbiBsYXlvdXQgdGhhdCBrZWVwcyB0aGUgbm9ybWFsIE9TIHdpbmRvdywgZGVmZXJyaW5nIGFueSBPUy1sZXZlbCBzaGVsbCB0byBhIGxhdGVyIHN0ZXAuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiU25hcHBpbmcgb3IgbWF4aW1pc2luZyB0aGUgd2luZG93IGZyb20gdGhlIE9TIHN0aWxsIHdvcmtzIHdoaWxlIHplbiBtb2RlIGlzIG9uLiIsIkNsb3Npbmcgb3IgbWluaW1pc2luZyB0aGUgYXBwIHdoaWxlIHplbiBtb2RlIGlzIG9uIGJlaGF2ZXMgdGhlIHNhbWUgYXMgaW4gdGhlIG5vcm1hbCBsYXlvdXQuIl0sInBpdGZhbGxzIjpbIlR1cm5pbmcgemVuIG1vZGUgb24gbXVzdCBub3QgbW92ZSB0aGUgYXBwIGludG8gYSBkaWZmZXJlbnQga2luZCBvZiB3aW5kb3cgb3IgaGlkZSB0aGUgT1MgY2xvc2UgY29udHJvbC4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNiIsInRleHQiOiJJbiBhIENvbnNvbGUsIHdoZW4gYSBjb21tYW5kIGZpbmlzaGVzLCB0aGUgYXBwIHNob3dzIHRoYXQgaXQgY29tcGxldGVkIGFuZCwgd2hlcmUgdGhlIHNoZWxsIHJlcG9ydHMgdGhlIGV4aXQgY29kZSwgd2hldGhlciBpdCBzdWNjZWVkZWQgb3IgZmFpbGVkOyBhIHRlcm1pbmFsIHRoZSBhcHAgaXRzZWxmIHN0YXJ0ZWQgY29udGludWVzIHRvIHJlcG9ydCBpdHMgZXhhY3QgZXhpdCBzdGF0dXMgYXMgc3VjY2VzcyBvciBmYWlsdXJlLiIsImFjY2VwdGFuY2UiOlsiQSB0ZXJtaW5hbCB0aGUgYXBwIHN0YXJ0ZWQgc3RpbGwgc2hvd3MgaXRzIGV4YWN0IGV4aXQgc3RhdHVzIChleGl0ZWQgd2l0aCBjb2RlIE4pIHdpdGggYSBzdWNjZXNzIG9yIGZhaWx1cmUgaW5kaWNhdGlvbi4iLCJJbiBhIENvbnNvbGUgcnVubmluZyBvbmUgb2YgdGhlIHNoZWxscyB0aGUgZGV2ZWxvcGVyIHVzZXMgKFBvd2VyU2hlbGwsIHB3c2gsIEdpdCBCYXNoIG9yIFdTTCksIGZpbmlzaGluZyBhIGNvbW1hbmQgc2hvd3MgY29tcGxldGlvbiBhbmQsIHdoZW4gdGhlIGV4aXQgY29kZSBpcyBhdmFpbGFibGUsIHdoZXRoZXIgaXQgc3VjY2VlZGVkIG9yIGZhaWxlZC4iLCJJbiBhIENvbnNvbGUgd2hvc2Ugc2hlbGwgcHJvdmlkZXMgbm8gY29tcGxldGlvbiBtYXJrcywgdGhlIGFwcCBkb2VzIG5vdCBsYWJlbCB0aGUgY29tbWFuZCBhcyBzdWNjZXNzIG9yIGZhaWx1cmUgYnkgZ3Vlc3NpbmcsIGFuZCB0aGUgQ29uc29sZSBrZWVwcyB3b3JraW5nIGFzIGJlZm9yZS4iXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBhc2tlZCB3aGV0aGVyIHRoZSBhcHAgY2FuIGRldGVjdCB3aGVuIGNvbnNvbGUgdGFza3MgZmluaXNoIGFuZCByZXBvcnQgc3VjY2VzcyBvciBmYWlsdXJlLCB0aGVuIGV4cGxpY2l0bHkgYXNrZWQgdG8gZm9sZCBDb25zb2xlIGNvbW1hbmQgY29tcGxldGlvbiBpbnRvIHRoaXMgYnVpbGQ7IHRoZSB0ZXJtaW5hbCBhbHJlYWR5IHJlcG9ydHMgYW4gZXhhY3QgZXhpdCBzdGF0dXMsIGJ1dCBhIENvbnNvbGUgaGlkZXMgaXRzIG93biBjb21tYW5kcyBpbnNpZGUgdGhlIHNoZWxsLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkEgY29tbWFuZCB0aGF0IGV4aXRzIG5vbi16ZXJvIGlzIHJlcG9ydGVkIGFzIGZhaWxlZCBhbmQgb25lIHRoYXQgZXhpdHMgemVybyBhcyBzdWNjZWVkZWQsIHdpdGhvdXQgY29uZnVzaW5nIHRoZSB0d28uIiwiRWFjaCBjb21tYW5kIGluIGEgQ29uc29sZSBnZXRzIGl0cyBvd24gY29tcGxldGlvbiByZXBvcnQsIHNvIGEgc2Vzc2lvbiBydW5uaW5nIHNldmVyYWwgY29tbWFuZHMgaW4gYSByb3cgcmVwb3J0cyBlYWNoIG9uZSBzZXBhcmF0ZWx5IHJhdGhlciB0aGFuIG9uY2UgZm9yIHRoZSB3aG9sZSBzZXNzaW9uLiIsIkEgQ29uc29sZSB3aG9zZSBzaGVsbCBwcm92aWRlcyBubyBjb21wbGV0aW9uIG1hcmtzIGtlZXBzIHdvcmtpbmcgYXMgYmVmb3JlIGFuZCBpcyBub3QgZmFsc2VseSBtYXJrZWQgY29tcGxldGVkIG9yIGZhaWxlZC4iLCJBIGxvbmctcnVubmluZyBjb21tYW5kIGtlZXBzIHNob3dpbmcgYXMgc3RpbGwgcnVubmluZyB1bnRpbCBpdCBhY3R1YWxseSBmaW5pc2hlcy4iLCJTdGFydGluZyBhIENvbnNvbGUgaW4gYSBzaGVsbCB0aGF0IGNhbm5vdCBlbWl0IG1hcmtzIGJlaGF2ZXMgZXhhY3RseSBhcyBpdCBkb2VzIHRvZGF5LiJdLCJwaXRmYWxscyI6WyJOZXZlciBpbmZlciBzdWNjZXNzIG9yIGZhaWx1cmUgZnJvbSBwcm9tcHQgdGV4dDsgYSB3cm9uZyBwYXNzZWQgb3IgZmFpbGVkIHZlcmRpY3QgdW5kZXJtaW5lcyB0cnVzdCBpbiB0aGUgcmVwb3J0LiIsIkRvIG5vdCByZXF1aXJlIHNoZWxsIGludGVncmF0aW9uIGZvciB0aGUgQ29uc29sZSB0byBzdGF5IHVzYWJsZTsgaXQgb25seSBhZGRzIHRoZSBjb21wbGV0aW9uIHN0YXR1cy4iLCJEbyBub3QgcmVwb3J0IGEgY29tbWFuZCBhcyBjb21wbGV0ZWQgYmVmb3JlIGl0IGhhcyBhY3R1YWxseSBmaW5pc2hlZC4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNyIsInRleHQiOiJUaGUgemVuIHRhc2tiYXIgc2hvd3MgYSBkeW5hbWljIGJhZGdlLCBpbiB0aGUgZm9ybSBvZiB0aGUgc3RyaXBcdTAwMjdzIG93biBsaXZlIHJ1bm5pbmctdGVybWluYWwgY291bnQsIHRoYXQgdXBkYXRlcyBhcyB0ZXJtaW5hbHMgc3RhcnQgYW5kIGZpbmlzaCwgc2hvd2luZyB0aGUgbnVtYmVyIG9mIHJ1bm5pbmcgdGVybWluYWxzIGluIGVhY2ggd29ya3NwYWNlIGdyb3VwLiIsImFjY2VwdGFuY2UiOlsiVGhlIGJhZGdlIHNob3dzIG9uZSBydW5uaW5nIGNvdW50IHBlciB3b3Jrc3BhY2UgZ3JvdXAsIGFuZCB0aGF0IGNvdW50IG1hdGNoZXMgdGhlIGdyb3VwXHUwMDI3cyBydW5uaW5nIHRlcm1pbmFscy4iLCJXaGVuIGEgdGVybWluYWwgc3RhcnRzIG9yIGZpbmlzaGVzLCB0aGUgYmFkZ2UgdXBkYXRlcyB3aXRob3V0IHRoZSB1c2VyIGxlYXZpbmcgb3IgcmVvcGVuaW5nIHplbiBtb2RlLiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIGFza2VkIGZvciBhIGR5bmFtaWMgdGFza2JhciBiYWRnZSBhbmQgY29uZmlybWVkIGl0IGlzIHRoZSB6ZW4gc3RyaXBcdTAwMjdzIHBlci13b3Jrc3BhY2UtZ3JvdXAgcnVubmluZyBjb3VudCBzbyB0aGUgemVuIHRhc2tiYXIgc2hvd3MgYXQgYSBnbGFuY2UgaG93IG11Y2ggd29yayBpcyBydW5uaW5nLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIldoZW4gdGhlIGxhc3QgdGVybWluYWwgaW4gYSBncm91cCBmaW5pc2hlcywgdGhhdCBncm91cCBubyBsb25nZXIgc2hvd3MgYSBzdGFsZSBjb3VudCAoaXQgcmVhZHMgbm9uZSBvciB0aGUgbm93LWVtcHR5IGdyb3VwIGlzIGhpZGRlbikuIiwiU2V2ZXJhbCB0ZXJtaW5hbHMgc3RhcnRpbmcgb3IgZmluaXNoaW5nIGNsb3NlIHRvZ2V0aGVyIGxlYXZlIHRoZSBiYWRnZSBzaG93aW5nIHRoZSBmaW5hbCBydW5uaW5nIHN0YXRlLiIsIldpdGggbm8gcnVubmluZyB0ZXJtaW5hbHMgYXQgYWxsLCB0aGUgYmFkZ2Ugc2hvd3Mgbm9uZSBhbmQgZG9lcyBub3QgaGlkZSB0aGUgdGFza2Jhclx1MDAyN3MgZW1wdHkgc3RhdGUuIl0sInBpdGZhbGxzIjpbIlRoZSBiYWRnZSBtdXN0IG5vdCBrZWVwIGNvdW50aW5nIGEgdGVybWluYWwgYWZ0ZXIgaXQgZmluaXNoZXMuIiwiVGhlIGJhZGdlIG11c3Qgbm90IGNvdW50IHRlcm1pbmFscyB0aGF0IGFyZSBzdG9wcGVkLCBleGl0ZWQgb3IgZmFpbGVkIHRvIHN0YXJ0LiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI4IiwidGV4dCI6IldoZW4gYSB0YXNrIHRoZSBhcHAgaXMgcnVubmluZyBmaW5pc2hlcywgaWYgaXQgaGFzIGJlZW4gcnVubmluZyBmb3IgYXQgbGVhc3Qgb25lIG1pbnV0ZSwgdGhlIGFwcCByYWlzZXMgYW4gb3BlcmF0aW5nLXN5c3RlbSBub3RpZmljYXRpb24gdGhhdCB0aGUgdGFzayBmaW5pc2hlZDsgdGhlIG9uZS1taW51dGUgbWFyayBpcyBvbmx5IGEgdGhyZXNob2xkIGFuZCB0aGUgZmluaXNoIGlzIHdoYXQgdHJpZ2dlcnMgdGhlIG5vdGlmaWNhdGlvbi4iLCJhY2NlcHRhbmNlIjpbIkEgdGVybWluYWwgc3RhcnRlZCBieSB0aGUgYXBwIHRoYXQgcnVucyBmb3IgYXQgbGVhc3Qgb25lIG1pbnV0ZSBhbmQgdGhlbiBmaW5pc2hlcyByYWlzZXMgYW4gT1Mgbm90aWZpY2F0aW9uLiIsIkEgQ29uc29sZSBjb21tYW5kIHRoYXQgcnVucyBmb3IgYXQgbGVhc3Qgb25lIG1pbnV0ZSBhbmQgdGhlbiBmaW5pc2hlcyByYWlzZXMgYW4gT1Mgbm90aWZpY2F0aW9uLiIsIkEgdGFzayB0aGF0IGZpbmlzaGVzIGluIHVuZGVyIG9uZSBtaW51dGUgcmFpc2VzIG5vIE9TIG5vdGlmaWNhdGlvbi4iLCJUaGUgbm90aWZpY2F0aW9uIGlzIHJhaXNlZCBhdCB0aGUgbW9tZW50IHRoZSB0YXNrIGZpbmlzaGVzLCBub3Qgd2hlbiBpdCByZWFjaGVzIG9uZSBtaW51dGUuIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgd2FudHMgYW4gT1MtbGV2ZWwgYWxlcnQgd2hlbiBhIGxvbmctcnVubmluZyB0YXNrIGZpbmlzaGVzIHNvIHRoZXkgY2FuIGxvb2sgYXdheSBmcm9tIHRoZSBhcHAgYW5kIHN0aWxsIGtub3cgd2hlbiBpdCBpcyBkb25lOyB0aGV5IGNvbmZpcm1lZCB0aGUgbm90aWZpY2F0aW9uIGZpcmVzIHdoZW4gdGhlIHRhc2sgZmluaXNoZXMgYW5kIHRoZSBtaW51dGUgb25seSBkZWNpZGVzIHdoZXRoZXIgaXQgZmlyZXMuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQSB0YXNrIHRoYXQgcnVucyBmb3IgZXhhY3RseSBvbmUgbWludXRlIGNvdW50cyBhcyBsb25nLXJ1bm5pbmcgYW5kIHJhaXNlcyBhIG5vdGlmaWNhdGlvbiB3aGVuIGl0IGZpbmlzaGVzLiIsIkEgdGFzayB0aGF0IHJ1bnMgZm9yIHNldmVyYWwgbWludXRlcyByYWlzZXMgbm8gbm90aWZpY2F0aW9uIHdoaWxlIGl0IGlzIHN0aWxsIHJ1bm5pbmcsIG9ubHkgd2hlbiBpdCBmaW5pc2hlcy4iLCJTZXZlcmFsIGxvbmctcnVubmluZyB0YXNrcyBmaW5pc2hpbmcgcmFpc2Ugb25lIG5vdGlmaWNhdGlvbiBlYWNoLCB3aXRob3V0IGNvbGxhcHNpbmcgaW50byBhIHNpbmdsZSByZXBvcnQuIiwiQSB0YXNrIHRoYXQgaXMgc3RvcHBlZCBvciBmYWlscyBiZWZvcmUgb25lIG1pbnV0ZSByYWlzZXMgbm8gbG9uZy1ydW5uaW5nIG5vdGlmaWNhdGlvbi4iLCJJZiBPUyBub3RpZmljYXRpb25zIGFyZSB1bmF2YWlsYWJsZSBvciBibG9ja2VkLCB0aGUgdGFzayBzdGlsbCBydW5zIGFuZCBmaW5pc2hlcywgYW5kIHRoZSBpbi1hcHAgcmVzdWx0IGlzIHN0aWxsIHNob3duLiJdLCJwaXRmYWxscyI6WyJEbyBub3QgcmFpc2UgdGhlIG5vdGlmaWNhdGlvbiBiZWZvcmUgdGhlIHRhc2sgaGFzIGFjdHVhbGx5IGZpbmlzaGVkLiIsIkRvIG5vdCByYWlzZSBhIGxvbmctcnVubmluZyBub3RpZmljYXRpb24gZm9yIGEgdGFzayB0aGF0IGZpbmlzaGVkIGluIHVuZGVyIG9uZSBtaW51dGUuIiwiRG8gbm90IGxldCBhIGJsb2NrZWQgb3IgbWlzc2luZyBub3RpZmljYXRpb24gcGVybWlzc2lvbiBzdG9wLCBmYWlsIG9yIGRlbGF5IHRoZSB0YXNrLiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX1dLCJxdWVzdGlvbnMiOltdLCJjb3ZlcmFnZSI6W3sidG9waWMiOiJ1c2VycyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiVGhlIGRldmVsb3BlciBkaWQgbm90IHNheSB3aG8gbWF5IGVudGVyIHplbiBtb2RlLCBzZWUgY29uc29sZSBjb21wbGV0aW9uIHJlcG9ydHMgb3IgcmVjZWl2ZSBPUyBub3RpZmljYXRpb25zOyB0aGUgYXBwIGFwcGVhcnMgdG8gYmUgYSBzaW5nbGUtdXNlciBkZXNrdG9wIHRvb2wuIn0seyJ0b3BpYyI6ImRhdGEiLCJzdGF0dXMiOiJhc3N1bWVkIiwibm90ZSI6Ik5vIG5ldyBwZXJzaXN0ZW50IHVzZXIgZGF0YSBpcyBzdG9yZWQ7IFJ1c3QgbXVzdCByZWNvcmQgYSB0YXNrXHUwMDI3cyBzdGFydCB0aW1lIGluIG1lbW9yeSB0byBhcHBseSB0aGUgb25lLW1pbnV0ZSBub3RpZmljYXRpb24gcnVsZSwgYW5kIGVhY2ggd29ya3NwYWNlIGdyb3VwXHUwMDI3cyBiYWRnZSBjb3VudCBpcyBkZXJpdmVkIGxpdmUgZnJvbSBpdHMgcnVubmluZyB0ZXJtaW5hbHMuIn0seyJ0b3BpYyI6InBlcm1pc3Npb25zIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJObyByZXN0cmljdGlvbiBvbiB3aG8gbWF5IHVzZSB6ZW4gbW9kZSBvciBzZWUgY29tcGxldGlvbiByZXBvcnRzIHdhcyBkaXNjdXNzZWQsIGFuZCBPUyBub3RpZmljYXRpb24gcGVybWlzc2lvbiBvciBhdmFpbGFiaWxpdHkgd2FzIG5vdCBkaXNjdXNzZWQuIn0seyJ0b3BpYyI6InZhbGlkYXRpb24iLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IkNvbXBsZXRpb24gcmVwb3J0aW5nIHRha2VzIGl0cyBpbnB1dCBmcm9tIHRoZSBzaGVsbCByYXRoZXIgdGhhbiB0aGUgdXNlciwgc28gdGhlcmUgaXMgbGl0dGxlIGZyZWUtdGV4dCBpbnB1dDsgaG93IGEgYmxvY2tlZCBPUyBub3RpZmljYXRpb24gcGVybWlzc2lvbiBpcyBzdXJmYWNlZCB0byB0aGUgdXNlciB3YXMgbm90IGRpc2N1c3NlZC4ifSx7InRvcGljIjoic3RhdGVzIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJUaGUgZW1wdHkgdGFza2JhciwgY29tcGxldGlvbiB3aXRob3V0IHNoZWxsIHN1cHBvcnQgYW5kIGJsb2NrZWQgbm90aWZpY2F0aW9ucyBhcmUgY292ZXJlZCwgYW5kIHRoZSBiYWRnZSBzaG93cyBub25lIHdpdGggbm8gcnVubmluZyB0ZXJtaW5hbHMsIGJ1dCBsb2FkaW5nIGFuZCBlcnJvciBiZWhhdmlvdXIgb2YgdGhlIHRhc2tiYXIsIGJhZGdlLCBzdGFydCBtZW51LCBleGl0IGNvbnRyb2wgYW5kIG5vdGlmaWNhdGlvbiBwZXJtaXNzaW9uIHByb21wdCB3ZXJlIG5vdCBkaXNjdXNzZWQuIn0seyJ0b3BpYyI6ImR1cGxpY2F0ZXMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IkJlaGF2aW91ciBmb3IgcmVwZWF0ZWQgemVuIHRvZ2dsZXMsIGR1cGxpY2F0ZSB0YXNrYmFyIGVudHJpZXMgYW5kIHNldmVyYWwgdGFza3MgZmluaXNoaW5nIGF0IG9uY2Ugd2FzIG5vdCBkaXNjdXNzZWQ7IHRoZSBkZXZlbG9wZXIgZGlkIGNvbmZpcm0gb25lIGZpbmlzaCBwcm9kdWNlcyBvbmUgbm90aWZpY2F0aW9uLCByYWlzZWQgYXQgdGhhdCBmaW5pc2guIn0seyJ0b3BpYyI6InZvbHVtZSIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiVGhlIHRhc2tiYXIgcmVhY2hlcyBldmVyeSB3b3Jrc3BhY2VcdTAwMjdzIHJ1bm5pbmcgdGVybWluYWxzIGFuZCBncm91cHMgdGhlbSBieSB3b3Jrc3BhY2UsIGJ1dCBob3cgbWFueSBlbnRyaWVzIGFuZCBiYWRnZXMgZml0LCBob3cgYW4gb3ZlcmZsb3dpbmcgbGlzdCBpcyBzY3JvbGxlZCBvciBwYWdlZCwgYW5kIGhvdyBhIGJ1cnN0IG9mIGZpbmlzaGluZyB0YXNrcyBpcyBub3RpZmllZCB3YXMgbm90IGRpc2N1c3NlZC4ifSx7InRvcGljIjoiZGVsZXRpb24iLCJzdGF0dXMiOiJhc3N1bWVkIiwibm90ZSI6IkEgdGVybWluYWwgdGhhdCBleGl0cyBpcyB0YWtlbiB0byBkcm9wIG9mZiB0aGUgdGFza2JhciBhbmQgaXRzIGdyb3VwXHUwMDI3cyBjb3VudCB1bnRpbCBpdCBpcyBjbG9zZWQsIGFuZCBPUyBub3RpZmljYXRpb25zIGFyZSB0cmFuc2llbnQgcmF0aGVyIHRoYW4gc3RvcmVkOyB0aGUgZGV2ZWxvcGVyIHdhcyBvZmZlcmVkIHRoZSBhbHRlcm5hdGl2ZSBvZiBsaW5nZXJpbmcgYXMgc3RvcHBlZC9leGl0ZWQgYnV0IGhhcyBub3QgcmVwbGllZC4ifSx7InRvcGljIjoicHJpdmFjeSIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiVGFza2JhciB0aXRsZXMsIGJhZGdlIGNvdW50cyBhbmQgT1Mgbm90aWZpY2F0aW9ucyBtYXkgZXhwb3NlIHRlcm1pbmFsIG9yIGNvbW1hbmQgbmFtZXMsIHBvc3NpYmx5IG9uIGEgbG9jayBzY3JlZW47IHNlbnNpdGl2aXR5IGFuZCByZXRlbnRpb24gd2VyZSBub3QgZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJxdWFsaXR5Iiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJObyBwZXJmb3JtYW5jZSwgYWNjZXNzaWJpbGl0eSBvciByZWxpYWJpbGl0eSB0YXJnZXRzIHdlcmUgYWdyZWVkIGJleW9uZCB0aGUgZ2VuZXJhbCBleHBlY3RhdGlvbnMgaW4gbm9uRnVuY3Rpb25hbCwgaW5jbHVkaW5nIHRoYXQgQ29uc29sZSBjb21wbGV0aW9uIHN0YXR1cyBpcyBleGFjdCBvciBhYnNlbnQsIHRoZSBvbmUtbWludXRlIG5vdGlmaWNhdGlvbiBydWxlIGhvbGRzIGFuZCBmaXJlcyBhdCBmaW5pc2gsIGFuZCB0aGUgYmFkZ2UgZm9sbG93cyB0aGUgcnVubmluZy10ZXJtaW5hbCBzdGF0ZS4ifV0sImFzc3VtcHRpb25zIjpbIlplbiBtb2RlIGFwcGxpZXMgdG8gdGhlIHdob2xlIGFwcCB3aW5kb3csIG5vdCB0byBvbmUgd29ya3NwYWNlIGF0IGEgdGltZS4iLCJUaGUgdGFza2JhciBzaG93cyBydW5uaW5nIHRlcm1pbmFscyBvbmx5LCBtZWFuaW5nIHRlcm1pbmFscyB0aGF0IGFyZSBydW5uaW5nLCBzdGFydGluZyBvciBkZXRhY2hlZCwgYW5kIGl0IGdyb3VwcyB0aGVtIGJ5IHdvcmtzcGFjZSBhY3Jvc3MgYWxsIHdvcmtzcGFjZXMsIGluY2x1ZGluZyB3b3JrIHRoYXQgaXMgbW91bnRlZCBidXQgaGlkZGVuOyB0aGUgY29uZmlybWVkIGJhZGdlIGZvbGxvd3MgdGhlIHNhbWUgcnVubmluZyBkZWZpbml0aW9uLCBzbyBhIHN0YXJ0aW5nIG9yIGRldGFjaGVkIHRlcm1pbmFsIGNvdW50cywgYW5kIHRoZSBkZXZlbG9wZXIgaGFzIG5vdCB5ZXQgc2FpZCB3aGV0aGVyIGRldGFjaGVkIHNob3VsZCBiZSBleGNsdWRlZC4iLCJUaGUgc3RhcnQgbWVudSByZXVzZXMgdGhlIGFwcFx1MDAyN3MgZXhpc3RpbmcgY29tbWFuZHMgKHRoZSBjb21tYW5kIHBhbGV0dGUgYW5kIFV0aWxpdGllcyBtZW51KSByYXRoZXIgdGhhbiBkZWZpbmluZyBhIG5ldyBjb21tYW5kIHNldDsgdGhlIGFzc2lzdGFudCBwcm9wb3NlZCBtYWtpbmcgdGhlIGNvbW1hbmQgcGFsZXR0ZSB0aGUgc3RhcnQgbWVudSBidXQgdGhlIGRldmVsb3BlciBoYXMgbm90IHlldCBleHBsaWNpdGx5IGFncmVlZC4iLCJUaGUgemVuIGxheW91dCBoaWRlcyB0aGUgdG9wIGJhciwgc2lkZWJhci9yYWlsLCBnaXQgYmFyIGFuZCBmb290ZXIsIGFzIHRob3NlIGFyZSB0aGUgYXBwXHUwMDI3cyBub24tZXNzZW50aWFsIGNocm9tZSB0b2RheS4iLCJIaWRpbmcgdGhlIGZvb3RlciByZW1vdmVzIHRoZSB2aXNpYmxlIEN0cmxcdTAwMkJCIHNpZGViYXIgdG9nZ2xlOyBsZWF2aW5nIHplbiBtb2RlIGFuZCB0aGUgZXhpc3RpbmcgQ3RybFx1MDAyQkIgc2hvcnRjdXQgcmVtYWluIHRoZSB3YXlzIGJhY2sgdW50aWwgYSBkZWRpY2F0ZWQgemVuIHNob3J0Y3V0IGlzIGFncmVlZC4iLCJDb25zb2xlIGNvbW1hbmQgY29tcGxldGlvbiBpcyBwYXJ0IG9mIHRoaXMgYnVpbGQgYWxvbmdzaWRlIHplbiBtb2RlLCBhcyB0aGUgZGV2ZWxvcGVyIGFza2VkIHRvIGZvbGQgaXQgaW4gbm93IHJhdGhlciB0aGFuIHRyZWF0IGl0IGFzIGEgZm9sbG93LW9uLiIsIlN1Y2Nlc3Mgb3IgZmFpbHVyZSBmb3IgYSBDb25zb2xlIGNvbW1hbmQgZGVwZW5kcyBvbiB0aGUgc2hlbGwgZW1pdHRpbmcgY29tcGxldGlvbiBtYXJrcyAoT1NDIDEzMywgb3IgT1NDIDYzMyBmb3IgdGhlIFBvd2VyU2hlbGwgdmFyaWFudCksIHNvIGl0IGlzIHJlcG9ydGVkIG9ubHkgZm9yIHNoZWxscyB0aGF0IHN1cHBvcnQgaXQ7IGNtZC5leGUgaGFzIG5vIG1hcmtzIGFuZCBpcyBub3QgY292ZXJlZC4gVGVybWluYWxzIGtlZXAgZXhhY3QgZXhpdCBjb2Rlcy4iLCJUaGUgQ29uc29sZXMgaW4gdXNlIGFyZSBQb3dlclNoZWxsLCBwd3NoLCBHaXQgQmFzaCBhbmQgV1NMOyBhbGwgZm91ciBjYW4gZW1pdCBjb21wbGV0aW9uIG1hcmtzLCBhbmQgY21kLmV4ZSBpcyBub3QgdXNlZCBhbmQgc3RheXMgb3V0IG9mIHNjb3BlLiIsIldTTCBDb25zb2xlcyBhcmUgYXNzdW1lZCB0byBzdGFydCBiYXNoIGV4cGxpY2l0bHksIHNpbmNlIHRoZSBhcHAgY3VycmVudGx5IHN0YXJ0cyB0aGUgZGlzdHJvXHUwMDI3cyBkZWZhdWx0IHNoZWxsOyB0aGUgZGV2ZWxvcGVyIGhhcyBub3QgY29uZmlybWVkIGEgZGlzdHJvIHRoYXQgZGVmYXVsdHMgdG8genNoLiIsIlRoZSBcdTAwMjdkeW5hbWljIHRhc2tiYXIgYmFkZ2VcdTAwMjcgaXMgdGhlIHplbiB0YXNrYmFyXHUwMDI3cyBvd24gbGl2ZSBydW5uaW5nLXRlcm1pbmFsIGNvdW50IHBlciB3b3Jrc3BhY2UgZ3JvdXAsIGFzIHRoZSBkZXZlbG9wZXIgY29uZmlybWVkOyBpdCBpcyBub3QgYSBXaW5kb3dzIHRhc2tiYXIgaWNvbiBvdmVybGF5IGFuZCBuZWVkcyBubyBuZXcgcGVybWlzc2lvbiBvciBvdmVybGF5IGltYWdlLiIsIkEgd29ya3NwYWNlIGdyb3VwIHdpdGggbm8gcnVubmluZyB0ZXJtaW5hbHMgaXMgaGlkZGVuIGZyb20gdGhlIHplbiB0YXNrYmFyLCBzaW5jZSB0aGVyZSBpcyBub3RoaW5nIHRvIGNvdW50OyB0aGUgYXNzaXN0YW50IHByb3Bvc2VkIHRoaXMgZGVmYXVsdCBhbmQgdGhlIGRldmVsb3BlciBoYXMgbm90IG9iamVjdGVkLiBUaGUgdGFza2JhciBzdGlsbCBzaG93cyBpdHMgZW1wdHkgc3RhdGUgd2hlbiBubyBncm91cCBpcyBydW5uaW5nLiIsIkEgdGFzayBjb3VudHMgYXMgbG9uZy1ydW5uaW5nIHdoZW4gaXQgaGFzIHJ1biBmb3IgYXQgbGVhc3Qgb25lIG1pbnV0ZSwgYW5kIGEgdGFzayB0aGF0IGZpbmlzaGVzIGJlZm9yZSBvbmUgbWludXRlIHJhaXNlcyBubyBPUyBub3RpZmljYXRpb24uIiwiVGhlIG9uZS1taW51dGUgcnVsZSBpcyBhIGZpbHRlciBhcHBsaWVkIGF0IGZpbmlzaDogdGhlIHRhc2tcdTAwMjdzIGZpbmlzaCB0cmlnZ2VycyB0aGUgY2hlY2sgYW5kIG9ubHkgYSB0YXNrIHRoYXQgaGFzIHJ1biBhdCBsZWFzdCBvbmUgbWludXRlIHJhaXNlcyB0aGUgbm90aWZpY2F0aW9uLiIsIkZvciBhbiBhcHAtc3RhcnRlZCB0ZXJtaW5hbCwgUnVzdCByZWNvcmRzIHRoZSBzcGF3biB0aW1lIGFuZCByZWFkcyB0aGUgZXhpdCBjb2RlIGF0IGV4aXQsIHNvIFJ1c3QgY2FuIGNvbXBhcmUgdGhlIGVsYXBzZWQgdGltZSBhZ2FpbnN0IG9uZSBtaW51dGUgYW5kIHJhaXNlIHRoZSBPUyBub3RpZmljYXRpb24gaXRzZWxmLiIsIkZvciBhIENvbnNvbGUgY29tbWFuZCwgdGhlIG9uZS1taW51dGUgd2luZG93IGlzIG1lYXN1cmVkIGZyb20gdGhlIHNoZWxsXHUwMDI3cyBjb21tYW5kLXN0YXJ0IG1hcmsgdG8gaXRzIGZpbmlzaGVkIG1hcmsgKE9TQyAxMzMvNjMzKSwgYW5kIHRoZSBVSSBoYW5kcyB0aGUgZmluaXNoIGFuZCBlbGFwc2VkIGR1cmF0aW9uIHRvIFJ1c3QgdG8gcmFpc2UgdGhlIE9TIG5vdGlmaWNhdGlvbjsgdGhlIGFzc2lzdGFudCBwcm9wb3NlZCB0aGlzIGFuZCBpdCBoYXMgbm90IGJlZW4gcnVuIHlldCwgc28gdGhlIG1hcmtzIGNhcnJ5aW5nIHRoaXMgZGF0YSBtdXN0IGJlIGNvbmZpcm1lZCB3aGlsZSB3aXJpbmcgdGhlIGhvb2suIiwiVGhlIGFwcCByZWNvcmRzIGEgdGFza1x1MDAyN3Mgc3RhcnQgdGltZSBvbmx5IGluIG1lbW9yeSB0byBhcHBseSB0aGUgb25lLW1pbnV0ZSBydWxlOyBubyBuZXcgcGVyc2lzdGVudCB1c2VyIGRhdGEgaXMgc3RvcmVkLiJdLCJyb2xlcyI6WyJBcHAgdXNlcjogdGhlIHBlcnNvbiB3b3JraW5nIGluIHRoZSBhcHAsIHdobyB0dXJucyBvbiB6ZW4gbW9kZSB0byBmb2N1cywgdXNlcyB0aGUgdGFza2JhciBhbmQgc3RhcnQgbWVudSB0byBtb3ZlIGFyb3VuZCwgd2FudHMgdG8ga25vdyB3aGVuIGVhY2ggY29uc29sZSBjb21tYW5kIGZpbmlzaGVzLCBhbmQgd2FudHMgYW4gT1MtbGV2ZWwgYWxlcnQgd2hlbiBhIGxvbmctcnVubmluZyB0YXNrIGZpbmlzaGVzLiJdLCJvdXRPZlNjb3BlIjpbIkEgZnJhbWVsZXNzLCBhbHdheXMtb24tdG9wIG9yIGZ1bGxzY3JlZW4gT1Mgd2luZG93IGluIHRoaXMgdmVyc2lvbjsgdGhlIGRldmVsb3BlciBjb25maXJtZWQgemVuIHN0YXlzIGFuIGluLWFwcCBsYXlvdXQgaW5zaWRlIHRoZSBub3JtYWwgT1Mgd2luZG93LCB3aXRoIGFuIE9TLWxldmVsIHNoZWxsIGRlZmVycmVkIHRvIGEgbGF0ZXIgc3RlcC4iLCJSZXBsYWNpbmcgb3IgaW50ZWdyYXRpbmcgd2l0aCB0aGUgV2luZG93cyB0YXNrYmFyLCBpbmNsdWRpbmcganVtcCBsaXN0cyBhbmQgaWNvbiBvdmVybGF5IGJhZGdlcywgYW5kIGFkZGluZyBhIHN5c3RlbSB0cmF5IGVudHJ5OyB0aGVzZSB3ZXJlIGFscmVhZHkgZGVjbGFyZWQgb3V0IG9mIHNjb3BlIGZvciB0aGUgYXBwLCBhbmQgdGhlIGRldmVsb3BlciBjb25maXJtZWQgdGhlIGJhZGdlIGlzIHRoZSB6ZW4gc3RyaXBcdTAwMjdzIGNvdW50IHJhdGhlciB0aGFuIGEgV2luZG93cyB0YXNrYmFyIGljb24gb3ZlcmxheS4iLCJBIHNlcGFyYXRlIGNvbW1hbmQgc3lzdGVtIHRoYXQgcmVwbGFjZXMgdGhlIGV4aXN0aW5nIGNvbW1hbmQgcGFsZXR0ZSBhbmQgVXRpbGl0aWVzIG1lbnUuIiwiTGlzdGluZyBDb25zb2xlIG9yIGVkaXRvciB3b3JrIGluIHRoZSB6ZW4gdGFza2JhcjsgdGhlIGRldmVsb3BlciBzcGVjaWZpZWQgcnVubmluZyB0ZXJtaW5hbHMgb25seS4iLCJHdWVzc2luZyBzdWNjZXNzIG9yIGZhaWx1cmUgZnJvbSBDb25zb2xlIHByb21wdCB0ZXh0OyB0aGUgYXBwIHJlcG9ydHMgYSB2ZXJkaWN0IG9ubHkgd2hlbiB0aGUgc2hlbGwgcHJvdmlkZXMgdGhlIGV4aXQgY29kZS4iLCJQZXItY29tbWFuZCBjb21wbGV0aW9uIHZlcmRpY3RzIGZvciBjbWQuZXhlIENvbnNvbGVzOyBjbWQuZXhlIGVtaXRzIG5vIGNvbXBsZXRpb24gbWFya3MgYW5kIHRoZSBkZXZlbG9wZXIgZG9lcyBub3QgdXNlIGl0LiIsIlBlci1zaGVsbCBpbnRlZ3JhdGlvbiBmb3IgYSBXU0wgZGlzdHJvIHRoYXQgZGVmYXVsdHMgdG8genNoLCB1bmxlc3MgdGhlIGRldmVsb3BlciBzYXlzIHRoZXkgdXNlIG9uZS4iLCJTd2l0Y2hpbmcgYSBDb25zb2xlIHRvIGEgZGlmZmVyZW50IHNoZWxsIGluIG9yZGVyIHRvIGdhaW4gY29tcGxldGlvbiBtYXJrcy4iXSwibm9uRnVuY3Rpb25hbCI6W3siYXJlYSI6InBlcmZvcm1hbmNlIiwic3RhdGVtZW50IjoiVHVybmluZyB6ZW4gbW9kZSBvbiBvciBvZmYgdGFrZXMgZWZmZWN0IGltbWVkaWF0ZWx5LCB3aXRob3V0IHJlc3RhcnRpbmcgdGhlIGFwcCBvciByZWxvYWRpbmcgcnVubmluZyB3b3JrLiIsImFjY2VwdGFuY2UiOiJBIHJ1bm5pbmcgdGVybWluYWwga2VlcHMgaXRzIHByb2Nlc3MgYW5kIG91dHB1dCBhY3Jvc3MgYSB6ZW4gb24vb2ZmIGN5Y2xlLiJ9LHsiYXJlYSI6InBlcmZvcm1hbmNlIiwic3RhdGVtZW50IjoiQSBsb25nLXJ1bm5pbmcgdGFza1x1MDAyN3MgT1Mgbm90aWZpY2F0aW9uIGlzIHJhaXNlZCB3aGVuIHRoZSB0YXNrIGZpbmlzaGVzLCB3aXRob3V0IHdhaXRpbmcgZm9yIHRoZSB1c2VyIHRvIHJldHVybiB0byB0aGUgYXBwLiIsImFjY2VwdGFuY2UiOiJBIHRhc2sgdGhhdCBmaW5pc2hlcyB3aGlsZSB0aGUgYXBwIGlzIGluIHRoZSBiYWNrZ3JvdW5kIHJhaXNlcyBpdHMgT1Mgbm90aWZpY2F0aW9uIGF0IGZpbmlzaC4ifSx7ImFyZWEiOiJhY2Nlc3NpYmlsaXR5Iiwic3RhdGVtZW50IjoiRXZlcnkgZnVuY3Rpb24gdGhhdCBpcyByZWFjaGFibGUgaW4gdGhlIG5vcm1hbCBsYXlvdXQgc3RheXMgcmVhY2hhYmxlIGluIHplbiBtb2RlLiIsImFjY2VwdGFuY2UiOiJXaXRoIHplbiBtb2RlIG9uLCB0aGUgdXNlciBjYW4gcmVhY2ggb25nb2luZyB3b3JrIHRocm91Z2ggdGhlIHRhc2tiYXIsIGNvbW1hbmRzIHRocm91Z2ggdGhlIHN0YXJ0IG1lbnUsIGFuZCB0aGUgbm9ybWFsIGxheW91dCB0aHJvdWdoIHRoZSBleGl0IGNvbnRyb2wuIn0seyJhcmVhIjoiYWNjZXNzaWJpbGl0eSIsInN0YXRlbWVudCI6IkFuIE9TIG5vdGlmaWNhdGlvbiBzdXBwbGVtZW50cyB0aGUgYXBwXHUwMDI3cyBvd24gY29tcGxldGlvbiBkaXNwbGF5IHJhdGhlciB0aGFuIHJlcGxhY2luZyBpdC4iLCJhY2NlcHRhbmNlIjoiQSBsb25nLXJ1bm5pbmcgdGFza1x1MDAyN3MgY29tcGxldGlvbiBpcyB2aXNpYmxlIGluIHRoZSBhcHAgYW5kIGFsc28gcmFpc2VzIGFuIE9TIG5vdGlmaWNhdGlvbi4ifSx7ImFyZWEiOiJyZWxpYWJpbGl0eSIsInN0YXRlbWVudCI6IlplbiBtb2RlIG11c3Qgbm90IHN0b3AsIGRyb3Agb3IgZHVwbGljYXRlIHJ1bm5pbmcgdGVybWluYWxzIHdoZW4gdGhlIGxheW91dCBjaGFuZ2VzLiIsImFjY2VwdGFuY2UiOiJUb2dnbGluZyB6ZW4gbW9kZSByZXBlYXRlZGx5IGxlYXZlcyB0aGUgc2FtZSBzZXQgb2YgcnVubmluZyB0ZXJtaW5hbHMgd2l0aCB0aGVpciBvdXRwdXQgaW50YWN0LiJ9LHsiYXJlYSI6InJlbGlhYmlsaXR5Iiwic3RhdGVtZW50IjoiQ29uc29sZSBjb21tYW5kIGNvbXBsZXRpb24gc3RhdHVzIGlzIGV4YWN0IHdoZW4gc2hvd246IHRoZSBhcHAgcmVwb3J0cyBzdWNjZXNzIG9yIGZhaWx1cmUgb25seSB3aGVuIHRoZSBzaGVsbCBwcm92aWRlcyB0aGUgZXhpdCBjb2RlLCBhbmQgb3RoZXJ3aXNlIHNob3dzIG5vIHZlcmRpY3QuIiwiYWNjZXB0YW5jZSI6IkEgY29tbWFuZCB0aGF0IGV4aXRzIG5vbi16ZXJvIGlzIHJlcG9ydGVkIGFzIGZhaWxlZCwgb25lIHRoYXQgZXhpdHMgemVybyBhcyBzdWNjZWVkZWQsIGFuZCBjb21tYW5kcyB3aG9zZSBleGl0IGNvZGUgaXMgdW5hdmFpbGFibGUgYXJlIG5vdCBsYWJlbGxlZC4ifSx7ImFyZWEiOiJyZWxpYWJpbGl0eSIsInN0YXRlbWVudCI6IlRoZSBkeW5hbWljIGJhZGdlIGFuZCBPUyBub3RpZmljYXRpb25zIG5ldmVyIG92ZXJzdGF0ZSBvciB1bmRlcnN0YXRlIGNvbXBsZXRpb246IHRoZSBiYWRnZSBjb3VudHMgb25seSB0aGUgdGVybWluYWxzIHRoZSB0YXNrYmFyIGxpc3RzLCBhbmQgYSB0YXNrIHRoYXQgcnVucyB1bmRlciBvbmUgbWludXRlIHJhaXNlcyBubyBub3RpZmljYXRpb24uIiwiYWNjZXB0YW5jZSI6IlRoZSBiYWRnZSBjb3VudCBtYXRjaGVzIHRoZSB0YXNrYmFyXHUwMDI3cyBydW5uaW5nIHRlcm1pbmFscywgYW5kIG9ubHkgdGFza3Mgb2YgYXQgbGVhc3Qgb25lIG1pbnV0ZSByYWlzZSBhbiBPUyBub3RpZmljYXRpb24sIHJhaXNlZCBhdCB0aGVpciBmaW5pc2guIn1dLCJyaXNrcyI6WyJNYWtpbmcgemVuIG1vZGUgYW4gT1MtbGV2ZWwgc2hlbGwgbGF0ZXIgd291bGQgbmVlZCBuZXcgVGF1cmkgd2luZG93IHBlcm1pc3Npb25zIGFuZCBjdXN0b20gZHJhZywgbWluaW1pc2UgYW5kIGNsb3NlIGNvbnRyb2xzOyB0aGUgYXBwIGhhcyBvbmx5IGNvcmUgYW5kIGRpYWxvZyBwZXJtaXNzaW9ucyB0b2RheS4iLCJBIGNyb3NzLXdvcmtzcGFjZSB0YXNrYmFyIG11c3Qgbm90IHVubW91bnQgb3Igc3RlYWwgZm9jdXMgZnJvbSBydW5uaW5nIHRlcm1pbmFscywgd2hpY2ggdGhlIGFwcCBkZWxpYmVyYXRlbHkga2VlcHMgbW91bnRlZCB3aGlsZSBoaWRkZW4uIiwiUmV1c2luZyB0aGUgY29tbWFuZCBwYWxldHRlIGFzIHRoZSBzdGFydCBtZW51IG1heSByZXF1aXJlIGNoYW5naW5nIHRoZSBwYWxldHRlIG9yIFV0aWxpdGllcyBtZW51OyBidWlsZGluZyBhIHNlcGFyYXRlIGxpc3QgaW5zdGVhZCB3b3VsZCBsZXQgY29tbWFuZHMgZHJpZnQuIiwiSGlkaW5nIHRoZSBmb290ZXIgYWxzbyBoaWRlcyB0aGUgc2lkZWJhciB0b2dnbGUsIHNvIHVzZXJzIHdobyByZWx5IG9uIHRoYXQgdmlzaWJsZSBjb250cm9sIG11c3QgdXNlIHRoZSB6ZW4gZXhpdCBvciBDdHJsXHUwMDJCQiB0byBnZXQgdGhlIHNpZGViYXIgYmFjay4iLCJBZGRpbmcgcGVyLWNvbW1hbmQgY29tcGxldGlvbiByZXF1aXJlcyBjaGFuZ2luZyBob3cgQ29uc29sZXMgc3RhcnQgKGFuIGluaXQgaG9vayBwZXIgc2hlbGwpLCBhbmQgdGhlIGFwcFx1MDAyN3MgY3VycmVudCBsYXVuY2ggcnVsZXMgYXJlIHBpbm5lZCBieSB0ZXN0cywgc28gdGhlIGNoYW5nZSByaXNrcyBhbHRlcmluZyBvciBicmVha2luZyBzaGVsbCBzdGFydHVwLiIsIlRvZGF5IG5vIENvbnNvbGUgZW1pdHMgY29tcGxldGlvbiBtYXJrcywgc28gZWFjaCBpbi11c2Ugc2hlbGwgbmVlZHMgYW4gaW5pdCBob29rOyBpZiBhIGhvb2sgZmFpbHMgdG8gbG9hZCwgdGhhdCBDb25zb2xlIHNpbGVudGx5IHNob3dzIG5vIHZlcmRpY3Qgd2hpbGUgb3RoZXJzIGRvLiIsIldTTCBjdXJyZW50bHkgc3RhcnRzIHRoZSBkaXN0cm9cdTAwMjdzIGRlZmF1bHQgc2hlbGwsIHNvIHBlci1jb21tYW5kIGNvbXBsZXRpb24gYXNzdW1lcyBiYXNoOyBhIGRpc3RybyB0aGF0IGRlZmF1bHRzIHRvIHpzaCB3b3VsZCBuZWVkIGEgZGlmZmVyZW50IGhvb2sgYW5kIG1heSBzaG93IG5vIHZlcmRpY3QgdW50aWwgaGFuZGxlZC4iLCJPUyBub3RpZmljYXRpb25zIG5lZWQgdGhlIFRhdXJpIG5vdGlmaWNhdGlvbiBwbHVnaW4gb3IgZGlyZWN0IFdpblJUL0NPTSBpbnRlZ3JhdGlvbiBwbHVzIGEgY2FwYWJpbGl0eTsgdGhlIGFwcCBoYXMgb25seSBjb3JlIGFuZCBkaWFsb2cgcGVybWlzc2lvbnMgdG9kYXksIGFuZCB0aGUgT1Mgb3IgdGhlIHVzZXIgbWF5IGJsb2NrIG5vdGlmaWNhdGlvbnMuIiwiRm9yIGEgQ29uc29sZSBjb21tYW5kLCB0aGUgbWludXRlIGFuZCB0aGUgZmluaXNoIGFyZSBvYnNlcnZlZCBpbiB0aGUgYnJvd3NlciB3aGlsZSBSdXN0IGZvcndhcmRzIHJhdyBieXRlczsgbm90aWZ5aW5nIGZyb20gUnVzdCBmb3IgQ29uc29sZSBjb21tYW5kcyBuZWVkcyB0aGUgVUkgdG8gdGVsbCBSdXN0IHdoZW4gdGhlIGNvbW1hbmQgZmluaXNoZXMgYW5kIGhvdyBsb25nIGl0IHJhbiwgdW5sZXNzIG1hcmsgcGFyc2luZyBtb3ZlcyBpbnRvIFJ1c3QuIiwiTm8gdGFzayBzdGFydCB0aW1lIGlzIHN0b3JlZCB0b2RheTsgUnVzdCBtdXN0IHJlY29yZCB0aGUgc3Bhd24gdGltZSB0byBhcHBseSB0aGUgb25lLW1pbnV0ZSBydWxlLCBhbmQgYSBtaXNzZWQgb3IgbGF0ZSB0aW1lc3RhbXAgY291bGQgbWlzY2xhc3NpZnkgYSB0YXNrLiIsIlRoZSBiYWRnZSBpcyBjb25maXJtZWQgYXMgdGhlIHplbiBzdHJpcFx1MDAyN3MgbGl2ZSBjb3VudCwgc28gdGhlIGVhcmxpZXIgYW1iaWd1aXR5IG92ZXIgYSBXaW5kb3dzIHRhc2tiYXIgaWNvbiBvdmVybGF5IGlzIGNsb3NlZCBhbmQgbm8gb3ZlcmxheSBwZXJtaXNzaW9uIGlzIG5lZWRlZDsgdGhlIHJlbWFpbmluZyBjb3VudCBiZWhhdmlvdXIgZGVwZW5kcyBvbiB0aGUgZXhpc3RpbmcgcnVubmluZy1zdGF0ZSBkZWZpbml0aW9uLCBpbmNsdWRpbmcgd2hldGhlciBkZXRhY2hlZCB0ZXJtaW5hbHMgYXJlIGNvdW50ZWQuIl0sInRlbnNpb25zIjpbeyJyZXF1aXJlbWVudHMiOlsiUjEiLCJSMyJdLCJzY2VuYXJpbyI6IkEgdXNlciB3aXRoIGZvdXIgd29ya3NwYWNlcyBhbmQgdHdlbHZlIG9wZW4gdGVybWluYWxzIGV4cGVjdHMgdGhlIHRhc2tiYXIgdG8gc2hvdyBhbGwgdHdlbHZlIHJ1bm5pbmcgdGVybWluYWxzLCBidXQgdGhlIHplbiBzdXJmYWNlIGlzIG1lYW50IHRvIHN0YXkgbWluaW1hbDsgc2hvd2luZyBhbGwgdHdlbHZlLCBncm91cGVkIGJ5IGZvdXIgd29ya3NwYWNlcywgbWFrZXMgdGhlIHRhc2tiYXIgZG9taW5hdGUgdGhlIHNjcmVlbiBhbmQgdW5kZXJjdXRzIHRoZSBkaXN0cmFjdGlvbi1mcmVlIGdvYWwuIn0seyJyZXF1aXJlbWVudHMiOlsiUjIiLCJSMSJdLCJzY2VuYXJpbyI6IkxlYXZpbmcgemVuIG1vZGUgbXVzdCBzdGF5IHZpc2libGUsIGJ1dCBSMSB3YW50cyB0aGUgd2luZG93IHN0cmlwcGVkIG9mIGNocm9tZTsgYSBsYXJnZSBwZXJtYW5lbnQgZXhpdCBjb250cm9sIGVhdHMgaW50byB0aGUgbWluaW1hbCBzdXJmYWNlIHdoaWxlIGEgdGlueSBvbmUgcmlza3MgYmVjb21pbmcgaGFyZCB0byBmaW5kLiJ9LHsicmVxdWlyZW1lbnRzIjpbIlIzIiwiUjYiXSwic2NlbmFyaW8iOiJSMyBrZWVwcyB0aGUgdGFza2JhciB0byBydW5uaW5nIHRlcm1pbmFscyBzbyBpdCBzdGF5cyBhIHNob3J0IGxpc3QsIHdoaWxlIFI2IG5vdyByZXBvcnRzIGV2ZXJ5IGZpbmlzaGVkIENvbnNvbGUgY29tbWFuZDsgc3VyZmFjaW5nIHRob3NlIGNvbXBsZXRpb25zIGluIHRoZSBzYW1lIHN0cmlwIGFkZHMgZW50cmllcyBmb3Igd29yayB0aGF0IGlzIG5vIGxvbmdlciBydW5uaW5nIGFuZCBwdXNoZXMgdGhlIHRhc2tiYXIgdG93YXJkIHRoZSBjbHV0dGVyIHplbiBtb2RlIGlzIG1lYW50IHRvIHJlbW92ZS4ifSx7InJlcXVpcmVtZW50cyI6WyJSMSIsIlI3Il0sInNjZW5hcmlvIjoiUjEga2VlcHMgdGhlIHplbiBzdXJmYWNlIG1pbmltYWwsIHdoaWxlIFI3IGFkZHMgYSBiYWRnZSB0aGF0IHVwZGF0ZXMgYXMgZXZlcnkgdGVybWluYWwgc3RhcnRzIGFuZCBmaW5pc2hlczsgYW4gYWx3YXlzLXZpc2libGUgbGl2ZSBjb3VudCBkcmF3cyB0aGUgZXllIGFuZCBjYW4gbWFrZSB0aGUgZm9jdXNlZCBsYXlvdXQgZmVlbCBidXNpZXIgdGhhbiB0aGUgbm9ybWFsIG9uZS4ifSx7InJlcXVpcmVtZW50cyI6WyJSMSIsIlI4Il0sInNjZW5hcmlvIjoiWmVuIG1vZGUgc3RyaXBzIHRoZSB3aW5kb3cgb2YgY2hyb21lIHRvIGhlbHAgdGhlIHVzZXIgZm9jdXMsIGJ1dCBhIG9uZS1taW51dGUgT1Mgbm90aWZpY2F0aW9uIGZvciBhIGZpbmlzaGVkIHRhc2sgY2FuIHBvcCBvdmVyIHRoZSB3aW5kb3cgYW5kIHB1bGwgdGhlbSBvdXQgb2YgdGhhdCBmb2N1czsgc2lsZW5jaW5nIG5vdGlmaWNhdGlvbnMgaW4gemVuIG1vZGUgd291bGQgZGVmZWF0IHRoZSBwb2ludCBvZiBhbGVydGluZyB0aGVtIHRvIGxvbmctcnVubmluZyB3b3JrLiJ9XSwiZ2xvc3NhcnkiOlsiWmVuIG1vZGU6IGEgbWluaW1hbCBhcHAgbGF5b3V0IHRoYXQgaGlkZXMgdGhlIG5vcm1hbCBjaHJvbWUgYW5kIGtlZXBzIG9uZ29pbmcgd29yayBhbmQgaW1wb3J0YW50IGNvbW1hbmRzIHJlYWNoYWJsZS4iLCJDaHJvbWU6IHRoZSBhcHBcdTAwMjdzIHN1cnJvdW5kaW5nIGludGVyZmFjZSwgc3VjaCBhcyB0aGUgdG9wIGJhciwgc2lkZWJhci9yYWlsLCBnaXQgYmFyIGFuZCBmb290ZXIuIiwiVGFza2JhcjogdGhlIHplbi1tb2RlIHN0cmlwIHRoYXQgbGlzdHMgZXZlcnkgd29ya3NwYWNlXHUwMDI3cyBydW5uaW5nIHRlcm1pbmFscywgZ3JvdXBlZCBieSB3b3Jrc3BhY2UuIiwiVGFza2JhciBiYWRnZTogdGhlIHplbiB0YXNrYmFyXHUwMDI3cyBvd24gc21hbGwgZHluYW1pYyBpbmRpY2F0b3Igc2hvd2luZyB0aGUgbGl2ZSBudW1iZXIgb2YgcnVubmluZyB0ZXJtaW5hbHMgaW4gZWFjaCB3b3Jrc3BhY2UgZ3JvdXAsIGNvbmZpcm1lZCBhcyB0aGUgc3RyaXAgaXRzZWxmIHJhdGhlciB0aGFuIGEgV2luZG93cyB0YXNrYmFyIGljb24gb3ZlcmxheS4iLCJTdGFydCBtZW51OiB0aGUgemVuLW1vZGUgbGlzdCBvZiBpbXBvcnRhbnQgY29tbWFuZHMuIiwiQ29uc29sZTogdGhlIGFwcFx1MDAyN3MgcGxhaW4gaW50ZXJhY3RpdmUgc2hlbGwsIHdoZXJlIHRoZSBhcHAgc2VlcyBvbmx5IHRoZSBzaGVsbCBwcm9jZXNzIGFuZCBub3QgdGhlIGNvbW1hbmRzIHR5cGVkIGluc2lkZSBpdC4iLCJTaGVsbCBpbnRlZ3JhdGlvbjogc2hlbGwtZW1pdHRlZCBtYXJrcyAoT1NDIDEzMywgb3IgT1NDIDYzMyBmb3IgdGhlIFBvd2VyU2hlbGwgdmFyaWFudCkgdGhhdCB0ZWxsIHRoZSBhcHAgd2hlbiBlYWNoIGNvbW1hbmQgc3RhcnRzIGFuZCBlbmRzIGFuZCB3aGF0IGl0cyBleGl0IGNvZGUgd2FzLiIsIkNvbXBsZXRpb24gcmVwb3J0OiB0aGUgaW4tYXBwIGluZGljYXRpb24gdGhhdCBhIENvbnNvbGUgY29tbWFuZCBvciB0ZXJtaW5hbCBwcm9jZXNzIGZpbmlzaGVkLCB3aXRoIHN1Y2Nlc3Mgb3IgZmFpbHVyZSB3aGVuIHRoZSBleGl0IGNvZGUgaXMga25vd24uIiwiT1Mgbm90aWZpY2F0aW9uOiBhIG5vdGlmaWNhdGlvbiByYWlzZWQgdGhyb3VnaCB0aGUgb3BlcmF0aW5nIHN5c3RlbVx1MDAyN3Mgb3duIG5vdGlmaWNhdGlvbiBzeXN0ZW0sIG91dHNpZGUgdGhlIGFwcCB3aW5kb3cuIiwiTG9uZy1ydW5uaW5nIHRhc2s6IGEgdGFzayB0aGF0IGhhcyBiZWVuIHJ1bm5pbmcgZm9yIGF0IGxlYXN0IG9uZSBtaW51dGUgYmVmb3JlIGl0IGZpbmlzaGVzLiJdfQ==--\u003E",
   "packId": "tauri-desktop-app",
   "status": "running",
-  "currentStage": "define",
+  "currentStage": "prove",
   "stages": {
-    "define": "pending",
-    "design": "pending",
-    "build": "pending",
-    "challenge": "pending",
-    "prove": "pending"
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "running"
   },
-  "defineRound": 1,
-  "designRound": 1,
-  "buildRound": 1,
-  "slicesDone": 0,
-  "sliceReports": [],
-  "revisionsUsed": 0,
+  "defineRound": 4,
+  "designRound": 4,
+  "buildRound": 4,
+  "sliceHash": "1CD214CEAA6FE325",
+  "slicesDone": 2,
+  "sliceReports": [
+    {
+      "summary": "Slice 1 of 2 for zen mode: added the Ctrl\u002BAlt\u002BZ zen-toggle shortcut to the shared registry (AppShortcutId, APP_SHORTCUTS, matchShortcut) and extended the existing shortcut tests (7 shortcuts now); proved TerminalHost forwards it from a focused terminal. Added src/features/zen/zenGroups.ts, one pure linear helper that derives running/starting/detached terminals grouped in workspace order and omits empty workspaces, plus its tests. Added the lazy-ready ZenTaskbar component and its CSS module: one always-visible Start menu control (opens the existing palette), every workspace\u0027s live terminal entries grouped by workspace with StatusDot and the state written as text, a non-blocking empty state, arrow/Tab keyboard reach, no focus stealing, no polling and memoised grouping. App.tsx wiring (zen state, hiding chrome, palette Enter/Exit action, shortcut branch) is slice 2 and was deliberately not changed here. npm run lint and npm run build pass; the full window suite ran 1132 tests with 1131 passing and one pre-existing unrelated failure in src/App.version.test.tsx (it hard-codes 2.6.0 while the repo is 2.7.5; package.json was not touched).",
+      "tests": [
+        {
+          "name": "R2: maps Ctrl\u002BAlt\u002BZ to the zen toggle and leaves the six existing shortcuts unchanged",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: near misses such as Ctrl\u002BZ, Ctrl\u002BShift\u002BZ or Ctrl\u002BAlt\u002BShift\u002BZ are not the zen toggle",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R6: F5 is the app toggle and refresh has no key at all",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R2: hands Ctrl\u002BAlt\u002BZ to the window so the zen toggle works while the terminal has focus",
+          "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R3/A3: lists only running, starting or detached terminals and groups them in workspace order",
+          "file": "src/features/zen/zenGroups.test.ts",
+          "requirements": [
+            "R3",
+            "A3"
+          ]
+        },
+        {
+          "name": "A3: omits a workspace with no live terminal so it leaves no empty group",
+          "file": "src/features/zen/zenGroups.test.ts",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "R3: excludes stopping, exited and failed-to-start terminals but keeps the live ones around them",
+          "file": "src/features/zen/zenGroups.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: includes workspaces other than the current one and ends with an empty list when nothing runs",
+          "file": "src/features/zen/zenGroups.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: taskbar entries carry only the workspace and terminal name, never command output or environment",
+          "file": "src/features/zen/zenGroups.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R1: shows the zen surface with its Start menu control and the live terminal entries",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R2: keeps the Start menu reachable with an empty taskbar and opens the palette only when chosen",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R3: groups every workspace\u0027s terminals, including workspaces other than the one on screen",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: choosing an entry asks the app to switch workspace and show that terminal",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: a terminal that finishes drops off without disturbing the others",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: a state update does not steal focus from an entry the user is on",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: shows an empty state instead of disappearing when nothing runs or no workspace is open",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: reaches every entry with the arrow keys and writes each state as text, not only colour",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R4: the single Start menu control is the only command surface the taskbar adds",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "A3: derives the groups once per workspace/state change and schedules no timer",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Built revision 1 of zen mode inside the existing decorated window. src/shared/shortcuts.ts registers Ctrl\u002BAlt\u002BZ as toggleZen. App.tsx holds one session-only zen boolean, adds Enter/Exit zen mode to the same paletteActions list the palette and start menu share, and wraps TopBar, Sidebar, GitBar and AppFooter in display:contents wrappers that stay mounted and become hidden together in zen. The lazy ZenTaskbar strip renders at the bottom of the shell only while zen is on, derived from the live launcher state via the pure memoized zenGroups helper, grouped by workspace with StatusDot plus readable state text, an empty state, a Start menu control, and a selection path identical to the Sidebar\u0027s (clearEditorSelection -\u003E selectTerminal -\u003E touchWorkspace -\u003E setView). No terminal is started, stopped, unmounted or duplicated, nothing is polled or persisted, and no Rust, Tauri config, capability, dependency or window API is touched. Added the AppZenLayout and AppZenShortcut suites; the earlier slice\u0027s ZenShortcut, ZenGroups and ZenTaskbar suites still pass.",
+      "tests": [
+        {
+          "name": "R1/A1: zen hides the four chrome regions together and keeps the same work mounted and visible",
+          "file": "src/App.layout.test.tsx",
+          "requirements": [
+            "R1",
+            "A1"
+          ]
+        },
+        {
+          "name": "R1: zen keeps an active Console visible instead of switching to a terminal",
+          "file": "src/App.layout.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1/R3: with no repository the missing git bar leaves no gap and an empty taskbar still shows its empty state",
+          "file": "src/App.layout.test.tsx",
+          "requirements": [
+            "R1",
+            "R3"
+          ]
+        },
+        {
+          "name": "R2/A4: with an empty taskbar the visible Start menu stays reachable and holds the Exit zen command",
+          "file": "src/App.layout.test.tsx",
+          "requirements": [
+            "R2",
+            "A4"
+          ]
+        },
+        {
+          "name": "R2: pressing the zen shortcut twice quickly ends in the normal layout, not a half-toggled state",
+          "file": "src/App.layout.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R3: lists terminals of workspaces other than the one on screen and switches to the chosen one",
+          "file": "src/App.layout.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: with no workspace open the empty taskbar is shown instead of a blank or blocking canvas",
+          "file": "src/App.layout.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R4: the start menu lists the same commands as the non-zen palette at that moment",
+          "file": "src/App.layout.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: choosing a command from the zen start menu closes it and runs that command",
+          "file": "src/App.layout.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: with no workspace open a query that matches nothing shows an empty message",
+          "file": "src/App.layout.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R5: toggling zen changes only what the window renders, never the window itself",
+          "file": "src/App.layout.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "A2: zen starts off, is never saved, and a restart shows the normal layout again",
+          "file": "src/App.layout.test.tsx",
+          "requirements": [
+            "A2"
+          ]
+        },
+        {
+          "name": "R2: Ctrl\u002BAlt\u002BZ turns zen on and off, and a double press ends in the normal layout",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: the zen shortcut reaches the app from a focused terminal",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R4/A4: the palette offers Enter zen while off and Exit zen while on, and choosing either switches the layout",
+          "file": "src/App.shortcuts.test.tsx",
+          "requirements": [
+            "R4",
+            "A4"
+          ]
+        },
+        {
+          "name": "R1: shows the zen surface with its Start menu control and the live terminal entries",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R2: keeps the Start menu reachable with an empty taskbar and opens the palette only when chosen",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R3: groups every workspace\u0027s terminals, including workspaces other than the one on screen",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: choosing an entry asks the app to switch workspace and show that terminal",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: a terminal that finishes drops off without disturbing the others",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: a state update does not steal focus from an entry the user is on",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: shows an empty state instead of disappearing when nothing runs or no workspace is open",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: reaches every entry with the arrow keys and writes each state as text, not only colour",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R4: the single Start menu control is the only command surface the taskbar adds",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "A3: derives the groups once per workspace/state change and schedules no timer",
+          "file": "src/features/zen/ZenTaskbar.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "R3/A3: lists only running, starting or detached terminals and groups them in workspace order",
+          "file": "src/features/zen/zenGroups.test.ts",
+          "requirements": [
+            "R3",
+            "A3"
+          ]
+        },
+        {
+          "name": "A3: omits a workspace with no live terminal so it leaves no empty group",
+          "file": "src/features/zen/zenGroups.test.ts",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "R3: excludes stopping, exited and failed-to-start terminals but keeps the live ones around them",
+          "file": "src/features/zen/zenGroups.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: includes workspaces other than the current one and ends with an empty list when nothing runs",
+          "file": "src/features/zen/zenGroups.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: taskbar entries carry only the workspace and terminal name, never command output or environment",
+          "file": "src/features/zen/zenGroups.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R2: maps Ctrl\u002BAlt\u002BZ to the zen toggle and leaves the six existing shortcuts unchanged",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: near misses such as Ctrl\u002BZ, Ctrl\u002BShift\u002BZ or Ctrl\u002BAlt\u002BShift\u002BZ are not the zen toggle",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: hands Ctrl\u002BAlt\u002BZ to the window so the zen toggle works while the terminal has focus",
+          "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        }
+      ],
+      "kickbacks": []
+    }
+  ],
+  "revisionsUsed": 3,
   "requirementKickbacks": 0,
-  "planReviewRounds": 0,
-  "planConflictHashes": [],
+  "planReviewRounds": 1,
+  "planConflictHashes": [
+    "903DDC482518C8F1",
+    "0D2E4C15A08CBD82"
+  ],
   "sizeApproved": false,
   "lastPlanConflicts": [],
-  "planRounds": [],
-  "planCheck": "notChecked",
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2026-12-03T06:34:40.1719942+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R2",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src/App.tsx:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src/App.tsx:; the scope is src/App.tsx, src/App.module.css, src/App.layout.test.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/features/zen/**, src/features/terminals/TerminalHost.shortcuts.test.tsx, package.json, package-lock.json, src-tauri/Cargo.toml, src-tauri/Cargo.lock, src-tauri/tauri.conf.json, src/App.version.test.tsx."
+        },
+        {
+          "requirement": "R2",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src/App.module.css:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src/App.module.css:; the scope is src/App.tsx, src/App.module.css, src/App.layout.test.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/features/zen/**, src/features/terminals/TerminalHost.shortcuts.test.tsx, package.json, package-lock.json, src-tauri/Cargo.toml, src-tauri/Cargo.lock, src-tauri/tauri.conf.json, src/App.version.test.tsx."
+        },
+        {
+          "requirement": "R2",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src/shared/shortcuts.ts:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src/shared/shortcuts.ts:; the scope is src/App.tsx, src/App.module.css, src/App.layout.test.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/features/zen/**, src/features/terminals/TerminalHost.shortcuts.test.tsx, package.json, package-lock.json, src-tauri/Cargo.toml, src-tauri/Cargo.lock, src-tauri/tauri.conf.json, src/App.version.test.tsx."
+        },
+        {
+          "requirement": "R2",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src/features/terminals/TerminalHost.shortcuts.test.tsx:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src/features/terminals/TerminalHost.shortcuts.test.tsx:; the scope is src/App.tsx, src/App.module.css, src/App.layout.test.tsx, src/App.shortcuts.test.tsx, src/shared/shortcuts.ts, src/shared/shortcuts.test.ts, src/features/zen/**, src/features/terminals/TerminalHost.shortcuts.test.tsx, package.json, package-lock.json, src-tauri/Cargo.toml, src-tauri/Cargo.lock, src-tauri/tauri.conf.json, src/App.version.test.tsx."
+        }
+      ],
+      "resolution": "Sent back to the architect, who revised the design to settle it."
+    },
+    {
+      "number": 2,
+      "at": "2026-12-03T06:41:33.8753331+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R2",
+          "against": "USR-001",
+          "kind": "rule",
+          "owner": "design",
+          "why": "USR-001 requires the jattac frontend packages to be used in preference to native UI elements for any control performing the same function, but the design states it will use the app\u0027s native-button plus CSS-module pattern for the zen Start/Exit and taskbar entries and adds no package.",
+          "evidence": "USR-001: \u0027For the frontend use the following npm i jattac.libs.web.zest-responsive-layout, ... zest-tabs, ... zest-button, ... jattac.libs.web.overflow-menu ... in preference of any other components or native ui elements that may perform the same function\u0027. Design summary: \u0027UI primitives follow the app\u0027s existing native-button plus CSS-module pattern (as TopBar/AppFooter do); no npm package is added, and the jattac packages already installed cover tab sets, page layout and polling, none of which this grouped strip needs.\u0027"
+        },
+        {
+          "requirement": "R5",
+          "against": "design",
+          "kind": "untestable",
+          "owner": "requirements",
+          "why": "R5\u0027s acceptance requires the real OS window to keep its decorations and be movable, resizable, minimisable and closable while zen is on; the design assigns R5 to AppZenLayoutTests, a window test that cannot exercise OS-level window behaviour, and touches no window code, so no automated test can prove that acceptance line and QA could never accept it.",
+          "evidence": "R5: \u0027With zen mode on, the OS window keeps its normal decorations and can be moved, resized, minimised and closed.\u0027 Design components: AppZenLayoutTests at src/App.layout.test.tsx with \u0027requirements\u0027: [\u0027R1\u0027, \u0027R2\u0027, \u0027R3\u0027, \u0027R4\u0027, \u0027R5\u0027, \u0027A1\u0027, \u0027A2\u0027]; design summary: \u0027no Rust, Tauri config, capability, CSP, dependency, lockfile or version file is touched\u0027."
+        }
+      ],
+      "resolution": "You chose: Change the requirement to fit The next check found the plan consistent."
+    },
+    {
+      "number": 3,
+      "at": "2026-12-03T07:13:49.7860257+00:00",
+      "outcome": "consistent",
+      "conflicts": [],
+      "resolution": ""
+    }
+  ],
+  "planCheck": "consistent",
   "planWaivedRules": [],
   "setAsideRequirements": [],
   "reusedChecks": {},
@@ -44,21 +524,59 @@
   "specialistsDone": [],
   "specialistCallbacks": 0,
   "specialistHashes": {},
-  "ran": [],
-  "accepted": {},
-  "extraRounds": 0,
-  "queueIds": [],
-  "itemShift": 0,
-  "passStamps": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r4-add4.json",
+    "design/architect": "artifacts/02-design/architect-r4.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r4.json",
+    "design/arbiter": "artifacts/02-design/arbiter-r4.json",
+    "build/developer": "artifacts/03-build/developer-r4.json",
+    "challenge/security": "artifacts/04-challenge/security-r4.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r1.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r4.json"
+  },
+  "extraRounds": 2,
+  "queueIds": [
+    "QA-1",
+    "QA-2",
+    "QA-9"
+  ],
+  "focusFindingId": "QA-9",
+  "itemShift": 2,
+  "passStamps": {
+    "src/App.layout.test.tsx": "30554:639318818227178739",
+    "src/App.module.css": "1314:639318796239242359",
+    "src/App.shortcuts.test.tsx": "44309:639318797680976924",
+    "src/App.tsx": "61206:639318796181262799",
+    "src/features/terminals/TerminalHost.shortcuts.test.tsx": "4962:639318790726322673",
+    "src/features/zen/zenGroups.test.ts": "3993:639318825297429070",
+    "src/features/zen/zenGroups.ts": "1531:639318790799299042",
+    "src/features/zen/ZenTaskbar.module.css": "2134:639318791357748086",
+    "src/features/zen/ZenTaskbar.test.tsx": "7430:639318825367444078",
+    "src/features/zen/ZenTaskbar.tsx": "4957:639318791266346183",
+    "src/shared/shortcuts.test.ts": "6535:639318790665927886",
+    "src/shared/shortcuts.ts": "2768:639318790462135564"
+  },
   "scopeRestored": [],
+  "configStamp": "639316131544266819",
   "scopePush": false,
   "acceptCut": false,
-  "hostStamps": {},
+  "hostStamps": {
+    "QA-1": "28159:639318798360989275",
+    "QA-2": "28159:639318798360989275",
+    "QA-9": "3251:639318790927806755"
+  },
   "verifying": [],
   "settled": 0,
   "confirmedSettles": 0,
   "falseSettles": 0,
-  "preflightCalls": 0,
+  "preflightCalls": 1,
   "groupRiders": [],
   "groupHits": 0,
   "groupMisses": 0,
@@ -67,31 +585,681 @@
   "scopedFiles": 0,
   "provedChecks": [],
   "buildRanSincePass": false,
-  "fixFiles": {},
+  "fixFiles": {
+    "QA-1": [
+      "src/App.layout.test.tsx"
+    ],
+    "QA-2": [
+      "src/App.layout.test.tsx"
+    ],
+    "QA-9": [
+      "src/features/zen/zenGroups.test.ts",
+      "src/features/zen/ZenTaskbar.test.tsx"
+    ]
+  },
   "acceptedByYou": [],
-  "appAcceptsLoaded": false,
+  "appAcceptsLoaded": true,
   "claimedBuilt": [],
   "confirmedBuilt": 0,
   "builtWrong": 0,
-  "canaryPasses": 0,
+  "canaryPasses": 1,
   "parked": [],
-  "reviewPasses": 0,
-  "costUsd": 0,
+  "reviewPasses": 4,
+  "costUsd": 0.5888198520000002,
   "budgetUsd": 10,
-  "agentCalls": 0,
-  "modelCalls": {},
+  "agentCalls": 23,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 23
+  },
   "startedAt": "2026-12-03T06:13:13.6314685+00:00",
-  "updatedAt": "2026-12-03T06:13:40.489165+00:00",
-  "findings": [],
-  "lastChecks": [],
-  "checkPassedOn": {},
-  "checkFailedOn": {},
+  "updatedAt": "2026-12-03T08:21:48.8846482+00:00",
+  "findings": [
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "R1",
+      "severity": "blocking",
+      "description": "R1 requires the current work - terminal, Console or editor - to stay visible and usable in zen. Editor work is untested, so hiding or replacing an editor when zen turns on would pass the suite.",
+      "file": "src/App.layout.test.tsx",
+      "line": 392,
+      "evidence": "The only \u0027work stays visible in zen\u0027 tests cover a terminal (line 371) and a Console (line 392); no test opens an editor and then turns zen on, and no editor suite mentions zen. The editor branch of R1 acceptance 2 and the R1 edge case \u0027Console or editor\u0027 is unproven.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 2,
+      "note": "src/App.layout.test.tsx:423 now opens an editor via Utilities \u003E Editor, enters zen, and asserts the editor surface still shows its content and the \u0027Editor actions\u0027 toolbar is present with no terminal started. That test runs and passes in the full zen suite (52 tests across the four touched suites).",
+      "repeats": 0
+    },
+    {
+      "id": "QA-2",
+      "source": "qa",
+      "cites": "R3",
+      "severity": "blocking",
+      "description": "The R3 edge case says choosing a taskbar entry must not stop, restart, unmount or duplicate any other running terminal. A switch that remounted the previous terminal or called restartTerminal would not fail this test.",
+      "file": "src/App.layout.test.tsx",
+      "line": 440,
+      "evidence": "The R3 switch test asserts only that host-b1 is visible and that startTerminal/stopTerminal were not called (lines 459-462). It never asserts the previously running host-t1 stays mounted and no duplicate host appears, and it never checks restartTerminal.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 3,
+      "note": "src/App.layout.test.tsx:491 captures const previousHost = screen.getByTestId(\u0027host-t1\u0027) before the switch; line 502 asserts screen.getByTestId(\u0027host-t1\u0027)).toBe(previousHost) (same node, not remounted), getAllByTestId(\u0027host-t1\u0027) and (\u0027host-b1\u0027) each have length 1 (no duplicate), and startTerminal, stopTerminal and restartTerminal (line 507) are all not called. Ran the six zen suites (App.layout, App.shortcuts, ZenTaskbar, zenGroups, shortcuts, TerminalHost.shortcuts): 98 tests pass.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-3",
+      "source": "qa",
+      "cites": "R2",
+      "severity": "advisory",
+      "description": "R2 acceptance 4 requires both ways back to work when every workspace is closed; exiting zen from the zero-workspace state is untested.",
+      "file": "src/App.layout.test.tsx",
+      "line": 465,
+      "evidence": "The no-workspace zen test enters zen with apps=[] but only checks the empty taskbar; it never leaves zen. The R2/A4 exit test (line 414) uses a view with a saved workspace on Home, not the \u0027every workspace is closed\u0027 state.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-4",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "advisory",
+      "description": "R4 acceptance 4 and the no-workspace edge case are only partly asserted; stronger assertions that the taskbar/work are untouched and the initial no-workspace command set is shown would close them.",
+      "file": "src/App.layout.test.tsx",
+      "line": 502,
+      "evidence": "The zen start-menu tests check the list matches the non-zen palette (line 476), that choosing Help closes it (line 502), and the empty-match message with apps=[] (line 515). None asserts that opening/closing the menu leaves taskbar entries and ongoing work unchanged, nor what commands are offered with no workspace before a query is typed.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-5",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "advisory",
+      "description": "R5 acceptance 2 and 3 (same decorated window, no new window configuration, capability or permission) are proven only by the untouched diff, not by a test; a later config or capability edit for zen would not fail the suite.",
+      "file": "src/App.layout.test.tsx",
+      "line": 527,
+      "evidence": "The R5 test only checks window.innerWidth/innerHeight/screenX/screenY and that startTerminal/stopTerminal counts do not change. No test reads tauri.conf.json for a standard decorated window or capabilities/default.json for no added permission.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-6",
+      "source": "qa",
+      "cites": "R3",
+      "severity": "advisory",
+      "description": "The volume, performance and reliability checks in nonFunctional are not exercised at their stated sizes; scale and repeated-toggle behaviour are untested.",
+      "file": "src/features/zen/zenGroups.test.ts",
+      "line": 15,
+      "evidence": "The largest taskbar input is 3 workspaces / 5 terminals (zenGroups.test.ts line 38) and the App-level switch test uses 2 terminals. There is no test with the stated 50 terminals across 10 workspaces, ten running terminals across a zen toggle, or twenty zen toggles with several terminals.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-7",
+      "source": "qa",
+      "cites": "A1",
+      "severity": "advisory",
+      "description": "A1 acceptance 1 and R1\u0027s mention of the collapsed rail are only partly characterized; a regression that unmounts a second opened terminal or leaves the rail visible would not be caught.",
+      "file": "src/App.layout.test.tsx",
+      "line": 371,
+      "evidence": "The R1/A1 characterization test opens a single terminal (t1) and uses an expanded sidebar only; it never opens two terminals to prove \u0027every opened terminal still mounted with exactly one visible\u0027, and never collapses to the rail before entering zen.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-web-tests",
+      "source": "check:tauri-web-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Window: tests, with coverage\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00272.7.5\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00222.7.5\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-rust-tests",
+      "source": "check:tauri-rust-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Core: tests\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\ntest runtime::tests::attach_replays_history_then_streams_via_the_sink ... ok\r\ntest update::tests::a_release_published_hours_after_the_last_check_is_found_without_a_restart ... ok\r\ntest update::tests::a_valid_manifest_is_accepted_and_the_checksum_normalised ... ok\r\ntest update::tests::a_newer_signed_release_is_found ... ok\r\ntest update::tests::auto_checks_are_rate_limited_and_respect_the_setting ... ok\r\ntest update::tests::an_oversized_manifest_is_refused ... ok\r\ntest update::tests::download_refuses_urls_outside_the_allowed_prefixes_before_any_request ... ok\r\ntest update::tests::installers_listed_under_the_old_project_name_are_still_accepted ... ok\r\ntest update::tests::manifests_that_could_lead_somewhere_else_are_refused ... ok\r\ntest runtime::tests::stopping_a_git_bash_terminal_kills_its_whole_tree ... ok\r\ntest runtime::tests::stop_kills_the_whole_tree_and_ends_stopped_not_red ... ok\r\ntest job::tests::taskkill_fallback_kills_the_tree ... ok\r\ntest update::tests::the_cache_holds_the_latest_found_update ... ok\r\ntest update::tests::the_embedded_public_key_is_a_valid_ed25519_key ... ok\r\ntest update::tests::redirects_are_followed_like_github_release_downloads ... ok\r\ntest update::tests::the_installer_runs_silently_closes_the_app_and_asks_to_relaunch ... ok\r\ntest runtime::tests::git_bash_runs_commands_in_the_project_folder_with_real_exit_codes ... ok\r\ntest update::tests::download_verifies_reports_progress_and_leaves_one_clean_file ... ok\r\ntest update::tests::the_official_base_and_prefix_point_at_this_projects_releases ... ok\r\ntest update::tests::versions_parse_and_compare ... ok\r\ntest update::tests::verify_file_catches_truncation_and_corruption ... ok\r\ntest update::tests::signatures_verify_only_for_the_right_key_and_the_exact_bytes ... ok\r\ntest job::tests::terminating_the_job_kills_parent_and_grandchild ... ok\r\ntest runtime::tests::t3_exit_code_is_reported ... ok\r\ntest git::tests::sync_stops_at_the_pull_when_diverged ... ok\r\ntest git::tests::sync_pulls_then_pushes ... ok\r\ntest runtime::tests::empty_command_opens_interactive_shell_that_accepts_input ... ok\r\ntest update::tests::missing_and_unreachable_servers_give_plain_messages ... ok\r\ntest runtime::tests::shell_exit_reaps_leftover_children ... ok\r\ntest runtime::tests::t2_echo_hello_exits_zero_and_shows_output ... ok\r\ntest runtime::tests::the_terminal_shell_overrides_the_default_and_a_missing_shell_fails_clearly ... ok\r\ntest runtime::tests::t4_unknown_command_is_nonzero_and_error_visible ... ok\r\ntest runtime::tests::exit_zero_with_stop_command_is_detached_and_stop_runs_the_command ... ok\r\n\r\nfailures:\r\n\r\n---- engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\u0027 (9924) panicked at src\\engine.rs:1341:9:\r\nassertion \u0060left == right\u0060 failed: {\u0022elapsed_ms\u0022:2082,\u0022ready\u0022:true,\u0022terminals\u0022:[{\u0022name\u0022:\u0022db\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022},{\u0022name\u0022:\u0022api\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022}]}\r\n  left: (Some(true), None)\r\n right: (Some(false), Some(\u0022api\u0022))\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n---- engine::tests::up_with_wait_times_out_and_names_who_is_not_ready stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_times_out_and_names_who_is_not_ready\u0027 (41372) panicked at src\\engine.rs:1406:18:\r\ncalled \u0060Option::unwrap()\u0060 on a \u0060None\u0060 value\r\n\r\n\r\nfailures:\r\n    engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\r\n    engine::tests::up_with_wait_times_out_and_names_who_is_not_ready\r\n\r\ntest result: FAILED. 287 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 29.54s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.02s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/0d7c4e11ed11c0be\\out\\tinkerdeck_lib-0d7c4e11ed11c0be.exe)\r\nerror: test failed, to rerun pass \u0060--lib\u0060",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-8",
+      "source": "qa",
+      "cites": "R3",
+      "severity": "advisory",
+      "description": "The taskbar\u0027s stated scale case (fifty terminals across ten workspaces, all reachable by scrolling) has no test; a regression that hid or paged overflow entries would still pass.",
+      "file": "src/features/zen/ZenTaskbar.test.tsx",
+      "line": 39,
+      "evidence": "The largest taskbar fixture is three entries (src/features/zen/ZenTaskbar.test.tsx:107); the App suites use at most two workspaces and two live terminals (src/App.layout.test.tsx:477). No test builds the requirement\u0027s fifty running terminals across ten workspaces, and nothing asserts every entry stays reachable by scrolling or that no entries are paged away. The volume acceptance line for the taskbar is therefore unproven (recorded advisory under this round\u0027s new-blocking rule).",
+      "status": "advisory",
+      "raisedRound": 2,
+      "repeats": 0
+    },
+    {
+      "id": "QA-9",
+      "source": "qa",
+      "cites": "USR-003",
+      "severity": "blocking",
+      "description": "The volume non-functional requirement (50 terminals across 10 workspaces, every entry reachable by scrolling, no paging) has no scale/edge-size test, so a silent per-strip limit would ship unnoticed. Add one test at that size asserting all 50 entries are present and none are paged away.",
+      "file": "src/features/zen/zenGroups.test.ts",
+      "line": 15,
+      "evidence": "The largest zenGroups case has 5 terminals across 2 workspaces (line 15) and the largest ZenTaskbar case has 3 entries; no test renders the volume acceptance\u0027s 50 running terminals across 10 workspaces. A cap such as terminals.slice(0, 20) in zenGroups.ts would leave every current test green, so the \u0027lists every running terminal without paging any away\u0027 and \u0027stays responsive at scale\u0027 acceptance is unproven.",
+      "status": "fixed",
+      "raisedRound": 3,
+      "fixedRound": 4,
+      "note": "src/features/zen/zenGroups.test.ts:42 builds 10 workspaces x 5 terminals and asserts zenGroups returns 10 groups with 5 terminals each and 50 unique terminal ids (no slice/dedup can pass). src/features/zen/ZenTaskbar.test.tsx:150 renders the same 50-across-10 shape and asserts getAllByRole button name /Space \\d\u002B: t\\d-\\d, Running/ has length 50, 10 groups, and the status reads \u002750 running terminals in 10 workspaces\u0027. A per-strip cap such as terminals.slice(0, 20) would now fail both tests. Both suites pass (zenGroups 6 tests, ZenTaskbar 11 tests) via vitest run.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-10",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "advisory",
+      "description": "R5 acceptance 1-2 (no native window-control API call, same decorated Tauri window, no new capability/permission) is only indirectly proven. Grep confirms no window API is imported anywhere in src today, so the code is correct; the proof is weak rather than missing. Advisory only.",
+      "file": "src/App.layout.test.tsx",
+      "line": 572,
+      "evidence": "The R5 test asserts window.innerWidth/innerHeight/screenX/screenY and start/stop call counts, but jsdom cannot move or resize the window, and it never spies on a Tauri window API or checks tauri.conf/capabilities. It would not fail if getCurrentWindow().setFullscreen(true) were added.",
+      "status": "advisory",
+      "raisedRound": 3,
+      "repeats": 0
+    },
+    {
+      "id": "QA-11",
+      "source": "qa",
+      "cites": "R2",
+      "severity": "advisory",
+      "description": "The R2 edge case \u0027leaving zen while a terminal is running keeps the terminal running\u0027 is functionally exercised by the R5 toggle test, but no test naming R2 asserts it. Behaviour is covered; the requirement naming is incomplete. Advisory only.",
+      "file": "src/App.layout.test.tsx",
+      "line": 390,
+      "evidence": "The R1/A1 test asserts stopTerminal was not called only while entering zen; after zenKey() exits it checks the host is still visible but not that stop/restart was avoided. The full enter\u002Bexit \u0027no start/stop\u0027 assertion lives in the R5 test (line 572), not an R2-named test.",
+      "status": "advisory",
+      "raisedRound": 3,
+      "repeats": 0
+    },
+    {
+      "id": "QA-12",
+      "source": "qa",
+      "cites": "USR-005",
+      "severity": "advisory",
+      "description": "The accessibility acceptance says \u0027Tab and arrow keys move through taskbar entries\u0027; only arrow/Home/End are tested. Native buttons are tabbable today, so this is an untested guarantee rather than a known break. Advisory only.",
+      "file": "src/features/zen/ZenTaskbar.test.tsx",
+      "line": 106,
+      "evidence": "The keyboard test covers ArrowRight, End and ArrowRight wrap only; no test presses Tab to reach the taskbar entries. Setting tabIndex={-1} on entries would keep the arrow test green while breaking Tab reachability.",
+      "status": "advisory",
+      "raisedRound": 3,
+      "repeats": 0
+    },
+    {
+      "id": "QA-13",
+      "source": "qa",
+      "cites": "R1",
+      "severity": "advisory",
+      "description": "R1\u0027s edge case \u0027chrome already absent leaves no empty gap\u0027 is structurally satisfied by the CSS but not directly asserted. Advisory only.",
+      "file": "src/App.layout.test.tsx",
+      "line": 441,
+      "evidence": "The \u0027no repository ... leaves no gap\u0027 test only asserts the git bar\u0027s controls are absent (chromeHidden) and the taskbar empty state shows; it cannot assert absence of an empty gap in jsdom. The no-gap property rests on .chrome{display:contents}/[hidden]{display:none} in App.module.css, not on an assertion.",
+      "status": "advisory",
+      "raisedRound": 3,
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.2303786,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.10931,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.0934244,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.08423,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0669107,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0745358,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.1304803,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.2301042,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 2.7.5 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 10.5977722,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@2.7.5 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.1041043,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 24.1461746,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\ndist/assets/julia-DuME0IfC.js              5.39 kB \u2502 gzip:   2.14 kB\r\ndist/assets/vbscript-BuJXcnF6.js           5.82 kB \u2502 gzip:   2.57 kB\r\ndist/assets/mirc-CjQqDB4T.js               5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/CommandPalette-BDeaOVAc.js     6.12 kB \u2502 gzip:   2.51 kB\r\ndist/assets/cobol-CWcv1MsR.js              6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js             6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js             6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js             6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js            6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js               7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js              7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js         7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js               7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js            7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js             8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js            8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-BTly_x-D.js              8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js               9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-qkWUtb42.js          10.48 kB \u2502 gzip:   3.83 kB\r\ndist/assets/HakiriSettings-B7gof4y2.js    10.80 kB \u2502 gzip:   3.28 kB\r\ndist/assets/clojure-BMjYHr_A.js           10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/GitDrawer-Caay1B6P.js         11.62 kB \u2502 gzip:   4.06 kB\r\ndist/assets/idl-BEugSyMb.js               11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-BFt0ZdO6.js              12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-DqlXRfrS.js              14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-BjVd30Sn.js              16.34 kB \u2502 gzip:   7.46 kB\r\ndist/assets/javascript-qCveANmP.js        17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-CWC08zk-.js              20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-D48J2VXT.js              22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js             22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-PdOOBTMZ.js              23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js            25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-DIPDO1Pk.js             26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js               27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-BcHJZXSj.js              28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-BlAP4ZDb.js              28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-B2JnTctm.js              30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js         31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-Bnh4dCbY.js              32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/sql-D0XecflT.js               37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/index-Dg8hyQqB.js             43.67 kB \u2502 gzip:  15.03 kB\r\ndist/assets/dist-DB5g6wXW.js              45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-C3gwcG_6.js              45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/dist-PX0lM5ey.js              50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js        55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-R_nCThUC.js              83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-DTLGh4-8.js              87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-BsABGw5c.js              98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-BJQUhN2i.js             103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-Uu3Xs9B7.js      364.83 kB \u2502 gzip: 117.55 kB\r\ndist/assets/index-C6Egiyu8.js            833.07 kB \u2502 gzip: 249.74 kB\r\n\u2713 built in 12.78s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 1.9556626,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 1.3345779,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.04s",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 55.0451877,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00272.7.5\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00222.7.5\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 30.8731912,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\ntest runtime::tests::attach_replays_history_then_streams_via_the_sink ... ok\r\ntest update::tests::a_release_published_hours_after_the_last_check_is_found_without_a_restart ... ok\r\ntest update::tests::a_valid_manifest_is_accepted_and_the_checksum_normalised ... ok\r\ntest update::tests::a_newer_signed_release_is_found ... ok\r\ntest update::tests::auto_checks_are_rate_limited_and_respect_the_setting ... ok\r\ntest update::tests::an_oversized_manifest_is_refused ... ok\r\ntest update::tests::download_refuses_urls_outside_the_allowed_prefixes_before_any_request ... ok\r\ntest update::tests::installers_listed_under_the_old_project_name_are_still_accepted ... ok\r\ntest update::tests::manifests_that_could_lead_somewhere_else_are_refused ... ok\r\ntest runtime::tests::stopping_a_git_bash_terminal_kills_its_whole_tree ... ok\r\ntest runtime::tests::stop_kills_the_whole_tree_and_ends_stopped_not_red ... ok\r\ntest job::tests::taskkill_fallback_kills_the_tree ... ok\r\ntest update::tests::the_cache_holds_the_latest_found_update ... ok\r\ntest update::tests::the_embedded_public_key_is_a_valid_ed25519_key ... ok\r\ntest update::tests::redirects_are_followed_like_github_release_downloads ... ok\r\ntest update::tests::the_installer_runs_silently_closes_the_app_and_asks_to_relaunch ... ok\r\ntest runtime::tests::git_bash_runs_commands_in_the_project_folder_with_real_exit_codes ... ok\r\ntest update::tests::download_verifies_reports_progress_and_leaves_one_clean_file ... ok\r\ntest update::tests::the_official_base_and_prefix_point_at_this_projects_releases ... ok\r\ntest update::tests::versions_parse_and_compare ... ok\r\ntest update::tests::verify_file_catches_truncation_and_corruption ... ok\r\ntest update::tests::signatures_verify_only_for_the_right_key_and_the_exact_bytes ... ok\r\ntest job::tests::terminating_the_job_kills_parent_and_grandchild ... ok\r\ntest runtime::tests::t3_exit_code_is_reported ... ok\r\ntest git::tests::sync_stops_at_the_pull_when_diverged ... ok\r\ntest git::tests::sync_pulls_then_pushes ... ok\r\ntest runtime::tests::empty_command_opens_interactive_shell_that_accepts_input ... ok\r\ntest update::tests::missing_and_unreachable_servers_give_plain_messages ... ok\r\ntest runtime::tests::shell_exit_reaps_leftover_children ... ok\r\ntest runtime::tests::t2_echo_hello_exits_zero_and_shows_output ... ok\r\ntest runtime::tests::the_terminal_shell_overrides_the_default_and_a_missing_shell_fails_clearly ... ok\r\ntest runtime::tests::t4_unknown_command_is_nonzero_and_error_visible ... ok\r\ntest runtime::tests::exit_zero_with_stop_command_is_detached_and_stop_runs_the_command ... ok\r\n\r\nfailures:\r\n\r\n---- engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\u0027 (9924) panicked at src\\engine.rs:1341:9:\r\nassertion \u0060left == right\u0060 failed: {\u0022elapsed_ms\u0022:2082,\u0022ready\u0022:true,\u0022terminals\u0022:[{\u0022name\u0022:\u0022db\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022},{\u0022name\u0022:\u0022api\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022}]}\r\n  left: (Some(true), None)\r\n right: (Some(false), Some(\u0022api\u0022))\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n---- engine::tests::up_with_wait_times_out_and_names_who_is_not_ready stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_times_out_and_names_who_is_not_ready\u0027 (41372) panicked at src\\engine.rs:1406:18:\r\ncalled \u0060Option::unwrap()\u0060 on a \u0060None\u0060 value\r\n\r\n\r\nfailures:\r\n    engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\r\n    engine::tests::up_with_wait_times_out_and_names_who_is_not_ready\r\n\r\ntest result: FAILED. 287 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 29.54s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.02s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/0d7c4e11ed11c0be\\out\\tinkerdeck_lib-0d7c4e11ed11c0be.exe)\r\nerror: test failed, to rerun pass \u0060--lib\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "fullGreenHash": "65938DE4F93CA75B6D3E70DCDAEBF8CB051D58997D6DFC4F79C1ED1A8945B240",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.3960165,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.0757875,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1040918,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.0554572,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0466333,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0488637,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.1097269,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.4632449,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 2.7.5 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 21.5631221,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@2.7.5 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.5906686,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 114.8037018,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00272.7.5\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00222.7.5\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 33.2137103,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\ndist/assets/scheme-C41bIUwD.js             6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js             6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js             6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js            6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js               7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js              7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js         7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js               7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js            7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js             8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js            8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-DwXvzC--.js              8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js               9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-CpDlLlu0.js          10.48 kB \u2502 gzip:   3.83 kB\r\ndist/assets/HakiriSettings-J27m-hEj.js    10.80 kB \u2502 gzip:   3.28 kB\r\ndist/assets/clojure-BMjYHr_A.js           10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/GitDrawer-BYGwC6jL.js         11.62 kB \u2502 gzip:   4.06 kB\r\ndist/assets/idl-BEugSyMb.js               11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-zNHsq4C_.js              12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-0hMY8PYp.js              14.70 kB \u2502 gzip:   5.97 kB\r\ndist/assets/dist-CYTLVpR4.js              16.34 kB \u2502 gzip:   7.47 kB\r\ndist/assets/javascript-qCveANmP.js        17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-B2RN61Fz.js              20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-z3tpbTQw.js              22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js             22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-DHYchVqc.js              23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js            25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-CsBXlSr-.js             26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js               27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-DcA9Wfty.js              28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-CLPtRU9z.js              28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-STe46JLn.js              30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js         31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-DLUkgetN.js              32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/sql-D0XecflT.js               37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/index-Biw1jxGJ.js             43.67 kB \u2502 gzip:  15.03 kB\r\ndist/assets/dist-P9Kcf1h7.js              45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-CDBNfYyV.js              45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/dist--trvBycr.js              50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js        55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-uc_18AQB.js              83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-UDX785Ft.js              87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-PUU3yPfA.js              98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-CPAQwTSg.js             103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-BnSlB7CD.js      364.83 kB \u2502 gzip: 117.56 kB\r\ndist/assets/index-BMpfs09k.js            832.16 kB \u2502 gzip: 249.51 kB\r\n\u2713 built in 11.89s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\r\nnpm notice\r\nnpm notice New major version of npm available! 10.8.2 -\u003E 12.2.3\r\nnpm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3\r\nnpm notice To update run: npm install -g npm@12.2.3\r\nnpm notice",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 49.321162,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 82.833233,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\ntest update::tests::a_newer_signed_release_is_found ... ok\r\ntest update::tests::a_release_published_hours_after_the_last_check_is_found_without_a_restart ... ok\r\ntest update::tests::a_valid_manifest_is_accepted_and_the_checksum_normalised ... ok\r\ntest themes::tests::there_is_a_limit_on_how_much_can_be_stored ... ok\r\ntest update::tests::auto_checks_are_rate_limited_and_respect_the_setting ... ok\r\ntest update::tests::download_refuses_urls_outside_the_allowed_prefixes_before_any_request ... ok\r\ntest update::tests::a_download_that_does_not_match_is_discarded_and_nothing_is_kept ... ok\r\ntest update::tests::installers_listed_under_the_old_project_name_are_still_accepted ... ok\r\ntest update::tests::manifests_that_could_lead_somewhere_else_are_refused ... ok\r\ntest update::tests::an_oversized_manifest_is_refused ... ok\r\ntest update::tests::a_manifest_changed_after_signing_or_signed_by_someone_else_is_refused ... ok\r\ntest update::tests::redirects_are_followed_like_github_release_downloads ... ok\r\ntest update::tests::signatures_verify_only_for_the_right_key_and_the_exact_bytes ... ok\r\ntest update::tests::download_verifies_reports_progress_and_leaves_one_clean_file ... ok\r\ntest update::tests::the_installer_runs_silently_closes_the_app_and_asks_to_relaunch ... ok\r\ntest update::tests::the_cache_holds_the_latest_found_update ... ok\r\ntest update::tests::the_official_base_and_prefix_point_at_this_projects_releases ... ok\r\ntest update::tests::the_embedded_public_key_is_a_valid_ed25519_key ... ok\r\ntest update::tests::versions_parse_and_compare ... ok\r\ntest update::tests::verify_file_catches_truncation_and_corruption ... ok\r\ntest runtime::tests::empty_command_opens_interactive_shell_that_accepts_input ... ok\r\ntest runtime::tests::t7_double_start_runs_one_process ... ok\r\ntest git::tests::sync_stops_at_the_pull_when_diverged ... ok\r\ntest runtime::tests::stopping_a_git_bash_terminal_kills_its_whole_tree ... ok\r\ntest runtime::tests::t3_exit_code_is_reported ... ok\r\ntest git::tests::sync_pulls_then_pushes ... ok\r\ntest runtime::tests::shell_exit_reaps_leftover_children ... ok\r\ntest runtime::tests::t2_echo_hello_exits_zero_and_shows_output ... ok\r\ntest runtime::tests::stop_kills_the_whole_tree_and_ends_stopped_not_red ... ok\r\ntest update::tests::missing_and_unreachable_servers_give_plain_messages ... ok\r\ntest runtime::tests::the_terminal_shell_overrides_the_default_and_a_missing_shell_fails_clearly ... ok\r\ntest runtime::tests::t4_unknown_command_is_nonzero_and_error_visible ... ok\r\ntest runtime::tests::exit_zero_with_stop_command_is_detached_and_stop_runs_the_command ... ok\r\n\r\nfailures:\r\n\r\n---- engine::tests::up_with_wait_times_out_and_names_who_is_not_ready stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_times_out_and_names_who_is_not_ready\u0027 (34860) panicked at src\\engine.rs:1406:18:\r\ncalled \u0060Option::unwrap()\u0060 on a \u0060None\u0060 value\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n---- engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\u0027 (35808) panicked at src\\engine.rs:1341:9:\r\nassertion \u0060left == right\u0060 failed: {\u0022elapsed_ms\u0022:2217,\u0022ready\u0022:true,\u0022terminals\u0022:[{\u0022name\u0022:\u0022db\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022},{\u0022name\u0022:\u0022api\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022}]}\r\n  left: (Some(true), None)\r\n right: (Some(false), Some(\u0022api\u0022))\r\n\r\n\r\nfailures:\r\n    engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\r\n    engine::tests::up_with_wait_times_out_and_names_who_is_not_ready\r\n\r\ntest result: FAILED. 287 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 21.59s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 0.79s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/0d7c4e11ed11c0be\\out\\tinkerdeck_lib-0d7c4e11ed11c0be.exe)\r\nerror: test failed, to rerun pass \u0060--lib\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 2.05016,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.74s",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "0C28DCD4AE2CCF1FA4AA143C858F8A1ACB72821F31D3BA8F510B0C64DBCB3860",
+    "tauri-web-typecheck": "1EBED39E61A81F11E61DBA8AF9EAC58203D8C0392BA839A70D8AEF03D6C0BE45",
+    "tauri-rust-format": "658BABA574061435D6CF2994F8CFDD96F3B3149C67CF8559A148B46A3101687B",
+    "tauri-web-build": "ACEF00BCF834372611E1A14FEC46E5869951579EBCDB68388C86EB45D2E519D8",
+    "tauri-rust-lints": "23A26C5A06B5A5DF15661A28D88AA1E10649E5C050EF6425ADBA1AEC5BAD8BCD",
+    "tauri-rust-build": "847F3BB71DA0E947468231ABEC2EA877E08C88FF67367B577711B12B3BA737D6"
+  },
+  "checkFailedOn": {
+    "tauri-web-tests": "899A7C094B54BD6A710973AEDA6E89354479A6E97928E3F9BF4236B76C4AA080",
+    "tauri-rust-tests": "EC95062B95E7F6004FAE11F48A4B2979D7BA7752B4C3BAA5A18FC035C39E0FCE"
+  },
   "generatedByChecks": [],
   "ignoredPaths": [],
   "acceptedGaps": [],
   "convertedFindings": [],
   "scopeExtensions": [],
-  "rulings": [],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    }
+  ],
   "shortcuts": 0,
   "routeHistory": [],
   "amendments": [],
@@ -101,20 +1269,69 @@
   "skippedFiles": [],
   "skippedWhy": [],
   "blockerRepeats": 0,
+  "additionsJudgedFor": "1CD214CEAA6FE325",
   "pendingAdditionIds": [],
-  "acceptedAdditions": [],
+  "acceptedAdditions": [
+    {
+      "id": "A1",
+      "title": "Freeze today\u0027s chrome and terminal mounting with characterization tests",
+      "parent": "R1",
+      "why": "App.tsx is already-shipped code, so tests must pin that the normal layout and every opened terminal stay mounted before the zen edits are made.",
+      "decidedBy": "arbiter",
+      "reason": "A2: The requirements already say zen should not be saved, so starting in the normal layout after a restart is exactly what was asked and nothing extra is shown.; A4: The requirements already make the existing command palette the only list for entering and leaving zen, so adding the zen option to that same list adds no new screen or command set."
+    },
+    {
+      "id": "A2",
+      "title": "Zen mode is session-only",
+      "parent": "R1",
+      "why": "Persisting zen across restarts was not agreed, so the app starts in the normal layout and no new saved setting or storage key is introduced.",
+      "decidedBy": "arbiter",
+      "reason": "A2: The requirements already say zen should not be saved, so starting in the normal layout after a restart is exactly what was asked and nothing extra is shown.; A4: The requirements already make the existing command palette the only list for entering and leaving zen, so adding the zen option to that same list adds no new screen or command set."
+    },
+    {
+      "id": "A3",
+      "title": "One pure, memoized helper defines the workspace groups",
+      "parent": "R3",
+      "why": "The taskbar\u0027s groups must be derived once from the existing live terminal map so the strip stays cheap at scale and any later per-group running count reuses the same definition.",
+      "decidedBy": "arbiter",
+      "reason": "A2: The requirements already say zen should not be saved, so starting in the normal layout after a restart is exactly what was asked and nothing extra is shown.; A4: The requirements already make the existing command palette the only list for entering and leaving zen, so adding the zen option to that same list adds no new screen or command set."
+    },
+    {
+      "id": "A4",
+      "title": "Enter and exit zen from the one command list",
+      "parent": "R2",
+      "why": "The start menu reuses paletteActions, so the zen action belongs in that same list rather than in a second command system; this is the visible way back that R2 needs.",
+      "decidedBy": "arbiter",
+      "reason": "A2: The requirements already say zen should not be saved, so starting in the normal layout after a restart is exactly what was asked and nothing extra is shown.; A4: The requirements already make the existing command palette the only list for entering and leaving zen, so adding the zen option to that same list adds no new screen or command set."
+    }
+  ],
   "designSeeded": false,
   "preflightAnswered": false,
   "analystQuestions": 0,
   "analysisClosed": false,
   "youDecided": 0,
-  "requirementsApproved": false,
-  "seriesProposed": false,
+  "requirementsApproved": true,
+  "seriesProposed": true,
   "seriesDeclined": false,
-  "revisionNumber": 0,
-  "title": "",
-  "subtitle": "",
+  "proposedSeriesId": "ff03b321",
+  "seriesId": "ff03b321",
+  "revisionNumber": 1,
+  "title": "A user can turn on zen mode for the whole app window; while it is on, the top\u2026 (and 4 more)",
+  "subtitle": "Revision 1 of 3 \u00B7 part of: Zen layout mode (hide chrome, keep the OS window, taskbar, start menu, exit and shortcut)\u2026",
   "seriesBoundaryAnswered": false,
-  "signOffRounds": 0,
-  "changedFiles": []
+  "signOffRounds": 2,
+  "changedFiles": [
+    "src/App.layout.test.tsx",
+    "src/App.module.css",
+    "src/App.shortcuts.test.tsx",
+    "src/App.tsx",
+    "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+    "src/features/zen/zenGroups.test.ts",
+    "src/features/zen/zenGroups.ts",
+    "src/features/zen/ZenTaskbar.module.css",
+    "src/features/zen/ZenTaskbar.test.tsx",
+    "src/features/zen/ZenTaskbar.tsx",
+    "src/shared/shortcuts.test.ts",
+    "src/shared/shortcuts.ts"
+  ]
 }

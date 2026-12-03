@@ -1,0 +1,51 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src/features/zen/zenGroups.test.ts",
+      "line": 15,
+      "evidence": "The largest zenGroups case has 5 terminals across 2 workspaces (line 15) and the largest ZenTaskbar case has 3 entries; no test renders the volume acceptance's 50 running terminals across 10 workspaces. A cap such as terminals.slice(0, 20) in zenGroups.ts would leave every current test green, so the 'lists every running terminal without paging any away' and 'stays responsive at scale' acceptance is unproven.",
+      "description": "The volume non-functional requirement (50 terminals across 10 workspaces, every entry reachable by scrolling, no paging) has no scale/edge-size test, so a silent per-strip limit would ship unnoticed. Add one test at that size asserting all 50 entries are present and none are paged away."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src/App.layout.test.tsx",
+      "line": 572,
+      "evidence": "The R5 test asserts window.innerWidth/innerHeight/screenX/screenY and start/stop call counts, but jsdom cannot move or resize the window, and it never spies on a Tauri window API or checks tauri.conf/capabilities. It would not fail if getCurrentWindow().setFullscreen(true) were added.",
+      "description": "R5 acceptance 1-2 (no native window-control API call, same decorated Tauri window, no new capability/permission) is only indirectly proven. Grep confirms no window API is imported anywhere in src today, so the code is correct; the proof is weak rather than missing. Advisory only."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/App.layout.test.tsx",
+      "line": 390,
+      "evidence": "The R1/A1 test asserts stopTerminal was not called only while entering zen; after zenKey() exits it checks the host is still visible but not that stop/restart was avoided. The full enter+exit 'no start/stop' assertion lives in the R5 test (line 572), not an R2-named test.",
+      "description": "The R2 edge case 'leaving zen while a terminal is running keeps the terminal running' is functionally exercised by the R5 toggle test, but no test naming R2 asserts it. Behaviour is covered; the requirement naming is incomplete. Advisory only."
+    },
+    {
+      "cites": "USR-005",
+      "severity": "advisory",
+      "file": "src/features/zen/ZenTaskbar.test.tsx",
+      "line": 106,
+      "evidence": "The keyboard test covers ArrowRight, End and ArrowRight wrap only; no test presses Tab to reach the taskbar entries. Setting tabIndex={-1} on entries would keep the arrow test green while breaking Tab reachability.",
+      "description": "The accessibility acceptance says 'Tab and arrow keys move through taskbar entries'; only arrow/Home/End are tested. Native buttons are tabbable today, so this is an untested guarantee rather than a known break. Advisory only."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/App.layout.test.tsx",
+      "line": 441,
+      "evidence": "The 'no repository ... leaves no gap' test only asserts the git bar's controls are absent (chromeHidden) and the taskbar empty state shows; it cannot assert absence of an empty gap in jsdom. The no-gap property rests on .chrome{display:contents}/[hidden]{display:none} in App.module.css, not on an assertion.",
+      "description": "R1's edge case 'chrome already absent leaves no empty gap' is structurally satisfied by the CSS but not directly asserted. Advisory only."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src/App.layout.test.tsx:491 captures const previousHost = screen.getByTestId('host-t1') before the switch; line 502 asserts screen.getByTestId('host-t1')).toBe(previousHost) (same node, not remounted), getAllByTestId('host-t1') and ('host-b1') each have length 1 (no duplicate), and startTerminal, stopTerminal and restartTerminal (line 507) are all not called. Ran the six zen suites (App.layout, App.shortcuts, ZenTaskbar, zenGroups, shortcuts, TerminalHost.shortcuts): 98 tests pass."
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src/App.layout.test.tsx",
+      "line": 392,
+      "evidence": "The only 'work stays visible in zen' tests cover a terminal (line 371) and a Console (line 392); no test opens an editor and then turns zen on, and no editor suite mentions zen. The editor branch of R1 acceptance 2 and the R1 edge case 'Console or editor' is unproven.",
+      "description": "R1 requires the current work - terminal, Console or editor - to stay visible and usable in zen. Editor work is untested, so hiding or replacing an editor when zen turns on would pass the suite."
+    },
+    {
+      "cites": "R3",
+      "severity": "blocking",
+      "file": "src/App.layout.test.tsx",
+      "line": 440,
+      "evidence": "The R3 switch test asserts only that host-b1 is visible and that startTerminal/stopTerminal were not called (lines 459-462). It never asserts the previously running host-t1 stays mounted and no duplicate host appears, and it never checks restartTerminal.",
+      "description": "The R3 edge case says choosing a taskbar entry must not stop, restart, unmount or duplicate any other running terminal. A switch that remounted the previous terminal or called restartTerminal would not fail this test."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/App.layout.test.tsx",
+      "line": 465,
+      "evidence": "The no-workspace zen test enters zen with apps=[] but only checks the empty taskbar; it never leaves zen. The R2/A4 exit test (line 414) uses a view with a saved workspace on Home, not the 'every workspace is closed' state.",
+      "description": "R2 acceptance 4 requires both ways back to work when every workspace is closed; exiting zen from the zero-workspace state is untested."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/App.layout.test.tsx",
+      "line": 502,
+      "evidence": "The zen start-menu tests check the list matches the non-zen palette (line 476), that choosing Help closes it (line 502), and the empty-match message with apps=[] (line 515). None asserts that opening/closing the menu leaves taskbar entries and ongoing work unchanged, nor what commands are offered with no workspace before a query is typed.",
+      "description": "R4 acceptance 4 and the no-workspace edge case are only partly asserted; stronger assertions that the taskbar/work are untouched and the initial no-workspace command set is shown would close them."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src/App.layout.test.tsx",
+      "line": 527,
+      "evidence": "The R5 test only checks window.innerWidth/innerHeight/screenX/screenY and that startTerminal/stopTerminal counts do not change. No test reads tauri.conf.json for a standard decorated window or capabilities/default.json for no added permission.",
+      "description": "R5 acceptance 2 and 3 (same decorated window, no new window configuration, capability or permission) are proven only by the untouched diff, not by a test; a later config or capability edit for zen would not fail the suite."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/zen/zenGroups.test.ts",
+      "line": 15,
+      "evidence": "The largest taskbar input is 3 workspaces / 5 terminals (zenGroups.test.ts line 38) and the App-level switch test uses 2 terminals. There is no test with the stated 50 terminals across 10 workspaces, ten running terminals across a zen toggle, or twenty zen toggles with several terminals.",
+      "description": "The volume, performance and reliability checks in nonFunctional are not exercised at their stated sizes; scale and repeated-toggle behaviour are untested."
+    },
+    {
+      "cites": "A1",
+      "severity": "advisory",
+      "file": "src/App.layout.test.tsx",
+      "line": 371,
+      "evidence": "The R1/A1 characterization test opens a single terminal (t1) and uses an expanded sidebar only; it never opens two terminals to prove 'every opened terminal still mounted with exactly one visible', and never collapses to the rail before entering zen.",
+      "description": "A1 acceptance 1 and R1's mention of the collapsed rail are only partly characterized; a regression that unmounts a second opened terminal or leaves the rail visible would not be caught."
+    }
+  ],
+  "verifications": []
+}

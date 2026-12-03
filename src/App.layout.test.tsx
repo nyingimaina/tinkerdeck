@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   states: [] as unknown[],
   repo: null as unknown,
   api: {} as Record<string, ReturnType<typeof vi.fn>>,
+  ed: {} as Record<string, ReturnType<typeof vi.fn>>,
 }));
 
 vi.mock("./api/tauri", () => {
@@ -53,6 +54,17 @@ vi.mock("./api/explorer", () => ({
   },
 }));
 
+vi.mock("./api/editor", () => {
+  for (const n of ["list", "open", "newDoc", "load", "snapshot", "save", "close", "restore", "discard", "takePending", "touch", "pickOpenPaths", "pickSavePath", "readBytes"])
+    h.ed[n] = vi.fn();
+  h.ed.onOpen = vi.fn(async () => () => {});
+  return { editorApi: h.ed };
+});
+
+vi.mock("./features/editor/CodeSurface", () => ({
+  default: ({ value }: { value: string }) => <div data-testid="surface">{value}</div>,
+}));
+
 import { App } from "./App";
 
 const T = (id: string, name: string) => ({ id, name, cwd: ".", command: "", env: {} });
@@ -77,6 +89,13 @@ async function expandGit() {
 
 beforeEach(() => {
   Object.values(h.api).forEach((f) => f.mockClear());
+  for (const f of Object.values(h.ed)) f.mockReset();
+  h.ed.list.mockResolvedValue({ open: [], bin: [] });
+  h.ed.takePending.mockResolvedValue([]);
+  h.ed.onOpen.mockImplementation(async () => () => {});
+  h.ed.load.mockImplementation(async (id: string) => ({
+    id, path: `C:/tmp/${id}.ts`, title: `${id}.ts`, content: "alpha", dirty: false, eol: "lf", encoding: "utf-8",
+  }));
   h.view = view();
   h.states = [];
   h.repo = null;
@@ -347,5 +366,246 @@ describe("Palette and remembered layout", () => {
     await userEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
     expect(localStorage.getItem("td.sidebarCollapsed")).toBe("1");
     expect(Object.keys(localStorage).sort()).toEqual(["td.sidebarCollapsed"]);
+  });
+});
+
+const zenKey = () => fireEvent.keyDown(window, { key: "z", ctrlKey: true, altKey: true });
+const enterZen = async () => {
+  zenKey();
+  return screen.findByRole("region", { name: "Running terminals" });
+};
+const chromeHidden = () => {
+  expect(screen.queryByRole("button", { name: "Utilities" })).toBeNull();
+  expect(screen.queryByRole("navigation", { name: /Workspaces/ })).toBeNull();
+  expect(screen.queryByRole("contentinfo", { name: "Status" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Switch branch, current/ })).toBeNull();
+};
+const chromeShown = () => {
+  expect(screen.getByRole("button", { name: "Utilities" })).toBeInTheDocument();
+  expect(screen.getByRole("navigation", { name: /Workspaces/ })).toBeInTheDocument();
+  expect(screen.getByRole("contentinfo", { name: "Status" })).toBeInTheDocument();
+};
+
+describe("Zen mode layout (R1-R5, A1, A2, A4)", () => {
+  it("R1/A1: zen hides the four chrome regions together and keeps the same work mounted and visible", async () => {
+    h.repo = repo();
+    h.states = [{ terminalId: "t1", appId: "a1", state: { kind: "running" } }];
+    render(<App />);
+    await openApp();
+    await screen.findByRole("button", { name: /Switch branch, current main/ });
+    expect(screen.getByTestId("host-t1")).toHaveAttribute("data-visible", "true");
+
+    await enterZen();
+    chromeHidden();
+    expect(screen.getByTestId("host-t1")).toHaveAttribute("data-visible", "true");
+    expect(screen.getByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+
+    zenKey();
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Running terminals" })).toBeNull());
+    chromeShown();
+    expect(screen.getByTestId("host-t1")).toHaveAttribute("data-visible", "true");
+  });
+
+  it("R1: zen keeps an active Console visible instead of switching to a terminal", async () => {
+    h.repo = repo();
+    render(<App />);
+    await openApp();
+    await userEvent.click(screen.getByRole("tab", { name: /Console/ }));
+    await waitFor(() => expect(h.api.startTerminal).toHaveBeenCalledWith("a1", "console-a1:1"));
+
+    await enterZen();
+    chromeHidden();
+    expect(screen.getByTestId("host-console-a1:1")).toHaveAttribute("data-visible", "true");
+  });
+
+  it("R1: zen keeps an active editor visible and usable instead of switching to a terminal", async () => {
+    h.ed.list.mockResolvedValue({
+      open: [{ id: "e1", path: "C:/tmp/a.ts", title: "a.ts", dirty: false, eol: "lf", encoding: "utf-8" }],
+      bin: [],
+    });
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await userEvent.click(screen.getByRole("button", { name: "Utilities" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Editor" }));
+    expect(await screen.findByTestId("surface")).toHaveTextContent("alpha");
+
+    await enterZen();
+    chromeHidden();
+    expect(screen.getByTestId("surface")).toHaveTextContent("alpha");
+    expect(screen.getByRole("toolbar", { name: "Editor actions" })).toBeInTheDocument();
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+  });
+
+  it("R1/R3: with no repository the missing git bar leaves no gap and an empty taskbar still shows its empty state", async () => {
+    render(<App />);
+    await openApp();
+
+    const region = await enterZen();
+    chromeHidden();
+    expect(within(region).getByText("No running terminals")).toBeInTheDocument();
+    expect(screen.getByTestId("host-t1")).toHaveAttribute("data-visible", "true");
+  });
+
+  it("R2/A4: with an empty taskbar the visible Start menu stays reachable and holds the Exit zen command", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await enterZen();
+
+    const start = screen.getByRole("button", { name: /Start menu/ });
+    await userEvent.click(start);
+    const dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
+    expect(within(dialog).getByRole("button", { name: /Exit zen mode/ })).toHaveTextContent("Ctrl+Alt+Z");
+    await userEvent.click(within(dialog).getByRole("button", { name: /Exit zen mode/ }));
+
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Running terminals" })).toBeNull());
+    chromeShown();
+  });
+
+  it("R2: pressing the zen shortcut twice quickly ends in the normal layout, not a half-toggled state", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    zenKey();
+    zenKey();
+
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Running terminals" })).toBeNull());
+    chromeShown();
+  });
+
+  it("R3: lists terminals of workspaces other than the one on screen and switches to the chosen one", async () => {
+    h.view = {
+      ...view([
+        { id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api")] },
+        { id: "a2", name: "Beta", root: "E:\\b", terminals: [T("b1", "api")] },
+      ]),
+    };
+    h.states = [
+      { terminalId: "t1", appId: "a1", state: { kind: "running" } },
+      { terminalId: "b1", appId: "a2", state: { kind: "running" } },
+    ];
+    render(<App />);
+    await openApp("Qonsol");
+    await waitFor(() => expect(screen.getByTestId("host-t1")).toHaveAttribute("data-visible", "true"));
+    const previousHost = screen.getByTestId("host-t1");
+
+    const region = await enterZen();
+    expect(within(region).getByRole("group", { name: "Qonsol: 1 running" })).toBeInTheDocument();
+    expect(within(region).getByRole("group", { name: "Beta: 1 running" })).toBeInTheDocument();
+    await userEvent.click(within(region).getByRole("button", { name: "Beta: api, Running" }));
+
+    expect(await screen.findByRole("heading", { name: "Beta", level: 2 })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("host-b1")).toHaveAttribute("data-visible", "true"));
+    // The previously running terminal stays mounted (hidden, not unmounted or restarted), with
+    // exactly one host per terminal, so switching entries neither disturbs nor duplicates work (R3).
+    expect(screen.getByTestId("host-t1")).toBe(previousHost);
+    expect(screen.getAllByTestId("host-t1")).toHaveLength(1);
+    expect(screen.getAllByTestId("host-b1")).toHaveLength(1);
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+  });
+
+  it("R3: with no workspace open the empty taskbar is shown instead of a blank or blocking canvas", async () => {
+    h.view = view([]);
+    render(<App />);
+    await screen.findByText(/No workspaces yet/);
+
+    const region = await enterZen();
+    expect(within(region).getByRole("status")).toHaveTextContent("No running terminals");
+    expect(within(region).getByRole("button", { name: /Start menu/ })).toBeInTheDocument();
+    expect(screen.getByText(/No workspaces yet/)).toBeInTheDocument();
+  });
+
+  it("R4: the start menu lists the same commands as the non-zen palette at that moment", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+
+    fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
+    let dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
+    const before = within(dialog)
+      .getAllByRole("button")
+      .map((b) => b.textContent ?? "")
+      .filter((t) => !/zen mode/.test(t))
+      .sort();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull());
+
+    await enterZen();
+    fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
+    dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
+    const rows = within(dialog).getAllByRole("button");
+    const during = rows
+      .map((b) => b.textContent ?? "")
+      .filter((t) => !/zen mode/.test(t))
+      .sort();
+    expect(during).toEqual(before);
+    expect(within(dialog).getAllByRole("button", { name: /zen mode/ })).toHaveLength(1);
+  });
+
+  it("R4: choosing a command from the zen start menu closes it and runs that command", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await enterZen();
+
+    fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
+    await userEvent.click(within(dialog).getByRole("button", { name: /^Help/ }));
+
+    expect(await screen.findByRole("dialog", { name: "Help" }, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
+  });
+
+  it("R4: with no workspace open a query that matches nothing shows an empty message", async () => {
+    h.view = view([]);
+    render(<App />);
+    await screen.findByText(/No workspaces yet/);
+    await enterZen();
+
+    fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
+    await userEvent.type(within(dialog).getByLabelText("Search commands"), "zzzzzz");
+    expect(within(dialog).getByText("No commands match.")).toBeInTheDocument();
+  });
+
+  it("R5: toggling zen changes only what the window renders, never the window itself", async () => {
+    h.repo = repo();
+    render(<App />);
+    await openApp();
+    const host = screen.getByTestId("host-t1");
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const x = window.screenX;
+    const y = window.screenY;
+    const starts = h.api.startTerminal.mock.calls.length;
+    const stops = h.api.stopTerminal.mock.calls.length;
+
+    await enterZen();
+    zenKey();
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Running terminals" })).toBeNull());
+
+    expect(screen.getByTestId("host-t1")).toBe(host);
+    expect(window.innerWidth).toBe(width);
+    expect(window.innerHeight).toBe(height);
+    expect(window.screenX).toBe(x);
+    expect(window.screenY).toBe(y);
+    expect(h.api.startTerminal.mock.calls.length).toBe(starts);
+    expect(h.api.stopTerminal.mock.calls.length).toBe(stops);
+  });
+
+  it("A2: zen starts off, is never saved, and a restart shows the normal layout again", async () => {
+    const first = render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await enterZen();
+    zenKey();
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Running terminals" })).toBeNull());
+    expect(Object.keys(localStorage)).toEqual([]);
+    first.unmount();
+
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    expect(screen.queryByRole("region", { name: "Running terminals" })).toBeNull();
+    chromeShown();
   });
 });

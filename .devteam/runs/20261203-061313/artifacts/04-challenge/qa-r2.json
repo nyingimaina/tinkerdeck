@@ -1,0 +1,24 @@
+{
+  "findings": [
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/zen/ZenTaskbar.test.tsx",
+      "line": 39,
+      "evidence": "The largest taskbar fixture is three entries (src/features/zen/ZenTaskbar.test.tsx:107); the App suites use at most two workspaces and two live terminals (src/App.layout.test.tsx:477). No test builds the requirement's fifty running terminals across ten workspaces, and nothing asserts every entry stays reachable by scrolling or that no entries are paged away. The volume acceptance line for the taskbar is therefore unproven (recorded advisory under this round's new-blocking rule).",
+      "description": "The taskbar's stated scale case (fifty terminals across ten workspaces, all reachable by scrolling) has no test; a regression that hid or paged overflow entries would still pass."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src/App.layout.test.tsx:423 now opens an editor via Utilities > Editor, enters zen, and asserts the editor surface still shows its content and the 'Editor actions' toolbar is present with no terminal started. That test runs and passes in the full zen suite (52 tests across the four touched suites)."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "src/App.layout.test.tsx:477-500 still asserts only that host-b1 becomes visible and that startTerminal/stopTerminal were not called. It never asserts host-t1 stays mounted/visible after the switch, never counts host elements to catch a duplicate, and never asserts restartTerminal was not called, so a switch that remounted, duplicated or restarted another terminal would still pass."
+    }
+  ]
+}

@@ -1,0 +1,192 @@
+{
+  "summary": "This is revision 1 of 3 of a larger feature (R1 to R5). Tinkerdeck gains an in-app zen mode inside its normal decorated Windows window: it hides the top bar, sidebar/rail, git bar and footer and shows a taskbar of every workspace\u0027s running terminals grouped by workspace with a live per-group running count, the existing command palette as the start menu, a visible exit control and a zen-toggle shortcut. In the same build, Consoles gain per-command completion and success/failure from shell-emitted OSC marks for PowerShell, pwsh, Git Bash and WSL (not cmd.exe, and never guessed from prompt text), and tasks that run at least 60 seconds raise a Windows OS notification when they finish. Everything is for the single local user of the desktop app and must not disturb running terminals.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "A user can turn on zen mode for the whole app window; while it is on, the top bar, the sidebar (including its collapsed rail), the git bar and the footer are hidden together, and the current work stays visible and usable.",
+      "acceptance": [
+        "With zen mode on, the top bar, sidebar/rail, git bar and footer are all hidden at the same time.",
+        "The selected workspace\u0027s current work (open terminal, Console or editor) remains visible and usable in the window.",
+        "With zen mode on and no workspace open, the window still shows a usable minimal layout rather than a blank canvas."
+      ],
+      "rationale": "The developer wants the app to feel like a focused, near-shell layout over the OS, with unnecessary interface chrome out of the way.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Chrome that is already absent on the current screen (for example the git bar outside a repository, or the sidebar when there are no workspaces) leaves no empty gap when zen is on.",
+        "Turning zen on while a Console or editor is the active work keeps that work visible instead of switching to a terminal."
+      ],
+      "pitfalls": [
+        "Hiding the chrome must not hide or unmount the work itself.",
+        "Zen must not leave an empty-looking window while a workspace is open."
+      ],
+      "rules": [
+        "USR-005",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "zen mode",
+          "attribute": "hidden chrome",
+          "op": "must",
+          "value": "top bar, sidebar/rail, git bar, footer",
+          "unit": "",
+          "scope": "layout"
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "While zen mode is on, a visible exit control stays reachable at all times, even with an empty taskbar, and a zen-toggle keyboard shortcut registered with the app shortcuts switches zen on and off, including while a terminal has focus.",
+      "acceptance": [
+        "With zen mode on, a visible control leaves zen mode and restores the normal layout.",
+        "After leaving zen, the previous layout and open work are shown again.",
+        "The zen-toggle shortcut turns zen on and then off, and works when a terminal has focus.",
+        "The exit control stays visible when there is no running terminal and when every workspace is closed."
+      ],
+      "rationale": "Hiding the normal layout must not trap the user: the app requires that nothing become unreachable, and the developer asked for both a visible exit and a shortcut.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Leaving zen while a terminal is running keeps the terminal running with its output intact.",
+        "Pressing the zen shortcut twice quickly ends in the normal layout, not a half-toggled state."
+      ],
+      "pitfalls": [
+        "Do not hide the only way back together with the rest of the chrome.",
+        "Do not make the shortcut depend on which surface has focus; it must reach the app from a focused terminal."
+      ],
+      "rules": [
+        "USR-001",
+        "USR-005",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "zen toggle",
+          "attribute": "keyboard shortcut",
+          "op": "equals",
+          "value": "Ctrl\u002BAlt\u002BZ",
+          "unit": "key",
+          "scope": ""
+        },
+        {
+          "subject": "zen exit control",
+          "attribute": "availability",
+          "op": "must",
+          "value": "always reachable while zen is on",
+          "unit": "",
+          "scope": "zen mode"
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "While zen mode is on, a taskbar lists every running terminal across all workspaces, grouped by workspace, including terminals of workspaces other than the one on screen; choosing an entry switches to that workspace and shows that terminal.",
+      "acceptance": [
+        "The taskbar groups terminals by workspace and shows terminals from every workspace, not only the current one.",
+        "Choosing an entry selects that workspace and shows that terminal.",
+        "The taskbar shows an empty state when no terminal is running.",
+        "A terminal that is starting or detached is listed; a stopped, exited or failed-to-start terminal is not."
+      ],
+      "rationale": "The developer asked for a taskbar of every workspace\u0027s running terminals so ongoing work can be reached without leaving the focused layout.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Switching to a taskbar entry does not stop, restart, unmount or duplicate any other running terminal.",
+        "A terminal that finishes drops off the taskbar without disturbing the other entries.",
+        "When no workspace is open or no terminal is running, the taskbar shows its empty state instead of disappearing or blocking the window."
+      ],
+      "pitfalls": [
+        "The taskbar must not steal focus from a running terminal when it updates.",
+        "Do not unmount hidden work to simplify the taskbar."
+      ],
+      "rules": [
+        "USR-001",
+        "USR-005",
+        "USR-006",
+        "TAU-012",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "zen taskbar",
+          "attribute": "listed terminals",
+          "op": "one-of",
+          "value": "running, starting, detached",
+          "unit": "",
+          "scope": "terminal state"
+        },
+        {
+          "subject": "zen taskbar",
+          "attribute": "grouping",
+          "op": "equals",
+          "value": "by workspace",
+          "unit": "",
+          "scope": "all workspaces"
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "While zen mode is on, the existing command palette (opened with Ctrl\u002BShift\u002BP) serves as the start menu, listing the same app-level commands as the palette and Utilities menu and running the chosen command.",
+      "acceptance": [
+        "The start menu opens from zen mode and lists the same app-level commands as the command palette and Utilities menu.",
+        "Choosing a command closes the menu and runs that command.",
+        "A command that cannot run now is shown with its reason and does not run when chosen.",
+        "Opening and closing the start menu leaves the taskbar and ongoing work unchanged."
+      ],
+      "rationale": "Reusing the existing palette keeps commands from drifting apart; the developer asked for a start menu for important commands.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Opening the start menu with no workspace open shows the commands available then, and an empty message rather than nothing when none match.",
+        "The start menu opened from zen mode shows the same commands as the non-zen palette at that moment."
+      ],
+      "pitfalls": [
+        "Do not create a second command list that can drift from the palette and Utilities menu."
+      ],
+      "rules": [
+        "USR-001",
+        "USR-005",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R5",
+      "text": "Zen mode is an in-app layout: turning it on or off changes only what the app renders inside its existing window, and the OS window keeps its normal title bar, borders, minimise, maximise and close controls.",
+      "acceptance": [
+        "With zen mode on, the OS window keeps its normal decorations and can be moved, resized, minimised and closed.",
+        "Turning zen on or off does not make the window frameless, fullscreen or always-on-top."
+      ],
+      "rationale": "The developer explicitly chose an in-app zen layout that keeps the normal OS window and deferred any OS-level shell to a later step.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Snapping or maximising the window from the OS still works while zen is on.",
+        "Closing or minimising the app while zen is on behaves as in the normal layout."
+      ],
+      "pitfalls": [
+        "Turning zen on must not move the app into a different kind of window or hide the OS close control."
+      ],
+      "rules": [],
+      "facts": [
+        {
+          "subject": "zen mode",
+          "attribute": "OS window",
+          "op": "must",
+          "value": "keep normal decorated window",
+          "unit": "",
+          "scope": "window"
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

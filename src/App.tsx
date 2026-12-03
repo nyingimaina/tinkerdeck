@@ -53,6 +53,8 @@ const EditPane = lazy(() => import("./features/apps/EditPane").then((m) => ({ de
 const GitDrawer = lazy(() => import("./features/git/GitDrawer").then((m) => ({ default: m.GitDrawer })));
 const ThemeFinder = lazy(() => import("./features/themes/ThemeFinder").then((m) => ({ default: m.ThemeFinder })));
 const CommandPalette = lazy(() => import("./features/command-palette/CommandPalette").then((m) => ({ default: m.CommandPalette })));
+// The zen taskbar only appears after zen is switched on, so its body is loaded on demand (R1).
+const ZenTaskbar = lazy(() => import("./features/zen/ZenTaskbar").then((m) => ({ default: m.ZenTaskbar })));
 // Quick open and workspace search are their own lazy surfaces, so the command palette is untouched (R1, R2).
 const QuickOpen = lazy(() => import("./features/finder/QuickOpen").then((m) => ({ default: m.QuickOpen })));
 const WorkspaceSearch = lazy(() => import("./features/finder/WorkspaceSearch").then((m) => ({ default: m.WorkspaceSearch })));
@@ -105,6 +107,8 @@ export function App() {
   const [gitTabKept, setGitTabKept] = useState<GitTab | null>(null);
   const [gitToolsOpen, setGitToolsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // Zen mode is session-only: it starts off and nothing about it is saved (A2).
+  const [zen, setZen] = useState(false);
   // One finder surface at a time, with one shared scope that starts on the current workspace (R3).
   const [finderSurface, setFinderSurface] = useState<null | "quickOpen" | "search">(null);
   const [finderAll, setFinderAll] = useState(false);
@@ -281,6 +285,7 @@ export function App() {
       else if (id === "toggleApp") toggleAppNow.current();
       else if (id === "commandPalette") setPaletteOpen(true);
       else if (id === "toggleTheme") void T.toggleKind();
+      else if (id === "toggleZen") setZen((z) => !z);
       else if (id === "quickOpen") {
         setFinderAll(false);
         setFinderSurface("quickOpen");
@@ -764,6 +769,8 @@ export function App() {
     { id: "refresh", label: "Refresh everything", run: refreshAll },
     { id: "toggleTheme", label: "Switch light/dark theme", shortcut: shortcutKeys("toggleTheme"), run: () => void T.toggleKind() },
     { id: "commandPalette", label: "Open command palette", shortcut: shortcutKeys("commandPalette"), run: () => setPaletteOpen(true) },
+    // Zen lives in the same list the palette and the start menu share, so the two never drift (R4, A4).
+    { id: "toggleZen", label: zen ? "Exit zen mode" : "Enter zen mode", shortcut: shortcutKeys("toggleZen"), run: () => setZen((z) => !z) },
     { id: "editor", label: view === "editor" ? "Close editor" : "Open editor", run: () => setView((v) => (v === "editor" ? "home" : "editor")) },
     // Open file… is offered in every view and runs the editor's one existing picker path (R1).
     { id: "openFile", label: "Open file…", run: () => void editor.openDialog() },
@@ -824,7 +831,8 @@ export function App() {
 
   return (
     <div className={styles.shell}>
-      <TopBar
+      <div className={styles.chrome} hidden={zen}>
+        <TopBar
         sidebarCollapsed={paneCollapsed}
         onToggleSidebar={toggleSidebar}
         shell={config.shell}
@@ -849,6 +857,7 @@ export function App() {
         onHakiri={() => setHakiriOpen(true)}
         onHelp={() => setHelp(true)}
       />
+      </div>
 
       {L.status?.locked && L.status.message && (
         <Banner
@@ -900,6 +909,7 @@ export function App() {
       )}
 
       <div className={styles.body}>
+        <div className={styles.chrome} hidden={zen}>
         <Sidebar
           apps={apps}
           selectedAppId={view === "app" ? L.selectedAppId : null}
@@ -919,6 +929,7 @@ export function App() {
           renderExplorer={renderWorkspaceExplorer}
           renderHomeExplorer={renderHomeExplorer}
         />
+        </div>
 
         <main className={styles.main}>
           {view === "editor" ? (
@@ -951,6 +962,7 @@ export function App() {
                 onStopAll={() => L.actions.stopAll(app.id)}
                 onEdit={() => openEdit(app)}
               />
+              <div className={styles.chrome} hidden={zen}>
               <GitBar
                 git={git}
                 onSwitch={requestSwitch}
@@ -963,6 +975,7 @@ export function App() {
                 open={gitToolsOpen}
                 onOpenChange={setGitToolsOpen}
               />
+              </div>
               {workspaceError && (
                 // A workspace-owned file that cannot be read (too large, not found, unreadable) has
                 // no tab to sit in, so its existing message is shown here, in the workspace (R1).
@@ -1122,11 +1135,29 @@ export function App() {
         </main>
       </div>
 
-      <AppFooter
-        version={typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : ""}
-        sidebarCollapsed={paneCollapsed}
-        onToggleSidebar={toggleSidebar}
-      />
+      {zen && (
+        <Suspense fallback={null}>
+          <ZenTaskbar
+            apps={apps}
+            stateOf={L.stateOf}
+            onSelectTerminal={(appId, terminalId) => {
+              clearEditorSelection(appId);
+              L.selectTerminal(appId, terminalId);
+              L.touchWorkspace(appId);
+              setView("app");
+            }}
+            onOpenStartMenu={() => setPaletteOpen(true)}
+          />
+        </Suspense>
+      )}
+
+      <div className={styles.chrome} hidden={zen}>
+        <AppFooter
+          version={typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : ""}
+          sidebarCollapsed={paneCollapsed}
+          onToggleSidebar={toggleSidebar}
+        />
+      </div>
 
       {paletteOpen && (
         <Suspense fallback={null}>

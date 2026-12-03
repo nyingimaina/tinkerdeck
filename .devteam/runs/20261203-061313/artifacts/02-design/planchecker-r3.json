@@ -1,0 +1,21 @@
+{
+  "summary": "Two problems: the design explicitly builds the zen controls from native buttons instead of the jattac packages a blocking house rule prefers, and R5's OS-window acceptance line cannot be proven by any automated test.",
+  "conflicts": [
+    {
+      "requirement": "R2",
+      "against": "USR-001",
+      "kind": "rule",
+      "owner": "design",
+      "why": "USR-001 requires the jattac frontend packages to be used in preference to native UI elements for any control performing the same function, but the design states it will use the app's native-button plus CSS-module pattern for the zen Start/Exit and taskbar entries and adds no package.",
+      "evidence": "USR-001: 'For the frontend use the following npm i jattac.libs.web.zest-responsive-layout, ... zest-tabs, ... zest-button, ... jattac.libs.web.overflow-menu ... in preference of any other components or native ui elements that may perform the same function'. Design summary: 'UI primitives follow the app's existing native-button plus CSS-module pattern (as TopBar/AppFooter do); no npm package is added, and the jattac packages already installed cover tab sets, page layout and polling, none of which this grouped strip needs.'"
+    },
+    {
+      "requirement": "R5",
+      "against": "design",
+      "kind": "untestable",
+      "owner": "requirements",
+      "why": "R5's acceptance requires the real OS window to keep its decorations and be movable, resizable, minimisable and closable while zen is on; the design assigns R5 to AppZenLayoutTests, a window test that cannot exercise OS-level window behaviour, and touches no window code, so no automated test can prove that acceptance line and QA could never accept it.",
+      "evidence": "R5: 'With zen mode on, the OS window keeps its normal decorations and can be moved, resized, minimised and closed.' Design components: AppZenLayoutTests at src/App.layout.test.tsx with 'requirements': ['R1', 'R2', 'R3', 'R4', 'R5', 'A1', 'A2']; design summary: 'no Rust, Tauri config, capability, CSP, dependency, lockfile or version file is touched'."
+    }
+  ]
+}

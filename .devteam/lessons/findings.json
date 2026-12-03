@@ -2,7 +2,7 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 26,
+      "count": 29,
       "runs": [
         "20261126-075013",
         "20261126-163957",
@@ -15,10 +15,11 @@
         "20261202-091102",
         "20261202-161453",
         "20261203-061313",
-        "20261203-082226"
+        "20261203-082226",
+        "20261203-120656"
       ],
-      "lastDescription": "A failed cmdlet in a PowerShell/pwsh Console is reported as Succeeded (wrong verdict) because the hook reads \u0060$?\u0060 after an assignment; the acceptance that a non-zero/failing command shows failed is not met or proven for PowerShell.",
-      "lastFile": "src-tauri/src/features/shell_integration/mod.rs"
+      "lastDescription": "Unbounded input/work on a new endpoint. The window is the untrusted caller of the core, yet the finish-notification command forwards arbitrary-length task/workspace names straight into name cleaning, which allocates and scans the whole valu",
+      "lastFile": "src-tauri/src/features/notifications/mod.rs"
     },
     {
       "rule": "USR-006",
@@ -574,11 +575,12 @@
     },
     {
       "path": "src-tauri/src/features/shell_integration/mod.rs",
-      "count": 3,
+      "count": 4,
       "runs": [
-        "20261203-082226"
+        "20261203-082226",
+        "20261203-120656"
       ],
-      "lastDescription": "A failed cmdlet in a PowerShell/pwsh Console is reported as Succeeded (wrong verdict) because the hook reads \u0060$?\u0060 after an assignment; the acceptance that a non-zero/failing command shows failed is not met or proven for PowerShell.",
+      "lastDescription": "R11 acceptance 2 (missing or failing init hook still opens and works without a verdict) is unproven.",
       "lastRule": "USR-003"
     },
     {
@@ -598,6 +600,24 @@
       ],
       "lastDescription": "The main window is granted the entire notification plugin API for a feature whose toast is raised from the Rust core. Remove \u0022notification:default\u0022 (the Rust-side show() needs no capability); if a webview permission is ever genuinely requir",
       "lastRule": "TAU-005"
+    },
+    {
+      "path": "src-tauri/src/features/notifications/mod.rs",
+      "count": 3,
+      "runs": [
+        "20261203-120656"
+      ],
+      "lastDescription": "Unbounded input/work on a new endpoint. The window is the untrusted caller of the core, yet the finish-notification command forwards arbitrary-length task/workspace names straight into name cleaning, which allocates and scans the whole valu",
+      "lastRule": "USR-003"
+    },
+    {
+      "path": "src-tauri/src/lib.rs",
+      "count": 1,
+      "runs": [
+        "20261203-120656"
+      ],
+      "lastDescription": "R12 background/not-delayed finish is untested, and the toast is attempted before the state event is forwarded.",
+      "lastRule": ""
     }
   ],
   "absorbed": [
@@ -626,7 +646,8 @@
     "20261202-091102",
     "20261202-161453",
     "20261203-061313",
-    "20261203-082226"
+    "20261203-082226",
+    "20261203-120656"
   ],
   "promotionAsked": {}
 }

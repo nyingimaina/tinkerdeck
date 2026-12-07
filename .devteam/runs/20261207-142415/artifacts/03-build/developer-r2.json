@@ -1,0 +1,32 @@
+{
+  "summary": "QA-1 fixed exactly: the R2 keyboard test 'the close control can be reached and operated with the keyboard alone' now reaches the control with the keyboard (userEvent.tab from the document) and asserts focus before pressing Enter, instead of calling close.focus(). It now fails if the control is removed from the tab order; I verified this by temporarily adding tabIndex={-1} to the close button (test failed) and reverting. No production files changed this round. npm run lint (tsc --noEmit) passes and src/features/terminals/TerminalHost.completion.test.tsx passes (25 tests). The real host consuming Tab is REV-1, which stays queued for its own round.",
+  "tests": [
+    { "name": "R1: stays visible for about twelve seconds, then hides itself with no user action", "file": "src/shared/useAutoDismiss.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: still clears when the window is hidden or unfocused (the timer is not gated on focus)", "file": "src/shared/useAutoDismiss.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: a new token restarts the delay and shows the card again on the one hook", "file": "src/shared/useAutoDismiss.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: a cleared card does not reappear for the same token, even much later", "file": "src/shared/useAutoDismiss.test.tsx", "requirements": ["R1"] },
+    { "name": "R2: dismiss hides at once and keeps it hidden until the next token arrives", "file": "src/shared/useAutoDismiss.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: unmounting clears the timer so nothing fires afterwards", "file": "src/shared/useAutoDismiss.test.tsx", "requirements": ["R2"] },
+    { "name": "R3: the card surface is click-through so typing, scrolling and selection reach the terminal", "file": "src/features/terminals/ConsoleCompletion.styles.test.ts", "requirements": ["R3"] },
+    { "name": "R3: the card stays confined to a small bounded area over the terminal", "file": "src/features/terminals/ConsoleCompletion.styles.test.ts", "requirements": ["R3"] },
+    { "name": "R2: only the close control opts back into pointer events", "file": "src/features/terminals/ConsoleCompletion.styles.test.ts", "requirements": ["R2", "R3"] },
+    { "name": "R2: the close control is reachable with the keyboard and shows a focus ring", "file": "src/features/terminals/ConsoleCompletion.styles.test.ts", "requirements": ["R2"] },
+    { "name": "R2: the close control has a small but comfortable hit area", "file": "src/features/terminals/ConsoleCompletion.styles.test.ts", "requirements": ["R2"] },
+    { "name": "R4: the results list is height-bounded and clips instead of growing over the terminal", "file": "src/features/terminals/ConsoleCompletion.styles.test.ts", "requirements": ["R4"] },
+    { "name": "R4: a very long result is clipped inside the card rather than widening it", "file": "src/features/terminals/ConsoleCompletion.styles.test.ts", "requirements": ["R4"] },
+    { "name": "R1: hides the card about twelve seconds after it appears with no user action", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: a new shell mark restarts the twelve-second delay on the one card", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: the card still clears while the window is in the background or unfocused", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: a cleared card does not reappear on its own and keeps the output and recorded results", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R1"] },
+    { "name": "R2: the close control removes the card immediately with a click", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: the close control can be reached and operated with the keyboard alone", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: closing while another command runs neither cancels it nor sends input", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: closing hides only the notice, not the recorded completion result", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: closing stays hidden until the next shell mark arrives", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R2"] },
+    { "name": "R3: showing the card does not take focus", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: opening the card does not scroll the terminal or clear the user's selection", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R3"] },
+    { "name": "R4: a running command shows its state with no empty results section", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: when more than five results exist only five are shown", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R4"] }
+  ],
+  "kickbacks": []
+}

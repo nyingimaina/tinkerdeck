@@ -1,0 +1,32 @@
+{
+  "summary": "R1-R4 implemented as a window-only change. Added src/shared/useAutoDismiss.ts, a keyed auto-dismiss hook: it keeps the notice visible for ~12s after the latest object token, returns dismiss(), restarts the timer on every new token (each start/finish mark is a new ConsoleCompletionState object) and clears its single timeout on token change and unmount. ConsoleCompletion now calls it above the early return, renders nothing when hidden, and gains a header row with an aria-labelled native close button (the whole card unmounts on close/hide). CSS keeps .completion click-through (pointer-events:none) with only .close opting into pointer-events:auto plus a :focus-visible ring and a 20px hit area, and clips long report verdicts inside the bounded card. Existing running/finished text and reports.slice(-5) are unchanged, so R4 is preserved. Tests: hook unit tests, raw-CSS style tests, and TerminalHost completion card tests covering auto-hide, restart on new mark, background clearing, no-reappear, keyboard/mouse close, close-during-run, retained results, focus, no scroll/selection change, and the five-result cap. npm run lint and npm run build pass; the three changed test files pass (38 tests). Full npm test: 1208 pass, 1 pre-existing unrelated failure (src/App.version.test.tsx still expects 2.6.0 while package.json is 3.0.0; that file is outside this design's scope and was not touched). No Rust, command, permission, CSP, dependency or version changes.",
+  "tests": [
+    { "name": "R1: stays visible for about twelve seconds, then hides itself with no user action", "file": "src/shared/useAutoDismiss.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: still clears when the window is hidden or unfocused (the timer is not gated on focus)", "file": "src/shared/useAutoDismiss.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: a new token restarts the delay and shows the card again on the one hook", "file": "src/shared/useAutoDismiss.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: a cleared card does not reappear for the same token, even much later", "file": "src/shared/useAutoDismiss.test.tsx", "requirements": ["R1"] },
+    { "name": "R2: dismiss hides at once and keeps it hidden until the next token arrives", "file": "src/shared/useAutoDismiss.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: unmounting clears the timer so nothing fires afterwards", "file": "src/shared/useAutoDismiss.test.tsx", "requirements": ["R2"] },
+    { "name": "R3: the card surface is click-through so typing, scrolling and selection reach the terminal", "file": "src/features/terminals/ConsoleCompletion.styles.test.ts", "requirements": ["R3"] },
+    { "name": "R3: the card stays confined to a small bounded area over the terminal", "file": "src/features/terminals/ConsoleCompletion.styles.test.ts", "requirements": ["R3"] },
+    { "name": "R2: only the close control opts back into pointer events", "file": "src/features/terminals/ConsoleCompletion.styles.test.ts", "requirements": ["R2", "R3"] },
+    { "name": "R2: the close control is reachable with the keyboard and shows a focus ring", "file": "src/features/terminals/ConsoleCompletion.styles.test.ts", "requirements": ["R2"] },
+    { "name": "R2: the close control has a small but comfortable hit area", "file": "src/features/terminals/ConsoleCompletion.styles.test.ts", "requirements": ["R2"] },
+    { "name": "R4: the results list is height-bounded and clips instead of growing over the terminal", "file": "src/features/terminals/ConsoleCompletion.styles.test.ts", "requirements": ["R4"] },
+    { "name": "R4: a very long result is clipped inside the card rather than widening it", "file": "src/features/terminals/ConsoleCompletion.styles.test.ts", "requirements": ["R4"] },
+    { "name": "R1: hides the card about twelve seconds after it appears with no user action", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: a new shell mark restarts the twelve-second delay on the one card", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: the card still clears while the window is in the background or unfocused", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: a cleared card does not reappear on its own and keeps the output and recorded results", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R1"] },
+    { "name": "R2: the close control removes the card immediately with a click", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: the close control can be reached and operated with the keyboard alone", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: closing while another command runs neither cancels it nor sends input", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: closing hides only the notice, not the recorded completion result", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: closing stays hidden until the next shell mark arrives", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R2"] },
+    { "name": "R3: showing the card does not take focus", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: opening the card does not scroll the terminal or clear the user's selection", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R3"] },
+    { "name": "R4: a running command shows its state with no empty results section", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: when more than five results exist only five are shown", "file": "src/features/terminals/TerminalHost.completion.test.tsx", "requirements": ["R4"] }
+  ],
+  "kickbacks": []
+}

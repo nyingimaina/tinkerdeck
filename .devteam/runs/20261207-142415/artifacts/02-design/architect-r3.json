@@ -1,0 +1,67 @@
+{
+  "summary": "R1-R4 are a window-only change to the existing per-Console completion overlay. ConsoleCompletion is already mounted once per Console (TerminalHost.tsx) and already receives the whole ConsoleCompletionState, whose object identity changes on every start and finish mark (useConsoleCompletion.ts keeps only a changed state). The fix adds one small shared hook, src/shared/useAutoDismiss.ts, that takes the current state object as its keyed token: it keeps the card visible for about 12 seconds after the latest mark, returns dismiss() to hide it at once, and because every new mark is a new token the card reappears immediately on the next start or finish mark. ConsoleCompletion keeps its current running/finished text and reports.slice(-5), so R4 is untouched; it gains a small header row with a native, aria-labelled close button. The card surface keeps pointer-events:none and the close button alone restores pointer-events:auto, so the terminal keeps focus, typing, scrolling, selecting and clicks everywhere except the button, while the button is clickable and keyboard-operable (R2, R3). The same card renders the running notice, so the same 12-second timer applies there and it clears after the start mark if the command is still running; improving the running notice is not a goal. No Rust, no command, no permission, no CSP change, no new dependency, no version bump (the version only changes when the app ships). At scale the work stays O(1) per mark: the reducer already caps reports at 20 and the card renders at most 5; there is one 12-second timeout per visible card, cleared on token change, on dismissal and on unmount, so many Consoles or many commands add no polling, no unbounded list and no leaked timer, and there is no network, storage or startup cost.",
+  "impact": {
+    "touches": [
+      "src/features/terminals/ConsoleCompletion.tsx adds the header, the close control and the auto-dismiss wiring",
+      "src/features/terminals/ConsoleCompletion.module.css keeps the card click-through and makes only the close button interactive",
+      "src/features/terminals/TerminalHost.completion.test.tsx adds auto-hide and close coverage beside the existing R4 assertions"
+    ],
+    "reuses": [
+      "src/features/terminals/shellMarks.ts ConsoleCompletionState, reports and the existing slice(-5) display trim",
+      "src/features/terminals/useConsoleCompletion.ts mark-driven state identity (a new object per start/finish mark)",
+      "src/features/terminals/ConsoleCompletion.tsx existing running/finished markup, data-console-completion marker and bounded card styles",
+      "src/features/terminals/TerminalHost.tsx mount point, left unchanged",
+      "the project's 12-second auto-dismiss precedent in src/App.tsx",
+      "existing test conventions: renderHook hook tests and the CSS-read style tests used by Confirmation.styles.test.ts",
+      "native button semantics for keyboard access, so no component library is needed"
+    ],
+    "adds": [
+      "src/shared/useAutoDismiss.ts a keyed ~12s auto-dismiss hook returning visible and dismiss()",
+      "src/shared/useAutoDismiss.test.tsx unit tests for the hook",
+      "a small aria-labelled close button and header row in ConsoleCompletion",
+      "CSS rules for the header and close button with pointer-events auto, a focus ring and a small but comfortable hit area",
+      "src/features/terminals/ConsoleCompletion.styles.test.ts CSS checks for the click-through card and the clickable close button"
+    ]
+  },
+  "scope": [
+    "src/shared/useAutoDismiss.ts",
+    "src/shared/useAutoDismiss.test.tsx",
+    "src/features/terminals/ConsoleCompletion.tsx",
+    "src/features/terminals/ConsoleCompletion.module.css",
+    "src/features/terminals/ConsoleCompletion.styles.test.ts",
+    "src/features/terminals/TerminalHost.completion.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "AutoDismiss",
+      "path": "src/shared/useAutoDismiss.ts",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "AutoDismissTests",
+      "path": "src/shared/useAutoDismiss.test.tsx",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "ConsoleCompletion",
+      "path": "src/features/terminals/ConsoleCompletion.tsx",
+      "requirements": ["R1", "R2", "R3", "R4"]
+    },
+    {
+      "name": "ConsoleCompletionStyles",
+      "path": "src/features/terminals/ConsoleCompletion.module.css",
+      "requirements": ["R2", "R3"]
+    },
+    {
+      "name": "ConsoleCompletionStyleTests",
+      "path": "src/features/terminals/ConsoleCompletion.styles.test.ts",
+      "requirements": ["R2", "R3"]
+    },
+    {
+      "name": "ConsoleCompletionTests",
+      "path": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": ["R1", "R2", "R3", "R4"]
+    }
+  ],
+  "additions": []
+}

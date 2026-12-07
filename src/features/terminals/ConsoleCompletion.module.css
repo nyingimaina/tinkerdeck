@@ -14,9 +14,51 @@
   pointer-events: none;
 }
 
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .running,
 .done {
   font-weight: 600;
+}
+
+/*
+ * The card surface stays click-through so the terminal keeps focus and receives typing, scrolling
+ * and selection; only the close control opts back into pointer events (R2, R3).
+ */
+.close {
+  pointer-events: auto;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  margin: -4px -6px -4px 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius, 4px);
+  background: transparent;
+  color: var(--muted, #64748b);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.close:hover {
+  color: var(--text, #e2e8f0);
+  background: var(--panel-2, rgba(255, 255, 255, 0.08));
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--accent, #38bdf8);
+  outline-offset: 1px;
 }
 
 .running {
@@ -39,6 +81,15 @@
   display: flex;
   justify-content: space-between;
   gap: 12px;
+  min-width: 0;
+}
+
+/* A long verdict is clipped inside the bounded card instead of widening it over the terminal. */
+.verdict {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .succeeded .verdict {

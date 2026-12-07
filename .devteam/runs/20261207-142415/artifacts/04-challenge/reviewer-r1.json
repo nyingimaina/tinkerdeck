@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/features/terminals/TerminalHost.tsx",
+      "line": 100,
+      "evidence": "The xterm custom key handler returns true for every keydown without Ctrl (`if (e.type !== \"keydown\" || !e.ctrlKey) return true;`), so Tab is handed to xterm. Tab is not an app shortcut (src/shared/shortcuts.ts matchShortcut has no Tab), and xterm's Keyboard maps Tab/Shift+Tab to C0.HT / ESC[Z with result.cancel=true, so the terminal cancels the DOM default and focus never leaves the xterm textarea. The close button (src/features/terminals/ConsoleCompletion.tsx:38-47) is a plain <button> placed after the terminal in DOM order with no access key, so it cannot be focused by Tab/Shift+Tab while the Console has focus (TerminalHost.tsx:158-166 focuses the terminal whenever the Console is shown). The only keyboard test, src/features/terminals/TerminalHost.completion.test.tsx:277-287, calls `close.focus()` directly and then presses Enter, so it bypasses reachability and does not prove the edge case.",
+      "description": "R2's edge case 'The close control can be reached and operated with the keyboard alone, not only with a mouse' is not met: the terminal swallows Tab/Shift+Tab, so a keyboard-only user can never move focus onto the new close control and cannot close the card without a pointer."
+    },
+    {
+      "cites": "USR-002",
+      "severity": "advisory",
+      "file": "src/features/terminals/ConsoleCompletion.module.css",
+      "line": 39,
+      "evidence": "The close control is 20x20 CSS px with no extra padding (`width: 20px; height: 20px; min-width: 20px; min-height: 20px; padding: 0;`, lines 39-44), and the style test only asserts >=20 (src/features/terminals/ConsoleCompletion.styles.test.ts:46-50). That is below the 24x24 target-size minimum commonly required for touch/tablet and for accessibility.",
+      "description": "The only close affordance is a 20x20 px target, which does not take hit area into account for touch/tablet or accessibility (USR-002); it should be at least ~24x24 CSS px of clickable area. Advisory because the app targets desktop and no requirement fixes a size."
+    },
+    {
+      "cites": "USR-006",
+      "severity": "advisory",
+      "file": "src/features/terminals/ConsoleCompletion.tsx",
+      "line": 41,
+      "evidence": "The close button's onClick calls dismiss (line 41), which unmounts the whole card. A pointer click leaves the <button> focused; when the card unmounts, focus falls back to document.body. TerminalHost only re-focuses the xterm when the `visible` prop changes (src/features/terminals/TerminalHost.tsx:158-166), so after the user closes the card the next keystrokes go to the document, not to the terminal, until the user clicks the terminal again.",
+      "description": "Focus is not returned to the terminal when the card closes, so the user's typing is silently lost after using the close control; predictable focus behaviour and keyboard accessibility (USR-006 section 2.1 and 5.8) call for restoring focus to the terminal on close."
+    }
+  ],
+  "verifications": []
+}

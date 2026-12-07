@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "line": 283,
+      "evidence": "The test named 'R2: the close control can be reached and operated with the keyboard alone' reaches the button with close.focus() (line 283), not with the keyboard, then presses Enter. A regression that removes the control from the tab order (e.g. tabindex=\"-1\") would still pass this test. In the real host, TerminalHost.tsx:97-114 returns true for Tab and xterm.js sends Tab to the pty (Keyboard.ts keyCode 9 sets cancel=true), so while the user is typing in the terminal focus cannot Tab forward to the close control.",
+      "description": "R2's edge case 'the close control can be reached and operated with the keyboard alone' is only half-proven: the test proves keyboard operation after a programmatic focus, but nothing proves the control can be reached by keyboard, and the test cannot fail if reachability is broken."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "line": 358,
+      "evidence": "Only a running card with an empty results list is tested ('R4: a running command shows its state with no empty results section'). ConsoleCompletion.tsx:30 returns null for {running:null, reports:[]}, so a finished card with no reports would render nothing rather than the finished state. That state is unreachable through reduceShellMark (a finish always appends a report, shellMarks.ts:84-94), so the acceptance line is vacuous today, but no test pins the finished/empty behaviour.",
+      "description": "R4's 'a completion with no results shows the finished state without an empty results section' acceptance is exercised only for the running state; the finished-with-no-reports branch is untested (and would render nothing)."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/terminals/ConsoleCompletion.styles.test.ts",
+      "line": 23,
+      "evidence": "R3's 'user can still type, scroll and select' acceptance is proven only by reading pointer-events:none from the stylesheet (ConsoleCompletion.styles.test.ts:23-26). The TerminalHost test at lines 346-354 only asserts the card does not itself call scrollToBottom/scrollToLine/selectAll/clearSelection; no test types a key, scrolls, or makes a selection with the card visible.",
+      "description": "R3's type/scroll/select acceptance rests on a CSS read rather than an interaction test; the proof could be stronger (advisory only)."
+    }
+  ],
+  "verifications": []
+}

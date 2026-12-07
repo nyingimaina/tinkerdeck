@@ -1,0 +1,103 @@
+{
+  "summary": "This is revision 1 of 2 of a larger feature (R1 to R4). Two related notification changes. First, the in-app command-completion card in every Console currently sits over the terminal and never clears; it should auto-hide about 12 seconds after it appears and gain a close button, while still showing the command state and up to five results and reappearing on the next shell mark. Second, the app\u0027s automatic alerts \u2014 notifications raised when a long task finishes \u2014 should be standardized behind one provider abstraction: the OS provider is the default so alerts look like native Windows notifications, with an in-app (web) provider used as a fallback only when the OS alert was not shown; that fallback alert itself also auto-hides about 12 seconds after it appears and has a close button. The completion card and other in-app banners are not routed through the provider layer.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "A command-completion card in a Console disappears on its own about 12 seconds after it appears, with no user action required.",
+      "acceptance": [
+        "The card is shown as soon as the command finishes, before the auto-dismiss delay begins.",
+        "The card is gone about 12 seconds after it appeared without the user doing anything.",
+        "Once the card has gone, the terminal area it covered is fully visible again."
+      ],
+      "rationale": "The developer reported that the card is not self-dismissing and stays over the work area, blocking the view long after the command has finished; they asked it to hide after a few seconds and chose about 12 seconds.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A new shell mark (start or finish) while the card is visible restarts the 12-second hide delay on the one card rather than stacking up several cards.",
+        "The card still clears itself when the window is in the background or unfocused."
+      ],
+      "pitfalls": [
+        "Clearing the card must not delete or alter the command output or the recorded completion results.",
+        "A card that has cleared must not reappear on its own for the same completion."
+      ],
+      "rules": [],
+      "facts": [
+        {
+          "subject": "command-completion card",
+          "attribute": "auto-dismiss delay",
+          "op": "equals",
+          "value": "12",
+          "unit": "seconds",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "The user can close the command-completion card at any time while it is visible.",
+      "acceptance": [
+        "A visible close control on the card removes the card immediately when the user activates it.",
+        "After the user closes the card, it does not come back until another shell mark arrives."
+      ],
+      "rationale": "The developer asked for a close button; the card previously had no close control and let clicks pass through, so the user had no way to clear it even when it was in the way.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The close control can be reached and operated with the keyboard alone, not only with a mouse.",
+        "Closing a card while another command is still running does not cancel or affect that command.",
+        "Closing the card hides the notification only and does not remove the recorded completion result."
+      ],
+      "pitfalls": [
+        "Closing the card must not send input to the terminal underneath or interrupt a running command.",
+        "Making the card clickable must not stop clicks from reaching the rest of the terminal outside the card."
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R3",
+      "text": "While the card is visible it does not take focus or block the user from typing, scrolling or selecting in the rest of the terminal.",
+      "acceptance": [
+        "With the card on screen the user can still type, scroll and select text in the terminal except for the small area the card itself covers.",
+        "Showing the card does not move keyboard focus away from where the user was working."
+      ],
+      "rationale": "The developer\u0027s complaint is that the notice obstructs the user\u0027s view and blocks their work in the work area.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Opening the card does not scroll the terminal or change the selection the user had.",
+        "The card stays confined to a small bounded area even when a result line is very long."
+      ],
+      "pitfalls": [
+        "Handling clicks on the close control must not swallow clicks or keystrokes meant for the terminal."
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R4",
+      "text": "While it is visible, the card still shows the command\u0027s state and up to five results, as it does today.",
+      "acceptance": [
+        "A visible card shows that the command finished and lists up to five results when results exist.",
+        "A completion with no results shows the finished state without an empty results section."
+      ],
+      "rationale": "The existing card carries useful completion information; the fix must remove the obstruction without losing what the user relies on reading.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "When more than five results exist, only five are shown and the card stays within its bounded size.",
+        "A very long result is clipped or wrapped inside the card rather than expanding it over the terminal."
+      ],
+      "pitfalls": [
+        "Trimming or clipping the results for display must not change the underlying recorded results."
+      ],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

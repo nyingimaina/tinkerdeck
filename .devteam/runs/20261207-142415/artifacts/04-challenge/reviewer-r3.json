@@ -1,0 +1,19 @@
+{
+  "findings": [
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/terminals/TerminalHost.tsx",
+      "line": 103,
+      "evidence": "The custom xterm key handler now intercepts every Tab and Shift+Tab while the completion card is visible: it calls e.preventDefault(), focuses [data-console-completion] button and returns false (TerminalHost.tsx:103-112). The card shows for ~12s after every start mark and every finish mark, including the finished card while the shell is back at the prompt. During that window a Tab the shell would use for completion never reaches the terminal (and on a start mark, an interactive command that uses Tab never receives it). This is the direct cost of satisfying the R2 keyboard edge case 'the close control can be reached and operated with the keyboard alone': with xterm consuming Tab, R2's edge case and R3's pitfall 'must not swallow ... keystrokes meant for the terminal' cannot both hold using Tab alone.",
+      "description": "The REV-1 fix trades shell Tab-completion for keyboard reachability of the close control: while the card is visible Tab no longer reaches the shell. This is the R2-vs-R3 trade-off to settle (for example, reach/dismiss the card from an app shortcut instead of Tab)."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "src/features/terminals/TerminalHost.tsx:103-112 now handles Tab/Shift+Tab while the card is on screen: when [data-console-completion] button exists it calls e.preventDefault(), close.focus() and returns false; with no card the branch is skipped and the handler returns true so xterm still consumes Tab for the shell. src/features/terminals/TerminalHost.completion.test.tsx:314-339 drives the real stored xterm handler: Tab with no card is handled=true; with the card it is handled=false with preventDefault called and the close control focused; Shift+Tab behaves the same; Enter then closes the card. The mocked-xterm test at 297-312 plus the stylesheet check at ConsoleCompletion.styles.test.ts:40-44 corroborate the focus ring and tab order. npx vitest run of TerminalHost.completion (26), useAutoDismiss (6) and ConsoleCompletion.styles (7) all pass; npm run lint (tsc --noEmit) passes."
+    }
+  ]
+}

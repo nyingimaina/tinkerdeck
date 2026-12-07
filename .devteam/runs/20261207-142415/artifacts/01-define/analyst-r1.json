@@ -1,0 +1,308 @@
+{
+  "summary": "Two related notification changes. First, the in-app command-completion card in every Console currently sits over the terminal and never clears; it should auto-hide about 12 seconds after it appears and gain a close button, while still showing the command state and up to five results and reappearing on the next shell mark. Second, the app\u0027s automatic alerts \u2014 notifications raised when a long task finishes \u2014 should be standardized behind one provider abstraction: the OS provider is the default so alerts look like native Windows notifications, with an in-app (web) provider used as a fallback only when the OS alert was not shown; that fallback alert itself also auto-hides about 12 seconds after it appears and has a close button. The completion card and other in-app banners are not routed through the provider layer.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "A command-completion card in a Console disappears on its own about 12 seconds after it appears, with no user action required.",
+      "acceptance": [
+        "The card is shown as soon as the command finishes, before the auto-dismiss delay begins.",
+        "The card is gone about 12 seconds after it appeared without the user doing anything.",
+        "Once the card has gone, the terminal area it covered is fully visible again."
+      ],
+      "rationale": "The developer reported that the card is not self-dismissing and stays over the work area, blocking the view long after the command has finished; they asked it to hide after a few seconds and chose about 12 seconds.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A new shell mark (start or finish) while the card is visible restarts the 12-second hide delay on the one card rather than stacking up several cards.",
+        "The card still clears itself when the window is in the background or unfocused."
+      ],
+      "pitfalls": [
+        "Clearing the card must not delete or alter the command output or the recorded completion results.",
+        "A card that has cleared must not reappear on its own for the same completion."
+      ],
+      "rules": [],
+      "facts": [
+        {
+          "subject": "command-completion card",
+          "attribute": "auto-dismiss delay",
+          "op": "equals",
+          "value": "12",
+          "unit": "seconds",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "The user can close the command-completion card at any time while it is visible.",
+      "acceptance": [
+        "A visible close control on the card removes the card immediately when the user activates it.",
+        "After the user closes the card, it does not come back until another shell mark arrives."
+      ],
+      "rationale": "The developer asked for a close button; the card previously had no close control and let clicks pass through, so the user had no way to clear it even when it was in the way.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The close control can be reached and operated with the keyboard alone, not only with a mouse.",
+        "Closing a card while another command is still running does not cancel or affect that command.",
+        "Closing the card hides the notification only and does not remove the recorded completion result."
+      ],
+      "pitfalls": [
+        "Closing the card must not send input to the terminal underneath or interrupt a running command.",
+        "Making the card clickable must not stop clicks from reaching the rest of the terminal outside the card."
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R3",
+      "text": "While the card is visible it does not take focus or block the user from typing, scrolling or selecting in the rest of the terminal.",
+      "acceptance": [
+        "With the card on screen the user can still type, scroll and select text in the terminal except for the small area the card itself covers.",
+        "Showing the card does not move keyboard focus away from where the user was working."
+      ],
+      "rationale": "The developer\u0027s complaint is that the notice obstructs the user\u0027s view and blocks their work in the work area.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Opening the card does not scroll the terminal or change the selection the user had.",
+        "The card stays confined to a small bounded area even when a result line is very long."
+      ],
+      "pitfalls": [
+        "Handling clicks on the close control must not swallow clicks or keystrokes meant for the terminal."
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R4",
+      "text": "While it is visible, the card still shows the command\u0027s state and up to five results, as it does today.",
+      "acceptance": [
+        "A visible card shows that the command finished and lists up to five results when results exist.",
+        "A completion with no results shows the finished state without an empty results section."
+      ],
+      "rationale": "The existing card carries useful completion information; the fix must remove the obstruction without losing what the user relies on reading.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "When more than five results exist, only five are shown and the card stays within its bounded size.",
+        "A very long result is clipped or wrapped inside the card rather than expanding it over the terminal."
+      ],
+      "pitfalls": [
+        "Trimming or clipping the results for display must not change the underlying recorded results."
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R5",
+      "text": "The app\u0027s automatic task-finish alerts are delivered through one shared provider abstraction instead of separate per-feature notification code, and use the OS provider by default so they appear as native OS notifications.",
+      "acceptance": [
+        "Every automatic task-finish alert is delivered through the shared provider rather than through separate per-feature notification code.",
+        "By default an automatic alert is shown as a native OS notification, not as an in-app notice."
+      ],
+      "rationale": "The developer asked to standardize the automatic alerts only, avoiding multiple ways of doing things, and wanted the OS provider to be the default so the app looks like a true native app.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A feature that already raises an automatic alert, such as a task finishing after one minute or the app-started finish alert, still reaches the user through the shared provider.",
+        "Several automatic alerts raised close together are each delivered by the same provider, with no second parallel path appearing."
+      ],
+      "pitfalls": [
+        "Adding the provider must not drop or delay automatic alerts that already work today.",
+        "The abstraction must not silently change the wording or timing of existing OS notifications."
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R6",
+      "text": "When the OS provider reports that an automatic alert was not shown \u2014 denied, blocked or unavailable \u2014 an in-app (web) provider shows the alert inside the app window as the second provider.",
+      "acceptance": [
+        "An automatic alert can be shown inside the app window by the web provider.",
+        "The web provider is used only when the OS alert was not shown; it is not a second parallel notification path."
+      ],
+      "rationale": "The developer said the OS provider comes first and the in-app provider is a fallback only if the OS alert is blocked; it is a fallback rather than a second parallel way of notifying.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "When the OS denies, blocks or cannot show an automatic alert, the user still sees the alert inside the app.",
+        "The in-app alert is not a real browser or Web Push notification, because the app has no browser build.",
+        "A Windows Focus Assist suppression that the OS still reports as a success does not trigger the fallback, because no failed-show signal is received."
+      ],
+      "pitfalls": [
+        "The fallback must not duplicate an OS alert that was already shown.",
+        "The fallback must not itself obstruct the terminal or trap the user\u0027s focus.",
+        "The fallback must not fire when the OS reports the alert was shown, or the user sees the same alert twice."
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R7",
+      "text": "The in-app fallback alert auto-hides about 12 seconds after it appears and the user can close it before then.",
+      "acceptance": [
+        "The fallback alert is shown as soon as the OS provider reports the alert was not shown, before the auto-dismiss delay begins.",
+        "The fallback alert disappears on its own about 12 seconds after it appeared without the user doing anything.",
+        "A visible close control removes the fallback alert immediately when the user activates it.",
+        "After the fallback alert clears, it does not come back for the same automatic alert."
+      ],
+      "rationale": "The developer chose about 12 seconds auto-dismiss and a close button for the in-app alert, matching the completion card, so the fallback stays transient and does not recreate the obstruction the change is meant to remove.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The close control can be reached and operated with the keyboard alone, not only with a mouse.",
+        "Closing the fallback alert affects only that notice and not the task that finished.",
+        "Only one fallback alert is shown at a time; a second automatic alert arriving while one is visible does not stack several in-app alerts."
+      ],
+      "pitfalls": [
+        "Clearing the fallback alert must not cancel or alter the task that finished.",
+        "The fallback alert must not reappear on its own for an automatic alert that has already been shown and cleared.",
+        "The close control must not swallow clicks or keystrokes meant for the rest of the app."
+      ],
+      "rules": [],
+      "facts": [
+        {
+          "subject": "in-app fallback alert",
+          "attribute": "auto-dismiss delay",
+          "op": "equals",
+          "value": "12",
+          "unit": "seconds",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "The person using the app on their own Windows machine, including each Console they open; no record roles or sharing apply. They receive automatic alerts while working in the terminal."
+    },
+    {
+      "topic": "data",
+      "status": "assumed",
+      "note": "No new stored fields for the notification provider; alerts, including the in-app fallback alert, are ephemeral. Existing per-command completion reports still carry the finish state and up to five results and are kept after the card clears."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "A local desktop UI; no record access or sharing is involved. OS notification permission is a delivery concern, tracked under states rather than record permissions."
+    },
+    {
+      "topic": "validation",
+      "status": "not-applicable",
+      "note": "No user-entered data; the only interactions are dismissing notices and the provider choosing a delivery path automatically."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "The completion card\u0027s auto-hide and close states are answered. The provider layer is answered too: the OS provider is the default and the in-app web provider is used when the OS reports the alert was not shown (denied, blocked or unavailable); that fallback alert auto-hides about 12 seconds after it appears and can be closed. A Focus Assist suppression reported as success is a known gap and does not trigger the fallback."
+    },
+    {
+      "topic": "duplicates",
+      "status": "answered",
+      "note": "The completion card is shown one at a time and restarts its delay. Automatic alerts use one provider path with the in-app provider used only when the OS alert was not shown, and only one fallback alert is shown at a time, so an alert is not delivered twice or stacked."
+    },
+    {
+      "topic": "volume",
+      "status": "assumed",
+      "note": "Up to five results per card, many commands per session, several Consoles each with their own card, and a modest stream of automatic alerts, with at most one completion card and one fallback alert visible at a time."
+    },
+    {
+      "topic": "deletion",
+      "status": "answered",
+      "note": "Closing or hiding a notification removes only the notice; command output and recorded completion results are kept. Closing the in-app fallback alert removes only that notice. OS toasts are managed by the operating system\u0027s notification centre."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "Command results are already visible in the terminal; alerts add no new personal or sensitive data."
+    },
+    {
+      "topic": "quality",
+      "status": "answered",
+      "note": "The developer wants a native-app feel through the OS provider default and a close control on both the completion card and the in-app fallback alert that is keyboard accessible; each Console\u0027s dismissal must not leak across Consoles."
+    }
+  ],
+  "assumptions": [
+    "The reported notification is the in-app command-completion card in the Console, not the Windows OS toasts; the developer confirmed this.",
+    "The card auto-dismisses about 12 seconds after the latest shell mark; the developer chose about 12 seconds, and 12s matches the app\u0027s manual update-check notice, while the close button dismisses it instantly.",
+    "The card may remain in the terminal\u0027s top-right corner provided it clears itself and can be closed; the small card rectangle will intercept clicks that previously passed through to the terminal underneath.",
+    "One card is shown at a time; a new shell mark restarts the 12-second hide delay rather than adding another card, and a later completion shows the card again after an earlier one was dismissed.",
+    "Because the same card is shown for the \u0027Command running...\u0027 state, the 12-second timer applies there too and that notice clears 12 seconds after it appears if the command is still running; separately improving the running notice is not a goal of this change.",
+    "Each Console manages its own completion card independently.",
+    "The close control on the completion card and on the in-app fallback alert is keyboard accessible with an accessible name.",
+    "The provider standardization covers automatic task-finish alerts only; the command-completion card, the \u0027Command running...\u0027 notice and existing banners stay as in-window notices and are not routed through it, and the completion-card fix stays a separate item.",
+    "Automatic alerts are delivered through one shared provider abstraction; the OS provider is the default and an in-app (web) provider is the fallback used only when the OS reports the alert was not shown (denied, blocked or unavailable), so there is no parallel delivery path.",
+    "The in-app (web) provider is a toast drawn inside the app window, not a real browser or Web Push notification, because the app has no browser build.",
+    "A Windows Focus Assist suppression that the OS still reports as a success will not trigger the in-app fallback, because the provider receives no failure signal; only hard failures (denied, unavailable) trigger it.",
+    "The in-app fallback alert uses the same ~12-second auto-hide and close-button precedent as the completion card and the manual update-check notice."
+  ],
+  "roles": [
+    "App and Console user: runs commands in a Console, reads their output in the terminal, needs the work area unobstructed, and receives automatic task-finish alerts that should look native and avoid multiple delivery paths."
+  ],
+  "outOfScope": [
+    "Routing the in-app command-completion card, the \u0027Command running\u2026\u0027 running notice, or the existing in-app banners through the OS/web provider; the provider standardization covers automatic task-finish alerts only, and the completion-card fix is a separate item.",
+    "The Windows OS toast notifications raised for tasks that finish after one minute are outside the completion-card fix; they already dismiss themselves and were not the reported problem, though they are in scope for the provider standardization.",
+    "Raising alerts for short commands that finish in under one minute; they raise no alert today and that does not change.",
+    "Detecting Windows Focus Assist suppression and falling back when a toast is silently hidden; the fallback covers only hard failures reported by the OS.",
+    "Changing how command output is stored or shown in the terminal.",
+    "Redesigning the card\u0027s visual style beyond making it transient, dismissable and non-obstructing.",
+    "Real browser notifications (Web Push); there is no browser build, so the web provider is only an in-app toast.",
+    "Reworking the visual design of existing banners and other in-app notices."
+  ],
+  "nonFunctional": [
+    {
+      "area": "accessibility",
+      "statement": "The completion card\u0027s and the in-app fallback alert\u0027s close controls have accessible names and can be operated with the keyboard alone.",
+      "acceptance": "Tabbing reaches each close control and pressing Enter or Space dismisses that notice."
+    },
+    {
+      "area": "reliability",
+      "statement": "Each Console manages its own completion card independently, so activity in one Console does not clear, delay or duplicate the card in another.",
+      "acceptance": "With two Consoles open, a completion in one clears on its own schedule without affecting the card in the other."
+    },
+    {
+      "area": "consistency",
+      "statement": "All automatic task-finish alerts go through the one OS provider by default, so the user experiences a single, native-style notification path, with the in-app alert used only when the OS alert was not shown.",
+      "acceptance": "An automatic alert raised from any feature shows as a native OS notification through the same provider, and only a failed OS show produces the in-app fallback."
+    }
+  ],
+  "risks": [
+    "If the 12-second auto-dismiss is too short, users lose the completion summary before they have read it; if too long, the original obstruction returns.",
+    "The card is not the record of command output; users may still want to review results after it has cleared.",
+    "Removing pointer-events:none so the close button can be clicked means the card\u0027s rectangle now intercepts clicks that previously passed through to the terminal underneath.",
+    "The OS notification API can report an alert as shown even when Windows Focus Assist suppresses it, so the in-app fallback only covers hard failures (denied, blocked, unavailable).",
+    "A \u0027Web provider\u0027 cannot deliver real browser notifications because there is no browser build; it can only be an in-app toast.",
+    "Because the in-app fallback alert auto-hides about 12 seconds after it appears, it could disappear before a user who is away from the screen notices it, which is the kind of missed alert the fallback exists to prevent."
+  ],
+  "tensions": [
+    {
+      "requirements": [
+        "R1",
+        "R4"
+      ],
+      "scenario": "R1 clears the card about 12 seconds after it appears so it stops blocking the view, while R4 wants it visible long enough to read its up-to-five results. With five results to read, 12 seconds may end before the user has finished."
+    },
+    {
+      "requirements": [
+        "R2",
+        "R3"
+      ],
+      "scenario": "R2 requires a close button that catches clicks on the card, while R3 requires the terminal to keep receiving clicks except in the small area the card covers. Making the card clickable means its rectangle now intercepts clicks that R3 otherwise wants to pass through to the terminal."
+    },
+    {
+      "requirements": [
+        "R6",
+        "R7"
+      ],
+      "scenario": "R6 exists so the user still sees an alert inside the app when the OS alert failed, while R7 auto-hides that fallback about 12 seconds after it appears. If the user is away from the screen, the fallback may vanish before they notice it, recreating the missed-notification problem R6 is meant to solve."
+    }
+  ],
+  "glossary": [
+    "Console: a single terminal session pane in the app.",
+    "Command-completion card: the small overlay that appears at the top-right of a Console when a command starts or finishes.",
+    "Completion report: the recorded finish state and up-to-five results that the card displays.",
+    "Running notice: the temporary \u0027Command running...\u0027 overlay shown in the same corner while a command executes; it is the same card component in its running state.",
+    "Automatic alert: a notification the app raises by itself when a long task finishes, such as a task that ran longer than one minute or the app-started finish alert; this is the scope of the provider standardization.",
+    "Notification provider: an interchangeable channel that delivers an automatic alert; the OS provider shows native OS notifications and the web provider shows an in-app toast.",
+    "OS provider: the default notification provider that issues native Windows notifications through the operating system.",
+    "Web provider: the secondary notification provider that draws a toast inside the app window when the OS alert was not shown; it is not a real browser or Web Push notification.",
+    "Fallback alert: the in-app toast the web provider draws when the OS alert was not shown; it auto-hides about 12 seconds after it appears and can be closed by the user."
+  ]
+}

@@ -97,6 +97,19 @@ export function TerminalHost({
     t.attachCustomKeyEventHandler((e) => {
       // app shortcuts belong to the app, not to the shell: let them bubble to the window (R4)
       if (e.type === "keydown" && isAppShortcut(e)) return false;
+      // While the completion card is on screen, Tab and Shift+Tab move focus onto its close
+      // control so a keyboard-only user can reach and use it; xterm would otherwise swallow Tab
+      // and the control would be impossible to focus (R2). With no card, Tab still goes to the shell.
+      if (e.type === "keydown" && e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        const close = box.current
+          ?.closest("[data-terminal]")
+          ?.querySelector<HTMLButtonElement>("[data-console-completion] button");
+        if (close) {
+          e.preventDefault();
+          close.focus();
+          return false;
+        }
+      }
       if (e.type !== "keydown" || !e.ctrlKey) return true;
       const k = e.key.toLowerCase();
       if (k === "c") {

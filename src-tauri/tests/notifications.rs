@@ -6,25 +6,67 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tinkerdeck_lib::features::notifications::{
-    self, commands, commands::console_notice, emit, message, FinishedTask, Notification, Notifier,
-    TaskEvent, TaskNotifications,
+    self, commands, commands::console_notice, deliver, emit, forward_then_deliver, message,
+    FinishedTask, InAppNotifier, Notification, Notifier, TaskEvent, TaskNotifications,
 };
 
 struct Recorder {
     calls: AtomicUsize,
+    last: Mutex<Option<Notification>>,
 }
 
 impl Recorder {
     fn new() -> Arc<Self> {
         Arc::new(Self {
             calls: AtomicUsize::new(0),
+            last: Mutex::new(None),
         })
+    }
+
+    fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+
+    fn last(&self) -> Option<Notification> {
+        self.last.lock().expect("last").clone()
     }
 }
 
 impl Notifier for Recorder {
-    fn show(&self, _notification: &Notification) -> Result<(), String> {
+    fn show(&self, notification: &Notification) -> Result<(), String> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        *self.last.lock().expect("last") = Some(notification.clone());
+        Ok(())
+    }
+}
+
+/// The in-app (web) provider double: records what the window would have been told (R5, R6).
+struct WebRecorder {
+    calls: AtomicUsize,
+    last: Mutex<Option<Notification>>,
+}
+
+impl WebRecorder {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            calls: AtomicUsize::new(0),
+            last: Mutex::new(None),
+        })
+    }
+
+    fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+
+    fn last(&self) -> Option<Notification> {
+        self.last.lock().expect("last").clone()
+    }
+}
+
+impl InAppNotifier for WebRecorder {
+    fn show(&self, notification: &Notification) -> Result<(), String> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        *self.last.lock().expect("last") = Some(notification.clone());
         Ok(())
     }
 }
@@ -580,4 +622,195 @@ fn sec1_the_window_is_not_granted_webview_notification_permissions() {
             "the window must not be granted {permission}; the toast is raised in Rust"
         );
     }
+}
+
+#[test]
+fn r5_a_finish_is_delivered_by_the_os_provider_and_the_in_app_provider_stays_quiet() {
+    let os = Recorder::new();
+    let web = WebRecorder::new();
+    let task = finished(Some(0));
+    assert!(
+        deliver(Some(os.as_ref()), Some(web.as_ref()), &task),
+        "the OS provider is the default and reports the alert was shown"
+    );
+    assert_eq!(os.calls(), 1);
+    assert_eq!(web.calls(), 0, "the fallback is not a second parallel path");
+    assert_eq!(os.last(), Some(message(&task)));
+    assert_eq!(web.last(), None);
+}
+
+#[test]
+fn r5_several_finishes_each_go_through_the_same_providers() {
+    let os = Recorder::new();
+    let web = WebRecorder::new();
+    let tasks = [long_console(), finished(Some(1))];
+    for task in &tasks {
+        assert!(deliver(Some(os.as_ref()), Some(web.as_ref()), task));
+    }
+    assert_eq!(
+        os.calls(),
+        2,
+        "each finish is delivered through the one provider path"
+    );
+    assert_eq!(web.calls(), 0, "no second parallel path appears");
+}
+
+#[test]
+fn r5_an_app_started_finish_forwarded_to_the_window_reaches_the_shared_provider() {
+    let notifications = TaskNotifications::new();
+    let start = Instant::now();
+    notifications.observe("app-1:dev", "app-1", TaskEvent::Running, start);
+    let task = notifications
+        .observe(
+            "app-1:dev",
+            "app-1",
+            TaskEvent::Exited { code: 0 },
+            start + Duration::from_secs(61),
+        )
+        .expect("a long app-started task notifies");
+    let os = Recorder::new();
+    let web = WebRecorder::new();
+    let mut forwarded = false;
+    let shown = forward_then_deliver(Some(task), Some(os.as_ref()), Some(web.as_ref()), || {
+        forwarded = true;
+    });
+    assert!(forwarded, "the window still receives the finish");
+    assert!(shown, "the OS provider showed the app-started finish");
+    assert_eq!(os.calls(), 1);
+    assert_eq!(web.calls(), 0);
+}
+
+#[test]
+fn r5_a_forwarded_finish_orders_the_window_update_before_any_provider_attempt() {
+    // A long finish reaches the shared delivery path, and the window state update always runs
+    // before the OS show (and therefore before any fallback) so a blocked OS alert never delays it.
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let sent = log.clone();
+    let os = OrderedNotifier {
+        log: log.clone(),
+        fails: true,
+    };
+    struct WebLog(Arc<Mutex<Vec<&'static str>>>);
+    impl InAppNotifier for WebLog {
+        fn show(&self, _notification: &Notification) -> Result<(), String> {
+            self.0.lock().expect("log").push("web");
+            Ok(())
+        }
+    }
+    let web = WebLog(log.clone());
+    let shown = forward_then_deliver(Some(finished(Some(0))), Some(&os), Some(&web), || {
+        sent.lock().expect("log").push("state");
+    });
+    assert!(!shown, "the OS alert was blocked");
+    assert_eq!(*log.lock().expect("log"), vec!["state", "toast", "web"]);
+}
+
+#[test]
+fn a1_a_refused_finish_sends_exactly_one_fallback_with_the_same_title_and_body() {
+    assert_eq!(
+        notifications::window::FALLBACK_EVENT,
+        "notification-fallback",
+        "the typed event the window listens for is pinned"
+    );
+    let web = WebRecorder::new();
+    let task = finished(Some(2));
+    assert!(!deliver(Some(&Blocked), Some(web.as_ref()), &task));
+    assert_eq!(web.calls(), 1, "exactly one fallback, not one per provider");
+    assert_eq!(
+        web.last(),
+        Some(message(&task)),
+        "the fallback carries the same title and body the OS provider was given"
+    );
+}
+
+#[test]
+fn a1_a_shown_finish_sends_no_fallback_event() {
+    let os = Recorder::new();
+    let web = WebRecorder::new();
+    assert!(deliver(
+        Some(os.as_ref()),
+        Some(web.as_ref()),
+        &finished(Some(0))
+    ));
+    assert_eq!(web.calls(), 0, "no fallback when the OS showed the alert");
+    assert_eq!(web.last(), None);
+}
+
+#[test]
+fn a2_the_delivery_keeps_the_os_wording_the_one_minute_rule_and_the_web_contract() {
+    // The one-minute rule and wording are unchanged by the provider refactor.
+    assert!(console_notice(
+        "console-app:1",
+        Some("Console 1"),
+        Some("Web App"),
+        59_999,
+        Some(0)
+    )
+    .is_none());
+    let notice = console_notice(
+        "console-app:1",
+        Some("Console 1"),
+        Some("Web App"),
+        60_000,
+        Some(0),
+    )
+    .expect("a minute is enough");
+    assert_eq!(notice.title, "Tinkerdeck task finished");
+    assert_eq!(notice.body, "Console 1 in Web App succeeded after 1m 0s.");
+
+    // Skipped when the OS show succeeds.
+    let web = WebRecorder::new();
+    deliver(
+        Some(Recorder::new().as_ref()),
+        Some(web.as_ref()),
+        &long_console(),
+    );
+    assert_eq!(web.calls(), 0);
+
+    // Fires when the OS show fails, with the same text.
+    deliver(Some(&Blocked), Some(web.as_ref()), &long_console());
+    assert_eq!(web.calls(), 1);
+    assert_eq!(web.last(), Some(message(&long_console())));
+
+    // Fires when no OS notifier is installed at all.
+    deliver(None, Some(web.as_ref()), &long_console());
+    assert_eq!(web.calls(), 2);
+}
+
+#[test]
+fn a2_the_narrow_notification_permission_is_unchanged_by_the_refactor() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
+    let text =
+        std::fs::read_to_string(dir.join("notifications.json")).expect("the capability exists");
+    let json: serde_json::Value =
+        serde_json::from_str(&text).expect("the notification capability is valid JSON");
+    assert_eq!(json["windows"], serde_json::json!(["main"]));
+    assert_eq!(
+        json["permissions"],
+        serde_json::json!(["notification:allow-notify"]),
+        "the shared delivery does not widen the window's notification permission"
+    );
+}
+
+#[test]
+fn r6_a_refused_os_alert_still_reaches_the_user_in_the_window() {
+    let web = WebRecorder::new();
+    let task = long_console();
+    assert!(!deliver(Some(&Blocked), Some(web.as_ref()), &task));
+    assert_eq!(web.calls(), 1);
+    assert_eq!(web.last(), Some(message(&task)));
+}
+
+#[test]
+fn r6_a_successful_os_show_never_reaches_the_fallback() {
+    // Focus Assist can suppress a Windows toast while the OS still reports success; with no
+    // failed-show signal the in-app fallback must stay quiet, so the user is never shown twice.
+    let os = Recorder::new();
+    let web = WebRecorder::new();
+    assert!(deliver(
+        Some(os.as_ref()),
+        Some(web.as_ref()),
+        &finished(Some(0))
+    ));
+    assert_eq!(web.calls(), 0);
 }

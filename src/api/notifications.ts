@@ -1,5 +1,6 @@
 // Typed wrapper for the long-task notification command. Features import this, never Tauri (R8, A5).
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 export interface ConsoleFinishedNotice {
   /** The Console instance that finished the command. */
@@ -16,6 +17,14 @@ export interface ConsoleFinishNames {
   taskName: string;
   /** The display name of the workspace the Console belongs to. */
   workspaceName: string;
+}
+
+/** A finish alert the OS could not show, to be drawn inside the window (R6, A1). */
+export interface FallbackAlert {
+  /** The same title the OS provider was given. */
+  title: string;
+  /** The same body the OS provider was given. */
+  body: string;
 }
 
 export const notificationsApi = {
@@ -36,4 +45,10 @@ export const notificationsApi = {
     }
     return invoke<boolean>("notify_console_finished", payload);
   },
+  /**
+   * Listen for a finish alert the OS provider reported as not shown (R6, A1). The core emits at
+   * most one event per refused alert, carrying the same title and body the OS provider was given.
+   */
+  onFallback: (cb: (alert: FallbackAlert) => void): Promise<UnlistenFn> =>
+    listen<FallbackAlert>("notification-fallback", (e) => cb(e.payload)),
 };

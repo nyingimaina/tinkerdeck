@@ -12,6 +12,7 @@ import { GitBar } from "./features/git/GitBar";
 import type { GitTab } from "./features/git/GitDrawer";
 import { GitDialogs, useGitDialogs } from "./features/git/GitDialogs";
 import { HomeScreen } from "./features/home/HomeScreen";
+import { FallbackAlert } from "./features/notifications/FallbackAlert";
 import { GlobalEditorView } from "./features/editor/EditorView";
 import { EditorStage } from "./features/editor/EditorStage";
 import { ExplorerPanel } from "./features/explorer/ExplorerPanel";
@@ -858,6 +859,9 @@ export function App() {
         onHelp={() => setHelp(true)}
       />
       </div>
+
+      {/* The one in-app fallback for a finish the OS could not show (R6, R7); mounted once. */}
+      <FallbackAlert />
 
       {L.status?.locked && L.status.message && (
         <Banner

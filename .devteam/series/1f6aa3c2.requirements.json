@@ -164,6 +164,34 @@
           "scope": ""
         }
       ]
+    },
+    {
+      "id": "A1",
+      "text": "Carry a not-shown finish alert from the core to the window as one typed event. The OS decision is made in Rust but the in-app fallback can only be drawn by the window, so the not-shown result and its title/body must cross the boundary in a typed, bounded shape.",
+      "acceptance": [
+        "When the OS provider refuses a finish alert, the window receives exactly one notification-fallback event carrying the same title and body the OS provider was given.",
+        "When the OS provider shows the alert, no notification-fallback event is sent."
+      ],
+      "rationale": "The OS decision is made in Rust but the in-app fallback can only be drawn by the window, so the not-shown result and its title/body must cross the boundary in a typed, bounded shape.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Freeze today\u0027s OS-toast behaviour before changing notification delivery. The notification code is already merged, so its current wording, one-minute rule and permission boundary must be pinned by tests so the shared delivery refactor cannot silently change them.",
+      "acceptance": [
+        "Existing tests still assert the current title, body, one-minute rule and narrow notification capability.",
+        "New tests prove the web provider fires only when the OS show fails or no notifier is installed, and is skipped when the OS show succeeds."
+      ],
+      "rationale": "The notification code is already merged, so its current wording, one-minute rule and permission boundary must be pinned by tests so the shared delivery refactor cannot silently change them.",
+      "derivedFrom": "R5",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
     }
   ],
   "questions": [],

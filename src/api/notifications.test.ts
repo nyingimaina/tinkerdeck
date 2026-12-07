@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+const { invoke, listen } = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen }));
 
 import { notificationsApi } from "./notifications";
 
 beforeEach(() => {
   invoke.mockReset();
+  listen.mockReset();
 });
 
 describe("R8 notifications api", () => {
@@ -48,5 +50,21 @@ describe("R8 notifications api", () => {
       taskName: "Console 1",
       workspaceName: "Web App",
     });
+  });
+});
+
+describe("R6/A1 fallback event api", () => {
+  it("R6/A1: listens for the notification-fallback event and forwards its title and body", async () => {
+    const stop = vi.fn();
+    listen.mockResolvedValue(stop);
+    const received: { title: string; body: string }[] = [];
+
+    const unlisten = await notificationsApi.onFallback((alert) => received.push(alert));
+
+    expect(listen).toHaveBeenCalledWith("notification-fallback", expect.any(Function));
+    const handler = listen.mock.calls[0][1] as (event: { payload: { title: string; body: string } }) => void;
+    handler({ payload: { title: "Tinkerdeck task finished", body: "Build succeeded after 2m 3s." } });
+    expect(received).toEqual([{ title: "Tinkerdeck task finished", body: "Build succeeded after 2m 3s." }]);
+    expect(unlisten).toBe(stop);
   });
 });

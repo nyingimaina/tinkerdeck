@@ -1,0 +1,89 @@
+{
+  "summary": "This is revision 2 of 2 of a larger feature (R5 to R7). Two related notification changes. First, the in-app command-completion card in every Console currently sits over the terminal and never clears; it should auto-hide about 12 seconds after it appears and gain a close button, while still showing the command state and up to five results and reappearing on the next shell mark. Second, the app\u0027s automatic alerts \u2014 notifications raised when a long task finishes \u2014 should be standardized behind one provider abstraction: the OS provider is the default so alerts look like native Windows notifications, with an in-app (web) provider used as a fallback only when the OS alert was not shown; that fallback alert itself also auto-hides about 12 seconds after it appears and has a close button. The completion card and other in-app banners are not routed through the provider layer.",
+  "requirements": [
+    {
+      "id": "R5",
+      "text": "The app\u0027s automatic task-finish alerts are delivered through one shared provider abstraction instead of separate per-feature notification code, and use the OS provider by default so they appear as native OS notifications.",
+      "acceptance": [
+        "Every automatic task-finish alert is delivered through the shared provider rather than through separate per-feature notification code.",
+        "By default an automatic alert is shown as a native OS notification, not as an in-app notice."
+      ],
+      "rationale": "The developer asked to standardize the automatic alerts only, avoiding multiple ways of doing things, and wanted the OS provider to be the default so the app looks like a true native app.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A feature that already raises an automatic alert, such as a task finishing after one minute or the app-started finish alert, still reaches the user through the shared provider.",
+        "Several automatic alerts raised close together are each delivered by the same provider, with no second parallel path appearing."
+      ],
+      "pitfalls": [
+        "Adding the provider must not drop or delay automatic alerts that already work today.",
+        "The abstraction must not silently change the wording or timing of existing OS notifications."
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R6",
+      "text": "When the OS provider reports that an automatic alert was not shown \u2014 denied, blocked or unavailable \u2014 an in-app (web) provider shows the alert inside the app window as the second provider.",
+      "acceptance": [
+        "An automatic alert can be shown inside the app window by the web provider.",
+        "The web provider is used only when the OS alert was not shown; it is not a second parallel notification path."
+      ],
+      "rationale": "The developer said the OS provider comes first and the in-app provider is a fallback only if the OS alert is blocked; it is a fallback rather than a second parallel way of notifying.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "When the OS denies, blocks or cannot show an automatic alert, the user still sees the alert inside the app.",
+        "The in-app alert is not a real browser or Web Push notification, because the app has no browser build.",
+        "A Windows Focus Assist suppression that the OS still reports as a success does not trigger the fallback, because no failed-show signal is received."
+      ],
+      "pitfalls": [
+        "The fallback must not duplicate an OS alert that was already shown.",
+        "The fallback must not itself obstruct the terminal or trap the user\u0027s focus.",
+        "The fallback must not fire when the OS reports the alert was shown, or the user sees the same alert twice."
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R7",
+      "text": "The in-app fallback alert auto-hides about 12 seconds after it appears and the user can close it before then.",
+      "acceptance": [
+        "The fallback alert is shown as soon as the OS provider reports the alert was not shown, before the auto-dismiss delay begins.",
+        "The fallback alert disappears on its own about 12 seconds after it appeared without the user doing anything.",
+        "A visible close control removes the fallback alert immediately when the user activates it.",
+        "After the fallback alert clears, it does not come back for the same automatic alert."
+      ],
+      "rationale": "The developer chose about 12 seconds auto-dismiss and a close button for the in-app alert, matching the completion card, so the fallback stays transient and does not recreate the obstruction the change is meant to remove.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The close control can be reached and operated with the keyboard alone, not only with a mouse.",
+        "Closing the fallback alert affects only that notice and not the task that finished.",
+        "Only one fallback alert is shown at a time; a second automatic alert arriving while one is visible does not stack several in-app alerts."
+      ],
+      "pitfalls": [
+        "Clearing the fallback alert must not cancel or alter the task that finished.",
+        "The fallback alert must not reappear on its own for an automatic alert that has already been shown and cleared.",
+        "The close control must not swallow clicks or keystrokes meant for the rest of the app."
+      ],
+      "rules": [],
+      "facts": [
+        {
+          "subject": "in-app fallback alert",
+          "attribute": "auto-dismiss delay",
+          "op": "equals",
+          "value": "12",
+          "unit": "seconds",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

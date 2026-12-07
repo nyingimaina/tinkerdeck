@@ -6,6 +6,7 @@
 //! blocked notifier is logged and never changes the terminal's state.
 
 pub mod commands;
+pub mod window;
 
 use crate::logger;
 use crate::model;
@@ -72,14 +73,28 @@ pub fn install_notifier(notifier: Arc<dyn Notifier>) {
     let _ = NOTIFIER.set(notifier);
 }
 
-fn installed() -> Option<&'static Arc<dyn Notifier>> {
-    NOTIFIER.get()
-}
-
 /// The notifier the window wiring installed, if any, for callers that order the window's state
 /// update before the toast (R12).
 pub fn installed_notifier() -> Option<&'static dyn Notifier> {
     NOTIFIER.get().map(|notifier| notifier.as_ref())
+}
+
+/// What draws an in-app (web) fallback notice inside the window. The window wires a Tauri event
+/// emitter behind this; tests use a recorder (R5, R6).
+pub trait InAppNotifier: Send + Sync {
+    fn show(&self, notification: &Notification) -> Result<(), String>;
+}
+
+static IN_APP_NOTIFIER: OnceLock<Arc<dyn InAppNotifier>> = OnceLock::new();
+
+/// Install the process-wide in-app provider once (called by the window wiring). Later calls are
+/// ignored (R5, R6).
+pub fn install_in_app_notifier(notifier: Arc<dyn InAppNotifier>) {
+    let _ = IN_APP_NOTIFIER.set(notifier);
+}
+
+fn installed_in_app() -> Option<&'static dyn InAppNotifier> {
+    IN_APP_NOTIFIER.get().map(|notifier| notifier.as_ref())
 }
 
 /// True when the task should be reported: it must have actually run for at least one minute.
@@ -229,15 +244,71 @@ pub fn emit(notifier: &dyn Notifier, task: &FinishedTask) -> bool {
     }
 }
 
-/// Raise through the installed notifier, if any. A task still finishes when this is unavailable.
-pub fn emit_installed(task: &FinishedTask) -> bool {
-    match installed() {
-        Some(notifier) => emit(notifier.as_ref(), task),
+/// Deliver one finish through the shared providers (R5, R6). The OS provider is the default: it is
+/// tried once, and only when it reports the alert was not shown (an error, or no OS notifier
+/// installed at all) is the same title and body handed to the in-app (web) provider. Returns
+/// whether the OS provider showed the alert.
+pub fn deliver(
+    os: Option<&dyn Notifier>,
+    web: Option<&dyn InAppNotifier>,
+    task: &FinishedTask,
+) -> bool {
+    let notification = message(task);
+    let shown = match os {
+        Some(notifier) => match notifier.show(&notification) {
+            Ok(()) => true,
+            Err(e) => {
+                logger::log(&format!(
+                    "notification for '{}' was not shown: {e}",
+                    task.terminal_id
+                ));
+                false
+            }
+        },
         None => {
-            logger::log("notification not available in this build; the task still finished");
+            logger::log("notification not available in this build; trying the in-app fallback");
             false
         }
+    };
+    if !shown {
+        match web {
+            Some(notifier) => {
+                if let Err(e) = notifier.show(&notification) {
+                    logger::log(&format!(
+                        "in-app notification for '{}' was not shown: {e}",
+                        task.terminal_id
+                    ));
+                }
+            }
+            None => logger::log("in-app notification not available in this build"),
+        }
     }
+    shown
+}
+
+/// Deliver through the installed providers, if any. A task still finishes when they are missing
+/// (R5, R6).
+pub fn deliver_installed(task: &FinishedTask) -> bool {
+    deliver(installed_notifier(), installed_in_app(), task)
+}
+
+/// Forward a state change to the window, then deliver the finish through the shared providers
+/// (R5, R6, R12). The forward always runs first, so a slow, blocked or missing provider can never
+/// hold up the window's state update.
+pub fn forward_then_deliver<F: FnOnce()>(
+    task: Option<FinishedTask>,
+    os: Option<&dyn Notifier>,
+    web: Option<&dyn InAppNotifier>,
+    forward: F,
+) -> bool {
+    forward();
+    let Some(task) = task else { return false };
+    deliver(os, web, &task)
+}
+
+/// Forward a finish to the window, then deliver it through the installed providers (R5, R6, R12).
+pub fn forward_then_deliver_installed<F: FnOnce()>(task: Option<FinishedTask>, forward: F) -> bool {
+    forward_then_deliver(task, installed_notifier(), installed_in_app(), forward)
 }
 
 /// Forward a state change to the window, then raise the finish toast (R12). The forward always runs
@@ -258,11 +329,6 @@ pub fn forward_then_notify<F: FnOnce()>(
             false
         }
     }
-}
-
-/// Forward a finish to the window, then raise it through the installed notifier (R12).
-pub fn forward_then_emit_installed<F: FnOnce()>(task: Option<FinishedTask>, forward: F) -> bool {
-    forward_then_notify(task, installed_notifier(), forward)
 }
 
 /// Per-terminal start times, held only in memory and only while a task runs (A4).

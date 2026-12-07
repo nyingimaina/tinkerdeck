@@ -5,7 +5,7 @@
 //! the best-effort toast live in the feature module, so this command only converts the payload and
 //! reports whether a toast was attempted (R10, R12).
 
-use super::{console_finished, emit_installed};
+use super::{console_finished, deliver_installed};
 use std::time::Duration;
 
 /// The most characters of a display name accepted from the window; anything past this is dropped
@@ -72,7 +72,7 @@ pub fn notify_console_finished(
             Duration::from_millis(duration_ms),
             exit_code,
         ) {
-            Some(task) => emit_installed(&task),
+            Some(task) => deliver_installed(&task),
             None => false,
         },
     )

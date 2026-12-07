@@ -120,6 +120,11 @@ pub fn run() {
             // The one process-wide notifier, installed once; without it a finish is still recorded
             // and the task still runs (R8, A3).
             notifications::install_notifier(Arc::new(TauriNotifier { app: app.handle().clone() }));
+            // The in-app (web) provider is the second provider: it only fires when the OS alert was
+            // not shown (R5, R6).
+            notifications::install_in_app_notifier(Arc::new(
+                notifications::window::WindowNotifier::new(app.handle().clone()),
+            ));
             let long_tasks = TaskNotifications::new();
             let handle = app.handle().clone();
             let rt = Runtime::new(Arc::new(move |payload| {
@@ -132,7 +137,7 @@ pub fn run() {
                 );
                 // Forward the state change first so a slow or blocked notifier never holds up the
                 // window's update (R12).
-                notifications::forward_then_emit_installed(task, || {
+                notifications::forward_then_deliver_installed(task, || {
                     let _ = handle.emit("terminal-state", payload);
                 });
             }));

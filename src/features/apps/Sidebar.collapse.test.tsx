@@ -144,7 +144,7 @@ function EmptyPane({ collapsed = false }: { collapsed?: boolean }) {
 }
 
 describe("the sidebar with no workspaces (R10)", () => {
-  it("R10: the pane still renders with the Home row at the bottom and no empty workspace list above it", () => {
+  it("R10: the pane still renders with the Home row and no empty workspace list above it", () => {
     render(<EmptyPane />);
 
     expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();

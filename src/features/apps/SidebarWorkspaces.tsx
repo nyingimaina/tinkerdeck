@@ -36,7 +36,7 @@ interface Props {
   stateOf: (terminalId: string) => TermState;
   onSelectWorkspace: (workspaceId: string) => void;
   onSelectTerminal: (workspaceId: string, terminalId: string) => void;
-  /** Adds a Home entry at the bottom when provided. */
+  /** Adds the Home row as the first entry in the scrolling list when provided. */
   onHome?: () => void;
   homeActive?: boolean;
   /** Which workspaces and Files rows are folded. Owned by Sidebar so it survives a pane collapse. */
@@ -50,7 +50,7 @@ interface Props {
   renderExplorer?: (workspaceId: string, active: boolean) => ReactNode;
   /** The Home row has been expanded once, so its panel stays loaded while collapsed (R12). */
   homeMounted: boolean;
-  /** The bottom Home row's open state, separate from the workspaces (R6, R8, R9). */
+  /** The Home row's open state, separate from the workspaces (R6, R8, R9). */
   homeOpen: boolean;
   onToggleHome: () => void;
   /** Builds the Home explorer on first expand; kept loaded while collapsed (A2, R12). */
@@ -82,6 +82,39 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
 }: Props) {
   return (
     <>
+      {/* Home is the first row inside the scrolling workspace list, directly below the fixed
+          Collapse all row, and uses the same .group row spacing as a workspace (R6). Its fold
+          state is separate from the workspace folds, so Collapse all never changes it (R8). Like a
+          workspace Files row it mounts on the first expand and stays loaded while collapsed, so a
+          closed row reads no folder again and counts as one of the ten open explorers (A2, R12). */}
+      {onHome && (
+        <div className={styles.group}>
+          <div className={`${styles.appRow} ${homeActive ? styles.selected : ""}`}>
+            <button
+              className={styles.chevron}
+              aria-label={homeOpen ? "Hide home files" : "Show home files"}
+              aria-expanded={homeOpen}
+              aria-controls={homeMounted ? homePanelId : undefined}
+              onClick={onToggleHome}
+            >
+              {homeOpen ? "▾" : "▸"}
+            </button>
+            <button
+              className={styles.appName}
+              onClick={onHome}
+              aria-current={homeActive ? "page" : undefined}
+              title="Home"
+            >
+              <span className={styles.nameText}>Home</span>
+            </button>
+          </div>
+          {homeMounted && (
+            <div id={homePanelId} className={styles.filesBody} hidden={!homeOpen}>
+              {renderHomeExplorer?.(homeOpen)}
+            </div>
+          )}
+        </div>
+      )}
       {workspaces.map((workspace) => {
         const fold = folds[workspace.id] ?? {};
         const isCollapsed = !!fold.collapsed;
@@ -143,38 +176,6 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
           </div>
         );
       })}
-      {/* One Home row below every workspace (R6). Its fold state is separate from the workspace
-          folds, so Collapse all never changes it (R8). Like a workspace Files row it mounts on the
-          first expand and stays loaded while collapsed, so a closed row reads no folder again and
-          counts as one of the ten open explorers (A2, R12). */}
-      {onHome && (
-        <div className={styles.homeGroup}>
-          <div className={`${styles.appRow} ${homeActive ? styles.selected : ""}`}>
-            <button
-              className={styles.chevron}
-              aria-label={homeOpen ? "Hide home files" : "Show home files"}
-              aria-expanded={homeOpen}
-              aria-controls={homeMounted ? homePanelId : undefined}
-              onClick={onToggleHome}
-            >
-              {homeOpen ? "▾" : "▸"}
-            </button>
-            <button
-              className={styles.appName}
-              onClick={onHome}
-              aria-current={homeActive ? "page" : undefined}
-              title="Home"
-            >
-              <span className={styles.nameText}>Home</span>
-            </button>
-          </div>
-          {homeMounted && (
-            <div id={homePanelId} className={styles.filesBody} hidden={!homeOpen}>
-              {renderHomeExplorer?.(homeOpen)}
-            </div>
-          )}
-        </div>
-      )}
     </>
   );
 });

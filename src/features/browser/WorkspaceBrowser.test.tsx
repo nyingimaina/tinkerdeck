@@ -193,6 +193,42 @@ describe("WorkspaceBrowser", () => {
     }
   });
 
+  it("R8: Tab reaches Back, Forward, Reload and the address bar in order with a visible focus ring", async () => {
+    api.open.mockResolvedValue(
+      stateOf("a", { url: "https://example.com", live: true, canBack: true, canForward: true }),
+    );
+    render(<WorkspaceBrowser workspaceId="a" active />);
+    await waitFor(() => expect(api.open).toHaveBeenCalledTimes(1));
+
+    const back = screen.getByRole("button", { name: "Back" });
+    const forward = screen.getByRole("button", { name: "Forward" });
+    const reload = screen.getByRole("button", { name: "Reload" });
+    const address = screen.getByLabelText("Address bar");
+    await waitFor(() => expect(reload).toBeEnabled());
+
+    const user = userEvent.setup();
+    await user.tab();
+    expect(back).toHaveFocus();
+    await user.tab();
+    expect(forward).toHaveFocus();
+    await user.tab();
+    expect(reload).toHaveFocus();
+    await user.tab();
+    expect(address).toHaveFocus();
+
+    // The renderer paints no CSS (vite.config.ts sets test.css false), so the focus ring the focused
+    // controls show is checked at the stylesheet source; removing either target or the outline fails.
+    const browserCss = readFileSync(
+      `${cwd}/src/features/browser/WorkspaceBrowser.module.css`,
+      "utf8",
+    );
+    const focusRule = /([^{}]*:focus-visible[^{}]*)\{([^}]*)\}/.exec(browserCss);
+    expect(focusRule).not.toBeNull();
+    expect(focusRule?.[1]).toContain("button:focus-visible");
+    expect(focusRule?.[1]).toContain(".address:focus-visible");
+    expect(focusRule?.[2]).toContain("outline: 2px solid var(--accent)");
+  });
+
   it("A7: package.json and package-lock.json record the mandated Zest textbox and button packages", () => {
     const pkg = readJson("package.json") as { dependencies?: Record<string, string> };
     expect(pkg.dependencies?.["jattac.libs.web.zest-textbox"]).toBe("^0.5.6");
@@ -288,5 +324,48 @@ describe("WorkspaceBrowser", () => {
     emit(stateOf("a", { url: "https://example.com", live: true, loading: false }));
     await waitFor(() => expect(screen.queryByText("Loading page…")).toBeNull());
     expect(api.setVisible).toHaveBeenLastCalledWith("a", true);
+  });
+});
+
+// R8 (built before this revision, proven again here through A3): lazy creation and the in-pane
+// start, loading and error states already exist. These tests name the delivered requirement so a
+// regression that opened a page before the first visit, hid the loading indication, or tore down
+// the chrome on an error fails against R8 rather than only an older id.
+describe("R8 lazy and in-pane states", () => {
+  it("R8/A3: a never-visited workspace shows the neutral start state and creates no page", () => {
+    render(<WorkspaceBrowser workspaceId="r8" active={false} />);
+
+    expect(api.open).not.toHaveBeenCalled();
+    expect(screen.getByText(/Type an address or a search term/)).toBeInTheDocument();
+    const address = screen.getByLabelText("Address bar");
+    expect(address).toBeEnabled();
+    expect(address).toHaveValue("");
+  });
+
+  it("R8/A3: a page load shows an in-pane loading indication", async () => {
+    render(<WorkspaceBrowser workspaceId="a" active />);
+    await waitFor(() => expect(api.open).toHaveBeenCalledTimes(1));
+
+    emit(stateOf("a", { url: "https://example.com", live: true, loading: true }));
+    expect(screen.getByText("Loading page…")).toBeInTheDocument();
+    expect(screen.getByText("Loading page…").closest('[role="status"]')).not.toBeNull();
+  });
+
+  it("R8/A3: an unreachable address shows an in-pane error with the address editable and the chrome usable", async () => {
+    render(<WorkspaceBrowser workspaceId="a" active />);
+    await waitFor(() => expect(api.open).toHaveBeenCalledTimes(1));
+
+    api.navigate.mockRejectedValueOnce(new Error("net::ERR_NAME_NOT_RESOLVED"));
+    await userEvent.type(screen.getByLabelText("Address bar"), "unreachable.example{Enter}");
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("net::ERR_NAME_NOT_RESOLVED"),
+    );
+
+    const address = screen.getByLabelText("Address bar");
+    expect(address).toBeEnabled();
+    expect(address).toHaveValue("unreachable.example");
+    for (const name of ["Back", "Forward", "Reload"]) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    }
   });
 });

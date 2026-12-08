@@ -1,0 +1,13 @@
+{
+  "summary": "One mismatch: R7 requires the browser webview to use a separate capability granting it no IPC, but the design keeps only main-targeting capabilities so the browser is granted nothing by exclusion.",
+  "conflicts": [
+    {
+      "requirement": "R7",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "R7's acceptance says the browser webview uses a separate capability that grants it no IPC permissions, but the design has no browser capability at all: both existing capability files target webviews [main] only, so a browser-<n> label matches no capability by exclusion. The design's own planned assertion ('both capability files target webviews [main] only') proves the opposite of the required 'separate capability', so a test written to the acceptance line would fail. The architect can fix this by adding a browser-targeting capability that lists no permissions, while keeping the main window's permissions, satisfying both R7 and TAU-005.",
+      "evidence": "R7 acceptance: \"The browser webview uses a separate capability that grants it no IPC permissions, while the main window keeps its existing permissions.\" Design summary: \"both capability files target webviews [main] only\"; design reuses: \"the delivered browser: ... main-only capabilities\"; design A2 plan: \"both capability files target webviews [main] only\"."
+    }
+  ]
+}

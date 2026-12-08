@@ -22,7 +22,7 @@ interface Props {
   stateOf: (terminalId: string) => TermState;
   onSelectApp: (appId: string) => void;
   onSelectTerminal: (appId: string, terminalId: string) => void;
-  /** Adds a Home entry at the bottom when provided. */
+  /** Adds the Home row as the first entry in the scrolling list when provided. */
   onHome?: () => void;
   homeActive?: boolean;
   /** VS Code-style: the whole pane collapses to a narrow rail. */

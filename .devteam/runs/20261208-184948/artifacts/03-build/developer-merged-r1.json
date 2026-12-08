@@ -1,0 +1,113 @@
+{
+  "summary": "R6: In the expanded sidebar, Home is now the first row inside the scrolling workspace list, directly below the fixed Collapse all row. SidebarWorkspaces renders the existing Home block (chevron, name, kept-mounted explorer) before the workspaces map, wrapped in the same .group spacing as a workspace; the separate .homeGroup top border/margin/padding rule was removed. Sidebar\u0027s separate homeMounted/homeOpen state is untouched, so Collapse all never folds Home and its explorer stays mounted after first use. Stale \u0027at the bottom\u0027 comments in Sidebar.tsx/SidebarWorkspaces.tsx were corrected. Tests: the old \u0027below the last workspace\u0027 order assertion was flipped to Home above the first workspace and below Collapse all with exactly one Home row, the \u0027bottom\u0027 suites/titles were renamed without weakening assertions, and new edge-case tests cover no workspaces, many workspaces (Home stays inside the scrolling panel, not the fixed top row), the collapsed rail order, and an explicit A1 freeze of highlight/independent-fold/kept-mounted explorer. The R7 production parts named for this slice (tauri_surface.rs child webview, controller.rs browser- label gate, capabilities/default.json main-only) were already delivered and in the required final state, so they were verified and left unchanged per the design. Focused suites (Sidebar.explorer \u002B Sidebar.collapse, 59 tests) pass, lint (tsc --noEmit) passes, and npm run build passes. Full vitest has two unrelated pre-existing issues: App.version.test.tsx still asserts 2.6.0 while the app is 3.0.1 (out of scope), and one App.explorer R12 test timed out only under full-suite parallel load (passes alone). Built the browser slice (slice 2 of 2). The R7/R8/R9 production browser was already delivered in earlier revisions, so this step adds the requirement-named tests that prove it still meets the requirements: R7/A2 tests in src-tauri/tests/browser.rs (the created child webview carries a browser-\u003Cn\u003E label that the invoke gate refuses while main still reaches commands, and the page is a native WebviewBuilder/add_child webview built with tauri\u0027s unstable feature, not an iframe) and src-tauri/tests/notifications.rs (both capability files target webviews [main] only with their exact narrow permissions, so a browser-\u003Cn\u003E label matches no capability); R8/A3 tests in src/features/browser/WorkspaceBrowser.test.tsx (a never-visited workspace shows the neutral start state and creates no page, a load shows the in-pane loading indicator, and an unreachable address shows an in-pane error with the address still editable and the chrome usable); and R9/A4 tests in src/features/browser/browserAddress.test.ts (a full web address opens as that site, a bare host gets a sensible default scheme, other text becomes a URL-encoded DuckDuckGo search, an empty submission does nothing, and a non-web scheme is refused). No production browser file, capability, CSP or dependency was changed. Verified npm run lint, npm run build, rustfmt --check on the two Rust test files, cargo clippy --all-targets -D warnings and the full cargo test suite (all pass); the full npm test run has only two pre-existing failures in untouched out-of-scope files (App.version.test.tsx stale 2.6.0 assertion and a heavy App.explorer R12 timing test).",
+  "tests": [
+    {
+      "name": "R6/A1: exactly one Home row is the first row, below Collapse all and above the first workspace",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R6",
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: the Home row keeps its selected highlight, independent fold and kept-mounted explorer",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "R6: with no workspaces Home is still the first row of the scrolling list",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: with many workspaces Home stays inside the scrolling list, not the fixed top row",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: the collapsed rail still shows Home before the workspaces",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "R7",
+        "A2"
+      ]
+    },
+    {
+      "name": "r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_a2_both_capabilities_scope_out_the_browser_child_webview_and_grant_main_only",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R7",
+        "A2"
+      ]
+    },
+    {
+      "name": "R8/A3: a never-visited workspace shows the neutral start state and creates no page",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R8",
+        "A3"
+      ]
+    },
+    {
+      "name": "R8/A3: a page load shows an in-pane loading indication",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R8",
+        "A3"
+      ]
+    },
+    {
+      "name": "R8/A3: an unreachable address shows an in-pane error with the address editable and the chrome usable",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R8",
+        "A3"
+      ]
+    },
+    {
+      "name": "R9/A4: a full web address opens as that site",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": [
+        "R9",
+        "A4"
+      ]
+    },
+    {
+      "name": "R9/A4: a bare host opens as a site with a sensible default scheme",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": [
+        "R9",
+        "A4"
+      ]
+    },
+    {
+      "name": "R9/A4: other text becomes a URL-encoded DuckDuckGo search and an empty submission does nothing",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": [
+        "R9",
+        "A4"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

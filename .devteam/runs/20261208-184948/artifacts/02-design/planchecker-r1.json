@@ -1,0 +1,21 @@
+{
+  "summary": "R6's movement is consistent, but the design's scope includes old-area files it gives no technical reason to touch, which the compatibility layer forbids.",
+  "conflicts": [
+    {
+      "requirement": "R7",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "R7's IPC gate is declared already delivered, yet the design lists src-tauri/src/lib.rs — an old area — in scope with no technical reason why the requirement cannot be met by new code plus an adapter, which the compatibility layer requires before an old file may be touched.",
+      "evidence": "Compatibility layer: 'Everything in src-tauri/src outside features/ and shared/ ... is old' and 'Old files are changed only when a requirement cannot be met otherwise ... They are never reformatted, reorganised or rewritten as a side effect.' Design scope: 'src-tauri/src/lib.rs'. Design summary: 'gate_app_commands in lib.rs refuses every invoke whose webview label starts with 'browser-'' and 'R7, R8 and R9 are already delivered and accepted by revisions 1.0 and 1.1 ... and must not be rebuilt.'"
+    },
+    {
+      "requirement": "R6",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design puts src/App.explorer.test.tsx — an area outside src/features, shared and api — in scope only to rename a describe, while the design's own premise is that its assertions are presence-only and order-independent, so R6 can be met without editing that old file. No technical reason for the old-file change is given.",
+      "evidence": "Compatibility layer: 'everything in src outside features/, shared/ and api/ that is not already in the standard's shape ... is old' and 'Old files are changed only when a requirement cannot be met otherwise.' Design scope/touches: 'src/App.explorer.test.tsx (rename the 'bottom Home row' describe)', with no reason beyond the rename. R6 evidence: 'src/App.explorer.test.tsx:908-915 - mention 'bottom' only in names; assert presence, not order.'"
+    }
+  ]
+}

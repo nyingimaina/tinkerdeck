@@ -1,0 +1,81 @@
+{
+  "summary": "Fixed the one open finding (QA-1). Added a keyboard-accessibility test in src/features/browser/WorkspaceBrowser.test.tsx that enables the chrome (live state with canBack/canForward) and uses userEvent.setup().tab() to assert the real Tab order Back -> Forward -> Reload -> address bar via toHaveFocus, so a regression such as tabindex=-1 or a disabled/removed control now fails. It also reads WorkspaceBrowser.module.css raw (the test renderer paints no CSS) and asserts the :focus-visible rule still targets both button:focus-visible and .address:focus-visible with outline: 2px solid var(--accent) and an offset, so a removed focus ring now fails. No production code, capability, dependency or other test was changed; the previously delivered R6-R9/A1-A4 tests are reported unchanged. Verified npx vitest run src/features/browser/WorkspaceBrowser.test.tsx (18 passed) and npm run lint (tsc --noEmit, clean).",
+  "tests": [
+    {
+      "name": "R6/A1: exactly one Home row is the first row, below Collapse all and above the first workspace",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R6", "A1"]
+    },
+    {
+      "name": "A1: the Home row keeps its selected highlight, independent fold and kept-mounted explorer",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "R6: with no workspaces Home is still the first row of the scrolling list",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: with many workspaces Home stays inside the scrolling list, not the fixed top row",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: the collapsed rail still shows Home before the workspaces",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": ["R7", "A2"]
+    },
+    {
+      "name": "r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "r7_a2_both_capabilities_scope_out_the_browser_child_webview_and_grant_main_only",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["R7", "A2"]
+    },
+    {
+      "name": "R8/A3: a never-visited workspace shows the neutral start state and creates no page",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": ["R8", "A3"]
+    },
+    {
+      "name": "R8/A3: a page load shows an in-pane loading indication",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": ["R8", "A3"]
+    },
+    {
+      "name": "R8/A3: an unreachable address shows an in-pane error with the address editable and the chrome usable",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": ["R8", "A3"]
+    },
+    {
+      "name": "R8: Tab reaches Back, Forward, Reload and the address bar in order with a visible focus ring",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": ["R8"]
+    },
+    {
+      "name": "R9/A4: a full web address opens as that site",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": ["R9", "A4"]
+    },
+    {
+      "name": "R9/A4: a bare host opens as a site with a sensible default scheme",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": ["R9", "A4"]
+    },
+    {
+      "name": "R9/A4: other text becomes a URL-encoded DuckDuckGo search and an empty submission does nothing",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": ["R9", "A4"]
+    }
+  ],
+  "kickbacks": []
+}

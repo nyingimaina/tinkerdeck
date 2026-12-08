@@ -1,0 +1,157 @@
+{
+  "summary": "R6 is the only production change: the existing Home block (chevron, name, Files row and kept-mounted explorer) moves from after the workspaces map inside .homeGroup to the first child of SidebarWorkspaces, before the map, wrapped in the same .group spacing as a workspace row, and the .homeGroup top border plus top/padding spacing are deleted. SidebarWorkspaces is the only child of the existing .panel scroll area, which already sits directly under the fixed .topRow, so Home becomes the first row directly below Collapse all and scrolls with the list; Sidebar's existing separate homeMounted/homeOpen state keeps Collapse all from touching it, and the collapsed rail is unchanged. R7, R8 and R9 are already delivered by commits db6ec19 and f99a161 and are not rebuilt: the child webview is built only in src-tauri/src/features/browser/tauri_surface.rs, the browser-<n> label predicate lives in features/browser/controller.rs and the existing lib.rs invoke gate (unchanged, and deliberately not in scope) refuses every app command from such a label, both capability files target webviews [main] only, lazy creation/loading/error live in src/features/browser, and address resolution lives in browserAddress.ts. This revision adds requirement-named tests (R7, R8, R9) over that delivered behaviour to satisfy TEST-001 and TDD, and changes no old file: src-tauri/src/lib.rs, src/App.tsx and src/App.explorer.test.tsx are out of scope and stay unchanged. There are no new dependencies, crates, plugins, permissions, CSP rules, stored data or version bump.",
+  "impact": {
+    "touches": [
+      "src/features/apps/SidebarWorkspaces.tsx (render the Home block as the first child, before the workspaces map, in .group row spacing; update the stale 'below every workspace' comment)",
+      "src/features/apps/Sidebar.tsx (comment-only: the onHome prop comment no longer says 'at the bottom'; no behaviour change)",
+      "src/features/apps/Sidebar.module.css (delete the .homeGroup top border, top margin and padding rule)",
+      "src/features/apps/Sidebar.explorer.test.tsx (replace the below-last-workspace order assertion with above-first-workspace and below-Collapse-all, and rename the 'bottom Home row' suite)",
+      "src/features/apps/Sidebar.collapse.test.tsx (rename the 'at the bottom' test title; its assertions are presence-only and stay)",
+      "src-tauri/tests/browser.rs (add R7-named coverage over the delivered child webview and browser- label gate)",
+      "src-tauri/tests/notifications.rs (add R7-named coverage that both capability files target webviews [main] only)",
+      "src/features/browser/WorkspaceBrowser.test.tsx (add R8-named coverage: neutral lazy start, in-pane loading, in-pane error)",
+      "src/features/browser/browserAddress.test.ts (add R9-named coverage: full address, bare host with default scheme, search)"
+    ],
+    "reuses": [
+      "the existing Home row anatomy in SidebarWorkspaces (.appRow, .selected, .chevron, .appName, .nameText, .filesBody) and the existing .group spacing",
+      "Sidebar's existing per-session Home fold state (homeMounted/homeOpen) and kept-mounted explorer",
+      "the existing .panel scroll area and fixed .topRow (Collapse all), plus the collapsed rail that already lists Home first",
+      "the delivered browser: src-tauri/src/features/browser (tauri_surface, the is_browser_webview_label predicate, main-only capabilities), src/features/browser (WorkspaceBrowser, useWorkspaceBrowser, browserAddress) and their tests",
+      "src/api/browser.ts as the typed boundary and the existing browser-state event",
+      "Tauri's existing 'unstable' cargo feature already enabled in src-tauri/Cargo.toml",
+      "the existing Test/Vitest and src-tauri/tests layout"
+    ],
+    "adds": [
+      "no new files, dependencies, crates, plugins, permissions, CSP rules, stored data or version bump; the only additions are requirement-named tests over already-delivered browser behaviour"
+    ]
+  },
+  "scope": [
+    "src/features/apps/SidebarWorkspaces.tsx",
+    "src/features/apps/Sidebar.tsx",
+    "src/features/apps/Sidebar.module.css",
+    "src/features/apps/Sidebar.explorer.test.tsx",
+    "src/features/apps/Sidebar.collapse.test.tsx",
+    "src-tauri/src/features/browser/tauri_surface.rs",
+    "src-tauri/src/features/browser/controller.rs",
+    "src-tauri/capabilities/default.json",
+    "src-tauri/capabilities/notifications.json",
+    "src-tauri/tests/browser.rs",
+    "src-tauri/tests/notifications.rs",
+    "src/features/browser/WorkspaceBrowser.tsx",
+    "src/features/browser/useWorkspaceBrowser.ts",
+    "src/features/browser/WorkspaceBrowser.test.tsx",
+    "src/features/browser/browserAddress.ts",
+    "src/features/browser/browserAddress.test.ts"
+  ],
+  "components": [
+    {
+      "name": "SidebarHomeRow",
+      "path": "src/features/apps/SidebarWorkspaces.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "SidebarHomeComment",
+      "path": "src/features/apps/Sidebar.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "SidebarHomeRowStyles",
+      "path": "src/features/apps/Sidebar.module.css",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "SidebarHomeOrderTests",
+      "path": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R6", "A1"]
+    },
+    {
+      "name": "SidebarHomeCollapseTests",
+      "path": "src/features/apps/Sidebar.collapse.test.tsx",
+      "requirements": ["R6", "A1"]
+    },
+    {
+      "name": "BrowserChildWebview",
+      "path": "src-tauri/src/features/browser/tauri_surface.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "BrowserLabelGate",
+      "path": "src-tauri/src/features/browser/controller.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "BrowserDefaultCapability",
+      "path": "src-tauri/capabilities/default.json",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "BrowserNotificationCapability",
+      "path": "src-tauri/capabilities/notifications.json",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "BrowserRustTests",
+      "path": "src-tauri/tests/browser.rs",
+      "requirements": ["R7", "A2"]
+    },
+    {
+      "name": "BrowserCapabilityTests",
+      "path": "src-tauri/tests/notifications.rs",
+      "requirements": ["R7", "A2"]
+    },
+    {
+      "name": "WorkspaceBrowser",
+      "path": "src/features/browser/WorkspaceBrowser.tsx",
+      "requirements": ["R8"]
+    },
+    {
+      "name": "UseWorkspaceBrowser",
+      "path": "src/features/browser/useWorkspaceBrowser.ts",
+      "requirements": ["R8"]
+    },
+    {
+      "name": "WorkspaceBrowserTests",
+      "path": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": ["R8", "A2"]
+    },
+    {
+      "name": "BrowserAddress",
+      "path": "src/features/browser/browserAddress.ts",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "BrowserAddressTests",
+      "path": "src/features/browser/browserAddress.test.ts",
+      "requirements": ["R9", "A2"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Freeze today's Home row behaviour before moving it",
+      "why": "Home already works at the bottom, so its fold state, selection and kept-mounted explorer must be pinned by tests before the block moves, and the one order assertion that encodes the old bottom position has to flip with the requirement rather than being treated as a regression.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Before any move, the existing Home highlight, independent fold-state and kept-mounted explorer tests pass unchanged against the current bottom position.",
+        "A new order test is written first and fails against the bottom position: Home is above the first workspace row and below Collapse all, with exactly one Home row.",
+        "After the move the new order test passes, no Home row remains after the workspaces, and the 'bottom' suite in Sidebar.explorer.test.tsx is renamed without weakening its assertions; the presence-only App.explorer.test.tsx is left unchanged and still passes."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Requirement-named tests for the delivered browser",
+      "why": "R7, R8 and R9 were built and accepted before this revision under other ids, so this revision only needs tests whose names carry R7, R8 and R9 to prove the delivered behaviour still meets them, without rewriting the delivered production browser code.",
+      "parent": "R7",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "At least one passing test names R7 and proves a child webview with a browser-<n> label is refused an app command and no capability grants it IPC.",
+        "At least one passing test names R8 and proves the neutral lazy start, the in-pane loading indicator and the in-pane error state that keeps the address editable.",
+        "At least one passing test names R9 and proves a full address opens as a site, a bare host gets a sensible scheme, and other text becomes a DuckDuckGo search.",
+        "No delivered production browser file is rewritten to add these tests."
+      ]
+    }
+  ]
+}

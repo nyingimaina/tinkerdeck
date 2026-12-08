@@ -998,3 +998,74 @@ fn two_workspaces_keep_their_own_pages() {
     assert_eq!(controller.state("a").workspace_id, "a");
     assert_eq!(controller.state("b").workspace_id, "b");
 }
+
+#[test]
+fn r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands() {
+    // R7/A2: the controller labels its untrusted child webview browser-<n>, that label is refused
+    // every app command, and the main webview still reaches the app's commands. The invoke gate
+    // wraps the whole generated handler, so the refusal happens before any app handler runs.
+    use tinkerdeck_lib::features::browser::controller::{is_browser_webview_label, LABEL_PREFIX};
+
+    let (controller, surface, _states) = controller();
+    controller.open("ws", bounds()).expect("open the browser");
+    let created = surface.last_created().expect("a webview is created");
+
+    assert!(
+        created.label.starts_with(LABEL_PREFIX),
+        "the child webview carries a browser-<n> label: {}",
+        created.label
+    );
+    assert!(
+        is_browser_webview_label(&created.label),
+        "the browser-<n> label is refused an app command: {}",
+        created.label
+    );
+    assert!(
+        !is_browser_webview_label("main"),
+        "the main webview still reaches the app's commands"
+    );
+
+    // Prove the gate is wired around every app command, not just that the predicate exists.
+    let lib = include_str!("../src/lib.rs");
+    assert!(
+        lib.contains("gate_app_commands(tauri::generate_handler!["),
+        "the invoke gate wraps the whole app command handler"
+    );
+    assert!(
+        lib.contains("invoke.message.webview_ref().label()"),
+        "the gate reads the calling webview's label"
+    );
+    assert!(
+        lib.contains("is_browser_webview_label("),
+        "the gate refuses a browser-<n> label before any app handler runs"
+    );
+}
+
+#[test]
+fn r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe() {
+    // R7: the page is built as a native Tauri child webview (WebviewBuilder + Window::add_child),
+    // never an iframe, and the child-webview API is compiled in by tauri's unstable feature.
+    let surface = include_str!("../src/features/browser/tauri_surface.rs");
+    assert!(
+        surface.contains("WebviewBuilder::new("),
+        "the browser page is built by the native child-webview builder"
+    );
+    assert!(
+        surface.contains(".add_child("),
+        "the native child webview is attached to the window"
+    );
+    assert!(
+        !surface.to_lowercase().contains("iframe"),
+        "the browser page is not an iframe"
+    );
+
+    let cargo = include_str!("../Cargo.toml");
+    let tauri_line = cargo
+        .lines()
+        .find(|line| line.trim_start().starts_with("tauri ="))
+        .expect("the tauri dependency is declared");
+    assert!(
+        tauri_line.contains("\"unstable\""),
+        "the child-webview builder needs tauri's unstable feature: {tauri_line}"
+    );
+}

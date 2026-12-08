@@ -628,6 +628,42 @@ fn a3_both_capabilities_target_the_main_webview_not_the_window() {
 }
 
 #[test]
+fn r7_a2_both_capabilities_scope_out_the_browser_child_webview_and_grant_main_only() {
+    // R7/A2: both capability files target webviews ["main"] only, never the window, so a dynamic
+    // browser-<n> child webview matches no capability and inherits none of the app's IPC
+    // permissions, while the main webview keeps exactly its narrow original permissions.
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
+    let read = |name: &str| -> serde_json::Value {
+        let text = std::fs::read_to_string(dir.join(name)).expect("the capability exists");
+        serde_json::from_str(&text).expect("the capability is valid JSON")
+    };
+
+    for name in ["default.json", "notifications.json"] {
+        let json = read(name);
+        assert_eq!(
+            json["webviews"],
+            serde_json::json!(["main"]),
+            "{name} targets the main webview only, so browser-<n> matches nothing"
+        );
+        assert!(
+            json.get("windows").is_none(),
+            "{name} must not target the window, or a browser-<n> child would inherit its permissions"
+        );
+    }
+
+    assert_eq!(
+        read("default.json")["permissions"],
+        serde_json::json!(["core:default", "dialog:allow-open"]),
+        "the main webview keeps exactly its narrow permissions"
+    );
+    assert_eq!(
+        read("notifications.json")["permissions"],
+        serde_json::json!(["notification:allow-notify"]),
+        "the main webview keeps exactly its narrow notification permission"
+    );
+}
+
+#[test]
 fn sec1_the_window_is_not_granted_webview_notification_permissions() {
     // SEC-1: the toast is raised in Rust (TauriNotifier), which needs no webview capability, so the
     // default capability must not carry the whole notification plugin API.

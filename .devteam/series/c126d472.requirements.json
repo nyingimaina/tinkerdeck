@@ -432,68 +432,6 @@
       ]
     },
     {
-      "id": "A1",
-      "text": "Web-only navigation, bounded input and clamped bounds. An address typed by the developer or supplied by a page must never make the app open a local file, run a script, write a download or place the native pane outside the window.",
-      "acceptance": [
-        "Only http, https and about:blank URLs are navigated; file:, data:, javascript:, mailto: and every other scheme is refused before any native call and the pane stays usable.",
-        "A page-requested popup or download is refused and the pane stays usable.",
-        "A workspace id longer than 256 characters, a URL longer than 8192 characters or a rectangle that is not finite is refused with a readable error before any native call.",
-        "A surface rectangle is clamped to the main window\u0027s inner size before it is passed to the child webview."
-      ],
-      "rationale": "An address typed by the developer or supplied by a page must never make the app open a local file, run a script, write a download or place the native pane outside the window.",
-      "derivedFrom": "R4",
-      "edgeCases": [],
-      "pitfalls": [],
-      "rules": [],
-      "facts": []
-    },
-    {
-      "id": "A2",
-      "text": "Bounded browser records and cleanup. Using many workspaces or deleting one must not grow browser state without limit or leave a hidden page and its resources behind.",
-      "acceptance": [
-        "At most 256 browser records are kept; when the cap is reached the least recently used record with no live page is evicted, and a live page is never evicted.",
-        "Deleting a workspace through the existing delete flow removes its browser record and destroys its webview if one is live.",
-        "Each record\u0027s address list never exceeds 50 entries, and offloading keeps the address and list while destroying the page."
-      ],
-      "rationale": "Using many workspaces or deleting one must not grow browser state without limit or leave a hidden page and its resources behind.",
-      "derivedFrom": "R1",
-      "edgeCases": [],
-      "pitfalls": [],
-      "rules": [],
-      "facts": []
-    },
-    {
-      "id": "A3",
-      "text": "No-IPC in-page navigation and a no-permission child webview. The address bar and the app-level Back/Forward list must see pushState navigations without giving an untrusted page any way to call the app.",
-      "acceptance": [
-        "A page calling history.pushState or replaceState, changing the hash, or firing popstate updates the address bar and the per-workspace history.",
-        "The injected main-frame script contains no Tauri IPC call and reports only through document.title with a per-session nonce.",
-        "A document title that does not carry the nonce is ignored, so a page\u0027s own title changes never become navigation records.",
-        "Both existing capability files target webviews: [main], never windows: [main], so the main webview keeps its permissions while the dynamic browser-\u003Cn\u003E child labels match no capability entry and get none of the app\u0027s IPC permissions; the CSP is unchanged."
-      ],
-      "rationale": "The address bar and the app-level Back/Forward list must see pushState navigations without giving an untrusted page any way to call the app.",
-      "derivedFrom": "R5",
-      "edgeCases": [],
-      "pitfalls": [],
-      "rules": [],
-      "facts": []
-    },
-    {
-      "id": "A4",
-      "text": "Native pane hidden under app overlays. A native child webview paints above HTML, so dialogs, the command palette, finders, the git drawer and the zen taskbar would otherwise be covered by the page.",
-      "acceptance": [
-        "Opening a blocking dialog, the command palette, a finder, the git drawer or zen while the Browser tab is active hides the native pane, and closing it shows the same live page again without a reload.",
-        "Hiding the pane for an overlay is not an offload: the page keeps running and no grace timer is started.",
-        "Leaving the Browser tab or its workspace hides the native pane immediately, before the grace delay tears it down."
-      ],
-      "rationale": "A native child webview paints above HTML, so dialogs, the command palette, finders, the git drawer and the zen taskbar would otherwise be covered by the page.",
-      "derivedFrom": "R1",
-      "edgeCases": [],
-      "pitfalls": [],
-      "rules": [],
-      "facts": []
-    },
-    {
       "id": "A5",
       "text": "Tauri child-webview build feature. Tauri compiles the child-webview builder only when its unstable cargo feature is enabled, and enabling it adds no crate, plugin or window permission.",
       "acceptance": [
@@ -549,6 +487,66 @@
       ],
       "rationale": "The developer chose normal-browser behaviour, so a search term should browse the web instead of failing when it is not a full web address.",
       "derivedFrom": "R5",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A1",
+      "text": "Freeze today\u0027s Home row behaviour before moving it. Home already works at the bottom, so its fold state, selection and kept-mounted explorer must be pinned by tests before the block moves, and the one order assertion that encodes the old bottom position has to flip with the requirement rather than being treated as a regression.",
+      "acceptance": [
+        "Before any move, the existing Home highlight, independent fold-state and kept-mounted explorer tests pass unchanged against the current bottom position.",
+        "A new order test is written first and fails against the bottom position: Home is above the first workspace row and below Collapse all, with exactly one Home row.",
+        "After the move the new order test passes, no Home row remains after the workspaces, the \u0027bottom\u0027 suite in Sidebar.explorer.test.tsx and the \u0027bottom\u0027 title in Sidebar.collapse.test.tsx are renamed without weakening their assertions, and the presence-only App.explorer.test.tsx is left unchanged and still passes."
+      ],
+      "rationale": "Home already works at the bottom, so its fold state, selection and kept-mounted explorer must be pinned by tests before the block moves, and the one order assertion that encodes the old bottom position has to flip with the requirement rather than being treated as a regression.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Requirement-named tests for the delivered R7 IPC boundary. The no-IPC browser webview was built and accepted before this revision under different ids, so an R7-named test is needed to prove the delivered label gate and main-only capabilities still meet R7 without rewriting the delivered production browser code.",
+      "acceptance": [
+        "At least one passing test names R7 and proves the controller labels its child webview browser-\u003Cn\u003E and that label is refused an app command while main still reaches the app\u0027s commands.",
+        "At least one passing test names R7 and proves both capability files target webviews [main] only, so a browser-\u003Cn\u003E label matches no capability and inherits no IPC permission.",
+        "No delivered production browser file is rewritten to add these tests."
+      ],
+      "rationale": "The no-IPC browser webview was built and accepted before this revision under different ids, so an R7-named test is needed to prove the delivered label gate and main-only capabilities still meet R7 without rewriting the delivered production browser code.",
+      "derivedFrom": "R7",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "Requirement-named tests for the delivered R8 lazy and in-pane states. Lazy creation, the loading indication and the in-pane error were built and accepted before this revision, so R8-named tests are needed to prove those delivered states still satisfy R8 rather than rebuilding them.",
+      "acceptance": [
+        "At least one passing test names R8 and proves a never-visited workspace shows the neutral start state and creates no page.",
+        "At least one passing test names R8 and proves a page load shows an in-pane loading indication.",
+        "At least one passing test names R8 and proves an unreachable address shows an in-pane error while the address stays editable and the rest of the chrome usable."
+      ],
+      "rationale": "Lazy creation, the loading indication and the in-pane error were built and accepted before this revision, so R8-named tests are needed to prove those delivered states still satisfy R8 rather than rebuilding them.",
+      "derivedFrom": "R8",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A4",
+      "text": "Requirement-named tests for the delivered R9 address handling. Normal-browser address handling already exists in resolveAddress, so R9-named tests are needed to prove a full address, a bare host and other text still resolve as R9 says without changing the delivered resolver.",
+      "acceptance": [
+        "At least one passing test names R9 and proves a full web address opens as that site.",
+        "At least one passing test names R9 and proves a bare host such as localhost:3000 opens as a site with a sensible default scheme.",
+        "At least one passing test names R9 and proves other text becomes a URL-encoded DuckDuckGo search and an empty submission does nothing."
+      ],
+      "rationale": "Normal-browser address handling already exists in resolveAddress, so R9-named tests are needed to prove a full address, a bare host and other text still resolve as R9 says without changing the delivered resolver.",
+      "derivedFrom": "R9",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],

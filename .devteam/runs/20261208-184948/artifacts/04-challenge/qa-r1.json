@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "USR-006",
+      "severity": "blocking",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "line": 178,
+      "evidence": "The only accessibility test is A7 (line 178), which asserts tagName/class and accessible names only. No test in src/features/browser uses user.tab()/toHaveFocus or asserts focus at all, and the :focus-visible outline defined at src/features/browser/WorkspaceBrowser.module.css:108-111 is untested (the repo already tests focus-visible elsewhere, e.g. src/features/apps/SidePane.test.tsx:328 and src/features/terminals/ConsoleCompletion.styles.test.ts:41).",
+      "description": "The feature's accessibility acceptance for the browser chrome ('Keyboard Tab moves through Back, Forward, Reload and the address bar, and each control announces its name ... show a visible focus state') is only half proven: the accessible-name part is tested, but keyboard Tab traversal and the visible focus state have no test, so a regression such as tabindex=-1 on a control or a removed :focus-visible rule would pass every test. Add a user.tab() sequence asserting focus on Back -> Forward -> Reload -> address bar, plus an assertion on the focus-visible outline."
+    },
+    {
+      "cites": "R8",
+      "severity": "advisory",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "line": 318,
+      "evidence": "The R8/A3 error test (line 318) only asserts the Back/Forward/Reload buttons are still in the DOM; it never sets canBack/canForward, so it cannot show they stay available for recorded history, and there is no test for 'a page that itself renders an error still leaves the browser chrome usable'.",
+      "description": "R8's two error edge cases are only partially proven. Advisory (stronger assertion / more states, not a missing acceptance line): strengthen the in-pane error test to set canBack/canForward and assert Back/Forward remain enabled after the error, and add a loaded-page case showing the chrome stays usable while the page (not the app) is in an error state."
+    }
+  ],
+  "verifications": []
+}

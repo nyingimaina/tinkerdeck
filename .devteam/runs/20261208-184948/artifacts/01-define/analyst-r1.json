@@ -1,0 +1,205 @@
+{
+  "summary": "This is revision 2 of 3 of a larger feature (R6 to R9). Two related changes to Tinkerdeck\u0027s workspace view. First, each workspace gets one browser pane, reached as a tab in the workspace tab strip, that opens any website by address in a native child webview (not an iframe) with an address bar plus Back, Forward and Reload. Leaving a workspace starts a short grace delay; returning before it fires keeps the page as it was, otherwise the page is torn down to free CPU, network and memory and is rebuilt at its last address, with an app-level per-workspace back/forward list, as a fresh load. Text that is not a full address becomes a web search. Second, in the expanded sidebar Home becomes the first row inside the scrolling workspace list, directly under the fixed Collapse all row, instead of a separate strip below every workspace, keeping its row anatomy, its own fold state and its kept-mounted explorer. It is for the single local developer using the Windows app.",
+  "requirements": [
+    {
+      "id": "R6",
+      "text": "In the expanded sidebar, Home is the first row inside the scrolling workspace list, directly below the fixed Collapse all row, as a pseudo workspace, instead of a separate group below every workspace with its own separator and spacing. It keeps the same row anatomy and selected highlight as a workspace (chevron, name, Files row), keeps its own fold state independent of Collapse all, keeps its explorer mounted after first use, and scrolls together with the workspace list.",
+      "acceptance": [
+        "Home is the first row inside the expanded sidebar\u0027s scrolling workspace list, directly below the fixed Collapse all row.",
+        "Home is no longer rendered as a separate group after the last workspace, with no separator or extra spacing above it.",
+        "Home shows a chevron, its name, a Files row and a selected highlight like a workspace row.",
+        "Scrolling the list moves Home with it; Home does not stay pinned above the list.",
+        "Collapse all leaves Home\u0027s fold state unchanged.",
+        "Switching to Home and back keeps its explorer mounted, with no folder re-read.",
+        "The collapsed rail still shows Home before the workspaces."
+      ],
+      "rationale": "The developer said Home should not take its own dedicated strip that makes the workspaces look like one clumped block, and chose \u0027first row in the scrollable list\u0027. The collapsed rail already lists Home first, so this makes the expanded list match it.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "With no workspaces, Home is still the first row of the list.",
+        "With many workspaces, Home scrolls out of view with the list rather than staying pinned.",
+        "Exactly one Home row exists after the move; no copy is left at the bottom.",
+        "Home remains selectable and shows its selected highlight like a workspace row."
+      ],
+      "pitfalls": [
+        "Home must not remain a separate group below the workspaces, or they still read as a clumped block.",
+        "Home must sit directly under Collapse all, not above it and not outside the scroll area.",
+        "Collapse all must not fold Home.",
+        "The move must not unmount Home\u0027s explorer or duplicate the Home row.",
+        "An existing test that asserts Home sits below the last workspace is an intended change and must be updated, not treated as a regression."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "Home row",
+          "attribute": "position",
+          "op": "equals",
+          "value": "first row inside the scrolling workspace list, directly below Collapse all",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Home row",
+          "attribute": "count",
+          "op": "equals",
+          "value": "1",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Home row",
+          "attribute": "fold state",
+          "op": "equals",
+          "value": "independent of Collapse all",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "The workspace browser renders pages in a native child webview (WebView2/Chromium on Windows), not an iframe, and the untrusted page is given no access to the app\u0027s Tauri commands or IPC: a page that tries to invoke an app command is refused. Enabling the child-webview builder requires turning on Tauri\u0027s \u0060unstable\u0060 build feature, and the browser webview\u0027s permissions must be scoped by label so it has none of the app\u0027s IPC permissions.",
+      "acceptance": [
+        "A page loaded in the workspace browser that attempts to call a Tauri command is refused.",
+        "The browser webview uses a separate capability that grants it no IPC permissions, while the main window keeps its existing permissions.",
+        "The app builds with the child-webview support enabled."
+      ],
+      "rationale": "Arbitrary sites refuse framing and the app\u0027s CSP allows frames only from blob:, so a native child webview is required. Untrusted web content must not be able to call the host app, and the child-webview API is currently gated behind Tauri\u0027s unstable feature. Both are new dependency and permission decisions the architect must record.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If the native child webview cannot be created, the pane shows an error while the rest of the workspace stays usable.",
+        "Isolating a site from the app does not break normal page loading."
+      ],
+      "pitfalls": [
+        "The untrusted page must not be able to invoke app commands or read app state.",
+        "The browser must not be an iframe."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "browser webview",
+          "attribute": "kind",
+          "op": "equals",
+          "value": "native child webview",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "browser webview",
+          "attribute": "Tauri IPC permissions",
+          "op": "equals",
+          "value": "none",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Tauri",
+          "attribute": "unstable feature",
+          "op": "must",
+          "value": "enabled",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "A workspace\u0027s browser webview is created lazily on the first visit to its Browser tab, and until then shows a neutral start state, not an error. On first visit the pane offers an editable address bar, shows an in-pane loading indication while a page loads, and shows an in-pane error state for an address that cannot be reached while keeping the address editable and the rest of the workspace usable.",
+      "acceptance": [
+        "Before its first visit, a workspace\u0027s Browser tab shows a neutral start state and creates no web content.",
+        "While a page loads, the pane shows a visible loading indication in the chrome or pane.",
+        "An unreachable or refused address shows an in-pane error that keeps the address editable and the rest of the workspace usable."
+      ],
+      "rationale": "Lazy creation means an untouched workspace costs nothing. The states must be honest about what is happening, so an empty or failed pane is never mistaken for a broken app.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "With no page ever loaded, the address bar is empty and ready for input, or shows the neutral start hint.",
+        "An error state does not tear down the chrome; Back/Forward remain available for recorded addresses."
+      ],
+      "pitfalls": [
+        "A never-opened workspace must not show an error or an empty black area without explanation.",
+        "A failed load must not leave a spinner running indefinitely."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "browser webview",
+          "attribute": "creation",
+          "op": "equals",
+          "value": "first visit to the Browser tab",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "What the developer types in the address bar is treated like a normal browser: a full web address opens that site, a bare host such as \u0060localhost:3000\u0060 opens as a site with a sensible default scheme, and any other text becomes a web search performed in the pane by sending the typed text to a fixed search provider.",
+      "acceptance": [
+        "Typing \u0060https://example.com\u0060 and pressing Enter opens that site.",
+        "Typing \u0060localhost:3000\u0060 and pressing Enter opens that local site.",
+        "Typing \u0060news today\u0060 and pressing Enter performs a web search for \u0027news today\u0027 in the pane.",
+        "The web-search result is shown in the pane itself, not handed to an external browser."
+      ],
+      "rationale": "The developer chose \u0027like a normal browser: non-addresses become a web search\u0027, so the address bar must not reject ordinary words and must not send anything except the typed text to the search provider.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Text with spaces is treated as a search, not an address.",
+        "A bare host without a scheme gets a sensible default (for example https, or http for localhost).",
+        "An empty address bar submission does nothing."
+      ],
+      "pitfalls": [
+        "The address bar must not require a full scheme for a bare host.",
+        "Only the typed text is sent to the search provider; no other app data is included."
+      ],
+      "rules": [
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "web search",
+          "attribute": "provider",
+          "op": "equals",
+          "value": "DuckDuckGo",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "address bar text",
+          "attribute": "non-address handling",
+          "op": "equals",
+          "value": "web search",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "address bar text",
+          "attribute": "bare host handling",
+          "op": "equals",
+          "value": "open as a site",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

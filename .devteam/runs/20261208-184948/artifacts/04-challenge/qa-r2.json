@@ -1,0 +1,27 @@
+{
+  "findings": [
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src-tauri/tests/browser.rs",
+      "line": 1003,
+      "evidence": "The R7 edge case 'A page that navigates to an address the app also serves still gains no IPC, because the label, not the origin, is what is refused' has no test. r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands (browser.rs:1003) and a3_an_app_command_from_a_browser_child_webview_is_refused (browser.rs:291) only assert the created label/predicate and the lib.rs gate wiring; neither fires a navigation to the app-served origin (https://tauri.localhost, which is_allowed_url accepts through its generic https branch, records.rs:272) and then re-asserts that an invoke from that browser-<n> webview is still refused while main still reaches commands. No test file anywhere mentions tauri.localhost or the app origin.",
+      "description": "Add one R7 test that navigates the FakeSurface child to the app-served origin and proves the browser-<n> label still gets no IPC (label, not origin, is refused) while main is unaffected."
+    },
+    {
+      "cites": "R8",
+      "severity": "advisory",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "line": 354,
+      "evidence": "The R8/A3 unreachable-address test renders with the default canBack=false/canForward=false, so Back and Forward are disabled, and it only asserts the three buttons 'toBeInTheDocument'. The R8 edge case 'An error state does not tear down the chrome; Back/Forward remain available for recorded addresses' is therefore not proven: no test emits a state with canBack/canForward true and a recorded address, then triggers the in-pane error, and asserts Back/Forward stay enabled and clickable. The separate 'a page that itself renders an error still leaves the browser chrome usable' case likewise has no test.",
+      "description": "Add an R8 error-state test that starts from a state with recorded history (canBack/canForward true), surfaces an error, and proves Back/Forward remain enabled and the chrome still works."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "WorkspaceBrowser.test.tsx now has 'R8: Tab reaches Back, Forward, Reload and the address bar in order with a visible focus ring' (line 196): it enables the chrome via canBack/canForward, calls user.tab() four times and asserts toHaveFocus on Back -> Forward -> Reload -> address bar, then reads WorkspaceBrowser.module.css and asserts the ':focus-visible' rule still names button:focus-visible and .address:focus-visible with 'outline: 2px solid var(--accent)'. The CSS rule at WorkspaceBrowser.module.css:106-109 matches. Ran `npx vitest run src/features/browser/WorkspaceBrowser.test.tsx src/features/browser/browserAddress.test.ts src/features/apps/Sidebar.explorer.test.tsx src/features/apps/Sidebar.collapse.test.tsx`: 4 files, 90 tests passed, including the new tab/focus test (18 passed in WorkspaceBrowser.test.tsx)."
+    }
+  ]
+}

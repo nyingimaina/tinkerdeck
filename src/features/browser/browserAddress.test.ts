@@ -107,3 +107,42 @@ describe("browser address", () => {
     expect(displayAddress("https://example.com")).toBe("https://example.com");
   });
 });
+
+// R9 (built before this revision, proven again here through A4): the resolver already treats the
+// typed text like a normal browser. These tests name the delivered requirement so a regression that
+// stopped opening a full address, gave a bare host no scheme, or sent more than the typed text to
+// the fixed search provider fails against R9 rather than only an older id.
+describe("R9 address handling like a normal browser", () => {
+  it("R9/A4: a full web address opens as that site", () => {
+    expect(resolveAddress("https://example.com")).toEqual({
+      kind: "url",
+      url: "https://example.com",
+    });
+    expect(resolveAddress("http://192.168.1.20:8080/docs?tab=2")).toEqual({
+      kind: "url",
+      url: "http://192.168.1.20:8080/docs?tab=2",
+    });
+  });
+
+  it("R9/A4: a bare host opens as a site with a sensible default scheme", () => {
+    expect(resolveAddress("localhost:3000")).toEqual({
+      kind: "url",
+      url: "http://localhost:3000",
+    });
+    expect(resolveAddress("localhost")).toEqual({ kind: "url", url: "http://localhost" });
+    expect(resolveAddress("example.com")).toEqual({ kind: "url", url: "https://example.com" });
+  });
+
+  it("R9/A4: other text becomes a URL-encoded DuckDuckGo search and an empty submission does nothing", () => {
+    expect(resolveAddress("news today")).toEqual({
+      kind: "search",
+      url: `${SEARCH_BASE}news%20today`,
+    });
+    expect(SEARCH_BASE).toBe("https://duckduckgo.com/?q=");
+    expect(resolveAddress("")).toEqual({ kind: "none" });
+    expect(resolveAddress("   ")).toEqual({ kind: "none" });
+    // A value that looks like a non-web scheme is refused, never searched or opened (R9 edge case).
+    expect(resolveAddress("javascript:alert(1)").kind).toBe("refused");
+    expect(resolveAddress("file:///C:/secret.txt").kind).toBe("refused");
+  });
+});

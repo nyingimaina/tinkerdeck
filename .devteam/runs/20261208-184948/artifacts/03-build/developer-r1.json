@@ -1,0 +1,51 @@
+{
+  "summary": "Built the browser slice (slice 2 of 2). The R7/R8/R9 production browser was already delivered in earlier revisions, so this step adds the requirement-named tests that prove it still meets the requirements: R7/A2 tests in src-tauri/tests/browser.rs (the created child webview carries a browser-<n> label that the invoke gate refuses while main still reaches commands, and the page is a native WebviewBuilder/add_child webview built with tauri's unstable feature, not an iframe) and src-tauri/tests/notifications.rs (both capability files target webviews [main] only with their exact narrow permissions, so a browser-<n> label matches no capability); R8/A3 tests in src/features/browser/WorkspaceBrowser.test.tsx (a never-visited workspace shows the neutral start state and creates no page, a load shows the in-pane loading indicator, and an unreachable address shows an in-pane error with the address still editable and the chrome usable); and R9/A4 tests in src/features/browser/browserAddress.test.ts (a full web address opens as that site, a bare host gets a sensible default scheme, other text becomes a URL-encoded DuckDuckGo search, an empty submission does nothing, and a non-web scheme is refused). No production browser file, capability, CSP or dependency was changed. Verified npm run lint, npm run build, rustfmt --check on the two Rust test files, cargo clippy --all-targets -D warnings and the full cargo test suite (all pass); the full npm test run has only two pre-existing failures in untouched out-of-scope files (App.version.test.tsx stale 2.6.0 assertion and a heavy App.explorer R12 timing test).",
+  "tests": [
+    {
+      "name": "r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": ["R7", "A2"]
+    },
+    {
+      "name": "r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "r7_a2_both_capabilities_scope_out_the_browser_child_webview_and_grant_main_only",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": ["R7", "A2"]
+    },
+    {
+      "name": "R8/A3: a never-visited workspace shows the neutral start state and creates no page",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": ["R8", "A3"]
+    },
+    {
+      "name": "R8/A3: a page load shows an in-pane loading indication",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": ["R8", "A3"]
+    },
+    {
+      "name": "R8/A3: an unreachable address shows an in-pane error with the address editable and the chrome usable",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": ["R8", "A3"]
+    },
+    {
+      "name": "R9/A4: a full web address opens as that site",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": ["R9", "A4"]
+    },
+    {
+      "name": "R9/A4: a bare host opens as a site with a sensible default scheme",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": ["R9", "A4"]
+    },
+    {
+      "name": "R9/A4: other text becomes a URL-encoded DuckDuckGo search and an empty submission does nothing",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": ["R9", "A4"]
+    }
+  ],
+  "kickbacks": []
+}

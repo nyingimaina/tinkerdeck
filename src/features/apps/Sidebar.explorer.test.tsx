@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { Sidebar } from "./Sidebar";
 import { filesPanelId, homePanelId } from "./SidebarWorkspaces";
+import styles from "./Sidebar.module.css";
 import type { AppDef, TermState } from "../../state/model";
 
 const apps: AppDef[] = [
@@ -417,10 +418,27 @@ describe("the ten-explorer window (R12)", () => {
   });
 });
 
-describe("the bottom Home row (R6, R8, R9, A2)", () => {
+describe("the Home row at the top of the list (R6, R8, R9, A2)", () => {
   const homeRowButton = () => screen.getByRole("button", { name: "Home" });
   const homeToggle = () => screen.getByRole("button", { name: /home files/ });
   const homePanel = () => document.getElementById(homePanelId);
+
+  it("A1: the Home row keeps its selected highlight, independent fold and kept-mounted explorer", async () => {
+    const h = renderSidebar({ homeActive: true });
+    // Same selected highlight as a workspace row.
+    expect(homeRowButton().parentElement?.className).toMatch(/selected/);
+
+    // Its fold state is independent: Collapse all never folds Home.
+    await userEvent.click(homeToggle());
+    await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(homeToggle()).toHaveAttribute("aria-expanded", "true");
+
+    // Its explorer stays mounted (and is never re-read) when the row is closed.
+    await userEvent.click(homeToggle());
+    expect(homePanel()).toHaveAttribute("hidden");
+    expect(within(homePanel() as HTMLElement).getByText("tree home")).toBeInTheDocument();
+    expect(h.mounts.home).toBe(1);
+  });
 
   it("R6: the Home row shows its active highlight when Home is the active view, like a workspace row", () => {
     renderSidebar({ homeActive: true });
@@ -433,12 +451,47 @@ describe("the bottom Home row (R6, R8, R9, A2)", () => {
     expect(homeRowButton().parentElement?.className).not.toMatch(/selected/);
   });
 
-  it("R6: exactly one Home row sits below the last workspace's Files row", () => {
+  it("R6/A1: exactly one Home row is the first row, below Collapse all and above the first workspace", () => {
     renderSidebar();
     expect(screen.getAllByRole("button", { name: "Home" })).toHaveLength(1);
     const home = homeRowButton();
-    const lastFiles = filesRow("pdfer");
-    expect(lastFiles.compareDocumentPosition(home) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const collapseAll = screen.getByRole("button", { name: "Collapse all" });
+    const firstWorkspace = screen.getByText("Qonsol");
+    // Collapse all is in the fixed top row, so Home follows it (Home is directly below).
+    expect(collapseAll.compareDocumentPosition(home) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Home precedes the first workspace row, so no copy is left below the workspaces.
+    expect(home.compareDocumentPosition(firstWorkspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("R6: with no workspaces Home is still the first row of the scrolling list", () => {
+    renderSidebar({}, []);
+    const home = homeRowButton();
+    expect(screen.getAllByRole("button", { name: "Home" })).toHaveLength(1);
+    const list = home.closest(`.${styles.panel}`);
+    expect(list).not.toBeNull();
+    expect(list?.contains(screen.getByRole("button", { name: "Collapse all" }))).toBe(false);
+  });
+
+  it("R6: with many workspaces Home stays inside the scrolling list, not the fixed top row", () => {
+    const many: AppDef[] = Array.from({ length: 40 }, (_, i) => ({
+      id: `a${i}`,
+      name: `App ${i}`,
+      root: `E:\\p${i}`,
+      terminals: [],
+    }));
+    renderSidebar({}, many);
+    const home = homeRowButton();
+    const list = home.closest(`.${styles.panel}`);
+    expect(list).not.toBeNull();
+    expect(list?.contains(filesRow("App 39"))).toBe(true);
+    expect(screen.getByRole("button", { name: "Collapse all" }).contains(home)).toBe(false);
+  });
+
+  it("R6: the collapsed rail still shows Home before the workspaces", () => {
+    renderSidebar({ paneCollapsed: true });
+    const home = screen.getByRole("button", { name: "Home" });
+    const firstWorkspace = screen.getByRole("button", { name: "Open Qonsol" });
+    expect(home.compareDocumentPosition(firstWorkspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("R6: the Home row starts collapsed and expanding it never selects Home", async () => {

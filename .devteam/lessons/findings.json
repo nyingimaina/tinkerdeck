@@ -2,7 +2,7 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 29,
+      "count": 32,
       "runs": [
         "20261126-075013",
         "20261126-163957",
@@ -16,10 +16,11 @@
         "20261202-161453",
         "20261203-061313",
         "20261203-082226",
-        "20261203-120656"
+        "20261203-120656",
+        "20261208-124426"
       ],
-      "lastDescription": "Unbounded input/work on a new endpoint. The window is the untrusted caller of the core, yet the finish-notification command forwards arbitrary-length task/workspace names straight into name cleaning, which allocates and scans the whole valu",
-      "lastFile": "src-tauri/src/features/notifications/mod.rs"
+      "lastDescription": "A security acceptance of A1 is unproven: popup and download refusal is untested, so a regression that allowed a page-requested popup or download to open/write would not fail any test.",
+      "lastFile": "src-tauri/src/features/browser/tauri_surface.rs"
     },
     {
       "rule": "USR-006",
@@ -51,14 +52,15 @@
     },
     {
       "rule": "A2",
-      "count": 3,
+      "count": 4,
       "runs": [
         "20261127-102350",
         "20261128-090131",
-        "20261130-155840"
+        "20261130-155840",
+        "20261208-124426"
       ],
-      "lastDescription": "A2 acceptance 3 (\u0027Generation reads the saved value from the core rather than trusting a model supplied by the window\u0027) has no test at the point where config is read and generation is started.",
-      "lastFile": "src-tauri/src/features/hakiri/commands.rs"
+      "lastDescription": "A2 acceptance 2 (deleting a workspace through the existing delete flow removes its browser record and destroys a live webview) has no test: removing the forgetWorkspace call from handleDelete would leave every test green and leak the hidden",
+      "lastFile": "src/App.tsx"
     },
     {
       "rule": "A1",
@@ -116,22 +118,32 @@
       ],
       "lastDescription": "A5 acceptance 2 (\u0027No new Rust crate, Tauri plugin, capability file, CSP rule or application version is added; the two existing capability files are narrowed, not widened\u0027) is only half proven. The windows-\u003Ewebviews narrowing is tested, but ",
       "lastFile": "src-tauri/tests/browser.rs"
+    },
+    {
+      "rule": "USR-001",
+      "count": 2,
+      "runs": [
+        "20261208-124426"
+      ],
+      "lastDescription": "A7 / USR-001 is still unproven: the chrome test accepts native input/button elements, and no test asserts the Zest textbox and button packages are declared. A7 acceptance 1 (no native input or button) and acceptance 2 (package.json/package-",
+      "lastFile": "src/features/browser/WorkspaceBrowser.test.tsx"
     }
   ],
   "files": [
     {
       "path": "src/App.tsx",
-      "count": 14,
+      "count": 15,
       "runs": [
         "20261125-153618",
         "20261125-202512",
         "20261126-075013",
         "20261127-102350",
         "20261128-090131",
-        "20261202-043047"
+        "20261202-043047",
+        "20261208-124426"
       ],
-      "lastDescription": "Under StrictMode the Home row never receives the core\u0027s home folder, so R6/A1\u0027s \u0022no loose file -\u003E home folder\u0022 case is empty in dev (npm run tauri dev or any StrictMode render). Keep the request/result across the double-invoke (memoise the ",
-      "lastRule": "A1"
+      "lastDescription": "A2 acceptance 2 (deleting a workspace through the existing delete flow removes its browser record and destroys a live webview) has no test: removing the forgetWorkspace call from handleDelete would leave every test green and leak the hidden",
+      "lastRule": "A2"
     },
     {
       "path": "docs/ui-tidy-up-plan.md",
@@ -657,12 +669,13 @@
     },
     {
       "path": "src-tauri/src/features/browser/controller.rs",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261208-052411"
+        "20261208-052411",
+        "20261208-124426"
       ],
-      "lastDescription": "The page\u0027s own load-time navigation report is recorded as a new history entry, duplicating the current address (Back enabled on the first page) and wiping forward history after Back; the per-workspace address list the address bar and Back/F",
-      "lastRule": "A3"
+      "lastDescription": "An untrusted page controls an unbounded browser-state event stream that the trusted main window re-renders for every event, letting a site freeze/thrash the app UI (a resource hog on the low-spec machines USR-003 names, and the browser chro",
+      "lastRule": "USR-003"
     },
     {
       "path": "src-tauri/tests/browser.rs",
@@ -675,12 +688,40 @@
     },
     {
       "path": "src-tauri/src/features/browser/tauri_surface.rs",
+      "count": 2,
+      "runs": [
+        "20261208-052411",
+        "20261208-124426"
+      ],
+      "lastDescription": "A security acceptance of A1 is unproven: popup and download refusal is untested, so a regression that allowed a page-requested popup or download to open/write would not fail any test.",
+      "lastRule": "USR-003"
+    },
+    {
+      "path": "src/features/browser/useWorkspaceBrowser.ts",
+      "count": 2,
+      "runs": [
+        "20261208-124426"
+      ],
+      "lastDescription": "An untrusted page can drive an unbounded browser-state event stream that the new listener turns into a React re-render per event, letting one site starve the UI (resources/CPU hog).",
+      "lastRule": "USR-003"
+    },
+    {
+      "path": "src/features/browser/useBrowserSessions.test.tsx",
       "count": 1,
       "runs": [
-        "20261208-052411"
+        "20261208-124426"
       ],
-      "lastDescription": "A3 requires that the untrusted page get no way to call the app, but the no-permission child webview still exposes the app\u0027s own IPC commands: a remote site opened in the Browser tab can start/stop terminals, read/write/delete arbitrary file",
-      "lastRule": "A3"
+      "lastDescription": "R2\u0027s silent-offload and offload-isolation acceptance lines, and its running-terminal edge case, have no test at all; an offload that popped an error or disturbed a terminal would not fail any test.",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "count": 3,
+      "runs": [
+        "20261208-124426"
+      ],
+      "lastDescription": "A7 / USR-001 is still unproven: the chrome test accepts native input/button elements, and no test asserts the Zest textbox and button packages are declared. A7 acceptance 1 (no native input or button) and acceptance 2 (package.json/package-",
+      "lastRule": "USR-001"
     }
   ],
   "absorbed": [
@@ -713,7 +754,8 @@
     "20261203-120656",
     "20261207-142415",
     "20261207-160823",
-    "20261208-052411"
+    "20261208-052411",
+    "20261208-124426"
   ],
   "promotionAsked": {}
 }

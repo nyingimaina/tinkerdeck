@@ -1,0 +1,40 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "In the browser's address bar, what should happen when someone types something that is not a full web address, such as `localhost:3000` or `news today`? Should it open it as a site, search the web for it, or show a gentle message asking for a full address?",
+    "why": "It decides whether the app needs a web-search provider, what the address bar does with bare hosts, and what gets tested when the text is not a URL.",
+    "topic": "validation",
+    "options": [
+      {
+        "label": "Accept full addresses and bare hosts like localhost:3000; otherwise show a message",
+        "consequence": "Typing `https://example.com` or `localhost:3000` navigates; any other text shows an inline message and the page stays put. No search engine is involved.",
+        "recommended": true
+      },
+      {
+        "label": "Accept only full web addresses; otherwise show a message",
+        "consequence": "The person must include `https://`; bare hosts and search words show an inline message. This is the strictest, smallest scope.",
+        "recommended": false
+      },
+      {
+        "label": "Like a normal browser: non-addresses become a web search",
+        "consequence": "Typing `news today` opens a search results page in the pane, so the app needs a fixed search provider and sends the typed text to it.",
+        "recommended": false
+      }
+    ]
+  },
+  "coverage": [
+    { "topic": "users", "status": "answered", "note": "Single local user of the Windows desktop app; no accounts, roles or sharing." },
+    { "topic": "data", "status": "answered", "note": "Per workspace: the last URL and an app-level back/forward address list kept while the app runs; no in-page state, form values or scroll. Home adds no new data." },
+    { "topic": "permissions", "status": "answered", "note": "No ownership or sharing. The browser webview is given no Tauri IPC permissions." },
+    { "topic": "validation", "status": "open", "note": "Asking what the address bar does with text that is not a full web address." },
+    { "topic": "states", "status": "open", "note": "Placement is decided (a tab in the workspace tab strip); loading, empty and error feedback still to specify." },
+    { "topic": "duplicates", "status": "answered", "note": "The grace delay coalesces rapid workspace switches, and the sidebar must hold exactly one Home row." },
+    { "topic": "volume", "status": "open", "note": "Expected number of workspaces and typical page sizes were not discussed." },
+    { "topic": "deletion", "status": "open", "note": "Closing or deleting a workspace's browser, as distinct from offloading it, was not discussed." },
+    { "topic": "privacy", "status": "open", "note": "Whether page cookies and signed-in sessions persist, and what the app itself retains, was not discussed." },
+    { "topic": "quality", "status": "open", "note": "Accessibility of the chrome and exact performance targets are still to be specified." }
+  ],
+  "assumptions": []
+}

@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "A3",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/browser/tauri_surface.rs",
+      "line": 51,
+      "evidence": "The child webview is created with a plain WebviewBuilder::new(&request.label, WebviewUrl::External(url)) (lines 51-73); nothing removes or denies Tauri's default IPC bootstrap (no with_ipc_handler, no initialization that deletes window.__TAURI_INTERNALS__), so the loaded remote page can post invokes. All of the app's commands (start_terminal, stop_all, editor_save_any, editor_read_bytes, explorer_delete, explorer_move, git_push, quit_app, ...) are registered app-wide in src-tauri/src/lib.rs:205-303, and the app defines no capability/permission entries or tauri-build app_manifest for its own commands (only src-tauri/capabilities/*.json with core/plugin permissions exist). In Tauri v2 application commands are not part of the capability ACL, so scoping the two capability files to webviews:[\"main\"] removes only core/plugin permissions and leaves the app-local commands callable from the browser-<n> child whose origin is untrusted remote content.",
+      "description": "A3 requires that the untrusted page get no way to call the app, but the no-permission child webview still exposes the app's own IPC commands: a remote site opened in the Browser tab can start/stop terminals, read/write/delete arbitrary files on disk and quit the app. Narrowing capabilities from windows:[\"main\"] to webviews:[\"main\"] only drops core/plugin permissions, not the app's own commands; the child webview must have its IPC disabled or the app commands must be gated by an application-command ACL that excludes browser-<n>."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/browser/controller.rs",
+      "line": 325,
+      "evidence": "The injected report() in src-tauri/src/features/browser/script.rs:17-38 only skips a same-as-last address, so a page that changes location.href on every call (e.g. alternating /a,/b) bypasses the dedupe and produces a document.title change per history.pushState/replaceState/popstate/hashchange. handle_event (controller.rs:325-334) then calls record.visit for each and publish() emits a browser-state event to the main webview (controller.rs:354-356) with no throttle or coalescing, so untrusted page JS can flood the trusted main UI with unbounded events.",
+      "description": "Unbounded, unthrottled per-navigation event emission driven by untrusted page JS is a denial-of-service/resource-hog vector against the main webview; coalesce or rate-limit browser-state emission before forwarding it to the UI."
+    }
+  ],
+  "verifications": []
+}

@@ -1,0 +1,273 @@
+{
+  "summary": "Revision 1 adds one browser pane per workspace, reached as a new tab in the workspace's existing tab strip. The change is additive. A new Rust feature, src-tauri/src/features/browser, owns one in-memory record per workspace (last address, a bounded 50-entry address history with a cursor, and the live child-webview label). It is the single source of truth, so AppDef, the saved config and the editor are untouched and nothing survives an app restart. A BrowserSurface trait is the only seam to the native layer; its production adapter is the only code that calls Tauri's child-webview builder (Window::add_child, requiring tauri's existing 'unstable' cargo feature), and a fake surface keeps the controller testable without Tauri or a window. The command layer is thin and, importantly, async: Tauri documents that Window::add_child deadlocks when called from a synchronous command or event handler on Windows, so browser_open must be an async command running off the main thread. Commands are browser_open, browser_navigate, browser_back, browser_forward, browser_reload, browser_set_bounds, browser_set_visible, browser_offload, browser_forget and browser_state, mirrored one-for-one by typed wrappers and event types in src/api/browser.ts; the window never invokes Tauri anywhere else. Rust structs and TS types carry workspaceId, url, canBack, canForward and live (camelCase over serde), plus a browser-load event carrying started/finished and the URL.\n\nUI: TabStrip gains an optional Browser tab, so every existing TabStrip caller and test keeps its old behaviour. App computes browserTabActive beside the editor/console/terminal selection and renders WorkspaceBrowser only while that tab is selected. WorkspaceBrowser draws the address bar and Back, Forward and Reload as HTML and reserves a measured surface below them for the native webview, because the native layer paints over overlapping HTML. useWorkspaceBrowser measures that surface with a ResizeObserver, sends deduplicated logical bounds, subscribes to browser-state and browser-load, and keeps the webview hidden behind an app-styled skeleton until the first page-load Finished (with a bounded fallback timer), so a restore never shows a raw blank or unstyled flash. The address bar is fed only from the Rust navigation events, including redirects and in-page navigations, never from the pane guessing.\n\nLazy creation and offload: no webview exists until a workspace's Browser tab is first visited. That first visit loads about:blank with an injected neutral start page, never the workspace's dev server. useBrowserSessions at App level watches the view and the selected workspace: leaving hides the webview at once (so it cannot paint over the next workspace, Home or the editor) and starts a single 60-second grace timer; returning cancels it; otherwise it calls browser_offload, which closes and drops the child webview while keeping the address and history. Offload is silent: command failures are caught and never produce a dialog, banner or error. Rapid hops cancel or restart the one pending timer for the workspace being returned to and never stack teardowns. On return, the first visit to the Browser tab recreates the webview at the saved address as a fresh load; a recreated webview's empty native history is irrelevant because Back/Forward read the app-level list.\n\nNavigation and history: on_navigation records top-level navigations, on_page_load Finished replaces the just-loaded entry with the final URL after redirects (so a redirect chain leaves one entry with the final address, as a normal browser does), and an injected main-frame script records history.pushState, replaceState, hashchange and popstate. The script reports through the webview's on_document_title_changed callback using a per-session nonce in the title; it never uses Tauri IPC. Because Tauri enables a capability that matches a window on every webview in that window, both existing capability files are re-scoped from \"windows\": [\"main\"] to \"webviews\": [\"main\"]; the main webview keeps its permissions, no permission is added, and the dynamic browser-<n> child labels match nothing, so the untrusted page gets no IPC permissions. The app CSP is unchanged. Back and Forward move the Rust cursor and load the recorded address as a fresh load; a command-driven load is deduplicated by URL so it does not append a second history entry. The history list is capped at 50 addresses per workspace and truncated forward when a new navigation happens after Back, which is normal browser behaviour.\n\nScale, resources and safety: the worst case is a few kilobytes per hydrated workspace (about 50 workspaces x 50 short addresses); only the active workspace keeps a live page after the grace period, and every other page has been destroyed. Bounds updates are event driven and deduplicated, there is no polling and no per-render scan of all workspaces, listeners, observers and timers are released on unmount, and each webview is destroyed with its workspace record on delete or with the window on close. The core validates every window-supplied value: only http, https and about:blank URLs, capped URL and workspace-id lengths, finite clamped rectangles, and a bounded record set with LRU eviction of non-live records. The native layer is hidden while a blocking dialog, command palette, finder, git drawer or zen taskbar covers the pane, then shown again without reloading the page. Dependencies: only Tauri's existing 'unstable' cargo feature is enabled, because the child-webview builder is compiled only with it; no crate, npm package, Tauri plugin, capability file, CSP rule or version number is added or changed. Chrome uses the app's existing native button/input patterns and ZestTabs, matching the rest of the UI.",
+  "impact": {
+    "touches": [
+      "src/App.tsx (browser tab selection, lifecycle and overlay hiding)",
+      "src/features/terminals/TabStrip.tsx and TabStrip.module.css (optional Browser tab)",
+      "src/features/terminals/TabStrip.test.tsx (new Browser-tab assertions)",
+      "src-tauri/src/lib.rs (state installation and command registration)",
+      "src-tauri/src/features/mod.rs (register the browser feature)",
+      "src-tauri/Cargo.toml (enable tauri's unstable feature)",
+      "src-tauri/capabilities/default.json and notifications.json (target the main webview, not the window, so child webviews inherit nothing)",
+      "src-tauri/tests/notifications.rs (capability assertions follow the webview scoping)"
+    ],
+    "reuses": [
+      "the existing workspace tab strip and its ZestTabs package",
+      "the existing typed Tauri boundary pattern in src/api",
+      "useLauncher's workspace selection and selectedAppId state",
+      "parking_lot::Mutex state and logger patterns already used by features",
+      "the existing AppDef workspace ids (no model or config change)",
+      "the existing Vitest and src-tauri/tests layout",
+      "the existing overlay vocabulary of role=dialog/aria-modal to decide when the native pane must hide"
+    ],
+    "adds": [
+      "src-tauri/src/features/browser (records, controller, surface trait, Tauri child-webview adapter, thin commands)",
+      "src-tauri/tests/browser.rs",
+      "src/api/browser.ts with its mirror types and src/api/browser.test.ts",
+      "src/features/browser (WorkspaceBrowser, useWorkspaceBrowser, useBrowserSessions, browserAddress, browserTab) with co-located tests",
+      "src/App.browser.test.tsx"
+    ]
+  },
+  "scope": [
+    "src-tauri/Cargo.toml",
+    "src-tauri/Cargo.lock",
+    "src-tauri/src/features/mod.rs",
+    "src-tauri/src/features/browser/**",
+    "src-tauri/src/lib.rs",
+    "src-tauri/capabilities/default.json",
+    "src-tauri/capabilities/notifications.json",
+    "src-tauri/tests/browser.rs",
+    "src-tauri/tests/notifications.rs",
+    "src/api/browser.ts",
+    "src/api/browser.test.ts",
+    "src/features/browser/**",
+    "src/features/terminals/TabStrip.tsx",
+    "src/features/terminals/TabStrip.module.css",
+    "src/features/terminals/TabStrip.test.tsx",
+    "src/App.tsx",
+    "src/App.browser.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "BrowserRecords",
+      "path": "src-tauri/src/features/browser/records.rs",
+      "requirements": ["R1", "R2", "R3", "A1", "A2"]
+    },
+    {
+      "name": "BrowserController",
+      "path": "src-tauri/src/features/browser/controller.rs",
+      "requirements": ["R1", "R2", "R3", "R4", "R5", "A1", "A2"]
+    },
+    {
+      "name": "BrowserSurfaceTrait",
+      "path": "src-tauri/src/features/browser/surface.rs",
+      "requirements": ["R1", "R2", "R3", "R4", "R5"]
+    },
+    {
+      "name": "TauriBrowserSurface",
+      "path": "src-tauri/src/features/browser/tauri_surface.rs",
+      "requirements": ["R1", "R2", "R3", "R4", "R5", "A1", "A3"]
+    },
+    {
+      "name": "BrowserCommands",
+      "path": "src-tauri/src/features/browser/commands.rs",
+      "requirements": ["R1", "R2", "R3", "R4", "R5", "A1", "A2"]
+    },
+    {
+      "name": "BrowserFeatureModule",
+      "path": "src-tauri/src/features/browser/mod.rs",
+      "requirements": ["R1", "R2", "R3", "R4", "R5"]
+    },
+    {
+      "name": "BrowserRustTests",
+      "path": "src-tauri/tests/browser.rs",
+      "requirements": ["R1", "R2", "R3", "R4", "R5", "A1", "A2", "A3"]
+    },
+    {
+      "name": "RustFeatureRegistration",
+      "path": "src-tauri/src/features/mod.rs",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "RustAppWiring",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R1", "R2", "R3", "R4", "R5"]
+    },
+    {
+      "name": "CargoTauriFeatures",
+      "path": "src-tauri/Cargo.toml",
+      "requirements": ["R1", "A5"]
+    },
+    {
+      "name": "DefaultCapability",
+      "path": "src-tauri/capabilities/default.json",
+      "requirements": ["R1", "R4", "A3"]
+    },
+    {
+      "name": "NotificationCapability",
+      "path": "src-tauri/capabilities/notifications.json",
+      "requirements": ["R1", "A3"]
+    },
+    {
+      "name": "NotificationCapabilityTests",
+      "path": "src-tauri/tests/notifications.rs",
+      "requirements": ["R1", "A3"]
+    },
+    {
+      "name": "BrowserApi",
+      "path": "src/api/browser.ts",
+      "requirements": ["R1", "R2", "R3", "R4", "R5", "A1"]
+    },
+    {
+      "name": "BrowserApiTests",
+      "path": "src/api/browser.test.ts",
+      "requirements": ["R1", "R2", "R3", "R4", "R5"]
+    },
+    {
+      "name": "BrowserAddress",
+      "path": "src/features/browser/browserAddress.ts",
+      "requirements": ["R4", "R5", "A1"]
+    },
+    {
+      "name": "BrowserAddressTests",
+      "path": "src/features/browser/browserAddress.test.ts",
+      "requirements": ["R4", "R5", "A1"]
+    },
+    {
+      "name": "BrowserTabIdentity",
+      "path": "src/features/browser/browserTab.ts",
+      "requirements": ["R1", "R5"]
+    },
+    {
+      "name": "BrowserTabIdentityTests",
+      "path": "src/features/browser/browserTab.test.ts",
+      "requirements": ["R1", "R5"]
+    },
+    {
+      "name": "UseWorkspaceBrowser",
+      "path": "src/features/browser/useWorkspaceBrowser.ts",
+      "requirements": ["R1", "R3", "R5", "A4"]
+    },
+    {
+      "name": "UseWorkspaceBrowserTests",
+      "path": "src/features/browser/useWorkspaceBrowser.test.tsx",
+      "requirements": ["R1", "R3", "R5"]
+    },
+    {
+      "name": "WorkspaceBrowser",
+      "path": "src/features/browser/WorkspaceBrowser.tsx",
+      "requirements": ["R1", "R3", "R4", "R5", "A4"]
+    },
+    {
+      "name": "WorkspaceBrowserStyles",
+      "path": "src/features/browser/WorkspaceBrowser.module.css",
+      "requirements": ["R3", "R5"]
+    },
+    {
+      "name": "WorkspaceBrowserTests",
+      "path": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": ["R1", "R3", "R5", "A4"]
+    },
+    {
+      "name": "UseBrowserSessions",
+      "path": "src/features/browser/useBrowserSessions.ts",
+      "requirements": ["R2", "A2"]
+    },
+    {
+      "name": "UseBrowserSessionsTests",
+      "path": "src/features/browser/useBrowserSessions.test.tsx",
+      "requirements": ["R2", "A2"]
+    },
+    {
+      "name": "TabStripBrowserTab",
+      "path": "src/features/terminals/TabStrip.tsx",
+      "requirements": ["R1", "R5"]
+    },
+    {
+      "name": "TabStripBrowserTabStyles",
+      "path": "src/features/terminals/TabStrip.module.css",
+      "requirements": ["R1", "R5"]
+    },
+    {
+      "name": "TabStripBrowserTabTests",
+      "path": "src/features/terminals/TabStrip.test.tsx",
+      "requirements": ["R1", "R5"]
+    },
+    {
+      "name": "AppBrowserWiring",
+      "path": "src/App.tsx",
+      "requirements": ["R1", "R2", "R3", "R5", "A4"]
+    },
+    {
+      "name": "AppBrowserTests",
+      "path": "src/App.browser.test.tsx",
+      "requirements": ["R1", "R2", "R5", "A4"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Web-only addresses, capped input and clamped bounds",
+      "why": "An address typed by the developer or supplied by a page must never make the app open a local file, run a script or place the native pane outside the window.",
+      "parent": "R4",
+      "kind": "enabling",
+      "touches": ["security", "api", "tests"],
+      "acceptance": [
+        "A navigation to file:, data:, javascript: or any scheme other than http, https or about:blank is refused and the pane stays usable.",
+        "A workspace id longer than 256 characters, a URL longer than 8192 characters or a rectangle that is not finite is refused with a readable error before any native call.",
+        "A surface rectangle is clamped to the main window's inner size before it is passed to the child webview."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Bounded browser records and cleanup",
+      "why": "Using many workspaces or deleting one must not grow browser state without limit or leave a hidden page and its resources behind.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["data", "tests"],
+      "acceptance": [
+        "At most 256 browser records are kept; when the cap is reached the least recently used record with no live page is evicted, and a live page is never evicted.",
+        "Deleting a workspace through the existing delete flow removes its browser record and destroys its webview if one is live.",
+        "Closing the window destroys every live browser webview, and each record's address list never exceeds 50 entries."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "No-IPC in-page navigation reporting",
+      "why": "The address bar and the app-level Back/Forward list must see pushState navigations without giving an untrusted page any way to call the app.",
+      "parent": "R5",
+      "kind": "enabling",
+      "touches": ["security", "api", "tests"],
+      "acceptance": [
+        "A page calling history.pushState or replaceState, changing the hash, or firing popstate updates the address bar and the per-workspace history.",
+        "The injected reporting script contains no Tauri IPC call and reports only through document.title with a per-session nonce.",
+        "A document title that does not carry the nonce is ignored, so a page's own title changes never become navigation records.",
+        "Both existing capability files target \"webviews\": [\"main\"], never \"windows\": [\"main\"], so the main webview keeps its permissions while the dynamic browser-<n> child labels match no capability entry and get none of the app's IPC permissions."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Native pane hidden under app overlays",
+      "why": "A native child webview paints above HTML, so dialogs, the command palette, finders, the git drawer and the zen taskbar would otherwise be covered by the page.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["ui", "api", "tests"],
+      "acceptance": [
+        "Opening a blocking dialog, the command palette, a finder, the git drawer or zen while the Browser tab is active hides the native pane, and closing it shows the same live page again without a reload.",
+        "Hiding the pane for an overlay is not an offload: the page keeps running and no grace timer is started."
+      ]
+    },
+    {
+      "id": "A5",
+      "title": "Tauri child-webview build feature",
+      "why": "Tauri compiles the child-webview builder only when its unstable cargo feature is enabled, and enabling it adds no crate, plugin or window permission.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["none"],
+      "acceptance": [
+        "src-tauri/Cargo.toml enables tauri's existing unstable feature, and the app still builds and its tests pass.",
+        "No new crate, npm package, Tauri plugin, capability file, CSP rule or application version is added; the two existing capability files are narrowed, not widened."
+      ]
+    }
+  ]
+}

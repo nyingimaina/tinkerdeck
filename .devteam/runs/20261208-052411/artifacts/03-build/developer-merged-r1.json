@@ -1,0 +1,133 @@
+{
+  "summary": "Built slice 1 (Rust core) of the per-workspace browser feature. src-tauri/src/features/browser contains the bounded in-memory records (50-entry history, 256-record LRU store, URL/workspace-id length caps, allowed-scheme gate), the BrowserController as the single source of truth for navigation/history/lifecycle, the BrowserSurface trait plus the Tauri child-webview adapter (on_navigation scheme refusal, popup/download denial, on_page_load Finished final-URL replacement, title-based reporting, bounds clamping), the main-frame-only no-IPC navigation reporter with a per-session nonce, and thin async #[tauri::command] shells. features/mod.rs registers the module and src-tauri/Cargo.toml enables tauri\u0027s existing \u0060unstable\u0060 feature (A5, no new crate/plugin/permission). Tests use a fake surface and prove the A3 no-IPC in-page navigation path and the A5 build feature. Also fixed the controller so the injected about:blank report never becomes a history entry, keeping the first real navigation\u0027s Back disabled. Built the A3/A5 slice: both Tauri capability files now target webviews:[\u0022main\u0022] instead of windows:[\u0022main\u0022] so the dynamic browser-\u003Cn\u003E child webviews inherit no IPC permissions while the main webview keeps its existing permissions and CSP (A3). The notification capability tests were updated to the webview scoping and a new A3 test asserts both capability files. lib.rs now installs the managed Arc\u003CBrowserController\u003E (TauriBrowserSurface plus a browser-state emitter targeted at the main webview only) and registers the ten browser_* commands. Added src/api/browser.ts (typed one-for-one command mirror plus browser-state listener) and its tests. tauri\u0027s existing unstable feature remains enabled in Cargo.toml (A5). Verified: npm run lint, npx vitest run src/api/browser.test.ts, cargo test --test browser (16 passed), cargo test --test notifications (40 passed), npm run build, cargo clippy --all-targets -D warnings, and rustfmt --check all clean. Full npm test: 1221 passed, 1 failed only in the pre-existing src/App.version.test.tsx (it pins 2.6.0 while the repo is 3.0.1 on HEAD); that file is outside this design\u0027s scope and was not touched. Slice 3 of 3 (BrowserChromeDependencies) completed for revision 1.0 (A3 \u002B A5): declared the browser-chrome dependencies in package.json and refreshed package-lock.json. Added jattac.libs.web.zest-textbox ^0.5.6 and jattac.libs.web.zest-button ^1.9.1 (USR-001), plus the button\u0027s required peers react-icons ^5.0.1 and @radix-ui/react-dropdown-menu ^2.1.24 (zest-button imports Radix dropdown-menu unconditionally at module load). Installed with \u0060npm install --legacy-peer-deps\u0060 because plain npm install hits a pre-existing framer-motion 14 vs zest-tabs peer conflict. No behaviour changed. Verified npm run lint (clean), check-versions (3.0.1 everywhere), npm run build (ok), npm test (1221 passed; only the pre-existing src/App.version.test.tsx 2.6.0-vs-3.0.1 failure, out of scope), cargo test --test browser (16 passed), cargo test --test notifications a3_... (passed) and vitest src/api/browser.test.ts (2 passed).",
+  "tests": [
+    {
+      "name": "a3_an_in_page_navigation_reported_with_the_nonce_updates_the_address_and_history",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "a3_a_title_without_the_nonce_is_ignored",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "a3_a_title_report_needs_the_exact_nonce_prefix",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "a3_the_initial_blank_report_does_not_become_a_history_entry",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "a3_a_redirect_chain_leaves_one_entry_at_the_final_address",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "a_browsers_history_list_is_capped",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "a_new_navigation_after_back_drops_the_forward_entries",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "the_neutral_start_address_is_not_a_history_entry",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "offload_destroys_the_page_but_keeps_the_address_and_history",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "two_workspaces_keep_their_own_pages",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "bounds_must_be_finite_and_are_clamped_to_the_window",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "a5_the_child_webview_builder_feature_is_enabled",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A5"
+      ]
+    },
+    {
+      "name": "only_web_addresses_are_accepted",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": []
+    },
+    {
+      "name": "over_long_ids_and_addresses_are_refused",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": []
+    },
+    {
+      "name": "the_store_evicts_the_least_recently_used_record_but_never_a_live_one",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": []
+    },
+    {
+      "name": "a3_both_capabilities_target_the_main_webview_not_the_window",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "mirrors every core command one for one, with camelCase arguments",
+      "file": "src/api/browser.test.ts",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "A3: follows navigation through the browser-state event from the core",
+      "file": "src/api/browser.test.ts",
+      "requirements": [
+        "A3"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

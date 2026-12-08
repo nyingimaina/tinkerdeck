@@ -1,0 +1,27 @@
+{
+  "findings": [
+    {
+      "cites": "A5",
+      "severity": "advisory",
+      "file": "src-tauri/tests/browser.rs",
+      "line": 586,
+      "evidence": "a5_the_csp_is_unchanged asserts only json[\"app\"][\"security\"][\"csp\"] equals the pinned string; it does not assert the rest of app.security (e.g. devCsp) or that no new security key was added.",
+      "description": "A5 acceptance 2 says no CSP rule is added. The main csp is pinned, but a new devCsp rule (or another security entry) would leave this test green. Lower risk (devCsp is null today), so advisory."
+    },
+    {
+      "cites": "A3",
+      "severity": "advisory",
+      "file": "src-tauri/tests/browser.rs",
+      "line": 283,
+      "evidence": "a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title only checks string presence (pushState/replaceState/popstate/hashchange/document.title/nonce). No test executes the injected JS, and the MAC is proven only via the Rust mirror sign_report; the script's own HMAC and its window.top!==window frame guard are never run by any test.",
+      "description": "For A3 acceptance 1/2, if the injected JS HMAC diverged from the verifier (address bar would stop following real pushState) or the frame guard were removed, every test would still pass. I ran the script in a stub DOM and its output matched Rust's sign_report, so the code is correct today; this notes an automated-proof gap, not a bug."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "A5 acceptance 2 is now fully proven by five new tests that all pass (cargo test --test browser: 25 passed): a5_enabling_unstable_adds_no_new_crate_or_plugin pins the exact Cargo dependency set (no new crate/plugin) and that tauri features == [\"unstable\"]; a5_updating_the_build_feature_adds_no_capability_file pins capabilities to exactly default.json + notifications.json; a5_the_two_capabilities_are_narrowed_not_widened pins webviews==[\"main\"], absence of windows, and the exact permissions (default: core:default, dialog:allow-open; notifications: notification:allow-notify), so a widening such as an fs:* grant fails; a5_the_csp_is_unchanged pins app.security.csp; a5_the_application_version_is_not_bumped pins 3.0.1 in Cargo.toml, package.json and tauri.conf.json. Each uses exact equality, so a violation fails."
+    }
+  ]
+}

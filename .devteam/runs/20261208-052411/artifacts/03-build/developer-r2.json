@@ -1,0 +1,26 @@
+{
+  "summary": "Fixed SEC-1 (A3): the untrusted browser child webview could still reach the app's own IPC commands. Both capability files already target webviews:[\"main\"], so the dynamic browser-<n> children match no capability; this adds the second lock the finding asked for. src-tauri/src/features/browser/controller.rs now owns LABEL_PREFIX (\"browser-\") and is_browser_webview_label(), and ensure_live() builds the child label from that constant. src-tauri/src/lib.rs wraps the whole generate_handler! list in gate_app_commands(), which returns false (not handled, so the invoke is rejected) for any request whose calling webview label is a browser-<n>; the main webview (\"main\") still reaches every command. This gates every app command, not just core/plugin permissions, so a remote page has no path into start_terminal, editor_save_any, explorer_delete, git_push, quit_app or any other command. Added a test that opens a controller, proves the created label is refused by the gate, and that \"main\" is allowed. No other files changed. Verified: cargo test --test browser (17 passed), cargo fmt --check (clean), cargo clippy --all-targets -D warnings (clean).",
+  "tests": [
+    { "name": "a3_an_in_page_navigation_reported_with_the_nonce_updates_the_address_and_history", "file": "src-tauri/tests/browser.rs", "requirements": ["A3"] },
+    { "name": "a3_a_title_without_the_nonce_is_ignored", "file": "src-tauri/tests/browser.rs", "requirements": ["A3"] },
+    { "name": "a3_a_title_report_needs_the_exact_nonce_prefix", "file": "src-tauri/tests/browser.rs", "requirements": ["A3"] },
+    { "name": "a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title", "file": "src-tauri/tests/browser.rs", "requirements": ["A3"] },
+    { "name": "a3_the_initial_blank_report_does_not_become_a_history_entry", "file": "src-tauri/tests/browser.rs", "requirements": ["A3"] },
+    { "name": "a3_a_redirect_chain_leaves_one_entry_at_the_final_address", "file": "src-tauri/tests/browser.rs", "requirements": ["A3"] },
+    { "name": "a3_an_app_command_from_a_browser_child_webview_is_refused", "file": "src-tauri/tests/browser.rs", "requirements": ["A3"] },
+    { "name": "a_browsers_history_list_is_capped", "file": "src-tauri/tests/browser.rs", "requirements": ["A3"] },
+    { "name": "a_new_navigation_after_back_drops_the_forward_entries", "file": "src-tauri/tests/browser.rs", "requirements": ["A3"] },
+    { "name": "the_neutral_start_address_is_not_a_history_entry", "file": "src-tauri/tests/browser.rs", "requirements": ["A3"] },
+    { "name": "offload_destroys_the_page_but_keeps_the_address_and_history", "file": "src-tauri/tests/browser.rs", "requirements": ["A3"] },
+    { "name": "two_workspaces_keep_their_own_pages", "file": "src-tauri/tests/browser.rs", "requirements": ["A3"] },
+    { "name": "bounds_must_be_finite_and_are_clamped_to_the_window", "file": "src-tauri/tests/browser.rs", "requirements": ["A3"] },
+    { "name": "a5_the_child_webview_builder_feature_is_enabled", "file": "src-tauri/tests/browser.rs", "requirements": ["A5"] },
+    { "name": "only_web_addresses_are_accepted", "file": "src-tauri/tests/browser.rs", "requirements": [] },
+    { "name": "over_long_ids_and_addresses_are_refused", "file": "src-tauri/tests/browser.rs", "requirements": [] },
+    { "name": "the_store_evicts_the_least_recently_used_record_but_never_a_live_one", "file": "src-tauri/tests/browser.rs", "requirements": [] },
+    { "name": "a3_both_capabilities_target_the_main_webview_not_the_window", "file": "src-tauri/tests/notifications.rs", "requirements": ["A3"] },
+    { "name": "mirrors every core command one for one, with camelCase arguments", "file": "src/api/browser.test.ts", "requirements": ["A3"] },
+    { "name": "A3: follows navigation through the browser-state event from the core", "file": "src/api/browser.test.ts", "requirements": ["A3"] }
+  ],
+  "kickbacks": []
+}

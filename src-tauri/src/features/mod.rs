@@ -1,6 +1,7 @@
 //! New, standard-shaped feature modules. Each one is a plain, testable core with a thin
 //! `#[tauri::command]` shell over it.
 
+pub mod browser;
 pub mod console;
 pub mod explorer;
 pub mod hakiri;

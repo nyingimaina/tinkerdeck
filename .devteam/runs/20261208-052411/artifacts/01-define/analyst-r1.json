@@ -1,0 +1,40 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "When a workspace is open, where should its browser pane appear: as another tab in the existing workspace tab strip (beside the terminal, Console and editor tabs), or as a separate split pane shown next to the terminal at the same time?",
+    "why": "It decides the window layout and what gets tested: a tab shows the browser full-size only when selected, while a split keeps the browser and terminal visible together with less room for each.",
+    "topic": "states",
+    "options": [
+      {
+        "label": "A tab in the workspace tab strip",
+        "consequence": "The browser appears full-size when its tab is selected and is hidden otherwise; it fits the existing terminal/Console/editor tab strip with the least new layout.",
+        "recommended": true
+      },
+      {
+        "label": "A split pane beside the terminal",
+        "consequence": "The browser and terminal are visible at the same time, each with less space; this needs a resizable split in the workspace.",
+        "recommended": false
+      },
+      {
+        "label": "A toggleable side drawer like the Git panel",
+        "consequence": "The browser slides in over the workspace on demand and stays out of the tab strip.",
+        "recommended": false
+      }
+    ]
+  },
+  "coverage": [
+    { "topic": "users", "status": "answered", "note": "Single local user of a Windows desktop app; no roles or multi-user sign-in." },
+    { "topic": "permissions", "status": "answered", "note": "The browser webview must have no Tauri IPC permissions; no sharing or ownership is involved." },
+    { "topic": "data", "status": "answered", "note": "Only the current URL and an in-memory back/forward list per workspace survive an offload; in-page state, form values and scroll are not stored. Home adds no new data." },
+    { "topic": "duplicates", "status": "answered", "note": "The grace delay coalesces rapid focus changes, and the sidebar must hold exactly one Home row." },
+    { "topic": "validation", "status": "open", "note": "Whether the address bar accepts bare search terms or only full web addresses is not decided." },
+    { "topic": "states", "status": "open", "note": "Empty and error states are sketched, but loading feedback and where exactly the browser sits in the workspace are still open." },
+    { "topic": "volume", "status": "open", "note": "Expected number of workspaces and typical page sizes were not discussed." },
+    { "topic": "deletion", "status": "open", "note": "Closing or deleting a workspace's browser, as distinct from offloading it, was not discussed." },
+    { "topic": "privacy", "status": "open", "note": "Arbitrary sites may hold logged-in or personal data; what is kept and for how long was not discussed." },
+    { "topic": "quality", "status": "open", "note": "Accessibility of the chrome and exact performance targets are not specified." }
+  ],
+  "assumptions": []
+}

@@ -1,0 +1,193 @@
+{
+  "summary": "Revision 1 (R1-R5) is additive. A new Rust feature, src-tauri/src/features/browser, owns one in-memory record per workspace (live child-webview label, current address, a capped 50-entry address list with a cursor, a loading flag and a per-session nonce). It is the single source of truth; the saved config, AppDef and editor are untouched and nothing survives an app restart. A BrowserSurface trait is the only seam to the native layer; its Windows adapter is the only code that calls Tauri\u0027s child-webview builder (Window::add_child with WebviewBuilder, which needs Tauri\u0027s existing \u0027unstable\u0027 cargo feature), and a fake surface keeps the controller testable without a window. Because Tauri documents that add_child deadlocks when called from a synchronous command or event handler on Windows, the create/navigate commands are async and the adapter is called off the main thread. The thin command shell is browser_open, browser_navigate, browser_back, browser_forward, browser_reload, browser_set_bounds, browser_set_visible, browser_offload, browser_forget and browser_state, mirrored one-for-one by src/api/browser.ts; the only event is browser-state (workspaceId, url, canBack, canForward, live, loading), emitted to the main webview only. The window never calls Tauri anywhere else.\n\nUI: TabStrip gains an optional Browser tab, so every existing caller and default test keeps its old behaviour. A new useBrowserSessions hook tracks which workspace\u0027s Browser tab is selected and drives the offload lifecycle, while App adds the three visibility gates (stageVisible, the terminals wrapper and the empty state) so overlays are never covered by the native pane and the editor/terminal panes never paint over it while the Browser tab is active. WorkspaceBrowser draws the chrome as HTML above a measured surface; the address bar is ZestTextbox and Back/Forward/Reload are ZestButton (USR-001), with keyboard and pointer support, theme tokens and reduced-motion respect. useWorkspaceBrowser measures the surface with a ResizeObserver, sends deduplicated bounds, subscribes to browser-state, and keeps the native view hidden behind an app-styled skeleton until a real page has finished loading (with a bounded fallback), so a restore never flashes blank. The address bar is fed only from Rust navigation events, never guessed.\n\nLazy creation and offload: no webview exists until the Browser tab is first visited. That visit creates the view at about:blank and the HTML pane shows a neutral, focused start state; no site is loaded and the workspace dev server is never used implicitly. Leaving the Browser tab, the workspace or the app view hides the native view at once and starts one 60-second grace timer per workspace; returning to that workspace or tab cancels it; otherwise browser_offload closes and drops the child webview while keeping the address and list. A hide caused by a blocking overlay or zen does not start the timer. Offload is silent: failures are caught and never raise a dialog. Rapid hops cancel or restart the one pending timer and never stack teardowns. On return the webview is recreated at the saved address as a fresh load; the empty native history is irrelevant because Back/Forward read the app-level list.\n\nNavigation and security: on_navigation records top-level navigations (returning false for any non-http/https/about:blank URL and for page-requested downloads or popups); on_page_load Finished replaces the just-loaded entry with the final URL after redirects; a main-frame-only initialization script wraps pushState/replaceState/hashchange/popstate and reports through on_document_title_changed using a per-session nonce, never Tauri IPC. Back and Forward move the cursor and load the recorded URL as a fresh GET, so a restore cannot resubmit a form; a command-driven load is deduplicated so it does not add a second entry. Both existing capability files move from windows: [main] to webviews: [main], so the main webview keeps its permissions, no permission is added, and the dynamic browser-\u003Cn\u003E child labels match no capability and get no IPC; the app CSP is unchanged. The core validates every window-supplied value: schemes, URL and workspace-id lengths, and finite rectangles clamped to the window.\n\nScale and low resources: work is O(1) per navigation and per event; records are a HashMap lookup, the address list is at most 50, the store is at most 256 with LRU eviction of non-live records, and history is truncated forward on a new navigation. Only workspaces with a live page hold a WebView2 process, and each dies after the grace delay; there is no polling and no per-render scan of workspaces. Bounds updates are ResizeObserver-driven and deduplicated; listeners, observers and timers are released on unmount, and unmount clears pending timers. The feature adds no persistent storage and negligible startup work.\n\nOld files and dependencies: src/App.tsx and src-tauri/src/lib.rs cannot be avoided - App owns the view and tab selection and the tab-strip call, and lib.rs is the only place to install managed state and register commands - so, following USR-004, characterization tests are written and green before either is edited (A6); the changes are limited to wiring and named as such. TabStrip.tsx changes only additively behind a defaulted prop, after its existing tests plus new characterization cases pass. Dependencies are only the house-rule-mandated jattac.libs.web.zest-textbox, jattac.libs.web.zest-button and its react-icons peer (the Radix dropdown peer is already installed), plus Tauri\u0027s existing unstable cargo feature; no new crate, Tauri plugin, CSP rule or app version.",
+  "impact": {
+    "touches": [
+      "src-tauri/Cargo.toml (enable tauri\u0027s existing unstable feature)",
+      "src-tauri/src/features/mod.rs (register the browser feature)",
+      "src-tauri/src/lib.rs (install managed browser state and register commands)",
+      "src-tauri/capabilities/default.json and notifications.json (target the main webview, not the window)",
+      "src-tauri/tests/notifications.rs (capability assertions follow the webview scoping)",
+      "src/features/terminals/TabStrip.tsx and TabStrip.module.css (optional Browser tab)",
+      "src/features/terminals/TabStrip.test.tsx (characterization plus new Browser-tab assertions)",
+      "src/App.tsx (browser tab selection, offload lifecycle and visibility gates)",
+      "package.json and package-lock.json (Zest textbox/button and the react-icons peer)"
+    ],
+    "reuses": [
+      "the existing workspace tab strip and its ZestTabs package",
+      "the existing typed Tauri boundary pattern in src/api",
+      "useLauncher\u0027s workspace selection and selectedAppId state",
+      "parking_lot::Mutex state and logger patterns already used by features",
+      "the existing AppDef workspace ids (no model or config change)",
+      "the existing Vitest and src-tauri/tests layout",
+      "the existing overlay and zen state already held by App",
+      "the existing CSS-variable theme and CSS Modules conventions"
+    ],
+    "adds": [
+      "src-tauri/src/features/browser (records, controller, surface trait, navigation script, Tauri child-webview adapter, thin commands)",
+      "src-tauri/tests/browser.rs",
+      "src/api/browser.ts with its mirror types and src/api/browser.test.ts",
+      "src/features/browser (WorkspaceBrowser, useWorkspaceBrowser, useBrowserSessions, browserAddress, browserTab) with co-located tests",
+      "src/App.browser.test.tsx and src/App.browser.characterization.test.tsx",
+      "Zest textbox/button and react-icons dependencies"
+    ]
+  },
+  "scope": [
+    "package.json",
+    "package-lock.json",
+    "src-tauri/Cargo.toml",
+    "src-tauri/Cargo.lock",
+    "src-tauri/src/features/mod.rs",
+    "src-tauri/src/features/browser/**",
+    "src-tauri/src/lib.rs",
+    "src-tauri/capabilities/default.json",
+    "src-tauri/capabilities/notifications.json",
+    "src-tauri/tests/browser.rs",
+    "src-tauri/tests/notifications.rs",
+    "src/api/browser.ts",
+    "src/api/browser.test.ts",
+    "src/features/browser/**",
+    "src/features/terminals/TabStrip.tsx",
+    "src/features/terminals/TabStrip.module.css",
+    "src/features/terminals/TabStrip.test.tsx",
+    "src/App.tsx",
+    "src/App.browser.test.tsx",
+    "src/App.browser.characterization.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "BrowserFeatureModule",
+      "path": "src-tauri/src/features/browser/mod.rs",
+      "requirements": []
+    },
+    {
+      "name": "BrowserRecords",
+      "path": "src-tauri/src/features/browser/records.rs",
+      "requirements": []
+    },
+    {
+      "name": "BrowserController",
+      "path": "src-tauri/src/features/browser/controller.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "BrowserSurfaceTrait",
+      "path": "src-tauri/src/features/browser/surface.rs",
+      "requirements": []
+    },
+    {
+      "name": "TauriBrowserSurface",
+      "path": "src-tauri/src/features/browser/tauri_surface.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "BrowserNavigationScript",
+      "path": "src-tauri/src/features/browser/script.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "BrowserCommands",
+      "path": "src-tauri/src/features/browser/commands.rs",
+      "requirements": []
+    },
+    {
+      "name": "RustFeatureRegistration",
+      "path": "src-tauri/src/features/mod.rs",
+      "requirements": []
+    },
+    {
+      "name": "RustAppWiring",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": []
+    },
+    {
+      "name": "CargoTauriFeatures",
+      "path": "src-tauri/Cargo.toml",
+      "requirements": [
+        "A5"
+      ]
+    },
+    {
+      "name": "DefaultCapability",
+      "path": "src-tauri/capabilities/default.json",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "NotificationCapability",
+      "path": "src-tauri/capabilities/notifications.json",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "NotificationCapabilityTests",
+      "path": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "BrowserRustTests",
+      "path": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "BrowserApi",
+      "path": "src/api/browser.ts",
+      "requirements": []
+    },
+    {
+      "name": "BrowserApiTests",
+      "path": "src/api/browser.test.ts",
+      "requirements": []
+    },
+    {
+      "name": "BrowserChromeDependencies",
+      "path": "package.json",
+      "requirements": []
+    }
+  ],
+  "additions": [
+    {
+      "id": "A3",
+      "title": "No-IPC in-page navigation and a no-permission child webview",
+      "why": "The address bar and the app-level Back/Forward list must see pushState navigations without giving an untrusted page any way to call the app.",
+      "parent": "R5",
+      "kind": "enabling",
+      "touches": [
+        "security",
+        "api",
+        "tests"
+      ],
+      "acceptance": [
+        "A page calling history.pushState or replaceState, changing the hash, or firing popstate updates the address bar and the per-workspace history.",
+        "The injected main-frame script contains no Tauri IPC call and reports only through document.title with a per-session nonce.",
+        "A document title that does not carry the nonce is ignored, so a page\u0027s own title changes never become navigation records.",
+        "Both existing capability files target webviews: [main], never windows: [main], so the main webview keeps its permissions while the dynamic browser-\u003Cn\u003E child labels match no capability entry and get none of the app\u0027s IPC permissions; the CSP is unchanged."
+      ]
+    },
+    {
+      "id": "A5",
+      "title": "Tauri child-webview build feature",
+      "why": "Tauri compiles the child-webview builder only when its unstable cargo feature is enabled, and enabling it adds no crate, plugin or window permission.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": [
+        "none"
+      ],
+      "acceptance": [
+        "src-tauri/Cargo.toml enables tauri\u0027s existing unstable feature, and the app still builds and its tests pass.",
+        "No new Rust crate, Tauri plugin, capability file, CSP rule or application version is added; the two existing capability files are narrowed, not widened."
+      ]
+    }
+  ]
+}

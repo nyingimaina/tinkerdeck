@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "A5",
+      "severity": "blocking",
+      "file": "src-tauri/tests/browser.rs",
+      "line": 289,
+      "evidence": "The only A5 test (browser.rs:289-299) asserts just that the tauri dependency line contains \"unstable\". The rest of A5 acceptance 2 has no test that would notice a violation: a new Rust crate or tauri plugin, a third file in src-tauri/capabilities, a changed csp in src-tauri/tauri.conf.json, or a consistent version bump would all leave the suite green. The a3 test at src-tauri/tests/notifications.rs:608 only checks webviews==[\"main\"] and absence of the windows key; default.json permissions are only checked for the absence of notification:* (notifications.rs:631), so they could be widened (e.g. add an fs:* permission) unnoticed.",
+      "description": "A5 acceptance 2 ('No new Rust crate, Tauri plugin, capability file, CSP rule or application version is added; the two existing capability files are narrowed, not widened') is only half proven. The windows->webviews narrowing is tested, but nothing asserts the 'adds nothing new / not widened' constraints, so breaking them would still pass every test."
+    },
+    {
+      "cites": "A3",
+      "severity": "advisory",
+      "file": "src-tauri/tests/browser.rs",
+      "line": 206,
+      "evidence": "a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title (browser.rs:206-218) only checks the generated string contains pushState/replaceState/popstate/hashchange. No test executes the injected script, so a wrapper that leaves those names in place but no longer calls report() (or a popstate/hashchange listener that no longer rewrites document.title) would still pass; only the nonce title-report -> history path is exercised (browser.rs:123).",
+      "description": "Advisory: the pushState/replaceState/hashchange/popstate -> address bar and per-workspace history behaviour is proven by substring presence rather than by running the script; a stronger assertion would catch a broken wrapper."
+    }
+  ],
+  "verifications": []
+}

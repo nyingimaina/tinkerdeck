@@ -1,0 +1,15 @@
+{
+  "option": "extra-round",
+  "reason": "The safer design is already in the code: the injected page can only report navigation by writing a URL signed with a key it cannot read, and Rust only trusts a report whose signature checks out and whose site matches the page's real site. The regression is a narrow clash with the A3 wording that still asks for an echo-able 'nonce', so one more round can line the test and wording up with USR-003. Stopping would leave the round unfinished when the fix is small and nothing is merged yet.",
+  "reversible": true,
+  "undo": "Discard this round's diff and re-run the stage from the last good revision; no branch merge happens until the final revision, so backing out costs nothing lasting.",
+  "evidence": [
+    "House rule USR-003 (blocking) forbids any security shortcut or introduced vulnerability, so a page-readable nonce that lets a site spoof the address bar must not be kept just to match A3's literal wording.",
+    "Rule USR-004 makes characterization tests the gate before touching production wiring, so another round can add a spoof/forgery test around the existing behaviour cheaply.",
+    "src-tauri/src/features/browser/script.rs already signs each report with HMAC-SHA-256 using a key held only in the script's closure and never written where the page can read it.",
+    "src-tauri/src/features/browser/controller.rs:339 ignores any title whose MAC does not verify, and controller.rs:345 only accepts a report on the page's current origin (SEC-3 guard).",
+    "src-tauri/tests/browser.rs already has a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin and a3_a_title_report_needs_the_exact_hmac, so the regression is testable without new infrastructure.",
+    "A3 acceptance (analyst-r901.json and architect-r901.json) still says reports go through document.title with a 'per-session nonce'; that wording, not the implemented HMAC design, is what needs reconciling.",
+    "Earlier process decision in .devteam/decisions.jsonl chose 'Stop it and try again (try the stage again)' for a stalled stage, showing the house preference is to retry a stage rather than abandon it."
+  ]
+}

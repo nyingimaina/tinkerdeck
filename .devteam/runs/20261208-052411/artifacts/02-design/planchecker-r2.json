@@ -1,0 +1,21 @@
+{
+  "summary": "Two conflicts: the browser chrome is planned as native button/input instead of the mandated Zest components, and the design changes the old src/App.tsx and src-tauri/src/lib.rs without the required technical justification and characterization tests.",
+  "conflicts": [
+    {
+      "requirement": "R5",
+      "against": "USR-001",
+      "kind": "rule",
+      "owner": "design",
+      "why": "R5 requires an address bar plus Back, Forward and Reload controls, and the design says it draws them with the app's native button/input elements, which the blocking rule forbids in favour of the Zest textbox and button packages. The design can satisfy R5 using ZestTextbox/ZestButton (as it already does with ZestTabs), so the rule does not need to change.",
+      "evidence": "Design summary: \"Chrome uses the app's existing native button/input patterns and ZestTabs, matching the rest of the UI.\" USR-001: \"For the frontend use the following npm i ... zest-textbox ... zest-button ... in preference of any other components or native ui elements that may perform the same function\"."
+    },
+    {
+      "requirement": "R1",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The compatibility layer calls src/App.tsx and src-tauri/src/lib.rs old areas and permits changing them only when the design states why the requirement cannot be met by new code plus an adapter and that characterization tests freeze the old behaviour first. The design's scope and impact.touches include both files with no such reason and no characterization-test step, so the architect must either justify them explicitly with tests-first or move the wiring into the new feature places.",
+      "evidence": "Compatibility layer: \"Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).\" Design scope: \"src-tauri/src/lib.rs\", \"src/App.tsx\"; impact.touches: \"src-tauri/src/lib.rs (state installation and command registration)\", \"src/App.tsx (browser tab selection, lifecycle and overlay hiding)\". No justification or characterization tests are given."
+    }
+  ]
+}

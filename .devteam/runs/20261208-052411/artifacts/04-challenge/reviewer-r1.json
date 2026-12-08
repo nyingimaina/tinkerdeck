@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "A3",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/browser/controller.rs",
+      "line": 325,
+      "evidence": "The injected reporter calls report() at document start on every load (script.rs:38, setting document.title to nonce+sep+location.href at line 22), so on_document_title_changed (tauri_surface.rs:69-71) delivers the URL of the document that is currently loading as a TitleChanged. The TitleChanged arm (controller.rs:325-333) then calls record.visit(&url) unconditionally instead of replacing the entry for the navigation already in progress. Consequences: after the first real load the address list becomes [url, url] and canBack is true, so Back reloads the same page; after going Back the same load-time report runs visit() with cursor at the earlier entry, which truncates the forward entries (records.rs:105), so the Forward button/state is lost. The A3 test 'a3_the_initial_blank_report_does_not_become_a_history_entry' only feeds the about:blank report and never the real page's load-time report, so it does not catch this.",
+      "description": "The page's own load-time navigation report is recorded as a new history entry, duplicating the current address (Back enabled on the first page) and wiping forward history after Back; the per-workspace address list the address bar and Back/Forward rely on is therefore wrong."
+    }
+  ],
+  "verifications": []
+}

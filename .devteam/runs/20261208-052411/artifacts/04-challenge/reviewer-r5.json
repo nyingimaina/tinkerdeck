@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "The TitleChanged arm now distinguishes a load-time report from a real in-page navigation: controller.rs:360 computes is_current = url == record.url() and calls replace_current(&url) when true, only calling visit(&url) when the reported address differs (controller.rs:361-365). After a normal load and after Back the page's once-per-load report therefore confirms the current entry instead of duplicating it, so can_back stays false on the first page and the forward entry is not truncated. Two tests cover exactly this and would fail on the old unconditional visit(): a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry (tests/browser.rs:330-366, asserts !can_back) and a3_a_load_time_report_after_back_keeps_the_forward_entry (tests/browser.rs:369-411, asserts can_forward stays true and Forward returns b). The injected reporter still signs location.href and reports on every load (script.rs:146-167), so the guard is required and is present."
+    }
+  ]
+}

@@ -73,6 +73,28 @@ fn task_event(state: &TermState) -> TaskEvent {
     }
 }
 
+/// Refuse every app command that arrives from one of the untrusted browser child webviews (A3).
+///
+/// The browser page gets no capability entry (both capability files target `webviews: ["main"]`),
+/// and this is the second lock: even a page that reaches the IPC bridge cannot run a single app
+/// command, because its `browser-<n>` label is refused here before the app's own handlers run.
+fn gate_app_commands<R, F>(
+    inner: F,
+) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static
+where
+    R: tauri::Runtime + 'static,
+    F: Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static,
+{
+    move |invoke| {
+        if features::browser::controller::is_browser_webview_label(
+            invoke.message.webview_ref().label(),
+        ) {
+            return false;
+        }
+        inner(invoke)
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         // Single instance first: a second launch focuses the first window (BRS 6.8).
@@ -145,6 +167,26 @@ pub fn run() {
             let state = Arc::new(AppState { config: Mutex::new(config), rt, config_dir: dir.clone(), job_warning });
             app.manage(state.clone());
             app.manage(editor_cmds::new_state(&dir, &std::env::args().collect::<Vec<_>>()));
+            // The per-workspace browser (A3): one managed controller over the native
+            // child-webview surface. Every state change is a typed event to the main webview
+            // only, so a browser child never receives the app's own events.
+            let browser_events = app.handle().clone();
+            let browser_emit: features::browser::controller::StateEmitter =
+                Arc::new(move |browser_state| {
+                    let _ = browser_events.emit_to(
+                        tauri::EventTarget::webview("main"),
+                        "browser-state",
+                        browser_state,
+                    );
+                });
+            let browser_surface = Arc::new(
+                features::browser::tauri_surface::TauriBrowserSurface::new(app.handle().clone()),
+            );
+            let browser = Arc::new(features::browser::controller::BrowserController::new(
+                browser_surface,
+                browser_emit,
+            ));
+            app.manage(browser);
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_title(&model::window_title(env!("CARGO_PKG_VERSION")));
                 // `tdk` starts the app hidden when nothing is running yet (BRS 7.12)
@@ -182,7 +224,7 @@ pub fn run() {
                 let _ = window.emit("close-requested", CloseRequested { running });
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(gate_app_commands(tauri::generate_handler![
             commands::get_config,
             commands::save_workspaces,
             commands::set_theme,
@@ -270,7 +312,17 @@ pub fn run() {
             features::hakiri::commands::set_hakiri_commit_message_model,
             features::hakiri::commands::set_hakiri_executable,
             features::notifications::commands::notify_console_finished,
-        ])
+            features::browser::commands::browser_open,
+            features::browser::commands::browser_navigate,
+            features::browser::commands::browser_back,
+            features::browser::commands::browser_forward,
+            features::browser::commands::browser_reload,
+            features::browser::commands::browser_set_bounds,
+            features::browser::commands::browser_set_visible,
+            features::browser::commands::browser_offload,
+            features::browser::commands::browser_forget,
+            features::browser::commands::browser_state,
+        ]))
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| {
             logger::log(&format!("fatal: {e}"));

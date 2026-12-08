@@ -1,0 +1,19 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/browser/script.rs",
+      "line": 22,
+      "evidence": "The injected reporter writes its per-session secret into the page-readable document.title: script.rs:22 `document.title = nonce + sep + url;`. controller.rs:335-342 then accepts any title that starts with that same nonce (`script::parse_title_report(&record.nonce, &title)`) and calls `record.visit(&url)`, publishing it as `BrowserState.url`, which src/api/browser.ts exposes to the window as the address. Because the nonce is placed in document.title, the untrusted page's own JavaScript can read it (e.g. `document.title.split('\\u001f')[0]`) and then set `document.title = nonce + '\\u001f' + 'https://bank.example/login'`, so the core records and reports an address the page is not actually on. This contradicts the module's own claim (script.rs:5,8) that the nonce keeps a page's own title changes from becoming navigation records, and the claim that the script runs main-frame only is also wrong on Windows: wry 0.57.3 installs initialization scripts via AddScriptToExecuteOnDocumentCreated (wry-0.57.3/src/webview2/mod.rs:541-543), which runs in every frame.",
+      "description": "An untrusted page can spoof the app's address bar and app-level history. The navigation-report channel trusts a 'nonce' that the page itself can read out of document.title, so a malicious site can make the app display any URL it likes while showing its own content, enabling in-app phishing (a normal browser never lets a page rewrite the address bar to another origin). A3 wants the address bar to follow navigation 'without giving an untrusted page any way to call the app'; this hands the page control of the app's most security-relevant UI. Fix: keep the signing secret out of anything the page can read (e.g. report an HMAC of the URL computed with a key held only in the script's closure, verified in Rust, instead of echoing the nonce), and only accept reports that match a real navigation the adapter also observed."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "The remote page now has no path to the app's own commands. (1) Both capability files target `webviews: [\"main\"]` (src-tauri/capabilities/default.json:5, notifications.json:5), so the dynamic `browser-<n>` child matches no capability and gets no core/plugin permission. (2) Tauri 2.12.7 (Cargo.lock) independently rejects any custom (non-plugin) command from a non-local origin when no app ACL manifest is configured (tauri-2.12.7/src/webview/mod.rs:2076-2109, test at :2782). (3) Even for the local-origin case (a page navigating to https://tauri.localhost is treated as local), src-tauri/src/lib.rs:81-98 adds `gate_app_commands`, which is wrapped around the whole `generate_handler!` list at lib.rs:227 and returns false for any invoke whose `message.webview_ref().label()` starts with `browser-` (controller.rs LABEL_PREFIX), so start_terminal, editor_save_any, explorer_delete, git_push, quit_app and every other app command are refused before the handler runs; `main` still reaches all commands. (4) Browser state events are emitted only to the main webview (lib.rs:177 `EventTarget::webview(\"main\")`). The child webview also still denies popups/downloads and non-web schemes in tauri_surface.rs:51-74."
+    }
+  ]
+}

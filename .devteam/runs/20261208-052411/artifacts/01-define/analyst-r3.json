@@ -1,0 +1,335 @@
+{
+  "summary": "Two related changes to Tinkerdeck's workspace view. First, each workspace gets one browser pane, reached as a tab in the workspace tab strip, that opens any website by address in a native child webview (not an iframe) with an address bar plus Back, Forward and Reload. Leaving a workspace starts a short grace delay; returning before it fires keeps the page as it was, otherwise the page is torn down to free CPU, network and memory and is rebuilt at its last address, with an app-level per-workspace back/forward list, as a fresh load. Text that is not a full address becomes a web search. Second, in the expanded sidebar Home becomes the first row inside the scrolling workspace list, directly under the fixed Collapse all row, instead of a separate strip below every workspace, keeping its row anatomy, its own fold state and its kept-mounted explorer. It is for the single local developer using the Windows app.",
+  "roles": [
+    "Developer (single local user): works across one or more workspaces on one Windows machine; each workspace keeps its own browser context and terminals, and expects Home at the top of the workspace list. There are no accounts, roles or sharing."
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Each workspace has exactly one workspace browser, reached as a tab in that workspace's existing tab strip beside its terminal, Console and editor tabs, and it shows web content belonging to that workspace only. The web content is created on the first visit to the tab and not before.",
+      "rationale": "The developer asked for a browser attached to each workspace so web content can sit beside that workspace's terminals and editor. The placement was decided as a tab in the workspace tab strip, so it uses the workspace's normal tab switching, and lazy creation means an untouched workspace costs nothing.",
+      "acceptance": [
+        "A workspace's tab strip shows a Browser tab alongside its terminals, Console and editor tabs.",
+        "Selecting the Browser tab in workspace A shows A's page; switching to workspace B and back never shows B's page under A.",
+        "A workspace whose Browser tab has never been opened shows a neutral start state and loads no web content.",
+        "With several workspaces open, each keeps its own browser context and last page."
+      ],
+      "edgeCases": [
+        "A workspace with no terminals still shows its Browser tab.",
+        "Switching quickly between workspaces does not move one workspace's page into another's tab.",
+        "A workspace whose browser was offloaded still has its Browser tab and rebuilds its page on return."
+      ],
+      "pitfalls": [
+        "One workspace's page or history must never appear under another workspace.",
+        "The browser must not be a reuse or a second copy of the existing inert file Preview."
+      ],
+      "rules": ["PERF-001", "USR-006"],
+      "facts": [
+        { "subject": "workspace browser", "attribute": "count per workspace", "op": "equals", "value": "1" },
+        { "subject": "workspace browser", "attribute": "placement", "op": "equals", "value": "tab in the workspace tab strip" },
+        { "subject": "workspace browser", "attribute": "creation", "op": "equals", "value": "first visit to its Browser tab" }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Leaving a workspace starts a short grace delay for the workspace being left. Returning before it fires cancels the offload and leaves the page exactly as it was; otherwise the browser page is torn down so it stops doing rendering, timer and network work. The developer is shown no error, dialog or other interruption when the offload happens. Hiding the page is not enough: its resources must actually be released.",
+      "rationale": "Keeping many workspaces open must not keep every browser page consuming CPU, network and memory. A short grace delay avoids rebuilding the page on a quick hop, and Tauri's OS background throttling is unsupported on Windows, so the page must be destroyed to free resources.",
+      "acceptance": [
+        "Leaving workspace A (for example by opening B) starts a grace delay; A's page is not torn down at once.",
+        "Returning to A before the grace delay fires leaves A's page as it was, with no fresh load and the same address and back/forward history.",
+        "Staying on another workspace longer than the grace delay tears A's page down so it performs no rendering, timer or network work.",
+        "No dialog, banner or error is shown when an offload happens.",
+        "Offloading A does not disturb B's terminals, editor or browser."
+      ],
+      "edgeCases": [
+        "Rapid hops between workspaces cancel or restart the single pending offload for the workspace being returned to, rather than stacking several teardowns.",
+        "Leaving and returning repeatedly never tears down a page whose grace delay has not fired.",
+        "An offload must not stop or affect a running terminal in the same workspace."
+      ],
+      "pitfalls": [
+        "A pending offload for a workspace the developer has returned to must be cancelled, or the live page is destroyed under them.",
+        "OS background throttling on Windows must not be the offload; it is unsupported there.",
+        "Visually hiding the webview is not offloading."
+      ],
+      "rules": ["PERF-001", "USR-003"],
+      "facts": [
+        { "subject": "grace delay", "attribute": "default", "op": "equals", "value": "60", "unit": "seconds" },
+        { "subject": "offload", "attribute": "trigger", "op": "equals", "value": "leaving the workspace, after the grace delay" },
+        { "subject": "offload", "attribute": "mechanism", "op": "equals", "value": "the browser page is torn down" }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "When the developer returns to an offloaded browser, it is rebuilt at the address they were last on as a fresh load. Backward and forward navigation remain available from an app-level, per-workspace address list, and each step is a fresh load of a recorded address. In-page state, form values and scroll position are not restored. The restore is presented with a smooth, deliberate transition rather than a raw blank page or unstyled flash.",
+      "rationale": "The developer accepted that in-page SPA and form state is lost when the page is torn down, so the surviving scope is the address plus an app-level back/forward list. Because a rebuilt webview starts with empty native history, that list is the only way Back and Forward can keep working, and the return must still feel intentional.",
+      "acceptance": [
+        "Returning to an offloaded browser brings back the page at the address the developer was last on, as a fresh load.",
+        "Back and Forward navigate to addresses previously recorded, each as a fresh load rather than an in-memory history step.",
+        "Navigations the page makes itself (links, redirects and in-page pushState) are recorded so Back/Forward can reach them after an offload.",
+        "After a restore, the back/forward list still reaches the addresses recorded before the offload.",
+        "The restored page appears through a designed transition with no unstyled flash.",
+        "A form is not silently resubmitted on restore, so a restore never creates a duplicate submission."
+      ],
+      "edgeCases": [
+        "If the remembered address can no longer be reached, the pane shows a clear error while the rest of the workspace stays usable.",
+        "An SPA navigation made with pushState is recorded at the moment it happens, so Back/Forward can reach it after a restore.",
+        "Returning before the grace delay fires is not a restore: the still-live page is not reloaded."
+      ],
+      "pitfalls": [
+        "Do not promise in-memory browser history, form values or scroll restoration; only the address and the recorded list survive.",
+        "A fresh-load restore must not repeat the previous request as a form submission."
+      ],
+      "rules": ["USR-006"],
+      "facts": [
+        { "subject": "back/forward list", "attribute": "scope", "op": "equals", "value": "per workspace" },
+        { "subject": "back/forward list", "attribute": "entries", "op": "at-most", "value": "50", "unit": "addresses" },
+        { "subject": "back/forward list", "attribute": "lifetime", "op": "equals", "value": "current app session" },
+        { "subject": "restored page", "attribute": "in-page state, form values and scroll position", "op": "must-not", "value": "be restored" }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The workspace browser opens any website by address, like a normal browser, and is not limited to the workspace's own dev server. It renders arbitrary sites directly rather than inside a frame, so sites that refuse to be shown in a frame still display.",
+      "rationale": "The developer asked for 'any website, like a normal browser'. Arbitrary sites refuse framing, and the app's current CSP allows frames only from blob:, so the page must be a native webview rather than an iframe.",
+      "acceptance": [
+        "Entering any reachable web address navigates the pane to that site.",
+        "A site that sends a frame-refusing response (X-Frame-Options: DENY or frame-ancestors 'none') displays normally in the pane.",
+        "A site that redirects through several addresses ends on its final page."
+      ],
+      "edgeCases": [
+        "A site that cannot be reached shows an error state while the browser stays usable.",
+        "A local development address such as localhost:3000 opens as a site."
+      ],
+      "pitfalls": [
+        "The browser must not be limited to the workspace's own dev server.",
+        "The page must not be an iframe or other frame: the CSP allows frame-src blob: only and targeted sites refuse framing."
+      ],
+      "rules": ["USR-003"],
+      "facts": [
+        { "subject": "workspace browser", "attribute": "reachable sites", "op": "equals", "value": "any website by address" }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "The workspace browser shows basic browser chrome: an address bar that shows the current page's address and accepts a typed address, plus Back, Forward and Reload controls that perform their named navigation. The address bar is driven by navigation events so it reflects redirects and in-page pushState updates.",
+      "rationale": "Because the pane accepts arbitrary addresses, a URL field and basic navigation controls are the minimum usable surface, and the address bar must not disagree with the page actually shown.",
+      "acceptance": [
+        "Typing a web address and pressing Enter navigates the pane to it.",
+        "The address bar shows the address of the page currently displayed, including after a redirect.",
+        "After an in-page pushState navigation, the address bar updates to the new address.",
+        "Back, Forward and Reload are present, operable by mouse and keyboard, and each performs its named navigation.",
+        "Back or Forward with no recorded step in that direction does nothing rather than showing an error."
+      ],
+      "edgeCases": [
+        "After a redirect, the address bar shows the final address, not the typed one.",
+        "While a page is loading, the chrome stays usable and indicates loading, then settles on the result."
+      ],
+      "pitfalls": [
+        "The address bar must never show an address different from the page actually displayed.",
+        "Pressing Enter on a new address must not leave the previous page shown as if the navigation had succeeded."
+      ],
+      "rules": ["TAU-012", "USR-006"],
+      "facts": [
+        { "subject": "browser chrome", "attribute": "controls", "op": "must", "value": "address bar, Back, Forward, Reload" },
+        { "subject": "address bar", "attribute": "shows", "op": "equals", "value": "current page address" }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "In the expanded sidebar, Home is the first row inside the scrolling workspace list, directly below the fixed Collapse all row, as a pseudo workspace, instead of a separate group below every workspace with its own separator and spacing. It keeps the same row anatomy and selected highlight as a workspace (chevron, name, Files row), keeps its own fold state independent of Collapse all, keeps its explorer mounted after first use, and scrolls together with the workspace list.",
+      "rationale": "The developer said Home should not take its own dedicated strip that makes the workspaces look like one clumped block, and chose 'first row in the scrollable list'. The collapsed rail already lists Home first, so this makes the expanded list match it.",
+      "acceptance": [
+        "Home is the first row inside the expanded sidebar's scrolling workspace list, directly below the fixed Collapse all row.",
+        "Home is no longer rendered as a separate group after the last workspace, with no separator or extra spacing above it.",
+        "Home shows a chevron, its name, a Files row and a selected highlight like a workspace row.",
+        "Scrolling the list moves Home with it; Home does not stay pinned above the list.",
+        "Collapse all leaves Home's fold state unchanged.",
+        "Switching to Home and back keeps its explorer mounted, with no folder re-read.",
+        "The collapsed rail still shows Home before the workspaces."
+      ],
+      "edgeCases": [
+        "With no workspaces, Home is still the first row of the list.",
+        "With many workspaces, Home scrolls out of view with the list rather than staying pinned.",
+        "Exactly one Home row exists after the move; no copy is left at the bottom.",
+        "Home remains selectable and shows its selected highlight like a workspace row."
+      ],
+      "pitfalls": [
+        "Home must not remain a separate group below the workspaces, or they still read as a clumped block.",
+        "Home must sit directly under Collapse all, not above it and not outside the scroll area.",
+        "Collapse all must not fold Home.",
+        "The move must not unmount Home's explorer or duplicate the Home row.",
+        "An existing test that asserts Home sits below the last workspace is an intended change and must be updated, not treated as a regression."
+      ],
+      "rules": ["PERF-001", "TAU-012", "USR-006"],
+      "facts": [
+        { "subject": "Home row", "attribute": "position", "op": "equals", "value": "first row inside the scrolling workspace list, directly below Collapse all" },
+        { "subject": "Home row", "attribute": "count", "op": "equals", "value": "1" },
+        { "subject": "Home row", "attribute": "fold state", "op": "equals", "value": "independent of Collapse all" }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "The workspace browser renders pages in a native child webview (WebView2/Chromium on Windows), not an iframe, and the untrusted page is given no access to the app's Tauri commands or IPC: a page that tries to invoke an app command is refused. Enabling the child-webview builder requires turning on Tauri's `unstable` build feature, and the browser webview's permissions must be scoped by label so it has none of the app's IPC permissions.",
+      "rationale": "Arbitrary sites refuse framing and the app's CSP allows frames only from blob:, so a native child webview is required. Untrusted web content must not be able to call the host app, and the child-webview API is currently gated behind Tauri's unstable feature. Both are new dependency and permission decisions the architect must record.",
+      "acceptance": [
+        "A page loaded in the workspace browser that attempts to call a Tauri command is refused.",
+        "The browser webview uses a separate capability that grants it no IPC permissions, while the main window keeps its existing permissions.",
+        "The app builds with the child-webview support enabled."
+      ],
+      "edgeCases": [
+        "If the native child webview cannot be created, the pane shows an error while the rest of the workspace stays usable.",
+        "Isolating a site from the app does not break normal page loading."
+      ],
+      "pitfalls": [
+        "The untrusted page must not be able to invoke app commands or read app state.",
+        "The browser must not be an iframe."
+      ],
+      "rules": ["USR-003"],
+      "facts": [
+        { "subject": "browser webview", "attribute": "kind", "op": "equals", "value": "native child webview" },
+        { "subject": "browser webview", "attribute": "Tauri IPC permissions", "op": "equals", "value": "none" },
+        { "subject": "Tauri", "attribute": "unstable feature", "op": "must", "value": "enabled" }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "A workspace's browser webview is created lazily on the first visit to its Browser tab, and until then shows a neutral start state, not an error. On first visit the pane offers an editable address bar, shows an in-pane loading indication while a page loads, and shows an in-pane error state for an address that cannot be reached while keeping the address editable and the rest of the workspace usable.",
+      "rationale": "Lazy creation means an untouched workspace costs nothing. The states must be honest about what is happening, so an empty or failed pane is never mistaken for a broken app.",
+      "acceptance": [
+        "Before its first visit, a workspace's Browser tab shows a neutral start state and creates no web content.",
+        "While a page loads, the pane shows a visible loading indication in the chrome or pane.",
+        "An unreachable or refused address shows an in-pane error that keeps the address editable and the rest of the workspace usable."
+      ],
+      "edgeCases": [
+        "With no page ever loaded, the address bar is empty and ready for input, or shows the neutral start hint.",
+        "An error state does not tear down the chrome; Back/Forward remain available for recorded addresses."
+      ],
+      "pitfalls": [
+        "A never-opened workspace must not show an error or an empty black area without explanation.",
+        "A failed load must not leave a spinner running indefinitely."
+      ],
+      "rules": ["PERF-001", "TAU-012", "USR-006"],
+      "facts": [
+        { "subject": "browser webview", "attribute": "creation", "op": "equals", "value": "first visit to the Browser tab" }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "What the developer types in the address bar is treated like a normal browser: a full web address opens that site, a bare host such as `localhost:3000` opens as a site with a sensible default scheme, and any other text becomes a web search performed in the pane by sending the typed text to a fixed search provider.",
+      "rationale": "The developer chose 'like a normal browser: non-addresses become a web search', so the address bar must not reject ordinary words and must not send anything except the typed text to the search provider.",
+      "acceptance": [
+        "Typing `https://example.com` and pressing Enter opens that site.",
+        "Typing `localhost:3000` and pressing Enter opens that local site.",
+        "Typing `news today` and pressing Enter performs a web search for 'news today' in the pane.",
+        "The web-search result is shown in the pane itself, not handed to an external browser."
+      ],
+      "edgeCases": [
+        "Text with spaces is treated as a search, not an address.",
+        "A bare host without a scheme gets a sensible default (for example https, or http for localhost).",
+        "An empty address bar submission does nothing."
+      ],
+      "pitfalls": [
+        "The address bar must not require a full scheme for a bare host.",
+        "Only the typed text is sent to the search provider; no other app data is included."
+      ],
+      "rules": ["USR-006"],
+      "facts": [
+        { "subject": "web search", "attribute": "provider", "op": "equals", "value": "DuckDuckGo" },
+        { "subject": "address bar text", "attribute": "non-address handling", "op": "equals", "value": "web search" },
+        { "subject": "address bar text", "attribute": "bare host handling", "op": "equals", "value": "open as a site" }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Remembering each workspace's page across an app restart; the address and back/forward list last for the running session only.",
+    "Restoring in-page SPA state, form field values or scroll position on return.",
+    "Firefox add-ons or a Gecko engine; the browser is WebView2/Chromium.",
+    "Any offload mechanism beyond destroying the webview (OS-level background suspension is unavailable on Windows).",
+    "Making the grace delay user-configurable; it has a fixed default now and may become a setting later.",
+    "Changing the existing inert file Preview pane; the browser is a new, separate surface.",
+    "Changing Home's own explorer behaviour or its separate fold state; only its position in the expanded sidebar changes.",
+    "On-screen placement beyond the tab in the workspace tab strip (for example a separate split pane)."
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "An offloaded workspace browser performs no rendering, timer or network work after the grace delay, and switching between live workspaces stays responsive.",
+      "acceptance": "After leaving a workspace for longer than the grace delay, its WebView2 page has been torn down and its browser-related CPU and network use drop to zero, checked in Task Manager and WebView2 devtools; switching between live workspaces happens without a noticeable stall."
+    },
+    {
+      "area": "performance",
+      "statement": "The app handles up to about 50 workspaces while keeping only recently used browsers live, and the per-workspace back/forward list is capped at 50 addresses.",
+      "acceptance": "With 50 workspaces, visiting them keeps only recently used browser pages alive while others are offloaded, the app stays responsive, and no back/forward list grows beyond 50 entries."
+    },
+    {
+      "area": "reliability",
+      "statement": "A destroyed page is rebuilt at its last address with its back/forward list intact, and a failed rebuild shows an error without corrupting the workspace.",
+      "acceptance": "Offloading and returning repeatedly brings back the same last address and back/forward list each time; a failed rebuild leaves the workspace usable and shows an in-pane error."
+    },
+    {
+      "area": "security",
+      "statement": "Untrusted page content cannot reach the app's Tauri commands, and the browser webview has no IPC permissions.",
+      "acceptance": "A page that calls a Tauri command from the browser webview is refused, while the main window's own commands still work."
+    },
+    {
+      "area": "accessibility",
+      "statement": "The browser chrome and the Home row are keyboard-operable with accessible names, visible focus, and state conveyed by more than colour.",
+      "acceptance": "Tab and Shift+Tab reach the address bar, Back, Forward, Reload and the Home row and its toggle; each has an accessible name; focus is visible; selected and expanded states have a non-colour cue."
+    },
+    {
+      "area": "quality",
+      "statement": "Restoring an offloaded page uses a deliberate transition with no unstyled flash, and the expanded sidebar reads as one workspace list with Home as its first row.",
+      "acceptance": "Returning to an offloaded page shows a designed transition rather than a bare white reload, and the expanded sidebar shows Home as the first list row with no separator strip."
+    },
+    {
+      "area": "privacy",
+      "statement": "The browser behaves like a normal browser with one shared profile: sign-ins persist across offload and app restarts and are shared by all workspaces, while the app itself stores no page content or credentials.",
+      "acceptance": "Signing in to a site in one workspace stays signed in after an offload, after returning, and after restarting the app; the app's own config contains no page content or credentials."
+    }
+  ],
+  "risks": [
+    "A recreated webview starts with empty native history, so Back and Forward are approximated by an app-level list and each step is a fresh load, never identical to a normal browser's history.",
+    "SPA pushState navigations and in-page back/forward steps may be missed unless recorded at the moment they happen, which also limits what the address bar can show.",
+    "Destroying the webview is also what wipes in-memory state, so every restore loses form values and scroll position by design.",
+    "Placing Home inside the scroll area means it scrolls away with a long workspace list, which the developer accepted.",
+    "The browser webview must be fully isolated from Tauri IPC; a mis-scoped capability could expose app commands to arbitrary websites.",
+    "Enabling Tauri's unstable feature is a new dependency configuration the architect must record."
+  ],
+  "tensions": [
+    {
+      "requirements": ["R2", "R3"],
+      "scenario": "R2 frees a workspace browser's CPU, network and memory by tearing the page down after the 60-second grace delay, which also wipes its in-memory state. R3 must then rebuild the page at its last address as a fresh load, so the more aggressively pages are offloaded, the more often a returning developer pays a reload instead of finding the page exactly as they left it."
+    }
+  ],
+  "glossary": [
+    "Workspace: a named unit in Tinkerdeck containing a root, terminals and, with this feature, a browser.",
+    "Workspace browser: the browser pane attached to a workspace, reached as a tab in its workspace tab strip.",
+    "Browser webview: the native WebView2/Chromium child view that renders the page, not an iframe.",
+    "Offload: tearing down a browser page after a grace delay to free its CPU, network and memory while its workspace is not active.",
+    "Grace delay: the short wait (default 60 seconds) after leaving a workspace before its browser page is torn down; returning within it cancels the offload.",
+    "Back/forward list: the app-level, per-workspace list of addresses used to serve Back and Forward as fresh loads.",
+    "Home row: the fixed pseudo-workspace entry, now the first row of the expanded workspace list."
+  ],
+  "questions": [],
+  "coverage": [
+    { "topic": "users", "status": "answered", "note": "Single local developer of the Windows app; no accounts, roles or sharing." },
+    { "topic": "data", "status": "answered", "note": "Per workspace: the last address and an app-level back/forward address list held for the running session; no in-page state, form values or scroll. Home adds no new data." },
+    { "topic": "permissions", "status": "answered", "note": "No ownership or sharing. The browser webview is given no Tauri IPC permissions (R7)." },
+    { "topic": "validation", "status": "answered", "note": "Decided: a full address opens, a bare host opens as a site, and any other text becomes a web search in the pane (R9)." },
+    { "topic": "states", "status": "answered", "note": "Neutral start on first visit, an in-pane loading indication, and an in-pane error for unreachable addresses, all set by the agreed requirements plus the house rules (R3, R8); Home keeps its selected and folded states and appears even with no workspaces (R6)." },
+    { "topic": "duplicates", "status": "answered", "note": "The grace delay coalesces rapid workspace switches, there is exactly one browser per workspace, and the sidebar must hold exactly one Home row (R2, R6)." },
+    { "topic": "volume", "status": "assumed", "note": "Up to about 50 workspaces; only recently used browsers live because leaving a workspace eventually destroys its page; the back/forward list is capped at 50 addresses." },
+    { "topic": "deletion", "status": "not-applicable", "note": "The feature adds no new deletable record: offload is the only teardown, and a workspace's browser is removed with the workspace through the existing delete flow." },
+    { "topic": "privacy", "status": "assumed", "note": "One shared normal-browser profile: cookies and sign-ins persist across offload and app restarts and are shared by all workspaces; the app itself stores no page content or credentials." },
+    { "topic": "quality", "status": "assumed", "note": "Defaults from the house rules: offload frees resources, the chrome is fully keyboard-operable with accessible names and visible focus, and the restore uses a deliberate transition (PERF-001, TAU-012, USR-003, USR-006)." }
+  ],
+  "assumptions": [
+    "The grace delay defaults to 60 seconds and is not user-configurable in this build.",
+    "Web searches use a fixed provider (DuckDuckGo) and send only the text typed in the address bar.",
+    "The workspace browser uses one shared normal-browser profile: cookies and sign-ins persist across offload and app restarts and are shared by all workspaces; the app itself stores no page content or credentials.",
+    "The remembered address and back/forward list are session-only; after the app restarts each workspace browser starts at its neutral start page.",
+    "The per-workspace back/forward list is capped at 50 addresses.",
+    "The app is expected to handle up to about 50 workspaces; because leaving a workspace eventually destroys its page, only recently used browsers are live at once.",
+    "Performance and accessibility follow the house rules: the chrome is fully keyboard-operable with accessible names and visible focus, and an offloaded page goes fully idle."
+  ]
+}

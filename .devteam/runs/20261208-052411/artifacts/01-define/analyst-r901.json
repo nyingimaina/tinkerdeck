@@ -1,0 +1,44 @@
+{
+  "summary": "Two related changes to Tinkerdeck\u0027s workspace view. First, each workspace gets one browser pane, reached as a tab in the workspace tab strip, that opens any website by address in a native child webview (not an iframe) with an address bar plus Back, Forward and Reload. Leaving a workspace starts a short grace delay; returning before it fires keeps the page as it was, otherwise the page is torn down to free CPU, network and memory and is rebuilt at its last address, with an app-level per-workspace back/forward list, as a fresh load. Text that is not a full address becomes a web search. Second, in the expanded sidebar Home becomes the first row inside the scrolling workspace list, directly under the fixed Collapse all row, instead of a separate strip below every workspace, keeping its row anatomy, its own fold state and its kept-mounted explorer. It is for the single local developer using the Windows app.",
+  "requirements": [
+    {
+      "id": "A3",
+      "text": "No-IPC in-page navigation and a no-permission child webview. The address bar and the app-level Back/Forward list must see pushState navigations without giving an untrusted page any way to call the app.",
+      "acceptance": [
+        "A page calling history.pushState or replaceState, changing the hash, or firing popstate updates the address bar and the per-workspace history.",
+        "The injected main-frame script contains no Tauri IPC call and reports only through document.title with a per-session nonce.",
+        "A document title that does not carry the nonce is ignored, so a page\u0027s own title changes never become navigation records.",
+        "Both existing capability files target webviews: [main], never windows: [main], so the main webview keeps its permissions while the dynamic browser-\u003Cn\u003E child labels match no capability entry and get none of the app\u0027s IPC permissions; the CSP is unchanged."
+      ],
+      "rationale": "The address bar and the app-level Back/Forward list must see pushState navigations without giving an untrusted page any way to call the app.",
+      "derivedFrom": "R5",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A5",
+      "text": "Tauri child-webview build feature. Tauri compiles the child-webview builder only when its unstable cargo feature is enabled, and enabling it adds no crate, plugin or window permission.",
+      "acceptance": [
+        "src-tauri/Cargo.toml enables tauri\u0027s existing unstable feature, and the app still builds and its tests pass.",
+        "No new Rust crate, Tauri plugin, capability file, CSP rule or application version is added; the two existing capability files are narrowed, not widened."
+      ],
+      "rationale": "Tauri compiles the child-webview builder only when its unstable cargo feature is enabled, and enabling it adds no crate, plugin or window permission.",
+      "derivedFrom": "R1",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-3",
+      "status": "fixed",
+      "evidence": "The page can no longer read the signing secret or forge a report. The injected reporter keeps the session key in the IIFE closure only (script.rs:20-22 `var key = \"__KEY__\";`, never placed in anything the page can read) and report() writes document.title = hex(HMAC-SHA-256(key, location.href)) + separator + url (script.rs:146-153), i.e. a one-way MAC of the real address, not the key, so a page reading its own document.title learns only a MAC for its actual location and cannot compute a MAC for a different URL. In Rust, parse_title_report recomputes the HMAC with the session key from BrowserRecord.nonce and compares in constant time (script.rs:191-202, 266-272); a title lacking a valid 64-hex MAC is ignored, and test browser.rs:247 proves echoing the key where the MAC belongs is rejected while browser.rs:164 proves an unverified/made-up/wrong-key title never becomes a record. The core additionally only accepts a validly signed report when its origin equals the origin the native adapter is already on (controller.rs:345-355 `origin_of(&url) == origin_of(record.url())`), so even a genuinely signed cross-origin URL cannot rename the address bar to another site; test browser.rs:206 signs `https://bank.example/login` while the page is on `https://shop.example/cart` and confirms the bar and history stay on shop.example. Subframes no longer report (`if (window.top !== window) { return; }`, script.rs:21), and the nonce is never serialized to the window: BrowserState (records.rs:28-37) exposes only workspaceId/url/canBack/canForward/live/loading. This closes the original spoof (the previous code put the nonce itself in document.title, which the page could copy)."
+    }
+  ]
+}

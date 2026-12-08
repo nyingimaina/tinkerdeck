@@ -1,0 +1,51 @@
+{
+  "summary": "Fixed SEC-3: an untrusted page could spoof the address bar and app-level history because the navigation-report channel trusted a nonce the page could read from document.title. The injected reporter now signs document.title with an HMAC-SHA-256 MAC keyed by a secret held only in the script's closure (never written where the page can read it), and the top-level document guard stops subframes from reporting at all. The core verifies the MAC in Rust and additionally only accepts a report whose origin matches the page the adapter is already on, so a report can never point the address bar at a different site. Corrupted nonce-echo tests were replaced with MAC-based tests and new tests prove forged, wrong-key and other-origin reports are refused. No frontend source changed.",
+  "tests": [
+    {
+      "name": "a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "a3_a_title_without_a_valid_mac_is_ignored",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "a3_a_title_report_needs_the_exact_hmac",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "a3_the_initial_blank_report_does_not_become_a_history_entry",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "a3_a_redirect_chain_leaves_one_entry_at_the_final_address",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "a3_an_app_command_from_a_browser_child_webview_is_refused",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "a5_the_child_webview_builder_feature_is_enabled",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": ["A5"]
+    }
+  ],
+  "kickbacks": []
+}

@@ -596,12 +596,35 @@ fn r12_the_main_window_gets_only_the_narrow_notification_permission() {
         std::fs::read_to_string(dir.join("notifications.json")).expect("the capability exists");
     let json: serde_json::Value =
         serde_json::from_str(&text).expect("the notification capability is valid JSON");
-    assert_eq!(json["windows"], serde_json::json!(["main"]));
+    assert_eq!(json["webviews"], serde_json::json!(["main"]));
     assert_eq!(
         json["permissions"],
         serde_json::json!(["notification:allow-notify"]),
         "only the narrow notification permission may be granted"
     );
+}
+
+#[test]
+fn a3_both_capabilities_target_the_main_webview_not_the_window() {
+    // A3: the dynamic browser-<n> child webviews must match no capability, so the browser page
+    // gets none of the app's IPC permissions. Scoping both files to the main webview (never the
+    // window) leaves the main webview's permissions untouched while every child label falls
+    // through; the CSP and every permission are unchanged.
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
+    for name in ["default.json", "notifications.json"] {
+        let text = std::fs::read_to_string(dir.join(name)).expect("the capability exists");
+        let json: serde_json::Value =
+            serde_json::from_str(&text).expect("the capability is valid JSON");
+        assert_eq!(
+            json["webviews"],
+            serde_json::json!(["main"]),
+            "{name} must target the main webview"
+        );
+        assert!(
+            json.get("windows").is_none(),
+            "{name} must not target the window, or a browser-<n> child webview would inherit its permissions"
+        );
+    }
 }
 
 #[test]
@@ -784,7 +807,7 @@ fn a2_the_narrow_notification_permission_is_unchanged_by_the_refactor() {
         std::fs::read_to_string(dir.join("notifications.json")).expect("the capability exists");
     let json: serde_json::Value =
         serde_json::from_str(&text).expect("the notification capability is valid JSON");
-    assert_eq!(json["windows"], serde_json::json!(["main"]));
+    assert_eq!(json["webviews"], serde_json::json!(["main"]));
     assert_eq!(
         json["permissions"],
         serde_json::json!(["notification:allow-notify"]),

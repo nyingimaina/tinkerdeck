@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "The untrusted-page event flood stays bounded at both ends. In the core, the only emitter call is the coalesced job in BrowserController::publish (src-tauri/src/features/browser/controller.rs:440-455): it keeps just the newest pending BrowserState and uses scheduled.swap(true, AcqRel) so a burst queues at most one flush; the production interval_flusher (controller.rs:37-54, installed by new() at controller.rs:81) sleeps EMIT_INTERVAL=16ms (controller.rs:31) before each job, so the main window receives at most one browser-state event per ~16ms regardless of page reports. The sole `self.emit` use is inside that job (controller.rs:447,451); no other path calls it. At the source, the injected reporter defers pushState/replaceState/popstate/hashchange to one requestAnimationFrame report behind a `scheduled` guard (src-tauri/src/features/browser/script.rs:154-183) instead of writing a fresh signed title per call. src-tauri/tests/browser.rs:900 (sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call) and :965 (sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame) prove 200 alternating reports queue exactly one flush carrying the newest address. This round I re-checked the rest of the A1/A3 surface: only http/https/about:blank are navigated (records.rs:272-283 check_url/on_navigation), file/data/javascript/mailto refused before any native call, page popups denied and downloads refused (tauri_surface.rs:72-73), workspace id/URL lengths and non-finite bounds refused (controller.rs:458-481, surface.rs:22-34) and bounds clamped to the window (tauri_surface.rs:146-152), the browser-<n> child refused every app command (lib.rs:81-96) and both capability files target webviews:[\"main\"], the CSP has no unsafe-eval (tauri.conf.json:26), and title reports require a session HMAC plus same-origin match (script.rs:213-224, controller.rs:384-416). No secret, unsafe block, child process, dangerous HTML sink or unbounded input remains in the changed feature. No new blocking finding."
+    }
+  ]
+}

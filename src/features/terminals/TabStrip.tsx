@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import ZestTabs from "jattac.libs.web.zest-tabs";
 import { canStart, canStop, type AppDef, type TermState } from "../../state/model";
 import { isConsoleId } from "../../state/console";
+import { BROWSER_TAB_LABEL } from "../browser/browserTab";
 import { StatusDot } from "./StatusDot";
 import styles from "./TabStrip.module.css";
 
@@ -29,6 +30,11 @@ interface Props {
   editors?: TabStripEditor[];
   /** The one selected tab of this workspace: a terminal, the Console group or an editor (R1). */
   activeTabId?: string | null;
+  /**
+   * The workspace's one Browser tab id (R1). Omit it and the strip has exactly the tabs it always
+   * had, so every existing caller keeps its behaviour.
+   */
+  browserTabId?: string;
   /** Close an editor tab from the strip without selecting it first (R1, R4). */
   onCloseEditor?: (id: string) => void;
   /**
@@ -56,13 +62,15 @@ export function TabStrip({
   consoleState,
   editors = [],
   activeTabId,
+  browserTabId,
   onCloseEditor,
   editorActions,
 }: Props) {
   const editorActive = !!activeTabId && editors.some((e) => e.id === activeTabId);
+  const browserActive = !!browserTabId && activeTabId === browserTabId;
   const showEditorActions = editorActive && editorActions !== undefined;
-  const current = !editorActive && selectedTerminalId ? stateOf(selectedTerminalId) : null;
-  const onConsole = !editorActive && !!selectedTerminalId && isConsoleId(selectedTerminalId);
+  const current = !editorActive && !browserActive && selectedTerminalId ? stateOf(selectedTerminalId) : null;
+  const onConsole = !editorActive && !browserActive && !!selectedTerminalId && isConsoleId(selectedTerminalId);
   const items = [
     ...workspace.terminals.map((t) => ({
       value: t.id,
@@ -105,6 +113,21 @@ export function TabStrip({
         </span>
       ),
     })),
+    ...(browserTabId
+      ? [
+          {
+            value: browserTabId,
+            label: (
+              <span className={`${styles.label} ${styles.browserLabel}`} title="Open a website in this workspace">
+                <span className={styles.browserIcon} aria-hidden="true">
+                  ◫
+                </span>
+                <span>{BROWSER_TAB_LABEL}</span>
+              </span>
+            ),
+          },
+        ]
+      : []),
   ];
   const active = activeTabId ?? (onConsole && consoleTabId ? consoleTabId : (selectedTerminalId ?? ""));
 

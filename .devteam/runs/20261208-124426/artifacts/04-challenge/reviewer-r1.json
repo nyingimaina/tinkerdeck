@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src/features/browser/useWorkspaceBrowser.ts",
+      "line": 189,
+      "evidence": "`visible` is true whenever the page is live and not loading, and the effect at 190-196 therefore sends setVisible(true). The core creates the child webview already visible at the neutral start address and reports loading:false (src-tauri/src/features/browser/controller.rs:266-283 sets loading=false and CreateSurface{visible:true}; src-tauri/src/features/browser/tauri_surface.rs:81-84 only hides when visible is false), so on the first visit to a workspace the native about:blank page is shown on top of the HTML start overlay that is rendered inside the very surface it covers (WorkspaceBrowser.tsx:103-109). A native child webview paints above HTML (the premise of A4), so the designed 'neutral start state' and its 'Type an address or a search term' prompt are never actually presented to the user; the user sees a raw blank native page instead. The unit test that appears to cover this (WorkspaceBrowser.test.tsx:63-72) stubs open with live:false, so it never exercises the real live:true/about:blank reply.",
+      "description": "On the first visit to a workspace (and on any restore to about:blank) the hook shows the live native about:blank page, which covers the HTML start state, so R1's neutral start state is not displayed."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src/features/browser/useWorkspaceBrowser.ts",
+      "line": 90,
+      "evidence": "The new browser-state listener forwards every event straight into React state with no coalescing or rate limit (useWorkspaceBrowser.ts:90-92, `setState(next)`), and nothing on the path bounds the rate. The page controls that event stream: the injected script reports every pushState/replaceState/hashchange/popstate (deduped only against the immediately previous href), and the controller emits a browser-state event for each accepted report (src-tauri/src/features/browser/controller.rs:335-372 and src-tauri/src/lib.rs:173-181 emit_to the main webview). An arbitrary site opened under R4 can therefore run an alternating `for(;;) history.pushState(...)` loop and force an unbounded number of IPC messages and main-window re-renders, freezing/thrashing the chrome and the rest of the UI on the low-spec machines USR-003 names. Coalescing/rate-limiting is needed (at the core emission and/or in this listener).",
+      "description": "An untrusted page can drive an unbounded browser-state event stream that the new listener turns into a React re-render per event, letting one site starve the UI (resources/CPU hog)."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/browser/useWorkspaceBrowser.ts",
+      "line": 177,
+      "evidence": "On restore the core recreates the page with loading=false and visible=true (src-tauri/src/features/browser/controller.rs:266-283) and returns/emits that state; `revealing` (line 177) is false for it, so the hook shows the native page immediately (line 189). The skeleton is only raised if a later Navigate event arrives through the asynchronous event bridge, so a restore can display a raw blank native page before (or instead of) the designed skeleton/transition. The R3 tests fabricate a loading:true event and never exercise the real restore-open reply, so 'the restore is presented with a smooth, deliberate transition rather than a raw blank page' is not guaranteed.",
+      "description": "The offload restore is not guaranteed to use the designed transition: a recreated page is shown raw because the skeleton depends on a subsequent loading event."
+    }
+  ],
+  "verifications": []
+}

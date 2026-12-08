@@ -1,0 +1,460 @@
+{
+  "summary": "Built slice 1 of 3 for revision 1.1: the frontend address/tab foundations plus the browser surface and hook, all reusing the R1.0 Rust core and src/api/browser.ts. browserAddress resolves a typed value like a normal browser (http/https/about:blank only, localhost and host:port as http, bare domains as https, other text as a URL-encoded DuckDuckGo search) and refuses file:, data:, javascript:, mailto: and every other explicit non-web scheme plus over-long input before any native call (R4, A1, A8). browserTab gives each workspace one stable, namespaced Browser tab id that cannot collide with terminal or Console ids (R1, R5). useWorkspaceBrowser measures the HTML surface with a ResizeObserver, sends deduplicated bounds, creates the page only on the first active visit (the core makes it idempotent), follows browser-state events for this workspace only so the address bar reflects redirects and pushState, hides the native pane immediately for overlays or when the tab/workspace is left without offloading, and keeps a real load behind a styled skeleton with an 8s bounded fallback so an Enter press or restore never flashes the previous/blank page (R1, R3, R5, A4). WorkspaceBrowser draws the mandated Zest chrome (ZestTextbox address bar, ZestButton Back/Forward/Reload with aria labels and disabled states) above the measured surface, with keyboard Enter submit, inline refusal text, a start state, loading indicator, skeleton and paused state, using theme variables and reduced-motion styling (R4, R5, A7, A8). Component tests for WorkspaceBrowser and the App/TabStrip wiring belong to later slices, per the declared slicing; no files outside the design scope were changed. Verified: npm run lint clean; npx vitest run on the three new browser test files (24 passed); npm run build ok; full npm test 1245 passed with only the pre-existing, out-of-scope src/App.version.test.tsx failure (it pins 2.6.0 while the repo is 3.0.1). Built slice 2 of revision 1.1: the workspace Browser tab wiring on top of the already-built surface. Added useBrowserSessions (per-workspace Browser-tab selection held for the session, one 60s grace timer per visited workspace, return cancels, silent offload, forget-on-delete, timers released on unmount: R1, R2, R3, A2). Extended TabStrip with an optional browserTabId prop that adds the Browser tab beside terminals/Console/editors and disables the terminal actions while it is in front, leaving every existing caller unchanged (R1, R5, A6). Wired App: browserTabActive now wins workspaceTabId, App passes browserTabId and clears the Browser tab whenever a terminal, Console, editor file or sidebar selection is chosen, deletes forget the workspace\u0027s browser, WorkspaceBrowser is code-split and rendered only while its tab is active, and three visibility gates (stageVisible, the terminals wrapper, the empty workspace state) plus a browserObscured list (palette, finders, git drawer, zen, dialogs) keep the native pane from covering overlays or painting over other panes (R1, R2, R3, R5, A4, A6). useWorkspaceBrowser now also hides the page it is leaving so one workspace\u0027s native page can never paint over another (A4). Tests: new useBrowserSessions, WorkspaceBrowser, TabStrip browser/characterization cases, App.browser and App.browser.characterization suites. Verified: npm run lint clean; the browser/feature/TabStrip/api and App.browser suites pass (64 tests); npm run build ok. Full npm test: 1279 passed; the only failures are the pre-existing out-of-scope src/App.version.test.tsx (pins 2.6.0 while the repo is 3.0.1) and src/App.explorer.test.tsx R12 timing out at its 5s limit, which reproduces identically on the unchanged HEAD App.tsx and is therefore pre-existing load flakiness, not caused by this change. Slice 3 of 3: completed AppBrowserCharacterizationTests (src/App.browser.characterization.test.tsx). The file now freezes the pre-Browser workspace view for A6 in six cases: workspace opening selects the first terminal with terminals then Console in the tab order, Console tab selection selects the Console group, workspace editor-tab selection takes and returns the selection from the terminal, the command palette opens as a dialog overlay, zen hides the workspace chrome and shows the running-terminal taskbar, and choosing a workspace in the sidebar opens it on its first terminal. These sit beside the existing R1 wiring tests in src/App.browser.test.tsx, which prove the Browser tab exists without creating a page, appears even with no terminals, and never shows one workspace\u0027s page under another. No production code changed in this slice.",
+  "tests": [
+    {
+      "name": "R4: opens any full web address as itself, not only the workspace dev server",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: a local development address such as localhost:3000 opens as a site",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "A8: a bare domain, IP or host:port is an address, not a search",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": [
+        "A8"
+      ]
+    },
+    {
+      "name": "A8: a bare search term becomes a URL-encoded DuckDuckGo search",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": [
+        "A8"
+      ]
+    },
+    {
+      "name": "A8: an empty field does nothing",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": [
+        "A8"
+      ]
+    },
+    {
+      "name": "A8: an explicit non-web scheme is refused rather than searched",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": [
+        "A8",
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: only http, https and about:blank are ever accepted as an address",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: file, data, javascript and every other scheme is refused before any native call",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: an over-long address or search is refused inline",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: about:blank is the neutral page and is never a history entry",
+      "file": "src/features/browser/browserAddress.test.ts",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "R1: each workspace has exactly one stable Browser tab id",
+      "file": "src/features/browser/browserTab.test.ts",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: a Browser tab still names its workspace after the page is offloaded",
+      "file": "src/features/browser/browserTab.test.ts",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R5: Browser tab ids do not collide with terminal or Console ids",
+      "file": "src/features/browser/browserTab.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: the tab strip can label the Browser tab",
+      "file": "src/features/browser/browserTab.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R1: creates the page only on the first active visit, never before",
+      "file": "src/features/browser/useWorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: never shows another workspace\u0027s page or address",
+      "file": "src/features/browser/useWorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R5: the address bar follows redirects and in-page pushState events",
+      "file": "src/features/browser/useWorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: a typed address and a search term both navigate",
+      "file": "src/features/browser/useWorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R5",
+        "A8"
+      ]
+    },
+    {
+      "name": "A1: a non-web scheme is refused inline and never reaches the core",
+      "file": "src/features/browser/useWorkspaceBrowser.test.tsx",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "R5: Back, Forward and Reload perform their named navigation",
+      "file": "src/features/browser/useWorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "A4: an overlay hides the native page and closing it shows the same page again",
+      "file": "src/features/browser/useWorkspaceBrowser.test.tsx",
+      "requirements": [
+        "A4"
+      ]
+    },
+    {
+      "name": "A4: leaving the tab hides the native page at once and does not offload it",
+      "file": "src/features/browser/useWorkspaceBrowser.test.tsx",
+      "requirements": [
+        "A4"
+      ]
+    },
+    {
+      "name": "R3: a real load stays behind the skeleton until it finishes",
+      "file": "src/features/browser/useWorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: a load that never finishes is revealed after a bounded fallback",
+      "file": "src/features/browser/useWorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "only_web_addresses_are_accepted",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "over_long_ids_and_addresses_are_refused",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "bounds_must_be_finite_and_are_clamped_to_the_window",
+      "file": "src-tauri/tests/browser.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "R1: each workspace keeps its own Browser tab selection",
+      "file": "src/features/browser/useBrowserSessions.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R2: leaving a workspace starts a grace delay and tears the page down only when it fires",
+      "file": "src/features/browser/useBrowserSessions.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: returning before the grace delay cancels the offload and keeps the live page",
+      "file": "src/features/browser/useBrowserSessions.test.tsx",
+      "requirements": [
+        "R2",
+        "R3"
+      ]
+    },
+    {
+      "name": "R2: rapid hops keep one pending teardown rather than stacking several",
+      "file": "src/features/browser/useBrowserSessions.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: leaving the Browser tab in the same workspace also starts the grace delay",
+      "file": "src/features/browser/useBrowserSessions.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: a workspace that was never visited is never offloaded",
+      "file": "src/features/browser/useBrowserSessions.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "A2: forgetting a deleted workspace cancels its teardown and clears its selection",
+      "file": "src/features/browser/useBrowserSessions.test.tsx",
+      "requirements": [
+        "A2"
+      ]
+    },
+    {
+      "name": "A2: unmounting releases the pending teardown timer",
+      "file": "src/features/browser/useBrowserSessions.test.tsx",
+      "requirements": [
+        "A2"
+      ]
+    },
+    {
+      "name": "R1: a neutral start state creates no page until the first active visit",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: another workspace\u0027s navigation events never change this address bar",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: moving to another workspace hides the old page and shows the new start state",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R1",
+        "A4"
+      ]
+    },
+    {
+      "name": "R5: the address bar follows redirects and in-page pushState updates",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: typing an address and pressing Enter navigates the pane",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: Back, Forward and Reload perform their named navigation and honour disabled states",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "A7: the chrome is the Zest text field and buttons, with accessible names",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": [
+        "A7"
+      ]
+    },
+    {
+      "name": "A8: a search term opens a DuckDuckGo result while a non-web scheme is refused inline",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": [
+        "A8",
+        "A1"
+      ]
+    },
+    {
+      "name": "A4: an overlay hides the live page without offloading it and reveals the same page",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": [
+        "A4"
+      ]
+    },
+    {
+      "name": "R3: a real load stays behind the styled skeleton until it finishes",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "A6: a workspace\u0027s tabs stay terminals, then Console, then editors, in that order",
+      "file": "src/features/terminals/TabStrip.test.tsx",
+      "requirements": [
+        "A6"
+      ]
+    },
+    {
+      "name": "R1: a workspace with no terminals still shows its Browser tab",
+      "file": "src/features/terminals/TabStrip.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: the Browser tab sits beside the terminals, Console and editor tabs",
+      "file": "src/features/terminals/TabStrip.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R5: selecting the Browser tab reports its stable id",
+      "file": "src/features/terminals/TabStrip.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "A6: a strip with no Browser tab id keeps exactly the tabs it had before",
+      "file": "src/features/terminals/TabStrip.test.tsx",
+      "requirements": [
+        "A6"
+      ]
+    },
+    {
+      "name": "R1: while the Browser tab is in front the terminal actions are disabled",
+      "file": "src/features/terminals/TabStrip.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: the Browser tab exists but creates no page until its first visit",
+      "file": "src/App.browser.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: a workspace with no terminals still shows its Browser tab",
+      "file": "src/App.browser.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: switching workspaces never shows one workspace\u0027s page or address under another",
+      "file": "src/App.browser.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R5: the address bar follows redirects and typed input navigates the workspace\u0027s page",
+      "file": "src/App.browser.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "A4: zen hides the native pane and returning to the same page does not reload it",
+      "file": "src/App.browser.test.tsx",
+      "requirements": [
+        "A4"
+      ]
+    },
+    {
+      "name": "R2: leaving a workspace starts the grace delay instead of tearing the page down at once",
+      "file": "src/App.browser.test.tsx",
+      "requirements": [
+        "R2",
+        "A4"
+      ]
+    },
+    {
+      "name": "R3: an offloaded page is rebuilt at its last address on return",
+      "file": "src/App.browser.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "A6: opening a workspace shows its terminal tabs and selects the first terminal",
+      "file": "src/App.browser.characterization.test.tsx",
+      "requirements": [
+        "A6"
+      ]
+    },
+    {
+      "name": "A6: the command palette opens over the workspace as a dialog",
+      "file": "src/App.browser.characterization.test.tsx",
+      "requirements": [
+        "A6"
+      ]
+    },
+    {
+      "name": "A6: zen hides the workspace chrome and shows the running-terminal taskbar",
+      "file": "src/App.browser.characterization.test.tsx",
+      "requirements": [
+        "A6"
+      ]
+    },
+    {
+      "name": "A6: choosing a workspace in the sidebar opens it and selects its first terminal",
+      "file": "src/App.browser.characterization.test.tsx",
+      "requirements": [
+        "A6"
+      ]
+    },
+    {
+      "name": "A6: selecting the Console tab selects the Console group and hides the terminal",
+      "file": "src/App.browser.characterization.test.tsx",
+      "requirements": [
+        "A6"
+      ]
+    },
+    {
+      "name": "A6: selecting a workspace editor tab takes the selection from its terminal and back",
+      "file": "src/App.browser.characterization.test.tsx",
+      "requirements": [
+        "A6"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

@@ -1,23 +1,6 @@
 {
   "facts": [
     {
-      "text": "The design puts ExplorerApi at src/api/explorer.ts.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/api/explorer.ts",
-          "hash": "a47ee13d6d20e8108573"
-        }
-      ],
-      "at": "2026-12-02T16:33:28.3679604+00:00",
-      "runs": [
-        "20261202-091102",
-        "20261202-161453"
-      ]
-    },
-    {
       "text": "The design puts AppShell at src/App.tsx.",
       "role": "architect",
       "stage": "Design",
@@ -33,438 +16,6 @@
         "20261202-091102",
         "20261202-161453",
         "20261207-160823"
-      ]
-    },
-    {
-      "text": "early() HashSet is only cleared by begin/end for the same id; ids are monotonic, so cancels of finished/never-started requests accumulate forever.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk_commands.rs",
-          "hash": "a2023e38a3e2f47e98b2"
-        }
-      ],
-      "at": "2026-12-02T12:03:42.58692+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "search_file reads up to file_bytes into buf and adds buf.len() to total_bytes before the NUL sniff, so binary files are fully read and charged to the 64 MiB budget.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk.rs",
-          "hash": "6a2fbaad93e05dd7d473"
-        }
-      ],
-      "at": "2026-12-02T12:03:42.6011373+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "search rows show workspace/relative/snippet only; the line number exists only in the title, so identical matching lines look identical.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/finder/ResultRow.tsx",
-          "hash": "a3c9b9468a8504cae8d5"
-        }
-      ],
-      "at": "2026-12-02T12:03:42.6127541+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "commands explorer_files(state, roots, requestId), explorer_find(state, roots, term, requestId), explorer_cancel(requestId); roots are validated against AppState.config workspace roots via walk::validate_roots before walking; cancel is by monotonic id and works before or during the walk.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk_commands.rs",
-          "hash": "e3bb278296bd801f455b"
-        }
-      ],
-      "at": "2026-12-02T12:10:59.4612419+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "validate_roots (lines 182-218) now restricts every walk to exact registered workspace roots; rejects relative, \u0027..\u0027 and drive roots.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk.rs",
-          "hash": "44a0203cd61403082e79"
-        }
-      ],
-      "at": "2026-12-02T12:14:49.3251376+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "cancel() (42-50) still leaks one early() HashSet entry per completed-but-cancelled request, and walk_root still has no directory/entry cap.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk_commands.rs",
-          "hash": "e3bb278296bd801f455b"
-        }
-      ],
-      "at": "2026-12-02T12:14:49.3408743+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "explorer_files (85) and explorer_find (100) now call validate_roots against workspace_roots() before walking; missing registered roots stay allowed and are reported unreadable.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk_commands.rs",
-          "hash": "e2e2ead79281f62c72a5"
-        }
-      ],
-      "at": "2026-12-02T12:38:16.9282103+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "cancel() now uses a VecDeque capped at MAX_EARLY_CANCELS=256 (pop_front when full), so completed/fresh-id cancels cannot grow memory; end() also retain-removes the id.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk_commands.rs",
-          "hash": "e2e2ead79281f62c72a5"
-        }
-      ],
-      "at": "2026-12-02T12:38:16.9772107+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "walk_root is bounded by WalkLimits { max_dirs=100_000, max_entries_per_dir=MAX_SCANNED=10_000 }; both index and find set truncated on WalkStop::Limit.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk.rs",
-          "hash": "14f70be5f841a61c3981"
-        }
-      ],
-      "at": "2026-12-02T12:38:16.9937644+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "the perf test r1_r2_a_large_workspace_... creates a 50,000-file fixture (~55s, disk-bound) and declares a counting global allocator for the ten-search heap-delta check; run it alone with cargo test --test explorer_find.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/explorer_find.rs",
-          "hash": "81bd3f865e701271e82b"
-        }
-      ],
-      "at": "2026-12-02T13:46:07.5170159+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "a search reveal latches Raw per doc (rawAfterReveal) so clearing the reveal after the caret move does not flip back to a user-chosen Preview; released on an explicit mode click.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/editor/EditorSurface.tsx",
-          "hash": "158c438360825452f912"
-        }
-      ],
-      "at": "2026-12-02T13:57:15.7828846+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "WalkLimits now also has max_entries=1_000_000 shared across roots and decremented per entry read (walk.rs:105,171); stack guarded at max_dirs (walk.rs:192). REV-4 closed.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk.rs",
-          "hash": "a48b4421c907591851a9"
-        }
-      ],
-      "at": "2026-12-02T14:25:25.537373+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "both commands validate roots against AppState workspace roots before begin(); explorer_cancel is bounded by MAX_EARLY_CANCELS=256.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk_commands.rs",
-          "hash": "e2e2ead79281f62c72a5"
-        }
-      ],
-      "at": "2026-12-02T14:25:25.563327+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "walk_root shares max_dirs/max_entries across roots; WalkStop::Limit sets truncated and breaks out of the remaining roots.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk.rs",
-          "hash": "a48b4421c907591851a9"
-        }
-      ],
-      "at": "2026-12-02T14:25:59.1212082+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "explorer_files/explorer_find validate_roots against AppState.config workspaces, then spawn_blocking the walk; explorer_cancel keeps a bounded early-cancel deque.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk_commands.rs",
-          "hash": "e2e2ead79281f62c72a5"
-        }
-      ],
-      "at": "2026-12-02T14:25:59.1407208+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "rawAfterReveal pins mode to raw after a search reveal; it is cleared only by the surface\u0027s own setMode, which the workspace strip path never calls.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/editor/EditorSurface.tsx",
-          "hash": "158c438360825452f912"
-        }
-      ],
-      "at": "2026-12-02T14:28:52.178795+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "EditorStage is passed mode but not onModeChange (App.tsx:1084-1085), so the workspace strip\u0027s Raw/Preview buttons update editorModes but cannot clear the reveal pin.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "2a7f3bcbcf6a68f52fd3"
-        }
-      ],
-      "at": "2026-12-02T14:28:52.2025973+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "pre-begin cancels live in a VecDeque capped at MAX_EARLY_CANCELS=256, so the registry no longer grows without bound.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk_commands.rs",
-          "hash": "e2e2ead79281f62c72a5"
-        }
-      ],
-      "at": "2026-12-02T14:28:52.2217828+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "the walk is bounded by max_dirs, max_entries_per_dir, max_entries and a stack cap; binary files are sniffed (8 KB) before the rest is read and are not charged to the text budget.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk.rs",
-          "hash": "a48b4421c907591851a9"
-        }
-      ],
-      "at": "2026-12-02T14:28:52.2450024+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "mode is raw only while a reveal is pending, or (uncontrolled) while pinned; a controlled workspace tab honours the owner\u0027s mode after the reveal clears (REV-8 fixed).",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/editor/EditorSurface.tsx",
-          "hash": "75db67bf8046e19fa8e4"
-        }
-      ],
-      "at": "2026-12-02T14:44:53.5378764+00:00",
-      "runs": [
-        "20261202-091102"
-      ]
-    },
-    {
-      "text": "walk_root always prunes HIDDEN_NAMES via hidden(); there is no show_hidden parameter yet, so dot/Windows-hidden entries are currently included.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk.rs",
-          "hash": "a48b4421c907591851a9"
-        }
-      ],
-      "at": "2026-12-02T16:30:32.5651027+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "find_in_roots_with_limits sets truncated=true as soon as hits.len() reaches the match cap (false positive when exactly 200 match); index_roots_with_limits does the same at the index cap.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk.rs",
-          "hash": "a48b4421c907591851a9"
-        }
-      ],
-      "at": "2026-12-02T16:30:32.605471+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "explorer_files/explorer_find take roots\u002Brequest_id (find also term); adding show_hidden means updating src/api/explorer.ts, the finder hooks and their tests.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk_commands.rs",
-          "hash": "e2e2ead79281f62c72a5"
-        }
-      ],
-      "at": "2026-12-02T16:30:32.6280552+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "the index walk starts as soon as the surface opens (enabled=true); R7 requires no walk for a blank query, so gate it on the first non-blank query.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/finder/useQuickOpen.ts",
-          "hash": "6a78c02c27d28102463a"
-        }
-      ],
-      "at": "2026-12-02T16:30:32.6541594+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "filterFileRows already applies the 200 cap after filtering and is case-insensitive literal over the relative path (which includes the file name).",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/finder/rows.ts",
-          "hash": "2467c641d5f6154e75f4"
-        }
-      ],
-      "at": "2026-12-02T16:30:32.7766503+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "the truncated note always says \u0022Showing the first 200 matches.\u0022 even when a byte cap stopped it with fewer matches.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/finder/WorkspaceSearch.tsx",
-          "hash": "c3bc54294df3553c477e"
-        }
-      ],
-      "at": "2026-12-02T16:30:32.794242+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "the Files header Show hidden button is per-panel local state in useExplorer, not an app-wide setting.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/ExplorerPanel.tsx",
-          "hash": "cf8a732bec2de7acc6e7"
-        }
-      ],
-      "at": "2026-12-02T16:30:32.8547623+00:00",
-      "runs": [
-        "20261202-161453"
       ]
     },
     {
@@ -484,22 +35,6 @@
       ]
     },
     {
-      "text": "The design puts WalkCommands at src-tauri/src/features/explorer/walk_commands.rs.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk_commands.rs",
-          "hash": "e2e2ead79281f62c72a5"
-        }
-      ],
-      "at": "2026-12-02T16:33:28.3099623+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
       "text": "The design puts CoreWalkTests at src-tauri/tests/explorer_find.rs.",
       "role": "architect",
       "stage": "Design",
@@ -511,54 +46,6 @@
         }
       ],
       "at": "2026-12-02T18:31:37.9166564+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "The design puts ExplorerApiTests at src/api/explorer.test.ts.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/api/explorer.test.ts",
-          "hash": "55dd4581a90a236df8f1"
-        }
-      ],
-      "at": "2026-12-02T16:33:28.3704901+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "The design puts QuickOpenData at src/features/finder/useQuickOpen.ts.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/finder/useQuickOpen.ts",
-          "hash": "6a78c02c27d28102463a"
-        }
-      ],
-      "at": "2026-12-02T16:33:28.3908807+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "The design puts WorkspaceSearchData at src/features/finder/useWorkspaceSearch.ts.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/finder/useWorkspaceSearch.ts",
-          "hash": "6eb265ece80850e06949"
-        }
-      ],
-      "at": "2026-12-02T16:33:28.4146046+00:00",
       "runs": [
         "20261202-161453"
       ]
@@ -591,246 +78,6 @@
         }
       ],
       "at": "2026-12-02T18:31:37.993496+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "The design puts FinderRows at src/features/finder/rows.ts.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/finder/rows.ts",
-          "hash": "2467c641d5f6154e75f4"
-        }
-      ],
-      "at": "2026-12-02T16:33:28.4698153+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "The design puts FinderStyles at src/features/finder/Finder.module.css.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/finder/Finder.module.css",
-          "hash": "9cae926b9e9200636d6d"
-        }
-      ],
-      "at": "2026-12-02T16:33:28.4871568+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "The design puts FinderWindowTests at src/features/finder/QuickOpen.test.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/finder/QuickOpen.test.tsx",
-          "hash": "fe46a8ee6039f9f6b22e"
-        }
-      ],
-      "at": "2026-12-02T16:33:28.5273274+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "The design puts SearchWindowTests at src/features/finder/WorkspaceSearch.test.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/finder/WorkspaceSearch.test.tsx",
-          "hash": "d57f71c4cb064b1ecf6f"
-        }
-      ],
-      "at": "2026-12-02T16:33:28.5463374+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "The design puts FinderRowTests at src/features/finder/rows.test.ts.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/finder/rows.test.ts",
-          "hash": "6e7720314d6c84cb1698"
-        }
-      ],
-      "at": "2026-12-02T16:33:28.5646108+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "The design puts AppFinderWiringTests at src/App.shortcuts.test.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/App.shortcuts.test.tsx",
-          "hash": "5296c63e182ee91f4812"
-        }
-      ],
-      "at": "2026-12-02T16:33:28.5831073+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "find_in_roots_with_limits stops at caps.matches immediately after pushing the hit, so exactly 200 matches currently sets truncated=true; needs one extra confirmation.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk.rs",
-          "hash": "a48b4421c907591851a9"
-        }
-      ],
-      "at": "2026-12-02T18:28:34.9006629+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "content search checks term.trim().is_empty() but matches with \u0060let needle_lower = term.to_lowercase();\u0060, so leading/trailing spaces currently change matching.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk.rs",
-          "hash": "a48b4421c907591851a9"
-        }
-      ],
-      "at": "2026-12-02T18:28:34.9178977+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "index_roots_with_limits\u0027 visitor returns \u0060files.len() \u003C limit\u0060, so exactly the index cap also sets truncated=true; needs one extra file confirmation.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/walk.rs",
-          "hash": "a48b4421c907591851a9"
-        }
-      ],
-      "at": "2026-12-02T18:28:34.9401874+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "hidden() reuses HIDDEN_NAMES case-insensitively and walk_root calls it at every depth for files and folders.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/mod.rs",
-          "hash": "a7feaaa8457c30edc127"
-        }
-      ],
-      "at": "2026-12-02T18:28:34.9598592+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "calls useQuickOpen(paths, true), so opening Ctrl\u002BP walks even with a blank query.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/finder/QuickOpen.tsx",
-          "hash": "7bcbcfa98c5602dc1091"
-        }
-      ],
-      "at": "2026-12-02T18:28:34.9801691+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "already accepts an \u0060enabled\u0060 flag and does no walk when false; QuickOpen can pass \u0060query.trim() !== \u0022\u0022\u0060 with no hook change.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/finder/useQuickOpen.ts",
-          "hash": "6a78c02c27d28102463a"
-        }
-      ],
-      "at": "2026-12-02T18:28:35.0002517+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "truncated note says \u0022Showing the first {RESULT_LIMIT} matches.\u0022 even when a byte budget stopped the search with fewer than 200 hits.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/finder/WorkspaceSearch.tsx",
-          "hash": "c3bc54294df3553c477e"
-        }
-      ],
-      "at": "2026-12-02T18:28:35.0208319+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "status still says \u0022No matches.\u0022 when data.truncated and no rows, which is false when the search was cut short.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/finder/WorkspaceSearch.tsx",
-          "hash": "c3bc54294df3553c477e"
-        }
-      ],
-      "at": "2026-12-02T18:28:35.0391896+00:00",
-      "runs": [
-        "20261202-161453"
-      ]
-    },
-    {
-      "text": "status still says \u0022No files match.\u0022 when data.truncated and no rows, which can be false when the index cap stopped the walk.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/finder/QuickOpen.tsx",
-          "hash": "7bcbcfa98c5602dc1091"
-        }
-      ],
-      "at": "2026-12-02T18:28:35.0614544+00:00",
       "runs": [
         "20261202-161453"
       ]
@@ -6402,6 +5649,758 @@
       "at": "2026-12-08T12:43:48.7834717+00:00",
       "runs": [
         "20261208-052411"
+      ]
+    },
+    {
+      "text": "browserApi mirrors the ten browser_* commands; browser-state carries {workspaceId,url,canBack,canForward,live,loading} camelCase.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/api/browser.ts",
+          "hash": "4e02e28db0e93735dba1"
+        }
+      ],
+      "at": "2026-12-08T13:07:39.3388393+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "open() is idempotent and creates the page at the saved url; navigate/back/forward set loading=true and a pending url before the native call.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/controller.rs",
+          "hash": "37ec78daf26fe404993a"
+        }
+      ],
+      "at": "2026-12-08T13:07:39.3572843+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "resolveAddress refuses non-web schemes before any native call, returns http:// for localhost/host:port and https:// for bare domains, and DuckDuckGo-encodes anything else.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/browserAddress.ts",
+          "hash": "6774a74b9f35efecbdef"
+        }
+      ],
+      "at": "2026-12-08T13:07:39.3745004+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "keeps a per-workspace Browser-tab selection for the session and one 60s timer per visited workspace; it is fed activeWorkspaceId=null whenever view!==\u0022app\u0022, and forgetWorkspace cancels the timer and calls browserApi.forget.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/useBrowserSessions.ts",
+          "hash": "ad2e98cf37d3ae8eac7d"
+        }
+      ],
+      "at": "2026-12-08T13:45:30.3474191+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "optional browserTabId appends the Browser tab after terminals/Console/editors; when it is the activeTabId the terminal Start/Stop/Restart actions are disabled.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/TabStrip.tsx",
+          "hash": "14ba82319decc4663433"
+        }
+      ],
+      "at": "2026-12-08T13:45:30.3629852+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "browserTabActive wins workspaceTabId, hides the terminals wrapper and the empty state, and passes browserObscured (palette/finders/git drawer/zen/dialogs) to WorkspaceBrowser; WorkspaceBrowser must stay code-split or App.explorer R12\u0027s 5s timeout tips over.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "6809b09b98becca7b59a"
+        }
+      ],
+      "at": "2026-12-08T13:45:30.3798561+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "R2 tests assert only browserApi.offload calls; no test of offload silence or terminal isolation.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/useBrowserSessions.test.tsx",
+          "hash": "ce0100f76ea3b1eaf75c"
+        }
+      ],
+      "at": "2026-12-08T14:04:28.9398344+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "only inline-refusal error is tested; no browse/native-load failure or unreachable-site error test.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/WorkspaceBrowser.test.tsx",
+          "hash": "4d1b2585f0f88435a8b6"
+        }
+      ],
+      "at": "2026-12-08T14:04:28.9543092+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "725 calls browserSessions.forgetWorkspace in handleDelete but no App test asserts it (App.test.tsx:228 only checks saveWorkspaces).",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "6809b09b98becca7b59a"
+        }
+      ],
+      "at": "2026-12-08T14:04:28.9734096+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "401-417 browserObscured lists palette/finders/drawer/dialogs/zen, but only zen is exercised at App level.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "6809b09b98becca7b59a"
+        }
+      ],
+      "at": "2026-12-08T14:04:28.9896949+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "no forget test, no navigate-failure test, and back/forward tests do not assert surface.navigate was called.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/browser.rs",
+          "hash": "ddc61e65b2c6d13c4e51"
+        }
+      ],
+      "at": "2026-12-08T14:04:29.0109325+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "160 A7 test checks tagName INPUT and button roles only, so it cannot tell Zest controls from native elements.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/WorkspaceBrowser.test.tsx",
+          "hash": "4d1b2585f0f88435a8b6"
+        }
+      ],
+      "at": "2026-12-08T14:04:29.0299859+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "\u0060gate_app_commands\u0060 wraps the whole generate_handler list and returns false for any invoke whose webview label starts with \u0060browser-\u0060; both capability files target webviews:[\u0022main\u0022] only.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "c4e2d0173f542d8687af"
+        }
+      ],
+      "at": "2026-12-08T14:04:52.9702025+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "report() writes hex(HMAC-SHA256(key, location.href)) \u002B \\u001f \u002B href into document.title; its only dedupe is \u0060if (url === last)\u0060, so alternating URLs report every call.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/script.rs",
+          "hash": "69264b78686da3784b84"
+        }
+      ],
+      "at": "2026-12-08T14:04:52.9864831+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "TitleChanged verifies the MAC, accepts only same-origin non-start http(s), then visits/replaces and publishes a browser-state with no throttle (title arm lines ~335-372).",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/controller.rs",
+          "hash": "37ec78daf26fe404993a"
+        }
+      ],
+      "at": "2026-12-08T14:04:53.0046319+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "new main-window consumer subscribes to browser-state, filters by workspaceId, and setState()s for every event (no debounce) -\u003E amplified re-renders.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/useWorkspaceBrowser.ts",
+          "hash": "8b1fdcc694ccfd3f6d27"
+        }
+      ],
+      "at": "2026-12-08T14:04:53.0222587+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "resolveAddress refuses every non-http(s)/about:blank scheme before any native call; bare hosts -\u003E http(local)/https; other text -\u003E encoded DuckDuckGo search.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/browserAddress.ts",
+          "hash": "6774a74b9f35efecbdef"
+        }
+      ],
+      "at": "2026-12-08T14:04:53.0385911+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "offload/forget/state do NOT call check_workspace_id (open/navigate/back/forward/reload/set_bounds/set_visible do); they only lookup so an over-long/unknown id cannot reach native.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/controller.rs",
+          "hash": "37ec78daf26fe404993a"
+        }
+      ],
+      "at": "2026-12-08T14:04:53.0561753+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "bounds come from getBoundingClientRect, backend SurfaceBounds::validate \u002B clamp_to_window enforce finite and in-window.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/useWorkspaceBrowser.ts",
+          "hash": "8b1fdcc694ccfd3f6d27"
+        }
+      ],
+      "at": "2026-12-08T14:04:53.0809925+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "visible is true for a live page whose url is about:blank (revealing is false), so setVisible(true) covers the HTML start overlay with the native about:blank page.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/useWorkspaceBrowser.ts",
+          "hash": "8b1fdcc694ccfd3f6d27"
+        }
+      ],
+      "at": "2026-12-08T14:18:11.6224568+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "ensure_live sets loading=false and CreateSurface{visible:true} on create/recreate, so open\u0027s reply is live but not loading until a Navigate event arrives.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/controller.rs",
+          "hash": "37ec78daf26fe404993a"
+        }
+      ],
+      "at": "2026-12-08T14:18:11.6468729+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "the browser-state listener calls setState on every event; the core emits one per valid pushState title report (no coalescing).",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/useWorkspaceBrowser.ts",
+          "hash": "8b1fdcc694ccfd3f6d27"
+        }
+      ],
+      "at": "2026-12-08T14:18:11.6659866+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "BrowserController::new spawns a single interval_flusher(16ms) thread; with_scheduler lets tests inject an immediate/manual scheduler. publish() coalesces to newest pending state, at most one scheduled flush.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/controller.rs",
+          "hash": "bb185bb72f071a815761"
+        }
+      ],
+      "at": "2026-12-08T14:32:50.0417928+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "injected reporter schedules reports through requestAnimationFrame behind a scheduled guard; pushState/replaceState/popstate/hashchange no longer report synchronously per call.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/script.rs",
+          "hash": "a183bef7c799462b6a56"
+        }
+      ],
+      "at": "2026-12-08T14:32:50.0634928+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "TitleChanged verifies the MAC, accepts only same-origin non-start http(s), then visits/replaces; publish() now coalesces (newest pending \u002B one scheduled flush, 16ms interval_flusher), SEC-1 fixed.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/controller.rs",
+          "hash": "bb185bb72f071a815761"
+        }
+      ],
+      "at": "2026-12-08T14:40:17.6436499+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "A7 test asserts tagName===\u0022INPUT\u0022 and role buttons, which a native \u003Cinput\u003E/\u003Cbutton\u003E also satisfies; it cannot distinguish Zest from native, and no test asserts package.json/package-lock declare zest-textbox/zest-button.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/WorkspaceBrowser.test.tsx",
+          "hash": "4d1b2585f0f88435a8b6"
+        }
+      ],
+      "at": "2026-12-08T17:51:50.8092771+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "popup refusal (on_new_window Deny) and download refusal (on_download false) are inline closures at lines 72-73 with no test anywhere in src-tauri/tests.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/tauri_surface.rs",
+          "hash": "8101d9707b5eb7490b81"
+        }
+      ],
+      "at": "2026-12-08T17:51:50.8256352+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "an open()/navigate() rejection sets error (lines 142-144, 205); no test rejects open/navigate to prove the R4/R3 unreachable-site error state.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/useWorkspaceBrowser.ts",
+          "hash": "8b1fdcc694ccfd3f6d27"
+        }
+      ],
+      "at": "2026-12-08T17:51:50.8428793+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "handleDelete calls browserSessions.forgetWorkspace at line 725; no App-level test asserts it and no core test covers controller.forget/close.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "6809b09b98becca7b59a"
+        }
+      ],
+      "at": "2026-12-08T17:51:50.8610321+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "browserObscured (line 401) correctly includes palette/finders/git drawer/zen/dialogs, but only the zen overlay path is tested in App.browser.test.tsx.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "6809b09b98becca7b59a"
+        }
+      ],
+      "at": "2026-12-08T17:51:50.8779722+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "both open() and navigate/back/forward/reload rejections set the single \u001Brror state via errorText; a successful apply() clears it (line 205, 203).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/useWorkspaceBrowser.ts",
+          "hash": "8b1fdcc694ccfd3f6d27"
+        }
+      ],
+      "at": "2026-12-08T17:55:11.3495379+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "handleDelete (line ~725) calls browserSessions.forgetWorkspace(a.id) before commit; that is the only forget path (useBrowserSessions.forgetWorkspace -\u003E browserApi.forget). App.browser.test.tsx \u0027A2: deleting a workspace...\u0027 covers it via the real Edit -\u003E Delete flow.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "6809b09b98becca7b59a"
+        }
+      ],
+      "at": "2026-12-08T18:03:32.2257383+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "builder wires \u0060.on_new_window(|_url,_features| NewWindowResponse::Deny)\u0060 and \u0060.on_download(|_webview,_event| false)\u0060 at lines 72-73; no runtime needed to prove wiring, so browser.rs a1_A1 test scans the source via include_str!.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/tauri_surface.rs",
+          "hash": "8101d9707b5eb7490b81"
+        }
+      ],
+      "at": "2026-12-08T18:10:33.1346561+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "visible now excludes the neutral about:blank start address, so the live native start page stays hidden behind the HTML start state (REV-1).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/useWorkspaceBrowser.ts",
+          "hash": "cfea723520864400e4ef"
+        }
+      ],
+      "at": "2026-12-08T18:18:31.2927053+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "a1_a_page_requested_popup_or_download_is_refused (line 786) include_str!-scans tauri_surface.rs for on_new_window NewWindowResponse::Deny and on_download false; deleting/flipping either fails the test (QA-9 closed).",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/browser.rs",
+          "hash": "2da1ea12fae0fb3926ed"
+        }
+      ],
+      "at": "2026-12-08T18:34:28.7195906+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "visible now requires !atStart (url != about:blank), so on a live about:blank start the hook sends setVisible(false) and keeps the native start page from covering the HTML start state (REV-1 fixed).",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/useWorkspaceBrowser.ts",
+          "hash": "cfea723520864400e4ef"
+        }
+      ],
+      "at": "2026-12-08T18:36:15.055263+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "the R1 start-state tests stub open with live:true/about:blank and assert setVisible(...,false) and never true (WorkspaceBrowser.test.tsx:73-84, useWorkspaceBrowser.test.tsx:106-114).",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/WorkspaceBrowser.test.tsx",
+          "hash": "e7edb45a04d0e374060a"
+        }
+      ],
+      "at": "2026-12-08T18:36:15.076668+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "A1 popup/download wiring is frozen by a1_a_page_requested_popup_or_download_is_refused (~line 786) which include_str!s tauri_surface.rs and asserts NewWindowResponse::Deny and on_download false; a3 tests cover the label gate, no-IPC script, HMAC and same-origin-only reports.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/browser.rs",
+          "hash": "2da1ea12fae0fb3926ed"
+        }
+      ],
+      "at": "2026-12-08T18:36:59.1409176+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "the A7 chrome test now pins ZestTextbox-module_textbox__/ZestButton-module_button__ classes and a second A7 test reads package.json\u002Bpackage-lock.json versions, so both QA-8/QA-13 are genuinely covered.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/WorkspaceBrowser.test.tsx",
+          "hash": "2894eb6a2f168534c918"
+        }
+      ],
+      "at": "2026-12-08T18:46:28.5550525+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "\u0060gate_app_commands\u0060 wraps the whole generate_handler list and returns false for any invoke whose webview label starts with \u0060browser-\u0060; both capability files target webviews:[\u0022main\u0022] only, so the child gets no IPC.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "c4e2d0173f542d8687af"
+        }
+      ],
+      "at": "2026-12-08T18:48:54.2044499+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "report() (146-153) writes hex(HMAC-SHA256(key, location.href)) \u002B \\u001f \u002B href into document.title; pushState/replaceState/popstate/hashchange are now coalesced to one requestAnimationFrame report behind a \u0060scheduled\u0060 guard (158-183), SEC-1 fixed; key lives only in the IIFE closure and is never exp\u2026",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/script.rs",
+          "hash": "a183bef7c799462b6a56"
+        }
+      ],
+      "at": "2026-12-08T18:48:54.2299176+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "publish() (440-455) keeps only the newest pending BrowserState and schedules at most one flush; interval_flusher (37-54) emits at most one browser-state per EMIT_INTERVAL=16ms (SEC-1); the only self.emit call is inside that job (447/451).",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/controller.rs",
+          "hash": "bb185bb72f071a815761"
+        }
+      ],
+      "at": "2026-12-08T18:48:54.3174919+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "TitleChanged (384-416) accepts a title only if parser_title_report\u0027s HMAC verifies for that exact URL AND the URL\u0027s origin equals the recorded page origin, so a page cannot spoof the address bar to another site (SEC-3).",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/controller.rs",
+          "hash": "bb185bb72f071a815761"
+        }
+      ],
+      "at": "2026-12-08T18:48:54.3598937+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "is_allowed_url (272-283) permits only http/https/about:blank and caps at MAX_URL=8192; browserAddress.ts mirrors the same scheme refusal before any native call.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/records.rs",
+          "hash": "82391ed5bb954d426664"
+        }
+      ],
+      "at": "2026-12-08T18:48:54.3855081+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "create builds the child with on_new_window Deny (72) and on_download false (73), on_navigation refuses non-web schemes (53-61), and clamp_to_window keeps the pane inside the window (146-152); frozen by browser.rs:786.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/tauri_surface.rs",
+          "hash": "8101d9707b5eb7490b81"
+        }
+      ],
+      "at": "2026-12-08T18:48:54.4014302+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "offload/forget/state do NOT call check_workspace_id (open/navigate/back/forward/reload/set_bounds/set_visible do); they are pure HashMap lookups, so an over-long/unknown id cannot reach native.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/controller.rs",
+          "hash": "bb185bb72f071a815761"
+        }
+      ],
+      "at": "2026-12-08T18:48:54.4197017+00:00",
+      "runs": [
+        "20261208-124426"
+      ]
+    },
+    {
+      "text": "is_allowed_url also accepts http(s)://tauri.localhost (the app origin); the browser-\u003Cn\u003E invoke gate plus main-only capabilities block every app/plugin command there, so a page navigating the child to the app origin gains no IPC.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/browser/tauri_surface.rs",
+          "hash": "8101d9707b5eb7490b81"
+        }
+      ],
+      "at": "2026-12-08T18:48:54.4364932+00:00",
+      "runs": [
+        "20261208-124426"
       ]
     }
   ]

@@ -20,6 +20,8 @@ import { explorerRoot, homeRowRoot } from "./features/explorer/root";
 import { relativePath } from "./features/explorer/relative";
 import { TabStrip } from "./features/terminals/TabStrip";
 import { TerminalHost } from "./features/terminals/TerminalHost";
+import { browserTabId, isBrowserTabId } from "./features/browser/browserTab";
+import { useBrowserSessions } from "./features/browser/useBrowserSessions";
 import { consoleExitAction, consoleId, consoleTitle, isConsoleId } from "./state/console";
 import {
   appButton,
@@ -48,7 +50,10 @@ import { matchShortcut, shortcutKeys } from "./shared/shortcuts";
 import type { PaletteAction } from "./features/command-palette/CommandPalette";
 import styles from "./App.module.css";
 
-// Optional panels and tool bodies are code-split so the initial view does not carry them (R5).
+// The browser pane is only built when its tab is in front, so its chrome is loaded on demand (R1).
+const WorkspaceBrowser = lazy(() =>
+  import("./features/browser/WorkspaceBrowser").then((m) => ({ default: m.WorkspaceBrowser })),
+);
 const ConsoleNav = lazy(() => import("./features/terminals/ConsoleNav").then((m) => ({ default: m.ConsoleNav })));
 const EditPane = lazy(() => import("./features/apps/EditPane").then((m) => ({ default: m.EditPane })));
 const GitDrawer = lazy(() => import("./features/git/GitDrawer").then((m) => ({ default: m.GitDrawer })));
@@ -144,6 +149,11 @@ export function App() {
 
   const apps = L.config?.apps;
   const app = apps?.find((a) => a.id === L.selectedAppId) ?? null;
+  // One Browser tab per workspace and the grace-delay offload lifecycle for each (R1, R2, A2).
+  // It is fed the workspace actually on screen, so an overlay never looks like leaving the tab.
+  const browserSessions = useBrowserSessions({
+    activeWorkspaceId: view === "app" ? (app?.id ?? null) : null,
+  });
   const showHome = view === "home" && (apps?.length ?? 0) > 0;
   // The workspace the git controller (and any branch or tag dialog it opens) belongs to.
   const gitAppId = view === "app" ? (app?.id ?? null) : null;
@@ -198,6 +208,7 @@ export function App() {
     if (owner) {
       // A workspace-owned file goes to its workspace's strip; the main area never shows the
       // global editor view for it (R1). The workspace's remembered selection points at it (R4).
+      browserSessions.clearBrowserTab(owner.id);
       setEditorSelection((m) => ({ ...m, [owner.id]: opened.id }));
       L.selectApp(owner.id);
       L.touchWorkspace(owner.id);
@@ -369,17 +380,41 @@ export function App() {
   // global view reads unowned, so an editor can only ever appear in one strip (R3, R4, A2).
   const ownership = useMemo(() => partitionTabs(editor.tabs, apps ?? []), [editor.tabs, apps]);
   const workspaceEditors = app ? editorsOf(ownership, app.id) : [];
-  // The one selected tab of the workspace on screen (R1): a still-open editor tab, else the
-  // Console group when a Console instance is selected, else the selected terminal.
+  // The workspace's Browser tab is in front when it is that workspace's selected tab (R1).
+  const browserTabActive = view === "app" && !!app && browserSessions.isBrowserTab(app.id);
+  // The one selected tab of the workspace on screen (R1): the Browser tab, else a still-open editor
+  // tab, else the Console group when a Console instance is selected, else the selected terminal.
   const workspaceTabId = app
-    ? selectedWorkspaceTab({
-        editorId: editorSelection[app.id] ?? null,
-        editorIds: workspaceEditors.map((t) => t.id),
-        consoleTabId: consoleId(app.id),
-        selectedTerminalId: L.selectedTerminalId,
-      })
+    ? browserTabActive
+      ? browserTabId(app.id)
+      : selectedWorkspaceTab({
+          editorId: editorSelection[app.id] ?? null,
+          editorIds: workspaceEditors.map((t) => t.id),
+          consoleTabId: consoleId(app.id),
+          selectedTerminalId: L.selectedTerminalId,
+        })
     : null;
   const onWorkspaceEditor = !!workspaceTabId && workspaceEditors.some((t) => t.id === workspaceTabId);
+  // A native child webview paints above the HTML, so any app overlay must hide it while it is up:
+  // a dialog, the palette, a finder, the git drawer, zen or a confirmation (A4). Hiding is not an
+  // offload; the live page keeps running underneath and reappears unchanged when the overlay closes.
+  const browserObscured =
+    paletteOpen ||
+    finderSurface !== null ||
+    finderOpen ||
+    gitTab !== null ||
+    zen ||
+    editing !== null ||
+    help ||
+    hakiriOpen ||
+    updateOpen ||
+    gitDialogs.dialog !== null ||
+    pendingSave !== null ||
+    pendingDelete !== null ||
+    pendingCloseConsole !== null ||
+    pendingSwitch !== null ||
+    L.restoreAppIds.length > 0 ||
+    L.closeRunning !== null;
   // The editor actions the workspace strip shows instead of Start/Stop/Restart while a file tab is
   // in front (R11): Save and Save as always, Raw/Preview only for a previewable, editable file.
   const activeEditorTab = onWorkspaceEditor ? (workspaceEditors.find((t) => t.id === workspaceTabId) ?? null) : null;
@@ -416,7 +451,9 @@ export function App() {
   // instance and its per-document state survive a switch to a terminal, Home or the empty state.
   // Its shortcuts stay live whenever the editor view is in front (even empty), so Ctrl+O still
   // opens a file there, while a focused terminal keeps its own keys.
-  const stageVisible = (view === "editor" && ownership.unowned.length > 0) || (view === "app" && onWorkspaceEditor);
+  const stageVisible =
+    ((view === "editor" && ownership.unowned.length > 0) || (view === "app" && onWorkspaceEditor)) &&
+    !browserTabActive;
   const stageActive = view === "editor" || (view === "app" && onWorkspaceEditor);
   const hasDocs = editor.tabs.length > 0;
   // A failed open is shown in the workspace only when the file belongs to that workspace and the
@@ -624,6 +661,7 @@ export function App() {
   };
   const openConsole = () => {
     if (!app) return;
+    browserSessions.clearBrowserTab(app.id);
     clearEditorSelection(app.id);
     L.openConsoleTab(app.id);
     hideGitTab();
@@ -637,6 +675,7 @@ export function App() {
     const relative = relativePath(folder, owning.root);
     if (relative === null) return;
     openApp(workspaceId);
+    browserSessions.clearBrowserTab(workspaceId);
     hideGitTab();
     L.addConsole(workspaceId, null, relative || null);
   };
@@ -682,6 +721,8 @@ export function App() {
     const ids = [...a.terminals.map((t) => t.id), ...consoleIdsOf(a.id)].filter((id) => isUp(L.stateOf(id)));
     if (ids.length) await L.stopAndWait(ids);
     setPendingDelete(null);
+    // Deleting a workspace must not leave its browser record or a live page behind (A2).
+    browserSessions.forgetWorkspace(a.id);
     await commit(apps.filter((x) => x.id !== a.id));
     setView("home");
   };
@@ -743,6 +784,7 @@ export function App() {
   /** Hide the console by selecting a terminal in the same app; the shell keeps running (R8). */
   const hideConsole = () => {
     if (!app) return;
+    browserSessions.clearBrowserTab(app.id);
     const first = app.terminals[0];
     if (first) L.selectTerminal(app.id, first.id);
   };
@@ -925,6 +967,7 @@ export function App() {
           homeActive={showHome}
           onSelectApp={openApp}
           onSelectTerminal={(a, t) => {
+            browserSessions.clearBrowserTab(a);
             clearEditorSelection(a);
             L.selectTerminal(a, t);
             L.touchWorkspace(a);
@@ -996,7 +1039,7 @@ export function App() {
                   </button>
                 </div>
               )}
-              {app.terminals.length === 0 && !onConsole && !onWorkspaceEditor ? (
+              {app.terminals.length === 0 && !onConsole && !onWorkspaceEditor && !browserTabActive ? (
                 <EmptyState
                   title="This workspace has no terminals."
                   buttonLabel="Add a terminal"
@@ -1011,11 +1054,18 @@ export function App() {
                 consoleState={consoleAgg}
                 editors={workspaceEditors}
                 activeTabId={workspaceTabId}
+                browserTabId={browserTabId(app.id)}
                 onCloseEditor={(id) => {
                   if (editorSelection[app.id] === id) clearEditorSelection(app.id);
                   void editor.close(id);
                 }}
                 onSelect={(tabId) => {
+                  if (isBrowserTabId(tabId)) {
+                    // The Browser tab wins the workspace's one selected tab (R1).
+                    browserSessions.selectBrowserTab(app.id);
+                    return;
+                  }
+                  browserSessions.clearBrowserTab(app.id);
                   if (workspaceEditors.some((t) => t.id === tabId)) {
                     // Selecting an editor tab clears the terminal/Console selection in this
                     // workspace by taking priority over it (R1).
@@ -1033,7 +1083,15 @@ export function App() {
                 onRestart={() => L.selectedTerminalId && L.actions.restart(app.id, L.selectedTerminalId)}
                 editorActions={editorActions}
               />
-              <div className={styles.termWrap} style={onWorkspaceEditor ? { display: "none" } : undefined}>
+              {browserTabActive && (
+                <Suspense fallback={null}>
+                  <WorkspaceBrowser key={app.id} workspaceId={app.id} active obscured={browserObscured} />
+                </Suspense>
+              )}
+              <div
+                className={styles.termWrap}
+                style={onWorkspaceEditor || browserTabActive ? { display: "none" } : undefined}
+              >
                 <div className={styles.termArea}>
                   {apps.flatMap((a) => [
                     ...a.terminals
@@ -1149,6 +1207,7 @@ export function App() {
             apps={apps}
             stateOf={L.stateOf}
             onSelectTerminal={(appId, terminalId) => {
+              browserSessions.clearBrowserTab(appId);
               clearEditorSelection(appId);
               L.selectTerminal(appId, terminalId);
               L.touchWorkspace(appId);

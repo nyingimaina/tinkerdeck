@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "The untrusted-page event flood is now bounded at both ends. In the core, the only place that calls the state emitter is the coalesced job in BrowserController::publish (src-tauri/src/features/browser/controller.rs:440-455): it stores only the newest state in `pending` and uses `scheduled.swap(true, AcqRel)` (line 442) so a burst queues at most one flush; the production scheduler is a single background thread that sleeps EMIT_INTERVAL = 16ms before each job (lines 31, 37-58, installed by new() at line 81), so a page can drive at most one main-window `browser-state` event per ~16ms regardless of how many reports it sends, and the trailing flush always carries the newest address. No other code path calls `self.emit` (grep: only the clone at line 447 inside that job). At the source, the injected reporter now defers pushState/replaceState/popstate/hashchange to a single requestAnimationFrame report behind a `scheduled` guard (src-tauri/src/features/browser/script.rs:159-180), so the page no longer writes a fresh signed title per call. The regression test sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call (src-tauri/tests/browser.rs:825) fires 200 alternating signed reports and asserts zero synchronous emissions, exactly one queued flush, one event carrying the newest address; sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame (line 890) asserts the script schedules instead of reporting per call. This removes the unbounded IPC/re-render resource-hog that USR-003 forbids."
+    }
+  ]
+}

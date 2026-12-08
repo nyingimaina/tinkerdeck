@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "The untrusted page's event stream stays bounded. In the core, the only path that calls the state emitter is the coalesced job in BrowserController::publish (controller.rs:440-455): it keeps only the newest pending BrowserState and uses scheduled.swap(true, AcqRel) so a burst queues at most one flush, and the production interval_flusher (controller.rs:31,37-58, installed by new() at controller.rs:81) sleeps EMIT_INTERVAL=16ms before each emission, so src/features/browser/useWorkspaceBrowser.ts:90 receives at most one browser-state event per ~16ms. At the source, script.rs:154-183 defers pushState/replaceState/popstate/hashchange to a single requestAnimationFrame report behind a `scheduled` guard. src-tauri/tests/browser.rs:900 (sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call) and :965 prove 200 alternating reports queue exactly one flush emitting the newest address. The security surface of this revision was re-checked: only http/https/about:blank are navigated (records.rs:272-283 is_allowed_url, enforced before every native call at controller.rs:129,365,378,399 and on_navigation at tauri_surface.rs:53-61), popups are denied and downloads refused (tauri_surface.rs:72-73, test browser.rs:786), workspace id/URL lengths and non-finite bounds are refused before any native call (controller.rs:458-481, surface.rs:22-34) and bounds are clamped to the window (tauri_surface.rs:146-152), the untrusted browser-<n> child webview is refused every app command (lib.rs:81-96 gate, test browser.rs:292) and both capability files target webviews:[\"main\"] only (default.json/notifications.json), the CSP is set with no unsafe-eval (tauri.conf.json:26), and the title-report channel is HMAC-signed with a same-origin-only check (script.rs:213-224, controller.rs:384-416, test browser.rs:237). No secret, unsafe block, child process or dangerous HTML sink exists in the browser feature."
+    }
+  ]
+}

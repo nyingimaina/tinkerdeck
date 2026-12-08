@@ -1,0 +1,61 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/features/browser/useBrowserSessions.test.tsx",
+      "line": 51,
+      "evidence": "The R2 suite only asserts the offload timer: api.offload is or is not called (lines 51-99). No test rejects browserApi.offload to prove no dialog, banner or error is shown (R2 acceptance 4), and no test asserts that offloading A leaves a running terminal, B's terminals, B's editor or B's browser untouched (R2 acceptance 5 and the 'offload must not stop or affect a running terminal in the same workspace' edge case). App.browser.test.tsx mocks startTerminal/stopTerminal but never asserts them around an offload, and WorkspaceBrowser.test.tsx only checks that offload is not called.",
+      "description": "R2's silent-offload and offload-isolation acceptance lines, and its running-terminal edge case, have no test at all; an offload that popped an error or disturbed a terminal would not fail any test."
+    },
+    {
+      "cites": "R4",
+      "severity": "blocking",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "line": 172,
+      "evidence": "The only error-state test is the inline refusal of a non-web scheme (lines 172-193). No test makes browserApi.navigate/open reject, or simulates a failed/never-loading page, and asserts that the pane shows an error while the rest of the workspace stays usable. useWorkspaceBrowser.test.tsx likewise never rejects a navigate/open call (its only error assertion, line 165, is the same inline scheme refusal).",
+      "description": "The edge cases 'A site that cannot be reached shows an error state while the browser stays usable' (R4) and 'If the remembered address can no longer be reached, the pane shows a clear error while the rest of the workspace stays usable' (R3) are uncovered: a broken error state would not fail any test."
+    },
+    {
+      "cites": "A2",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 725,
+      "evidence": "handleDelete calls browserSessions.forgetWorkspace(a.id) at line 725, but no App-level test asserts it: App.test.tsx:228-237 checks only saveWorkspaces, and App.features.test.tsx:442-456 checks only stopTerminal. The useBrowserSessions test at line 109 calls forgetWorkspace directly, bypassing the existing delete flow. On the core side, BrowserController::forget (which closes a live webview) has no test in src-tauri/tests/browser.rs.",
+      "description": "A2 acceptance 2 (deleting a workspace through the existing delete flow removes its browser record and destroys a live webview) has no test: removing the forgetWorkspace call from handleDelete would leave every test green and leak the hidden page."
+    },
+    {
+      "cites": "A4",
+      "severity": "advisory",
+      "file": "src/App.tsx",
+      "line": 401,
+      "evidence": "browserObscured (lines 401-417) covers palette, finders, git drawer, zen and dialogs, but only the zen path is exercised at App level (App.browser.test.tsx:242). The A6 palette characterization test (App.browser.characterization.test.tsx:205) does not open the Browser tab, and no test asserts browserApi.setVisible(..., false) when a palette, finder, git drawer or dialog opens.",
+      "description": "Only zen proves the App-level overlay wiring; the other named overlays rely on the generic obscured prop and are not wired-verified."
+    },
+    {
+      "cites": "A7",
+      "severity": "advisory",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "line": 160,
+      "evidence": "The A7 test asserts address.tagName === 'INPUT' and the button roles/names only. A plain native <input> and <button> satisfy exactly these assertions, so swapping ZestTextbox/ZestButton for native elements would keep the test green. No Zest-specific class/data attribute or package.json assertion is made.",
+      "description": "The A7 test does not actually distinguish the mandated ZestTextbox/ZestButton from native input and button elements, so the USR-001/A7 requirement is only weakly proven."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src-tauri/tests/browser.rs",
+      "line": 755,
+      "evidence": "offload_destroys_the_page_but_keeps_the_address_and_history asserts the kept url and a fresh label, and the back/forward tests assert only the returned state url. No test asserts that controller.back/forward (or the reopen after offload) actually calls surface.navigate with the recorded address as a fresh GET, so 'each step is a fresh load of a recorded address' and 'a restore never resubmits a form' have no direct proof.",
+      "description": "Back/Forward perform their navigation only insofar as their returned state changes; the fresh-load call into the surface and the no-form-resubmit guarantee are not asserted."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/browser/tauri_surface.rs",
+      "line": 57,
+      "evidence": "The native adapter (Window::add_child + WebviewUrl::External, and its on_new_window/on_download denials) has no test. No test proves the pane is a native child webview rather than an iframe, that a frame-refusing site still displays (R4 acceptance 2), or that a page-requested popup/download is refused (A1 acceptance 2).",
+      "description": "The frame-refusal and popup/download guarantees live only in the untested Windows adapter; they are recorded here as advisory because exercising them needs a real window."
+    }
+  ],
+  "verifications": []
+}

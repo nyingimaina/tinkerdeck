@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/browser/controller.rs",
+      "line": 335,
+      "evidence": "The injected reporter dedupes only against the immediately previous href (src-tauri/src/features/browser/script.rs:146-153, `if (url === last)`), so a page that alternates two same-origin URLs through history.pushState/replaceState produces a fresh MAC'd title on every call. Each verified report becomes a history write and an uncoalesced publish in the TitleChanged arm (src-tauri/src/features/browser/controller.rs:335-372), and src-tauri/src/lib.rs:173-181 emits `browser-state` to the main webview for every one. This revision's new listener feeds each event straight into React state (src/features/browser/useWorkspaceBrowser.ts:86-95, `setState(next)`), so a single page opened under R4 can run `for(;;) history.pushState({}, '', i++%2?'/a':'/b')` and drive unbounded IPC traffic and main-window re-renders. No throttle, coalescing, or rate limit exists anywhere on the path (grep for coalesc/throttle/rate/debounce/last_emit in the browser feature is empty).",
+      "description": "An untrusted page controls an unbounded browser-state event stream that the trusted main window re-renders for every event, letting a site freeze/thrash the app UI (a resource hog on the low-spec machines USR-003 names, and the browser chrome stops being usable). Fix: coalesce/throttle emission at the core (emit at most once per animation frame or a small fixed interval, or only when the visible fields change) and/or debounce in useWorkspaceBrowser with a bounded trailing edge, then add a test that a tight alternating pushState loop does not emit one event per call."
+    }
+  ],
+  "verifications": []
+}

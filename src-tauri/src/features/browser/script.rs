@@ -151,19 +151,41 @@ const TEMPLATE: &str = r#"(function () {
       document.title = hex(hmac(utf8(url))) + sep + url;
     } catch (e) {}
   }
+  // Coalesce reports to at most one per animation frame, always for the newest address (SEC-1).
+  // A tight history.pushState/ replaceState loop otherwise writes a fresh signed title on every
+  // call and floods the trusted window with one event per call; here a whole burst becomes a single
+  // report on the next frame.
+  var scheduled = false;
+  function flush() {
+    scheduled = false;
+    report();
+  }
+  function schedule() {
+    if (scheduled) { return; }
+    scheduled = true;
+    try {
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(flush);
+      } else {
+        setTimeout(flush, 16);
+      }
+    } catch (e) {
+      scheduled = false;
+    }
+  }
   function wrap(original) {
     if (typeof original !== "function") { return original; }
     return function () {
       var result = original.apply(this, arguments);
-      try { report(); } catch (e) {}
+      try { schedule(); } catch (e) {}
       return result;
     };
   }
   try {
     history.pushState = wrap(history.pushState);
     history.replaceState = wrap(history.replaceState);
-    window.addEventListener("popstate", report);
-    window.addEventListener("hashchange", report);
+    window.addEventListener("popstate", schedule);
+    window.addEventListener("hashchange", schedule);
     report();
   } catch (e) {}
 })();"#;

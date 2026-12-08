@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "`visible` now excludes the neutral start address: useWorkspaceBrowser.ts:191-192 computes `atStart = state.url.toLowerCase() === START_ADDRESS` and `visible = active && !obscured && !atStart && !(revealing && !revealFallback)`, and the effect at 193-199 sends setPageVisible(visible), which issues browserApi.setVisible(workspaceId, false) via setPageVisible (lines 120-127). So when the core's open() reply is the real live about:blank page (controller.rs:300-345 still sets loading=false and CreateSurface{visible:true}), the hook now hides the native child instead of revealing it, and WorkspaceBrowser.tsx:104-108 renders the HTML start prompt over the hidden pane. Both R1 tests now drive that real reply (useWorkspaceBrowser.test.tsx:106-114 and WorkspaceBrowser.test.tsx:73-84 stub open with live:true/about:blank and assert setVisible(\"a\", false) and never setVisible(\"a\", true)). Ran vitest on src/features/browser plus App.browser.test.tsx, App.browser.characterization.test.tsx and TabStrip.test.tsx: 74 tests pass."
+    }
+  ]
+}

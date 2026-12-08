@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-8",
+      "status": "fixed",
+      "evidence": "WorkspaceBrowser.test.tsx:173-199 now asserts the rendered address field carries the ZestTextbox module class (address.className contains \"ZestTextbox-module_textbox__\") and each of Back/Forward/Reload carries the ZestButton module class (\"ZestButton-module_button__\"); a native <input>/<button> would not carry those classes, so swapping the Zest chrome for native controls now fails the test (A7 acceptance 1). A new test at WorkspaceBrowser.test.tsx:201-213 reads package.json and package-lock.json and asserts jattac.libs.web.zest-textbox (^0.5.6 / 0.5.6) and jattac.libs.web.zest-button (^1.9.1 / 1.9.1) are declared, so removing either declaration fails the test (A7 acceptance 2). Ran `npx vitest run src/features/browser/WorkspaceBrowser.test.tsx`: 14/14 pass, and the whole browser surface (8 files, 75 tests) passes."
+    },
+    {
+      "id": "QA-13",
+      "status": "fixed",
+      "evidence": "Same root cause as QA-8: the previously weak A7 test (which accepted native input/button) now pins the Zest packages' own module classes on the rendered controls (WorkspaceBrowser.test.tsx:173-199) and a second A7 test asserts both packages and their locked versions are declared in package.json and package-lock.json (WorkspaceBrowser.test.tsx:201-213). Both assertions are absent if the Zest chrome or its dependency declaration were replaced/removed, so A7 acceptance 1 and 2 are now proven by tests that would fail if broken. Verified green in the 14-test WorkspaceBrowser run and the full 75-test browser suite."
+    }
+  ]
+}

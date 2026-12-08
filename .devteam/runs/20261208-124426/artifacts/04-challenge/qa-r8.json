@@ -1,0 +1,42 @@
+{
+  "findings": [
+    {
+      "cites": "USR-001",
+      "severity": "blocking",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "line": 173,
+      "evidence": "The A7 test at lines 173-183 asserts address.tagName === \"INPUT\" and finds role=button by name; a plain native <input> and <button> satisfy both, so the test cannot fail if the Zest chrome were swapped for native controls (A7 acceptance 1). Nothing asserts the mandated packages: a search of every *.test.ts(x) for jattac.libs.web.zest-textbox / jattac.libs.web.zest-button returns nothing, and the only test that reads package.json dependencies for a Zest package is SidePane.test.tsx:36 (zest-responsive-layout). package.json:20,22 and package-lock.json declare the two packages, but removing those declarations would leave every test green (A7 acceptance 2). WorkspaceBrowser.tsx:9-10 imports the Zest components, but no test pins that import or the dependency.",
+      "description": "A7 / USR-001 is still unproven: the chrome test accepts native input/button elements, and no test asserts the Zest textbox and button packages are declared. A7 acceptance 1 (no native input or button) and acceptance 2 (package.json/package-lock declare the packages) have no test that would fail if broken."
+    },
+    {
+      "cites": "A4",
+      "severity": "advisory",
+      "file": "src/App.tsx",
+      "line": 401,
+      "evidence": "browserObscured (App.tsx:401-417) correctly ORs palette, finder, git drawer, zen, dialogs, help, hakiri, update and confirmations, and the hook's obscured path is tested generically (WorkspaceBrowser.test.tsx:241, useWorkspaceBrowser.test.tsx:230). But the only App-level overlay test is zen (App.browser.test.tsx:242); omitting the palette, finders, git drawer or a dialog from browserObscured would not fail any test.",
+      "description": "A4 acceptance 1 names dialogs, the command palette, finders, the git drawer and zen; only the zen wiring is proven end-to-end. Advisory breadth gap, not a broken acceptance line."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "Unreachable-site error states now have tests that fail if the error is not shown: WorkspaceBrowser.test.tsx:208-225 rejects api.navigate and asserts role=alert with the message while the address bar stays usable and a later success clears it (R4); WorkspaceBrowser.test.tsx:227-239 rejects api.open and asserts the restore error while a fresh address still navigates (R3); the hook is covered the same way at useWorkspaceBrowser.test.tsx:180-218. Ran npx vitest on these three files: 36 tests pass."
+    },
+    {
+      "id": "QA-3",
+      "status": "fixed",
+      "evidence": "App.browser.test.tsx:367-384 drives the real Edit Qonsol -> Delete workspace -> dialog Delete flow and asserts h.browser.forget is called with \"a1\" plus saveWorkspaces; removing browserSessions.forgetWorkspace(a.id) from handleDelete (App.tsx:725) would fail it. src-tauri/tests/browser.rs:847 a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record asserts controller.forget closes the live child webview. Both pass in the run above and are claimed in the core suite."
+    },
+    {
+      "id": "QA-8",
+      "status": "open",
+      "evidence": "Still only the inline scheme-refusal/A7 test at WorkspaceBrowser.test.tsx:173-183, which asserts tagName===\"INPUT\" and role=button; native input/button satisfy both. No test anywhere asserts jattac.libs.web.zest-textbox and jattac.libs.web.zest-button are declared in package.json/package-lock.json (grep of *.test.ts* for those names returns nothing). The code does import the Zest controls (WorkspaceBrowser.tsx:9-10) and package.json:20,22 declares them, but no test pins either, so A7 acceptance 1 and 2 could regress undetected."
+    },
+    {
+      "id": "QA-9",
+      "status": "fixed",
+      "evidence": "src-tauri/tests/browser.rs:786-813 a1_a_page_requested_popup_or_download_is_refused include_str!-scans tauri_surface.rs, requires .on_new_window( to contain NewWindowResponse::Deny and .on_download( to return false; deleting either call (Tauri defaults allow popups/downloads) or flipping the value fails the test."
+    }
+  ]
+}

@@ -14,12 +14,44 @@ use super::surface::{
     BrowserSurface, CreateSurface, SurfaceBounds, SurfaceEvent, SurfaceEventSink,
 };
 use parking_lot::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 /// How the core tells the window a workspace's state changed. The window's `browser-state` event
 /// carries exactly this value.
 pub type StateEmitter = Arc<dyn Fn(BrowserState) + Send + Sync>;
+
+/// How the core defers a coalesced emission. Production runs it on a timer (see
+/// [`interval_flusher`]); tests supply a manual queue so the coalescing is deterministic.
+pub type FlushScheduler = Arc<dyn Fn(Box<dyn FnOnce() + Send + Sync>) + Send + Sync>;
+
+/// The shortest gap between coalesced emissions: about one animation frame, so a page that floods
+/// in-page navigations cannot drive more main-window re-renders than a normal 60 Hz page (SEC-1).
+pub const EMIT_INTERVAL: Duration = Duration::from_millis(16);
+
+/// A single background thread that runs each scheduled flush after `interval`. The controller
+/// schedules at most one flush at a time, so a burst of page reports collapses into one emission of
+/// the latest state — a bounded stream with a bounded trailing edge. The thread exits when the
+/// returned scheduler (and with it the sender) is dropped.
+pub fn interval_flusher(interval: Duration) -> FlushScheduler {
+    let (tx, rx) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send + Sync>>();
+    let spawned = std::thread::Builder::new()
+        .name("browser-state-flush".into())
+        .spawn(move || {
+            while let Ok(job) = rx.recv() {
+                std::thread::sleep(interval);
+                job();
+            }
+        });
+    match spawned {
+        Ok(_) => Arc::new(move |job| {
+            let _ = tx.send(job);
+        }),
+        // A thread we cannot start must not silence the browser: run the flush inline instead.
+        Err(_) => Arc::new(|job| job()),
+    }
+}
 
 /// The label prefix every untrusted browser child webview is given. The window's invoke handler
 /// refuses every app command from a label with this prefix (A3), so a remote page can never reach
@@ -36,15 +68,32 @@ pub struct BrowserController {
     store: Mutex<BrowserStore>,
     surface: Arc<dyn BrowserSurface>,
     emit: StateEmitter,
+    /// The latest state waiting to be emitted; only the newest one survives a burst.
+    pending: Arc<Mutex<Option<BrowserState>>>,
+    /// True while a flush is already scheduled, so a burst only ever queues one.
+    scheduled: Arc<AtomicBool>,
+    schedule: FlushScheduler,
     next_label: AtomicU64,
 }
 
 impl BrowserController {
     pub fn new(surface: Arc<dyn BrowserSurface>, emit: StateEmitter) -> Self {
+        Self::with_scheduler(surface, emit, interval_flusher(EMIT_INTERVAL))
+    }
+
+    /// Build a controller with an explicit flush scheduler (tests use a manual queue).
+    pub fn with_scheduler(
+        surface: Arc<dyn BrowserSurface>,
+        emit: StateEmitter,
+        schedule: FlushScheduler,
+    ) -> Self {
         BrowserController {
             store: Mutex::new(BrowserStore::new()),
             surface,
             emit,
+            pending: Arc::new(Mutex::new(None)),
+            scheduled: Arc::new(AtomicBool::new(false)),
+            schedule,
             next_label: AtomicU64::new(1),
         }
     }
@@ -384,8 +433,25 @@ impl BrowserController {
         self.publish(state);
     }
 
+    /// Emit the latest state, coalesced (SEC-1). A page can drive many in-page navigations in one
+    /// burst; keeping only the newest pending state and scheduling at most one flush bounds the
+    /// event stream to one emission per [`EMIT_INTERVAL`] and always settles on the newest state, so
+    /// an untrusted page cannot flood the trusted main window with one re-render per report.
     fn publish(&self, state: BrowserState) {
-        (self.emit)(state);
+        *self.pending.lock() = Some(state);
+        if self.scheduled.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let pending = self.pending.clone();
+        let scheduled = self.scheduled.clone();
+        let emit = self.emit.clone();
+        let job: Box<dyn FnOnce() + Send + Sync> = Box::new(move || {
+            scheduled.store(false, Ordering::Release);
+            if let Some(state) = pending.lock().take() {
+                emit(state);
+            }
+        });
+        (self.schedule)(job);
     }
 }
 

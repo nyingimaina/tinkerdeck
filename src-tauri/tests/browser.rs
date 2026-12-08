@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use tinkerdeck_lib::features::browser::controller::BrowserController;
+use tinkerdeck_lib::features::browser::controller::{BrowserController, FlushScheduler};
 use tinkerdeck_lib::features::browser::records::{
     BrowserState, BrowserStore, MAX_HISTORY, MAX_RECORDS, MAX_URL, MAX_WORKSPACE_ID, START_URL,
 };
@@ -107,8 +107,39 @@ fn controller() -> (
     let sink = states.clone();
     let emit = Arc::new(move |state: BrowserState| sink.lock().unwrap().push(state));
     let surface_trait: Arc<dyn BrowserSurface> = Arc::new(surface.clone());
-    let controller = Arc::new(BrowserController::new(surface_trait, emit));
+    // Run every flush immediately: these tests check the store synchronously and do not need the
+    // trailing-edge coalescing that the dedicated SEC-1 test below exercises.
+    let immediate: FlushScheduler = Arc::new(|job| job());
+    let controller = Arc::new(BrowserController::with_scheduler(
+        surface_trait,
+        emit,
+        immediate,
+    ));
     (controller, surface, states)
+}
+
+type FlushJobs = Arc<Mutex<Vec<Box<dyn FnOnce() + Send + Sync>>>>;
+
+fn controller_with_manual_flush() -> (
+    Arc<BrowserController>,
+    FakeSurface,
+    Arc<Mutex<Vec<BrowserState>>>,
+    FlushJobs,
+) {
+    let surface = FakeSurface::default();
+    let states = Arc::new(Mutex::new(Vec::new()));
+    let sink = states.clone();
+    let emit = Arc::new(move |state: BrowserState| sink.lock().unwrap().push(state));
+    let surface_trait: Arc<dyn BrowserSurface> = Arc::new(surface.clone());
+    let jobs: FlushJobs = Arc::new(Mutex::new(Vec::new()));
+    let queue = jobs.clone();
+    let schedule: FlushScheduler = Arc::new(move |job| queue.lock().unwrap().push(job));
+    let controller = Arc::new(BrowserController::with_scheduler(
+        surface_trait,
+        emit,
+        schedule,
+    ));
+    (controller, surface, states, jobs)
 }
 
 fn key_from_script(script: &str) -> String {
@@ -752,6 +783,36 @@ fn bounds_must_be_finite_and_are_clamped_to_the_window() {
 }
 
 #[test]
+fn a1_a_page_requested_popup_or_download_is_refused() {
+    // A1 acceptance 2: an untrusted page may not open a popup or trigger a download the app would
+    // write. A live child webview cannot be created without a window, so this freezes the native
+    // adapter's builder wiring: a popup is answered with NewWindowResponse::Deny and the download
+    // handler returns false. Deleting either call (so Tauri's defaults allow popups and downloads)
+    // or flipping the value makes this test fail.
+    let source = include_str!("../src/features/browser/tauri_surface.rs");
+
+    let popup = source
+        .split(".on_new_window(")
+        .nth(1)
+        .expect("the child-webview builder handles page-requested popups");
+    let popup_handler = &popup[..popup.find(')').expect("the popup handler is closed")];
+    assert!(
+        popup_handler.contains("NewWindowResponse::Deny"),
+        "a page-requested popup is denied, not allowed: {popup_handler}"
+    );
+
+    let download = source
+        .split(".on_download(")
+        .nth(1)
+        .expect("the child-webview builder handles page-requested downloads");
+    let download_handler = &download[..download.find(')').expect("the download handler is closed")];
+    assert!(
+        download_handler.contains("false"),
+        "a page-requested download is refused, not written: {download_handler}"
+    );
+}
+
+#[test]
 fn offload_destroys_the_page_but_keeps_the_address_and_history() {
     let (controller, surface, _states) = controller();
     controller.open("ws", bounds()).expect("open the browser");
@@ -780,6 +841,144 @@ fn offload_destroys_the_page_but_keeps_the_address_and_history() {
     let created = surface.last_created().expect("created again");
     assert_ne!(created.label, label, "a fresh webview label is used");
     assert_eq!(created.url, "https://example.com/a");
+}
+
+#[test]
+fn a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record() {
+    // A2: deleting a workspace through the existing flow must destroy its webview if one is live
+    // and drop the record, so no hidden page or browser state is left behind.
+    let (controller, surface, _states) = controller();
+    controller.open("ws", bounds()).expect("open the browser");
+    let label = surface.last_created().expect("created").label;
+    surface.fire(
+        &label,
+        SurfaceEvent::Navigate {
+            url: "https://example.com/a".into(),
+        },
+    );
+    surface.fire(
+        &label,
+        SurfaceEvent::LoadFinished {
+            url: "https://example.com/a".into(),
+        },
+    );
+    assert!(
+        controller.state("ws").live,
+        "the page is live before delete"
+    );
+
+    let state = controller.forget("ws");
+    assert!(!state.live, "a forgotten workspace has no live page");
+    assert!(
+        surface.closed.lock().unwrap().contains(&label),
+        "forgetting a workspace closes its live child webview"
+    );
+
+    // The record is gone, so state is the neutral offscreen default again.
+    let after = controller.state("ws");
+    assert!(!after.live);
+    assert_eq!(after.url, START_URL);
+
+    // Forgetting a workspace that was never opened, or already forgotten, is harmless and never
+    // disturbs another workspace's live page.
+    controller.open("other", bounds()).expect("open other");
+    let other = surface.last_created().expect("created other").label;
+    controller.forget("missing");
+    assert!(!surface.closed.lock().unwrap().contains(&other));
+    assert!(controller.state("other").live);
+}
+
+/// Run every flush queued by the controller, in order.
+fn run_flushes(jobs: &FlushJobs) {
+    let queued: Vec<_> = jobs.lock().unwrap().drain(..).collect();
+    for job in queued {
+        job();
+    }
+}
+
+#[test]
+fn sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call() {
+    // SEC-1/USR-003: a page controls the in-page navigation reports. A tight alternating
+    // pushState loop must not drive one trusted-window event (and re-render) per call; the core
+    // coalesces a whole burst into one emission of the newest state.
+    let (controller, surface, states, jobs) = controller_with_manual_flush();
+    controller.open("ws", bounds()).expect("open the browser");
+    let created = surface.last_created().expect("a webview is created");
+    let label = created.label.clone();
+    let key = key_from_script(&created.script);
+
+    surface.fire(
+        &label,
+        SurfaceEvent::Navigate {
+            url: "https://example.com/".into(),
+        },
+    );
+    surface.fire(
+        &label,
+        SurfaceEvent::LoadFinished {
+            url: "https://example.com/".into(),
+        },
+    );
+    // Drain the flushes queued by open and the first load so the burst starts clean.
+    run_flushes(&jobs);
+    states.lock().unwrap().clear();
+
+    for i in 0..200 {
+        let url = if i % 2 == 0 {
+            "https://example.com/a"
+        } else {
+            "https://example.com/b"
+        };
+        surface.fire(
+            &label,
+            SurfaceEvent::TitleChanged {
+                title: sign_report(&key, url),
+            },
+        );
+    }
+
+    assert!(
+        states.lock().unwrap().is_empty(),
+        "a report burst must not emit synchronously on every call"
+    );
+    assert_eq!(
+        jobs.lock().unwrap().len(),
+        1,
+        "200 alternating reports queue exactly one coalesced flush"
+    );
+
+    run_flushes(&jobs);
+    let emitted = states.lock().unwrap().clone();
+    assert_eq!(
+        emitted.len(),
+        1,
+        "the burst emits a single event, not one event per call"
+    );
+    assert_eq!(
+        emitted[0].url, "https://example.com/b",
+        "the coalesced event carries the newest address"
+    );
+    assert_eq!(controller.state("ws").url, "https://example.com/b");
+}
+
+#[test]
+fn sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame() {
+    // SEC-1: the reporter itself defers a whole synchronous pushState/replaceState loop to one
+    // report on the next animation frame instead of writing a fresh signed title per call.
+    let script = navigation_script("session-nonce");
+    assert!(script.contains("requestAnimationFrame"));
+    assert!(script.contains("function schedule()"));
+    assert!(script.contains("if (scheduled) { return; }"));
+    assert!(
+        script.contains("try { schedule(); } catch (e) {}"),
+        "the history wrappers schedule a coalesced report instead of reporting per call"
+    );
+    assert!(
+        !script.contains("try { report(); } catch (e) {}"),
+        "a history call must not write a fresh title synchronously"
+    );
+    assert!(script.contains("addEventListener(\"popstate\", schedule)"));
+    assert!(script.contains("addEventListener(\"hashchange\", schedule)"));
 }
 
 #[test]

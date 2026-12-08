@@ -1,0 +1,61 @@
+{
+  "findings": [
+    {
+      "cites": "USR-001",
+      "severity": "blocking",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "line": 164,
+      "evidence": "The only A7 test asserts `address.tagName === \"INPUT\"` and finds role=button by name; a native <input> and native <button> satisfy both, so the test cannot fail if the Zest chrome were replaced by native elements (A7 acceptance 1). No test in the project asserts package.json/package-lock.json declare jattac.libs.web.zest-textbox and jattac.libs.web.zest-button (A7 acceptance 2); a search of every *.test.ts(x) for those package names returns nothing. WorkspaceBrowser.tsx:9-10 imports the Zest components but nothing pins that import or the dependency.",
+      "description": "The Zest-control house rule (USR-001) and A7 are not actually proven: the A7 test only checks that an INPUT and role=buttons are rendered, which native elements also satisfy, and nothing asserts the mandated Zest packages are declared, so swapping the chrome to native inputs/buttons would pass every test."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/browser/tauri_surface.rs",
+      "line": 72,
+      "evidence": "A1 acceptance 2 ('A page-requested popup or download is refused and the pane stays usable') has no test at all. The refusal is the inline closures `.on_new_window(|_url,_features| NewWindowResponse::Deny)` and `.on_download(|_webview,_event| false)` at tauri_surface.rs:72-73. No test in src-tauri/tests mentions popup, new_window, NewWindowResponse, download, on_download; if both lines were deleted so popups and downloads are allowed, the full suite stays green.",
+      "description": "A security acceptance of A1 is unproven: popup and download refusal is untested, so a regression that allowed a page-requested popup or download to open/write would not fail any test."
+    },
+    {
+      "cites": "A4",
+      "severity": "advisory",
+      "file": "src/App.browser.test.tsx",
+      "line": 242,
+      "evidence": "A4 acceptance 1 names dialogs, the command palette, finders, the git drawer and zen. Only the zen overlay path is exercised at App level (lines 242-256); App.tsx:401 browserObscured also folds in palette/finder/git drawer/dialog states, but if any of those clauses were dropped no test would fail. The generic obscured mechanism is covered in WorkspaceBrowser.test.tsx:195-208.",
+      "description": "A4 acceptance 1 lists dialogs, palette, finders, git drawer and zen, but only zen is tested at App level; the wiring for the other overlays is unverified and could regress silently."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/features/browser/useBrowserSessions.test.tsx",
+      "line": 64,
+      "evidence": "R2 acceptance 2 says a quick return leaves the page 'as it was, with no fresh load and the same address and back/forward history'. The returning test only asserts that offload is not called; it does not assert the address, canBack/canForward or that no reload/fresh load happens on return, so a regression that recreated the page on a sub-grace return would not fail it.",
+      "description": "R2 acceptance 2 is only partly proven: the quick-return test checks that offload is skipped but not that the live page keeps its address, back/forward history and is not freshly loaded."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src/features/browser/WorkspaceBrowser.test.tsx",
+      "line": 210,
+      "evidence": "R5 edge case 'while a page is loading, the chrome stays usable and indicates loading, then settles' is only partly proven: the R3 skeleton tests show the styled skeleton during loading, but no test asserts the chrome's own loading indicator (WorkspaceBrowser.tsx:90-94 'Loading' role=status) or that Back/Forward/address bar remain usable while loading.",
+      "description": "R5's loading edge case is only partly covered: the skeleton is asserted, but the chrome's own loading indicator and the chrome staying usable mid-load are not tested."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "App.browser.test.tsx:270-302 rejects browserApi.offload, advances past the 60s grace, and asserts no role=alert, no role=dialog, window.alert/confirm uncalled, and the destination workspace still shown. App.browser.test.tsx:304-330 asserts only a1 is offloaded (never a2) and stopTerminal/stopAll/restartTerminal are uncalled while B's terminal stays visible. useBrowserSessions.test.tsx:93-106 proves offloading the left workspace leaves the other visited workspace's Browser live and selected."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "Still uncovered. The only browser error assertion is the inline non-web-scheme refusal (WorkspaceBrowser.test.tsx:172-193, useWorkspaceBrowser.test.tsx:157-168). No test mocks browserApi.open or browserApi.navigate to reject, so R4 'a site that cannot be reached shows an error state while the browser stays usable' and R3 'if the remembered address can no longer be reached the pane shows a clear error' would not fail any test even if the error path (useWorkspaceBrowser.ts:142-144, 205) were removed."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "Still uncovered. App.tsx:725 calls browserSessions.forgetWorkspace(a.id) inside handleDelete, but no App-level test asserts it: useBrowserSessions.test.tsx:124-135 calls forgetWorkspace directly, bypassing the delete flow, and App.test.tsx/App.features.test.tsx never touch it. On the core side, src-tauri/tests/browser.rs has no test for BrowserController::forget / a live-webview close (no 'forget' match anywhere in src-tauri/tests)."
+    }
+  ]
+}

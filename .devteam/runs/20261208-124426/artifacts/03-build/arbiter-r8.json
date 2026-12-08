@@ -1,0 +1,7 @@
+{
+  "ruling": "resolved",
+  "reason": "REV-2 is already fixed by SEC-1 coalescing, so USR-003 is satisfied. handle_event (controller.rs:420) routes every accepted report through publish (controller.rs:440-455), which keeps only the newest pending BrowserState behind scheduled.swap(true) and flushes at most one emission per EMIT_INTERVAL (16ms, controller.rs:31) via the interval_flusher started by new() (controller.rs:37-54, 81); the injected reporter also collapses a pushState/replaceState/popstate/hashchange burst into one requestAnimationFrame report (script.rs:154-183). sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call (browser.rs:900-962) proves 200 alternating reports queue exactly one flush emitting the newest address, so the event stream is bounded to a normal 60Hz page rather than one render per page report. The finding's cited controller.rs:335-372 is ensure_live/event_sink, not the emission path, so it describes pre-fix code that no longer exists.",
+  "route": "challenge",
+  "findingIds": ["REV-2"],
+  "amendments": []
+}

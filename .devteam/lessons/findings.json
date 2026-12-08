@@ -98,6 +98,24 @@
       ],
       "lastDescription": "The main window is granted the entire notification plugin API for a feature whose toast is raised from the Rust core. Remove \u0022notification:default\u0022 (the Rust-side show() needs no capability); if a webview permission is ever genuinely requir",
       "lastFile": "src-tauri/capabilities/default.json"
+    },
+    {
+      "rule": "A3",
+      "count": 2,
+      "runs": [
+        "20261208-052411"
+      ],
+      "lastDescription": "A3 requires that the untrusted page get no way to call the app, but the no-permission child webview still exposes the app\u0027s own IPC commands: a remote site opened in the Browser tab can start/stop terminals, read/write/delete arbitrary file",
+      "lastFile": "src-tauri/src/features/browser/tauri_surface.rs"
+    },
+    {
+      "rule": "A5",
+      "count": 1,
+      "runs": [
+        "20261208-052411"
+      ],
+      "lastDescription": "A5 acceptance 2 (\u0027No new Rust crate, Tauri plugin, capability file, CSP rule or application version is added; the two existing capability files are narrowed, not widened\u0027) is only half proven. The windows-\u003Ewebviews narrowing is tested, but ",
+      "lastFile": "src-tauri/tests/browser.rs"
     }
   ],
   "files": [
@@ -636,6 +654,33 @@
       ],
       "lastDescription": "R2\u0027s edge case \u0027the close control can be reached and operated with the keyboard alone\u0027 is only half-proven: the test proves keyboard operation after a programmatic focus, but nothing proves the control can be reached by keyboard, and the te",
       "lastRule": ""
+    },
+    {
+      "path": "src-tauri/src/features/browser/controller.rs",
+      "count": 1,
+      "runs": [
+        "20261208-052411"
+      ],
+      "lastDescription": "The page\u0027s own load-time navigation report is recorded as a new history entry, duplicating the current address (Back enabled on the first page) and wiping forward history after Back; the per-workspace address list the address bar and Back/F",
+      "lastRule": "A3"
+    },
+    {
+      "path": "src-tauri/tests/browser.rs",
+      "count": 1,
+      "runs": [
+        "20261208-052411"
+      ],
+      "lastDescription": "A5 acceptance 2 (\u0027No new Rust crate, Tauri plugin, capability file, CSP rule or application version is added; the two existing capability files are narrowed, not widened\u0027) is only half proven. The windows-\u003Ewebviews narrowing is tested, but ",
+      "lastRule": "A5"
+    },
+    {
+      "path": "src-tauri/src/features/browser/tauri_surface.rs",
+      "count": 1,
+      "runs": [
+        "20261208-052411"
+      ],
+      "lastDescription": "A3 requires that the untrusted page get no way to call the app, but the no-permission child webview still exposes the app\u0027s own IPC commands: a remote site opened in the Browser tab can start/stop terminals, read/write/delete arbitrary file",
+      "lastRule": "A3"
     }
   ],
   "absorbed": [
@@ -667,7 +712,8 @@
     "20261203-082226",
     "20261203-120656",
     "20261207-142415",
-    "20261207-160823"
+    "20261207-160823",
+    "20261208-052411"
   ],
   "promotionAsked": {}
 }

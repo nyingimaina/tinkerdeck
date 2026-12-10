@@ -31,7 +31,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
-CloseApplications=yes
+; closing is done by close-running.iss, which also handles the helpers Restart Manager cannot
+CloseApplications=no
 RestartApplications=no
 
 [Languages]
@@ -89,6 +90,8 @@ Filename: "{app}\{#CliExe}"; Parameters: "mcp uninstall"; Flags: runhidden; RunO
 ; Saved apps live in %APPDATA%\com.tinkerdeck.app and are deliberately kept on uninstall.
 Type: filesandordirs; Name: "{app}"
 
+#include "close-running.iss"
+
 [Code]
 // The earlier name registered its own Explorer entries; take them away so only one remains.
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -98,6 +101,7 @@ begin
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\LiteCommander.Edit');
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Applications\lite-commander.exe');
   end;
+  if CurStep = ssPostInstall then CloseRunningDone;
 end;
 
 function IsUpdateRun(): Boolean;

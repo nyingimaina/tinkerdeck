@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src/features/explorer/ExplorerPanel.tsx",
+      "line": 415,
+      "evidence": "Revision 1 is R1-R4 only (.devteam/series/f3fd2bf2.json: revision 1 = R1-R4, status Running for run 20261213-052629; revision 2 = R5-R7, status Pending, runId \"\"), yet the diff also builds revision 2. R6: new src/features/explorer/ExplorerMenu.tsx:31 (+ ExplorerMenu.module.css, ExplorerMenu.test.tsx) is rendered from ExplorerPanel.tsx:415 in place of the toolbar and the standalone Up/Show hidden buttons that were deleted at ExplorerPanel.tsx:412-429; App.explorer.test.tsx:148-153 and ExplorerPanel.test.tsx (openActions/clickAction) were rewritten to open that menu. R7: ExplorerPanel.module.css:14-50 turns the header into the 12.5px/11px Finder title and the .toolbar rules at ExplorerPanel.module.css:137 were removed. R5: src/features/apps/Sidebar.module.css:171 no longer has the border-left guide line. The developer report says so itself: \"Slice 2 of 2. Added the Files tree's single horizontal-ellipsis header menu (ExplorerMenu + CSS + tests)... The decorative 1px left guide line was removed from .filesBody\", and it lists R5/R6/R7 tests in the build report.",
+      "description": "The run is revision 1 of 2 and must build exactly R1-R4; R5-R7 are marked \"Still to come, not yours yet (do not build any of it now)\". This diff also delivers R5 (guide line removed), R6 (toolbar and Up/Show hidden replaced by the ExplorerMenu ellipsis menu, with the existing toolbar/menu tests rewritten) and R7 (Finder-style header), so the revision-1 commit contains deferred, user-untested behaviour and its tests. Remove the R5/R6/R7 implementation and test rewrites from this revision; they belong to revision 2."
+    }
+  ],
+  "verifications": []
+}

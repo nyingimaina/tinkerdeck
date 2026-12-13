@@ -1,0 +1,169 @@
+{
+  "summary": "This is revision 1 of 2 of a larger feature (R1 to R4). This is a presentation-only change to Tinkerdeck\u0027s sidebar Files tree, for the desktop user who browses a workspace\u0027s files while working. The sidebar becomes drag-resizable between 180px and 600px with the chosen width remembered across visits, the one open Files tree fills the sidebar\u0027s remaining height, only one Files tree (including Home) stays open at a time, the decorative 1px left guide line is removed while the 18px indent stays, the seven tree controls move from a wrapping toolbar into a single horizontal-ellipsis menu, and the header becomes a Finder-style title with the folder name primary and the context a muted prefix. No file operation, no file-system access and no quick-open or git view changes.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The Files tree under a workspace\u0027s Files row must no longer be capped at 280px; it must fill the vertical space the sidebar has left so far more file rows are visible before the list scrolls.",
+      "acceptance": [
+        "Opening a workspace whose Files tree holds more files than fit shows the tree occupying the sidebar\u0027s remaining height, with many more rows visible before a scrollbar is needed than today\u0027s handful",
+        "The tree\u0027s header and its horizontal-ellipsis menu stay visible and usable after the height change",
+        "On a short window the tree still yields space so the rest of the sidebar stays reachable by scrolling"
+      ],
+      "rationale": "Today the 280px cap, minus the header and the wrapping toolbar, leaves only a handful of files visible, so users must scroll constantly to find a file.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "When only a few files exist, filling the height does not add an empty inner scrollbar, and the sidebar still reaches the sections below",
+        "Collapsing the Files row and reopening it keeps the same large height",
+        "A very long file name still truncates with an ellipsis rather than wrapping to extra lines that eat the regained rows"
+      ],
+      "pitfalls": [
+        "Enlarging the tree must not make the other sidebar content unreachable or trap the user in a nested scroll"
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "Files tree height",
+          "attribute": "cap",
+          "op": "must-not",
+          "value": "280",
+          "unit": "px",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "The Files tree must give file and folder names more horizontal room by making the sidebar drag-resizable instead of a fixed 240px, so a user who widens the sidebar sees longer names instead of truncation.",
+      "acceptance": [
+        "After the user drags the sidebar wider, a file name that is truncated at the sidebar width is shown further, ideally in full, without the tree overflowing its column",
+        "Widening the sidebar narrows the main content area only by the width the user gave the sidebar and changes nothing else about the editor or main area"
+      ],
+      "rationale": "With a fixed 240px sidebar, an 18px indent and borders, only roughly 150-200px is left for a file name, so ordinary names are cut off and similar files are hard to tell apart.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A very long file name still truncates cleanly with an ellipsis instead of wrapping, clipping mid-character or forcing horizontal scrolling",
+        "Deeply nested folders still show their hierarchy clearly at the narrowest sidebar width",
+        "At the maximum sidebar width the editor still keeps usable room on a typical laptop screen"
+      ],
+      "pitfalls": [
+        "Widening the sidebar must not let tree rows overflow or overlap the main content",
+        "Changing the sidebar width must not re-read a folder or remount the open tree"
+      ],
+      "rules": [
+        "USR-002",
+        "USR-003"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R3",
+      "text": "A thin drag handle on the sidebar\u0027s right edge resizes the sidebar live between 180px and 600px, and the width the user chooses is remembered and restored on the next visit instead of the sidebar resetting to 240px.",
+      "acceptance": [
+        "Dragging the handle on the sidebar\u0027s right edge changes the sidebar width live and stops at 180px when dragged further in and at 600px when dragged further out",
+        "After the app is reloaded the sidebar reopens at the width the user last chose",
+        "With no stored width, or a stored width that is missing, corrupt or outside 180-600px, the sidebar opens at 240px",
+        "The width is written to storage only when a drag ends, not on every pixel of movement"
+      ],
+      "rationale": "The 240px width is a hard-coded constant today, so there is no way for a user with long names or a wide screen to trade some editor space for more room in the tree; a remembered, bounded handle makes that choice once and keeps it.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Dragging past the maximum clamps at 600px and past the minimum clamps at 180px rather than collapsing the sidebar",
+        "When browser storage is unavailable the sidebar still opens and resizes for the session at the default width, without an error",
+        "Collapsing and reopening the sidebar keeps the chosen width",
+        "A stored width that is not a number falls back to 240px instead of producing a broken layout"
+      ],
+      "pitfalls": [
+        "The handle must not interfere with the existing sidebar controls or hijack text selection while dragging",
+        "The new handle must not add a persistent global listener, timer or repeated storage write that outlives the drag"
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "sidebar width",
+          "attribute": "minimum",
+          "op": "equals",
+          "value": "180",
+          "unit": "px",
+          "scope": ""
+        },
+        {
+          "subject": "sidebar width",
+          "attribute": "maximum",
+          "op": "equals",
+          "value": "600",
+          "unit": "px",
+          "scope": ""
+        },
+        {
+          "subject": "sidebar width",
+          "attribute": "default",
+          "op": "equals",
+          "value": "240",
+          "unit": "px",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Only one Files tree may be open at a time: expanding a workspace\u0027s Files row automatically collapses whichever tree was open before it, and that includes the Home tree. The previously open tree is only hidden, not unmounted, so reopening it is instant and does not re-read the folder.",
+      "acceptance": [
+        "Expanding a different workspace\u0027s Files row while another tree is open closes the previous tree and opens the new one, leaving exactly one tree open",
+        "Opening a workspace tree while the Home tree is open closes Home, and opening Home closes the open workspace tree",
+        "Reopening a tree that was auto-collapsed shows its files immediately without re-reading the folder"
+      ],
+      "rationale": "Keeping up to ten trees open at once split the sidebar\u0027s spare height between them, so no tree could reliably use the taller space; one tree at a time lets the open tree get the whole remaining height while its previously loaded contents stay cached.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Expanding the Files row that is already open collapses it, leaving no tree open, without reloading the folder",
+        "An auto-collapsed tree remains in the sidebar as a closed Files row and can be reopened like any other",
+        "With exactly one tree open, the whole remaining sidebar height goes to it with no space split between trees"
+      ],
+      "pitfalls": [
+        "Auto-collapse must not throw away a tree\u0027s loaded contents or cause a folder re-read when it is reopened",
+        "The recalled-tree memory limit of at most ten mounted trees still applies and must not grow with use"
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "open Files tree",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "1",
+          "unit": "trees",
+          "scope": ""
+        },
+        {
+          "subject": "mounted Files tree",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "10",
+          "unit": "trees",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

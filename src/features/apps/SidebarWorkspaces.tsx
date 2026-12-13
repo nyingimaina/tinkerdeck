@@ -88,7 +88,7 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
           workspace Files row it mounts on the first expand and stays loaded while collapsed, so a
           closed row reads no folder again and counts as one of the ten open explorers (A2, R12). */}
       {onHome && (
-        <div className={styles.group}>
+        <div className={`${styles.group} ${homeMounted && homeOpen ? styles.groupOpen : ""}`}>
           <div className={`${styles.appRow} ${homeActive ? styles.selected : ""}`}>
             <button
               className={styles.chevron}
@@ -121,7 +121,10 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
         const filesMounted = !!fold.filesMounted;
         const filesOpen = !!fold.filesOpen;
         return (
-          <div key={workspace.id} className={styles.group}>
+          <div
+            key={workspace.id}
+            className={`${styles.group} ${!isCollapsed && filesMounted && filesOpen ? styles.groupOpen : ""}`}
+          >
             <div className={`${styles.appRow} ${workspace.id === selectedWorkspaceId ? styles.selected : ""}`}>
               <button
                 className={styles.chevron}

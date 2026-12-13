@@ -1,0 +1,230 @@
+{
+  "summary": "Make the Files tree in the app sidebar fill the vertical space the sidebar has to offer and let the user drag the sidebar wider, replace the tree's wrapping toolbar controls with a single horizontal-ellipsis menu so the tree starts higher and shows more files, and polish the tree header into a quiet, applesque, Finder-style title where the folder name is primary and the context a muted prefix. Today the tree is capped at 280px tall inside a fixed 240px column with an 18px indent, so only a handful of rows show and names truncate early; the always-on toolbar also wraps to two or three lines before the first file, and the header is a tiny, letter-spaced, all-caps stamped label. The change is presentational: the tree grows to the sidebar's remaining height, only one Files tree is open at a time (opening another auto-collapses the previous one, including Home), the sidebar gets a drag handle that resizes it within sane bounds and remembers the chosen width, the seven toolbar controls (New file, New folder, Rename, Move, Delete, Up, Show hidden) move into a horizontal-ellipsis menu built with the existing in-house menu pattern, and the header text becomes a Finder-style title with the folder name in normal case at about 12.5px, the context as a quiet muted prefix, and the slash between them softly dimmed or dropped. A stray 1px decorative line down the tree's left edge is also removed while the existing 18px indent is kept. The existing explorer and its actions stay as they are.",
+  "roles": [
+    "Signed-in desktop user browsing files in a workspace's sidebar Files row and dragging the sidebar edge to resize it"
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The Files tree under a workspace's Files row must no longer be held to 280px tall; it must fill the vertical space remaining in the sidebar so that far more file rows are visible before the list scrolls.",
+      "rationale": "The 280px cap leaves only a handful of files visible, so users must scroll constantly to find a file; the sidebar already fills the window as a flex child, so the open tree can use the space between its Files row and the bottom of the sidebar.",
+      "acceptance": [
+        "Opening a workspace whose Files tree holds more files than currently fit shows the tree occupying the sidebar's remaining height and far more rows at once than today's handful before a scrollbar is needed",
+        "The Files row that opens the tree stays visible above it and the tree's own rows scroll inside the tree rather than pushing that row out of view"
+      ],
+      "edgeCases": [
+        "On a short window the tree still yields vertical space to the rest of the sidebar rather than pushing other sections permanently out of reach",
+        "When only a few files exist, filling the height does not add a scrollbar inside the tree, and the sidebar's own scroll still reaches the sections below",
+        "Collapsing the Files row and reopening it preserves the larger height"
+      ],
+      "pitfalls": [
+        "Enlarging the tree must not make the other sidebar content unreachable or trap the user in a nested scroll"
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        { "subject": "Files tree height", "attribute": "cap", "op": "not", "value": "280", "unit": "px" }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "The Files tree must give file and folder names more horizontal room by making the sidebar drag-resizable instead of a fixed 240px, so a user who widens the sidebar sees longer names instead of truncation.",
+      "rationale": "With a fixed 240px sidebar, an 18px indent and a 1px border, only roughly 150-200px is left for a file name, so ordinary names are cut off and similar files are hard to tell apart.",
+      "acceptance": [
+        "After the user drags the sidebar wider, a file name that is currently truncated at the sidebar width is shown further, ideally in full, without the tree overflowing its column",
+        "The change applies to the Files tree inside the sidebar and does not narrow the editor or main content area beyond the width the user chose to give up"
+      ],
+      "edgeCases": [
+        "A very long file name still truncates cleanly with an ellipsis instead of wrapping, clipping mid-character or forcing horizontal scrolling",
+        "Deeply nested folders still show their hierarchy clearly at the narrowest sidebar width",
+        "At the maximum sidebar width the editor still keeps usable room on a typical laptop screen"
+      ],
+      "pitfalls": [
+        "Widening the sidebar must be bounded and reversible so small screens do not lose the main content area"
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": []
+    },
+    {
+      "id": "R3",
+      "text": "A thin drag handle on the sidebar's right edge resizes the sidebar live between 180px and 600px, and the width the user chooses is remembered and restored on the next visit instead of the sidebar resetting to 240px.",
+      "rationale": "The 240px width is a hard-coded constant today, so there is no way for a user with long names or a wide screen to trade some editor space for more room in the tree; a remembered, bounded handle makes that choice once and keeps it.",
+      "acceptance": [
+        "Dragging the handle on the sidebar's right edge changes the sidebar width live while staying within 180px and 600px",
+        "After the app is reloaded the sidebar reopens at the width the user last chose, and defaults to 240px when no width has been stored"
+      ],
+      "edgeCases": [
+        "Dragging past the maximum clamps at 600px and dragging past the minimum clamps at 180px rather than collapsing the sidebar",
+        "A stored width that is missing, corrupt or out of range falls back to the 240px default",
+        "Collapsing and reopening the sidebar keeps the chosen width"
+      ],
+      "pitfalls": [
+        "The new handle must not interfere with the existing sidebar controls or hijack text selection while dragging"
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        { "subject": "sidebar width", "attribute": "default", "op": "equals", "value": "240", "unit": "px" },
+        { "subject": "sidebar width", "attribute": "minimum", "op": "at-least", "value": "180", "unit": "px" },
+        { "subject": "sidebar width", "attribute": "maximum", "op": "at-most", "value": "600", "unit": "px" }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Only one Files tree may be open at a time: expanding a workspace's Files row automatically collapses whichever tree was open before it, and that includes the Home tree. The previously open tree is only hidden, not unmounted, so reopening it is instant and does not re-read the folder.",
+      "rationale": "Keeping up to ten trees open at once splits the sidebar's spare height between them, so no tree could reliably use the taller space; the developer chose one tree at a time so the open tree always gets the whole remaining height.",
+      "acceptance": [
+        "Expanding a different workspace's Files row while another tree is open closes the previous tree and opens the new one, leaving exactly one tree open",
+        "Opening a workspace tree while the Home tree is open closes Home, and opening Home closes an open workspace tree",
+        "Reopening a tree that was auto-collapsed shows its files immediately without re-reading the folder"
+      ],
+      "edgeCases": [
+        "Expanding the Files row that is already open does not collapse it or reload the folder",
+        "An auto-collapsed tree remains in the sidebar as a closed Files row and can be reopened like any other",
+        "With exactly one tree open, the full remaining sidebar height goes to it with no space split between trees"
+      ],
+      "pitfalls": [
+        "Auto-collapsing must not throw away a tree's loaded contents or cause a folder re-read when it is reopened",
+        "The recollected-tree memory limit (up to ten mounted trees) still applies and must not grow without bound"
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        { "subject": "open Files trees", "attribute": "count", "op": "at-most", "value": "1" },
+        { "subject": "mounted Files trees", "attribute": "count", "op": "at-most", "value": "10" }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "The Files tree must no longer draw the 1px vertical border line down its left edge; the line is removed for both workspace trees and the Home tree, while the existing 18px left indent is kept so hierarchy stays readable.",
+      "rationale": "The developer called the line ugly; it is a purely decorative border on the tree body with nothing depending on it, so it can be removed without changing the tree's behaviour or file operations. The developer confirmed the 18px indent stays.",
+      "acceptance": [
+        "No vertical border line is visible along the left edge of an open workspace Files tree or the Home tree",
+        "The tree's rows, nesting and text stay readable and correctly aligned after the line is removed, with the 18px indent unchanged"
+      ],
+      "edgeCases": [
+        "Deeply nested folders still show their hierarchy clearly with the line gone and the indent kept",
+        "The Home tree loses the line as well, not just workspace trees"
+      ],
+      "pitfalls": [
+        "Removing the line must not shift or clip the tree's rows or make file names any harder to read",
+        "Removing the decorative line must not accidentally remove or change the 18px left indent"
+      ],
+      "rules": ["USR-004"],
+      "facts": [
+        { "subject": "Files tree left border", "attribute": "width", "op": "equals", "value": "0", "unit": "px" },
+        { "subject": "Files tree left indent", "attribute": "size", "op": "equals", "value": "18", "unit": "px" }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "The Files tree must replace its always-on action buttons (New file, New folder, Rename, Move and Delete) and its Up and Show hidden controls with a single horizontal-ellipsis menu trigger in the tree header, so the tree spends no vertical space on a wrapping button row while all seven actions remain reachable from the menu.",
+      "rationale": "The always-on action buttons wrap to two or three lines in a 240px sidebar, so the developer called them ugly and said they eat up space; consolidating the tree's controls into a single horizontal-ellipsis trigger takes that space back while keeping every action, including Up and Show hidden, which the developer asked for explicitly.",
+      "acceptance": [
+        "Opening the Files tree shows the folder title and a single horizontal-ellipsis trigger in the header, with no wrapping row of buttons above the file rows, and the rows begin right under the title",
+        "Opening the horizontal-ellipsis menu lists New file, New folder, Rename, Move, Delete, Up and Show hidden, and each performs the same action it did as a toolbar control",
+        "Up appears in the menu only when the tree can climb to a parent folder, and Show hidden remains a toggle whose on/off state is visible in the menu"
+      ],
+      "edgeCases": [
+        "Actions that were disabled — while the tree is busy, when nothing is selected, or when there is no target folder — appear disabled in the menu instead of disappearing",
+        "At a top-level folder Up is absent from the menu rather than shown disabled, matching today's behaviour",
+        "Show hidden still shows and hides hidden files when toggled from the menu, and its current state is indicated (for example by a trailing check mark when hidden files are shown)",
+        "The menu closes on Escape or on a click outside it, matching the existing Utilities menu, and does not stay open while the user works in the tree"
+      ],
+      "pitfalls": [
+        "Moving an action into the menu must not drop it or change what it does; all seven must remain reachable and behave as before",
+        "The existing right-click context menu keeps its actions; the horizontal-ellipsis menu is for discoverability and must not remove or conflict with right-click",
+        "The menu must work without the jattac.libs.web.overflow-menu package, since it cannot be installed here (its published tarball lacks the dist/index.css it exports)",
+        "The header must still show the folder title, and the tree rows must start under the header rather than under a leftover toolbar"
+      ],
+      "rules": ["USR-004", "USR-006"],
+      "facts": []
+    },
+    {
+      "id": "R7",
+      "text": "The Files tree header must become a Finder-style title: the folder name is the primary title, shown in sentence case at about 12.5px in the normal text colour with a medium weight, while the app/context that precedes it is a quiet muted prefix at about 11px, with the slash between them softly dimmed or dropped. The header stays a single line beside the horizontal-ellipsis trigger and applies to both workspace trees and the Home tree.",
+      "rationale": "The developer called the header text ugly and asked for polish, an applesque look and a Finder-style title with the folder name primary and the context a quiet prefix; nothing tests that styling, so it can change safely in the same pass as the menu.",
+      "acceptance": [
+        "Opening a Files tree shows the folder name as the prominent title in sentence case, with the context as a smaller, quieter muted prefix before it, instead of today's 11px all-caps letter-spaced label",
+        "The folder title is about 12.5px in a medium weight in the normal text colour, the context about 11px muted, and any slash between them is softly dimmed or absent",
+        "The header still shows the same folder information beside the horizontal-ellipsis trigger at the right, the file rows still begin right under it, and the existing header-content tests still pass because they check the words rather than the styling"
+      ],
+      "edgeCases": [
+        "A long folder name truncates cleanly with an ellipsis instead of wrapping or overlapping the horizontal-ellipsis trigger",
+        "The Home tree header gets the same Finder-style treatment even though its context text differs from a workspace header",
+        "The folder name and the muted context stay visually distinct and legible at both the narrowest (180px) and widest (600px) sidebar width"
+      ],
+      "pitfalls": [
+        "Restyling must not remove the folder information or the menu trigger, or break the tests that assert the header words",
+        "Polishing the header must not reintroduce vertical bulk that eats the space freed by removing the toolbar (R6)",
+        "Dropping the slash must not run the context and folder name together into one unreadable phrase; the two must stay distinguishable"
+      ],
+      "rules": ["USR-004", "USR-006"],
+      "facts": []
+    }
+  ],
+  "outOfScope": [
+    "Redesigning the quick-open results or the git changes list (the developer confirmed the complaint is about the sidebar Files tree)",
+    "Adding, removing or changing the tree's actions, including New file, New folder, Rename, Move, Delete, Up or Show hidden",
+    "Redesigning the tree's per-row layout or reducing the 18px indent; horizontal room comes from the user widening the sidebar",
+    "Changing the tree's 18px left indent or otherwise restyling rows; the developer confirmed the indent stays, so only the decorative left border line is removed",
+    "Keeping more than one Files tree open at once (replaced by single-open auto-collapse)",
+    "Installing or depending on the jattac.libs.web.overflow-menu package, which is unusable in this project",
+    "A broader Apple-style redesign of the rest of the sidebar or the app; the applesque polish is scoped to the Files tree header only"
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "Dragging the sidebar edge updates the width live on every pointer move, and the chosen width is written to storage at most once per drag, when the drag ends.",
+      "acceptance": "A simulated drag with several pointer moves changes the width on each move, and exactly one localStorage write is recorded after the pointer is released."
+    },
+    {
+      "area": "reliability",
+      "statement": "A missing, non-numeric or out-of-range stored width never breaks startup: the sidebar opens at 240px and the bad value is replaced by the next completed drag.",
+      "acceptance": "With localStorage holding a value such as 'abc' or '1000', the sidebar opens at 240px; after a drag ends it stores the clamped width."
+    },
+    {
+      "area": "reliability",
+      "statement": "No pointer or window event listener or timer outlives a drag; resizing stops when the pointer is released or the window loses focus.",
+      "acceptance": "After releasing the pointer, further pointer moves do not change the width and no resize listener remains attached; blurring the window mid-drag also ends the drag cleanly."
+    },
+    {
+      "area": "accessibility",
+      "statement": "The horizontal-ellipsis menu in the tree header is operable from the keyboard: its trigger exposes the expanded state, opens with Enter or Space, moves focus into the menu, and closes on Escape.",
+      "acceptance": "Focusing the trigger and pressing Enter shows the menu; Escape closes it and returns focus to the trigger; menu items can be reached and activated with the keyboard."
+    }
+  ],
+  "risks": [
+    "Widening the sidebar or growing the tree could crowd out other sidebar sections or the main editing area, especially on small screens.",
+    "Single-open means a user can no longer keep two folders visible at once; switching folders always collapses the previous tree.",
+    "Moving the toolbar controls behind a single horizontal-ellipsis menu adds a click and hides them from users who do not discover the menu, though the existing right-click menu still offers the file actions.",
+    "The Finder-style title with a muted context prefix could reduce contrast or make the context hard to read against the sidebar background; it must stay legible.",
+    "A width remembered from a large monitor (up to 600px) is restored unchanged on a smaller laptop, where it takes a larger share of the window; the developer chose a fixed maximum with no window-relative limit."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Files tree: the file and folder explorer shown under a workspace's Files row in the sidebar.",
+    "Files row: the single collapsible row under a workspace that opens the Files tree.",
+    "Open tree: the one Files tree currently expanded in the sidebar; expanding another collapses it.",
+    "Sidebar width: the horizontal size of the sidebar, set by dragging its right-edge handle and remembered between visits.",
+    "Horizontal-ellipsis menu: the single trigger in the Files tree header that opens New file, New folder, Rename, Move, Delete, Up and Show hidden.",
+    "Tree header: the single line above the file rows showing the folder name as the primary title with the app/context as a quiet muted prefix beside the horizontal-ellipsis trigger.",
+    "Finder-style title: the header treatment where the folder name is the prominent title and the context a quieter muted prefix, mirroring macOS Finder's title hierarchy."
+  ],
+  "questions": [],
+  "coverage": [
+    { "topic": "users", "status": "assumed", "note": "Only the single signed-in desktop user browses and resizes their own sidebar; no distinct roles or permissions are involved." },
+    { "topic": "data", "status": "answered", "note": "The only new stored value is the chosen sidebar width in localStorage beside td.sidebarCollapsed, written once when a drag ends; the bounds (180-600px, default 240px) were decided by the builder." },
+    { "topic": "permissions", "status": "not-applicable", "note": "No new records or ownership rules are introduced." },
+    { "topic": "validation", "status": "answered", "note": "The drag is clamped to 180-600px with a fixed 600px maximum and no window-relative limit; a missing, corrupt or out-of-range stored width falls back to 240px." },
+    { "topic": "states", "status": "assumed", "note": "No new screens; the tree keeps its existing empty, loading and error behaviour, and the menu opens and closes like the existing Utilities menu." },
+    { "topic": "duplicates", "status": "not-applicable", "note": "No create or submit flow is involved." },
+    { "topic": "volume", "status": "answered", "note": "Only one Files tree is open at a time and it gets the whole remaining sidebar height; up to ten trees stay mounted in memory, so reopening is instant." },
+    { "topic": "deletion", "status": "not-applicable", "note": "No new delete behaviour; auto-collapse only hides a tree and never discards its loaded contents, and Delete stays an existing action in the menu." },
+    { "topic": "privacy", "status": "not-applicable", "note": "No personal or sensitive data is added." },
+    { "topic": "quality", "status": "assumed", "note": "Live resize with at most one storage write per drag, no listener or timer outliving the drag, a safe fallback for a bad stored value, and the menu follows the existing Utilities menu's keyboard and Escape/outside-click behaviour." }
+  ],
+  "assumptions": [
+    "Only a signed-in desktop user is involved; there are no roles to model.",
+    "The tree keeps its existing empty, loading and error behaviour; the height, menu and header changes add no new empty or error screens.",
+    "Dragging resizes the sidebar live with at most one storage write per drag, no pointer/window listener or timer outlives the drag, a missing or bad stored width falls back to 240px, and the menu follows the existing Utilities menu's keyboard and Escape/outside-click behaviour.",
+    "Revision 1 covers R1-R4 (height, drag-resize and remembered width, single-open); revision 2 covers R5-R7 (guide-line removal, horizontal-ellipsis menu, Finder-style header)."
+  ]
+}

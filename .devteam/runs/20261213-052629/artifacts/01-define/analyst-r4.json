@@ -1,0 +1,39 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "On a narrow window, a 600px-wide sidebar can cover most of the screen. Should the 600px maximum still apply as-is, or should the sidebar also stop before it takes too big a share of a narrow window?",
+    "why": "It decides whether the resize limit is the fixed 600px only, or also shrinks on a small window so the main area keeps usable room.",
+    "topic": "validation",
+    "options": [
+      {
+        "label": "Fixed 600px maximum, no window-relative limit",
+        "consequence": "The sidebar can be dragged to 600px even on a small window, exactly as requested; one simple clamp rule and fewer tests.",
+        "recommended": true
+      },
+      {
+        "label": "Also cap the sidebar at a share of the window on small screens",
+        "consequence": "The main area always keeps usable room, but the width rule is less simple and needs extra testing on narrow windows."
+      }
+    ]
+  },
+  "coverage": [
+    { "topic": "users", "status": "assumed", "note": "Only one signed-in desktop user browses and resizes their own sidebar; no distinct roles or permissions." },
+    { "topic": "data", "status": "assumed", "note": "The only new stored value is the chosen sidebar width (a number 180-600px) in localStorage beside td.sidebarCollapsed, written once when a drag ends." },
+    { "topic": "permissions", "status": "not-applicable", "note": "No new records or ownership rules are introduced." },
+    { "topic": "validation", "status": "open", "note": "" },
+    { "topic": "states", "status": "assumed", "note": "No new screens; the tree keeps its existing empty/loading/error behaviour, and a collapsed tree stays mounted-but-hidden." },
+    { "topic": "duplicates", "status": "not-applicable", "note": "No create or submit flow is involved." },
+    { "topic": "volume", "status": "assumed", "note": "One open tree gets the whole remaining sidebar height; up to ten trees stay mounted in memory." },
+    { "topic": "deletion", "status": "not-applicable", "note": "No new delete behaviour; the single-open change never discards a tree's loaded contents." },
+    { "topic": "privacy", "status": "not-applicable", "note": "No personal or sensitive data is added." },
+    { "topic": "quality", "status": "assumed", "note": "Drag resizes live with at most one storage write per drag; no listener or timer outlives the drag; a bad stored width falls back safely." }
+  ],
+  "assumptions": [
+    "Only a signed-in desktop user is involved; there are no roles to model.",
+    "The chosen sidebar width is remembered across sessions in localStorage beside td.sidebarCollapsed, defaults to 240px and is clamped to 180-600px.",
+    "Auto-collapse includes the Home tree, so opening any tree closes whichever tree was open before it.",
+    "Revision 1 covers R1-R4; the guide-line removal, the horizontal-ellipsis menu and the Finder-style header are revision 2 (R5-R7)."
+  ]
+}

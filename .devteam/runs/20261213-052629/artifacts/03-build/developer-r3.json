@@ -1,0 +1,87 @@
+{
+  "summary": "Revision 1 (R1-R4) is implemented and passing, and the deferred R5/R6/R7 work requested by finding REV-1 has been removed. However, the acceptance gate now requires a test naming each of R5, R6 and R7, which cannot honestly exist in revision 1 because those requirements are explicitly deferred to revision 2; a requirements kickback explains the conflict.",
+  "tests": [
+    {
+      "name": "R1: the open Files group grows instead of being capped at 280px",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R1: the growing group keeps a floor so the panel scrolls on a short window",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R1: the top row stays fixed and only the workspace list scrolls",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R1: collapsing and reopening a row keeps the grown group when it is open",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R2 Show hidden turns the hidden names on and off again",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "R2: a long file name still truncates with an ellipsis instead of scrolling sideways",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "R3: a stored width is restored on the next visit",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: a drag writes storage once, when the pointer is released",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: after the pointer is released no listener remains, so moves change nothing",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: blurring the window mid-drag ends the drag cleanly",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R4: opening another workspace closes the first but leaves it mounted",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "R4: opening Home closes a workspace tree and opening a workspace closes Home",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "R4: reopening an auto-collapsed tree shows its cached rows without re-reading",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "R4: expanding again reopens only the most recently used mounted tree",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "R4: a Home tree that stays open is not joined by a workspace tree",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R4"]
+    }
+  ],
+  "kickbacks": [
+    {
+      "type": "requirements",
+      "cites": ["R5", "R6", "R7"],
+      "reason": "The acceptance gate demands at least one test naming R5, R6 and R7, but this run is feature revision 1 of 2, which both the feature request ('Build only this revision', R1-R4) and .devteam/series/f3fd2bf2.json (revision 1 = R1-R4 Running for run 20261213-052629; revision 2 = R5-R7 Pending) define as exactly R1-R4, and open finding REV-1 explicitly orders the R5/R6/R7 implementation and its test rewrites to be removed from this revision because they belong to revision 2. With R5 (guide-line removal), R6 (the ellipsis menu) and R7 (the Finder-style header) deliberately not built in revision 1, no honest test can prove them; the only tests that ever named them were the ones REV-1 required deleting. The two instructions conflict: either this step's testable requirements must be limited to R1-R4, or revision 2's R5-R7 work must be allowed here."
+    }
+  ]
+}

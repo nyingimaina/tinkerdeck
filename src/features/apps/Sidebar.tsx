@@ -8,6 +8,12 @@ import {
   workspaceIdFromExplorerKey,
 } from "./explorerWindow";
 import { SidebarWorkspaces, workspaceRollup, workspacesRollup, type WorkspaceFold } from "./SidebarWorkspaces";
+import { SidebarResizer } from "./SidebarResizer";
+import {
+  SIDEBAR_WIDTH_MAX,
+  SIDEBAR_WIDTH_MIN,
+  useSidebarWidth,
+} from "./useSidebarWidth";
 import styles from "./Sidebar.module.css";
 
 /** Id of the visually hidden roll-up line the rail's Workspaces button describes itself with (R7, REV-1). */
@@ -75,6 +81,21 @@ function unloadEvicted(
   return { folds: nextFolds, homeMounted: nextHomeMounted, homeOpen: nextHomeOpen };
 }
 
+/** Close every workspace Files row except the one just expanded, keeping each mounted (R4). */
+function closeFilesExcept(folds: Record<string, WorkspaceFold>, keepId: string | null): Record<string, WorkspaceFold> {
+  let changed = false;
+  const next: Record<string, WorkspaceFold> = {};
+  for (const [id, fold] of Object.entries(folds)) {
+    if (fold.filesOpen && id !== keepId) {
+      next[id] = { ...fold, filesOpen: false };
+      changed = true;
+    } else {
+      next[id] = fold;
+    }
+  }
+  return changed ? next : folds;
+}
+
 function WorkspacesIcon() {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
@@ -109,6 +130,7 @@ export function Sidebar({
   // record also holds the Home row and the sliding window of loaded explorers (R12).
   const [explorers, setExplorers] = useState<ExplorerState>(initialExplorerState);
   const { folds, homeMounted, homeOpen } = explorers;
+  const sidebarWidth = useSidebarWidth();
   const toggleWorkspaceCollapsed = useCallback(
     (workspaceId: string) =>
       setExplorers((prev) => {
@@ -121,18 +143,23 @@ export function Sidebar({
     [],
   );
   // Expanding a Files row mounts its explorer for the first time; collapsing hides it while the row
-  // and its tree stay in place (R3). Only an expand counts as use, and admitting an eleventh row
-  // unloads the least recently used one (R12).
+  // and its tree stay in place (R3). Only one tree is open at a time, so an expand closes every
+  // other row and Home in the same update (R4) while leaving them mounted. Admitting an eleventh
+  // mounted row still unloads the least recently used one (R12).
   const toggleFiles = useCallback(
     (workspaceId: string) =>
       setExplorers((prev) => {
         const fold = prev.folds[workspaceId] ?? {};
-        const willOpen = !fold.filesOpen;
-        const nextFolds = { ...prev.folds, [workspaceId]: { ...fold, filesMounted: true, filesOpen: willOpen } };
-        if (!willOpen) return { ...prev, folds: nextFolds };
+        if (fold.filesOpen) {
+          return { ...prev, folds: { ...prev.folds, [workspaceId]: { ...fold, filesOpen: false } } };
+        }
+        const opened = {
+          ...closeFilesExcept(prev.folds, workspaceId),
+          [workspaceId]: { ...fold, filesMounted: true, filesOpen: true },
+        };
         const change = expandedKey(prev.loaded, workspaceExplorerKey(workspaceId));
-        const cleared = unloadEvicted(change.evicted, nextFolds, prev.homeMounted, prev.homeOpen);
-        return { folds: cleared.folds, homeMounted: cleared.homeMounted, homeOpen: cleared.homeOpen, loaded: change.order };
+        const cleared = unloadEvicted(change.evicted, opened, prev.homeMounted, false);
+        return { folds: cleared.folds, homeMounted: cleared.homeMounted, homeOpen: false, loaded: change.order };
       }),
     [],
   );
@@ -141,14 +168,20 @@ export function Sidebar({
   const toggleCollapseAll = useCallback(() => {
     setExplorers((prev) => {
       const everythingCollapsed = apps.length > 0 && apps.every((a) => prev.folds[a.id]?.collapsed === true);
+      // Expanding reopens only the most recently used mounted row, and only when Home is not the
+      // tree already open, so the one-open rule survives Collapse all (A4).
+      const reopen =
+        everythingCollapsed && !prev.homeOpen
+          ? prev.loaded
+              .map((key) => workspaceIdFromExplorerKey(key))
+              .find((id): id is string => id !== null && prev.folds[id]?.filesMounted === true) ?? null
+          : null;
       const next: Record<string, WorkspaceFold> = { ...prev.folds };
       for (const workspace of apps) {
         const fold = prev.folds[workspace.id] ?? {};
         next[workspace.id] = everythingCollapsed
-          ? // Expanding reopens only rows that were already mounted, so it never reads a folder.
-            { ...fold, collapsed: false, filesOpen: !!fold.filesMounted }
-          : // Collapsing closes every open Files row so none is left expanded inside its group.
-            { ...fold, collapsed: true, filesOpen: false };
+          ? { ...fold, collapsed: false, filesOpen: workspace.id === reopen }
+          : { ...fold, collapsed: true, filesOpen: false };
       }
       return { ...prev, folds: next };
     });
@@ -156,12 +189,13 @@ export function Sidebar({
 
   // The Home row's fold state is session-only and kept apart from the workspace folds, so
   // Collapse all leaves it alone (R8) and a restart starts it collapsed (R9). Like a workspace
-  // Files row it stays loaded while collapsed after its first expand (R12).
+  // Files row it stays loaded while collapsed after its first expand (R12), and opening it closes
+  // the one open workspace tree (R4).
   const toggleHome = useCallback(() => {
     setExplorers((prev) => {
       if (prev.homeOpen) return { ...prev, homeOpen: false };
       const change = expandedKey(prev.loaded, HOME_EXPLORER_KEY);
-      const cleared = unloadEvicted(change.evicted, prev.folds, true, true);
+      const cleared = unloadEvicted(change.evicted, closeFilesExcept(prev.folds, null), true, true);
       return { folds: cleared.folds, homeMounted: true, homeOpen: true, loaded: change.order };
     });
   }, []);
@@ -205,7 +239,15 @@ export function Sidebar({
   }
 
   return (
-    <nav className={styles.sidebar} aria-label="Workspaces">
+    <nav className={styles.sidebar} aria-label="Workspaces" style={{ width: sidebarWidth.width }}>
+      <SidebarResizer
+        width={sidebarWidth.width}
+        min={SIDEBAR_WIDTH_MIN}
+        max={SIDEBAR_WIDTH_MAX}
+        dragging={sidebarWidth.dragging}
+        onPointerDown={sidebarWidth.onPointerDown}
+        onKeyDown={sidebarWidth.onKeyDown}
+      />
       <div className={styles.topRow}>
         <button
           className={styles.collapseAllBtn}

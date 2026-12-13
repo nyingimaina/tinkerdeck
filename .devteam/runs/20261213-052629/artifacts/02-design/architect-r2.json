@@ -1,0 +1,141 @@
+{
+  "summary": "The change stays entirely inside the sidebar feature. Sidebar owns the remembered width through a new useSidebarWidth hook that mirrors the existing td.sidebarCollapsed localStorage pattern, and renders a new SidebarResizer sibling on its right edge; because the state lives in Sidebar, a drag re-renders only the sidebar and never remounts or re-reads the open Files tree. Sidebar.module.css keeps .panel as the one scroll area but makes it a flex column, and SidebarWorkspaces gives only the open Files group a grow modifier so the tree takes the sidebar's remaining height while closed trees stay mounted-but-hidden; a minimum tree height keeps a short window from collapsing it to nothing and lets the sidebar scroll to the rest. Single-open lives in the existing toggleFiles/toggleHome state updates, which clear every other open flag in the same update while the ten-mounted LRU window from explorerWindow.ts still bounds memory. No Rust command, src/api call, permission, dependency or version change is involved.",
+  "impact": {
+    "touches": [
+      "src/features/apps/Sidebar.tsx",
+      "src/features/apps/Sidebar.module.css",
+      "src/features/apps/SidebarWorkspaces.tsx",
+      "src/features/apps/Sidebar.explorer.test.tsx",
+      "src/features/apps/Sidebar.tabs.test.tsx",
+      "src/features/apps/Sidebar.collapse.test.tsx"
+    ],
+    "reuses": [
+      "src/App.tsx readCollapsed/toggleSidebar localStorage pattern (try/catch, write on the discrete action) for the remembered width",
+      "src/features/apps/explorerWindow.ts EXPLORER_WINDOW_LIMIT, expandedKey and the unloadEvicted helper already used by toggleFiles/toggleHome",
+      "the mounted-but-hidden .filesBody wrapper in SidebarWorkspaces that keeps a closed tree's rows cached",
+      "the existing .panel flex/overflow sidebar layout and the ExplorerPanel flex column whose .body already scrolls internally",
+      "existing Sidebar/SidebarWorkspaces state records (folds, homeMounted, homeOpen, loaded) with no new global store"
+    ],
+    "adds": [
+      "src/features/apps/useSidebarWidth.ts hook (validated read, live clamp, drag lifecycle, persist on drag end, keyboard adjust)",
+      "src/features/apps/SidebarResizer.tsx and SidebarResizer.module.css (thin right-edge separator handle, zero layout width, visible focus)",
+      "group-grow styles plus a per-group open modifier in SidebarWorkspaces",
+      "single-open transitions in toggleFiles/toggleHome in Sidebar.tsx",
+      "new Sidebar.resize.test.tsx, useSidebarWidth.test.tsx and SidebarResizer.test.tsx"
+    ]
+  },
+  "scope": [
+    "src/features/apps/Sidebar.tsx",
+    "src/features/apps/Sidebar.module.css",
+    "src/features/apps/SidebarWorkspaces.tsx",
+    "src/features/apps/useSidebarWidth.ts",
+    "src/features/apps/useSidebarWidth.test.tsx",
+    "src/features/apps/SidebarResizer.tsx",
+    "src/features/apps/SidebarResizer.module.css",
+    "src/features/apps/SidebarResizer.test.tsx",
+    "src/features/apps/Sidebar.resize.test.tsx",
+    "src/features/apps/Sidebar.explorer.test.tsx",
+    "src/features/apps/Sidebar.tabs.test.tsx",
+    "src/features/apps/Sidebar.collapse.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "SidebarWidthHook",
+      "path": "src/features/apps/useSidebarWidth.ts",
+      "requirements": ["R2", "R3", "A1", "A3"]
+    },
+    {
+      "name": "SidebarWidthHookTests",
+      "path": "src/features/apps/useSidebarWidth.test.tsx",
+      "requirements": ["R3", "A1"]
+    },
+    {
+      "name": "SidebarResizer",
+      "path": "src/features/apps/SidebarResizer.tsx",
+      "requirements": ["R2", "R3", "A1"]
+    },
+    {
+      "name": "SidebarResizerStyles",
+      "path": "src/features/apps/SidebarResizer.module.css",
+      "requirements": ["R3", "A1"]
+    },
+    {
+      "name": "SidebarResizerTests",
+      "path": "src/features/apps/SidebarResizer.test.tsx",
+      "requirements": ["R3", "A1"]
+    },
+    {
+      "name": "Sidebar",
+      "path": "src/features/apps/Sidebar.tsx",
+      "requirements": ["R1", "R2", "R3", "R4"]
+    },
+    {
+      "name": "SidebarWorkspaces",
+      "path": "src/features/apps/SidebarWorkspaces.tsx",
+      "requirements": ["R1", "R4"]
+    },
+    {
+      "name": "SidebarStyles",
+      "path": "src/features/apps/Sidebar.module.css",
+      "requirements": ["R1", "R2", "A2"]
+    },
+    {
+      "name": "SidebarExplorerTests",
+      "path": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R1", "R4", "A2", "A3"]
+    },
+    {
+      "name": "SidebarResizeIntegrationTests",
+      "path": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": ["R2", "R3", "A1"]
+    },
+    {
+      "name": "SidebarLayoutCssTests",
+      "path": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["R1", "A2", "A3"]
+    },
+    {
+      "name": "SidebarCharacterizationTests",
+      "path": "src/features/apps/Sidebar.collapse.test.tsx",
+      "requirements": ["R4", "A3"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Keyboard-operable sidebar resize handle",
+      "why": "A person who cannot use a mouse must still be able to resize the sidebar, so the handle is focusable, named, and changes the width with the arrow keys and Home/End within 180-600px.",
+      "parent": "R3",
+      "kind": "behaviour",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "The handle is reachable in the tab order, announces itself as a vertical separator with the current width and the 180-600px bounds, and shows a visible focus ring.",
+        "ArrowRight/ArrowLeft widen or narrow by a fixed step inside 180-600px; Home goes to 180px and End to 600px, and the chosen width is remembered like a drag."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Bounded minimum height for the open tree",
+      "why": "On a short window the open tree keeps a readable height instead of collapsing to nothing, and the sidebar scrolls so the rest of its sections stay reachable.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "The growing Files group has a floor height, so on a window too short for the tree plus the other rows the tree keeps the floor and the sidebar panel scrolls to the remaining rows.",
+        "When the window is tall enough the tree takes all remaining height with no extra inner or outer scrollbar caused by the change."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Characterization tests for the merged sidebar before changing it",
+      "why": "The sidebar's current Files-row behaviour is already in production, so its existing behaviour is frozen by tests before the growth and single-open changes land (USR-004).",
+      "parent": "R4",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Tests cover that a Files row starts collapsed, mounts its tree on first expand, stays mounted while hidden, and that Home stays the first row and unrelated localStorage keys are untouched.",
+        "Those tests pass before the behaviour change and keep passing after it, with only the deliberately changed multi-open expectations updated."
+      ]
+    }
+  ]
+}

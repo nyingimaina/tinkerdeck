@@ -1,0 +1,84 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "When someone drags the sidebar edge, how narrow and how wide should it be allowed to get, and what width should it open at before they ever drag it?",
+    "why": "It fixes the exact clamp values and default that get built and tested, and how much of the editor a very wide sidebar is allowed to take on a laptop screen.",
+    "topic": "validation",
+    "options": [
+      {
+        "label": "Narrowest 180px, widest 600px, opens at today's 240px",
+        "consequence": "The range proposed in the request; it gives long names real room while still leaving the editor usable at the 600px limit.",
+        "recommended": true
+      },
+      {
+        "label": "Narrowest 200px, widest 500px, opens at 240px",
+        "consequence": "A more conservative range that protects the editor area on small screens but shows less of a long file name."
+      },
+      {
+        "label": "Narrowest 180px, widest 800px, opens at 240px",
+        "consequence": "Very long names fit at the widest setting, but on a typical laptop an 800px sidebar leaves the editor only a narrow strip."
+      },
+      {
+        "label": "You decide",
+        "consequence": "I will use the recommended 180-600px range with a 240px default."
+      }
+    ]
+  },
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "not-applicable",
+      "note": "The app is a single-user desktop app; no roles, sharing or permissions are introduced, so there is no one-role-vs-another decision to make."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "The builder specified the only new stored value: the chosen sidebar width, kept in localStorage beside the existing td.sidebarCollapsed key and written only when a drag ends. The menu and header restyle store nothing new."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "No new records or ownership rules are introduced; the feature is local presentation only."
+    },
+    {
+      "topic": "validation",
+      "status": "open",
+      "note": "The exact drag min/max and default width were proposed in the request but flagged as unconfirmed; asking now."
+    },
+    {
+      "topic": "states",
+      "status": "not-applicable",
+      "note": "No new screens or states are introduced; the tree keeps its existing empty, loading and error behaviour, and the horizontal-ellipsis menu opens and closes like the existing Utilities menu."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "No create or submit flow is involved."
+    },
+    {
+      "topic": "volume",
+      "status": "answered",
+      "note": "The builder specified one open Files tree at a time and that up to ten trees stay mounted in memory; moving the toolbar into a menu and restyling the header do not change this."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "No new delete behaviour is introduced; Delete stays an existing action reachable from the menu."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "No personal or sensitive data is added; the stored sidebar width is a presentation preference only."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "The drag handle resizes live without re-reading folders, the horizontal-ellipsis menu follows the existing Utilities menu's keyboard and close-on-Escape/outside-click behaviour with accessible names (TAU-012), the stored width is validated on load, and the header restyle stays legible at the chosen widths."
+    }
+  ],
+  "assumptions": [
+    "Non-functional expectations follow the house rules and existing patterns: live resize with no folder re-read, a keyboard-operable and accessibly named handle and menu, and a validated remembered width defaulting to 240px."
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R3",
+      "severity": "blocking",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "line": 170,
+      "evidence": "The test 'R3: after the pointer is released no listener remains, so moves change nothing' only asserts widthOf() is unchanged and setItem was not called (lines 176-181). The pointermove handler early-returns when drag.current is null (useSidebarWidth.ts:84-87), so if the detach/removeEventListener calls (useSidebarWidth.ts:68, 96-99) were dropped the test would still pass. No test spies on window.removeEventListener, and the blur test at line 185 likewise only checks width/storage. The non-functional acceptance says 'no resize listener remains attached'.",
+      "description": "The 'no pointer/window listener outlives a drag' requirement is not proven by a test that can fail: a leaked pointermove/pointerup/pointercancel/blur listener would go undetected because the handler is inert once drag.current is cleared. Add a test spying on window.removeEventListener (and asserting pointermove, pointerup, pointercancel and blur are removed on pointerup and on window blur), or assert window listeners via a spy on add/remove."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "line": 203,
+      "evidence": "R1 tests assert only that .panel is overflow-y:auto / min-height:0, that .filesBody>section has no height (193) and that .groupOpen has a 200px floor (203). No test exercises the R1 edge case 'when only a few files exist, filling the height does not add a scrollbar inside the tree, and the sidebar's own scroll still reaches the sections below', and the tree body's own overflow-y inside the grown group is not asserted under an R1 test (the only .body overflow check is overflow-x in the R2 truncation test at 228).",
+      "description": "The R1 few-files/no-inner-scrollbar edge case is uncovered, and the R1 acceptance that 'the tree's own rows scroll inside the tree' is proven only indirectly at the panel level. A CSS/DOM assertion (e.g. ExplorerPanel .body overflow-y:auto while .filesBody>section grows) would close the gap; jsdom cannot measure real scrollbars, so a CSS assertion is the practical proof."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "line": 607,
+      "evidence": "The R4 block covers cross-tree auto-collapse (612), Home<->workspace (620) and no-reload on reopening an auto-collapsed tree (644, mounts stay 1). There is no test for the R4 edge case 'expanding the Files row that is already open does not collapse it or reload the folder'. The implementation treats the row as a toggle: toggleFiles returns filesOpen:false when the row is already open (Sidebar.tsx toggleFiles), and the older test at line 725 relies on that toggle-close behaviour. The reload half is covered by the mounts assertions, but the 'does not collapse' half is neither tested nor matched by the current toggle.",
+      "description": "The literal R4 edge case 'expanding an already-open row does not collapse it' is untested and the current toggle collapses it on a second activation. Either reconcile the wording with the intended toggle-close (and add a test asserting re-activating an open row does not re-read and the auto-collapse rule only fires on a different tree), or change the behaviour as the requirement says."
+    }
+  ],
+  "verifications": []
+}

@@ -1,0 +1,342 @@
+{
+  "summary": "Built revision 1 (R1-R4) in the sidebar: useSidebarWidth reads/writes td.sidebarWidth (240 default, 180-600 clamp), updates live during a window-pointer drag, writes once on release/blur, and supports Arrow/Home/End keyboard resizing; SidebarResizer is a focusable vertical separator on the sidebar\u0027s right edge below the top row. Sidebar applies the width inline and closes every other Files row/Home in the same update when one is opened. Sidebar.module.css turns .panel into a flex column, lets only the open group grow with a 200px floor, and drops the 280px tree cap; SidebarWorkspaces marks the one visible open group. Updated existing multi-open expectations to single-open and added characterization tests. npm run lint and npm run build pass; the touched suites (Sidebar.resize 16, Sidebar.explorer 56, Sidebar.tabs 17, App.explorer 57) pass. The only full-suite failure is the pre-existing stale src/App.version.test.tsx (hardcodes 2.6.0 while the project is 3.2.0, out of scope); two palette tests flaked only under full parallel load and pass standalone. R5-R7 were not built. Slice 2 of 2. Added the Files tree\u0027s single horizontal-ellipsis header menu (ExplorerMenu \u002B CSS \u002B tests), built on the in-house UtilitiesMenu pattern without the unusable jattac overflow-menu package: it lists New file, New folder, Rename, Move, Delete, Up (only when it can climb) and Show hidden (with a trailing check when hidden files are shown), keeps unavailable file actions visible but disabled, closes on Escape/outside click, and is keyboard-operable (focus enters the menu, arrows move, Escape returns focus). ExplorerPanel now renders the folder title plus that menu and no longer draws the wrapping toolbar or the standalone Up/Show hidden buttons, so rows start right under the header. The header was restyled to a Finder-style title (folder about 12.5px medium in the text colour, context 11px muted, slash dimmed) with clean ellipsis truncation. The decorative 1px left guide line was removed from .filesBody while the 18px indent stays (R5). This slice also finishes the R1/A2 growth CSS assertions. Lint, typecheck and build pass; the full Vitest run is 1349/1350 with the only failure the pre-existing, out-of-scope src/App.version.test.tsx (hard-codes 2.6.0 while the project is 3.2.0).",
+  "tests": [
+    {
+      "name": "R1: the open Files group grows instead of being capped at 280px",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: collapsing and reopening a row keeps the grown group when it is open",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: the growing group keeps a floor so the panel scrolls on a short window",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R2: widening the sidebar grows the room the Files tree has",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: the sidebar is no longer fixed at 240px and is positioned for its edge handle",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: a long file name still truncates with an ellipsis instead of scrolling sideways",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: deeply nested folders keep their indentation at the 180px minimum width",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: the editor keeps the flexible remainder up to the 600px maximum width",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R3: with nothing stored the sidebar opens at the 240px default",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: a stored width is restored on the next visit",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: a missing, corrupt or out-of-range stored width falls back to 240px",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: the bad stored value is replaced by the next completed drag",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: collapsing and reopening the pane keeps the chosen width",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: the width updates live on every move and clamps at 600px and 180px",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: a drag writes storage once, when the pointer is released",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: after the pointer is released no listener remains, so moves change nothing",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: blurring the window mid-drag ends the drag cleanly",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: a drag does not hijack text selection",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: storage that refuses reads still opens the sidebar at 240px",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: storage that refuses writes still resizes for this visit",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: the handle sits below the top row so it cannot cover the sidebar\u0027s controls",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: the handle is a focusable vertical separator naming its width and bounds",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: arrows nudge by a fixed step and Home and End jump to the bounds",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: the chosen width survives a remount like a drag",
+      "file": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R4: opening another workspace closes the first but leaves it mounted",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: opening Home closes a workspace tree and opening a workspace closes Home",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: reopening an auto-collapsed tree shows its cached rows without re-reading",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: only the visible tree\u0027s group grows, with no space split between trees",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: rows start collapsed, mount on first expand, stay mounted while hidden, and Home stays first",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: expanding again reopens only the most recently used mounted tree",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: with nothing mounted expanding again opens no tree",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: a Home tree that stays open is not joined by a workspace tree",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R6: a single ellipsis trigger opens a menu holding all seven actions",
+      "file": "src/features/explorer/ExplorerMenu.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: choosing an action runs it once and closes the menu",
+      "file": "src/features/explorer/ExplorerMenu.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: Up is absent at a top-level folder rather than shown disabled",
+      "file": "src/features/explorer/ExplorerMenu.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: actions that are unavailable are disabled, not removed",
+      "file": "src/features/explorer/ExplorerMenu.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: Show hidden is a toggle whose on state is marked",
+      "file": "src/features/explorer/ExplorerMenu.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: Escape and an outside click both close the menu",
+      "file": "src/features/explorer/ExplorerMenu.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: the trigger opens from the keyboard, focus enters the menu, and items activate with Enter",
+      "file": "src/features/explorer/ExplorerMenu.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: Escape closes the menu and returns focus to the trigger",
+      "file": "src/features/explorer/ExplorerMenu.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: a tree shows the title and one ellipsis trigger, with no wrapping button row",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: the menu\u0027s New file opens the same create prompt the toolbar used",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R7: the folder name is the 12.5px medium title and the context an 11px muted prefix",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: a long folder name truncates with an ellipsis instead of overlapping the trigger",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: the Home tree gets the same title treatment and keeps its trigger",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R5: no left border is drawn on either tree body and the 18px indent stays",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R1: the top row stays fixed and only the workspace list scrolls",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R2 Show hidden turns the hidden names on and off again",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

@@ -1,0 +1,143 @@
+{
+  "summary": "Revision 1 of 2 stays entirely inside the window's apps (sidebar) feature; there is no Rust command, src/api call, capability, package or version change, and R5-R7 (guide line, ellipsis menu, Finder title) are deliberately not built here. The sidebar width moves into a new useSidebarWidth hook modelled on App's td.sidebarCollapsed try/catch localStorage pattern under td.sidebarWidth: it reads once on mount, defaults to 240px when the stored value is missing, non-numeric or outside 180-600px, clamps live while dragging, and writes once when a drag (or a keyboard nudge) ends. Sidebar applies that width inline on its nav, so Sidebar.module.css drops width:240px and becomes position:relative to anchor the new 7px SidebarResizer on the right edge below the fixed top row; the handle is a focusable role=separator naming its width and bounds, supports Arrow/Home/End, has a visible focus ring, and its window pointermove/pointerup/pointercancel/blur listeners are detached together on release, blur or unmount, so no listener or timer outlives a drag. Because the width state sits in Sidebar and SidebarWorkspaces stays memoised, a drag never re-renders App or the open ExplorerPanel, so the visible folder is not re-read. The height change makes .panel a flex column, gives only the one open group a growing modifier (.groupOpen, flex:1 1 auto plus a 200px floor) and lets .filesBody and the ExplorerPanel section flex with min-height:0 instead of height:280px, so the tree takes the sidebar's leftover height while the existing .body scrolls rows internally and the panel scrolls to the other rows on a short window. Single-open is a pure state change in the existing toggleFiles/toggleHome: closeFilesExcept clears every other filesOpen flag (and Home's homeOpen) in the same setExplorers update, and toggleCollapseAll's re-expand path reopens only the newest mounted row, so at most one tree is visible; rows and their explorers stay mounted in the hidden wrapper and the existing ten-key LRU window is untouched, so reopening is instant and memory stays bounded. Existing multi-open assertions change to expect exactly one open tree; new tests cover the hook, the resizer, single-open and the 200px floor. At a hundred times the data the work stays bounded: one open panel renders at a time, at most ten explorers stay mounted, rows remain the existing per-level list that scrolls inside the panel, and a drag costs one storage write with no polling, network or timers.",
+  "impact": {
+    "touches": [
+      "src/features/apps/Sidebar.tsx",
+      "src/features/apps/Sidebar.module.css",
+      "src/features/apps/SidebarWorkspaces.tsx",
+      "src/features/apps/Sidebar.explorer.test.tsx",
+      "src/features/apps/Sidebar.tabs.test.tsx",
+      "src/App.explorer.test.tsx"
+    ],
+    "reuses": [
+      "src/App.tsx COLLAPSE_KEY/readCollapsed/toggleSidebar try/catch localStorage pattern, mirrored for the remembered width under a new td.sidebarWidth key",
+      "src/features/apps/explorerWindow.ts EXPLORER_WINDOW_LIMIT, expandedKey and unloadEvicted for the ten-mounted LRU window, left unchanged",
+      "the existing Sidebar ExplorerState (folds, homeMounted, homeOpen, loaded) and the mounted-but-hidden .filesBody wrapper, so single-open adds no new store",
+      "the memoised SidebarWorkspaces subtree so a width drag re-renders only Sidebar",
+      "the existing ExplorerPanel flex-column section whose .body already scrolls (flex:1, min-height:0, overflow-y:auto, overflow-x:hidden) and truncates .name with an ellipsis",
+      "src/App.module.css .main (flex:1, min-width:0), so widening the sidebar only takes space the sidebar is given",
+      "the existing test harnesses and CSS-reading helpers in Sidebar.explorer.test.tsx / Sidebar.tabs.test.tsx"
+    ],
+    "adds": [
+      "src/features/apps/useSidebarWidth.ts (validated read, live clamp, drag lifecycle, one write per drag end, keyboard adjust)",
+      "src/features/apps/SidebarResizer.tsx and SidebarResizer.module.css (thin right-edge separator handle, zero layout width, visible focus)",
+      "single-open closeFilesExcept helper and the Collapse-all re-expand path in Sidebar.tsx",
+      "group-grow styles plus the .groupOpen modifier in Sidebar.module.css and its use in SidebarWorkspaces.tsx",
+      "new src/features/apps/Sidebar.resize.test.tsx covering the hook, the resizer and the drag lifecycle"
+    ]
+  },
+  "scope": [
+    "src/features/apps/Sidebar.tsx",
+    "src/features/apps/Sidebar.module.css",
+    "src/features/apps/SidebarWorkspaces.tsx",
+    "src/features/apps/useSidebarWidth.ts",
+    "src/features/apps/SidebarResizer.tsx",
+    "src/features/apps/SidebarResizer.module.css",
+    "src/features/apps/Sidebar.resize.test.tsx",
+    "src/features/apps/Sidebar.explorer.test.tsx",
+    "src/features/apps/Sidebar.tabs.test.tsx",
+    "src/App.explorer.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "SidebarWidthHook",
+      "path": "src/features/apps/useSidebarWidth.ts",
+      "requirements": ["R2", "R3", "A1"]
+    },
+    {
+      "name": "SidebarResizer",
+      "path": "src/features/apps/SidebarResizer.tsx",
+      "requirements": ["R2", "R3", "A1"]
+    },
+    {
+      "name": "SidebarResizerStyles",
+      "path": "src/features/apps/SidebarResizer.module.css",
+      "requirements": ["R3", "A1"]
+    },
+    {
+      "name": "Sidebar",
+      "path": "src/features/apps/Sidebar.tsx",
+      "requirements": ["R1", "R2", "R3", "R4", "A4"]
+    },
+    {
+      "name": "SidebarStyles",
+      "path": "src/features/apps/Sidebar.module.css",
+      "requirements": ["R1", "R2", "A2"]
+    },
+    {
+      "name": "SidebarWorkspaces",
+      "path": "src/features/apps/SidebarWorkspaces.tsx",
+      "requirements": ["R1", "R4", "A2"]
+    },
+    {
+      "name": "SidebarResizeTests",
+      "path": "src/features/apps/Sidebar.resize.test.tsx",
+      "requirements": ["R2", "R3", "A1"]
+    },
+    {
+      "name": "SidebarExplorerTests",
+      "path": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R1", "R4", "A3", "A4"]
+    },
+    {
+      "name": "SidebarLayoutCssTests",
+      "path": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["R1", "R2", "R3", "A2"]
+    },
+    {
+      "name": "AppExplorerTests",
+      "path": "src/App.explorer.test.tsx",
+      "requirements": ["R4"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Keyboard-operable sidebar resize handle",
+      "why": "A person who cannot use a mouse must still be able to resize the sidebar, so the handle is focusable, named, and changes the width with the arrow keys and Home/End within 180-600px.",
+      "parent": "R3",
+      "kind": "behaviour",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "The handle is reachable in the tab order, announces itself as a vertical separator with the current width and the 180-600px bounds, and shows a visible focus ring.",
+        "ArrowRight/ArrowLeft widen or narrow by a fixed step inside 180-600px; Home goes to 180px and End to 600px, and the chosen width is remembered like a drag."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Bounded minimum height for the open tree",
+      "why": "On a short window the open tree keeps a readable height instead of collapsing to nothing, and the sidebar panel scrolls so the rest of its sections stay reachable.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "The growing Files group has a 200px floor, so on a window too short for the tree plus the other rows the tree keeps the floor and the sidebar panel scrolls to the remaining rows.",
+        "When the window is tall enough the tree takes all remaining height with no extra inner or outer scrollbar caused by the change."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Characterization tests for the merged sidebar before changing it",
+      "why": "The sidebar's current Files-row behaviour is already in production, so its existing behaviour is frozen by tests before the growth and single-open changes land (USR-004).",
+      "parent": "R4",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Tests cover that a Files row starts collapsed, mounts its tree on first expand, stays mounted while hidden, and that Home stays the first row and unrelated localStorage keys (including td.sidebarWidth before any drag) are untouched.",
+        "Those tests pass before the behaviour change and keep passing after it, with only the deliberately changed multi-open expectations updated."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Collapse all keeps single-open when it expands again",
+      "why": "Collapse all's second activation currently reopens every mounted Files row, which would break the one-open rule the moment a user has visited several folders.",
+      "parent": "R4",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "After Collapse all, activating it again reopens only the most recently used mounted Files row (or none when nothing was mounted), leaving at most one tree open.",
+        "Rows that are not reopened stay mounted and hidden, so opening one of them later shows its cached files without re-reading the folder."
+      ]
+    }
+  ]
+}

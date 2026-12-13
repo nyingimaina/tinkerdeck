@@ -1,0 +1,311 @@
+{
+  "summary": "This revision (revision 1 of 2) makes the Files tree in the app sidebar fill the vertical space the sidebar has to offer, and makes the sidebar drag-resizable with the chosen width remembered across visits, so file and folder names get more horizontal room and far more file rows are visible before the list scrolls. Today the tree is capped at 280px tall inside a fixed 240px column with an 18px indent, so only a handful of rows show and names truncate early. The change adds a thin drag handle on the sidebar\u0027s right edge that resizes it live between 180px and 600px (default 240px) and stores the width, lets the one open tree grow into the sidebar\u0027s remaining height, and allows only one Files tree (including Home) open at a time, auto-collapsing the previous one while keeping it mounted so reopening is instant. The guide-line removal, the horizontal-ellipsis menu and the Finder-style header (R5-R7) belong to revision 2 and are deliberately not built or tested here. No file operation, file-system access, quick-open or git view changes.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The Files tree under a workspace\u0027s Files row must no longer be held to 280px tall; it must fill the vertical space remaining in the sidebar so that far more file rows are visible before the list scrolls.",
+      "acceptance": [
+        "Opening a workspace whose Files tree holds more files than currently fit shows the tree occupying the sidebar\u0027s remaining height and far more rows at once than today\u0027s handful before a scrollbar is needed",
+        "The Files row that opens the tree stays visible above it and the tree\u0027s own rows scroll inside the tree rather than pushing that row out of view"
+      ],
+      "rationale": "The 280px cap, minus the header, the wrapping toolbar and 28px file rows, leaves only a handful of files visible, so users must scroll constantly to find a file; the sidebar already fills the window as a flex child, so the open tree can use the space between its Files row and the bottom of the sidebar.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "On a short window the tree still yields vertical space to the rest of the sidebar rather than pushing other sections permanently out of reach",
+        "When only a few files exist, filling the height does not add a scrollbar inside the tree, and the sidebar\u0027s own scroll still reaches the sections below",
+        "Collapsing the Files row and reopening it preserves the larger height"
+      ],
+      "pitfalls": [
+        "Enlarging the tree must not make the other sidebar content unreachable or trap the user in a nested scroll"
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "Files tree height",
+          "attribute": "cap",
+          "op": "not",
+          "value": "280",
+          "unit": "px",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "The Files tree must give file and folder names more horizontal room by making the sidebar drag-resizable instead of a fixed 240px, so a user who widens the sidebar sees longer names instead of truncation.",
+      "acceptance": [
+        "After the user drags the sidebar wider, a file name that is currently truncated at the sidebar width is shown further, ideally in full, without the tree overflowing its column",
+        "The change applies to the Files tree inside the sidebar and does not narrow the editor or main content area beyond the width the user chose to give up"
+      ],
+      "rationale": "With a fixed 240px sidebar, an 18px indent and a 1px border, only roughly 150-200px is left for a file name, so ordinary names are cut off and similar files are hard to tell apart.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A very long file name still truncates cleanly with an ellipsis instead of wrapping, clipping mid-character or forcing horizontal scrolling",
+        "Deeply nested folders still show their hierarchy clearly at the narrowest sidebar width",
+        "At the maximum sidebar width the editor still keeps usable room on a typical laptop screen"
+      ],
+      "pitfalls": [
+        "Widening the sidebar must be bounded and reversible so small screens do not lose the main content area"
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R3",
+      "text": "A thin drag handle on the sidebar\u0027s right edge resizes the sidebar live between 180px and 600px, and the width the user chooses is remembered and restored on the next visit instead of the sidebar resetting to 240px.",
+      "acceptance": [
+        "Dragging the handle on the sidebar\u0027s right edge changes the sidebar width live while staying within 180px and 600px",
+        "After the app is reloaded the sidebar reopens at the width the user last chose, and defaults to 240px when no width has been stored"
+      ],
+      "rationale": "The 240px width is a hard-coded constant today, so there is no way for a user with long names or a wide screen to trade some editor space for more room in the tree; a remembered, bounded handle makes that choice once and keeps it.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Dragging past the maximum clamps at 600px and dragging past the minimum clamps at 180px rather than collapsing the sidebar",
+        "A stored width that is missing, corrupt or out of range falls back to the 240px default",
+        "Collapsing and reopening the sidebar keeps the chosen width"
+      ],
+      "pitfalls": [
+        "The new handle must not interfere with the existing sidebar controls or hijack text selection while dragging"
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "sidebar width",
+          "attribute": "default",
+          "op": "equals",
+          "value": "240",
+          "unit": "px",
+          "scope": ""
+        },
+        {
+          "subject": "sidebar width",
+          "attribute": "minimum",
+          "op": "at-least",
+          "value": "180",
+          "unit": "px",
+          "scope": ""
+        },
+        {
+          "subject": "sidebar width",
+          "attribute": "maximum",
+          "op": "at-most",
+          "value": "600",
+          "unit": "px",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Only one Files tree may be open at a time: expanding a workspace\u0027s Files row automatically collapses whichever tree was open before it, and that includes the Home tree. The previously open tree is only hidden, not unmounted, so reopening it is instant and does not re-read the folder.",
+      "acceptance": [
+        "Expanding a different workspace\u0027s Files row while another tree is open closes the previous tree and opens the new one, leaving exactly one tree open",
+        "Opening a workspace tree while the Home tree is open closes Home, and opening Home closes an open workspace tree",
+        "Reopening a tree that was auto-collapsed shows its files immediately without re-reading the folder"
+      ],
+      "rationale": "Keeping up to ten trees open at once splits the sidebar\u0027s spare height between them, so no tree could reliably use the taller space; the developer chose one tree at a time so the open tree always gets the whole remaining height.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Expanding the Files row that is already open does not collapse it or reload the folder",
+        "An auto-collapsed tree remains in the sidebar as a closed Files row and can be reopened like any other",
+        "With exactly one tree open, the full remaining sidebar height goes to it with no space split between trees"
+      ],
+      "pitfalls": [
+        "Auto-collapsing must not throw away a tree\u0027s loaded contents or cause a folder re-read when it is reopened",
+        "The recollected-tree memory limit (up to ten mounted trees) still applies and must not grow without bound"
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "open Files trees",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "1",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "mounted Files trees",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "10",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "text": "Keyboard-operable sidebar resize handle. A person who cannot use a mouse must still be able to resize the sidebar, so the handle is focusable, named, and changes the width with the arrow keys and Home/End within 180-600px.",
+      "acceptance": [
+        "The handle is reachable in the tab order, announces itself as a vertical separator with the current width and the 180-600px bounds, and shows a visible focus ring.",
+        "ArrowRight/ArrowLeft widen or narrow by a fixed step inside 180-600px; Home goes to 180px and End to 600px, and the chosen width is remembered like a drag."
+      ],
+      "rationale": "A person who cannot use a mouse must still be able to resize the sidebar, so the handle is focusable, named, and changes the width with the arrow keys and Home/End within 180-600px.",
+      "derivedFrom": "R3",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Bounded minimum height for the open tree. On a short window the open tree keeps a readable height instead of collapsing to nothing, and the sidebar panel scrolls so the rest of its sections stay reachable.",
+      "acceptance": [
+        "The growing Files group has a 200px floor, so on a window too short for the tree plus the other rows the tree keeps the floor and the sidebar panel scrolls to the remaining rows.",
+        "When the window is tall enough the tree takes all remaining height with no extra inner or outer scrollbar caused by the change."
+      ],
+      "rationale": "On a short window the open tree keeps a readable height instead of collapsing to nothing, and the sidebar panel scrolls so the rest of its sections stay reachable.",
+      "derivedFrom": "R1",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "Characterization tests for the merged sidebar before changing it. The sidebar\u0027s current Files-row behaviour is already in production, so its existing behaviour is frozen by tests before the growth and single-open changes land (USR-004).",
+      "acceptance": [
+        "Tests cover that a Files row starts collapsed, mounts its tree on first expand, stays mounted while hidden, and that Home stays the first row and unrelated localStorage keys (including td.sidebarWidth before any drag) are untouched.",
+        "Those tests pass before the behaviour change and keep passing after it, with only the deliberately changed multi-open expectations updated."
+      ],
+      "rationale": "The sidebar\u0027s current Files-row behaviour is already in production, so its existing behaviour is frozen by tests before the growth and single-open changes land (USR-004).",
+      "derivedFrom": "R4",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A4",
+      "text": "Collapse all keeps single-open when it expands again. Collapse all\u0027s second activation currently reopens every mounted Files row, which would break the one-open rule the moment a user has visited several folders.",
+      "acceptance": [
+        "After Collapse all, activating it again reopens only the most recently used mounted Files row (or none when nothing was mounted), leaving at most one tree open.",
+        "Rows that are not reopened stay mounted and hidden, so opening one of them later shows its cached files without re-reading the folder."
+      ],
+      "rationale": "Collapse all\u0027s second activation currently reopens every mounted Files row, which would break the one-open rule the moment a user has visited several folders.",
+      "derivedFrom": "R4",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "Only the single signed-in desktop user browses and resizes their own sidebar; no distinct roles or permissions are involved."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "The only new stored value is the chosen sidebar width in localStorage beside td.sidebarCollapsed, written once when a drag ends; bounds (180-600px, default 240px) were decided by the builder."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "No new records or ownership rules are introduced."
+    },
+    {
+      "topic": "validation",
+      "status": "answered",
+      "note": "The drag is clamped to 180-600px with a fixed 600px maximum and no window-relative limit; a missing, corrupt or out-of-range stored width falls back to 240px."
+    },
+    {
+      "topic": "states",
+      "status": "assumed",
+      "note": "No new screens; the tree keeps its existing empty, loading and error behaviour, and the resize drag is the only new interaction state."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "No create or submit flow is involved."
+    },
+    {
+      "topic": "volume",
+      "status": "answered",
+      "note": "Only one Files tree is open at a time and it gets the whole remaining sidebar height; up to ten trees stay mounted in memory, so reopening is instant."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "No new delete behaviour; auto-collapse only hides a tree and never discards its loaded contents."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "No personal or sensitive data is added."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "Live resize with at most one storage write per drag, no listener or timer outliving the drag, a safe fallback for a bad stored value, and a keyboard-operable, named resize handle with visible focus."
+    }
+  ],
+  "assumptions": [
+    "Only a signed-in desktop user is involved; there are no roles to model.",
+    "The tree keeps its existing empty, loading and error behaviour; the height and single-open changes add no new empty or error screens.",
+    "Dragging resizes the sidebar live with at most one storage write per drag, no pointer/window listener or timer outlives the drag, a missing or bad stored width falls back to 240px, and the handle is keyboard-operable with a visible focus outline.",
+    "Revision 1 covers R1-R4 (height, drag-resize and remembered width, single-open); revision 2 covers R5-R7 (guide-line removal, horizontal-ellipsis menu, Finder-style header), which are out of scope here."
+  ],
+  "roles": [
+    "Signed-in desktop user browsing files in a workspace\u0027s sidebar Files row and dragging the sidebar edge to resize it"
+  ],
+  "outOfScope": [
+    "Revision 2\u0027s work: removing the 1px decorative left guide line (R5), moving the seven tree controls into a horizontal-ellipsis menu (R6), and restyling the header as a Finder-style title (R7). These are not built or tested in revision 1.",
+    "Redesigning the quick-open results or the git changes list (the developer confirmed the complaint is about the sidebar Files tree)",
+    "Adding, removing or changing the tree\u0027s actions, including New file, New folder, Rename, Move, Delete, Up or Show hidden",
+    "Redesigning the tree\u0027s per-row layout or reducing the 18px indent; horizontal room comes from the user widening the sidebar",
+    "Keeping more than one Files tree open at once (replaced by single-open auto-collapse)",
+    "Installing or depending on the jattac.libs.web.overflow-menu package, which is unusable in this project",
+    "A broader Apple-style redesign of the rest of the sidebar or the app"
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "Dragging the sidebar edge updates the width live on every pointer move, and the chosen width is written to storage at most once per drag, when the drag ends.",
+      "acceptance": "A simulated drag with several pointer moves changes the width on each move, and exactly one localStorage write is recorded after the pointer is released."
+    },
+    {
+      "area": "reliability",
+      "statement": "A missing, non-numeric or out-of-range stored width never breaks startup: the sidebar opens at 240px and the bad value is replaced by the next completed drag.",
+      "acceptance": "With localStorage holding a value such as \u0027abc\u0027 or \u00271000\u0027, the sidebar opens at 240px; after a drag ends it stores the clamped width."
+    },
+    {
+      "area": "reliability",
+      "statement": "No pointer or window event listener or timer outlives a drag; resizing stops when the pointer is released or the window loses focus.",
+      "acceptance": "After releasing the pointer, further pointer moves do not change the width and no resize listener remains attached; blurring the window mid-drag also ends the drag cleanly."
+    },
+    {
+      "area": "accessibility",
+      "statement": "The sidebar resize handle is operable from the keyboard, has an accessible name that says what it does, and shows a visible focus outline.",
+      "acceptance": "The handle can be focused by keyboard, announces its purpose, shows a visible focus outline, and changing it from the keyboard keeps the sidebar width within 180-600px."
+    }
+  ],
+  "risks": [
+    "Widening the sidebar or growing the tree could crowd out other sidebar sections or the main editing area, especially on small screens.",
+    "Single-open means a user can no longer keep two folders visible at once; switching folders always collapses the previous tree.",
+    "A width remembered from a large monitor (up to 600px) is restored unchanged on a smaller laptop, where it takes a larger share of the window; the developer chose a fixed maximum with no window-relative limit."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Files tree: the file and folder explorer shown under a workspace\u0027s Files row in the sidebar.",
+    "Files row: the single collapsible row under a workspace that opens the Files tree.",
+    "Open tree: the one Files tree currently expanded in the sidebar; expanding another collapses it.",
+    "Sidebar width: the horizontal size of the sidebar, set by dragging its right-edge handle and remembered between visits."
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "findings": [
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/apps/Sidebar.tsx",
+      "line": 153,
+      "evidence": "toggleFiles returns { filesOpen: false } for a row whose fold.filesOpen is already true (src/features/apps/Sidebar.tsx:153-154), so re-activating the open Files row collapses it. The requirements edge case for R4 says 'Expanding the Files row that is already open does not collapse it or reload the folder'. The frozen-behaviour test asserts the opposite (the second activation hides the panel, src/features/apps/Sidebar.explorer.test.tsx around lines 725-743), and A3 requires that existing toggle-close behaviour to be preserved; the no-reload half is covered by the mounts assertions at src/features/apps/Sidebar.explorer.test.tsx:644-653 and 734-741. No test asserts the 'does not collapse' half.",
+      "description": "R4's edge case that an already-open Files row must not collapse is contradicted by the implementation and by the characterization test that freezes the pre-existing toggle: re-activating the open row closes it. The no-reload half is satisfied. Reconcile the R4 wording with the intended toggle-close (or change the behaviour) so the requirement edge case and A3's frozen behaviour agree; either way add a test for the chosen outcome."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "The deferred R5/R6/R7 work is gone from this revision: src/features/explorer/ExplorerPanel.tsx is unchanged and still renders the Up button (414-416), Show hidden (426) and the wrapping five-button toolbar (431); src/features/explorer/ExplorerPanel.module.css still has the old 11px all-caps .title (22-25) and .toolbar rules (132-138); src/features/apps/Sidebar.module.css:172 still keeps the .filesBody 1px left guide line (border-left: 1px solid var(--border)); no ExplorerMenu.tsx/.module.css/.test.tsx exist (git status shows only the Sidebar files plus the new resize hook/handle). App.explorer.test.tsx only changes two aria-expanded expectations (lines 396, 797) and a timeout, so the R5/R6/R7 test rewrites are removed too. npm run lint and the Sidebar suites (89 tests) pass; only the pre-existing App.version.test.tsx (expects 2.6.0, repo is 3.2.0) fails and is untouched by this diff."
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 .sidebar {
-  width: 240px;
+  position: relative;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -20,10 +20,20 @@
 .panel {
   flex: 1 1 auto;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
 }
 .group {
   margin-bottom: 6px;
+}
+/* The one group holding the open Files tree grows into the panel's leftover height (R1) and keeps
+   a readable floor on a short window, so the panel scrolls to the other rows instead (A2). */
+.groupOpen {
+  flex: 1 1 auto;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
 }
 .appRow {
   display: flex;
@@ -161,11 +171,18 @@
   margin-left: 18px;
   border-left: 1px solid var(--border);
 }
+.groupOpen > .filesBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .filesBody[hidden] {
   display: none;
 }
+/* The open tree fills its growing group instead of being capped at a fixed height (R1). */
 .filesBody > section {
-  height: 280px;
+  flex: 1 1 auto;
   min-height: 0;
 }
 .rail {

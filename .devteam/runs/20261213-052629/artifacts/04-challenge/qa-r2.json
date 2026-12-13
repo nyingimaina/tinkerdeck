@@ -1,0 +1,27 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "line": 203,
+      "evidence": "Still uncovered. The R1 CSS tests assert .panel overflow-y:auto/min-height:0 (181-191), .filesBody>section has no height and is flex:1 1 auto (193-201), and .groupOpen has a 200px min-height plus a flex filesBody (203-207). No test exercises the R1 edge case 'when only a few files exist, filling the height does not add a scrollbar inside the tree, and the sidebar's own scroll still reaches the sections below', and the grown tree body's own vertical overflow (ExplorerPanel .body overflow-y) is never asserted under an R1 test.",
+      "description": "The R1 few-files/no-inner-scrollbar edge case has no test. Add a DOM/CSS assertion that when the tree has fewer rows than the available height no inner vertical scroller appears, while .panel overflow-y:auto still reaches the sections below."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "line": 725,
+      "evidence": "Still uncovered and now explicit. The 'existing Files behaviour is frozen' test (725-743) asserts that activating an already-open Files row collapses it (aria-expanded false, panel hidden) and the Sidebar toggleFiles path returns filesOpen:false for the same row. The R4 edge case 'Expanding the Files row that is already open does not collapse it or reload the folder' therefore has no test, and the current toggle contradicts its 'does not collapse it' half (the no-reload half is covered by the mounts assertions at 644-653 and 734-741).",
+      "description": "The literal R4 edge case that an already-open Files row must not collapse is neither tested nor implemented (the row toggles closed). Either reconcile the wording with the intended toggle-close and add a test asserting re-activating the open row does not re-read, or change the behaviour to match the requirement."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "The two listener tests now spy on window.removeEventListener before rendering and assert pointermove, pointerup, pointercancel and blur are each removed: on pointer release at src/features/apps/Sidebar.resize.test.tsx:177-180, and on window blur at 203-206, followed by a pointer move that changes neither width nor storage. Dropping the detach/removeEventListener calls in useSidebarWidth.ts:95-100 (or the stop() detach at 68) now fails these assertions instead of passing behind the inert early-returning handler. Verified by running npx vitest run src/features/apps/Sidebar.resize.test.tsx (16/16 pass) and npm run lint (tsc --noEmit clean)."
+    }
+  ]
+}

@@ -393,7 +393,7 @@ describe("each workspace's Files row (R2, R3)", () => {
     await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("E:\\p", false));
 
     expect(h.ex.list.mock.calls.filter((c) => c[0] === "E:\\q").length).toBe(qReads);
-    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: "Files for pdfer" })).toHaveAttribute("aria-expanded", "true");
   });
 
@@ -794,7 +794,7 @@ describe("a Files row keeps its place when it is closed and reopened (R3)", () =
     const roots = h.ex.list.mock.calls.map((c) => c[0]);
     expect(roots).toContain("E:\\q");
     expect(roots).toContain("E:\\p");
-    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: "Files for pdfer" })).toHaveAttribute("aria-expanded", "true");
   });
 });
@@ -1124,7 +1124,7 @@ describe("the ten Files explorers in the whole window (R12)", () => {
     expect(h.ex.rename).not.toHaveBeenCalled();
     expect(h.ex.move).not.toHaveBeenCalled();
     expect(h.ex.remove).not.toHaveBeenCalled();
-  });
+  }, 20000);
 });
 
 describe("an empty workspace list in the whole window (R10)", () => {

@@ -107,13 +107,13 @@ describe("one Files row per workspace (R2)", () => {
     expect(h.mounts.a2).toBeUndefined();
   });
 
-  it("R2: two workspaces expand their own row independently and each keeps its own explorer", async () => {
+  it("R2: expanding another workspace's row closes the first but keeps its explorer", async () => {
     renderSidebar();
     await userEvent.click(filesRow("Qonsol"));
     await userEvent.click(filesRow("pdfer"));
     expect(within(panel("a1")).getByText("tree a1")).toBeInTheDocument();
     expect(within(panel("a2")).getByText("tree a2")).toBeInTheDocument();
-    expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "true");
+    expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "false");
     expect(filesRow("pdfer")).toHaveAttribute("aria-expanded", "true");
   });
 
@@ -314,7 +314,8 @@ describe("the ten-explorer window (R12)", () => {
     const h = renderSidebar({}, list);
     for (let i = 0; i < 10; i++) await userEvent.click(filesRow(`App ${i}`));
     expect(h.mounts.a0).toBe(1);
-    expect(list.filter((a) => isOpen(a.id))).toHaveLength(10);
+    expect(list.filter((a) => isOpen(a.id))).toHaveLength(1);
+    expect(filesRow("App 9")).toHaveAttribute("aria-expanded", "true");
 
     await userEvent.click(filesRow("App 10"));
 
@@ -324,7 +325,7 @@ describe("the ten-explorer window (R12)", () => {
     expect(panel("a0")).toHaveAttribute("hidden");
     expect(within(panel("a0")).queryByText("tree a0")).toBeNull();
     expect(h.mounts.a0).toBe(1);
-    expect(list.filter((a) => isOpen(a.id))).toHaveLength(10);
+    expect(list.filter((a) => isOpen(a.id))).toHaveLength(1);
   });
 
   it("R12: re-opening a row after it was unloaded counts as the most recent use and evicts the next least recently used", async () => {
@@ -367,11 +368,11 @@ describe("the ten-explorer window (R12)", () => {
 
     await userEvent.click(filesRow("App 0"));
     await userEvent.click(filesRow("App 0"));
+    await userEvent.click(filesRow("App 0"));
 
     expect(filesRow("App 0")).toHaveAttribute("aria-expanded", "true");
-    expect(filesRow("App 9")).toHaveAttribute("aria-expanded", "true");
     expect(h.mounts.a0).toBe(1);
-    expect(list.filter((a) => isOpen(a.id))).toHaveLength(10);
+    expect(list.filter((a) => isOpen(a.id))).toHaveLength(1);
   });
 
   it("R12: a manually collapsed row keeps its place until an eleventh expand evicts the least recently used", async () => {
@@ -600,5 +601,144 @@ describe("the Home row at the top of the list (R6, R8, R9, A2)", () => {
 
     await userEvent.click(toggle());
     expect(toggle()).toHaveTextContent("▸");
+  });
+});
+
+describe("only one Files tree is open at a time (R4)", () => {
+  const homeToggle = () => screen.getByRole("button", { name: /home files/ });
+  const homePanel = () => document.getElementById(homePanelId);
+  const openGroups = () => document.querySelectorAll(`.${styles.groupOpen}`);
+
+  it("R4: opening another workspace closes the first but leaves it mounted", async () => {
+    const h = renderSidebar();
+    await userEvent.click(filesRow("Qonsol"));
+    expect(h.mounts.a1).toBe(1);
+
+    await userEvent.click(filesRow("pdfer"));
+
+    expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "false");
+    expect(panel("a1")).toHaveAttribute("hidden");
+    expect(within(panel("a1")).getByText("tree a1")).toBeInTheDocument();
+    expect(filesRow("pdfer")).toHaveAttribute("aria-expanded", "true");
+    expect(h.mounts.a1).toBe(1);
+  });
+
+  it("R4: opening Home closes a workspace tree and opening a workspace closes Home", async () => {
+    const h = renderSidebar();
+    await userEvent.click(filesRow("Qonsol"));
+    await userEvent.click(homeToggle());
+
+    expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "false");
+    expect(panel("a1")).toHaveAttribute("hidden");
+    expect(homeToggle()).toHaveAttribute("aria-expanded", "true");
+    expect(h.mounts.home).toBe(1);
+
+    await userEvent.click(filesRow("pdfer"));
+
+    expect(homeToggle()).toHaveAttribute("aria-expanded", "false");
+    expect(homePanel()).toHaveAttribute("hidden");
+    expect(filesRow("pdfer")).toHaveAttribute("aria-expanded", "true");
+    expect(h.mounts.home).toBe(1);
+  });
+
+  it("R4: reopening an auto-collapsed tree shows its cached rows without re-reading", async () => {
+    const h = renderSidebar();
+    await userEvent.click(filesRow("Qonsol"));
+    await userEvent.click(filesRow("pdfer"));
+    await userEvent.click(filesRow("Qonsol"));
+
+    expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "true");
+    expect(h.mounts.a1).toBe(1);
+    expect(within(panel("a1")).getByText("tree a1")).toBeInTheDocument();
+  });
+
+  it("R4: only the visible tree's group grows, with no space split between trees", async () => {
+    renderSidebar();
+    await userEvent.click(filesRow("Qonsol"));
+    expect(openGroups()).toHaveLength(1);
+
+    await userEvent.click(filesRow("pdfer"));
+    expect(openGroups()).toHaveLength(1);
+
+    await userEvent.click(homeToggle());
+    expect(openGroups()).toHaveLength(1);
+  });
+
+  it("R1: collapsing and reopening a row keeps the grown group when it is open", async () => {
+    renderSidebar();
+    const group = () => panel("a1").parentElement as HTMLElement;
+
+    await userEvent.click(filesRow("Qonsol"));
+    expect(group().className).toContain(styles.groupOpen);
+
+    await userEvent.click(filesRow("Qonsol"));
+    expect(group().className).not.toContain(styles.groupOpen);
+
+    await userEvent.click(filesRow("Qonsol"));
+    expect(group().className).toContain(styles.groupOpen);
+  });
+});
+
+describe("Collapse all keeps one tree open (R4)", () => {
+  const homeToggle = () => screen.getByRole("button", { name: /home files/ });
+  const openGroups = () => document.querySelectorAll(`.${styles.groupOpen}`);
+
+  it("R4: expanding again reopens only the most recently used mounted tree", async () => {
+    const h = renderSidebar();
+    await userEvent.click(filesRow("Qonsol"));
+    await userEvent.click(filesRow("pdfer"));
+    const before = { a1: h.mounts.a1, a2: h.mounts.a2 };
+
+    await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(openGroups()).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+
+    expect(filesRow("pdfer")).toHaveAttribute("aria-expanded", "true");
+    expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "false");
+    expect(openGroups()).toHaveLength(1);
+    expect(h.mounts.a1).toBe(before.a1);
+    expect(h.mounts.a2).toBe(before.a2);
+  });
+
+  it("R4: with nothing mounted expanding again opens no tree", async () => {
+    renderSidebar();
+    await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+
+    expect(screen.getAllByRole("button", { name: /^Files for / })).toHaveLength(2);
+    expect(openGroups()).toHaveLength(0);
+  });
+
+  it("R4: a Home tree that stays open is not joined by a workspace tree", async () => {
+    renderSidebar();
+    await userEvent.click(homeToggle());
+    await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+
+    expect(homeToggle()).toHaveAttribute("aria-expanded", "true");
+    expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "false");
+    expect(openGroups()).toHaveLength(1);
+  });
+});
+
+describe("the sidebar's existing Files behaviour is frozen (R4)", () => {
+  it("R4: rows start collapsed, mount on first expand, stay mounted while hidden, and Home stays first", async () => {
+    const h = renderSidebar();
+    expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "false");
+    expect(h.mounts).toEqual({});
+
+    const home = screen.getByRole("button", { name: "Home" });
+    const firstWorkspace = screen.getByText("Qonsol");
+    expect(home.compareDocumentPosition(firstWorkspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await userEvent.click(filesRow("Qonsol"));
+    expect(h.mounts.a1).toBe(1);
+
+    await userEvent.click(filesRow("Qonsol"));
+    expect(panel("a1")).toHaveAttribute("hidden");
+    expect(within(panel("a1")).getByText("tree a1")).toBeInTheDocument();
+    expect(h.mounts.a1).toBe(1);
+
+    expect(localStorage.getItem("td.sidebarWidth")).toBeNull();
   });
 });

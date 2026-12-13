@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Sidebar } from "./Sidebar";
+import { SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN } from "./useSidebarWidth";
 import type { AppDef, TermState } from "../../state/model";
 
 declare const process: { cwd(): string };
@@ -187,5 +188,62 @@ describe("the single pane's layout (R1)", () => {
     expect(declaration(panel, "overflow-y")).toBe("auto");
     expect(declaration(panel, "min-height")).toBe("0");
     expect(declaration(block(sidebarCss, ".filesBody[hidden]"), "display")).toBe("none");
+  });
+
+  it("R1: the open Files group grows instead of being capped at 280px", () => {
+    const section = block(sidebarCss, ".filesBody > section");
+    expect(declaration(section, "height")).toBe("");
+    expect(declaration(section, "flex")).toBe("1 1 auto");
+    expect(declaration(section, "min-height")).toBe("0");
+    expect(declaration(block(sidebarCss, ".panel"), "display")).toBe("flex");
+    expect(declaration(block(sidebarCss, ".panel"), "flex-direction")).toBe("column");
+    expect(declaration(block(sidebarCss, ".groupOpen"), "flex")).toBe("1 1 auto");
+  });
+
+  it("R1: the growing group keeps a floor so the panel scrolls on a short window", () => {
+    expect(declaration(block(sidebarCss, ".groupOpen"), "min-height")).toBe("200px");
+    expect(declaration(block(sidebarCss, ".groupOpen > .filesBody"), "flex")).toBe("1 1 auto");
+    expect(declaration(block(sidebarCss, ".panel"), "overflow-y")).toBe("auto");
+  });
+});
+
+describe("the wider sidebar gives names more room (R2)", () => {
+  const explorerCss = cssModule("src/features/explorer/ExplorerPanel.module.css");
+
+  it("R2: the sidebar is no longer fixed at 240px and is positioned for its edge handle", () => {
+    const sidebar = block(sidebarCss, ".sidebar");
+    expect(declaration(sidebar, "width")).toBe("");
+    expect(declaration(sidebar, "position")).toBe("relative");
+  });
+
+  it("R2: a long file name still truncates with an ellipsis instead of scrolling sideways", () => {
+    const name = block(explorerCss, ".name");
+    expect(declaration(name, "overflow")).toBe("hidden");
+    expect(declaration(name, "text-overflow")).toBe("ellipsis");
+    expect(declaration(name, "white-space")).toBe("nowrap");
+    expect(declaration(block(explorerCss, ".body"), "overflow-x")).toBe("hidden");
+  });
+
+  it("R2: deeply nested folders keep their indentation at the 180px minimum width", () => {
+    expect(SIDEBAR_WIDTH_MIN).toBe(180);
+    expect(declaration(block(explorerCss, ".children"), "padding-left")).toBe("14px");
+  });
+
+  it("R2: the editor keeps the flexible remainder up to the 600px maximum width", () => {
+    const appCss = cssModule("src/App.module.css");
+    expect(SIDEBAR_WIDTH_MAX).toBe(600);
+    expect(declaration(block(appCss, ".main"), "flex")).toBe("1");
+    expect(declaration(block(appCss, ".main"), "min-width")).toBe("0");
+  });
+});
+
+describe("the sidebar resize handle (R3)", () => {
+  const handleCss = cssModule("src/features/apps/SidebarResizer.module.css");
+
+  it("R3: the handle sits below the top row so it cannot cover the sidebar's controls", () => {
+    const resizer = block(handleCss, ".resizer");
+    expect(declaration(resizer, "top")).toBe("44px");
+    expect(declaration(resizer, "right")).toBe("0");
+    expect(declaration(resizer, "cursor")).toBe("col-resize");
   });
 });

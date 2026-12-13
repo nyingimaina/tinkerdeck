@@ -1,0 +1,86 @@
+{
+  "summary": "Gave the open sidebar Files tree a real height so it stops collapsing: the readable floor moved off .groupOpen (previously min-height:200px) onto the ExplorerPanel section (.filesBody > section, min-height:160px, flex 1 0 auto), while .groupOpen and .groupOpen > .filesBody now grow without shrinking and the existing .panel scrolls, so the tree pushes rows down on a tall window and stays readable with scrolling on a short one. Home and workspace rows share that wrapper, so both are covered. Made the tree never blank: useExplorer seeds a loading level for the root, a re-root and each newly expanded folder so the first paint shows Loading; ExplorerPanel now renders an explicit role=status 'No files to show.' when a listing is missing with no read running and marks 'Empty folder' as role=status (Loading and the unreadable message were already status). Updated the CSS-pinning tests and added expansion, integration, state and seed tests. All in-scope tests pass; npm run lint and npm run build pass. The full window suite still reports two unrelated, out-of-scope failures: App.version.test.tsx hardcodes version 2.6.0 while the app is 3.2.1, and App.shortcuts.test.tsx Ctrl+P failed once under full-suite load but passes alone. No Rust, API, permission or dependency changes.",
+  "tests": [
+    {
+      "name": "R1: the open Files tree keeps a readable floor and grows instead of being capped at 280px",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R2: the readable floor sits on the open tree, not the group, so the workspace list scrolls",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "A1: the left-over frozen pane rules still hold beside the new height floor",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "R1: expanding a workspace Files row gives its group the open layout and reveals its tree",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R1: the Home Files row uses the same open wrapper and is revealed the same way",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R2: a closed group never carries the readable-height layout",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "A1: expansion, mount-on-first-expand, single-open and Home-first still hold with the height rules",
+      "file": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "R1: expanding a workspace Files row shows one of its files and reads that folder exactly once",
+      "file": "src/features/apps/Sidebar.files.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R1: the Home Files row shows its folder's files the same way as a workspace row",
+      "file": "src/features/apps/Sidebar.files.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R3: the first expand shows Loading until the folder listing arrives, then its rows",
+      "file": "src/features/apps/Sidebar.files.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: a folder that cannot be read shows the unreadable message inside the expanded area",
+      "file": "src/features/apps/Sidebar.files.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: a missing listing with no read running shows an explicit message, not a blank area",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "A2: loading, empty, unreadable and no-listing states are all announced with role=status",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": ["A2", "R3"]
+    },
+    {
+      "name": "R3: the root starts as loading on mount so its first paint is not blank",
+      "file": "src/features/explorer/useExplorer.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: expanding a folder seeds a loading level before its read is even requested",
+      "file": "src/features/explorer/useExplorer.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: reopening a folder that already has a listing shows it at once without a new read",
+      "file": "src/features/explorer/useExplorer.test.tsx",
+      "requirements": ["R3"]
+    }
+  ],
+  "kickbacks": []
+}

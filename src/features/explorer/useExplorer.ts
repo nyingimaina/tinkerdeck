@@ -18,6 +18,8 @@ export interface ExplorerLevelState {
 }
 
 const EMPTY_LEVEL: ExplorerLevelState = { listing: null, loading: false, locked: false };
+/** A level that is about to be read, so its first paint shows Loading instead of a blank gap (R3). */
+const LOADING_LEVEL: ExplorerLevelState = { listing: null, loading: true, locked: false };
 
 /** Keep at most this many expanded folder levels cached; older ones are evicted (A1/USR-003). */
 export const MAX_CACHED_LEVELS = 100;
@@ -94,7 +96,7 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
   const [currentRoot, setCurrentRoot] = useState<string | null>(root);
   const [atDrives, setAtDrives] = useState(false);
   const [showHidden, setShowHiddenState] = useState(false);
-  const [rootLevel, setRootLevel] = useState<ExplorerLevelState>(EMPTY_LEVEL);
+  const [rootLevel, setRootLevel] = useState<ExplorerLevelState>(root ? LOADING_LEVEL : EMPTY_LEVEL);
   const [drives, setDrives] = useState<ExplorerEntry[]>([]);
   const [drivesLoading, setDrivesLoading] = useState(false);
   const [levels, setLevels] = useState<Record<string, ExplorerLevelState>>({});
@@ -158,6 +160,8 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
     setAtDrives(false);
     setExpanded({});
     clearLevels();
+    // Seed the new root as loading so the first paint after the reset is not a blank gap (R3).
+    setRootLevel(root ? LOADING_LEVEL : EMPTY_LEVEL);
     setReloadToken((t) => t + 1);
   }, [resetSignature, root, clearLevels]);
 
@@ -229,14 +233,27 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
     [loadChildren],
   );
 
-  const toggleFolder = useCallback((path: string) => {
-    setExpanded((prev) => {
-      const next = { ...prev };
-      if (next[path]) delete next[path];
-      else next[path] = true;
-      return next;
-    });
-  }, []);
+  // Seed a newly expanded folder as loading in the same update that opens it, so the first paint of
+  // its children is a real Loading state instead of a blank gap (R3). An already cached or in-flight
+  // level is left alone, so reopening a loaded folder shows it immediately and re-reads nothing.
+  const toggleFolder = useCallback(
+    (path: string) => {
+      const expanding = !expandedRef.current[path];
+      setExpanded((prev) => {
+        const next = { ...prev };
+        if (next[path]) delete next[path];
+        else next[path] = true;
+        return next;
+      });
+      if (!expanding) return;
+      setLevels((prev) => {
+        const current = prev[path];
+        if (current && (current.listing || current.loading || current.locked)) return prev;
+        return prune({ ...prev, [path]: LOADING_LEVEL });
+      });
+    },
+    [prune],
+  );
 
   const reloadShown = useCallback(
     (show: boolean) => {

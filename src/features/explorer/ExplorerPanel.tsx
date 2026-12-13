@@ -166,7 +166,7 @@ const FileRow = memo(function FileRow({
   );
 });
 
-function EntryList({
+export function EntryList({
   level,
   nav,
   actions,
@@ -195,7 +195,14 @@ function EntryList({
     );
   }
   const listing = level.listing;
-  if (!listing) return null;
+  if (!listing) {
+    // A level with no listing and no read running still says so, never a silent blank gap (R3).
+    return (
+      <p className={styles.empty} role="status">
+        No files to show.
+      </p>
+    );
+  }
 
   return (
     <>
@@ -225,7 +232,11 @@ function EntryList({
           ),
         )}
       </ul>
-      {listing.entries.length === 0 && <p className={styles.empty}>Empty folder</p>}
+      {listing.entries.length === 0 && (
+        <p className={styles.empty} role="status">
+          Empty folder
+        </p>
+      )}
       {listing.truncated && (
         <p className={styles.more}>
           Showing first {listing.entries.length} of {listing.total}

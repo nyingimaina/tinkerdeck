@@ -1,0 +1,705 @@
+{
+  "runId": "20261213-120748",
+  "options": {
+    "browser": "end",
+    "visible": false,
+    "document": false,
+    "referenceFolders": [],
+    "grantedFolders": []
+  },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "BA1DA2663F57B626F52F261E9A78FFFC4F925B34CACB5CE4B88DB1EBF0477D14",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
+  "isVerification": false,
+  "stageSeconds": {
+    "define": 299.0327583,
+    "design": 937.0906504,
+    "build": 1000.5112225,
+    "challenge": 750.2967168,
+    "prove": 3.9401074
+  },
+  "timeCapExtensions": {},
+  "stageClockStart": {
+    "design": 0,
+    "build": 0,
+    "challenge": 0,
+    "prove": 0
+  },
+  "featureRequest": "# Open Files tree must take real height and push sidebar content down (and 1 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nWhen a workspace\u0027s (or Home\u0027s) Files row is expanded in the sidebar, the Files tree does not visibly grow: it shows no file rows and does not push the content below it down. The developer reports this happens every time, in every window size and with any number of terminals. The layout only puts a height floor on the whole workspace group (200px), while the tree wrapper and the ExplorerPanel section are flex:1 1 auto with min-height:0, so the tree is the part that can collapse; the old fixed 280px tree height was removed in commit 1013baf. Because a tall window with one terminal should still leave the tree about 114px, a completely blank tree may also mean the folder listing never arrives, but the exact visible state was not confirmed. This matters because the sidebar Files tree is how the developer browses a workspace\u0027s files.\r\n\r\n## What to build or fix\r\n\r\n### 1. Open Files tree must take real height and push sidebar content down (confirmed)\r\nFix the height of the open Files tree (workspace rows and the Home row use the same wrapper) so that expanding it shows a readable, visible tree and moves the rows below it down, with the sidebar\u0027s workspace list scrolling, instead of the tree being the flexible part that collapses. Today the only floor is min-height:200px on .groupOpen; .filesBody and .filesBody \u003E section are flex:1 1 auto with min-height:0, and ExplorerPanel\u0027s .body is flex:1 with min-height:0 and overflow-y:auto, so the tree body can be squeezed to nothing and the header/ellipsis menu can be all that remains. Give the tree body a readable minimum height (keep the header and menu visible) and make the group add the tree\u0027s height to the layout rather than absorbing all the slack. Do not restore the old hard 280px cap: on a tall window the tree should still fill the leftover height. The Home row shares the same wrapper, so it must get the same treatment. Update the CSS-reading tests that pin the current flex/min-height values.\r\n\r\nEvidence:\r\n- src/features/apps/Sidebar.module.css:32-37 (.groupOpen flex:1 1 auto; min-height:200px is the only height floor)\r\n- src/features/apps/Sidebar.module.css:171-187 (.filesBody and .filesBody \u003E section are flex:1 1 auto; min-height:0)\r\n- src/features/explorer/ExplorerPanel.module.css:67-72 (.body is flex:1; min-height:0; overflow-y:auto)\r\n- git show 1013baf -- src/features/apps/Sidebar.module.css (removes .filesBody \u003E section { height: 280px } and adds the flex rules)\r\n- developer: \u0027files tree is not expanding to push content down, effectively expanding it shows user no files now\u0027; \u0027everytime, everywhere\u0027\r\n- src/features/apps/Sidebar.tabs.test.tsx:193-207 (tests pin the current flex and min-height values; update these)\r\n\r\n### 2. Expanded Files tree can be blank with no message (suspected)\r\nSeparate from the height problem: if the tree body is genuinely blank (folder title visible but no rows and no Loading/locked/Empty text), the folder listing never arrives or the tree panel is not mounted. EntryList returns null when listing is null and not loading, and only shows Loading when loading, a locked message when locked, and \u0027Empty folder\u0027 when the listing has no entries. Make the tree show an explicit state instead of a blank area, and confirm the root listing request actually runs for the open workspace (useExplorer reads the root on mount and whenever the root, hidden toggle or refresh token changes; a null root makes no request and shows the hint instead). This may be the same symptom as the height item, or a separate root/read problem; which one the developer sees was not confirmed.\r\n\r\nEvidence:\r\n- src/features/explorer/ExplorerPanel.tsx:180-198 (Loading when loading, locked text, then plain null when listing is null and not loading)\r\n- src/features/explorer/useExplorer.ts:164-181 (root read sets loading, then listing, or locked on error)\r\n- src/features/explorer/useExplorer.ts:94-97 (currentRoot is initialised from root; a null root triggers no request)\r\n\r\n## Not part of this\r\n- The sidebar drag-resize, remembered width, single-open tree, ellipsis menu and Finder-style header from the earlier feature; they already shipped and are not part of this fix.\r\n- Removing the 1px left guide line and keeping the 18px indent (already done).\r\n- Changing the tree\u0027s file actions (New file, New folder, Rename, Move, Delete, Up, Show hidden) or its per-row layout.\r\n- The ten-mounted-tree memory limit.\r\n- Quick-open results and the git changes list.\r\n\r\n## Not settled yet (do not treat as fact)\r\n- What is actually visible under an expanded Files row: a folder title with a blank area, a \u0027Loading\u2026\u0027 or \u0027This folder can\u0027t be read.\u0027 message, an \u0027Empty folder\u0027 message, or nothing at all? This decides whether the height fix alone is enough or a read/mount bug also exists.\r\n- Does the tree stay blank with the window maximised and a single workspace/terminal? The developer said everywhere, but the exact window and terminal count, or a screenshot, would confirm the always-blank claim.\r\n- Should the open tree keep a readable minimum and let the sidebar scroll (pushing rows down), or always consume all leftover sidebar height? The earlier requirement wanted it to fill leftover height, while this report asks it to push content down.\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: Expanding a Files row in the sidebar (for a workspace or for Home) shows that folder\u0027s file tree at a readable height and pushes the rows below it down; the tree is never left with no visible files. This holds every time and everywhere, not only in a short or crowded sidebar: a tall window with a single terminal must show files too.\r\n  - Done when: With at least one file in the folder, expanding its Files row shows at least one visible file row.\r\n  - Done when: The tree shows files even in a tall window with a single terminal, not only when space is tight.\r\n  - Done when: The expanded tree is clearly taller than zero and the rows below it move down or become reachable by scrolling.\r\n  - Done when: Collapsing the row hides the tree and returns the rows below it to their earlier position.\r\n- **R2**: When the expanded tree and the rows around it do not fit the sidebar\u0027s height, the tree keeps a readable minimum height and the rows below it stay reachable by scrolling, rather than the tree collapsing.\r\n  - Done when: In a short window, expanding Files keeps the tree readable and the sidebar scrolls to show the rows below it.\r\n  - Done when: Adding several terminals or workspaces before expanding does not shrink the open tree below its readable height.\r\n  - Done when: Making the window taller again restores the list without leaving the tree hidden.\r\n\r\nNot part of this: Changing which files or folders the tree shows or how files are opened; Changing the design or behaviour of workspace and terminal rows\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiRWFjaCB3b3Jrc3BhY2UgKGFuZCBIb21lKSBoYXMgYSBGaWxlcyByb3cgdGhhdCBvcGVucyB0aGF0IGZvbGRlclx1MDAyN3MgZmlsZSB0cmVlIGluIHRoZSBzaWRlYmFyLCBidXQgZXhwYW5kaW5nIGl0IGN1cnJlbnRseSBzaG93cyBhbiBlbXB0eSB0cmVlIGV2ZXJ5IHRpbWUgYW5kIGV2ZXJ5d2hlcmUgXHUyMDE0IHdpdGggYSB0YWxsIHdpbmRvdyBhbmQgYSBzaW5nbGUgdGVybWluYWwgYXMgbXVjaCBhcyBpbiBhIGNyb3dkZWQgc2lkZWJhciBcdTIwMTQgYmVjYXVzZSB0aGUgb2xkIGZpeGVkIHRyZWUgaGVpZ2h0IHdhcyByZW1vdmVkIGFuZCBubyBtaW5pbXVtIGhlaWdodCByZXBsYWNlZCBpdC4gVGhpcyBjaGFuZ2UgbWFrZXMgYW4gZXhwYW5kZWQgRmlsZXMgdHJlZSB0YWtlIGEgcmVhZGFibGUgaGVpZ2h0IGFuZCBwdXNoIHRoZSByb3dzIGJlbG93IGl0IGRvd24sIHdpdGggdGhlIHBhbmUgc2Nyb2xsaW5nIHdoZW4gc3BhY2UgcnVucyBvdXQsIHNvIHRoZSBwZXJzb24gY2FuIHNlZSBhbmQgYnJvd3NlIHRoZWlyIGZpbGVzIGFnYWluLiIsInJlcXVpcmVtZW50cyI6W3siaWQiOiJSMSIsInRleHQiOiJFeHBhbmRpbmcgYSBGaWxlcyByb3cgaW4gdGhlIHNpZGViYXIgKGZvciBhIHdvcmtzcGFjZSBvciBmb3IgSG9tZSkgc2hvd3MgdGhhdCBmb2xkZXJcdTAwMjdzIGZpbGUgdHJlZSBhdCBhIHJlYWRhYmxlIGhlaWdodCBhbmQgcHVzaGVzIHRoZSByb3dzIGJlbG93IGl0IGRvd247IHRoZSB0cmVlIGlzIG5ldmVyIGxlZnQgd2l0aCBubyB2aXNpYmxlIGZpbGVzLiBUaGlzIGhvbGRzIGV2ZXJ5IHRpbWUgYW5kIGV2ZXJ5d2hlcmUsIG5vdCBvbmx5IGluIGEgc2hvcnQgb3IgY3Jvd2RlZCBzaWRlYmFyOiBhIHRhbGwgd2luZG93IHdpdGggYSBzaW5nbGUgdGVybWluYWwgbXVzdCBzaG93IGZpbGVzIHRvby4iLCJhY2NlcHRhbmNlIjpbIldpdGggYXQgbGVhc3Qgb25lIGZpbGUgaW4gdGhlIGZvbGRlciwgZXhwYW5kaW5nIGl0cyBGaWxlcyByb3cgc2hvd3MgYXQgbGVhc3Qgb25lIHZpc2libGUgZmlsZSByb3cuIiwiVGhlIHRyZWUgc2hvd3MgZmlsZXMgZXZlbiBpbiBhIHRhbGwgd2luZG93IHdpdGggYSBzaW5nbGUgdGVybWluYWwsIG5vdCBvbmx5IHdoZW4gc3BhY2UgaXMgdGlnaHQuIiwiVGhlIGV4cGFuZGVkIHRyZWUgaXMgY2xlYXJseSB0YWxsZXIgdGhhbiB6ZXJvIGFuZCB0aGUgcm93cyBiZWxvdyBpdCBtb3ZlIGRvd24gb3IgYmVjb21lIHJlYWNoYWJsZSBieSBzY3JvbGxpbmcuIiwiQ29sbGFwc2luZyB0aGUgcm93IGhpZGVzIHRoZSB0cmVlIGFuZCByZXR1cm5zIHRoZSByb3dzIGJlbG93IGl0IHRvIHRoZWlyIGVhcmxpZXIgcG9zaXRpb24uIl0sInJhdGlvbmFsZSI6IlRoZSBwZXJzb24gZXhwYW5kZWQgRmlsZXMgdG8gYnJvd3NlIHRoZSBmb2xkZXIsIGJ1dCB0aGUgdHJlZSB3YXMgZW1wdHkgZXZlcnkgdGltZSBhbmQgZXZlcnl3aGVyZSwgc28gdGhlIHJvdyBsb29rZWQgb3BlbiB3aGlsZSBzaG93aW5nIG5vdGhpbmcgYW5kIG5vdGhpbmcgbW92ZWQgZG93bi4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJCZWNhdXNlIHRoZSB0cmVlIGlzIGVtcHR5IGV2ZXJ5IHRpbWUgYW5kIGV2ZXJ5d2hlcmUsIGEgZm9sZGVyIHRoYXQgaGFzIGZpbGVzIG11c3Qgbm90IGFwcGVhciBibGFuayBqdXN0IGJlY2F1c2UgdGhlIHdpbmRvdyBpcyB0YWxsIG9yIHRoZSBzaWRlYmFyIGlzIHVuY3Jvd2RlZC4iLCJBIGZvbGRlciB3aXRoIG5vIGZpbGVzIHNob3dzIGl0cyBlbXB0eS1mb2xkZXIgbWVzc2FnZSBpbnNpZGUgdGhlIGV4cGFuZGVkIGFyZWEgaW5zdGVhZCBvZiBhbiBlbXB0eSBnYXAuIiwiQSBmb2xkZXIgdGhhdCBjYW5ub3QgYmUgcmVhZCBzaG93cyBpdHMgZXJyb3IgbWVzc2FnZSBpbnNpZGUgdGhlIGV4cGFuZGVkIGFyZWEuIiwiVGhlIEhvbWUgZmlsZXMgcm93IGJlaGF2ZXMgdGhlIHNhbWUgd2F5IGFzIGEgd29ya3NwYWNlIEZpbGVzIHJvdy4iXSwicGl0ZmFsbHMiOlsiRG8gbm90IG1ha2UgdGhlIEZpbGVzIHJvdyByZWFkIGFzIGV4cGFuZGVkIHdoaWxlIGl0cyB0cmVlIGlzIGNsaXBwZWQgdG8gbm90aGluZy4iLCJEbyBub3QgdHJlYXQgdGhlIGVtcHR5IHRyZWUgYXMgb25seSBhIGNyb3dkaW5nIHByb2JsZW0gXHUyMDE0IGl0IGFsc28gaGFwcGVucyB3aXRoIGEgdGFsbCB3aW5kb3cgYW5kIG9uZSB0ZXJtaW5hbC4iLCJEbyBub3QgbGV0IHRoZSB0cmVlIHB1c2ggdGhlIHdvcmtzcGFjZSByb3csIHRlcm1pbmFsIHJvd3Mgb3IgRmlsZXMgcm93IG91dCBvZiBwbGFjZS4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSMiIsInRleHQiOiJXaGVuIHRoZSBleHBhbmRlZCB0cmVlIGFuZCB0aGUgcm93cyBhcm91bmQgaXQgZG8gbm90IGZpdCB0aGUgc2lkZWJhclx1MDAyN3MgaGVpZ2h0LCB0aGUgdHJlZSBrZWVwcyBhIHJlYWRhYmxlIG1pbmltdW0gaGVpZ2h0IGFuZCB0aGUgcm93cyBiZWxvdyBpdCBzdGF5IHJlYWNoYWJsZSBieSBzY3JvbGxpbmcsIHJhdGhlciB0aGFuIHRoZSB0cmVlIGNvbGxhcHNpbmcuIiwiYWNjZXB0YW5jZSI6WyJJbiBhIHNob3J0IHdpbmRvdywgZXhwYW5kaW5nIEZpbGVzIGtlZXBzIHRoZSB0cmVlIHJlYWRhYmxlIGFuZCB0aGUgc2lkZWJhciBzY3JvbGxzIHRvIHNob3cgdGhlIHJvd3MgYmVsb3cgaXQuIiwiQWRkaW5nIHNldmVyYWwgdGVybWluYWxzIG9yIHdvcmtzcGFjZXMgYmVmb3JlIGV4cGFuZGluZyBkb2VzIG5vdCBzaHJpbmsgdGhlIG9wZW4gdHJlZSBiZWxvdyBpdHMgcmVhZGFibGUgaGVpZ2h0LiIsIk1ha2luZyB0aGUgd2luZG93IHRhbGxlciBhZ2FpbiByZXN0b3JlcyB0aGUgbGlzdCB3aXRob3V0IGxlYXZpbmcgdGhlIHRyZWUgaGlkZGVuLiJdLCJyYXRpb25hbGUiOiJUcnlpbmcgdG8ga2VlcCBldmVyeSByb3cgb24gc2NyZWVuIGlzIHdoYXQgbGV0IHRoZSB0cmVlIHNocmluayB0byBub3RoaW5nOyBrZWVwaW5nIHRoZSB0cmVlIHJlYWRhYmxlIGFuZCBsZXR0aW5nIHRoZSBwYW5lIHNjcm9sbCBrZWVwcyB0aGUgZmlsZXMgdmlzaWJsZSBhbmQgdGhlIHJlc3QgcmVhY2hhYmxlLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIldpdGggbWFueSB3b3Jrc3BhY2VzIGFuZCBvbmUgb3BlbiBGaWxlcyB0cmVlLCB0aGUgdHJlZSBzdGF5cyByZWFkYWJsZSBhbmQgdGhlIHJlbWFpbmluZyByb3dzIGFyZSByZWFjaGFibGUgYnkgc2Nyb2xsaW5nLiIsIlJlc2l6aW5nIHRoZSB3aW5kb3cgd2hpbGUgYSB0cmVlIGlzIG9wZW4ga2VlcHMgdGhlIHRyZWUgdmlzaWJsZS4iLCJDb2xsYXBzaW5nIGFuZCByZW9wZW5pbmcgdGhlIHNpZGViYXIgcGFuZSBrZWVwcyB0aGUgb3BlbiB0cmVlIHJlYWRhYmxlLiJdLCJwaXRmYWxscyI6WyJEbyBub3QgcHVzaCByb3dzIGJlbG93IHRoZSB0cmVlIG91dCBvZiByZWFjaCB3aXRoIG5vIHdheSB0byBzY3JvbGwgdG8gdGhlbS4iLCJEbyBub3QgYXBwbHkgdGhlIHJlYWRhYmxlLWhlaWdodCBmbG9vciB0byBhIHdvcmtzcGFjZSBncm91cCB3aG9zZSB0cmVlIGlzIGNsb3NlZC4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119XSwicXVlc3Rpb25zIjpbXSwiY292ZXJhZ2UiOlt7InRvcGljIjoidXNlcnMiLCJzdGF0dXMiOiJub3QtYXBwbGljYWJsZSIsIm5vdGUiOiJBIGxvY2FsIGRlc2t0b3AgYXBwIHVzZWQgYnkgb25lIHBlcnNvbiBhdCB0aGVpciBvd24gbWFjaGluZTsgbm8gcm9sZXMgb3Igc2hhcmluZyBhcmUgaW52b2x2ZWQuIn0seyJ0b3BpYyI6ImRhdGEiLCJzdGF0dXMiOiJub3QtYXBwbGljYWJsZSIsIm5vdGUiOiJUaGUgY2hhbmdlIHN0b3JlcyBubyBkYXRhOyBpdCBvbmx5IHNpemVzIHRoZSBmaWxlIHRyZWUuIn0seyJ0b3BpYyI6InBlcm1pc3Npb25zIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiTm8gcmVjb3JkcyBvciBzaGFyaW5nOyB0aGUgbG9jYWwgdXNlciBhbHJlYWR5IHNlZXMgdGhlaXIgb3duIGZvbGRlcnMuIn0seyJ0b3BpYyI6InZhbGlkYXRpb24iLCJzdGF0dXMiOiJub3QtYXBwbGljYWJsZSIsIm5vdGUiOiJObyB1c2VyIGlucHV0IGlzIHZhbGlkYXRlZCBieSB0aGlzIGxheW91dCBjaGFuZ2UuIn0seyJ0b3BpYyI6InN0YXRlcyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiV2hhdCB0aGUgZXhwYW5kZWQgYXJlYSBzaG93cyB3aGlsZSB0aGUgdHJlZSBpcyBlbXB0eSAoYSB0aXRsZSBsaW5lIHdpdGggYmxhbmsgc3BhY2UsIGEgbG9hZGluZyBtZXNzYWdlLCBhIHJlYWQtZXJyb3IgbWVzc2FnZSwgb3Igbm90aGluZyBhdCBhbGwpIGlzIHN0aWxsIGJlaW5nIGRldGVybWluZWQuIn0seyJ0b3BpYyI6ImR1cGxpY2F0ZXMiLCJzdGF0dXMiOiJub3QtYXBwbGljYWJsZSIsIm5vdGUiOiJObyByZWNvcmRzIGFyZSBjcmVhdGVkLCBzbyBkb3VibGUgc3VibWl0cyBhbmQgZHVwbGljYXRlcyBkbyBub3QgYXBwbHkuIn0seyJ0b3BpYyI6InZvbHVtZSIsInN0YXR1cyI6ImFuc3dlcmVkIiwibm90ZSI6IlRoZSBkZXZlbG9wZXIgY29uZmlybWVkIHRoZSBlbXB0eSB0cmVlIGhhcHBlbnMgZXZlcnkgdGltZSBhbmQgZXZlcnl3aGVyZSwgc28gdGhlIGZpeCBtdXN0IGhvbGQgcmVnYXJkbGVzcyBvZiB3aW5kb3cgc2l6ZSBvciBob3cgbWFueSB3b3Jrc3BhY2VzIGFuZCB0ZXJtaW5hbHMgYXJlIG9wZW47IGNyb3dkaW5nIGlzIG5vdCB0aGUgdHJpZ2dlci4ifSx7InRvcGljIjoiZGVsZXRpb24iLCJzdGF0dXMiOiJub3QtYXBwbGljYWJsZSIsIm5vdGUiOiJOb3RoaW5nIGlzIGRlbGV0ZWQgYnkgdGhpcyBjaGFuZ2UuIn0seyJ0b3BpYyI6InByaXZhY3kiLCJzdGF0dXMiOiJub3QtYXBwbGljYWJsZSIsIm5vdGUiOiJPbmx5IGxvY2FsIGZpbGUgYW5kIGZvbGRlciBuYW1lcyBhcmUgc2hvd247IHRoZSBjaGFuZ2UgYWRkcyBubyBwZXJzb25hbCBkYXRhLiJ9LHsidG9waWMiOiJxdWFsaXR5Iiwic3RhdHVzIjoiYXNzdW1lZCIsIm5vdGUiOiJUaGUgb3BlbiB0cmVlIG11c3Qgc3Vydml2ZSByZXNpemluZyBhbmQgc2lkZWJhciBjb2xsYXBzZSwgYW5kIGtlZXAgaXRzIGV4cGFuZGVkIHN0YXRlIGhvbmVzdCBmb3Igc2NyZWVuIHJlYWRlcnMuIn1dLCJhc3N1bXB0aW9ucyI6WyJBbiBlbXB0eSBmb2xkZXIgYW5kIGFuIHVucmVhZGFibGUgZm9sZGVyIGtlZXAgdGhlaXIgZXhpc3RpbmcgaW4tdHJlZSBtZXNzYWdlcywgbm93IHNob3duIGluc2lkZSBhIHJlYWRhYmxlLWhlaWdodCB0cmVlLiIsIlRoZSBleHBhbmRlZCB0cmVlIGtlZXBzIGEgcmVhZGFibGUgbWluaW11bSBoZWlnaHQgYW5kIHRoZSBzaWRlYmFyIHNjcm9sbHMsIHJhdGhlciB0aGFuIHRoZSB3aG9sZSB3b3Jrc3BhY2UgZ3JvdXAgYmVpbmcgZmxvb3JlZCBhcyBpdCBpcyB0b2RheS4iXSwicm9sZXMiOlsiVGhlIHBlcnNvbiB1c2luZyB0aGUgbG9jYWwgVGlua2VyZGVjayBkZXNrdG9wIGFwcDsgdGhleSBicm93c2UgdGhlaXIgb3duIHdvcmtzcGFjZXMsIHRlcm1pbmFscyBhbmQgZm9sZGVycy4iXSwib3V0T2ZTY29wZSI6WyJDaGFuZ2luZyB3aGljaCBmaWxlcyBvciBmb2xkZXJzIHRoZSB0cmVlIHNob3dzIG9yIGhvdyBmaWxlcyBhcmUgb3BlbmVkIiwiQ2hhbmdpbmcgdGhlIGRlc2lnbiBvciBiZWhhdmlvdXIgb2Ygd29ya3NwYWNlIGFuZCB0ZXJtaW5hbCByb3dzIl0sIm5vbkZ1bmN0aW9uYWwiOlt7ImFyZWEiOiJyZWxpYWJpbGl0eSIsInN0YXRlbWVudCI6IkFuIG9wZW4gRmlsZXMgdHJlZSBzdGF5cyB2aXNpYmxlIGFmdGVyIHRoZSB3aW5kb3cgaXMgcmVzaXplZCBvciB0aGUgc2lkZWJhciBwYW5lIGlzIGNvbGxhcHNlZCBhbmQgcmVvcGVuZWQuIiwiYWNjZXB0YW5jZSI6IlJlc2l6aW5nIHRoZSB3aW5kb3cgYW5kIGNvbGxhcHNpbmcvcmVvcGVuaW5nIHRoZSBzaWRlYmFyIGxlYXZlIHRoZSBvcGVuIHRyZWUgd2l0aCBhIHZpc2libGUgaGVpZ2h0IGFuZCBubyBjbGlwcGVkIGZpbGVzLiJ9LHsiYXJlYSI6ImFjY2Vzc2liaWxpdHkiLCJzdGF0ZW1lbnQiOiJUaGUgRmlsZXMgcm93XHUwMDI3cyBleHBhbmRlZCBzdGF0ZSBtYXRjaGVzIHdoZXRoZXIgaXRzIHRyZWUgaXMgYWN0dWFsbHkgdmlzaWJsZS4iLCJhY2NlcHRhbmNlIjoiQSBzY3JlZW4gcmVhZGVyIGhlYXJzIHRoZSBGaWxlcyByb3cgYXMgZXhwYW5kZWQgb25seSB3aGVuIGl0cyB0cmVlIGhhcyBhIHZpc2libGUgaGVpZ2h0LiJ9XSwicmlza3MiOlsiVGhlIGVtcHR5IHRyZWUgaXMgbm90IGV4cGxhaW5lZCBieSB0aGUgQ1NTIGZsb29yIGFsb25lIChhIDIwMHB4IGdyb3VwIGZsb29yIHN0aWxsIGxlYXZlcyBhYm91dCAxMTRweCB3aXRoIG9uZSB0ZXJtaW5hbCksIHNvIGEgaGVpZ2h0IGZpeCBieSBpdHNlbGYgbWF5IG5vdCBicmluZyB0aGUgZmlsZXMgYmFjay4iLCJHaXZpbmcgdGhlIHRyZWUgYSBtaW5pbXVtIGhlaWdodCBjb3VsZCBwdXNoIHRoZSBzaWRlYmFyXHUwMDI3cyBvdGhlciByb3dzIG91dCBvZiByZWFjaCBvbiBhIHZlcnkgc2hvcnQgd2luZG93IHVubGVzcyB0aGUgcGFuZSBzY3JvbGxzLiIsIlRoZSBzYW1lIGxheW91dCBpcyB1c2VkIGJ5IGJvdGggd29ya3NwYWNlIGFuZCBIb21lIGZpbGVzIHRyZWVzLCBzbyBhIGNoYW5nZSBpbiBvbmUgcGxhY2UgYWZmZWN0cyBib3RoLiJdLCJ0ZW5zaW9ucyI6W10sImdsb3NzYXJ5IjpbIkZpbGVzIHJvdzogdGhlIHNpbmdsZSByb3cgdW5kZXIgYSB3b3Jrc3BhY2VcdTAwMjdzIHRlcm1pbmFscyB0aGF0IG9wZW5zIHRoYXQgZm9sZGVyXHUwMDI3cyBmaWxlIHRyZWUuIiwiRmlsZXMgdHJlZTogdGhlIGZvbGRlci1hbmQtZmlsZSBsaXN0IHNob3duIGluc2lkZSB0aGUgc2lkZWJhciB3aGVuIGEgRmlsZXMgcm93IGlzIGV4cGFuZGVkLiIsIlNpZGViYXIgZ3JvdXA6IGEgd29ya3NwYWNlIHJvdywgaXRzIHRlcm1pbmFsIHJvd3MsIGl0cyBGaWxlcyByb3cgYW5kLCB3aGVuIG9wZW4sIGl0cyBGaWxlcyB0cmVlLiJdfQ==--\u003E",
+  "packId": "tauri-desktop-app",
+  "status": "completed",
+  "currentStage": "prove",
+  "stages": {
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "done"
+  },
+  "defineRound": 2,
+  "designRound": 1,
+  "buildRound": 1,
+  "slicesDone": 0,
+  "sliceReports": [],
+  "revisionsUsed": 0,
+  "requirementKickbacks": 0,
+  "planReviewRounds": 0,
+  "planConflictHashes": [],
+  "sizeApproved": false,
+  "lastPlanConflicts": [],
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2026-12-13T12:35:05.8917962+00:00",
+      "outcome": "consistent",
+      "conflicts": [],
+      "resolution": ""
+    }
+  ],
+  "planCheck": "consistent",
+  "planWaivedRules": [],
+  "setAsideRequirements": [],
+  "reusedChecks": {},
+  "tensionPair": [],
+  "tensionDiagnoses": {},
+  "specialists": [],
+  "specialistsDone": [],
+  "specialistCallbacks": 0,
+  "specialistHashes": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r2-add2.json",
+    "design/architect": "artifacts/02-design/architect-r1.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r1.json",
+    "design/arbiter": "artifacts/02-design/arbiter-r1.json",
+    "build/developer": "artifacts/03-build/developer-r1.json",
+    "challenge/security": "artifacts/04-challenge/security-r1.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r1.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r1.json"
+  },
+  "extraRounds": 0,
+  "queueIds": [],
+  "itemShift": 0,
+  "passStamps": {
+    "src/features/apps/Sidebar.explorer.test.tsx": "35518:639327625406567019",
+    "src/features/apps/Sidebar.files.test.tsx": "5407:639327625578003223",
+    "src/features/apps/Sidebar.module.css": "5450:639327624723851922",
+    "src/features/apps/Sidebar.tabs.test.tsx": "13445:639327625255990041",
+    "src/features/explorer/ExplorerPanel.test.tsx": "41373:639327626053005690",
+    "src/features/explorer/ExplorerPanel.tsx": "17458:639327625146036942",
+    "src/features/explorer/useExplorer.test.tsx": "16973:639327626318525934",
+    "src/features/explorer/useExplorer.ts": "13979:639327625016365652"
+  },
+  "scopeRestored": [],
+  "configStamp": "639319109966664022",
+  "scopePush": false,
+  "acceptCut": false,
+  "hostStamps": {},
+  "verifying": [],
+  "settled": 0,
+  "confirmedSettles": 0,
+  "falseSettles": 0,
+  "preflightCalls": 0,
+  "groupRiders": [],
+  "groupHits": 0,
+  "groupMisses": 0,
+  "fullChecksRequired": [],
+  "scopedChecks": [],
+  "scopedFiles": 0,
+  "provedChecks": [],
+  "buildRanSincePass": false,
+  "fixFiles": {},
+  "acceptedByYou": [],
+  "appAcceptsLoaded": true,
+  "claimedBuilt": [],
+  "confirmedBuilt": 0,
+  "builtWrong": 0,
+  "canaryPasses": 0,
+  "parked": [],
+  "reviewPasses": 1,
+  "costUsd": 0.21736246199999998,
+  "budgetUsd": 10,
+  "agentCalls": 8,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 8
+  },
+  "startedAt": "2026-12-13T12:07:48.285233+00:00",
+  "updatedAt": "2026-12-13T13:05:50.5311392+00:00",
+  "completedAt": "2026-12-13T13:05:46.4688983+00:00",
+  "findings": [
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "R2",
+      "severity": "advisory",
+      "description": "Window-resize and many-siblings cases are covered only indirectly by the pinned CSS values; a resize/crowding test with an open tree would make the R1/R2 acceptance visible rather than inferred. Advisory: the value assertions would still fail if those declarations regressed, so this is not blocking.",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "line": 193,
+      "evidence": "The only proof of the height/scroll behaviour is static CSS-string assertions (Sidebar.tabs.test.tsx:193-217: min-height 160px, flex 1 0 auto, .panel overflow-y auto). No test exercises R2\u0027s resize edge cases (\u0027Resizing the window shorter...\u0027, \u0027Resizing the window taller...\u0027) or R1\u0027s \u0027many terminals/workspaces above the open row\u0027 case with a tree open; jsdom does no flex layout.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-2",
+      "source": "qa",
+      "cites": "R3",
+      "severity": "advisory",
+      "description": "Home\u0027s loading/empty/unreadable states share the same ExplorerPanel component, so the behaviour is likely correct, but only the rows state is proven for Home. Advisory: add Home-state assertions; not blocking because the shared component and its workspace-state tests cover the code path.",
+      "file": "src/features/apps/Sidebar.files.test.tsx",
+      "line": 101,
+      "evidence": "The Home row test only proves the files-present state (getByText(\u0027notes.txt\u0027)). No Home test covers Loading, \u0027Empty folder\u0027 or the unreadable message, although R3 acceptance says \u0027The Home Files row shows the same states as a workspace Files row\u0027.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-3",
+      "source": "qa",
+      "cites": "A1",
+      "severity": "advisory",
+      "description": "One frozen test was edited beyond the allowed diff, because \u0027Empty folder\u0027 is now role=status and collided with the \u0027Working...\u0027 status query. The frozen busy-state behaviour is still asserted, so no product break; advisory on honouring the A1 diff boundary.",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "line": 814,
+      "evidence": "The pre-existing \u0027A1 shows a busy state...\u0027 test fixture was changed from listing(ROOT, []) to listing(ROOT, [file(\u0027a.txt\u0027)]) (ExplorerPanel.test.tsx:814). A1 acceptance 2 allows the existing-test diff to change only the pinned .groupOpen/.filesBody\u003Esection flex and min-height values plus new assertions.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-web-tests",
+      "source": "check:tauri-web-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Window: tests, with coverage\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\n              \u003C/button\u003E\r\n              \u003Cspan\r\n                aria-hidden=\u0022true\u0022\r\n                class=\u0022_topStatus_e88987\u0022\r\n              \u003E\r\n                \u003Cspan\r\n                  aria-label=\u0022Workspace status: grey\u0022\r\n                  class=\u0022_dot_a2ae62 _grey_a2ae62 \u0022\r\n                  data-kind=\u0022grey\u0022\r\n                  role=\u0022img\u0022\r\n                  title=\u0022Workspace status: grey\u0022\r\n                /\u003E\r\n              \u003C/span\u003E\r\n              \u003Cspan\r\n                class=\u0022_srOnly_e88987\u0022\r\n                id=\u0022sidebar-expanded-workspaces-status\u0022\r\n              \u003E\r\n                Workspace status: \r\n                grey\r\n              \u003C/span\u003E\r\n              \u003Cbutton\r\n                aria-label=\u0022Collapse sidebar\u0022\r\n                class=\u0022_collapseBtn_e88987\u0022\r\n                title=\u0022Collapse sidebar (Ctrl\u002BB)\u0022\r\n              \u003E\r\n                \u00AB\r\n              \u003C/button\u003E\r\n            \u003C/div\u003E\r\n            \u003Cdiv\r\n              class=\u0022_panel_e88987\u0022\r\n            \u003E\r\n              \u003Cdiv\r\n                class...\r\n \u276F waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27\r\n \u276F node_modules/@testing-library/dom/dist/query-helpers.js:86:33\r\n \u276F src/App.browser.test.tsx:378:33\r\n    376|     await userEvent.click(screen.getByRole(\u0022button\u0022, { name: \u0022Edit Qon\u2026\r\n    377|     await userEvent.click(await screen.findByRole(\u0022button\u0022, { name: \u0022D\u2026\r\n    378|     const dialog = await screen.findByRole(\u0022dialog\u0022, { name: \u0022Delete Q\u2026\r\n       |                                 ^\r\n    379|     await userEvent.click(within(dialog).getByRole(\u0022button\u0022, { name: \u0022\u2026\r\n    380| \r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/2]\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00273.2.1\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00223.2.1\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[2/2]\u23AF",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-rust-tests",
+      "source": "check:tauri-rust-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Core: tests\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a5_the_two_capabilities_are_narrowed_not_widened ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (54100) panicked at tests\\browser.rs:640:5:\r\nCargo.toml keeps the 3.0.1 version: version = \u00223.2.1\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 2.16s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/dfe5a299fd3837f2\\out\\tinkerdeck_lib-dfe5a299fd3837f2.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/31ef489442b75578\\out\\tdk-31ef489442b75578.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/cefbd9b3de2cba30\\out\\tinkerdeck-cefbd9b3de2cba30.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/dc5d44418867fb99\\out\\browser-dc5d44418867fb99.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.5353963,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1016709,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.0702644,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.0728889,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.054964,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0622917,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.155328,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.4197128,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 3.2.1 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 15.4367063,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@3.2.1 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.8217376,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 10.0987781,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 9.80s",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 94.1725595,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\n              \u003C/button\u003E\r\n              \u003Cspan\r\n                aria-hidden=\u0022true\u0022\r\n                class=\u0022_topStatus_e88987\u0022\r\n              \u003E\r\n                \u003Cspan\r\n                  aria-label=\u0022Workspace status: grey\u0022\r\n                  class=\u0022_dot_a2ae62 _grey_a2ae62 \u0022\r\n                  data-kind=\u0022grey\u0022\r\n                  role=\u0022img\u0022\r\n                  title=\u0022Workspace status: grey\u0022\r\n                /\u003E\r\n              \u003C/span\u003E\r\n              \u003Cspan\r\n                class=\u0022_srOnly_e88987\u0022\r\n                id=\u0022sidebar-expanded-workspaces-status\u0022\r\n              \u003E\r\n                Workspace status: \r\n                grey\r\n              \u003C/span\u003E\r\n              \u003Cbutton\r\n                aria-label=\u0022Collapse sidebar\u0022\r\n                class=\u0022_collapseBtn_e88987\u0022\r\n                title=\u0022Collapse sidebar (Ctrl\u002BB)\u0022\r\n              \u003E\r\n                \u00AB\r\n              \u003C/button\u003E\r\n            \u003C/div\u003E\r\n            \u003Cdiv\r\n              class=\u0022_panel_e88987\u0022\r\n            \u003E\r\n              \u003Cdiv\r\n                class...\r\n \u276F waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27\r\n \u276F node_modules/@testing-library/dom/dist/query-helpers.js:86:33\r\n \u276F src/App.browser.test.tsx:378:33\r\n    376|     await userEvent.click(screen.getByRole(\u0022button\u0022, { name: \u0022Edit Qon\u2026\r\n    377|     await userEvent.click(await screen.findByRole(\u0022button\u0022, { name: \u0022D\u2026\r\n    378|     const dialog = await screen.findByRole(\u0022dialog\u0022, { name: \u0022Delete Q\u2026\r\n       |                                 ^\r\n    379|     await userEvent.click(within(dialog).getByRole(\u0022button\u0022, { name: \u0022\u2026\r\n    380| \r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/2]\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00273.2.1\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00223.2.1\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[2/2]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 39.112754,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\ndist/assets/mirc-CjQqDB4T.js                 5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/CommandPalette-B_O1pM_x.js       6.16 kB \u2502 gzip:   2.53 kB\r\ndist/assets/cobol-CWcv1MsR.js                6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js               6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js               6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js               6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                  6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js              6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                 7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/Combination-Bm215Nj8.js          7.16 kB \u2502 gzip:   2.94 kB\r\ndist/assets/nginx-DdIZxoE0.js                7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js           7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                 7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js              7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js               8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js              8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-CtCzsoQT.js                8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                  9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                 9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-DvjFzBr-.js            10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/HakiriSettings-CEkMBEPW.js      10.80 kB \u2502 gzip:   3.28 kB\r\ndist/assets/clojure-BMjYHr_A.js             10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/GitDrawer-BtsFx773.js           11.62 kB \u2502 gzip:   4.06 kB\r\ndist/assets/idl-BEugSyMb.js                 11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-DSoEXeEp.js                12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-sA6lrI0X.js                14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-DRVYZXl0.js                16.34 kB \u2502 gzip:   7.47 kB\r\ndist/assets/javascript-qCveANmP.js          17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-BWiuFDCi.js                20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-B3qXqvRU.js                22.01 kB \u2502 gzip:  10.17 kB\r\ndist/assets/clike-B9uivgTg.js               22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-Cmz7xGrU.js                23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js              25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-DHB3YJiY.js               26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js                 27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-6ciOHcVI.js                28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-BdTN87b-.js                28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-C8f8TO59.js                30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js           31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-B3OK9Utq.js                32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-PICSpBhP.js               36.61 kB \u2502 gzip:  12.62 kB\r\ndist/assets/sql-D0XecflT.js                 37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-DPAzPUMK.js                45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-BtKEVdO4.js                45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/dist-Bc_U7hfX.js                50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js          55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-CBT4AA23.js                83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-CdYhu7vJ.js                87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-CIj5h63a.js                98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-BzUvkv-6.js               103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/WorkspaceBrowser-BQc_s_t7.js   151.32 kB \u2502 gzip:  42.33 kB\r\ndist/assets/CodeSurface-6j5WxzsT.js        364.83 kB \u2502 gzip: 117.56 kB\r\ndist/assets/index-BhDDTQ_d.js              844.48 kB \u2502 gzip: 253.67 kB\r\n\u2713 built in 19.59s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 7.7704658,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 40.1763022,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a5_the_two_capabilities_are_narrowed_not_widened ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (54100) panicked at tests\\browser.rs:640:5:\r\nCargo.toml keeps the 3.0.1 version: version = \u00223.2.1\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 2.16s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/dfe5a299fd3837f2\\out\\tinkerdeck_lib-dfe5a299fd3837f2.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/31ef489442b75578\\out\\tdk-31ef489442b75578.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/cefbd9b3de2cba30\\out\\tinkerdeck-cefbd9b3de2cba30.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/dc5d44418867fb99\\out\\browser-dc5d44418867fb99.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "fullGreenHash": "BA1DA2663F57B626F52F261E9A78FFFC4F925B34CACB5CE4B88DB1EBF0477D14",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.5611664,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1078802,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.0784869,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.0784766,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.059966,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0558049,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.1618781,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.3771289,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 3.2.1 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 18.3811664,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@3.2.1 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.5497247,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 166.3205207,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\n    }\r\n  }\r\n}\r\n\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E can be set per terminal and are saved trimmed\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00273.2.1\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00223.2.1\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 31.5057996,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\ndist/assets/mirc-CjQqDB4T.js                 5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/CommandPalette-DV8IDiMu.js       6.16 kB \u2502 gzip:   2.53 kB\r\ndist/assets/cobol-CWcv1MsR.js                6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js               6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js               6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js               6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                  6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js              6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                 7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/Combination-ByVoohu4.js          7.16 kB \u2502 gzip:   2.94 kB\r\ndist/assets/nginx-DdIZxoE0.js                7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js           7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                 7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js              7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js               8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js              8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-BbyVbkXE.js                8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                  9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                 9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-D3kMf1Uv.js            10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/HakiriSettings-CMgZkMgr.js      10.80 kB \u2502 gzip:   3.29 kB\r\ndist/assets/clojure-BMjYHr_A.js             10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/GitDrawer-CuJkozfO.js           11.62 kB \u2502 gzip:   4.06 kB\r\ndist/assets/idl-BEugSyMb.js                 11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-BJkCsh9b.js                12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-Swy2C16z.js                14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-RwvWj-4T.js                16.34 kB \u2502 gzip:   7.47 kB\r\ndist/assets/javascript-qCveANmP.js          17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-D3Mi-t4A.js                20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-CMp6GVHI.js                22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js               22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-vooTQ4X5.js                23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js              25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-hdLT123G.js               26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js                 27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-6dPZ032H.js                28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-CizE4Rwi.js                28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-NYwhzR8q.js                30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js           31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-B_1paOJD.js                32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-DAQQxYjN.js               36.61 kB \u2502 gzip:  12.62 kB\r\ndist/assets/sql-D0XecflT.js                 37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-CienODVd.js                45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-DMrf72cD.js                45.17 kB \u2502 gzip:  19.19 kB\r\ndist/assets/dist-CJUwrTsg.js                50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js          55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-DGcxJMTB.js                83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-Bb_ktX1m.js                87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-DIcrr-XG.js                98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-Dd0dJW2X.js               103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/WorkspaceBrowser-CddXII2C.js   151.32 kB \u2502 gzip:  42.33 kB\r\ndist/assets/CodeSurface-CNgdxCgI.js        364.83 kB \u2502 gzip: 117.56 kB\r\ndist/assets/index-WIMUztLk.js              844.22 kB \u2502 gzip: 253.58 kB\r\n\u2713 built in 16.98s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 45.6645181,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 137.55830500000002,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest a5_the_two_capabilities_are_narrowed_not_widened ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (50692) panicked at tests\\browser.rs:640:5:\r\nCargo.toml keeps the 3.0.1 version: version = \u00223.2.1\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.99s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/dfe5a299fd3837f2\\out\\tinkerdeck_lib-dfe5a299fd3837f2.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/31ef489442b75578\\out\\tdk-31ef489442b75578.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/cefbd9b3de2cba30\\out\\tinkerdeck-cefbd9b3de2cba30.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/dc5d44418867fb99\\out\\browser-dc5d44418867fb99.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 2.7179816,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 2.38s",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "FE3AF50DDCC63320E26C07C38294E590B0182F0A3EDDD9BE5F63A7798587DCAD",
+    "tauri-web-typecheck": "19048FC4253631B1D076BBA576113DBB01797CA5BE35CAF1E56AE54F75212B1B",
+    "tauri-rust-format": "C3D6993B63144FD654F3CA6021C346AB92BBB777386400E793A4B199B7726971",
+    "tauri-web-build": "43F71352320C5260212E92077CDB2B17C4AC0FC003497601402C44B42AE0FF56",
+    "tauri-rust-lints": "3CEBFAA3F5C05FB9D85E8D2E8E2CD8C8366F6A787C99667D8F0500D5517F3EE3",
+    "tauri-rust-build": "29362C1939F470E8C2F7E80C4E4D2F4149598312FFA4A07EFDC8157C1B1C30E0"
+  },
+  "checkFailedOn": {
+    "tauri-web-tests": "F9ACC79A9CAB5885C11DBA2EEADFFE733F6F6177BDEDDB1BAF3C0F63E6734D21",
+    "tauri-rust-tests": "8A2C455FE807E3A8AE18DED1A2EB1A73F508CE53C76AB73A06C42380297D2A87"
+  },
+  "generatedByChecks": [],
+  "ignoredPaths": [],
+  "acceptedGaps": [],
+  "convertedFindings": [],
+  "scopeExtensions": [],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    }
+  ],
+  "shortcuts": 0,
+  "routeHistory": [],
+  "amendments": [],
+  "scopeSeen": {},
+  "scopeRequestsMade": 0,
+  "skippedFolders": [],
+  "skippedFiles": [],
+  "skippedWhy": [],
+  "blockerRepeats": 0,
+  "additionsJudgedFor": "15A5AA7E69A17F1F",
+  "pendingAdditionIds": [],
+  "acceptedAdditions": [
+    {
+      "id": "A1",
+      "title": "Freeze the current sidebar and tree behaviour before changing it",
+      "parent": "R1",
+      "why": "These CSS and state files were already merged, so the present expansion, mount-on-first-expand, single-open and one-level read behaviour must be pinned by passing tests before the fix so the fix cannot quietly break them.",
+      "decidedBy": "arbiter",
+      "reason": "A2: The requirement already asks for these four messages to be shown and for a screen-reader user to hear them, so making them announced status messages adds nothing the person was not promised and breaks no house rule."
+    },
+    {
+      "id": "A2",
+      "title": "Announce the tree\u0027s loading, empty and unreadable states",
+      "parent": "R3",
+      "why": "A visually correct tree still leaves a screen-reader user guessing unless the loading, empty, unreadable and no-listing states are exposed as status messages.",
+      "decidedBy": "arbiter",
+      "reason": "A2: The requirement already asks for these four messages to be shown and for a screen-reader user to hear them, so making them announced status messages adds nothing the person was not promised and breaks no house rule."
+    }
+  ],
+  "designSeeded": false,
+  "preflightAnswered": false,
+  "analystQuestions": 0,
+  "analysisClosed": false,
+  "youDecided": 0,
+  "requirementsApproved": true,
+  "seriesProposed": false,
+  "seriesDeclined": false,
+  "revisionNumber": 0,
+  "title": "",
+  "subtitle": "",
+  "seriesBoundaryAnswered": false,
+  "signOffRounds": 1,
+  "changedFiles": [
+    "src/features/apps/Sidebar.explorer.test.tsx",
+    "src/features/apps/Sidebar.files.test.tsx",
+    "src/features/apps/Sidebar.module.css",
+    "src/features/apps/Sidebar.tabs.test.tsx",
+    "src/features/explorer/ExplorerPanel.test.tsx",
+    "src/features/explorer/ExplorerPanel.tsx",
+    "src/features/explorer/useExplorer.test.tsx",
+    "src/features/explorer/useExplorer.ts"
+  ]
+}

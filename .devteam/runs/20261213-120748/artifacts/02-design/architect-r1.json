@@ -1,0 +1,108 @@
+{
+  "summary": "The change stays inside the existing sidebar presentation and the explorer's own state. The files tree is already wrapped by one shared SidebarWorkspaces wrapper for Home and every workspace, so the height fix is a CSS change in Sidebar.module.css: move the height floor off .groupOpen and onto the ExplorerPanel <section> (.filesBody > section, min-height 160px, flex 1 0 auto), and make .groupOpen and .groupOpen > .filesBody grow without shrinking. The group then adds the tree's height to the layout (pushing following rows down) while the existing .panel still scrolls, and on a tall window the group and tree still grow into the leftover height because both keep flex-grow 1 and there is no height cap. The blank-tree half (R3) is fixed in useExplorer/ExplorerPanel: seed the root and newly expanded levels as loading so the first paint already shows Loading, and replace EntryList's null return with an explicit status message, while marking the existing Empty folder message as a status. No Rust command, API boundary, permission, CSP or dependency changes are needed.",
+  "impact": {
+    "touches": [
+      "src/features/apps/Sidebar.module.css",
+      "src/features/explorer/ExplorerPanel.tsx",
+      "src/features/explorer/useExplorer.ts",
+      "src/features/apps/Sidebar.tabs.test.tsx",
+      "src/features/apps/Sidebar.explorer.test.tsx",
+      "src/features/explorer/ExplorerPanel.test.tsx",
+      "src/features/explorer/ExplorerPanel.styles.test.ts",
+      "src/features/explorer/useExplorer.test.tsx"
+    ],
+    "reuses": [
+      "src/features/apps/SidebarWorkspaces.tsx: the existing shared group/filesBody wrapper and groupOpen class already cover both Home and workspace Files rows",
+      "src/features/apps/Sidebar.tsx: the existing pane, panel scroll container and fold state are kept unchanged",
+      "src/features/explorer/ExplorerPanel.tsx: the existing EntryList, Loading./Empty folder/locked messages and row markup",
+      "src/features/explorer/useExplorer.ts: the existing one-level root read effect, ensure/toggleFolder and per-level cache",
+      "src/api/explorer.ts: the existing typed explorerApi.list request, with no new calls or arguments",
+      "the app's existing CSS tokens and Vitest/jsdom test setup"
+    ],
+    "adds": [
+      "a seeded loading level on the root and on the first expansion of a folder, so the first paint is a real loading state rather than a blank frame",
+      "one explicit 'No files to show.' status message for a level with no listing and no read in progress",
+      "role=status on the existing Empty folder message so the empty state is announced, not only drawn",
+      "one new sidebar integration test file that mounts the real ExplorerPanel behind a Files row and proves one folder read plus visible rows"
+    ]
+  },
+  "scope": [
+    "src/features/apps/Sidebar.module.css",
+    "src/features/apps/Sidebar.tabs.test.tsx",
+    "src/features/apps/Sidebar.explorer.test.tsx",
+    "src/features/apps/Sidebar.files.test.tsx",
+    "src/features/explorer/ExplorerPanel.tsx",
+    "src/features/explorer/ExplorerPanel.test.tsx",
+    "src/features/explorer/ExplorerPanel.styles.test.ts",
+    "src/features/explorer/useExplorer.ts",
+    "src/features/explorer/useExplorer.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "SidebarOpenTreeHeight",
+      "path": "src/features/apps/Sidebar.module.css",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "ExplorerTreeExplicitStates",
+      "path": "src/features/explorer/ExplorerPanel.tsx",
+      "requirements": ["R3", "A2"]
+    },
+    {
+      "name": "ExplorerRootReadOnExpand",
+      "path": "src/features/explorer/useExplorer.ts",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "SidebarLayoutTests",
+      "path": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["R1", "R2", "A1"]
+    },
+    {
+      "name": "SidebarExpansionTests",
+      "path": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R1", "R2", "A1"]
+    },
+    {
+      "name": "SidebarFilesIntegrationTests",
+      "path": "src/features/apps/Sidebar.files.test.tsx",
+      "requirements": ["R1", "R3"]
+    },
+    {
+      "name": "ExplorerPanelStateTests",
+      "path": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": ["R3", "A2"]
+    },
+    {
+      "name": "ExplorerRootReadTests",
+      "path": "src/features/explorer/useExplorer.test.tsx",
+      "requirements": ["R3"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Freeze the current sidebar and tree behaviour before changing it",
+      "why": "These CSS and state files were already merged, so the present expansion, mount-on-first-expand, single-open and one-level read behaviour must be pinned by passing tests before the fix so the fix cannot quietly break them.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "The existing single-open, mounted-but-hidden, aria-expanded, Loading/locked/Empty folder and one-level read tests pass unchanged before the production edit, except for the flex and min-height assertions this design names.",
+        "The diff to the existing tests changes only the pinned .groupOpen/.filesBody>.section flex and min-height values and adds the new readable-height and explicit-state assertions."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Announce the tree's loading, empty and unreadable states",
+      "why": "A visually correct tree still leaves a screen-reader user guessing unless the loading, empty, unreadable and no-listing states are exposed as status messages.",
+      "parent": "R3",
+      "kind": "behaviour",
+      "touches": ["ui"],
+      "acceptance": [
+        "The loading message, the Empty folder message, the unreadable-folder message and the explicit no-listing message each render with role=status so assistive technology announces them.",
+        "The Files row keeps aria-expanded tied to whether its tree is open, and the tree only counts as open when the readable-height rules give it a visible height."
+      ]
+    }
+  ]
+}

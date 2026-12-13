@@ -27,11 +27,12 @@
 .group {
   margin-bottom: 6px;
 }
-/* The one group holding the open Files tree grows into the panel's leftover height (R1) and keeps
-   a readable floor on a short window, so the panel scrolls to the other rows instead (A2). */
+/* The one group holding the open Files tree grows into the panel's leftover height (R1) but never
+   shrinks below the tree's own readable floor, so the panel scrolls to the other rows instead of
+   squeezing the tree to nothing (R2). The floor lives on the tree body below, not on the group, so a
+   closed group adds no height. */
 .groupOpen {
-  flex: 1 1 auto;
-  min-height: 200px;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
 }
@@ -172,18 +173,19 @@
   margin-left: 18px;
 }
 .groupOpen > .filesBody {
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
 }
 .filesBody[hidden] {
   display: none;
 }
-/* The open tree fills its growing group instead of being capped at a fixed height (R1). */
+/* The open tree keeps a readable floor (about four 28px rows plus the header) and grows into any
+   spare sidebar height, instead of being the part that collapses (R1, R2). The floor lives here so a
+   closed tree has no height at all. */
 .filesBody > section {
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 1 0 auto;
+  min-height: 160px;
 }
 .rail {
   width: 48px;

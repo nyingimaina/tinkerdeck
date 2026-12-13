@@ -190,19 +190,29 @@ describe("the single pane's layout (R1)", () => {
     expect(declaration(block(sidebarCss, ".filesBody[hidden]"), "display")).toBe("none");
   });
 
-  it("R1: the open Files group grows instead of being capped at 280px", () => {
+  it("R1: the open Files tree keeps a readable floor and grows instead of being capped at 280px", () => {
     const section = block(sidebarCss, ".filesBody > section");
     expect(declaration(section, "height")).toBe("");
-    expect(declaration(section, "flex")).toBe("1 1 auto");
-    expect(declaration(section, "min-height")).toBe("0");
+    expect(declaration(section, "flex")).toBe("1 0 auto");
+    expect(declaration(section, "min-height")).toBe("160px");
+    expect(parseFloat(declaration(section, "min-height"))).toBeGreaterThanOrEqual(120);
     expect(declaration(block(sidebarCss, ".panel"), "display")).toBe("flex");
     expect(declaration(block(sidebarCss, ".panel"), "flex-direction")).toBe("column");
-    expect(declaration(block(sidebarCss, ".groupOpen"), "flex")).toBe("1 1 auto");
+    expect(declaration(block(sidebarCss, ".groupOpen"), "flex")).toBe("1 0 auto");
   });
 
-  it("R1: the growing group keeps a floor so the panel scrolls on a short window", () => {
-    expect(declaration(block(sidebarCss, ".groupOpen"), "min-height")).toBe("200px");
-    expect(declaration(block(sidebarCss, ".groupOpen > .filesBody"), "flex")).toBe("1 1 auto");
+  it("R2: the readable floor sits on the open tree, not the group, so the workspace list scrolls", () => {
+    // The old 200px group floor is gone: a closed group adds no height at all.
+    expect(declaration(block(sidebarCss, ".groupOpen"), "min-height")).toBe("");
+    expect(declaration(block(sidebarCss, ".groupOpen > .filesBody"), "flex")).toBe("1 0 auto");
+    expect(declaration(block(sidebarCss, ".filesBody[hidden]"), "display")).toBe("none");
+    expect(declaration(block(sidebarCss, ".panel"), "overflow-y")).toBe("auto");
+    expect(declaration(block(sidebarCss, ".panel"), "min-height")).toBe("0");
+  });
+
+  it("A1: the left-over frozen pane rules still hold beside the new height floor", () => {
+    expect(declaration(block(sidebarCss, ".topRow"), "flex")).toBe("none");
+    expect(declaration(block(sidebarCss, ".filesBody[hidden]"), "display")).toBe("none");
     expect(declaration(block(sidebarCss, ".panel"), "overflow-y")).toBe("auto");
   });
 });

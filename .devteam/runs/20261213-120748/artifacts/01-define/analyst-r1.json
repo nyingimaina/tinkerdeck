@@ -1,0 +1,153 @@
+{
+  "summary": "In the Tinkerdeck sidebar, every workspace and the Home row has a Files row that opens that folder's tree. Today the row can read as expanded while the tree is squeezed to no visible height \u2014 the only height floor is on the whole workspace group and the tree body itself has min-height:0 and flex:1 1 auto \u2014 so the person sees no files and nothing moves down. This change gives the open tree body a readable minimum height, lets it grow into spare sidebar height, and makes the workspace list scroll when the tree and the rows around it do not fit, instead of the tree collapsing. It also guarantees the expanded area never shows a blank gap: while the folder is being read it shows a loading message, an empty folder shows 'Empty folder', an unreadable folder shows its message, and a folder with files shows its rows \u2014 with the folder read starting as soon as the row opens, so a tall window with a single terminal behaves like any other. It applies equally to workspace Files rows and to the Home Files row, which share the same wrapper.",
+  "roles": [
+    "The person using the local Tinkerdeck desktop app on their own machine; they browse their own workspaces, terminals and folders in the sidebar."
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "When the person expands a Files row in the sidebar (for a workspace or for Home), that folder's tree is shown at a genuinely readable height \u2014 never clipped to nothing \u2014 and the rows below it move down; when the window has spare height the tree also grows into that spare height.",
+      "rationale": "The row looked expanded but showed no files, so the person could not browse the workspace's folder. The tree must take real height instead of being the flexible part that collapses.",
+      "acceptance": [
+        "With at least one file in a folder, expanding its Files row shows at least one visible file row.",
+        "On a tall window with a single terminal, expanding a Files row still shows its files, not an empty area.",
+        "Whenever its row is open, the tree body is at least 120px tall and it grows to use spare sidebar height.",
+        "The rows below the open tree move down, or are reachable by scrolling.",
+        "Collapsing the row hides the tree and puts the rows below back where they were.",
+        "The Home Files row behaves the same as a workspace Files row."
+      ],
+      "edgeCases": [
+        "A tall window with a single terminal and an uncrowded sidebar must still show the folder's files.",
+        "Many terminals or workspaces above the open row must not shrink the open tree to nothing.",
+        "The Home Files row shares the same wrapper and must get the same readable height as a workspace row.",
+        "Reopening a tree that was already mounted shows it at the readable height again.",
+        "Collapsing and reopening the sidebar pane keeps the open tree readable."
+      ],
+      "pitfalls": [
+        "Do not show a Files row as expanded while its tree is clipped to zero height.",
+        "Do not fix only the workspace Files row and leave the Home row collapsing.",
+        "Do not let the growing tree push the Files row or its workspace row itself out of reach.",
+        "Do not leave the existing CSS-reading tests pinning flex:1 1 auto / min-height:0; update them to assert the new readable-height rules."
+      ],
+      "rules": ["USR-004", "TAU-012"],
+      "facts": [
+        { "subject": "open Files tree body", "attribute": "minimum height", "op": "at-least", "value": "120", "unit": "px" },
+        { "subject": "open Files tree body", "attribute": "height", "op": "must", "value": "grow into the sidebar's spare height" },
+        { "subject": "Files row", "attribute": "expanded state", "op": "must-not", "value": "be shown while its tree has no visible height" }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "When the open tree and the rows around it do not fit the sidebar's height, the tree keeps its readable minimum height and the sidebar's workspace list scrolls so the rows below stay reachable, instead of the tree shrinking.",
+      "rationale": "Trying to keep every row on screen is what let the tree shrink to nothing. Keeping the tree readable and scrolling the pane keeps the files visible while the rest stays reachable.",
+      "acceptance": [
+        "In a short window, expanding Files keeps the tree at its readable minimum and the workspace list scrolls to the rows below it.",
+        "Adding several terminals or workspaces above the open row does not shrink the open tree below its readable minimum.",
+        "Making the window taller again restores the list with the tree still visible.",
+        "The rows below the tree can always be scrolled into view."
+      ],
+      "edgeCases": [
+        "With many workspaces and one open Files tree, the tree stays readable and the remaining rows are reachable by scrolling.",
+        "Resizing the window shorter while a tree is open keeps the tree at its readable minimum.",
+        "Resizing the window taller while a tree is open never leaves the tree hidden.",
+        "Collapsing and reopening the sidebar pane keeps the open tree readable."
+      ],
+      "pitfalls": [
+        "Do not push rows below the tree out of reach with no way to scroll to them.",
+        "Do not apply the readable-height floor to a workspace and Home group whose tree is closed.",
+        "Do not let one workspace's open tree force another workspace's tree open."
+      ],
+      "rules": ["USR-004", "TAU-012"],
+      "facts": [
+        { "subject": "sidebar workspace list", "attribute": "behaviour", "op": "must", "value": "scroll so rows below an open tree stay reachable" },
+        { "subject": "open Files tree", "attribute": "minimum height", "op": "at-least", "value": "120", "unit": "px" }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Whenever a Files row is open, the tree area always shows an explicit state instead of a blank gap: the folder's rows when it has files, 'Empty folder' when it has none, 'Loading.' while it is being read, and an unreadable-folder message when it cannot be read; the first expansion of the row starts the folder read with no other action needed.",
+      "rationale": "A header with blank space gives no way to tell whether there are no files, the read is still coming, or it failed. An explicit state plus a read that actually starts removes that dead end, including on a tall window with a single terminal.",
+      "acceptance": [
+        "The first time a Files row is expanded, the folder read starts and its rows appear without any further click or refresh.",
+        "While the read is in progress the tree shows a loading message, not a blank area.",
+        "A folder with no entries shows 'Empty folder' inside the expanded area.",
+        "A folder that cannot be read shows its unreadable message inside the expanded area.",
+        "If the listing is unavailable and no read is in progress, the tree shows an explicit message instead of a blank gap.",
+        "The Home Files row shows the same states as a workspace Files row."
+      ],
+      "edgeCases": [
+        "The first paint after expanding must not be a blank gap; a loading state appears until the listing arrives.",
+        "A folder with many entries still shows its rows, and any existing 'Showing first N of M' note is kept.",
+        "A folder that was deleted or moved after the row opened shows the unreadable message rather than a blank area.",
+        "Reopening a tree that already has a listing shows that listing immediately without a new blank gap."
+      ],
+      "pitfalls": [
+        "Do not render nothing when the listing is missing and no read is running.",
+        "Do not leave the read waiting for a later click or refresh before it starts.",
+        "Do not turn a successful empty folder into an error state.",
+        "Do not read the whole tree to fill the panel; expanding still reads only that folder's one listing level."
+      ],
+      "rules": ["USR-004", "TAU-012", "PERF-001"],
+      "facts": [
+        { "subject": "open Files tree", "attribute": "blank state", "op": "must-not", "value": "be shown without an explicit message" },
+        { "subject": "open Files tree", "attribute": "folder listing requests on first expand", "op": "at-most", "value": "1", "unit": "request" }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Changing which files or folders the tree shows or how files are opened",
+    "Changing the design or behaviour of workspace and terminal rows",
+    "The sidebar drag-resize and remembered width",
+    "The single-open tree, the ellipsis menu and the Finder-style header",
+    "The tree's file actions (New file, New folder, Rename, Move, Delete, Up, Show hidden) and its per-row layout",
+    "The ten-mounted-tree memory limit",
+    "Quick-open results and the git changes list"
+  ],
+  "nonFunctional": [
+    {
+      "area": "reliability",
+      "statement": "An open Files tree stays visible and readable after the window is resized or the sidebar pane is collapsed and reopened.",
+      "acceptance": "Resize the window shorter and taller, and collapse and reopen the sidebar, while a Files row is open: the tree keeps a visible height and no files are left clipped to nothing."
+    },
+    {
+      "area": "accessibility",
+      "statement": "A Files row reports itself expanded only when its tree actually has a visible height, and the loading, empty and unreadable states are announced rather than only drawn.",
+      "acceptance": "A screen reader hears the Files row as expanded only when its tree is visible, and hears the loading, empty-folder and unreadable-folder messages as status messages."
+    },
+    {
+      "area": "performance",
+      "statement": "Opening a Files row reads only that folder's one listing level; the height and state work adds no extra folder reads and never walks the whole tree.",
+      "acceptance": "Expanding one Files row issues at most one folder listing request for that root and does not read child folders until they are expanded."
+    }
+  ],
+  "risks": [
+    "The empty tree may not be explained by the CSS floor alone: a 200px group floor still leaves roughly 114px with one terminal, so if the folder read never starts, a height fix will still look empty. R3 must be proven on its own, not assumed fixed by R1.",
+    "The same wrapper is used by every workspace and by Home, so one height change affects all of them at once.",
+    "A readable minimum that is too tall on a very short window could push the rest of the sidebar out of view unless the workspace list scrolls."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Files row: the single row under a workspace's terminals (or the Home row) that opens that folder's file tree.",
+    "Files tree: the folder-and-file list shown inside the sidebar when a Files row is expanded.",
+    "Sidebar group: a workspace or Home row, its terminal rows, its Files row and, when open, its Files tree; workspace and Home use the same wrapper.",
+    "Readable height: a height that shows the tree's header and menu plus at least several file rows, not just an edge."
+  ],
+  "questions": [],
+  "coverage": [
+    { "topic": "users", "status": "not-applicable", "note": "A local desktop app used by one person at their own machine; no roles or sharing are involved." },
+    { "topic": "data", "status": "not-applicable", "note": "The change stores no data; it only sizes and states the file tree in the sidebar." },
+    { "topic": "permissions", "status": "not-applicable", "note": "No records or sharing; the local user already sees their own folders." },
+    { "topic": "validation", "status": "not-applicable", "note": "No user input is validated by this layout and state change." },
+    { "topic": "states", "status": "answered", "note": "The request specifies an explicit state instead of a blank area, and the existing messages are kept: loading while reading, 'Empty folder' when empty, an unreadable message on failure, and rows when files exist. Captured in R3." },
+    { "topic": "duplicates", "status": "not-applicable", "note": "No records are created, so double submits and duplicates do not apply." },
+    { "topic": "volume", "status": "answered", "note": "The developer confirmed the empty tree happens every time and everywhere, so the fix must hold regardless of window size or how many workspaces and terminals are open; crowding is not the trigger." },
+    { "topic": "deletion", "status": "not-applicable", "note": "Nothing is deleted by this change; a folder removed while open is covered as an unreadable state." },
+    { "topic": "privacy", "status": "not-applicable", "note": "Only local file and folder names are shown; the change adds no personal data." },
+    { "topic": "quality", "status": "assumed", "note": "The open tree must survive resize and sidebar collapse, and keep its expanded state honest for screen readers; stated in nonFunctional." }
+  ],
+  "assumptions": [
+    "The open tree body has a readable minimum height of 120px (about four 28px file rows), grows into spare sidebar height, and the workspace list scrolls when space runs out.",
+    "The existing in-tree messages ('Loading.', 'Empty folder', 'This folder can't be read.') are kept and simply shown inside the readable-height tree.",
+    "The Home Files row uses the same wrapper and gets exactly the same height and state behaviour as a workspace Files row."
+  ]
+}

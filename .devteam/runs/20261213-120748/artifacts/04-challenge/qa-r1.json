@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "line": 193,
+      "evidence": "The only proof of the height/scroll behaviour is static CSS-string assertions (Sidebar.tabs.test.tsx:193-217: min-height 160px, flex 1 0 auto, .panel overflow-y auto). No test exercises R2's resize edge cases ('Resizing the window shorter...', 'Resizing the window taller...') or R1's 'many terminals/workspaces above the open row' case with a tree open; jsdom does no flex layout.",
+      "description": "Window-resize and many-siblings cases are covered only indirectly by the pinned CSS values; a resize/crowding test with an open tree would make the R1/R2 acceptance visible rather than inferred. Advisory: the value assertions would still fail if those declarations regressed, so this is not blocking."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/apps/Sidebar.files.test.tsx",
+      "line": 101,
+      "evidence": "The Home row test only proves the files-present state (getByText('notes.txt')). No Home test covers Loading, 'Empty folder' or the unreadable message, although R3 acceptance says 'The Home Files row shows the same states as a workspace Files row'.",
+      "description": "Home's loading/empty/unreadable states share the same ExplorerPanel component, so the behaviour is likely correct, but only the rows state is proven for Home. Advisory: add Home-state assertions; not blocking because the shared component and its workspace-state tests cover the code path."
+    },
+    {
+      "cites": "A1",
+      "severity": "advisory",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "line": 814,
+      "evidence": "The pre-existing 'A1 shows a busy state...' test fixture was changed from listing(ROOT, []) to listing(ROOT, [file('a.txt')]) (ExplorerPanel.test.tsx:814). A1 acceptance 2 allows the existing-test diff to change only the pinned .groupOpen/.filesBody>section flex and min-height values plus new assertions.",
+      "description": "One frozen test was edited beyond the allowed diff, because 'Empty folder' is now role=status and collided with the 'Working...' status query. The frozen busy-state behaviour is still asserted, so no product break; advisory on honouring the A1 diff boundary."
+    }
+  ],
+  "verifications": []
+}

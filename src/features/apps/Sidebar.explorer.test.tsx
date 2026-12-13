@@ -742,3 +742,55 @@ describe("the sidebar's existing Files behaviour is frozen (R4)", () => {
     expect(localStorage.getItem("td.sidebarWidth")).toBeNull();
   });
 });
+
+describe("the open Files tree takes real height (R1, R2, A1)", () => {
+  const homeToggle = () => screen.getByRole("button", { name: /home files/ });
+  const groupOf = (id: string) => panel(id).parentElement as HTMLElement;
+
+  it("R1: expanding a workspace Files row gives its group the open layout and reveals its tree", async () => {
+    renderSidebar();
+    await userEvent.click(filesRow("Qonsol"));
+    expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "true");
+    expect(groupOf("a1").className).toContain(styles.groupOpen);
+    expect(panel("a1")).not.toHaveAttribute("hidden");
+  });
+
+  it("R1: the Home Files row uses the same open wrapper and is revealed the same way", async () => {
+    renderSidebar();
+    await userEvent.click(homeToggle());
+    const homePanel = document.getElementById(homePanelId) as HTMLElement;
+    expect(homeToggle()).toHaveAttribute("aria-expanded", "true");
+    expect((homePanel.parentElement as HTMLElement).className).toContain(styles.groupOpen);
+    expect(homePanel).not.toHaveAttribute("hidden");
+  });
+
+  it("R2: a closed group never carries the readable-height layout", async () => {
+    renderSidebar();
+    expect(document.querySelectorAll(`.${styles.groupOpen}`)).toHaveLength(0);
+
+    await userEvent.click(filesRow("Qonsol"));
+    expect(document.querySelectorAll(`.${styles.groupOpen}`)).toHaveLength(1);
+
+    await userEvent.click(filesRow("Qonsol"));
+    expect(document.querySelectorAll(`.${styles.groupOpen}`)).toHaveLength(0);
+    expect(panel("a1")).toHaveAttribute("hidden");
+  });
+
+  it("A1: expansion, mount-on-first-expand, single-open and Home-first still hold with the height rules", async () => {
+    const h = renderSidebar();
+    expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "false");
+    expect(h.mounts).toEqual({});
+
+    const home = screen.getByRole("button", { name: "Home" });
+    const firstWorkspace = screen.getByText("Qonsol");
+    expect(home.compareDocumentPosition(firstWorkspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await userEvent.click(filesRow("Qonsol"));
+    expect(h.mounts.a1).toBe(1);
+
+    await userEvent.click(filesRow("pdfer"));
+    expect(document.querySelectorAll(`.${styles.groupOpen}`)).toHaveLength(1);
+    expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "false");
+    expect(within(panel("a1")).getByText("tree a1")).toBeInTheDocument();
+  });
+});

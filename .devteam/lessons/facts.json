@@ -19,470 +19,6 @@
       ]
     },
     {
-      "text": "Console completion OSC handlers are registered per TerminalHost and disposed in the xterm effect cleanup.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/TerminalHost.tsx",
-          "hash": "cbeba15d3e5e674b0b51"
-        }
-      ],
-      "at": "2026-12-03T10:45:14.3747011+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "the notification observer runs inside the Runtime emitter closure before the terminal-state event is forwarded to the window.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "8968f7b56e2a0a37cf10"
-        }
-      ],
-      "at": "2026-12-03T10:45:14.3921438+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "after the round-3 fix the R8 Console notification guard compares the last report object by identity (report !== previousReport), so it still notifies when the capped list stays at MAX_REPORTS (20).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/useConsoleCompletion.ts",
-          "hash": "e9c6aed120eb3347d9b6"
-        }
-      ],
-      "at": "2026-12-03T10:52:10.3323344+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "still only 3 R9 tests; none updates a terminal state during zen nor asserts scrollback/focus, so R9 acceptance 3 is untested (QA-2 open).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.zen.preserve.test.tsx",
-          "hash": "48eb11610590a0fb0274"
-        }
-      ],
-      "at": "2026-12-03T10:52:10.3503095+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "reduceShellMark caps with slice(-MAX_REPORTS); the round-3 fix compares the last report by object identity (report !== previousReport), so Console notifications still fire when the list is at the cap.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/shellMarks.ts",
-          "hash": "5962211d0ef850b554f0"
-        }
-      ],
-      "at": "2026-12-03T11:04:59.4654841+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "R8 Console notification guard compares the last report object by identity after the round-3 fix, so it notifies even when the capped list stays at MAX_REPORTS (20).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/useConsoleCompletion.ts",
-          "hash": "e9c6aed120eb3347d9b6"
-        }
-      ],
-      "at": "2026-12-03T11:04:59.4782599+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "R8 app-task wiring is the Runtime emitter observer at lines 125-135; it is only covered indirectly by TaskNotifications unit tests, no test drives the observer.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "8968f7b56e2a0a37cf10"
-        }
-      ],
-      "at": "2026-12-03T11:04:59.4920915+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "PowerShell hook (line 27) reads \u0060$?\u0060 after assigning \u0060$__tdCode = $global:LASTEXITCODE\u0060; in pwsh that assignment makes \u0060$?\u0060 true, so a failed cmdlet emits OSC 633;D;0 (\u0022succeeded\u0022). No test runs the real hook.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/shell_integration/mod.rs",
-          "hash": "fcb68f8eb337fca575ea"
-        }
-      ],
-      "at": "2026-12-03T11:04:59.5137352+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "BASH_PS0 (line 19) is \u0060printf \u0027...\u0027\u0060 but PS0 is a prompt string, so bash prints the literal \u0022printf \u0027\u0027\u0022 around the emitted OSC marks; visible stray text in Git Bash/WSL output.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/shell_integration/mod.rs",
-          "hash": "fcb68f8eb337fca575ea"
-        }
-      ],
-      "at": "2026-12-03T11:04:59.5332791+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "now has 4 R9 tests; the round-4 test does a live state update during zen and asserts the hidden host instance and the visible host focus are unchanged (QA-2 fixed).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.zen.preserve.test.tsx",
-          "hash": "a43f20d89620184abe6e"
-        }
-      ],
-      "at": "2026-12-03T11:04:59.5837926+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "POWERSHELL_HOOK captures $? on the first line (assignments reset $?); a failure reports LASTEXITCODE if non-zero else 1. Tests execute the real hook via powershell.exe/pwsh and parse OSC 633;D.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/shell_integration/mod.rs",
-          "hash": "88582e053f2871c048e7"
-        }
-      ],
-      "at": "2026-12-03T11:12:16.0232118+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "POWERSHELL_HOOK captures $? first, reads $LASTEXITCODE only when non-null and clears it at prompt end, so native commands report 0/N while cmdlets emit OSC 633;D with no code; the original $function:prompt is captured and preserved.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/shell_integration/mod.rs",
-          "hash": "c2b5b6bf2664a6154b14"
-        }
-      ],
-      "at": "2026-12-03T11:30:40.5339889+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "BASH_PS0 is raw prompt escapes (\\033...\\a) not a printf command, because bash displays PS0 (written to stderr) rather than executing it; \\[ \\] would leak 0x01/0x02 since PS0 bypasses readline.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/shell_integration/mod.rs",
-          "hash": "27424fb37bf0a8c06785"
-        }
-      ],
-      "at": "2026-12-03T11:43:39.6103422+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "r8 fixes QA-8: the PowerShell/pwsh prompt hook captures \u0060$?\u0060 before any assignment and emits OSC 633;D with no code when LASTEXITCODE is null; r6_powershell_completed_cmdlets_without_an_exit_code_show_no_verdict runs the shipped hook in a real shell and passes.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/shell_integration/mod.rs",
-          "hash": "27424fb37bf0a8c06785"
-        }
-      ],
-      "at": "2026-12-03T11:52:11.1097318+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "r8 fixes REV-3: BASH_PS0 is now raw prompt escapes (\u0060\\033]133;B\\a\\033]133;C\\a\u0060), not a printf command; r6_git_bash_ps0_emits_marks_without_showing_a_printf_command drives a real Git Bash and passes.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/shell_integration/mod.rs",
-          "hash": "27424fb37bf0a8c06785"
-        }
-      ],
-      "at": "2026-12-03T11:52:11.135854+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "notification:default grants the whole JS notification API (17 perms) but the toast is raised from Rust (lib.rs TauriNotifier.show) which needs no webview capability, so the permission is unnecessary and over-broad (TAU-005).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/capabilities/default.json",
-          "hash": "040771700a07bdff0519"
-        }
-      ],
-      "at": "2026-12-03T11:53:58.2044308+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "grants only core:default and dialog:allow-open; no notification:* permission after the SEC-1 fix.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/capabilities/default.json",
-          "hash": "fb46fc757d2d09e4b9e8"
-        }
-      ],
-      "at": "2026-12-03T12:06:03.5297915+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "the long-task toast is raised in Rust via TauriNotifier (app.notification().builder().show()), which needs no webview capability; notify_console_finished is a plain app command.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "8968f7b56e2a0a37cf10"
-        }
-      ],
-      "at": "2026-12-03T12:06:03.5507105+00:00",
-      "runs": [
-        "20261203-082226"
-      ]
-    },
-    {
-      "text": "FinishedTask carries only terminal_id; message() builds the toast from the id \u002B outcome \u002B duration, so R10 needs task/workspace display names added here.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/notifications/mod.rs",
-          "hash": "d2a89390d98f80ce2525"
-        }
-      ],
-      "at": "2026-12-03T12:23:45.2081068+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "TaskNotifications.observe records a start Instant on TaskEvent::Running and returns a FinishedTask once at Exited (real code) or exit-0 Detached; no persistence.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/notifications/mod.rs",
-          "hash": "d2a89390d98f80ce2525"
-        }
-      ],
-      "at": "2026-12-03T12:23:45.2269783+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "TauriNotifier raises the toast in Rust and is installed once; task_event maps TermState; the emitter closure is the single finish observation point.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "8968f7b56e2a0a37cf10"
-        }
-      ],
-      "at": "2026-12-03T12:23:45.2456789+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "the emitter closure is constructed before Arc\u003CAppState\u003E; name lookup needs a late-bound handle (e.g. OnceLock\u003CArc\u003CAppState\u003E\u003E) because AppState owns rt.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "8968f7b56e2a0a37cf10"
-        }
-      ],
-      "at": "2026-12-03T12:23:45.2653356+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "only core:default and dialog:allow-open; src-tauri/tests/notifications.rs:211-229 asserts it carries no notification: permission.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/capabilities/default.json",
-          "hash": "fb46fc757d2d09e4b9e8"
-        }
-      ],
-      "at": "2026-12-03T12:23:45.3634431+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "The design puts NotificationContent at src-tauri/src/features/notifications/mod.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/notifications/mod.rs",
-          "hash": "d2a89390d98f80ce2525"
-        }
-      ],
-      "at": "2026-12-03T12:26:56.3037877+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "The design puts ConsoleNotificationCommand at src-tauri/src/features/notifications/commands.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/notifications/commands.rs",
-          "hash": "0dda833abda72e807037"
-        }
-      ],
-      "at": "2026-12-03T12:26:56.3354822+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "The design puts TaskNameLookup at src-tauri/src/lib.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "8968f7b56e2a0a37cf10"
-        }
-      ],
-      "at": "2026-12-03T12:26:56.3496082+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "The design puts WslConsoleLaunch at src-tauri/src/shells.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/shells.rs",
-          "hash": "e666b63ff5375e9ca1f5"
-        }
-      ],
-      "at": "2026-12-03T12:26:56.3784489+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "The design puts ConsoleShellHooks at src-tauri/src/features/shell_integration/mod.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/shell_integration/mod.rs",
-          "hash": "27424fb37bf0a8c06785"
-        }
-      ],
-      "at": "2026-12-03T12:26:56.3914382+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "The design puts TypedNotificationApi at src/api/notifications.ts.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/api/notifications.ts",
-          "hash": "6bbd514db7605b3affdf"
-        }
-      ],
-      "at": "2026-12-03T12:26:56.4381078+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
       "text": "The design puts ConsoleFinishHandoff at src/features/terminals/useConsoleCompletion.ts.",
       "role": "planchecker",
       "stage": "Design",
@@ -531,38 +67,6 @@
       ]
     },
     {
-      "text": "The design puts NotificationContentTests at src-tauri/tests/notifications.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/notifications.rs",
-          "hash": "4641eaee2b2d3868d60d"
-        }
-      ],
-      "at": "2026-12-03T12:26:56.5150142+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "The design puts NotificationApiShapeTests at src/api/notifications.test.ts.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/api/notifications.test.ts",
-          "hash": "33af874dfe49aa839bfc"
-        }
-      ],
-      "at": "2026-12-03T12:26:56.52867+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
       "text": "The design puts ConsoleCompletionTests at src/features/terminals/TerminalHost.completion.test.tsx.",
       "role": "planchecker",
       "stage": "Design",
@@ -577,182 +81,6 @@
       "runs": [
         "20261203-120656",
         "20261207-142415"
-      ]
-    },
-    {
-      "text": "The design puts ShellLaunchTests at src-tauri/tests/shell_integration.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/shell_integration.rs",
-          "hash": "ffbdf2d8f943a909d98d"
-        }
-      ],
-      "at": "2026-12-03T12:26:56.5660025+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "The design puts LaunchCharacterizationTests at src-tauri/tests/terminal_launch.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/terminal_launch.rs",
-          "hash": "b36334868166eb21dc37"
-        }
-      ],
-      "at": "2026-12-03T12:26:56.5824456+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "The design puts ZenRestartTests at src/App.layout.test.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/App.layout.test.tsx",
-          "hash": "fa204c930f88ed38dffc"
-        }
-      ],
-      "at": "2026-12-03T12:26:56.6016939+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "FinishedTask carries only terminal_id; message() builds the toast from id \u002B outcome \u002B duration, so R10 needs task/workspace display names added here.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/notifications/mod.rs",
-          "hash": "d2a89390d98f80ce2525"
-        }
-      ],
-      "at": "2026-12-03T12:32:53.5593368+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "only core:default and dialog:allow-open; src-tauri/tests/notifications.rs:211-229 asserts it carries no notification: permission, so a separate narrow capability file is needed.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/capabilities/default.json",
-          "hash": "fb46fc757d2d09e4b9e8"
-        }
-      ],
-      "at": "2026-12-03T12:32:53.6834403+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "FinishedTask has only terminal_id/duration_ms/exit_code and message() uses terminal_id as the body, so R10 naming needs fields added here, not in old core code.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/notifications/mod.rs",
-          "hash": "d2a89390d98f80ce2525"
-        }
-      ],
-      "at": "2026-12-03T13:37:58.4756048+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "notify_console_finished takes terminal_id/duration_ms/exit_code only; revised R10 lets the window add Console task/workspace display names to this payload.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/notifications/commands.rs",
-          "hash": "0dda833abda72e807037"
-        }
-      ],
-      "at": "2026-12-03T13:37:58.4909262+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "app-started finish observation at 125-135 only has terminal_id/workspace_id from StatePayload; revised R10 permits stable-id fallback so no new live-config adapter is required in this old file.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "8968f7b56e2a0a37cf10"
-        }
-      ],
-      "at": "2026-12-03T13:37:58.508086+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "spawn_inner receives TerminalDef (has name) and WorkspaceDef root, but Terminal/StatePayload carry only ids; naming an app-started toast from names would need new core tracking, which revised R10 avoids.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/runtime.rs",
-          "hash": "ffce3f49bbdef5802528"
-        }
-      ],
-      "at": "2026-12-03T13:37:58.5241558+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "ConsoleFinishedNotice is terminalId/durationMs/exitCode; add optional task/workspace names here for revised R10.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/api/notifications.ts",
-          "hash": "6bbd514db7605b3affdf"
-        }
-      ],
-      "at": "2026-12-03T13:37:58.5407199+00:00",
-      "runs": [
-        "20261203-120656"
-      ]
-    },
-    {
-      "text": "only sends terminalId/durationMs/exitCode on a \u003E=60s finish; it is where Console display names would be handed off.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/useConsoleCompletion.ts",
-          "hash": "e9c6aed120eb3347d9b6"
-        }
-      ],
-      "at": "2026-12-03T13:37:58.5576129+00:00",
-      "runs": [
-        "20261203-120656"
       ]
     },
     {
@@ -6406,6 +5734,678 @@
       "at": "2026-12-13T10:19:45.1869822+00:00",
       "runs": [
         "20261213-091600"
+      ]
+    },
+    {
+      "text": "workspace and Home Files trees share the same styles.group / styles.groupOpen / styles.filesBody wrapper, so one height rule covers both.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/SidebarWorkspaces.tsx",
+          "hash": "d7b11044487e54b1c517"
+        }
+      ],
+      "at": "2026-12-13T12:20:14.2861041+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": ".groupOpen is flex:1 1 auto with min-height:200px; .filesBody \u003E section is flex:1 1 auto with min-height:0, so the tree is the part that collapses.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.module.css",
+          "hash": "03fa60f65d53683c8748"
+        }
+      ],
+      "at": "2026-12-13T12:20:14.3119604+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "layout tests at lines ~186-208 pin .panel min-height 0, .filesBody \u003E section flex/min-height, and .groupOpen min-height 200px; they must be updated.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.tabs.test.tsx",
+          "hash": "a458a49fd79724811c0f"
+        }
+      ],
+      "at": "2026-12-13T12:20:14.383482+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "EntryList shows \u0022Loading.\u0022 while loading, the locked message when locked, \u0022Empty folder\u0022 for zero entries, but returns null when listing is null and not loading (the blank body).",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.tsx",
+          "hash": "03e92fe93435b76f8344"
+        }
+      ],
+      "at": "2026-12-13T12:20:14.4555849+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": ".body is flex:1 with min-height:0 and overflow-y:auto.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.module.css",
+          "hash": "ca9297fca14753fc449d"
+        }
+      ],
+      "at": "2026-12-13T12:20:14.5269125+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "the root listing effect runs on mount and on currentRoot/showHidden/atDrives/reloadToken changes; a null currentRoot makes no request.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorer.ts",
+          "hash": "6452c82a5c83dc3497a0"
+        }
+      ],
+      "at": "2026-12-13T12:20:14.6076708+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "the same .group/.groupOpen/.filesBody wrapper wraps the Home tree and every workspace tree; groupOpen is added only when that row is open.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/SidebarWorkspaces.tsx",
+          "hash": "d7b11044487e54b1c517"
+        }
+      ],
+      "at": "2026-12-13T12:30:14.0149292+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": ".groupOpen \u003E .filesBody and .filesBody \u003E section are both flex:1 1 auto with min-height:0, so the ExplorerPanel section (not the group) is the part that shrinks to nothing.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.module.css",
+          "hash": "03fa60f65d53683c8748"
+        }
+      ],
+      "at": "2026-12-13T12:30:14.1371507+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "lines 193-207 pin .filesBody \u003E section flex/min-height and .groupOpen flex/min-height 200px, so both assertions must change with the height fix.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.tabs.test.tsx",
+          "hash": "a458a49fd79724811c0f"
+        }
+      ],
+      "at": "2026-12-13T12:30:14.2196478+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "uses a Probe renderer, so it proves wrapper/aria/mount behaviour but never reads a real folder.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.explorer.test.tsx",
+          "hash": "8547de9ab5563e71bff7"
+        }
+      ],
+      "at": "2026-12-13T12:30:14.2471667+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "rootLevel starts at EMPTY_LEVEL and only becomes loading inside the mount effect, so the first paint of a rooted panel is blank.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorer.ts",
+          "hash": "6452c82a5c83dc3497a0"
+        }
+      ],
+      "at": "2026-12-13T12:30:14.273201+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "toggleFolder only toggles expanded; it does not seed the new level, so the first child paint is also neither loading nor listing.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorer.ts",
+          "hash": "6452c82a5c83dc3497a0"
+        }
+      ],
+      "at": "2026-12-13T12:30:14.3824914+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "EntryList returns null when listing is null and not loading/locked (the blank body); the Empty folder paragraph has no role=status.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.tsx",
+          "hash": "03e92fe93435b76f8344"
+        }
+      ],
+      "at": "2026-12-13T12:30:14.3972838+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": ".body is flex:1, min-height:0 and overflow-y:auto, and its content can scroll inside the ExplorerPanel section.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.module.css",
+          "hash": "ca9297fca14753fc449d"
+        }
+      ],
+      "at": "2026-12-13T12:30:14.4169832+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "only asserts .body overflow-x; it does not pin min-height, so a new height assertion belongs here or in the sidebar layout test.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.styles.test.ts",
+          "hash": "ac894e70293a4964f916"
+        }
+      ],
+      "at": "2026-12-13T12:30:14.4407744+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "root loading is only asserted after a flush; no test requires the pre-effect frame to be blank.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.test.tsx",
+          "hash": "ad22a19ec92e02944406"
+        }
+      ],
+      "at": "2026-12-13T12:30:14.4636978+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "The design puts SidebarOpenTreeHeight at src/features/apps/Sidebar.module.css.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.module.css",
+          "hash": "03fa60f65d53683c8748"
+        }
+      ],
+      "at": "2026-12-13T12:35:02.6822614+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "The design puts ExplorerTreeExplicitStates at src/features/explorer/ExplorerPanel.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.tsx",
+          "hash": "03e92fe93435b76f8344"
+        }
+      ],
+      "at": "2026-12-13T12:35:02.7034882+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "The design puts ExplorerRootReadOnExpand at src/features/explorer/useExplorer.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorer.ts",
+          "hash": "6452c82a5c83dc3497a0"
+        }
+      ],
+      "at": "2026-12-13T12:35:02.728267+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "The design puts SidebarLayoutTests at src/features/apps/Sidebar.tabs.test.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.tabs.test.tsx",
+          "hash": "a458a49fd79724811c0f"
+        }
+      ],
+      "at": "2026-12-13T12:35:02.7530827+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "The design puts SidebarExpansionTests at src/features/apps/Sidebar.explorer.test.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.explorer.test.tsx",
+          "hash": "8547de9ab5563e71bff7"
+        }
+      ],
+      "at": "2026-12-13T12:35:02.7775127+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "The design puts ExplorerPanelStateTests at src/features/explorer/ExplorerPanel.test.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.test.tsx",
+          "hash": "ad22a19ec92e02944406"
+        }
+      ],
+      "at": "2026-12-13T12:35:02.8131163+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "The design puts ExplorerRootReadTests at src/features/explorer/useExplorer.test.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorer.test.tsx",
+          "hash": "678c3556ff48b32ba730"
+        }
+      ],
+      "at": "2026-12-13T12:35:02.8295291+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "Home and each workspace tree share .group/.groupOpen/.filesBody; groupOpen is added only when that tree is mounted and open.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/SidebarWorkspaces.tsx",
+          "hash": "d7b11044487e54b1c517"
+        }
+      ],
+      "at": "2026-12-13T12:52:44.7873668+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "readable floor moved off .groupOpen (was min-height 200px) onto .filesBody \u003E section (min-height 160px, flex 1 0 auto); .groupOpen and .groupOpen \u003E .filesBody are flex 1 0 auto; .filesBody[hidden] is display:none so a closed tree adds no height.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.module.css",
+          "hash": "8b044a118cbc1ed43db1"
+        }
+      ],
+      "at": "2026-12-13T12:52:44.8093678+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "LOADING_LEVEL seeds the initial root, the reset root, and each newly expanded folder in toggleFolder so the first paint is Loading, not blank.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorer.ts",
+          "hash": "a3ef1bd4ae6054c63c0c"
+        }
+      ],
+      "at": "2026-12-13T12:52:44.8288611+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "EntryList is exported for state tests; a level with no listing and no read shows role=status \u0022No files to show.\u0022; \u0022Empty folder\u0022 now also role=status.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.tsx",
+          "hash": "7fbc7fea1283f709be3b"
+        }
+      ],
+      "at": "2026-12-13T12:52:44.84777+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": ".body is flex:1, min-height:0, overflow-y:auto and is not in the design scope (unchanged).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.module.css",
+          "hash": "ca9297fca14753fc449d"
+        }
+      ],
+      "at": "2026-12-13T12:52:44.866632+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "toggleFolder seeds LOADING_LEVEL locally only; the single folder read still comes from ensure/loadChildren, so expansion adds no extra listing request.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorer.ts",
+          "hash": "a3ef1bd4ae6054c63c0c"
+        }
+      ],
+      "at": "2026-12-13T12:58:26.1433703+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "expanded levels stay bounded by prune() to MAX_CACHED_LEVELS=100, so the seeded levels cannot grow memory without limit.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorer.ts",
+          "hash": "a3ef1bd4ae6054c63c0c"
+        }
+      ],
+      "at": "2026-12-13T12:58:26.1576925+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "readable floor is now min-height:160px on .filesBody \u003E section; .groupOpen and .groupOpen \u003E .filesBody are flex 1 0 auto; .panel keeps overflow-y:auto so rows below stay scrollable.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.module.css",
+          "hash": "8b044a118cbc1ed43db1"
+        }
+      ],
+      "at": "2026-12-13T12:58:26.1751857+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "EntryList now shows a static \u0022No files to show.\u0022 role=status for a null listing; entry names still render as React text lines, no dangerouslySetInnerHTML or HTML built from file data.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.tsx",
+          "hash": "7fbc7fea1283f709be3b"
+        }
+      ],
+      "at": "2026-12-13T12:58:26.198046+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "readable floor is now min-height:160px on \u0060.filesBody \u003E section\u0060; \u0060.groupOpen\u0060 and \u0060.groupOpen \u003E .filesBody\u0060 are flex:1 0 auto, \u0060.groupOpen\u0060 has no min-height, \u0060.filesBody[hidden]\u0060 is display:none.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.module.css",
+          "hash": "8b044a118cbc1ed43db1"
+        }
+      ],
+      "at": "2026-12-13T13:03:58.885364+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "EntryList is exported; a level with no listing and not loading/locked renders role=status \u0022No files to show.\u0022; \u0022Empty folder\u0022 now also role=status.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.tsx",
+          "hash": "7fbc7fea1283f709be3b"
+        }
+      ],
+      "at": "2026-12-13T13:03:58.9082857+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "LOADING_LEVEL seeds rootLevel on mount/reset and seeds a child level in toggleFolder on first expand, so first paint is Loading.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorer.ts",
+          "hash": "a3ef1bd4ae6054c63c0c"
+        }
+      ],
+      "at": "2026-12-13T13:03:58.9411893+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "new integration test mounts real Sidebar\u002BExplorerPanel with mocked explorerApi; asserts one list call per root and Loading/unreadable states.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.files.test.tsx",
+          "hash": "519ad657f5fd6ced36a8"
+        }
+      ],
+      "at": "2026-12-13T13:03:58.9739242+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "layout proof is static CSS-string assertions (min-height 160px, flex 1 0 auto, panel overflow-y auto); jsdom does no real layout, so window resize/tall-window is not exercised.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.tabs.test.tsx",
+          "hash": "024cf13aad671dcb4cce"
+        }
+      ],
+      "at": "2026-12-13T13:03:59.0105475+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "readable floor is min-height:160px on \u0060.filesBody \u003E section\u0060; \u0060.groupOpen\u0060, \u0060.groupOpen \u003E .filesBody\u0060 and \u0060.filesBody \u003E section\u0060 are all flex:1 0 auto (grow, never shrink). \u0060.filesBody[hidden]\u0060 is display:none so closed trees add no height.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.module.css",
+          "hash": "8b044a118cbc1ed43db1"
+        }
+      ],
+      "at": "2026-12-13T13:05:30.3988438+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "LOADING_LEVEL seeds the root (initial \u002B reset) and toggleFolder seeds a newly-expanded folder in the same update; ensure() still issues the single read.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorer.ts",
+          "hash": "a3ef1bd4ae6054c63c0c"
+        }
+      ],
+      "at": "2026-12-13T13:05:30.4152824+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "EntryList is exported; missing listing with no read renders \u0022No files to show.\u0022 role=status; Loading/locked/Empty folder all role=status.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.tsx",
+          "hash": "7fbc7fea1283f709be3b"
+        }
+      ],
+      "at": "2026-12-13T13:05:30.4361644+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "Home and every workspace share .group/.groupOpen/.filesBody; groupOpen is added only when mounted \u0026\u0026 open, so the height rule covers both without forcing closed trees open.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/SidebarWorkspaces.tsx",
+          "hash": "d7b11044487e54b1c517"
+        }
+      ],
+      "at": "2026-12-13T13:05:30.4535293+00:00",
+      "runs": [
+        "20261213-120748"
+      ]
+    },
+    {
+      "text": "CSS-reading tests now pin \u0060.filesBody \u003E section\u0060 min-height 160px and flex 1 0 auto; old 200px group floor / 1 1 auto pins removed.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.tabs.test.tsx",
+          "hash": "024cf13aad671dcb4cce"
+        }
+      ],
+      "at": "2026-12-13T13:05:30.4752566+00:00",
+      "runs": [
+        "20261213-120748"
       ]
     }
   ]

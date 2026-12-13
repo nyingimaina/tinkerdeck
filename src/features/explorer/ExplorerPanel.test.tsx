@@ -37,8 +37,9 @@ const ed = vi.hoisted(() => ({
 }));
 vi.mock("../../api/editor", () => ({ editorApi: ed }));
 
-import { ExplorerPanel } from "./ExplorerPanel";
+import { EntryList, ExplorerPanel } from "./ExplorerPanel";
 import { useEditor } from "../../state/useEditor";
+import type { ExplorerLevelState } from "./useExplorer";
 import type { ExplorerEditorBridge } from "./useExplorerOps";
 
 const ROOT = "C:\\proj";
@@ -810,7 +811,7 @@ describe("ExplorerPanel file operations", () => {
   });
 
   it("A1 shows a busy state and keeps a second operation from firing while one runs", async () => {
-    api.list.mockResolvedValue(listing(ROOT, []));
+    api.list.mockResolvedValue(listing(ROOT, [file("a.txt")]));
     let release: (path: string) => void = () => {};
     api.create.mockImplementation(
       () =>
@@ -897,5 +898,47 @@ describe("ExplorerPanel file operations", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Move" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/moved into itself/));
     expect(api.move).not.toHaveBeenCalled();
+  });
+});
+
+describe("the tree's explicit states are announced (R3, A2)", () => {
+  const nav = {
+    isExpanded: () => false,
+    levelOf: (): ExplorerLevelState => ({ listing: null, loading: false, locked: false }),
+    ensure: () => {},
+    toggleFolder: () => {},
+  };
+  const actions = {
+    interactive: false,
+    selectedPath: null,
+    onSelect: () => {},
+    onDragStart: () => {},
+    onDrop: () => {},
+    onRename: () => {},
+    onRemove: () => {},
+  };
+  const renderList = (level: ExplorerLevelState) =>
+    render(<EntryList level={level} nav={nav} actions={actions} onOpenFile={() => {}} />);
+
+  it("R3: a missing listing with no read running shows an explicit message, not a blank area", () => {
+    renderList({ listing: null, loading: false, locked: false });
+    expect(screen.getByRole("status")).toHaveTextContent("No files to show.");
+  });
+
+  it("A2: loading, empty, unreadable and no-listing states are all announced with role=status", () => {
+    let view = renderList({ listing: null, loading: true, locked: false });
+    expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+    view.unmount();
+
+    view = renderList({ listing: listing(ROOT, []), loading: false, locked: false });
+    expect(screen.getByRole("status")).toHaveTextContent("Empty folder");
+    view.unmount();
+
+    view = renderList({ listing: null, loading: false, locked: true });
+    expect(screen.getByRole("status")).toHaveTextContent("This folder can't be read.");
+    view.unmount();
+
+    renderList({ listing: null, loading: false, locked: false });
+    expect(screen.getByRole("status")).toHaveTextContent("No files to show.");
   });
 });

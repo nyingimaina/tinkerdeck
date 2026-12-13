@@ -34,6 +34,9 @@ const mount = async (options: ExploreOptions) => {
   return hook;
 };
 
+const mountExceptFlush = (options: ExploreOptions) =>
+  renderHook((props: ExploreOptions) => useExplorer(props), { initialProps: options });
+
 const callsTo = (path: string) => api.list.mock.calls.filter((c) => c[0] === path);
 
 beforeEach(() => {
@@ -319,5 +322,50 @@ describe("useExplorer", () => {
     expect(result.current.isExpanded("C:\\proj\\lib")).toBe(false);
     expect(result.current.levelOf("C:\\proj\\other").listing).not.toBeNull();
     expect(result.current.isExpanded("C:\\proj\\other")).toBe(true);
+  });
+
+  it("R3: the root starts as loading on mount so its first paint is not blank", async () => {
+    api.list.mockImplementation(() => new Promise(() => {}));
+    const { result } = mountExceptFlush({ root: "C:\\proj", source: "workspace" });
+
+    expect(result.current.rootLevel.loading).toBe(true);
+    expect(result.current.rootLevel.listing).toBeNull();
+    await flush();
+    expect(api.list).toHaveBeenCalledWith("C:\\proj", false);
+  });
+
+  it("R3: expanding a folder seeds a loading level before its read is even requested", async () => {
+    api.list.mockImplementation(async (path: string) =>
+      listing(path, path === "C:\\proj" ? [folder("C:\\proj\\src")] : [file("C:\\proj\\src\\a.ts")]),
+    );
+    const { result } = await mount({ root: "C:\\proj", source: "workspace" });
+
+    act(() => result.current.toggleFolder("C:\\proj\\src"));
+    // Seeded in the same update, so Loading shows even before FolderBody's ensure() runs.
+    expect(result.current.levelOf("C:\\proj\\src").loading).toBe(true);
+    expect(result.current.levelOf("C:\\proj\\src").listing).toBeNull();
+    expect(callsTo("C:\\proj\\src")).toHaveLength(0);
+
+    act(() => result.current.ensure("C:\\proj\\src"));
+    await flush();
+    expect(callsTo("C:\\proj\\src")).toHaveLength(1);
+    expect(result.current.levelOf("C:\\proj\\src").listing?.entries.map((e) => e.name)).toEqual(["a.ts"]);
+  });
+
+  it("R3: reopening a folder that already has a listing shows it at once without a new read", async () => {
+    api.list.mockImplementation(async (path: string) =>
+      listing(path, path === "C:\\proj" ? [folder("C:\\proj\\src")] : [file("C:\\proj\\src\\a.ts")]),
+    );
+    const { result } = await mount({ root: "C:\\proj", source: "workspace" });
+    act(() => result.current.toggleFolder("C:\\proj\\src"));
+    act(() => result.current.ensure("C:\\proj\\src"));
+    await flush();
+
+    act(() => result.current.toggleFolder("C:\\proj\\src")); // collapse
+    act(() => result.current.toggleFolder("C:\\proj\\src")); // reopen
+
+    expect(result.current.levelOf("C:\\proj\\src").loading).toBe(false);
+    expect(result.current.levelOf("C:\\proj\\src").listing?.entries.map((e) => e.name)).toEqual(["a.ts"]);
+    expect(callsTo("C:\\proj\\src")).toHaveLength(1);
   });
 });

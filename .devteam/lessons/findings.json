@@ -356,12 +356,13 @@
     },
     {
       "path": "src-tauri/src/git.rs",
-      "count": 3,
+      "count": 4,
       "runs": [
         "20261129-064257",
-        "20261129-085447"
+        "20261129-085447",
+        "20261213-160812"
       ],
-      "lastDescription": "Untrusted repository data still reaches git\u0027s argv: an option-shaped HEAD branch name (crafted .git/HEAD \u0060ref: refs/heads/--mirror\u0060) makes the app\u0027s Push/Sync run a mirror push that deletes remote branches and force-updates them, even thoug",
+      "lastDescription": "The security requirement says a path outside the repository must be refused. Stage/Unstage receive the path from the (untrusted) window and accept any lexically-inside path, including one whose intermediate component is a junction or symlin",
       "lastRule": "USR-003"
     },
     {
@@ -734,6 +735,24 @@
       ],
       "lastDescription": "The \u0027no pointer/window listener outlives a drag\u0027 requirement is not proven by a test that can fail: a leaked pointermove/pointerup/pointercancel/blur listener would go undetected because the handler is inert once drag.current is cleared. Ad",
       "lastRule": ""
+    },
+    {
+      "path": "src-tauri/tests/git_merge.rs",
+      "count": 1,
+      "runs": [
+        "20261213-160812"
+      ],
+      "lastDescription": "R4\u0027s edge \u0027a path ... that lies outside the repository is refused with a readable message and changes nothing\u0027 is not tested for a resolved (junction/symlink) escape, and Stage/Unstage do not refuse one, so the requirement is not met for th",
+      "lastRule": ""
+    },
+    {
+      "path": "src/api/tauri.ts",
+      "count": 1,
+      "runs": [
+        "20261213-160812"
+      ],
+      "lastDescription": "The new core-to-window boundary for merge/checkout (R1) and stage/unstage/discard (R4) has no test that would fail if a command or argument name were wrong.",
+      "lastRule": ""
     }
   ],
   "absorbed": [
@@ -771,7 +790,8 @@
     "20261208-184948",
     "20261213-052629",
     "20261213-091600",
-    "20261213-120748"
+    "20261213-120748",
+    "20261213-160812"
   ],
   "promotionAsked": {}
 }

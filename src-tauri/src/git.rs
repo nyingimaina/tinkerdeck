@@ -7,7 +7,7 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -29,6 +29,8 @@ pub struct RepoInfo {
     pub has_upstream: bool,
     pub ahead: u32,
     pub behind: u32,
+    /// A merge is still in progress (`.git/MERGE_HEAD` exists); false once it is committed or aborted.
+    pub merge_in_progress: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -300,8 +302,37 @@ fn status(dir: &Path) -> Result<Option<Parsed>, String> {
         return Err(git_error(&st));
     }
     let mut p = parse_status(&st.stdout);
+    p.info.merge_in_progress = merge_in_progress(Path::new(&toplevel));
     p.info.toplevel = toplevel;
     Ok(Some(p))
+}
+
+/// True when a merge is still in progress: one filesystem test for `.git/MERGE_HEAD`, no git
+/// process and no timer. A linked worktree's `.git` file is resolved so it is handled too.
+fn merge_in_progress(toplevel: &Path) -> bool {
+    let dot = toplevel.join(".git");
+    let git_dir = if dot.is_dir() {
+        dot
+    } else if dot.is_file() {
+        match std::fs::read_to_string(&dot) {
+            Ok(text) => match text.lines().next().and_then(|l| l.strip_prefix("gitdir:")) {
+                Some(p) => {
+                    let p = p.trim();
+                    let path = Path::new(p);
+                    if path.is_absolute() {
+                        path.to_path_buf()
+                    } else {
+                        toplevel.join(path)
+                    }
+                }
+                None => return false,
+            },
+            Err(_) => return false,
+        }
+    } else {
+        return false;
+    };
+    git_dir.join("MERGE_HEAD").is_file()
 }
 
 /// `None` when the folder is not inside a git repository.
@@ -490,6 +521,106 @@ pub fn delete_branch(dir: &Path, name: &str, force: bool) -> Result<BranchDelete
     }
 }
 
+// --------------------------------------------------------------- merge / checkout
+
+/// The typed answer a merge can give: nothing to do, a fast-forward, one merge commit, or a merge
+/// that stopped on conflicts and is left in progress for the developer to resolve.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum MergeOutcome {
+    AlreadyUpToDate { message: String },
+    FastForward { message: String },
+    Merged { message: String },
+    Conflicted { message: String },
+}
+
+/// Merge a branch or commit into the checked-out branch. `--no-edit` keeps the default message:
+/// git fast-forwards when it can and makes one merge commit when the histories diverged (never
+/// squash or rebase). A conflict is a typed answer with the merge left in progress, not a success.
+pub fn merge(dir: &Path, target: &str) -> Result<MergeOutcome, String> {
+    if !valid_start_point(target) {
+        return Err(format!(
+            "\"{target}\" is not a valid branch or commit to merge."
+        ));
+    }
+    let info = current_repo(dir)?;
+    let branch = match info.branch.as_deref() {
+        Some(b) => b.to_string(),
+        None => return Err(
+            "You are not on a branch, so there is nothing to merge into. Switch to a branch first."
+                .into(),
+        ),
+    };
+    if info.merge_in_progress {
+        return Err(
+            "A merge is already in progress. Finish it, or abort it in the Console tab first."
+                .into(),
+        );
+    }
+    if target == branch {
+        return Err(format!(
+            "You cannot merge \"{target}\" into itself because it is the branch you have checked out."
+        ));
+    }
+    let _g = OpGuard::acquire(&info.toplevel)?;
+    let top = Path::new(&info.toplevel);
+    let o = run(top, &["merge", "--no-edit", target], None, COMMIT_TIMEOUT)?;
+    let said = format!("{}\n{}", text(&o), o.stderr.clone());
+    if o.ok {
+        return Ok(if said.contains("Already up to date") {
+            MergeOutcome::AlreadyUpToDate {
+                message: "Already up to date.".into(),
+            }
+        } else if said.contains("Fast-forward") {
+            MergeOutcome::FastForward {
+                message: format!("Fast-forwarded {branch} to {target}."),
+            }
+        } else {
+            MergeOutcome::Merged {
+                message: format!("Merged {target} into {branch}."),
+            }
+        });
+    }
+    // A refused merge that left MERGE_HEAD behind is a conflict to resolve, not a failure that
+    // changed nothing: report it as such and keep the merge in progress.
+    if merge_in_progress(top) {
+        let said = said.trim();
+        return Ok(MergeOutcome::Conflicted {
+            message: if said.is_empty() {
+                format!("Merging {target} stopped with conflicts. Resolve them, then commit.")
+            } else {
+                format!("Merging {target} stopped with conflicts.\n{said}")
+            },
+        });
+    }
+    Err(git_error(&o))
+}
+
+/// A commit id shape that is safe to hand to git (short or full); anything else never reaches it.
+pub fn valid_commit_id(value: &str) -> bool {
+    (4..=40).contains(&value.len()) && value.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// Check a commit out into detached HEAD; git's own refusal of a dirty working tree is surfaced.
+pub fn checkout_commit(dir: &Path, id: &str) -> Result<(), String> {
+    if !valid_commit_id(id) {
+        return Err(format!("\"{id}\" is not a valid commit id."));
+    }
+    let info = current_repo(dir)?;
+    let _g = OpGuard::acquire(&info.toplevel)?;
+    let o = run(
+        Path::new(&info.toplevel),
+        &["switch", "--detach", id],
+        None,
+        TIMEOUT,
+    )?;
+    if o.ok {
+        Ok(())
+    } else {
+        Err(git_error(&o))
+    }
+}
+
 // ------------------------------------------------------------------------ tags
 
 /// A lightweight tag has no message; an annotated one must carry a non-blank message.
@@ -633,6 +764,151 @@ pub fn commit(dir: &Path, paths: &[String], message: &str) -> Result<String, Str
     }
     let h = run(top, &["rev-parse", "--short", "HEAD"], None, TIMEOUT)?;
     Ok(text(&h).trim().to_string())
+}
+
+// ---------------------------------------------------------- stage / unstage / discard
+
+/// A changed-file path is relative to the repository top level: never an option, an absolute path,
+/// a drive-relative path, or an escape through `..`.
+fn valid_change_path(path: &str) -> bool {
+    if path.is_empty() || path.starts_with('-') || path.chars().any(char::is_control) {
+        return false;
+    }
+    let bytes = path.as_bytes();
+    if path.starts_with('/') || path.starts_with('\\') {
+        return false;
+    }
+    if bytes.len() >= 2 && bytes[1] == b':' {
+        return false;
+    }
+    !path
+        .split(['/', '\\'])
+        .any(|part| part.is_empty() || part == "." || part == "..")
+}
+
+fn require_change_path(path: &str) -> Result<(), String> {
+    if valid_change_path(path) {
+        Ok(())
+    } else {
+        Err(format!(
+            "\"{path}\" is not a path inside the repository, so it was refused."
+        ))
+    }
+}
+
+/// Resolve one relative path under the repository top level and refuse anything that resolves
+/// outside it, so a symlinked or absolute escape can never touch a file the developer did not pick.
+fn resolve_inside(top: &Path, path: &str) -> Result<PathBuf, String> {
+    let candidate = top.join(path);
+    let mut probe = candidate.as_path();
+    while !probe.exists() {
+        match probe.parent() {
+            Some(parent) if parent.starts_with(top) => probe = parent,
+            _ => break,
+        }
+    }
+    let real = std::fs::canonicalize(probe)
+        .map_err(|e| format!("Could not find \"{path}\" inside the repository: {e}"))?;
+    let real_top = std::fs::canonicalize(top)
+        .map_err(|e| format!("Could not read the repository folder: {e}"))?;
+    if !real.starts_with(&real_top) {
+        return Err(format!(
+            "\"{path}\" is outside the repository, so it was refused."
+        ));
+    }
+    Ok(candidate)
+}
+
+fn remove_inside(top: &Path, path: &str) -> Result<(), String> {
+    let target = resolve_inside(top, path)?;
+    std::fs::remove_file(&target).map_err(|e| format!("Could not remove \"{path}\": {e}"))
+}
+
+/// Stage exactly one changed file. The path reaches git after `--`, so it is always data.
+pub fn stage_file(dir: &Path, path: &str) -> Result<(), String> {
+    require_change_path(path)?;
+    let info = current_repo(dir)?;
+    resolve_inside(Path::new(&info.toplevel), path)?;
+    let _g = OpGuard::acquire(&info.toplevel)?;
+    let o = run(
+        Path::new(&info.toplevel),
+        &["add", "--", path],
+        None,
+        TIMEOUT,
+    )?;
+    if o.ok {
+        Ok(())
+    } else {
+        Err(git_error(&o))
+    }
+}
+
+/// Unstage exactly one file, leaving its working-tree content as it is.
+pub fn unstage_file(dir: &Path, path: &str) -> Result<(), String> {
+    require_change_path(path)?;
+    let info = current_repo(dir)?;
+    resolve_inside(Path::new(&info.toplevel), path)?;
+    let _g = OpGuard::acquire(&info.toplevel)?;
+    let o = run(
+        Path::new(&info.toplevel),
+        &["restore", "--staged", "--", path],
+        None,
+        TIMEOUT,
+    )?;
+    if o.ok {
+        Ok(())
+    } else {
+        Err(git_error(&o))
+    }
+}
+
+/// Discard exactly one file's uncommitted changes: a tracked file is restored from HEAD, and an
+/// untracked or newly added file is removed from disk. A conflict or a path with no change is
+/// refused; the window asks for confirmation before calling this.
+pub fn discard_file(dir: &Path, path: &str) -> Result<(), String> {
+    require_change_path(path)?;
+    let info = current_repo(dir)?;
+    let top = Path::new(&info.toplevel);
+    let entry = changes(dir)?
+        .into_iter()
+        .find(|c| c.path == path)
+        .ok_or_else(|| format!("\"{path}\" has no changes to discard."))?;
+    if entry.conflict {
+        return Err(format!(
+            "\"{path}\" has a merge conflict. Resolve it in the Console tab first."
+        ));
+    }
+    let _g = OpGuard::acquire(&info.toplevel)?;
+    if entry.status == "?" {
+        remove_inside(top, path)
+    } else if entry.staged && entry.status == "A" {
+        // A brand-new file that is only in the index has no HEAD version to restore: unstage it,
+        // then remove it from disk, exactly as the developer confirmed.
+        let o = run(top, &["restore", "--staged", "--", path], None, TIMEOUT)?;
+        if !o.ok {
+            return Err(git_error(&o));
+        }
+        remove_inside(top, path)
+    } else {
+        let o = run(
+            top,
+            &[
+                "restore",
+                "--source=HEAD",
+                "--staged",
+                "--worktree",
+                "--",
+                path,
+            ],
+            None,
+            TIMEOUT,
+        )?;
+        if o.ok {
+            Ok(())
+        } else {
+            Err(git_error(&o))
+        }
+    }
 }
 
 // -------------------------------------------------------------- fetch / pull / push

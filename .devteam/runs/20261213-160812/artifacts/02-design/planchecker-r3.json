@@ -1,0 +1,21 @@
+{
+  "summary": "The requirements themselves fit together, but the design puts new git work in old areas (src/state and src/App.tsx) without the technical reason the compatibility layer demands, and its only stated way to clear the post-commit Sync offer contradicts R3's dismissible, persistent offer.",
+  "conflicts": [
+    {
+      "requirement": "R1",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The merge/checkout/stage/discard actions and their types are added to src/state/git.ts and src/state/useGit.ts (and the Sync offer boolean to src/App.tsx), which the compatibility layer calls old areas. The design never says why the requirement cannot be met by new code in src/features/git plus src/api behind an adapter/hook, and A2's characterization tests freeze only the git panel's menu and checkbox behaviour, not these old state/App files.",
+      "evidence": "Compatibility: 'Everything in src outside features/, shared/ and api/ ... is old' and 'Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).' Design scope includes 'src/state/git.ts', 'src/state/useGit.ts', 'src/App.tsx'; impact says only 'src/state/useGit.ts (merge, checkoutCommit, stage, unstage, discard actions with the existing guarded() pattern)' and 'src/App.tsx (sync offer state, render SyncOffer, close the drawer on commit success)' with no reason why new code plus an adapter cannot do it. A2: 'passing tests pin the current commit menu items, branch menu items, tag menu items, and that ticking a checkbox and pressing Commit sends exactly the ticked paths.'"
+    },
+    {
+      "requirement": "R3",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "R3 requires the offered Sync to be dismissible and to stay until used or dismissed; the design gives only one clearing rule, clearing when the workspace changes, so it provides no dismissal path and clears for a reason the requirement does not allow.",
+      "evidence": "R3 acceptance: 'Not choosing Sync leaves the commit in place and starts no network operation; the offer can be dismissed.' and 'The offer stays available until the developer uses it or dismisses it.' Design: 'the offer is one boolean that is cleared when the workspace changes.'"
+    }
+  ]
+}

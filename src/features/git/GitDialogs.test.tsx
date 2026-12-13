@@ -32,6 +32,11 @@ const controller = (o: Partial<GitController> = {}): GitController => ({
   deleteTag: vi.fn(async () => true),
   pushTag: vi.fn(async () => true),
   deleteRemoteTag: vi.fn(async () => true),
+  merge: vi.fn(async () => ({ status: "alreadyUpToDate" as const, message: "Already up to date." })),
+  checkoutCommit: vi.fn(async () => true),
+  stage: vi.fn(async () => true),
+  unstage: vi.fn(async () => true),
+  discard: vi.fn(async () => true),
   dismiss: vi.fn(),
   ...o,
 });
@@ -242,5 +247,41 @@ describe("useGitDialogs", () => {
     // Going back does not resurrect a request the user has already left behind.
     rerender({ id: "a1" });
     expect(result.current.dialog).toBeNull();
+  });
+});
+
+describe("GitDialogs checkout and discard confirmations (R1, R4)", () => {
+  it("R1: checking out a commit asks first, then checks it out and closes", async () => {
+    const git = controller();
+    const onClose = vi.fn();
+    render(<GitDialogs git={git} request={{ kind: "checkout-commit", commit: "abc1234" }} onClose={onClose} />);
+
+    expect(screen.getByRole("dialog", { name: "Check out abc1234?" })).toHaveTextContent(/leaves the current branch/i);
+    expect(git.checkoutCommit).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Check out commit" }));
+    expect(git.checkoutCommit).toHaveBeenCalledWith("abc1234");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("R4: cancelling Discard changes nothing", async () => {
+    const git = controller();
+    const onClose = vi.fn();
+    render(<GitDialogs git={git} request={{ kind: "discard-file", path: "src/a.ts" }} onClose={onClose} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(git.discard).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("R4: confirming Discard reverts only the named file", async () => {
+    const git = controller();
+    const onClose = vi.fn();
+    render(<GitDialogs git={git} request={{ kind: "discard-file", path: "src/a.ts" }} onClose={onClose} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(git.discard).toHaveBeenCalledWith("src/a.ts");
+    expect(git.discard).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalled();
   });
 });

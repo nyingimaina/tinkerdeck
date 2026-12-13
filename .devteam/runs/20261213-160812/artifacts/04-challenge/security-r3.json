@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src-tauri/src/git.rs",
+      "line": 773,
+      "evidence": "valid_change_path (git.rs:773) accepts any repo-relative path that does not start with '-' or backslash, is not absolute/drive-relative, and has no '..'/'.'/empty component; a path beginning with ':' passes it. Git still parses that as pathspec magic even after '--': I reproduced it in a scratch repo (a.txt, b.txt, c.txt) with `git add -- ':(glob)*'` -> all three staged (M a.txt, A b.txt, A c.txt), and `git restore --staged -- ':(glob)*'` -> all three unstaged. stage_file (git.rs:828) and unstage_file (git.rs:847) hand the window-supplied path straight to `git add -- <path>` / `git restore --staged -- <path>`, so an untrusted caller can make a one-file Stage/Unstage act on every file in the repository, contradicting R4 ('Stage or Unstage updates only that file') and the comment at git.rs:827 that says the path 'is always data'. discard_file (git.rs:868) is not reachable this way because it first requires an exact match against a real changed path from changes(dir).",
+      "description": "New stage_file/unstage_file code should reject pathspec magic, e.g. refuse a path whose first character is ':' (or pass an explicitly literal pathspec), so a Stage/Unstage call from the untrusted window can only ever name one literal file. Impact is currently bounded to the repository's own files (no escape outside the work tree, no working-tree deletion, and commit still limits itself to the checkbox paths it is given), which is why this is raised as advisory rather than blocking; the same leading-':' pathspec form already exists in the pre-existing commit() paths, so this is residual hardening for the new code rather than a regression."
+    }
+  ],
+  "verifications": []
+}

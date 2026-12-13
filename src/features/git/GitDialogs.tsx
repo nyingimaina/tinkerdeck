@@ -18,7 +18,9 @@ export type GitDialogRequest =
   | { kind: "delete-remote-tag"; name: string }
   | { kind: "create-branch"; startPoint: string; label: string; switchTo?: boolean }
   | { kind: "rename-branch"; name: string }
-  | { kind: "delete-branch"; name: string };
+  | { kind: "delete-branch"; name: string }
+  | { kind: "checkout-commit"; commit: string }
+  | { kind: "discard-file"; path: string };
 
 export interface GitDialogsState {
   dialog: GitDialogRequest | null;
@@ -371,6 +373,64 @@ function DeleteRemoteTagDialog({ git, name, onClose }: { git: GitController; nam
   );
 }
 
+/** Check out a commit into detached HEAD, telling the developer it leaves the current branch (R1). */
+function CheckoutCommitDialog({ git, commit, onClose }: { git: GitController; commit: string; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    if (busy || git.busy) return;
+    setBusy(true);
+    try {
+      if (await git.checkoutCommit(commit)) onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      card
+      title={`Check out ${commit.slice(0, 7)}?`}
+      actions={[
+        { label: "Check out commit", kind: "primary", onClick: () => void run() },
+        { label: "Cancel", kind: "plain", onClick: onClose },
+      ]}
+    >
+      <p>
+        Checking out <strong>{commit.slice(0, 7)}</strong> leaves the current branch and detaches HEAD at
+        that commit. Your commits are kept: switch back to a branch to continue on it.
+      </p>
+    </Dialog>
+  );
+}
+
+/** Confirm before discarding one file's changes; nothing is thrown away without this (R4). */
+function DiscardFileDialog({ git, path, onClose }: { git: GitController; path: string; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    if (busy || git.busy) return;
+    setBusy(true);
+    try {
+      if (await git.discard(path)) onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      card
+      title={`Discard changes in ${path}?`}
+      actions={[
+        { label: "Discard changes", kind: "danger", onClick: () => void run() },
+        { label: "Cancel", kind: "plain", onClick: onClose },
+      ]}
+    >
+      <p>
+        Throw away the uncommitted changes in <strong>{path}</strong>? A tracked file goes back to its last
+        commit, and a brand-new file is removed from disk. This cannot be undone.
+      </p>
+    </Dialog>
+  );
+}
+
 /** Renders the open request. App mounts this once, and passes useGitDialogs().request down. */
 export function GitDialogs({
   git,
@@ -404,6 +464,10 @@ export function GitDialogs({
       return <RenameBranchDialog git={git} name={request.name} onClose={onClose} />;
     case "delete-branch":
       return <DeleteBranchDialog git={git} name={request.name} onClose={onClose} />;
+    case "checkout-commit":
+      return <CheckoutCommitDialog git={git} commit={request.commit} onClose={onClose} />;
+    case "discard-file":
+      return <DiscardFileDialog git={git} path={request.path} onClose={onClose} />;
     default:
       return null;
   }

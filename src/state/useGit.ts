@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "../api/tauri";
-import type { BranchDelete, Branches, CommitFile, CommitInfo, FileChange, RepoInfo } from "./git";
+import type { BranchDelete, Branches, CommitFile, CommitInfo, FileChange, MergeOutcome, RepoInfo } from "./git";
 import { usePoller } from "./usePoller";
 
 export interface GitMessage {
@@ -37,6 +37,12 @@ export interface GitController {
   deleteTag: (name: string) => Promise<boolean>;
   pushTag: (name: string) => Promise<boolean>;
   deleteRemoteTag: (name: string) => Promise<boolean>;
+  /** Merge a branch or commit into the checked-out branch; a conflicted answer is returned, not lost. */
+  merge: (target: string) => Promise<MergeOutcome | null>;
+  checkoutCommit: (commit: string) => Promise<boolean>;
+  stage: (path: string) => Promise<boolean>;
+  unstage: (path: string) => Promise<boolean>;
+  discard: (path: string) => Promise<boolean>;
   dismiss: () => void;
 }
 
@@ -279,6 +285,49 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
       // A remote delete never touches the local tag; History refreshes because the message says so.
       const ok = await guarded("Delete tag on remote", () => api.gitDeleteRemoteTag(appId ?? "", name));
       if (ok) void loadHistory();
+      return ok;
+    },
+    merge: async (target) => {
+      if (!appId || busy) return null;
+      setBusy("Merge");
+      setMessage(null);
+      try {
+        const answer = await api.gitMerge(appId, target);
+        // A conflict is an answer, not a clean success, so it is shown as a failure and the merge
+        // stays in progress for the developer to resolve.
+        setMessage({ kind: answer.status === "conflicted" ? "error" : "ok", text: answer.message });
+        await refresh();
+        reloadLists();
+        return answer;
+      } catch (e) {
+        setMessage({ kind: "error", text: errorText(e) });
+        return null;
+      } finally {
+        setBusy(null);
+      }
+    },
+    checkoutCommit: async (commit) => {
+      const ok = await guarded(
+        "Check out",
+        () => api.gitCheckoutCommit(appId ?? "", commit),
+        `Checked out ${commit}.`,
+      );
+      if (ok) reloadLists();
+      return ok;
+    },
+    stage: async (path) => {
+      const ok = await guarded("Stage", () => api.gitStage(appId ?? "", path), `Staged ${path}.`);
+      if (ok) void loadChanges();
+      return ok;
+    },
+    unstage: async (path) => {
+      const ok = await guarded("Unstage", () => api.gitUnstage(appId ?? "", path), `Unstaged ${path}.`);
+      if (ok) void loadChanges();
+      return ok;
+    },
+    discard: async (path) => {
+      const ok = await guarded("Discard", () => api.gitDiscard(appId ?? "", path), `Discarded changes in ${path}.`);
+      if (ok) void loadChanges();
       return ok;
     },
     dismiss: () => setMessage(null),

@@ -14,6 +14,8 @@ interface Props {
   onCreate?: (startPoint: string, label: string) => void;
   onRename?: (name: string) => void;
   onDelete?: (name: string) => void;
+  /** Merge a local branch into the checked-out branch; not offered for the current branch or on a detached HEAD (R1). */
+  onMerge?: (name: string) => void;
 }
 
 /**
@@ -23,7 +25,7 @@ interface Props {
  * callbacks, the same New branch, Rename and Delete actions are visible controls here too, so a
  * keyboard-only developer reaches them without opening a menu (R2, R7).
  */
-export function BranchMenu({ branches, onPick, onClose, head = null, onCreate, onRename, onDelete }: Props) {
+export function BranchMenu({ branches, onPick, onClose, head = null, onCreate, onRename, onDelete, onMerge }: Props) {
   const [q, setQ] = useState("");
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
@@ -41,6 +43,10 @@ export function BranchMenu({ branches, onPick, onClose, head = null, onCreate, o
     if (onRename) items.push({ id: "rename", label: "Rename", onSelect: () => onRename(name) });
     if (onDelete && name !== branches?.current) {
       items.push({ id: "delete", label: "Delete", onSelect: () => onDelete(name) });
+    }
+    // Merging the checked-out branch into itself, or on a detached HEAD, does not apply (R1).
+    if (onMerge && !head && name !== branches?.current) {
+      items.push({ id: "merge", label: "Merge into current branch", onSelect: () => onMerge(name) });
     }
     return items;
   };

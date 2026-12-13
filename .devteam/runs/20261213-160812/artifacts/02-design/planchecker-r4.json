@@ -1,0 +1,21 @@
+{
+  "summary": "Two conflicts: the design puts new git code into old Rust modules without the required reason and tests-first, and it wraps every changed-file row in a Stage/Unstage/Discard menu although R4 requires state-dependent offering and no actions on conflicted files.",
+  "conflicts": [
+    {
+      "requirement": "R1",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The compatibility layer calls everything under src-tauri/src outside features/ and shared/ old, and old files may change only when a requirement cannot be met otherwise, in their own style, and after characterization tests freeze their current behaviour. The design adds merge, checkout_commit, stage_file, unstage_file and discard_file to src-tauri/src/git.rs and five commands to src-tauri/src/commands.rs with no statement of why a new module under src-tauri/src/features plus a thin adapter cannot meet R1/R4; its only justification is that it reuses the existing private helpers run(), OpGuard, current_repo(), git_error() and the porcelain parser, which is the 'it is where the related code is' convenience the section excludes. Its characterization tests (A2) freeze only src/state/git.ts, src/state/useGit.ts and src/App.tsx, so the existing Rust git behaviour is extended with no tests freezing it first.",
+      "evidence": "Compatibility layer: 'Everything in src-tauri/src outside features/ and shared/, and everything in src outside features/, shared/ and api/ that is not already in the standard's shape' is old. 'Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).' Design scope: 'src-tauri/src/git.rs (add merge, checkout_commit, stage_file, unstage_file, discard_file, MergeOutcome, a path validator, valid_commit_id and RepoInfo.merge_in_progress; no existing function rewritten)' and 'src-tauri/src/commands.rs (five new thin git commands beside git_delete_remote_tag)'. Design summary: 'The core is additive: src-tauri/src/git.rs gains merge(), checkout_commit(), stage_file(), unstage_file(), discard_file(), ... reusing the private run() ... no existing function body is rewritten.' A2: 'Before src/state/git.ts, src/state/useGit.ts or src/App.tsx is changed, passing tests pin ...' - the three window files only, nothing for git.rs or commands.rs."
+    },
+    {
+      "requirement": "R4",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "R4 requires the changed-file menu to depend on the file's state (Stage only on an unstaged file, Unstage only on a staged file, nothing on an action that does not apply) and to offer none of Stage, Unstage or Discard on a file that is conflicted from a merge. The design instead wraps every changed-file row in one Stage/Unstage/Discard menu and only Discard refuses anything; stage/unstage have no refusal for a conflicted file or for a state where the action does not apply. The result would show actions R4 says must not be offered and would let git stage a conflicted file, contradicting R4's conflict edge case.",
+      "evidence": "R4: 'Right-clicking an unstaged changed file offers Stage; right-clicking a staged file offers Unstage.' R4 edge cases: 'An action that does not apply to the file's current state (for example Stage on an already staged file) is not offered.' and 'A file that is conflicted from a merge offers none of Stage, Unstage or Discard and stays marked conflicted.' Design summary: 'ChangesView wraps its file rows in the same menu for Stage/Unstage/Discard and keeps the checkbox commit flow.' A4: 'Discard only ever removes or restores the one named path inside the repository top level, refuses a path with no change or with a conflict ...' - only Discard has a conflict/no-change refusal; no state gating and no conflict refusal for Stage or Unstage is stated."
+    }
+  ]
+}

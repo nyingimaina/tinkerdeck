@@ -1,0 +1,198 @@
+{
+  "summary": "This is revision 1 of 4 of a larger feature (R1 to R4). Extend the Git panel for a single developer working in their own repository. Right-clicking a commit offers checking it out into detached HEAD; right-clicking a branch or commit offers merging it into the current branch, which fast-forwards when it can and otherwise makes one merge commit (never squash or rebase). A merge that conflicts stops with the merge left in progress; each conflicted file offers Hakiri on request, and the developer can accept, edit or reject a proposed whole-file resolution before anything is committed. Right-clicking a changed file offers Stage, Unstage and a confirmed Discard. A successful commit closes the Git sidebar, and the existing pull-then-push Sync is offered outside the sidebar without running automatically. Separately, the AI tool chosen beside the model is remembered and sent to Hakiri in the form its 0.3.2 contract defines so opencode is actually used, and the app is verified against a real Hakiri 0.3.2 rather than the PowerShell stub. The window half is the Git menus, confirmations, conflict-proposal controls and Sync offer; the core half is the Git operations, repository reads and Hakiri process calls.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Right-clicking an item in the Git tree offers the Git actions that apply to it: checking out a commit, and merging a branch or commit into the currently checked-out branch.",
+      "acceptance": [
+        "Right-clicking a commit row, or pressing the menu key or Shift\u002BF10 on the focused commit, offers \u0027Check out this commit\u0027 and \u0027Merge into current branch\u0027.",
+        "Right-clicking a local branch in History, or in the branch picker, offers \u0027Merge into current branch\u0027 next to the existing Switch, Rename and Delete actions.",
+        "Choosing any offered merge or checkout action performs that Git operation and reports its result in the Git panel.",
+        "An action that does not apply to the right-clicked item (for example merging the current branch) is not offered."
+      ],
+      "rationale": "The developer called the Git support weak and named checkout and merge as common activities that are missing, then agreed to the proposed right-click set.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Right-clicking empty space, text or a tag where the action does not apply shows no empty menu.",
+        "A failed checkout or merge shows an error message and leaves the branch and working tree as they were.",
+        "The existing New branch, New tag, Switch, Rename, Delete and tag actions remain unchanged and still work."
+      ],
+      "pitfalls": [
+        "A merge of a diverged branch must complete rather than being refused the way the fast-forward-only pull is.",
+        "Adding items must not break the existing keyboard path that opens the same menu on a focused item."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-004",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "merge target",
+          "attribute": "kind",
+          "op": "one-of",
+          "value": "branch, commit",
+          "unit": "",
+          "scope": "current branch"
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "When a commit succeeds, the Git sidebar closes automatically.",
+      "acceptance": [
+        "After a successful commit the Git sidebar is closed.",
+        "After a failed commit the Git sidebar stays open and shows the failure.",
+        "The developer can tell the commit succeeded after the sidebar has closed, for example from the Sync offer or a success message."
+      ],
+      "rationale": "Committing today leaves the Git panel open; the developer wants the sidebar to close after a successful commit.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The sidebar does not close unless the commit actually succeeds.",
+        "If the developer closes the sidebar manually while the commit is still running, the outcome is still reported and no second commit starts."
+      ],
+      "pitfalls": [
+        "A failed commit must not be presented as success by closing the sidebar.",
+        "Closing the sidebar must not cancel or hide a commit that is still in progress."
+      ],
+      "rules": [
+        "USR-004",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "Git sidebar",
+          "attribute": "state after a successful commit",
+          "op": "equals",
+          "value": "closed",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Git sidebar",
+          "attribute": "state after a failed commit",
+          "op": "equals",
+          "value": "open",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A successful commit offers the developer a Sync action outside the closed Git sidebar, without running Sync automatically.",
+      "acceptance": [
+        "After a successful commit, a visible Sync action is offered outside the Git sidebar without the developer reopening the Git bar or the sidebar.",
+        "Choosing the offered Sync runs the same pull-then-push Sync as the existing Sync button.",
+        "Not choosing Sync leaves the commit in place and starts no network operation; the offer can be dismissed.",
+        "The offer stays available until the developer uses it or dismisses it, and is not shown after a failed commit."
+      ],
+      "rationale": "The developer wants not to hunt for the Git bar after committing, and agreed that Sync should be offered rather than run on its own. At sign-off they asked that conflicting requirements be settled by the most user-friendly option, so the sidebar still closes and the Sync offer is shown outside it, where the close cannot hide the next step.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If Sync fails, the commit remains and the failure is reported.",
+        "If the branch has no upstream, the offered Sync behaves as the existing Sync does and reports why it cannot pull or push."
+      ],
+      "pitfalls": [
+        "A failed sync must not undo, hide or present the commit as failed.",
+        "The offer must not push automatically or disappear before the developer can use it.",
+        "Closing the sidebar must not hide the Sync offer."
+      ],
+      "rules": [
+        "USR-004",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "post-commit Sync offer",
+          "attribute": "placement",
+          "op": "equals",
+          "value": "outside the closed Git sidebar",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "sync",
+          "attribute": "runs automatically after a commit",
+          "op": "equals",
+          "value": "false",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "offered sync",
+          "attribute": "behaviour",
+          "op": "equals",
+          "value": "the same pull-then-push sync as the Git bar",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Right-clicking a file in the Changes list offers Stage, Unstage and Discard; Discard asks for confirmation and reverts only that file.",
+      "acceptance": [
+        "Right-clicking an unstaged changed file offers Stage; right-clicking a staged file offers Unstage.",
+        "Right-clicking a changed file offers Discard, which asks for confirmation before reverting that file.",
+        "Choosing Stage or Unstage updates only that file\u0027s staged state in the list.",
+        "Discard on a tracked file restores that file\u0027s working-tree content after confirmation.",
+        "The existing checkbox selection and Commit flow still work."
+      ],
+      "rationale": "The changed-files list today has only checkboxes, and the developer agreed to the proposed right-click set of Stage, Unstage and a confirmed Discard.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Discard on a brand-new file that git is not tracking removes the file from disk after the confirmation.",
+        "Cancelling a Discard changes nothing on disk or in the list.",
+        "An action that does not apply to the file\u0027s current state (for example Stage on an already staged file) is not offered."
+      ],
+      "pitfalls": [
+        "Discard must never silently throw away changes without the confirmation.",
+        "Staging or unstaging one file must not change the state of other files.",
+        "The new menu must not break the checkbox selection used to commit."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-004",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "discard of an untracked new file",
+          "attribute": "effect after confirmation",
+          "op": "equals",
+          "value": "file removed from disk",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "discard",
+          "attribute": "confirmation",
+          "op": "equals",
+          "value": "required",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "changed-file action",
+          "attribute": "kind",
+          "op": "one-of",
+          "value": "stage, unstage, discard",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

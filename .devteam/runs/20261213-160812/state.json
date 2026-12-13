@@ -1,0 +1,1753 @@
+{
+  "runId": "20261213-160812",
+  "options": {
+    "browser": "end",
+    "visible": false,
+    "document": false,
+    "referenceFolders": [],
+    "grantedFolders": []
+  },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "ABED9C3EF017CA056DCBFFDDD5B09D95FFC703B16B8BB3915D7AB87FBC33AF69",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
+  "isVerification": false,
+  "stageSeconds": {
+    "define": 1796.2644584999998,
+    "design": 2506.4681349,
+    "build": 6860.331757700001,
+    "challenge": 2260.9036374
+  },
+  "timeCapExtensions": {},
+  "stageClockStart": {
+    "design": 1471.5655435,
+    "define": 1365.3388922999998,
+    "build": 6353.2534774000005,
+    "challenge": 1750.2326837,
+    "prove": 0
+  },
+  "featureRequest": "# Merge a branch or commit into the current branch (and 6 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nGit support is thin: there is no merge, no way to check out a commit, no right-click on the changed-files list, and a successful commit neither closes the Git panel nor offers Sync. The developer wants all of these built, with merge conflicts resolved by asking Hakiri to propose a resolution the developer can accept, edit or reject. Separately, Hakiri ignores the chosen tool: the model dropdown is grouped by tool but only the bare model is saved and sent, so an opencode choice falls back to Claude. The repo pins no Hakiri version (it finds hakiri.exe at runtime), so using 0.3.2 is a local/exe change and proving real 0.3.2 writes a message needs a real-exe run that could not happen here; the exact way 0.3.2 selects a tool is still unknown.\r\n\r\n## What to build or fix\r\n\r\n### 1. Merge a branch or commit into the current branch (confirmed)\r\nAdd merge end to end: git layer, Tauri command, API wrapper, and right-click menu items. A developer can merge a chosen branch (and a chosen commit) into the currently checked-out branch. Fast-forward when the current branch is simply behind; create a merge commit when the histories have diverged and there are no conflicts; when there are conflicts, stop in a clear conflicted state and leave the merge in progress (do not abort, do not auto-commit). If a merge is already in progress when the Git panel opens, show that and the conflicted files. Offer it from the branch right-click menu in History and the branch picker, next to the existing Switch/Rename/Delete, and from the commit right-click menu in History. Surface git\u0027s own message when the merge is refused (e.g. uncommitted changes), and never allow merging the current branch into itself. Note this is genuinely new: pull is deliberately fast-forward-only and currently tells the user to merge in the Console. Only fast-forward or a merge commit is wanted; no squash/rebase.\r\n\r\nEvidence:\r\n- src-tauri/src/commands.rs:367-522 lists the git commands; there is no merge command\r\n- src/api/tauri.ts:104-150 lists the git API; there is no merge call\r\n- git grep -n -i merge -- src-tauri/src/git.rs src-tauri/src/commands.rs src/api/tauri.ts src/features/git src/state/git.ts found only the unmerged-branch delete warning and test helpers, no merge implementation\r\n- src-tauri/src/git.rs:706 \u0027Fast-forward only: a pull can never create a merge\u0027\r\n- src-tauri/src/git.rs:734 pull refusal: \u0027...a fast-forward is not possible. Nothing was changed. Use the Console tab to merge or rebase.\u0027\r\n- src-tauri/src/git.rs:782-802 sync = pull then push\r\n- src/features/git/HistoryView.tsx:62-93 commit menu offers only new branch/tag; branch menu only switch/rename/delete\r\n- src/features/git/BranchMenu.tsx:38-45 branch picker offers only Switch/Rename/Delete\r\n- .devteam/runs/20261129-085447/feature-request.md:126-129 R3 (merge) was requested before but never built\r\n\r\n### 2. Hakiri proposes merge-conflict resolutions (accept / edit / reject) (confirmed)\r\nAfter a merge leaves conflicts, for each conflicted file ask Hakiri for a proposed resolution: send that file\u0027s content with its conflict markers and ask for the whole resolved file content plus a one-line rationale. Reuse the existing ask protocol (hello/setup/ask), unwrap one leading/trailing markdown fence as the commit-message reply does, and cap the prompt the same way it is capped now. Show each file\u0027s proposal and rationale, and let the developer Accept (write the resolved content to the file and stage it), Edit the proposed text before accepting, or Reject and resolve by hand. Nothing is committed until the developer explicitly commits. The same tool-selection fix (separate item) must apply to these prompts. This is R4 from the earlier run.\r\n\r\nEvidence:\r\n- src-tauri/src/git.rs:253-265 merge-conflict entries are already detected (porcelain v2 \u0027u\u0027 -\u003E conflict=true)\r\n- src/state/git.ts:67-69 commit is already refused: \u0027A selected file has a conflict. Resolve it in the Console tab first.\u0027\r\n- src/features/git/ChangesView.tsx:31,37 conflict files are only deselected/blocked; no resolution UI\r\n- src-tauri/src/features/hakiri/generate.rs:312-356 hello/setup/ask flow; ask carries prompt/system/optional model, reply is free text\r\n- src-tauri/src/features/hakiri/prompt.rs:42-57 clean_reply unwraps one markdown fence\r\n- src-tauri/src/features/hakiri/sidecar.rs:137 generic call(method, params)\r\n- .devteam/runs/20261129-085447/feature-request.md:130-133 R4 wording (accept, edit or reject before anything is committed)\r\n\r\n### 3. Check out a commit from History (confirmed)\r\nAdd a \u0027Check out this commit\u0027 action to the commit right-click menu in History (reachable from the keyboard menu too), which checks out that commit into detached HEAD. The existing detached-HEAD state already shows \u0027New branch here\u0027, so after checkout the developer can get back onto a branch. Warn/confirm because checking out a commit leaves the current branch (and may be refused if the working tree is dirty, in which case show git\u0027s message). Needs a backend command accepting a commit hash plus the API wrapper and menu item; git_switch today takes only a branch name. Do not reuse switch, which expects a branch.\r\n\r\nEvidence:\r\n- src/features/git/HistoryView.tsx:62-76 commit menu offers only New branch / New tag (plus New branch here in detached HEAD); no checkout\r\n- src-tauri/src/commands.rs:394-398 git_switch takes a branch name only\r\n- src/features/git/HistoryView.tsx:68-75 detached-HEAD \u0027New branch here\u0027 already exists\r\n\r\n### 4. Right-click actions on the changed-files list (confirmed)\r\nThe Changes (working-files) list currently has only checkboxes for committing. Add a right-click menu on each file. Proposed actions (assumed, not chosen by the developer - confirm): Stage, Unstage, and Discard changes with a confirmation because it is destructive. This needs backend stage/unstage/discard commands, API wrappers, and wiring into the existing generic GitContextMenu (it resolves targets from data-git-kind, so the change rows need that attribute). Keep the checkbox commit flow working.\r\n\r\nEvidence:\r\n- src/features/git/ChangesView.tsx:78-101 the file list is only labels\u002Bcheckboxes; no context menu and no data-git-kind\r\n- src/features/git/GitContextMenu.tsx:45-47 target resolved from [data-git-kind]\r\n- no stage/unstage/discard commands in src-tauri/src/commands.rs:367-522 or src/api/tauri.ts:104-150\r\n\r\n### 5. Commit closes the Git drawer and offers Sync (confirmed)\r\nOn a successful commit, close the Git drawer (or at least leave the Changes view) instead of only clearing the message box, and offer Sync. Sync already exists as pull-when-upstream then push, but today it is only a Git bar button. Proposal: after commit, close the drawer and present a Sync action (e.g. a toast/button), not an automatic push - confirm whether it should auto-run. Do not change Sync\u0027s pull-then-push behaviour here.\r\n\r\nEvidence:\r\n- src/features/git/ChangesView.tsx:191-199 on success only setMessage(\u0022\u0022) runs; the drawer stays\r\n- src/features/git/GitDrawer.tsx:56-63 the drawer is only closed by its own close/Escape\r\n- src/features/git/GitBar.tsx:140-142 Sync exists only as a Git bar button\r\n- src-tauri/src/git.rs:782-802 sync = pull (when upstream) then push\r\n\r\n### 6. Hakiri: send the tool id with the model so opencode is used (confirmed)\r\nThe model dropdown groups choices by tool, but the option value, the saved setting and the ask request all carry only the bare model identifier; the tool id is dropped before the request leaves the app, and ask sends prompt/system/(model) with no tool field. That fits an opencode model falling back to Claude. Fix: carry and send the tool id alongside the model (e.g. when the developer picks a model from a tool\u0027s group), so Hakiri knows which tool to use. The exact field/format 0.3.2 expects is unknown (see open questions); if Hakiri rejects the extra field, fall back to today\u0027s request. Decide whether to persist tool\u002Bmodel or derive the tool from the chosen list at send time. Apply the same sending path to the merge-conflict prompts. Keep the existing \u0027blank = Hakiri default\u0027 behaviour.\r\n\r\nEvidence:\r\n- src/features/git/ChangesView.tsx:121-127 optgroup label is the tool, but each option value is only the model\r\n- src/features/git/ChangesView.tsx:63-71 pickModel passes only the model to chooseModel\r\n- src/features/hakiri/modelChoices.ts:63-72 groups are display-only; the saved/selected value is the model string\r\n- src-tauri/src/config.rs:226-234 config stores only hakiri.commit_message.model\r\n- src-tauri/src/features/hakiri/generate.rs:330-340 ask params = prompt, system, optional model; no tool field\r\n- src-tauri/src/features/hakiri/models.rs:61-73 the tool id is available from the model listing but unused for sending\r\n\r\n### 7. Hakiri 0.3.2: point at the 0.3.2 executable and verify it really writes text (confirmed)\r\nThere is nothing in this repo to \u0027update to 0.3.2\u0027: no Hakiri/NuGet version is pinned; hakiri.exe is discovered at runtime from HAKIRI_BIN, the app folder, LOCALAPPDATA folders, or PATH. So deploying 0.3.2 means making the app point at the 0.3.2 executable (Hakiri settings -\u003E Browse, or HAKIRI_BIN), not editing a dependency. Separately, the Hakiri tests drive a PowerShell stub, so they prove the protocol, not that real 0.3.2 returns a commit message. Add a real-exe verification on the developer\u0027s machine: with 0.3.2 installed, ask for a commit message and confirm it returns text; and, for an opencode selection, confirm opencode is actually used. This could not be run from the review session; the real-exe run is unverified.\r\n\r\nEvidence:\r\n- src-tauri/src/features/hakiri/resolve.rs:30-66 runtime discovery of hakiri.exe (HAKIRI_BIN, app dir, LOCALAPPDATA, PATH); nothing pinned\r\n- git grep \u0027hakiri\u0027 in src-tauri/Cargo.toml, package.json, vite.config.ts -\u003E no matches\r\n- src-tauri/tests/hakiri.rs:251-261 tests spawn powershell.exe with a stub script\r\n- src-tauri/tests/hakiri.rs:280-286 ready_config stubs hello/setup/ask text\r\n- 0.3.1 appears only as sample JSON in tests (src-tauri/tests/hakiri.rs:1337,1398; src-tauri/tests/hakiri_settings.rs:288)\r\n\r\n## Not part of this\r\n- Changing Pull/Sync to bring in a diverged branch: pull stays fast-forward-only by design; merge is the separate path for divergence.\r\n- Rebase or squash merge strategies: only fast-forward or a merge commit are wanted.\r\n- Conflict resolution for operations other than merge (pull/rebase/checkout conflicts).\r\n- Adding a structured response schema to Hakiri: conflict proposals stay free text with one markdown fence unwrapped.\r\n- Redesigning or reordering the existing commit/tag/branch right-click menus beyond adding the new merge/checkout items.\r\n- Changing the existing blank-model = Hakiri-default behaviour or other unrelated Hakiri settings.\r\n- Inspecting the NuGet package/cache from the review session (access was refused).\r\n- Auto-running Sync on every commit (only \u0027offer Sync\u0027 is in scope until confirmed).\r\n\r\n## Not settled yet (do not treat as fact)\r\n- How does Hakiri 0.3.2\u0027s ask select the tool: a separate tool field (e.g. \u0027opencode\u0027), a combined tool\u002Bmodel string, or inferred from the model name? The contract/package was not reachable from this session.\r\n- What is Hakiri\u0027s NuGet package id (so the contract can be read)?\r\n- Which changed-files right-click actions are actually wanted? Stage/Unstage/Discard-with-confirm is an assumption.\r\n- Should a successful commit auto-run Sync, or only offer it? The conversation assumed \u0027offer\u0027.\r\n- Should the tool id be stored in config alongside the model, or derived from the model listing at send time (keeping the stored setting as the bare model)?\r\n- Should merge be offered for a commit as well as a branch, or branch-only?\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: A right-click in the Git tree offers common Git actions: checking out a commit, and merging a branch or commit into the current branch.\r\n  - Done when: Right-clicking a commit in the Git tree offers an action that checks out that commit.\r\n  - Done when: Right-clicking a commit in the Git tree offers an action that merges it into the current branch.\r\n  - Done when: Right-clicking a branch in the Git tree offers a Merge action.\r\n  - Done when: Choosing any of these actions performs the corresponding Git operation and reports its result.\r\n- **R2**: When a commit succeeds, the Git sidebar closes automatically.\r\n  - Done when: After a successful commit the Git sidebar is closed.\r\n  - Done when: After a failed commit the Git sidebar remains open.\r\n- **R3**: A successful commit offers the developer a sync.\r\n  - Done when: After a successful commit a sync action is offered without the developer having to find the Git bar.\r\n  - Done when: Choosing the offered sync runs the same pull-then-push sync as the existing Sync button.\r\n- **R4**: Right-clicking a file in the Changes (working-files) list offers Stage/Unstage and Discard.\r\n  - Done when: Right-clicking an unstaged changed file offers Stage, and right-clicking a staged file offers Unstage.\r\n  - Done when: Right-clicking a changed file offers Discard, which asks for confirmation before reverting that file\u0027s changes.\r\n  - Done when: Choosing an action updates that file\u0027s state in the list.\r\n- **R5**: The AI tool the developer selects in the Changes view is remembered and sent to Hakiri in the form Hakiri 0.3.2 expects, so selecting opencode makes Hakiri use opencode instead of Claude.\r\n  - Done when: The selected tool is remembered alongside the model and sent to Hakiri in the form its 0.3.2 contract defines, not only as a bare model name.\r\n  - Done when: When the developer selects an opencode model, Hakiri uses opencode rather than Claude.\r\n  - Done when: When the developer selects a Claude model, Hakiri uses Claude.\r\n- **R6**: The app runs against Hakiri 0.3.2, and a real Hakiri 0.3.2 is verified to write output.\r\n  - Done when: The app uses Hakiri 0.3.2 when generating a commit message.\r\n  - Done when: A real Hakiri 0.3.2, not the PowerShell stub, produces a commit message in a verification run.\r\n  - Done when: The way Hakiri 0.3.2 identifies the selected tool is taken from the published package or contract documentation, not assumed.\r\n- **R7**: When a merge leaves conflicted files, the app asks Hakiri to propose a resolution instead of making the developer hand-edit conflict markers.\r\n  - Done when: After a merge that conflicts, the app sends the conflicted file with its conflict markers to Hakiri and asks for a proposed resolution.\r\n  - Done when: The proposed resolution is shown to the developer and is not applied to the working tree until the developer chooses to accept it.\r\n  - Done when: The developer can decline the proposal and resolve the conflict by hand instead.\r\n\r\nNot part of this: Other common Git activities the developer mentioned but did not name; A general redesign of the Git panel beyond the right-click actions and commit behaviour above; Changing Hakiri\u0027s own protocol or behaviour beyond receiving the selected tool in the form its contract defines, running as 0.3.2, and proposing conflict resolutions from the prompts it is sent\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiU3RyZW5ndGhlbiB0aGUgYXBwXHUwMDI3cyBHaXQgc3VwcG9ydCBmb3IgdGhlIGRldmVsb3BlciB1c2luZyB0aGUgR2l0IHBhbmVsLCBhbmQgZml4IEFJIGNvbW1pdC1tZXNzYWdlIGdlbmVyYXRpb24gd2l0aCBIYWtpcmkuIFJpZ2h0LWNsaWNraW5nIGl0ZW1zIGluIHRoZSBHaXQgdHJlZSBvZmZlcnMgY29tbW9uIEdpdCBhY3Rpb25zOiBjaGVja2luZyBvdXQgYSBjb21taXQsIGFuZCBtZXJnaW5nIGEgYnJhbmNoIG9yIGNvbW1pdCBpbnRvIHRoZSBjdXJyZW50IGJyYW5jaCwgd2hlcmUgYSBjb25mbGljdGluZyBtZXJnZSBhc2tzIEhha2lyaSB0byBwcm9wb3NlIGEgcmVzb2x1dGlvbi4gUmlnaHQtY2xpY2tpbmcgYSBmaWxlIGluIHRoZSBDaGFuZ2VzICh3b3JraW5nLWZpbGVzKSBsaXN0IG9mZmVycyBTdGFnZS9VbnN0YWdlIGFuZCBhIGNvbmZpcm1lZCBEaXNjYXJkLiBBIHN1Y2Nlc3NmdWwgY29tbWl0IGNsb3NlcyB0aGUgR2l0IHNpZGViYXIgYW5kIHRoZW4gb2ZmZXJzIGEgc3luYy4gU2VwYXJhdGVseSwgdGhlIEFJIHRvb2wgc2VsZWN0ZWQgaW4gdGhlIENoYW5nZXMgdmlldyAoZm9yIGV4YW1wbGUgb3BlbmNvZGUgcmF0aGVyIHRoYW4gQ2xhdWRlKSBtdXN0IGFjdHVhbGx5IHJlYWNoIEhha2lyaSwgdGhlIGFwcCBtdXN0IHVzZSBIYWtpcmkgMC4zLjIsIGFuZCBhIHJlYWwgMC4zLjIgbXVzdCBiZSB2ZXJpZmllZCB0byB3cml0ZSBvdXRwdXQuIFRvZGF5IHRoZSByaWdodC1jbGljayBtZW51cyBhcmUgbGltaXRlZCwgdGhlcmUgaXMgbm8gbWVyZ2UgY29tbWFuZCwgdGhlIGNoYW5nZWQtZmlsZXMgbGlzdCBoYXMgbm8gcmlnaHQtY2xpY2ssIGEgY29tbWl0IGxlYXZlcyB0aGUgc2lkZWJhciBvcGVuLCBzeW5jIGlzIG9ubHkgYSBzZXBhcmF0ZSBHaXQgYmFyIGJ1dHRvbiwgYW5kIHRoZSBhcHAgc2F2ZXMgYW5kIHNlbmRzIG9ubHkgdGhlIGJhcmUgbW9kZWwgbmFtZSBzbyBIYWtpcmkgY2Fubm90IHRlbGwgd2hpY2ggdG9vbCB0byB1c2UuIFRoZSBkZXZlbG9wZXIgZG9lcyBub3Qga25vdyBIYWtpcmlcdTAwMjdzIHRvb2wgY29udHJhY3QgYW5kIGhhcyBhc2tlZCB0aGF0IGl0IGJlIHJlc29sdmVkIGZyb20gdGhlIHB1Ymxpc2hlZCBOdUdldCBwYWNrYWdlIG9yIHdoZXJldmVyIHRoZSBjb250cmFjdCBpcyBzdG9yZWQuIiwicmVxdWlyZW1lbnRzIjpbeyJpZCI6IlIxIiwidGV4dCI6IkEgcmlnaHQtY2xpY2sgaW4gdGhlIEdpdCB0cmVlIG9mZmVycyBjb21tb24gR2l0IGFjdGlvbnM6IGNoZWNraW5nIG91dCBhIGNvbW1pdCwgYW5kIG1lcmdpbmcgYSBicmFuY2ggb3IgY29tbWl0IGludG8gdGhlIGN1cnJlbnQgYnJhbmNoLiIsImFjY2VwdGFuY2UiOlsiUmlnaHQtY2xpY2tpbmcgYSBjb21taXQgaW4gdGhlIEdpdCB0cmVlIG9mZmVycyBhbiBhY3Rpb24gdGhhdCBjaGVja3Mgb3V0IHRoYXQgY29tbWl0LiIsIlJpZ2h0LWNsaWNraW5nIGEgY29tbWl0IGluIHRoZSBHaXQgdHJlZSBvZmZlcnMgYW4gYWN0aW9uIHRoYXQgbWVyZ2VzIGl0IGludG8gdGhlIGN1cnJlbnQgYnJhbmNoLiIsIlJpZ2h0LWNsaWNraW5nIGEgYnJhbmNoIGluIHRoZSBHaXQgdHJlZSBvZmZlcnMgYSBNZXJnZSBhY3Rpb24uIiwiQ2hvb3NpbmcgYW55IG9mIHRoZXNlIGFjdGlvbnMgcGVyZm9ybXMgdGhlIGNvcnJlc3BvbmRpbmcgR2l0IG9wZXJhdGlvbiBhbmQgcmVwb3J0cyBpdHMgcmVzdWx0LiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIGNhbGxlZCB0aGUgR2l0IHN1cHBvcnQgd2VhayBhbmQgbmFtZWQgY2hlY2tvdXQgYW5kIG1lcmdlIGFzIGNvbW1vbiBhY3Rpdml0aWVzIHRoYXQgYXJlIG1pc3NpbmcsIHRoZW4gc2FpZCBcdTAwMjdkbyBhbGxcdTAwMjcgdG8gdGhlIHByb3Bvc2VkIHNldDogY2hlY2sgb3V0IGEgY29tbWl0LCBtZXJnZSBhIGJyYW5jaCBvciBjb21taXQgaW50byB0aGUgY3VycmVudCBicmFuY2gsIGFuZCBhZGQgcmlnaHQtY2xpY2sgYWN0aW9ucyBvbiB0aGUgY2hhbmdlZC1maWxlcyBsaXN0LiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkFuIGFjdGlvbiB0aGF0IGRvZXMgbm90IGFwcGx5IHRvIHRoZSByaWdodC1jbGlja2VkIGl0ZW0gaXMgbm90IG9mZmVyZWQuIiwiQSBjaGVja291dCBvciBtZXJnZSB0aGF0IGZhaWxzIHNob3dzIGFuIGVycm9yIGFuZCBsZWF2ZXMgdGhlIGN1cnJlbnQgYnJhbmNoIGFuZCB3b3JraW5nIHRyZWUgYXMgdGhleSB3ZXJlLiJdLCJwaXRmYWxscyI6WyJBIG1lcmdlIG9mIGEgZGl2ZXJnZWQgYnJhbmNoIG11c3QgY29tcGxldGUgcmF0aGVyIHRoYW4gYmVpbmcgcmVmdXNlZCB0aGUgd2F5IHRoZSBmYXN0LWZvcndhcmQtb25seSBwdWxsIGlzLiIsIkEgbWVyZ2UgdGhhdCBoaXRzIGNvbmZsaWN0cyBtdXN0IHN0b3AgaW4gYSBjb25mbGljdGVkIHN0YXRlIGFuZCBhc2sgSGFraXJpIGZvciBhIHByb3Bvc2VkIHJlc29sdXRpb24gcmF0aGVyIHRoYW4gYWJvcnRpbmcgb3IgYXBwZWFyaW5nIHRvIHN1Y2NlZWQuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjIiLCJ0ZXh0IjoiV2hlbiBhIGNvbW1pdCBzdWNjZWVkcywgdGhlIEdpdCBzaWRlYmFyIGNsb3NlcyBhdXRvbWF0aWNhbGx5LiIsImFjY2VwdGFuY2UiOlsiQWZ0ZXIgYSBzdWNjZXNzZnVsIGNvbW1pdCB0aGUgR2l0IHNpZGViYXIgaXMgY2xvc2VkLiIsIkFmdGVyIGEgZmFpbGVkIGNvbW1pdCB0aGUgR2l0IHNpZGViYXIgcmVtYWlucyBvcGVuLiJdLCJyYXRpb25hbGUiOiJDb21taXR0aW5nIGN1cnJlbnRseSBsZWF2ZXMgdGhlIEdpdCBwYW5lbCBvcGVuOyB0aGUgZGV2ZWxvcGVyIHdhbnRzIHRoZSBzaWRlYmFyIHRvIGNsb3NlIGFmdGVyIGEgc3VjY2Vzc2Z1bCBjb21taXQuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiVGhlIHNpZGViYXIgZG9lcyBub3QgY2xvc2UgdW5sZXNzIHRoZSBjb21taXQgYWN0dWFsbHkgc3VjY2VlZHMuIiwiVGhlIGRldmVsb3BlciBjYW4gc3RpbGwgdGVsbCB0aGF0IHRoZSBjb21taXQgc3VjY2VlZGVkIGFmdGVyIHRoZSBzaWRlYmFyIGhhcyBjbG9zZWQuIl0sInBpdGZhbGxzIjpbIkEgZmFpbGVkIGNvbW1pdCBtdXN0IG5vdCBiZSBwcmVzZW50ZWQgYXMgc3VjY2VzcyBieSBjbG9zaW5nIHRoZSBzaWRlYmFyLiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlIzIiwidGV4dCI6IkEgc3VjY2Vzc2Z1bCBjb21taXQgb2ZmZXJzIHRoZSBkZXZlbG9wZXIgYSBzeW5jLiIsImFjY2VwdGFuY2UiOlsiQWZ0ZXIgYSBzdWNjZXNzZnVsIGNvbW1pdCBhIHN5bmMgYWN0aW9uIGlzIG9mZmVyZWQgd2l0aG91dCB0aGUgZGV2ZWxvcGVyIGhhdmluZyB0byBmaW5kIHRoZSBHaXQgYmFyLiIsIkNob29zaW5nIHRoZSBvZmZlcmVkIHN5bmMgcnVucyB0aGUgc2FtZSBwdWxsLXRoZW4tcHVzaCBzeW5jIGFzIHRoZSBleGlzdGluZyBTeW5jIGJ1dHRvbi4iXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBzYXlzIGNvbW1pdHRpbmcgZG9lcyBub3Qgb2ZmZXIgYSBzeW5jOyBzeW5jIGN1cnJlbnRseSBleGlzdHMgb25seSBhcyBhIHNlcGFyYXRlIEdpdCBiYXIgYnV0dG9uLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIklmIHRoZSBkZXZlbG9wZXIgZG9lcyBub3QgY2hvb3NlIHN5bmMsIHRoZSBjb21taXQgcmVtYWlucyBhbmQgbm8gc3luYyBoYXBwZW5zLiIsIklmIHN5bmMgZmFpbHMsIHRoZSBjb21taXQgcmVtYWlucyBhbmQgdGhlIGZhaWx1cmUgaXMgcmVwb3J0ZWQuIl0sInBpdGZhbGxzIjpbIkEgZmFpbGVkIHN5bmMgbXVzdCBub3QgdW5kbyBvciBoaWRlIHRoZSBjb21taXQuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjQiLCJ0ZXh0IjoiUmlnaHQtY2xpY2tpbmcgYSBmaWxlIGluIHRoZSBDaGFuZ2VzICh3b3JraW5nLWZpbGVzKSBsaXN0IG9mZmVycyBTdGFnZS9VbnN0YWdlIGFuZCBEaXNjYXJkLiIsImFjY2VwdGFuY2UiOlsiUmlnaHQtY2xpY2tpbmcgYW4gdW5zdGFnZWQgY2hhbmdlZCBmaWxlIG9mZmVycyBTdGFnZSwgYW5kIHJpZ2h0LWNsaWNraW5nIGEgc3RhZ2VkIGZpbGUgb2ZmZXJzIFVuc3RhZ2UuIiwiUmlnaHQtY2xpY2tpbmcgYSBjaGFuZ2VkIGZpbGUgb2ZmZXJzIERpc2NhcmQsIHdoaWNoIGFza3MgZm9yIGNvbmZpcm1hdGlvbiBiZWZvcmUgcmV2ZXJ0aW5nIHRoYXQgZmlsZVx1MDAyN3MgY2hhbmdlcy4iLCJDaG9vc2luZyBhbiBhY3Rpb24gdXBkYXRlcyB0aGF0IGZpbGVcdTAwMjdzIHN0YXRlIGluIHRoZSBsaXN0LiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHNhaWQgXHUwMDI3ZG8gYWxsXHUwMDI3IHRvIHRoZSBwcm9wb3NlZCByaWdodC1jbGljayBhY3Rpb25zIG9uIHRoZSBjaGFuZ2VkLWZpbGVzIGxpc3QsIHdoaWNoIHRvZGF5IGhhcyBubyByaWdodC1jbGljayBhdCBhbGwgYW5kIG9ubHkgdXNlcyBjaGVja2JveGVzIGZvciBjb21taXQuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiRGlzY2FyZCBkb2VzIG5vdCBjaGFuZ2UgdGhlIGZpbGUgdW5sZXNzIHRoZSBkZXZlbG9wZXIgY29uZmlybXMuIiwiQW4gYWN0aW9uIHRoYXQgZG9lcyBub3QgYXBwbHkgdG8gdGhlIGZpbGVcdTAwMjdzIGN1cnJlbnQgc3RhdGUgaXMgbm90IG9mZmVyZWQuIl0sInBpdGZhbGxzIjpbIkRpc2NhcmQgbXVzdCBub3Qgc2lsZW50bHkgdGhyb3cgYXdheSBjaGFuZ2VzIHdpdGhvdXQgY29uZmlybWF0aW9uLiIsIlN0YWdpbmcgb3IgdW5zdGFnaW5nIG9uZSBmaWxlIG11c3Qgbm90IGNoYW5nZSB0aGUgc3RhdGUgb2Ygb3RoZXIgZmlsZXMuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjUiLCJ0ZXh0IjoiVGhlIEFJIHRvb2wgdGhlIGRldmVsb3BlciBzZWxlY3RzIGluIHRoZSBDaGFuZ2VzIHZpZXcgaXMgcmVtZW1iZXJlZCBhbmQgc2VudCB0byBIYWtpcmkgaW4gdGhlIGZvcm0gSGFraXJpIDAuMy4yIGV4cGVjdHMsIHNvIHNlbGVjdGluZyBvcGVuY29kZSBtYWtlcyBIYWtpcmkgdXNlIG9wZW5jb2RlIGluc3RlYWQgb2YgQ2xhdWRlLiIsImFjY2VwdGFuY2UiOlsiVGhlIHNlbGVjdGVkIHRvb2wgaXMgcmVtZW1iZXJlZCBhbG9uZ3NpZGUgdGhlIG1vZGVsIGFuZCBzZW50IHRvIEhha2lyaSBpbiB0aGUgZm9ybSBpdHMgMC4zLjIgY29udHJhY3QgZGVmaW5lcywgbm90IG9ubHkgYXMgYSBiYXJlIG1vZGVsIG5hbWUuIiwiV2hlbiB0aGUgZGV2ZWxvcGVyIHNlbGVjdHMgYW4gb3BlbmNvZGUgbW9kZWwsIEhha2lyaSB1c2VzIG9wZW5jb2RlIHJhdGhlciB0aGFuIENsYXVkZS4iLCJXaGVuIHRoZSBkZXZlbG9wZXIgc2VsZWN0cyBhIENsYXVkZSBtb2RlbCwgSGFraXJpIHVzZXMgQ2xhdWRlLiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHJlcG9ydGVkIHRoYXQgc3dpdGNoaW5nIHRvIG9wZW5jb2RlIG1ha2VzIEhha2lyaSB0aGluayBpdCBpcyB0YWxraW5nIHRvIENsYXVkZTsgdGhlIGFwcCBncm91cHMgbW9kZWxzIGJ5IHRvb2wgZm9yIGRpc3BsYXkgYnV0IHNhdmVzIGFuZCBzZW5kcyBvbmx5IHRoZSBiYXJlIG1vZGVsIG5hbWUsIG5ldmVyIHRoZSB0b29sLCBzbyBIYWtpcmkgaGFzIG5vIHdheSB0byBrbm93IHdoaWNoIHRvb2wgdG8gdXNlLiBUaGUgZGV2ZWxvcGVyIGRvZXMgbm90IGtub3cgdGhlIGV4YWN0IGNvbnRyYWN0IGFuZCBoYXMgZGVsZWdhdGVkIHJlY292ZXJpbmcgaXQgdG8gdGhlIGFzc2lzdGFudCBmcm9tIHRoZSBwdWJsaXNoZWQgcGFja2FnZSBvciBzdG9yZWQgY29udHJhY3QuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQ2hhbmdpbmcgdGhlIG1vZGVsIHdpdGhpbiB0aGUgc2FtZSB0b29sIGtlZXBzIHRoZSB0b29sIHRoYXQgd2FzIHNlbGVjdGVkLiIsIklmIEhha2lyaVx1MDAyN3MgY29udHJhY3QgbmFtZXMgdGhlIHRvb2wgZmllbGQgZGlmZmVyZW50bHkgZnJvbSB3aGF0IHRoZSBhcHAgYXNzdW1lcywgdGhlIGFwcCBmb2xsb3dzIHRoZSBjb250cmFjdCByYXRoZXIgdGhhbiBhIGd1ZXNzZWQgZmllbGQgbmFtZS4iXSwicGl0ZmFsbHMiOlsiU2VsZWN0aW5nIGEgdG9vbCBtdXN0IG5vdCBiZSBsb3N0IHdoZW4gdGhlIG1vZGVsIGlzIGNob3NlbiwgbGVhdmluZyBIYWtpcmkgdG8gZGVmYXVsdCB0byBDbGF1ZGUuIiwiVGhlIGFwcCBtdXN0IG5vdCBhZGQgYSB0b29sIGZpZWxkIHRoYXQgcmVhbCAwLjMuMiByZWplY3RzIGFuZCB0aGVuIGZhbGwgYmFjayB0byBzZW5kaW5nIG9ubHkgdGhlIG1vZGVsLCBiZWNhdXNlIG9wZW5jb2RlIHdvdWxkIHN0aWxsIGJlIHRyZWF0ZWQgYXMgQ2xhdWRlLiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI2IiwidGV4dCI6IlRoZSBhcHAgcnVucyBhZ2FpbnN0IEhha2lyaSAwLjMuMiwgYW5kIGEgcmVhbCBIYWtpcmkgMC4zLjIgaXMgdmVyaWZpZWQgdG8gd3JpdGUgb3V0cHV0LiIsImFjY2VwdGFuY2UiOlsiVGhlIGFwcCB1c2VzIEhha2lyaSAwLjMuMiB3aGVuIGdlbmVyYXRpbmcgYSBjb21taXQgbWVzc2FnZS4iLCJBIHJlYWwgSGFraXJpIDAuMy4yLCBub3QgdGhlIFBvd2VyU2hlbGwgc3R1YiwgcHJvZHVjZXMgYSBjb21taXQgbWVzc2FnZSBpbiBhIHZlcmlmaWNhdGlvbiBydW4uIiwiVGhlIHdheSBIYWtpcmkgMC4zLjIgaWRlbnRpZmllcyB0aGUgc2VsZWN0ZWQgdG9vbCBpcyB0YWtlbiBmcm9tIHRoZSBwdWJsaXNoZWQgcGFja2FnZSBvciBjb250cmFjdCBkb2N1bWVudGF0aW9uLCBub3QgYXNzdW1lZC4iXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBkZXBsb3llZCB2ZXJzaW9uIDAuMy4yIHRvIE51R2V0LCBhc2tlZCB0byB1cGRhdGUgdG8gaXQsIGFuZCBhc2tlZCB0byBlbnN1cmUgaXQgaXMgdGVzdGVkIGJ5IGFjdHVhbGx5IGdldHRpbmcgaXQgdG8gd3JpdGUgc29tZXRoaW5nLiBUaGUgZGV2ZWxvcGVyIGRvZXMgbm90IGtub3cgdGhlIHRvb2wgY29udHJhY3QgZWl0aGVyIGFuZCBhc2tlZCB0aGF0IGl0IGJlIHJlc29sdmVkIGZyb20gdGhlIE51R2V0IHBhY2thZ2Ugb3Igd2hlcmV2ZXIgdGhlIGNvbnRyYWN0IGlzIHN0b3JlZC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJUaGUgZGV2ZWxvcGVyIGNhbiBwb2ludCB0aGUgYXBwIGF0IHRoZSAwLjMuMiBleGVjdXRhYmxlIHRocm91Z2ggSGFraXJpIHNldHRpbmdzLiIsIklmIHRoZSBwdWJsaXNoZWQgcGFja2FnZSBvciBjb250cmFjdCBjYW5ub3QgYmUgZm91bmQsIHRoZSBhcHAgc3RpbGwgcnVucyBhZ2FpbnN0IHRoZSBpbnN0YWxsZWQgMC4zLjIgYW5kIHRoZSBtaXNzaW5nIGNvbnRyYWN0IGlzIHJlcG9ydGVkIHRvIHRoZSBkZXZlbG9wZXIuIl0sInBpdGZhbGxzIjpbIlRoZSBleGlzdGluZyBQb3dlclNoZWxsIHN0dWIgdGVzdHMgb25seSBwcm92ZSB0aGUgcHJvdG9jb2w7IHRoZSB2ZXJpZmljYXRpb24gbXVzdCB1c2UgdGhlIHJlYWwgMC4zLjIgZXhlY3V0YWJsZS4iLCJUaGUgcmVhbCAwLjMuMiB2ZXJpZmljYXRpb24gbXVzdCBydW4gc29tZXdoZXJlIGl0IGNhbiBhY3R1YWxseSBiZSBpbnN0YWxsZWQgYW5kIGV4ZWN1dGVkLCBub3Qgb25seSB0aHJvdWdoIHRoZSBzdHViLiJdLCJydWxlcyI6W10sImZhY3RzIjpbeyJzdWJqZWN0IjoiSGFraXJpIiwiYXR0cmlidXRlIjoidmVyc2lvbiIsIm9wIjoiZXF1YWxzIiwidmFsdWUiOiIwLjMuMiIsInVuaXQiOiIiLCJzY29wZSI6IiJ9XX0seyJpZCI6IlI3IiwidGV4dCI6IldoZW4gYSBtZXJnZSBsZWF2ZXMgY29uZmxpY3RlZCBmaWxlcywgdGhlIGFwcCBhc2tzIEhha2lyaSB0byBwcm9wb3NlIGEgcmVzb2x1dGlvbiBpbnN0ZWFkIG9mIG1ha2luZyB0aGUgZGV2ZWxvcGVyIGhhbmQtZWRpdCBjb25mbGljdCBtYXJrZXJzLiIsImFjY2VwdGFuY2UiOlsiQWZ0ZXIgYSBtZXJnZSB0aGF0IGNvbmZsaWN0cywgdGhlIGFwcCBzZW5kcyB0aGUgY29uZmxpY3RlZCBmaWxlIHdpdGggaXRzIGNvbmZsaWN0IG1hcmtlcnMgdG8gSGFraXJpIGFuZCBhc2tzIGZvciBhIHByb3Bvc2VkIHJlc29sdXRpb24uIiwiVGhlIHByb3Bvc2VkIHJlc29sdXRpb24gaXMgc2hvd24gdG8gdGhlIGRldmVsb3BlciBhbmQgaXMgbm90IGFwcGxpZWQgdG8gdGhlIHdvcmtpbmcgdHJlZSB1bnRpbCB0aGUgZGV2ZWxvcGVyIGNob29zZXMgdG8gYWNjZXB0IGl0LiIsIlRoZSBkZXZlbG9wZXIgY2FuIGRlY2xpbmUgdGhlIHByb3Bvc2FsIGFuZCByZXNvbHZlIHRoZSBjb25mbGljdCBieSBoYW5kIGluc3RlYWQuIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgYW5zd2VyZWQgdGhlIG1lcmdlLWNvbmZsaWN0IHF1ZXN0aW9uIHdpdGggXHUwMDI3QXNrIEhha2lyaSB0byBwcm9wb3NlIGEgcmVzb2x1dGlvblx1MDAyNywgc28gYSBjb25mbGljdGluZyBtZXJnZSBtdXN0IGxlYWQgdG8gYSBIYWtpcmkgcHJvcG9zYWwgcmF0aGVyIHRoYW4gb25seSBhIGNvbmZsaWN0IG1lc3NhZ2UuIFRvZGF5IGNvbmZsaWN0ZWQgZmlsZXMgYXJlIGRldGVjdGVkIGFuZCB0aGUgY29tbWl0IGlzIGJsb2NrZWQgd2l0aCBcdTAwMjdSZXNvbHZlIGl0IGluIHRoZSBDb25zb2xlIHRhYiBmaXJzdFx1MDAyNywgc28gdGhlcmUgaXMgbm8gaW4tYXBwIHJlc29sdXRpb24uIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQSBtZXJnZSB0aGF0IGNvbXBsZXRlcyB3aXRob3V0IGNvbmZsaWN0cyBkb2VzIG5vdCBhc2sgSGFraXJpIGZvciBhIHJlc29sdXRpb24uIiwiSWYgSGFraXJpIGNhbm5vdCBwcm9wb3NlIGEgcmVzb2x1dGlvbiwgdGhlIGNvbmZsaWN0IHJlbWFpbnMgYW5kIHRoZSBkZXZlbG9wZXIgY2FuIHN0aWxsIHJlc29sdmUgaXQgYnkgaGFuZC4iLCJOb3RoaW5nIGlzIGNvbW1pdHRlZCBhcyBwYXJ0IG9mIHByb3Bvc2luZyBvciBhY2NlcHRpbmcgYSByZXNvbHV0aW9uLiJdLCJwaXRmYWxscyI6WyJBIHByb3Bvc2VkIHJlc29sdXRpb24gbXVzdCBub3QgYmUgd3JpdHRlbiBpbnRvIHRoZSB3b3JraW5nIHRyZWUgd2l0aG91dCB0aGUgZGV2ZWxvcGVyXHUwMDI3cyBhY2NlcHRhbmNlLiIsIkEgY29uZmxpY3QgdGhhdCBIYWtpcmkgcmVzb2x2ZXMgbXVzdCBub3QgYmUgaGlkZGVuIGZyb20gdGhlIGRldmVsb3BlciBhcyBpZiB0aGUgbWVyZ2UgaGFkIHN1Y2NlZWRlZCBjbGVhbmx5LiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX1dLCJxdWVzdGlvbnMiOltdLCJjb3ZlcmFnZSI6W3sidG9waWMiOiJ1c2VycyIsInN0YXR1cyI6ImFuc3dlcmVkIiwibm90ZSI6IlRoZSBwZW9wbGUgdXNpbmcgdGhlIEdpdCBwYW5lbCBhbmQgSGFraXJpOiBkZXZlbG9wZXJzIHdvcmtpbmcgb24gdGhlaXIgb3duIHJlcG9zaXRvcnk7IG5vIHNlcGFyYXRlIHJvbGVzIHdlcmUgZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJkYXRhIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiTm8gbmV3IHN0b3JlZCBkYXRhIGJleW9uZCB0aGUgc2VsZWN0ZWQgQUkgdG9vbCByZW1lbWJlcmVkIGFsb25nc2lkZSB0aGUgbW9kZWw7IHRoZSBHaXQgZmVhdHVyZSBvcGVyYXRlcyBvbiB0aGUgcmVwb3NpdG9yeVx1MDAyN3MgZXhpc3RpbmcgYnJhbmNoZXMgYW5kIGNvbW1pdHMuIn0seyJ0b3BpYyI6InBlcm1pc3Npb25zIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiTm8gcmVjb3JkLWxldmVsIHBlcm1pc3Npb25zOyBvcGVyYXRpb25zIHJ1biB3aXRoIHRoZSB1c2VyXHUwMDI3cyBleGlzdGluZyByZXBvc2l0b3J5IGFjY2Vzcy4ifSx7InRvcGljIjoidmFsaWRhdGlvbiIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiTWVyZ2UgY29uZmxpY3RzIGFyZSBub3cgaGFuZGxlZCBieSBhc2tpbmcgSGFraXJpIGZvciBhIHByb3Bvc2VkIHJlc29sdXRpb247IHN0aWxsIG9wZW4gaXMgd2hhdCB0aGUgcGVyc29uIHNlZXMgd2hlbiBhbiBhY3Rpb24gaXMgdW5hdmFpbGFibGUgb3IgdGhlIGlucHV0IGlzIGludmFsaWQuIn0seyJ0b3BpYyI6InN0YXRlcyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiQ29tbWl0IHN1Y2Nlc3MgY2xvc2luZyB0aGUgc2lkZWJhciBhbmQgb2ZmZXJpbmcgc3luYyBpcyBhZ3JlZWQsIGFuZCBhIGNvbmZsaWN0ZWQgbWVyZ2UgbXVzdCBzaG93IGEgY29uZmxpY3RlZCBzdGF0ZSBwbHVzIHRoZSBIYWtpcmkgcHJvcG9zYWw7IGxvYWRpbmcsIGVtcHR5IGFuZCBlcnJvciBzdGF0ZXMgZm9yIHRoZSBuZXcgdHJlZSBhbmQgY2hhbmdlZC1maWxlcyBhY3Rpb25zIGFyZSBzdGlsbCBub3QgYWdyZWVkLiJ9LHsidG9waWMiOiJkdXBsaWNhdGVzIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJOb3QgZGlzY3Vzc2VkOiByZXBlYXRlZCBjbGlja3Mgb3IgdHdvIEdpdCBvcGVyYXRpb25zIHJ1bm5pbmcgYXQgb25jZSBhcmUgbm90IGNvdmVyZWQuIn0seyJ0b3BpYyI6InZvbHVtZSIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6Ik5vIG5ldyBsaXN0LCBzZWFyY2ggb3IgcGFnaW5nOyB0aGUgZXhpc3RpbmcgR2l0IHRyZWUgaXMgdXNlZCBhcyBpcy4ifSx7InRvcGljIjoiZGVsZXRpb24iLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IkRpc2NhcmQgdGhyb3dzIGF3YXkgdW5jb21taXR0ZWQgY2hhbmdlcyBhbmQgd2hldGhlciB0aGF0IGlzIHJlY292ZXJhYmxlIHdhcyBub3QgZGlzY3Vzc2VkOyBleGlzdGluZyBicmFuY2ggYW5kIHRhZyBkZWxldGlvbiBpcyB1bmNoYW5nZWQuIn0seyJ0b3BpYyI6InByaXZhY3kiLCJzdGF0dXMiOiJub3QtYXBwbGljYWJsZSIsIm5vdGUiOiJObyBwZXJzb25hbCBvciBzZW5zaXRpdmUgZGF0YSBiZXlvbmQgd2hhdCB0aGUgcmVwb3NpdG9yeSBhbHJlYWR5IGNvbnRhaW5zLiJ9LHsidG9waWMiOiJxdWFsaXR5Iiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJTZWN1cml0eSwgYWNjZXNzaWJpbGl0eSBhbmQgcGVyZm9ybWFuY2Ugb2YgdGhlIG5ldyBhY3Rpb25zIHdlcmUgbm90IGRpc2N1c3NlZDsgY29tbWl0LW1lc3NhZ2UgYW5kIGNvbmZsaWN0LXJlc29sdXRpb24gcmVsaWFiaWxpdHkgcmVzdCBvbiByZWNvdmVyaW5nIEhha2lyaVx1MDAyN3MgY29udHJhY3QgYW5kIHZlcmlmeWluZyBhIHJlYWwgSGFraXJpIDAuMy4yLiJ9XSwiYXNzdW1wdGlvbnMiOlsiQ2hlY2tvdXQgbWVhbnMgY2hlY2tpbmcgb3V0IGEgY29tbWl0LCBiZWNhdXNlIGNoZWNraW5nIG91dCBhIGJyYW5jaCBhbHJlYWR5IGV4aXN0cyBhcyBTd2l0Y2guIiwiTWVyZ2UgbWVhbnMgbWVyZ2luZyBhIGJyYW5jaCBvciBhIGNvbW1pdCBpbnRvIHRoZSBjdXJyZW50IGJyYW5jaC4iLCJBIG1lcmdlIGZhc3QtZm9yd2FyZHMgd2hlbiBpdCBjYW4gYW5kIG1ha2VzIGEgbWVyZ2UgY29tbWl0IHdoZW4gdGhlIGhpc3RvcmllcyBkaXZlcmdlZC4iLCJUaGUgc3luYyBvZmZlcmVkIGFmdGVyIGEgY29tbWl0IGlzIHRoZSBleGlzdGluZyBwdWxsLXRoZW4tcHVzaCBzeW5jLiIsIkRpc2NhcmQgcmV2ZXJ0cyB0aGUgZmlsZVx1MDAyN3Mgd29ya2luZy10cmVlIGNoYW5nZXMgYW5kIGFza3MgZm9yIGNvbmZpcm1hdGlvbiBmaXJzdCwgYWdyZWVkIHRocm91Z2ggXHUwMDI3ZG8gYWxsXHUwMDI3IG9mIHRoZSBwcm9wb3NhbC4iLCJUaGUgc2VsZWN0ZWQgQUkgdG9vbCBpcyByZW1lbWJlcmVkIGFzIHBhcnQgb2YgdGhlIG1vZGVsIHNlbGVjdGlvbiBhbmQgaWRlbnRpZmllZCB0byBIYWtpcmkgdXNpbmcgdGhlIG1lY2hhbmlzbSBpdHMgMC4zLjIgY29udHJhY3QgZGVmaW5lcy4iLCJUaGUgZGV2ZWxvcGVyIGhhcyBkZWxlZ2F0ZWQgZGV0ZXJtaW5pbmcgaG93IEhha2lyaSAwLjMuMiBpZGVudGlmaWVzIHRoZSBzZWxlY3RlZCB0b29sIHRvIHRoZSBhc3Npc3RhbnQ7IGl0IHdpbGwgYmUgdGFrZW4gZnJvbSB0aGUgcHVibGlzaGVkIE51R2V0IHBhY2thZ2Ugb3Igc3RvcmVkIGNvbnRyYWN0IHJhdGhlciB0aGFuIGFza2VkIG9mIHRoZSBkZXZlbG9wZXIuIiwiVGhlIGNvbmZsaWN0IHByb3Bvc2FsIGlzIHJlcXVlc3RlZCBwZXIgY29uZmxpY3RlZCBmaWxlIHRocm91Z2ggdGhlIGV4aXN0aW5nIGFzayBjYWxsIHdpdGggYW4gYXBwLXN1cHBsaWVkIHN5c3RlbSBwcm9tcHQsIGFuZCBIYWtpcmkgcmV0dXJucyB0aGUgd2hvbGUgcmVzb2x2ZWQgZmlsZSBhcyBmcmVlIHRleHQsIHVud3JhcHBlZCBmcm9tIGEgc2luZ2xlIGZlbmNlIGFzIHRoZSBjb21taXQtbWVzc2FnZSByZXBseSBpcy4iXSwicm9sZXMiOlsiQXBwIHVzZXIgd29ya2luZyBvbiBhIEdpdCByZXBvc2l0b3J5OiBjaGVja3Mgb3V0IGNvbW1pdHMsIG1lcmdlcyBicmFuY2hlcywgcmVzb2x2ZXMgbWVyZ2UgY29uZmxpY3RzIHdpdGggSGFraXJpXHUwMDI3cyBoZWxwLCBzdGFnZXMgYW5kIGRpc2NhcmRzIGNoYW5nZWQgZmlsZXMsIGNvbW1pdHMgY2hhbmdlcyBhbmQgc3luY3MgZnJvbSB0aGUgR2l0IHBhbmVsOyBhbHNvIGNob29zZXMgd2hpY2ggQUkgdG9vbCBIYWtpcmkgdXNlcy4iXSwib3V0T2ZTY29wZSI6WyJPdGhlciBjb21tb24gR2l0IGFjdGl2aXRpZXMgdGhlIGRldmVsb3BlciBtZW50aW9uZWQgYnV0IGRpZCBub3QgbmFtZSIsIkEgZ2VuZXJhbCByZWRlc2lnbiBvZiB0aGUgR2l0IHBhbmVsIGJleW9uZCB0aGUgcmlnaHQtY2xpY2sgYWN0aW9ucyBhbmQgY29tbWl0IGJlaGF2aW91ciBhYm92ZSIsIkNoYW5naW5nIEhha2lyaVx1MDAyN3Mgb3duIHByb3RvY29sIG9yIGJlaGF2aW91ciBiZXlvbmQgcmVjZWl2aW5nIHRoZSBzZWxlY3RlZCB0b29sIGluIHRoZSBmb3JtIGl0cyBjb250cmFjdCBkZWZpbmVzLCBydW5uaW5nIGFzIDAuMy4yLCBhbmQgcHJvcG9zaW5nIGNvbmZsaWN0IHJlc29sdXRpb25zIGZyb20gdGhlIHByb21wdHMgaXQgaXMgc2VudCJdLCJub25GdW5jdGlvbmFsIjpbXSwicmlza3MiOlsiVGhlIGRldmVsb3BlciBoYXMgbm90IG5hbWVkIGV4YWN0bHkgd2hpY2ggR2l0IHRyZWUgaXRlbXMgc2hvdWxkIG9mZmVyIHdoaWNoIGFjdGlvbnMsIHNvIHRoZSBwcmVjaXNlIG1lbnUgY29udGVudHMgYXJlIG9ubHkgcGFydGx5IGFncmVlZC4iLCJIb3cgdGhlIHByb3Bvc2VkIGNvbmZsaWN0IHJlc29sdXRpb24gaXMgcHJlc2VudGVkIGFuZCBhcHBsaWVkIChhY2NlcHQsIGVkaXQsIHJlamVjdCkgYW5kIHdoZXRoZXIgaXQgaXMgcmVxdWVzdGVkIHBlciBjb25mbGljdGVkIGZpbGUgaXMgbm90IHlldCBjb25maXJtZWQgYnkgdGhlIGRldmVsb3Blci4iLCJXaXRoIHRoZSBzaWRlYmFyIGNsb3Npbmcgb24gc3VjY2Vzcywgd2hlcmUgdGhlIHN5bmMgb2ZmZXIgYXBwZWFycyBpcyBub3QgeWV0IGFncmVlZC4iLCJUaGlzIHJlcG8gZG9lcyBub3QgcGluIGEgSGFraXJpIG9yIE51R2V0IHZlcnNpb247IGl0IHJlc29sdmVzIHdoYXRldmVyIGhha2lyaS5leGUgaXMgaW5zdGFsbGVkLCBzbyBcdTAwMjd1cGRhdGUgdG8gMC4zLjJcdTAwMjcgaXMgYW4gZW52aXJvbm1lbnQgY2hhbmdlIHJhdGhlciB0aGFuIGEgY29kZSBjaGFuZ2UgaGVyZS4iLCJUaGUgZGV2ZWxvcGVyIGRvZXMgbm90IGtub3cgaG93IEhha2lyaSAwLjMuMiBpZGVudGlmaWVzIHRoZSBzZWxlY3RlZCB0b29sIGFuZCBoYXMgZGVsZWdhdGVkIGZpbmRpbmcgb3V0IHRvIHRoZSBhc3Npc3RhbnQgZnJvbSB0aGUgcHVibGlzaGVkIHBhY2thZ2Ugb3Igc3RvcmVkIGNvbnRyYWN0OyB0aGlzIHNlc3Npb24gY291bGQgbm90IHJlYWQgdGhlIE51R2V0IGNhY2hlLCBzbyB0aGUgY29udHJhY3Qgc3RpbGwgaGFzIHRvIGJlIHJlY292ZXJlZCwgYW5kIGl0IGFsc28gZ292ZXJucyB0aGUgY29uZmxpY3QtcmVzb2x1dGlvbiBwcm9tcHRzLiIsIklmIEhha2lyaVx1MDAyN3MgY29udHJhY3QgcHJvdmlkZXMgbm8gd2F5IHRvIGlkZW50aWZ5IHRoZSB0b29sLCB0aGUgcHJvcG9zZWQgYXBwLXNpZGUgd29ya2Fyb3VuZCAoc2VuZGluZyB0aGUgdG9vbCBpZCBhbG9uZ3NpZGUgdGhlIG1vZGVsIHdpdGggZmFsbGJhY2sgdG8gdG9kYXlcdTAwMjdzIGJlaGF2aW91cikgaXMgdW5jb25maXJtZWQgYW5kIG1heSBub3QgbWFrZSBvcGVuY29kZSB3b3JrLiIsIlRoZSBleGlzdGluZyBIYWtpcmkgdGVzdHMgZHJpdmUgYSBQb3dlclNoZWxsIHN0dWIsIHNvIHByb3ZpbmcgcmVhbCAwLjMuMiB3cml0ZXMgb3V0cHV0IG11c3QgYmUgZG9uZSBvbiB0aGUgZGV2ZWxvcGVyXHUwMDI3cyBtYWNoaW5lLiJdLCJ0ZW5zaW9ucyI6W3sicmVxdWlyZW1lbnRzIjpbIlIyIiwiUjMiXSwic2NlbmFyaW8iOiJUaGUgZGV2ZWxvcGVyIHdhbnRzIHRoZSBHaXQgc2lkZWJhciB0byBjbG9zZSBhZnRlciBhIHN1Y2Nlc3NmdWwgY29tbWl0LCBhbmQgYWxzbyB3YW50cyB0aGUgY29tbWl0IHRvIG9mZmVyIGEgc3luYy4gSWYgdGhlIHNpZGViYXIgY2xvc2VzIGltbWVkaWF0ZWx5LCB0aGUgc3luYyBvZmZlciBjYW5ub3Qgc2l0IGluIHRoZSBzaWRlYmFyLCBzbyB0aGUgdHdvIGJlaGF2aW91cnMgY29tcGV0ZSBmb3Igd2hlcmUgdGhlIG5leHQgc3RlcCBpcyBzaG93bi4ifV0sImdsb3NzYXJ5IjpbIkdpdCB0cmVlOiB0aGUgbGlzdCBvZiBjb21taXRzLCBicmFuY2hlcyBhbmQgdGFncyBzaG93biBpbiB0aGUgR2l0IHBhbmVsLiIsIkNoZWNrb3V0OiBzd2l0Y2hpbmcgdGhlIHdvcmtpbmcgY29weSB0byBhIGJyYW5jaCBvciBjb21taXQuIiwiTWVyZ2U6IGNvbWJpbmluZyB0aGUgY2hhbmdlcyBvZiBhbm90aGVyIGJyYW5jaCBvciBjb21taXQgaW50byB0aGUgY3VycmVudCBicmFuY2guIiwiU3luYzogdGhlIGV4aXN0aW5nIGFjdGlvbiB0aGF0IHB1bGxzIGFuZCB0aGVuIHB1c2hlcy4iLCJTdGFnZS9VbnN0YWdlOiBtYXJraW5nIG9yIHVubWFya2luZyBhIGNoYW5nZWQgZmlsZSB0byBiZSBpbmNsdWRlZCBpbiB0aGUgbmV4dCBjb21taXQuIiwiRGlzY2FyZDogdGhyb3dpbmcgYXdheSBhIGZpbGVcdTAwMjdzIHVuY29tbWl0dGVkIGNoYW5nZXMuIiwiSGFraXJpOiB0aGUgZXh0ZXJuYWwgdG9vbCB0aGF0IGdlbmVyYXRlcyBjb21taXQgbWVzc2FnZXMgYW5kIHByb3Bvc2VzIGNvbmZsaWN0IHJlc29sdXRpb25zLCBzZWxlY3RlZCBieSB0b29sIGFuZCBtb2RlbC4iXX0=--\u003E",
+  "packId": "tauri-desktop-app",
+  "status": "running",
+  "currentStage": "prove",
+  "stages": {
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "running"
+  },
+  "defineRound": 6,
+  "designRound": 4,
+  "buildRound": 4,
+  "sliceHash": "9F8E9F084062A9A9",
+  "slicesDone": 3,
+  "sliceReports": [
+    {
+      "summary": "Slice 1 of 3: the additive Git core and its window boundary. src-tauri/src/git.rs gains merge() (fast-forward or one merge commit, never squash/rebase; a conflict is a typed MergeOutcome::Conflicted with MERGE_HEAD left in place), checkout_commit() into detached HEAD, stage_file/unstage_file for exactly one validated relative path, discard_file (restore tracked files from HEAD; remove an untracked or staged-new file from disk), a MergeOutcome enum and RepoInfo.mergeInProgress read from .git/MERGE_HEAD by one filesystem test (linked worktrees resolved). All new writes reuse run(), OpGuard and git_error(); targets and paths are refused before git runs. commands.rs adds five thin git_merge/git_checkout_commit/git_stage/git_unstage/git_discard commands registered in lib.rs. src/api/tauri.ts adds the five typed wrappers; src/state/git.ts adds MergeOutcome and optional mergeInProgress; useGit adds merge/checkoutCommit/stage/unstage/discard (existing methods untouched); HistoryView appends \u0027Check out this commit\u0027 and (when not detached) \u0027Merge into current branch\u0027 to the commit menu and appends \u0027Merge into current branch\u0027 to a non-current branch menu without reordering existing items. Existing test fixtures gained the new controller methods. Verified: npm run lint, npx vitest run for the touched suites, npm run build, cargo fmt --check, clippy --all-targets -D warnings, cargo test --test git_merge (20), --lib git:: (37) and --test git_branch_tag (30). The only full-suite failures are pre-existing/environmental: App.version still expects the old 2.6.0, three App/EditPane suites time out only under the full parallel run and pass alone, and three engine timing/git tests fail only under parallel load (git_methods passes with --test-threads=1).",
+      "tests": [
+        {
+          "name": "r1_merge_fast_forwards_a_branch_that_is_simply_behind",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_merge_makes_one_merge_commit_when_histories_diverged",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_merging_a_branch_already_contained_reports_up_to_date_and_changes_nothing",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_merge_conflict_is_reported_and_left_in_progress",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_checkout_commit_detaches_head_at_that_commit",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_a_failed_merge_shows_gits_message_and_leaves_the_repository_unchanged",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_a_failed_checkout_shows_gits_message_and_leaves_the_branch_and_tree_as_they_were",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a3_merge_and_checkout_refuse_unsafe_targets_before_git_runs",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a3_merging_the_checked_out_branch_is_refused",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a3_merging_on_a_detached_head_is_refused",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a3_merging_while_a_merge_is_in_progress_is_refused",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r4_stage_and_unstage_change_only_the_one_file",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_discard_a_tracked_file_restores_its_committed_content",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_discard_a_new_untracked_file_removes_it_from_disk",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_discard_a_staged_new_file_removes_it_from_disk_and_the_index",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_discard_refuses_a_file_with_no_change",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_a_conflicted_file_offers_no_stage_unstage_or_discard_and_stays_conflicted",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "a4_change_paths_outside_the_repository_are_refused_before_git_runs",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "a1_a_merge_in_progress_is_reported_and_cleared_once_it_is_finished",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a1_merge_in_progress_is_found_in_a_linked_worktree",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a clean merge goes through the core, is reported and reloads the lists",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a conflicted merge is shown as a failure, not as a clean success",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: checking out a commit goes through the core and reloads History",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R4: stage, unstage and discard each act on the one path and reload the changes",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: a refused discard shows git\u0027s message and starts nothing else",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R1: right-clicking a commit offers Check out and Merge into the current branch",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a detached HEAD offers Check out but not Merge",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a local branch offers Merge into the current branch, but the checked-out branch does not",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Slice 2 of the Git-panel feature (R1-R4): merged and checked-out Git tree actions are now usable from the panel. BranchMenu gained onMerge (offered for a non-current branch, hidden on detached HEAD), wired by GitBar to git.merge. GitDrawer routes a branch or commit \u0027Merge into current branch\u0027 to git.merge, a commit \u0027Check out this commit\u0027 to the new checkout-commit confirmation, shows a merge-in-progress notice on both tabs (A1), and passes Stage/Unstage/Discard/onCommitted into ChangesView. ChangesView wraps its file rows in the existing GitContextMenu with Stage, Unstage and a confirmed Discard (never offered for conflicts), keeps the checkbox/Commit flow untouched, and calls onCommitted only after a real commit success. GitDialogs gained the checkout-commit and discard-file confirmations. New SyncOffer.tsx (Banner-based, role=alert, named \u0027Sync now\u0027) is shown by App outside the closed drawer after a successful commit; App closes the drawer, clears the offer when the workspace changes, and runs the existing git.sync only when the offer is chosen. Git.module.css gained the merge notice and offer spacing. No Rust or dependency changes were needed. Full build, clippy, fmt and the targeted suites pass; the only full-suite failures are the known pre-existing App.version stale-2.6.0 expectation (the other two pass alone).",
+      "tests": [
+        {
+          "name": "R1: the branch picker offers Merge into current branch for another branch, not the current one",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: right-clicking another branch offers Merge into current branch and merges it",
+          "file": "src/features/git/GitBar.collapse.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: right-clicking a commit offers Check out and Merge into the current branch",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: Check out asks the dialog host, and Merge runs the controller for the right commit",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a branch label\u0027s Merge runs the merge into the checked-out branch",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: right-clicking text or empty space where no action applies shows no menu",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: checking out a commit asks first, then checks it out and closes",
+          "file": "src/features/git/GitDialogs.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_merge_fast_forwards_a_branch_that_is_simply_behind",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_merge_makes_one_merge_commit_when_histories_diverged",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_merging_a_branch_already_contained_reports_up_to_date_and_changes_nothing",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_merge_conflict_is_reported_and_left_in_progress",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_checkout_commit_detaches_head_at_that_commit",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_a_failed_merge_shows_gits_message_and_leaves_the_repository_unchanged",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_a_failed_checkout_shows_gits_message_and_leaves_the_branch_and_tree_as_they_were",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R2: tells the shell only after a commit actually succeeds",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2/R3: a successful commit closes the drawer and offers Sync outside it, syncing only when chosen",
+          "file": "src/App.features.test.tsx",
+          "requirements": [
+            "R2",
+            "R3"
+          ]
+        },
+        {
+          "name": "R2/R3: a failed commit leaves the sidebar open and shows the error, with no Sync offer",
+          "file": "src/App.features.test.tsx",
+          "requirements": [
+            "R2",
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: offers a named Sync and runs nothing until the developer chooses it",
+          "file": "src/features/git/SyncOffer.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: moving to another workspace clears the offer without syncing, and returning does not restore it",
+          "file": "src/App.features.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R4: an unstaged file offers Stage and Discard, and Stage acts on only that file",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: a staged file offers Unstage, not Stage",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: Discard asks for confirmation instead of running, and a conflicted file offers no action",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: cancelling Discard changes nothing",
+          "file": "src/features/git/GitDialogs.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: confirming Discard reverts only the named file",
+          "file": "src/features/git/GitDialogs.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_stage_and_unstage_change_only_the_one_file",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_discard_a_tracked_file_restores_its_committed_content",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_discard_a_new_untracked_file_removes_it_from_disk",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_discard_a_staged_new_file_removes_it_from_disk_and_the_index",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_discard_refuses_a_file_with_no_change",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_a_conflicted_file_offers_no_stage_unstage_or_discard_and_stays_conflicted",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "A1: shows a merge-in-progress notice on both tabs, and none once the merge is finished",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a1_a_merge_in_progress_is_reported_and_cleared_once_it_is_finished",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a1_merge_in_progress_is_found_in_a_linked_worktree",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a4_change_paths_outside_the_repository_are_refused_before_git_runs",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Completed the build of revisions R1-R4 and the slice-3 test sets. The core (src-tauri/src/git.rs, commands.rs, lib.rs) and the window (api/tauri.ts, state/git.ts, state/useGit.ts, HistoryView, BranchMenu, GitBar, GitDrawer, ChangesView, GitDialogs, SyncOffer, Git.module.css, App.tsx) were already in place from the earlier slices; this slice added the missing ChangesViewTests and the remaining edge-case/characterization tests. Added to src/features/git/ChangesView.layout.test.tsx: R4 changed-file menu (only the state-appropriate action, acting on one path, no menu on a conflicted file, Discard only asks for confirmation) and A2 preserved checkbox commit send plus the menu-key path. Added to src/App.features.test.tsx: R2 closing the sidebar mid-commit still reports the outcome with no second commit, and R3 a failed offered Sync keeps the commit and reports the failure. Added to src/state/useGit.test.tsx: A2 one-operation guard (a second action is refused without a git call) and workspace reset clearing git state. Verified: npm run lint clean, npm run build clean; the seven git/App test files run 150/150; useGit alone 17/17; cargo test --test git_merge 20/20; cargo fmt --check and cargo clippy --all-targets -D warnings clean. Full npm test shows only the pre-existing stale App.version expectation (2.6.0) and two load-sensitive timeouts (App.shortcuts, features/apps/components) that each pass when run alone; all are unrelated to this feature and outside the design scope.",
+      "tests": [
+        {
+          "name": "r1_merge_fast_forwards_a_branch_that_is_simply_behind",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_merge_makes_one_merge_commit_when_histories_diverged",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_merging_a_branch_already_contained_reports_up_to_date_and_changes_nothing",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_merge_conflict_is_reported_and_left_in_progress",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_a_failed_merge_shows_gits_message_and_leaves_the_repository_unchanged",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_checkout_commit_detaches_head_at_that_commit",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_a_failed_checkout_shows_gits_message_and_leaves_the_branch_and_tree_as_they_were",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a3_merge_and_checkout_refuse_unsafe_targets_before_git_runs",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a3_merging_the_checked_out_branch_is_refused",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a3_merging_on_a_detached_head_is_refused",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a3_merging_while_a_merge_is_in_progress_is_refused",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a1_a_merge_in_progress_is_reported_and_cleared_once_it_is_finished",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "a1_merge_in_progress_is_found_in_a_linked_worktree",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r4_stage_and_unstage_change_only_the_one_file",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_discard_a_tracked_file_restores_its_committed_content",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_discard_a_new_untracked_file_removes_it_from_disk",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_discard_a_staged_new_file_removes_it_from_disk_and_the_index",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_discard_refuses_a_file_with_no_change",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "r4_a_conflicted_file_offers_no_stage_unstage_or_discard_and_stays_conflicted",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "a4_change_paths_outside_the_repository_are_refused_before_git_runs",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R1: right-clicking a commit offers Check out and Merge into the current branch",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a detached HEAD offers Check out but not Merge",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a local branch offers Merge into the current branch, but the checked-out branch does not",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: right-clicking text or empty space where no action applies shows no menu",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: the branch picker offers Merge into current branch for another branch, not the current one",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: Check out asks the dialog host, and Merge runs the controller for the right commit",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a branch label\u0027s Merge runs the merge into the checked-out branch",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: right-clicking another branch offers Merge into current branch and merges it",
+          "file": "src/features/git/GitBar.collapse.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: checking out a commit asks first, then checks it out and closes",
+          "file": "src/features/git/GitDialogs.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a clean merge goes through the core, is reported and reloads the lists",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a conflicted merge is shown as a failure, not as a clean success",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: checking out a commit goes through the core and reloads History",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "A2: a second action is refused while one is running, so only one git operation starts",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "A2: changing workspace clears the git state instead of carrying it to the next",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R4: an unstaged file offers Stage and Discard, and Stage acts on only that file",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: a staged file offers Unstage, not Stage",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: Discard asks for confirmation instead of running, and a conflicted file offers no action",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: cancelling Discard changes nothing",
+          "file": "src/features/git/GitDialogs.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: confirming Discard reverts only the named file",
+          "file": "src/features/git/GitDialogs.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: stage, unstage and discard each act on the one path and reload the changes",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: a refused discard shows git\u0027s message and starts nothing else",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: a file offers only the action that fits its state, acting on that one path",
+          "file": "src/features/git/ChangesView.layout.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: a conflicted file offers none of Stage, Unstage or Discard and stays marked conflicted",
+          "file": "src/features/git/ChangesView.layout.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: Discard only asks for confirmation, running nothing until it is confirmed",
+          "file": "src/features/git/ChangesView.layout.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "A2: ticking a checkbox and pressing Commit still sends exactly the ticked paths",
+          "file": "src/features/git/ChangesView.layout.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "A2: the menu key on a focused file opens the same actions as the right-click",
+          "file": "src/features/git/ChangesView.layout.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R2: tells the shell only after a commit actually succeeds",
+          "file": "src/features/git/git.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2/R3: a successful commit closes the drawer and offers Sync outside it, syncing only when chosen",
+          "file": "src/App.features.test.tsx",
+          "requirements": [
+            "R2",
+            "R3"
+          ]
+        },
+        {
+          "name": "R2/R3: a failed commit leaves the sidebar open and shows the error, with no Sync offer",
+          "file": "src/App.features.test.tsx",
+          "requirements": [
+            "R2",
+            "R3"
+          ]
+        },
+        {
+          "name": "R2: closing the sidebar while the commit is still running still reports the outcome and starts no second commit",
+          "file": "src/App.features.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R3: offers a named Sync and runs nothing until the developer chooses it",
+          "file": "src/features/git/SyncOffer.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: moving to another workspace clears the offer without syncing, and returning does not restore it",
+          "file": "src/App.features.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: a failed offered Sync keeps the commit and reports the failure without a second commit",
+          "file": "src/App.features.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        }
+      ],
+      "kickbacks": []
+    }
+  ],
+  "revisionsUsed": 3,
+  "requirementKickbacks": 0,
+  "planReviewRounds": 1,
+  "planConflictHashes": [
+    "1AD442152589FFB4",
+    "755A6F34FA3B1A9D",
+    "9F8E9F084062A9A9"
+  ],
+  "sizeApproved": false,
+  "lastPlanConflicts": [
+    {
+      "requirement": "R1",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The compatibility layer calls everything under src-tauri/src outside features/ and shared/ old, and old files may change only when a requirement cannot be met otherwise, in their own style, and after characterization tests freeze their current behaviour. The design adds merge, checkout_commit, stage_file, unstage_file and discard_file to src-tauri/src/git.rs and five commands to src-tauri/src/commands.rs with no statement of why a new module under src-tauri/src/features plus a thin adapter cannot meet R1/R4; its only justification is that it reuses the existing private helpers run(), OpGuard, current_repo(), git_error() and the porcelain parser, which is the \u0027it is where the related code is\u0027 convenience the section excludes. Its characterization tests (A2) freeze only src/state/git.ts, src/state/useGit.ts and src/App.tsx, so the existing Rust git behaviour is extended with no tests freezing it first.",
+      "evidence": "Compatibility layer: \u0027Everything in src-tauri/src outside features/ and shared/, and everything in src outside features/, shared/ and api/ that is not already in the standard\u0027s shape\u0027 is old. \u0027Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).\u0027 Design scope: \u0027src-tauri/src/git.rs (add merge, checkout_commit, stage_file, unstage_file, discard_file, MergeOutcome, a path validator, valid_commit_id and RepoInfo.merge_in_progress; no existing function rewritten)\u0027 and \u0027src-tauri/src/commands.rs (five new thin git commands beside git_delete_remote_tag)\u0027. Design summary: \u0027The core is additive: src-tauri/src/git.rs gains merge(), checkout_commit(), stage_file(), unstage_file(), discard_file(), ... reusing the private run() ... no existing function body is rewritten.\u0027 A2: \u0027Before src/state/git.ts, src/state/useGit.ts or src/App.tsx is changed, passing tests pin ...\u0027 - the three window files only, nothing for git.rs or commands.rs."
+    },
+    {
+      "requirement": "R4",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "R4 requires the changed-file menu to depend on the file\u0027s state (Stage only on an unstaged file, Unstage only on a staged file, nothing on an action that does not apply) and to offer none of Stage, Unstage or Discard on a file that is conflicted from a merge. The design instead wraps every changed-file row in one Stage/Unstage/Discard menu and only Discard refuses anything; stage/unstage have no refusal for a conflicted file or for a state where the action does not apply. The result would show actions R4 says must not be offered and would let git stage a conflicted file, contradicting R4\u0027s conflict edge case.",
+      "evidence": "R4: \u0027Right-clicking an unstaged changed file offers Stage; right-clicking a staged file offers Unstage.\u0027 R4 edge cases: \u0027An action that does not apply to the file\u0027s current state (for example Stage on an already staged file) is not offered.\u0027 and \u0027A file that is conflicted from a merge offers none of Stage, Unstage or Discard and stays marked conflicted.\u0027 Design summary: \u0027ChangesView wraps its file rows in the same menu for Stage/Unstage/Discard and keeps the checkbox commit flow.\u0027 A4: \u0027Discard only ever removes or restores the one named path inside the repository top level, refuses a path with no change or with a conflict ...\u0027 - only Discard has a conflict/no-change refusal; no state gating and no conflict refusal for Stage or Unstage is stated."
+    }
+  ],
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2026-12-13T16:52:49.7955998+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it adds git.rs, which its own scope does not allow.",
+          "evidence": "its impact (adds) names git.rs; the scope is src-tauri/src/git.rs, src-tauri/src/commands.rs, src-tauri/src/lib.rs, src-tauri/tests/git_merge.rs, src/api/tauri.ts, src/state/git.ts, src/state/useGit.ts, src/features/git/HistoryView.tsx, src/features/git/BranchMenu.tsx, src/features/git/GitBar.tsx, src/features/git/GitDrawer.tsx, src/features/git/ChangesView.tsx, src/features/git/GitDialogs.tsx, src/features/git/SyncOffer.tsx, src/features/git/Git.module.css, src/features/git/git.test.tsx, src/features/git/GitDialogs.test.tsx, src/features/git/GitBar.collapse.test.tsx, src/features/git/ChangesView.layout.test.tsx, src/features/git/SyncOffer.test.tsx, src/App.tsx, src/App.features.test.tsx."
+        }
+      ],
+      "resolution": "Sent back to the architect, who revised the design to settle it."
+    },
+    {
+      "number": 2,
+      "at": "2026-12-13T17:05:29.8209378+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The merge/checkout/stage/discard actions and their types are added to src/state/git.ts and src/state/useGit.ts (and the Sync offer boolean to src/App.tsx), which the compatibility layer calls old areas. The design never says why the requirement cannot be met by new code in src/features/git plus src/api behind an adapter/hook, and A2\u0027s characterization tests freeze only the git panel\u0027s menu and checkbox behaviour, not these old state/App files.",
+          "evidence": "Compatibility: \u0027Everything in src outside features/, shared/ and api/ ... is old\u0027 and \u0027Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).\u0027 Design scope includes \u0027src/state/git.ts\u0027, \u0027src/state/useGit.ts\u0027, \u0027src/App.tsx\u0027; impact says only \u0027src/state/useGit.ts (merge, checkoutCommit, stage, unstage, discard actions with the existing guarded() pattern)\u0027 and \u0027src/App.tsx (sync offer state, render SyncOffer, close the drawer on commit success)\u0027 with no reason why new code plus an adapter cannot do it. A2: \u0027passing tests pin the current commit menu items, branch menu items, tag menu items, and that ticking a checkbox and pressing Commit sends exactly the ticked paths.\u0027"
+        },
+        {
+          "requirement": "R3",
+          "against": "design",
+          "kind": "design",
+          "owner": "design",
+          "why": "R3 requires the offered Sync to be dismissible and to stay until used or dismissed; the design gives only one clearing rule, clearing when the workspace changes, so it provides no dismissal path and clears for a reason the requirement does not allow.",
+          "evidence": "R3 acceptance: \u0027Not choosing Sync leaves the commit in place and starts no network operation; the offer can be dismissed.\u0027 and \u0027The offer stays available until the developer uses it or dismisses it.\u0027 Design: \u0027the offer is one boolean that is cleared when the workspace changes.\u0027"
+        }
+      ],
+      "resolution": "You chose: Change the requirement to fit"
+    },
+    {
+      "number": 3,
+      "at": "2026-12-13T17:30:38.0175462+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The compatibility layer calls everything under src-tauri/src outside features/ and shared/ old, and old files may change only when a requirement cannot be met otherwise, in their own style, and after characterization tests freeze their current behaviour. The design adds merge, checkout_commit, stage_file, unstage_file and discard_file to src-tauri/src/git.rs and five commands to src-tauri/src/commands.rs with no statement of why a new module under src-tauri/src/features plus a thin adapter cannot meet R1/R4; its only justification is that it reuses the existing private helpers run(), OpGuard, current_repo(), git_error() and the porcelain parser, which is the \u0027it is where the related code is\u0027 convenience the section excludes. Its characterization tests (A2) freeze only src/state/git.ts, src/state/useGit.ts and src/App.tsx, so the existing Rust git behaviour is extended with no tests freezing it first.",
+          "evidence": "Compatibility layer: \u0027Everything in src-tauri/src outside features/ and shared/, and everything in src outside features/, shared/ and api/ that is not already in the standard\u0027s shape\u0027 is old. \u0027Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).\u0027 Design scope: \u0027src-tauri/src/git.rs (add merge, checkout_commit, stage_file, unstage_file, discard_file, MergeOutcome, a path validator, valid_commit_id and RepoInfo.merge_in_progress; no existing function rewritten)\u0027 and \u0027src-tauri/src/commands.rs (five new thin git commands beside git_delete_remote_tag)\u0027. Design summary: \u0027The core is additive: src-tauri/src/git.rs gains merge(), checkout_commit(), stage_file(), unstage_file(), discard_file(), ... reusing the private run() ... no existing function body is rewritten.\u0027 A2: \u0027Before src/state/git.ts, src/state/useGit.ts or src/App.tsx is changed, passing tests pin ...\u0027 - the three window files only, nothing for git.rs or commands.rs."
+        },
+        {
+          "requirement": "R4",
+          "against": "design",
+          "kind": "design",
+          "owner": "design",
+          "why": "R4 requires the changed-file menu to depend on the file\u0027s state (Stage only on an unstaged file, Unstage only on a staged file, nothing on an action that does not apply) and to offer none of Stage, Unstage or Discard on a file that is conflicted from a merge. The design instead wraps every changed-file row in one Stage/Unstage/Discard menu and only Discard refuses anything; stage/unstage have no refusal for a conflicted file or for a state where the action does not apply. The result would show actions R4 says must not be offered and would let git stage a conflicted file, contradicting R4\u0027s conflict edge case.",
+          "evidence": "R4: \u0027Right-clicking an unstaged changed file offers Stage; right-clicking a staged file offers Unstage.\u0027 R4 edge cases: \u0027An action that does not apply to the file\u0027s current state (for example Stage on an already staged file) is not offered.\u0027 and \u0027A file that is conflicted from a merge offers none of Stage, Unstage or Discard and stays marked conflicted.\u0027 Design summary: \u0027ChangesView wraps its file rows in the same menu for Stage/Unstage/Discard and keeps the checkbox commit flow.\u0027 A4: \u0027Discard only ever removes or restores the one named path inside the repository top level, refuses a path with no change or with a conflict ...\u0027 - only Discard has a conflict/no-change refusal; no state gating and no conflict refusal for Stage or Unstage is stated."
+        }
+      ],
+      "resolution": "You chose: Build as planned and see what happens"
+    }
+  ],
+  "planCheck": "conflicts",
+  "planWaivedRules": [],
+  "setAsideRequirements": [],
+  "reusedChecks": {},
+  "tensionPair": [],
+  "tensionDiagnoses": {},
+  "specialists": [],
+  "specialistsDone": [],
+  "specialistCallbacks": 0,
+  "specialistHashes": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r5.json",
+    "design/architect": "artifacts/02-design/architect-r4.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r4.json",
+    "build/developer": "artifacts/03-build/developer-r4.json",
+    "challenge/security": "artifacts/04-challenge/security-r4.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r4.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r1.json",
+    "build/arbiter": "artifacts/03-build/arbiter-r3.json"
+  },
+  "extraRounds": 2,
+  "queueIds": [
+    "SEC-1",
+    "QA-1",
+    "QA-2"
+  ],
+  "focusFindingId": "QA-2",
+  "itemShift": 2,
+  "passStamps": {
+    "src-tauri/src/commands.rs": "24684:639327815467972097",
+    "src-tauri/src/git.rs": "64466:639327867208888730",
+    "src-tauri/src/lib.rs": "14621:639327805273623664",
+    "src-tauri/tests/git_merge.rs": "19245:639327868199246536",
+    "src/api/tauri.ts": "9990:639327884973048759",
+    "src/App.features.test.tsx": "36678:639327852923972604",
+    "src/App.tsx": "65928:639327833546443053",
+    "src/features/git/BranchMenu.tsx": "5331:639327831366858231",
+    "src/features/git/ChangesView.layout.test.tsx": "11041:639327850504878352",
+    "src/features/git/ChangesView.tsx": "10299:639327832028019708",
+    "src/features/git/Git.module.css": "9898:639327832581443279",
+    "src/features/git/git.test.tsx": "46830:639327884275887626",
+    "src/features/git/GitBar.collapse.test.tsx": "9056:639327837167627694",
+    "src/features/git/GitBar.tsx": "6650:639327831454054496",
+    "src/features/git/GitDialogs.test.tsx": "12415:639327836992226048",
+    "src/features/git/GitDialogs.tsx": "15013:639327832263359232",
+    "src/features/git/GitDrawer.tsx": "4684:639327832490884658",
+    "src/features/git/HistoryView.tsx": "10606:639327805826603025",
+    "src/features/git/SyncOffer.test.tsx": "650:639327837237060818",
+    "src/features/git/SyncOffer.tsx": "925:639327832666295218",
+    "src/state/git.ts": "5071:639327805457817596",
+    "src/state/useGit.test.tsx": "13556:639327856280941265",
+    "src/state/useGit.ts": "11814:639327805603350470"
+  },
+  "scopeRestored": [],
+  "configStamp": "639319109966664022",
+  "scopePush": false,
+  "acceptCut": false,
+  "hostStamps": {
+    "QA-1": "17122:639327823166434891",
+    "QA-2": "9990:639327805379064223",
+    "SEC-1": "64359:639327815493920387"
+  },
+  "verifying": [],
+  "settled": 0,
+  "confirmedSettles": 0,
+  "falseSettles": 0,
+  "preflightCalls": 0,
+  "groupRiders": [],
+  "groupHits": 0,
+  "groupMisses": 0,
+  "fullChecksRequired": [],
+  "scopedChecks": [],
+  "scopedFiles": 0,
+  "provedChecks": [],
+  "buildRanSincePass": false,
+  "fixFiles": {
+    "SEC-1": [
+      "src-tauri/src/git.rs",
+      "src-tauri/tests/git_merge.rs"
+    ],
+    "QA-1": [
+      "src/api/tauri.ts",
+      "src/features/git/git.test.tsx"
+    ],
+    "QA-2": [
+      "src/api/tauri.ts",
+      "src/features/git/git.test.tsx"
+    ]
+  },
+  "acceptedByYou": [],
+  "appAcceptsLoaded": true,
+  "claimedBuilt": [],
+  "confirmedBuilt": 0,
+  "builtWrong": 0,
+  "canaryPasses": 1,
+  "parked": [],
+  "reviewPasses": 4,
+  "costUsd": 0.665095548,
+  "budgetUsd": 10,
+  "agentCalls": 28,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 27
+  },
+  "startedAt": "2026-12-13T16:08:12.7494019+00:00",
+  "updatedAt": "2026-12-13T20:06:04.9520847+00:00",
+  "findings": [
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "blocking",
+      "description": "R4\u0027s edge \u0027a path ... that lies outside the repository is refused with a readable message and changes nothing\u0027 is not tested for a resolved (junction/symlink) escape, and Stage/Unstage do not refuse one, so the requirement is not met for those two actions.",
+      "file": "src-tauri/tests/git_merge.rs",
+      "line": 444,
+      "evidence": "The only outside-repository test, a4_change_paths_outside_the_repository_are_refused_before_git_runs (git_merge.rs:444-493), uses only lexically invalid paths: \u0027-f\u0027, \u0027../secret.txt\u0027, \u0027..\\secret.txt\u0027, \u0027/etc/passwd\u0027, an absolute temp path, \u0027sub/../../secret.txt\u0027 and \u0027C:relative.txt\u0027. It never creates an in-repo junction/symlink that resolves to a folder outside the repository and then tries it. stage_file (src-tauri/src/git.rs:829-844) and unstage_file (git.rs:847-862) call only require_change_path(), which is a lexical test, so a path such as \u0027link/secret.txt\u0027 (where \u0027link\u0027 is a junction to outside) passes and is handed to git after \u0027--\u0027, staging/unstaging content that lives outside the repository and changing the index. Discard\u0027s resolve_inside (git.rs:801-826) is reached only on the remove branches (git.rs:882/890), not on the tracked restore at git.rs:892.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 3,
+      "note": "Ruled by the arbiter: The code and test QA-1 says are missing both exist and pass: stage_file (src-tauri/src/git.rs:831) and unstage_file (git.rs:850) call resolve_inside after the lexical check, and r4_a_path_through_a_junction_outside_the_repository_is_refused_for_stage_and_unstage (git_merge.rs:512) creates an in-repo junction to an outside folder and asserts both refuse with \u0027outside the repository\u0027; I ran it and it passed. R4\u0027s outside-repository edge for Stage/Unstage is therefore met, so the finding is wrong.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-2",
+      "source": "qa",
+      "cites": "R1",
+      "severity": "blocking",
+      "description": "The new core-to-window boundary for merge/checkout (R1) and stage/unstage/discard (R4) has no test that would fail if a command or argument name were wrong.",
+      "file": "src/api/tauri.ts",
+      "line": 151,
+      "evidence": "gitMerge/gitCheckoutCommit (src/api/tauri.ts:151-154) and gitStage/gitUnstage/gitDiscard (tauri.ts:155-157) are new invoke() wrappers with no boundary test: src/api/tauri.test.ts covers only the Hakiri wrappers, and every UI/controller suite vi.mock()s \u0027../../api/tauri\u0027. No test asserts invoke(\u0027git_merge\u0027, { workspaceId, target }), invoke(\u0027git_checkout_commit\u0027, { workspaceId, commit }) or invoke(\u0027git_stage\u0027/\u0027git_unstage\u0027/\u0027git_discard\u0027, { workspaceId, path }) against the commands registered in src-tauri/src/commands.rs:532-567 and src-tauri/src/lib.rs:270-274, so a mistyped command or argument name passes all suites and only fails at runtime.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 4,
+      "note": "src/features/git/git.test.tsx:963-1004 now imports the real src/api/tauri with vi.importActual while @tauri-apps/api/core is mocked, and asserts invoke(\u0027git_merge\u0027,{workspaceId,target}), invoke(\u0027git_checkout_commit\u0027,{workspaceId,commit}) and invoke(\u0027git_stage\u0027/\u0027git_unstage\u0027/\u0027git_discard\u0027,{workspaceId,path}); those names and argument names match the commands registered in src-tauri/src/commands.rs:532-564 and src-tauri/src/lib.rs:270-274, so a mistyped command or argument now fails. I ran the five affected frontend suites (147 tests, including the five boundary tests) and cargo test --test git_merge (22 passed); all pass, and npm run lint (tsc --noEmit) is clean.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-3",
+      "source": "qa",
+      "cites": "R1",
+      "severity": "advisory",
+      "description": "No test opens the commit menu from a focused commit row by keyboard; a regression that made the commit row non-focusable or dropped its keyboard handling would not fail any test.",
+      "file": "src/features/git/git.test.tsx",
+      "line": 730,
+      "evidence": "R1 acceptance 1 and the accessibility check both name the menu key / Shift\u002BF10 on a focused commit, but the commit-menu tests (git.test.tsx:676-694 and :730-736) only right-click the row; the keyboard path is pinned only on a branch label (git.test.tsx:609-627) and a changed file (ChangesView.layout.test.tsx:221-230). The commit row is a focusable button with data-git-kind (HistoryView.tsx:156-162) and the shared handler is GitContextMenu.tsx:66-82/105.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-4",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "advisory",
+      "description": "The stated 500-file scale is not exercised; a scale-only regression in the menu, the one-at-a-time guard or the busy indicator would go unnoticed.",
+      "file": "src/features/git/ChangesView.layout.test.tsx",
+      "line": 166,
+      "evidence": "The performance requirement names a 500-file working tree, but the changed-file menu tests use three files (ChangesView.layout.test.tsx:156-230) and only the one-operation guard/busy state is proven (useGit.test.tsx:285-312, git.test.tsx:114-118). No test renders or operates on a 500-row changes list.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-5",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "advisory",
+      "description": "Failed stage, unstage and discard at the git level are not simulated, unlike merge and checkout.",
+      "file": "src-tauri/tests/git_merge.rs",
+      "line": 208,
+      "evidence": "The reliability requirement asks that a failed merge, checkout, stage, unstage or discard leave branch, HEAD and working tree unchanged and show an error. Failed merge and checkout are simulated (git_merge.rs:208-251), but for stage/unstage/discard only pre-git path refusals are tested (a4 at git_merge.rs:444-493) and useGit.test.tsx:267-279 refuses a mocked discard. No test drives a git-level stage/unstage/discard failure and asserts the repository is unchanged with an error.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "SEC-1",
+      "source": "security",
+      "cites": "R4",
+      "severity": "blocking",
+      "description": "The security requirement says a path outside the repository must be refused. Stage/Unstage receive the path from the (untrusted) window and accept any lexically-inside path, including one whose intermediate component is a junction or symlink to outside the work tree, so git reads/stages content outside the repository. Apply the existing resolve_inside() check in stage_file and unstage_file before running git.",
+      "file": "src-tauri/src/git.rs",
+      "line": 829,
+      "evidence": "stage_file (git.rs:829) and unstage_file (git.rs:847) only call require_change_path(), a lexical check; discard_file (git.rs:867) additionally calls resolve_inside(). A repo-relative path that passes through an in-repo junction/symlink resolves outside the top level and is still handed to git: reproduced with a junction repo\\link -\u003E outside then \u0060git -C repo add -- link/secret.txt\u0060, which staged \u0027link/secret.txt\u0027 (the outside file\u0027s content) into the index. So an outside path is not refused for Stage/Unstage, unlike Discard.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 2,
+      "note": "stage_file (src-tauri/src/git.rs:831) and unstage_file (src-tauri/src/git.rs:850) now call resolve_inside(Path::new(\u0026info.toplevel), path)? after require_change_path, the same junction/symlink escape check Discard already used. resolve_inside (git.rs:801) walks up to the deepest existing ancestor so a deleted file in a removed folder is not falsely refused, then canonicalizes and rejects anything not starting with the canonical top level. New tests cover a junction to outside (\u0027link/secret.txt\u0027 must be refused for Stage/Unstage with nothing staged) and staging a deletion in a removed folder (src-tauri/tests/git_merge.rs:512). The earlier bypass no longer hands git a path that resolves outside the repository.",
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-web-tests",
+      "source": "check:tauri-web-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Window: tests, with coverage\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\n    }\r\n  }\r\n}\r\n\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E can be set per terminal and are saved trimmed\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00273.2.2\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00223.2.2\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-rust-tests",
+      "source": "check:tauri-rust-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Core: tests\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest a5_the_two_capabilities_are_narrowed_not_widened ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (32188) panicked at tests\\browser.rs:640:5:\r\nCargo.toml keeps the 3.0.1 version: version = \u00223.2.2\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.23s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/0a02d6f586db05fd\\out\\tinkerdeck_lib-0a02d6f586db05fd.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/dd8a4103742f8fe2\\out\\tdk-dd8a4103742f8fe2.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ea3a400efffb0ead\\out\\tinkerdeck-ea3a400efffb0ead.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/a5f12a1a9f614aa6\\out\\browser-a5f12a1a9f614aa6.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "SEC-2",
+      "source": "security",
+      "cites": "R4",
+      "severity": "advisory",
+      "description": "New stage_file/unstage_file code should reject pathspec magic, e.g. refuse a path whose first character is \u0027:\u0027 (or pass an explicitly literal pathspec), so a Stage/Unstage call from the untrusted window can only ever name one literal file. Impact is currently bounded to the repository\u0027s own files (no escape outside the work tree, no working-tree deletion, and commit still limits itself to the checkbox paths it is given), which is why this is raised as advisory rather than blocking; the same leading-\u0027:\u0027 pathspec form already exists in the pre-existing commit() paths, so this is residual hardening for the new code rather than a regression.",
+      "file": "src-tauri/src/git.rs",
+      "line": 773,
+      "evidence": "valid_change_path (git.rs:773) accepts any repo-relative path that does not start with \u0027-\u0027 or backslash, is not absolute/drive-relative, and has no \u0027..\u0027/\u0027.\u0027/empty component; a path beginning with \u0027:\u0027 passes it. Git still parses that as pathspec magic even after \u0027--\u0027: I reproduced it in a scratch repo (a.txt, b.txt, c.txt) with \u0060git add -- \u0027:(glob)*\u0027\u0060 -\u003E all three staged (M a.txt, A b.txt, A c.txt), and \u0060git restore --staged -- \u0027:(glob)*\u0027\u0060 -\u003E all three unstaged. stage_file (git.rs:828) and unstage_file (git.rs:847) hand the window-supplied path straight to \u0060git add -- \u003Cpath\u003E\u0060 / \u0060git restore --staged -- \u003Cpath\u003E\u0060, so an untrusted caller can make a one-file Stage/Unstage act on every file in the repository, contradicting R4 (\u0027Stage or Unstage updates only that file\u0027) and the comment at git.rs:827 that says the path \u0027is always data\u0027. discard_file (git.rs:868) is not reachable this way because it first requires an exact match against a real changed path from changes(dir).",
+      "status": "advisory",
+      "raisedRound": 3,
+      "repeats": 0
+    },
+    {
+      "id": "QA-6",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "advisory",
+      "description": "R4\u0027s performance check (500-file working tree, Discard leaves the window responsive with the busy indicator visible, a second click starts no second operation) is not exercised at the stated scale; only the one-at-a-time guard at one file is proven.",
+      "file": "src/state/useGit.test.tsx",
+      "line": 285,
+      "evidence": "The one-operation guard is proven only at tiny size: the A2 test (src/state/useGit.test.tsx:285) starts a merge and a stage on a single file \u0027a.txt\u0027, and the core helpers in src-tauri/tests/git_merge.rs use single-file repos. No test uses the 500-file working tree the performance acceptance names, and none asserts the busy indicator stays visible or the window stays responsive while Discard runs.",
+      "status": "advisory",
+      "raisedRound": 4,
+      "repeats": 0
+    },
+    {
+      "id": "QA-7",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "advisory",
+      "description": "The R4 edge \u0027refused with a readable message\u0027 is only half asserted for absolute, \u0027-\u0027, \u0027..\u0027 and outside paths: the refusal is proven, the readability of the message is not.",
+      "file": "src-tauri/tests/git_merge.rs",
+      "line": 482,
+      "evidence": "a4_change_paths_outside_the_repository_are_refused_before_git_runs asserts only .is_err() for each of \u0027-f\u0027, \u0027../secret.txt\u0027, \u0027..\\\\secret.txt\u0027, \u0027/etc/passwd\u0027, the absolute outside path, \u0027sub/../../secret.txt\u0027 and \u0027C:relative.txt\u0027. It never asserts the returned text is the readable refusal, unlike a3_merge_and_checkout_refuse_unsafe_targets which checks substrings such as \u0027itself\u0027 and \u0027not on a branch\u0027; a blank or cryptic Err would still pass.",
+      "status": "advisory",
+      "raisedRound": 4,
+      "repeats": 0
+    },
+    {
+      "id": "QA-8",
+      "source": "qa",
+      "cites": "R1",
+      "severity": "advisory",
+      "description": "The accessibility line \u0027menu key or Shift\u002BF10 opens the new items on a focused commit, branch or changed file\u0027 is only explicitly asserted for a changed file; the commit and branch keyboard paths do not prove the new items are present.",
+      "file": "src/features/git/git.test.tsx",
+      "line": 614,
+      "evidence": "The only Shift\u002BF10 test on a Git tree label (R7, src/features/git/git.test.tsx:614) runs on a branch and asserts merely that a menu opens; it does not assert \u0027Merge into current branch\u0027 is among the items, and no keyboard test targets a focused commit row for \u0027Check out this commit\u0027 or \u0027Merge into current branch\u0027. The changed-file key path (src/features/git/ChangesView.layout.test.tsx:221) does assert Stage and Discard.",
+      "status": "advisory",
+      "raisedRound": 4,
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.2464969,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1431395,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.115227,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1169971,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.1004262,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0982112,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.1647607,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.2947021,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 3.2.2 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 12.6484758,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@3.2.2 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.3447743,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 27.3338687,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\ndist/assets/mirc-CjQqDB4T.js                 5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/CommandPalette-DODcfWfo.js       6.16 kB \u2502 gzip:   2.53 kB\r\ndist/assets/cobol-CWcv1MsR.js                6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js               6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js               6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js               6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                  6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js              6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                 7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/Combination-BUZTu25_.js          7.16 kB \u2502 gzip:   2.94 kB\r\ndist/assets/nginx-DdIZxoE0.js                7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js           7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                 7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js              7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js               8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js              8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-CVxgZCWT.js                8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                  9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                 9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-aKkUP6GB.js            10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/HakiriSettings-BHJdl70-.js      10.80 kB \u2502 gzip:   3.28 kB\r\ndist/assets/clojure-BMjYHr_A.js             10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js                 11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-CEnSf5Ti.js                12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/GitDrawer-DY3-jG3v.js           12.89 kB \u2502 gzip:   4.44 kB\r\ndist/assets/dist-ZlAuUMTt.js                14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-DijNNPxU.js                16.34 kB \u2502 gzip:   7.47 kB\r\ndist/assets/javascript-qCveANmP.js          17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-B_A2aaAo.js                20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-Co45-bgV.js                22.01 kB \u2502 gzip:  10.17 kB\r\ndist/assets/clike-B9uivgTg.js               22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-BKcHD2lN.js                23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js              25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-DIAyFNac.js               26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js                 27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-C3g_AhzW.js                28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-Bun2MQfk.js                28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-CgUDHXMU.js                30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js           31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-DJy3-dGg.js                32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-W6lklSyU.js               36.61 kB \u2502 gzip:  12.62 kB\r\ndist/assets/sql-D0XecflT.js                 37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-S64vmwwJ.js                45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-pofBSKlR.js                45.17 kB \u2502 gzip:  19.19 kB\r\ndist/assets/dist-CJG8vXGm.js                50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js          55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-Sa6zIrsS.js                83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-97HnwGOn.js                87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-BxXIcpwt.js                98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-DxUaJ1Ny.js               103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/WorkspaceBrowser-BuKq6d3J.js   151.32 kB \u2502 gzip:  42.33 kB\r\ndist/assets/CodeSurface-iCw5K6XM.js        364.83 kB \u2502 gzip: 117.57 kB\r\ndist/assets/index-B4lIujni.js              847.37 kB \u2502 gzip: 254.41 kB\r\n\u2713 built in 13.70s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 3.2315206,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 1.6339264,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.33s",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 60.249405,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\n    }\r\n  }\r\n}\r\n\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E can be set per terminal and are saved trimmed\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00273.2.2\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00223.2.2\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 24.7080369,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest a5_the_two_capabilities_are_narrowed_not_widened ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (32188) panicked at tests\\browser.rs:640:5:\r\nCargo.toml keeps the 3.0.1 version: version = \u00223.2.2\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.23s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/0a02d6f586db05fd\\out\\tinkerdeck_lib-0a02d6f586db05fd.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/dd8a4103742f8fe2\\out\\tdk-dd8a4103742f8fe2.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ea3a400efffb0ead\\out\\tinkerdeck-ea3a400efffb0ead.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/a5f12a1a9f614aa6\\out\\browser-a5f12a1a9f614aa6.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "fullGreenHash": "ABED9C3EF017CA056DCBFFDDD5B09D95FFC703B16B8BB3915D7AB87FBC33AF69",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.5472332,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1015816,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.0866444,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.084917,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0647475,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0551333,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.1329396,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.5980296,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 3.2.2 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 23.4457903,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@3.2.2 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.6895874,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 200.8744966,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\n    }\r\n  }\r\n}\r\n\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E can be set per terminal and are saved trimmed\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00273.2.2\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00223.2.2\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 34.9324715,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\ndist/assets/mirc-CjQqDB4T.js                 5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/CommandPalette-C7kPzezf.js       6.16 kB \u2502 gzip:   2.53 kB\r\ndist/assets/cobol-CWcv1MsR.js                6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js               6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js               6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js               6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                  6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js              6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                 7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/Combination-CbUmQ3dg.js          7.16 kB \u2502 gzip:   2.94 kB\r\ndist/assets/nginx-DdIZxoE0.js                7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js           7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                 7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js              7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js               8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js              8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-DAFnwiLk.js                8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                  9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                 9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-CJMyhs7V.js            10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/HakiriSettings-DZERQysL.js      10.80 kB \u2502 gzip:   3.29 kB\r\ndist/assets/clojure-BMjYHr_A.js             10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/GitDrawer-Bs5YknO-.js           11.62 kB \u2502 gzip:   4.06 kB\r\ndist/assets/idl-BEugSyMb.js                 11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-hW2uroZs.js                12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-DgHlYAdr.js                14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-CGHYtmTD.js                16.34 kB \u2502 gzip:   7.46 kB\r\ndist/assets/javascript-qCveANmP.js          17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-D1pWUtoo.js                20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-BuVuQpV1.js                22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js               22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-BT-246d_.js                23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js              25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-BY1fnsbE.js               26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js                 27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-aRSdGPet.js                28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-U2Aoaaii.js                28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-ByT-bTQ5.js                30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js           31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-B6EMIJ_7.js                32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-BJ5xidyU.js               36.61 kB \u2502 gzip:  12.62 kB\r\ndist/assets/sql-D0XecflT.js                 37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-BEc0SgTI.js                45.12 kB \u2502 gzip:  15.63 kB\r\ndist/assets/dist-DDtJfIHy.js                45.17 kB \u2502 gzip:  19.19 kB\r\ndist/assets/dist-CUEXDDWU.js                50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js          55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-ljlFIg2N.js                83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-zO_uEgPQ.js                87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-fAFZhEPf.js                98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-nJtG-JfF.js               103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/WorkspaceBrowser-BzCRMMya.js   151.32 kB \u2502 gzip:  42.33 kB\r\ndist/assets/CodeSurface-C3m6f0B8.js        364.83 kB \u2502 gzip: 117.56 kB\r\ndist/assets/index-WcTHph8J.js              844.48 kB \u2502 gzip: 253.67 kB\r\n\u2713 built in 17.89s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 55.1427564,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 114.1821327,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a5_the_two_capabilities_are_narrowed_not_widened ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (14260) panicked at tests\\browser.rs:640:5:\r\nCargo.toml keeps the 3.0.1 version: version = \u00223.2.2\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 3.82s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/0a02d6f586db05fd\\out\\tinkerdeck_lib-0a02d6f586db05fd.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/dd8a4103742f8fe2\\out\\tdk-dd8a4103742f8fe2.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ea3a400efffb0ead\\out\\tinkerdeck-ea3a400efffb0ead.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/a5f12a1a9f614aa6\\out\\browser-a5f12a1a9f614aa6.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 3.3178678,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 2.98s",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "02581CD47EDF238AEE432E16C279C1D6315A6854D82D54F3A9C044EEE6099492",
+    "tauri-web-typecheck": "291D29B508740B1E88809A9F111F577965B24749687D479ABDC162615205871A",
+    "tauri-rust-format": "BFEEA633682B0B9D5CE640B8B9175BE67073F3D5349F00821F81E3BF8EC2866D",
+    "tauri-web-build": "7CA9B7165416E03CB955361B847744AC6FC02EBC3D26A70CA1001C8701228912",
+    "tauri-rust-lints": "DFC1C9770992DCA7E2E31CECF5DD54C4E45F97DE6FD03BC16D77C0F36349B2BC",
+    "tauri-rust-build": "F279368A0409BC5896D16A6E13387F1926882F2BFA24BD0C543FB1EFBA4E1233"
+  },
+  "checkFailedOn": {
+    "tauri-web-tests": "EEC03539553A722292D9DF2EC14E29FCF06617B2FD96A8FB34026D5062D0185C",
+    "tauri-rust-tests": "4AFE920DFFF00316802F4F98DEC4A6DDB6A0B9BFFE2A6EC36890D77196A40076"
+  },
+  "generatedByChecks": [],
+  "ignoredPaths": [],
+  "acceptedGaps": [],
+  "convertedFindings": [],
+  "scopeExtensions": [],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    },
+    {
+      "key": "R4|r4 s edge a path that lies outside the repository is refused with a readable message and changes nothing is not tested for a resolved junction symlink escape an",
+      "findingId": "QA-1",
+      "codeHash": "60A472B6AD84A2C8",
+      "reason": "The code and test QA-1 says are missing both exist and pass: stage_file (src-tauri/src/git.rs:831) and unstage_file (git.rs:850) call resolve_inside after the lexical check, and r4_a_path_through_a_junction_outside_the_repository_is_refused_for_stage_and_unstage (git_merge.rs:512) creates an in-repo junction to an outside folder and asserts both refuse with \u0027outside the repository\u0027; I ran it and it passed. R4\u0027s outside-repository edge for Stage/Unstage is therefore met, so the finding is wrong."
+    }
+  ],
+  "shortcuts": 1,
+  "routeHistory": [
+    "challenge|QA-1|60A472B6AD84A2C8"
+  ],
+  "amendments": [],
+  "scopeSeen": {},
+  "scopeRequestsMade": 0,
+  "skippedFolders": [],
+  "skippedFiles": [],
+  "skippedWhy": [],
+  "blockerKey": "dispute|qa-1 says stage/unstage do not refuse a junction/symlink escape and no such test exists, but sec-1 already fixed this: src-tauri/src/git.rs line 831 (stage_file) and line 850 (unstage_file) both call resolve_inside(path::new(\u0026info.toplevel), path)? after the lexical check, and src-tauri/tests/git_merge.rs line 512 (r4_a_path_through_a_junction_outside_the_repository_is_refused_for_stage_and_unstage) creates an in-repo junction to a folder outside the repository and asserts both actions refuse with \u0027outside the repository\u0027 and leave the index and working tree unchanged; that test passes.||0|0|0",
+  "blockerRepeats": 1,
+  "pendingAdditionIds": [],
+  "acceptedAdditions": [],
+  "designSeeded": false,
+  "preflightAnswered": false,
+  "analystQuestions": 1,
+  "analysisClosed": false,
+  "youDecided": 0,
+  "requirementsApproved": true,
+  "seriesProposed": true,
+  "seriesDeclined": false,
+  "proposedSeriesId": "de097990",
+  "seriesId": "de097990",
+  "revisionNumber": 1,
+  "title": "Right-clicking an item in the Git tree offers the Git actions that apply to it:\u2026 (and 3 more)",
+  "subtitle": "Revision 1 of 4 \u00B7 part of: Merge a branch or commit into the current branch (and 6 more)",
+  "seriesBoundaryAnswered": false,
+  "signOffRounds": 3,
+  "changedFiles": [
+    "src-tauri/src/commands.rs",
+    "src-tauri/src/git.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/git_merge.rs",
+    "src/api/tauri.ts",
+    "src/App.features.test.tsx",
+    "src/App.tsx",
+    "src/features/git/BranchMenu.tsx",
+    "src/features/git/ChangesView.layout.test.tsx",
+    "src/features/git/ChangesView.tsx",
+    "src/features/git/Git.module.css",
+    "src/features/git/git.test.tsx",
+    "src/features/git/GitBar.collapse.test.tsx",
+    "src/features/git/GitBar.tsx",
+    "src/features/git/GitDialogs.test.tsx",
+    "src/features/git/GitDialogs.tsx",
+    "src/features/git/GitDrawer.tsx",
+    "src/features/git/HistoryView.tsx",
+    "src/features/git/SyncOffer.test.tsx",
+    "src/features/git/SyncOffer.tsx",
+    "src/state/git.ts",
+    "src/state/useGit.test.tsx",
+    "src/state/useGit.ts"
+  ]
+}

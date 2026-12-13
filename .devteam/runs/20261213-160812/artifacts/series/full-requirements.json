@@ -1,0 +1,854 @@
+{
+  "summary": "Extend the Git panel for a single developer working in their own repository. Right-clicking a commit offers checking it out into detached HEAD; right-clicking a branch or commit offers merging it into the current branch, which fast-forwards when it can and otherwise makes one merge commit (never squash or rebase). A merge that conflicts stops with the merge left in progress; each conflicted file offers Hakiri on request, and the developer can accept, edit or reject a proposed whole-file resolution before anything is committed. Right-clicking a changed file offers Stage, Unstage and a confirmed Discard. A successful commit closes the Git sidebar, and the existing pull-then-push Sync is offered outside the sidebar without running automatically. Separately, the AI tool chosen beside the model is remembered and sent to Hakiri in the form its 0.3.2 contract defines so opencode is actually used, and the app is verified against a real Hakiri 0.3.2 rather than the PowerShell stub. The window half is the Git menus, confirmations, conflict-proposal controls and Sync offer; the core half is the Git operations, repository reads and Hakiri process calls.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Right-clicking an item in the Git tree offers the Git actions that apply to it: checking out a commit, and merging a branch or commit into the currently checked-out branch.",
+      "acceptance": [
+        "Right-clicking a commit row, or pressing the menu key or Shift\u002BF10 on the focused commit, offers \u0027Check out this commit\u0027 and \u0027Merge into current branch\u0027.",
+        "Right-clicking a local branch in History, or in the branch picker, offers \u0027Merge into current branch\u0027 next to the existing Switch, Rename and Delete actions.",
+        "Choosing any offered merge or checkout action performs that Git operation and reports its result in the Git panel.",
+        "An action that does not apply to the right-clicked item (for example merging the current branch) is not offered."
+      ],
+      "rationale": "The developer called the Git support weak and named checkout and merge as common activities that are missing, then agreed to the proposed right-click set.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Right-clicking empty space, text or a tag where the action does not apply shows no empty menu.",
+        "A failed checkout or merge shows an error message and leaves the branch and working tree as they were.",
+        "The existing New branch, New tag, Switch, Rename, Delete and tag actions remain unchanged and still work."
+      ],
+      "pitfalls": [
+        "A merge of a diverged branch must complete rather than being refused the way the fast-forward-only pull is.",
+        "Adding items must not break the existing keyboard path that opens the same menu on a focused item."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-004",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "merge target",
+          "attribute": "kind",
+          "op": "one-of",
+          "value": "branch, commit",
+          "unit": "",
+          "scope": "current branch"
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "When a commit succeeds, the Git sidebar closes automatically.",
+      "acceptance": [
+        "After a successful commit the Git sidebar is closed.",
+        "After a failed commit the Git sidebar stays open and shows the failure.",
+        "The developer can tell the commit succeeded after the sidebar has closed, for example from the Sync offer or a success message."
+      ],
+      "rationale": "Committing today leaves the Git panel open; the developer wants the sidebar to close after a successful commit.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The sidebar does not close unless the commit actually succeeds.",
+        "If the developer closes the sidebar manually while the commit is still running, the outcome is still reported and no second commit starts."
+      ],
+      "pitfalls": [
+        "A failed commit must not be presented as success by closing the sidebar.",
+        "Closing the sidebar must not cancel or hide a commit that is still in progress."
+      ],
+      "rules": [
+        "USR-004",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "Git sidebar",
+          "attribute": "state after a successful commit",
+          "op": "equals",
+          "value": "closed",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Git sidebar",
+          "attribute": "state after a failed commit",
+          "op": "equals",
+          "value": "open",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A successful commit offers the developer a Sync action outside the closed Git sidebar, without running Sync automatically.",
+      "acceptance": [
+        "After a successful commit, a visible Sync action is offered outside the Git sidebar without the developer reopening the Git bar or the sidebar.",
+        "Choosing the offered Sync runs the same pull-then-push Sync as the existing Sync button.",
+        "Not choosing Sync leaves the commit in place and starts no network operation; the offer can be dismissed.",
+        "The offer stays available until the developer uses it or dismisses it, and is not shown after a failed commit."
+      ],
+      "rationale": "The developer wants not to hunt for the Git bar after committing, and agreed that Sync should be offered rather than run on its own. At sign-off they asked that conflicting requirements be settled by the most user-friendly option, so the sidebar still closes and the Sync offer is shown outside it, where the close cannot hide the next step.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If Sync fails, the commit remains and the failure is reported.",
+        "If the branch has no upstream, the offered Sync behaves as the existing Sync does and reports why it cannot pull or push."
+      ],
+      "pitfalls": [
+        "A failed sync must not undo, hide or present the commit as failed.",
+        "The offer must not push automatically or disappear before the developer can use it.",
+        "Closing the sidebar must not hide the Sync offer."
+      ],
+      "rules": [
+        "USR-004",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "post-commit Sync offer",
+          "attribute": "placement",
+          "op": "equals",
+          "value": "outside the closed Git sidebar",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "sync",
+          "attribute": "runs automatically after a commit",
+          "op": "equals",
+          "value": "false",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "offered sync",
+          "attribute": "behaviour",
+          "op": "equals",
+          "value": "the same pull-then-push sync as the Git bar",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Right-clicking a file in the Changes list offers Stage, Unstage and Discard; Discard asks for confirmation and reverts only that file.",
+      "acceptance": [
+        "Right-clicking an unstaged changed file offers Stage; right-clicking a staged file offers Unstage.",
+        "Right-clicking a changed file offers Discard, which asks for confirmation before reverting that file.",
+        "Choosing Stage or Unstage updates only that file\u0027s staged state in the list.",
+        "Discard on a tracked file restores that file\u0027s working-tree content after confirmation.",
+        "The existing checkbox selection and Commit flow still work."
+      ],
+      "rationale": "The changed-files list today has only checkboxes, and the developer agreed to the proposed right-click set of Stage, Unstage and a confirmed Discard.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Discard on a brand-new file that git is not tracking removes the file from disk after the confirmation.",
+        "Cancelling a Discard changes nothing on disk or in the list.",
+        "An action that does not apply to the file\u0027s current state (for example Stage on an already staged file) is not offered."
+      ],
+      "pitfalls": [
+        "Discard must never silently throw away changes without the confirmation.",
+        "Staging or unstaging one file must not change the state of other files.",
+        "The new menu must not break the checkbox selection used to commit."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-004",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "discard of an untracked new file",
+          "attribute": "effect after confirmation",
+          "op": "equals",
+          "value": "file removed from disk",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "discard",
+          "attribute": "confirmation",
+          "op": "equals",
+          "value": "required",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "changed-file action",
+          "attribute": "kind",
+          "op": "one-of",
+          "value": "stage, unstage, discard",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "The AI tool the developer selects in the Changes view is remembered with the model and sent to Hakiri in the form its 0.3.2 contract defines, so selecting an opencode model makes Hakiri use opencode.",
+      "acceptance": [
+        "A model picked from a tool\u0027s group is remembered together with that tool and still selected after the app is restarted.",
+        "The ask request Hakiri receives carries the selected tool in the form its 0.3.2 contract defines, not only the bare model name.",
+        "With an opencode model selected, a generated commit message is produced by opencode rather than Claude.",
+        "With a Claude model selected, a generated commit message is produced by Claude.",
+        "A blank model choice still means \u0027use Hakiri\u0027s configured default\u0027 and sends no model."
+      ],
+      "rationale": "The developer reported that selecting opencode still makes Hakiri talk to Claude, because the app groups models by tool but saves and sends only the bare model identifier.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Changing the model within the same tool keeps that tool selected.",
+        "A model name that appears under two different tools resolves to the tool of the group the developer picked.",
+        "A typed model identifier that was not picked from a tool\u0027s group has no known tool and is sent as today (model only).",
+        "If 0.3.2 rejects the tool information, the app reports that the selected tool could not be used instead of silently sending only the model."
+      ],
+      "pitfalls": [
+        "The tool must not be lost when the model is chosen, leaving Hakiri to fall back to Claude.",
+        "The app must not send a tool field that real 0.3.2 rejects and then silently drop it; the accepted form must come from the contract.",
+        "The same sending path must be used for merge-conflict proposals."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "Hakiri ask",
+          "attribute": "tool identifier",
+          "op": "must",
+          "value": "be sent with the model in the form Hakiri 0.3.2 accepts",
+          "unit": "",
+          "scope": "commit message and conflict proposal"
+        },
+        {
+          "subject": "Hakiri model choice",
+          "attribute": "blank value",
+          "op": "equals",
+          "value": "Hakiri default",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Hakiri tool and model choice",
+          "attribute": "persistence",
+          "op": "equals",
+          "value": "remembered across restarts",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "The app runs against Hakiri 0.3.2, and a real Hakiri 0.3.2 executable is verified to produce output.",
+      "acceptance": [
+        "When generating a commit message, the app uses the Hakiri 0.3.2 executable found at runtime or chosen in Hakiri settings.",
+        "A verification run with the real 0.3.2 executable, not the PowerShell stub, produces a commit message; with an opencode model selected it uses opencode.",
+        "The way Hakiri 0.3.2 identifies the selected tool is recovered from the published package or contract documentation and written down, not guessed."
+      ],
+      "rationale": "The developer deployed 0.3.2 and asked that the app use it and that a real executable, not the test stub, be proven to write text, including using opencode when selected.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If 0.3.2 is not installed or not configured, the app reports Hakiri as unavailable as it does today and does not fall back to a stub.",
+        "If the published contract cannot be found, the app still runs against the installed 0.3.2 and the missing contract is reported rather than guessed."
+      ],
+      "pitfalls": [
+        "The existing stub-driven tests prove the protocol only and must not be reported as proof that real 0.3.2 works.",
+        "The verification must run where the 0.3.2 executable can actually be installed and executed, not only against the stub."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "Hakiri",
+          "attribute": "version",
+          "op": "equals",
+          "value": "0.3.2",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Hakiri verification",
+          "attribute": "executable",
+          "op": "equals",
+          "value": "real Hakiri 0.3.2, not the PowerShell stub",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "When a merge leaves conflicted files, each conflicted file offers the developer a way to ask Hakiri for a proposed resolution; the proposal is shown and is never applied to the working tree until the developer accepts it.",
+      "acceptance": [
+        "After a merge that conflicts, each conflicted file shows an action to ask Hakiri for a proposed resolution; no proposal request starts on its own.",
+        "Choosing that action for a file sends that file\u0027s content with its conflict markers to Hakiri using the same ask mechanism and prompt cap as commit messages, and shows a loading state for that file.",
+        "For the file asked, the app shows Hakiri\u0027s proposed whole-file resolution and a one-line rationale.",
+        "Nothing is written to the working tree until the developer accepts the proposal for that file.",
+        "The developer can leave a conflicted file without asking Hakiri and resolve it by hand."
+      ],
+      "rationale": "The developer chose Hakiri as the way to resolve merge conflicts. At sign-off they asked that conflicting requirements be settled by the most user-friendly option, so proposals are requested one file at a time on the developer\u0027s request rather than chained automatically: a merge with many conflicts never makes the developer wait or spends AI work on files they prefer to resolve by hand, while every conflicted file still has Hakiri help available.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A merge that completes without conflicts offers no proposal action and never asks Hakiri.",
+        "If Hakiri is unavailable, not ready, fails to answer, or returns empty text, that file\u0027s proposal fails with a message, the conflict remains, and the developer can ask again or resolve by hand.",
+        "Asking for one conflicted file does not send the content of any other conflicted file.",
+        "A proposal for a file that has changed on disk since the request was sent is not applied without the developer confirming again."
+      ],
+      "pitfalls": [
+        "A proposed resolution must not be written into the working tree without the developer\u0027s acceptance.",
+        "A conflicting merge must not be hidden or reported as if it had succeeded cleanly.",
+        "Asking for or accepting a resolution must not commit anything.",
+        "The app must not start a Hakiri request for every conflicted file automatically; that would make a many-file merge wait in a queue and do work the developer did not ask for."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "Hakiri conflict proposal",
+          "attribute": "requested automatically",
+          "op": "equals",
+          "value": "false",
+          "unit": "",
+          "scope": "each conflicted file"
+        },
+        {
+          "subject": "conflict resolution proposal",
+          "attribute": "applied to working tree before acceptance",
+          "op": "equals",
+          "value": "false",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Hakiri prompt",
+          "attribute": "length",
+          "op": "at-most",
+          "value": "200000",
+          "unit": "characters",
+          "scope": "commit message and conflict proposal"
+        },
+        {
+          "subject": "Hakiri conflict reply",
+          "attribute": "format",
+          "op": "equals",
+          "value": "free text with one markdown fence unwrapped",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "A merge fast-forwards when the current branch is simply behind, and creates one merge commit when the histories have diverged and there are no conflicts; no other strategy is used.",
+      "acceptance": [
+        "Merging a branch that is ahead of the current branch with no divergence moves the current branch forward without creating a merge commit.",
+        "Merging a diverged branch with no conflicts creates exactly one merge commit that keeps both histories.",
+        "Squash and rebase never happen.",
+        "Merging something already contained in the current branch reports that it is already up to date and changes nothing."
+      ],
+      "rationale": "The developer wants merge as the separate path for divergence, while pull stays fast-forward-only, and named only fast-forward or a merge commit.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Merging a commit that is an ancestor of the current branch changes nothing and reports it.",
+        "Merging a branch with no new commits creates no empty merge commit."
+      ],
+      "pitfalls": [
+        "A diverged merge must not be refused the way the fast-forward-only pull refuses it.",
+        "A merge must not rewrite or rebase existing commits."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "merge strategy",
+          "attribute": "allowed",
+          "op": "one-of",
+          "value": "fast-forward, merge commit",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "merge",
+          "attribute": "squash or rebase",
+          "op": "must-not",
+          "value": "be used",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "A conflicting merge stops in a clear conflicted state, leaves the merge in progress, and neither aborts nor auto-commits.",
+      "acceptance": [
+        "A conflicting merge shows a merge-in-progress state and lists the conflicted files.",
+        "No commit is created by the merge.",
+        "Conflicted files are marked and cannot be committed while unresolved.",
+        "After the conflicts are resolved, the developer can commit the result explicitly."
+      ],
+      "rationale": "The developer asked that a conflicted merge stop clearly with the merge left in progress, then be resolved through Hakiri proposals and an explicit commit.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A merge refused before it starts (for example because of uncommitted changes) leaves nothing in progress.",
+        "A merge that conflicts in several files lists every conflicted file."
+      ],
+      "pitfalls": [
+        "A conflicting merge must not be aborted just to hide the conflict.",
+        "A conflicting merge must not auto-commit a result.",
+        "A conflicting merge must not be reported as a clean success."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "conflicting merge",
+          "attribute": "state after operation",
+          "op": "equals",
+          "value": "merge in progress with conflicted files",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "conflicting merge",
+          "attribute": "automatic commit",
+          "op": "must-not",
+          "value": "happen",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "conflicted file",
+          "attribute": "committable while unresolved",
+          "op": "equals",
+          "value": "false",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "If a merge is already in progress when the Git panel opens, the panel shows the merge in progress and its conflicted files.",
+      "acceptance": [
+        "Opening Changes or History while a merge is in progress shows that a merge is in progress and lists the conflicted files.",
+        "A merge started outside the app and left in progress is detected the same way."
+      ],
+      "rationale": "The developer asked that a merge already under way be visible when the panel opens, including conflicts left from before the app was opened.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A conflict resolved on disk but not yet committed still shows the merge as in progress.",
+        "A repository that is not a repository or has no commits shows the existing empty or not-a-repository state instead."
+      ],
+      "pitfalls": [
+        "The panel must not show a clean working tree while an unresolved merge is pending.",
+        "The panel must not present the conflicted files as ordinary changes that can be committed."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "merge in progress",
+          "attribute": "shown when the Git panel opens",
+          "op": "equals",
+          "value": "true",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "A merge that git refuses shows git\u0027s own message and changes nothing, and merging the current branch into itself is never allowed.",
+      "acceptance": [
+        "Requesting a merge with uncommitted changes shows git\u0027s refusal message and leaves the branch, HEAD and working tree unchanged.",
+        "The current branch\u0027s Merge action is not offered or is disabled, so it cannot be merged into itself.",
+        "A repository with no branch or no commits shows a clear message instead of attempting the merge."
+      ],
+      "rationale": "The developer asked that git\u0027s refusal (for example uncommitted changes) be surfaced and that the current branch never be merged into itself.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A dirty working tree is not partly modified by a refused merge.",
+        "A merge of an unknown or deleted branch shows a clear error and changes nothing."
+      ],
+      "pitfalls": [
+        "git\u0027s dirty-tree refusal must not be swallowed or replaced with a generic success message.",
+        "The app must not allow the current branch to be merged into itself by any menu path."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "merging the current branch into itself",
+          "attribute": "allowed",
+          "op": "equals",
+          "value": "false",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "refused merge",
+          "attribute": "working tree change",
+          "op": "equals",
+          "value": "none",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Checking out a commit from History checks it out into detached HEAD after a warning, and afterwards \u0027New branch here\u0027 is available.",
+      "acceptance": [
+        "The commit right-click menu offers \u0027Check out this commit\u0027, reachable by keyboard as well.",
+        "Choosing it asks the developer to confirm leaving the current branch.",
+        "Confirming checks out that commit into detached HEAD and the panel shows the detached state.",
+        "The current commit then offers \u0027New branch here\u0027 so the developer can get back onto a branch."
+      ],
+      "rationale": "The developer asked for a \u0027Check out this commit\u0027 action that leaves the current branch, with a warning, while the existing detached-HEAD state already offers a way back onto a branch.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Checking out a commit while already in detached HEAD works.",
+        "Cancelling the confirmation changes nothing.",
+        "A dirty working tree that git refuses shows git\u0027s message and leaves the branch and working tree unchanged."
+      ],
+      "pitfalls": [
+        "Checking out a commit must not switch to a branch of the same name and must not reuse the branch switch.",
+        "A refused checkout must not leave the working tree half-changed."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "commit checkout",
+          "attribute": "resulting HEAD",
+          "op": "equals",
+          "value": "detached HEAD",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "commit checkout",
+          "attribute": "confirmation before leaving the branch",
+          "op": "equals",
+          "value": "required",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "For a conflicted file whose Hakiri proposal is shown, the developer can Accept the proposal, Edit it before accepting, or Reject it and resolve by hand; nothing is committed.",
+      "acceptance": [
+        "The proposal and its one-line rationale are shown for the conflicted file.",
+        "Accept writes the proposed content to that file and stages only that file.",
+        "Edit lets the developer change the proposed text, then writes and stages the edited text.",
+        "Reject leaves the file conflicted and unstaged for hand resolution.",
+        "Before a proposal is shown, the file offers the ask action and remains editable by hand.",
+        "No commit happens when a proposal is asked for, accepted, edited or rejected."
+      ],
+      "rationale": "The developer asked for accept, edit or reject per conflicted file, with nothing committed until the developer explicitly commits.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Accepting one file does not write or stage any other conflicted file.",
+        "Cancelling an edit changes nothing on disk.",
+        "If writing or staging a proposal fails, the file keeps its previous state and an error is shown.",
+        "A stale proposal for a file that changed since it was requested is not written without a fresh confirmation."
+      ],
+      "pitfalls": [
+        "A proposal must not be written or staged without the developer\u0027s action on that file.",
+        "Accepting a proposal must not commit, and must not apply the text to a different file.",
+        "The conflict state must not be hidden after a proposal is accepted but before the merge is committed."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "accepted conflict proposal",
+          "attribute": "effect",
+          "op": "equals",
+          "value": "resolved content written and file staged",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "commit after accepting a proposal",
+          "attribute": "trigger",
+          "op": "must",
+          "value": "be an explicit developer action",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "proposal acceptance",
+          "attribute": "scope",
+          "op": "equals",
+          "value": "only the file whose proposal is accepted",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "Existing commit, branch, tag and checkbox behaviour keeps working while the new actions are added.",
+      "acceptance": [
+        "Committing selected files by checkbox still works.",
+        "Existing New branch, New tag, Switch, Rename, Delete, Push tag and Delete tag actions still work.",
+        "The existing loading and empty messages for Changes and History still appear."
+      ],
+      "rationale": "The feature edits already-shipped Git code, so the work must not regress the actions the developer already uses.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A workspace switch still clears the Git state and does not run a pending new action against another repository."
+      ],
+      "pitfalls": [
+        "Adding a second context-menu listener or a second dialog host must not duplicate actions or fire an action twice.",
+        "The new menus must not capture right-clicks on items that already have a menu."
+      ],
+      "rules": [
+        "USR-004",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "existing commit, branch, tag and checkbox actions",
+          "attribute": "behaviour",
+          "op": "must",
+          "value": "continue to work",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "While a Git operation is running, Git actions are disabled and a second trigger is ignored; only one Git operation and at most one Hakiri conflict-proposal request run at a time.",
+      "acceptance": [
+        "Triggering Merge, Checkout, Commit, Stage, Unstage or Discard twice quickly starts only one operation.",
+        "While an operation runs, its busy state is shown and other Git actions are disabled.",
+        "While a conflicted file\u0027s proposal is being asked, that file shows a loading state and asking for another proposal is disabled or ignored.",
+        "An operation that fails still clears the busy state so actions can be used again."
+      ],
+      "rationale": "Double submits and two Git operations at once could leave the repository in a confusing state or start many AI processes. With proposals asked per file on demand, the same limit keeps a quick second ask from starting a second Hakiri process.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Closing or switching away from the panel during an operation does not start a second operation.",
+        "A proposal for a file that is deleted or resolved while the request runs is discarded when it returns."
+      ],
+      "pitfalls": [
+        "The busy state must not stay stuck after a failure, leaving the panel unusable.",
+        "A repeated trigger must not run a second merge, commit or discard, or start a second Hakiri request."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "concurrent Git operations",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "1",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "concurrent Hakiri conflict-proposal requests",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "1",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "The new controls and the conflict proposals are usable by keyboard and screen reader, and every loading, conflicted and failed state says what is happening.",
+      "acceptance": [
+        "Every new menu item and every Ask, Accept, Edit, Reject, Save and Sync control has a text name and is reachable by keyboard with a visible focus.",
+        "The merge-in-progress, conflicted-file and proposal loading or failed states are announced as text.",
+        "Colour is not the only signal that a file is conflicted."
+      ],
+      "rationale": "The window must remain accessible and honest about state, including while a merge is in progress.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The menu key or Shift\u002BF10 opens the new items on a focused commit, branch or changed file.",
+        "A screen reader reads the conflict state and the proposal actions on the conflicted file."
+      ],
+      "pitfalls": [
+        "No new control may be icon-only without a text name.",
+        "A conflict must not be indicated by colour alone.",
+        "An operation must not fail silently on screen."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "new Git control",
+          "attribute": "accessible name",
+          "op": "must",
+          "value": "have a text label",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "answered",
+      "note": "One kind of user: the local developer working in their own repository from the Git panel; no separate roles or permissions were agreed."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "No new records. The only new stored value is the selected AI tool remembered with the model in the existing config; conflict proposals are shown but not stored. Git operations act on the repository\u0027s existing branches, commits and working-tree files."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "Single-user desktop app; operations run with the user\u0027s existing repository access and there are no per-record permissions."
+    },
+    {
+      "topic": "validation",
+      "status": "answered",
+      "note": "Merging the current branch into itself is never allowed; actions that do not apply are not offered; Discard and commit checkout ask for confirmation; git\u0027s own refusal (for example uncommitted changes) is shown; a conflicting merge stops in conflict; a conflicted file cannot be committed while unresolved; a proposal ask is unavailable when Hakiri is unavailable."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "Existing loading and empty text is reused. Added states: merge in progress with conflicted files, per-file not asked / asking / proposed / failed / accepted / rejected, git\u0027s refusal message, a successful commit closing the sidebar, and the post-commit Sync offer shown outside the closed sidebar until used or dismissed."
+    },
+    {
+      "topic": "duplicates",
+      "status": "assumed",
+      "note": "While an operation runs, Git actions are disabled and a repeat trigger is ignored; at most one Git operation and at most one Hakiri conflict-proposal request run at a time. Conflict proposals are requested per file on demand, not in an automatic queue."
+    },
+    {
+      "topic": "volume",
+      "status": "not-applicable",
+      "note": "No new list, search or paging; the existing bounded History (200 commits) and Changes list are reused. Conflict proposals are per file and on demand, at most one in flight."
+    },
+    {
+      "topic": "deletion",
+      "status": "answered",
+      "note": "Discard restores a tracked file\u0027s working-tree content and, by the builder\u0027s decision, removes a brand-new untracked file from disk after confirmation; there is no in-app undo. Existing branch and tag deletion is unchanged."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "No personal or sensitive data beyond what the repository already contains; conflicted file content goes only to the locally installed Hakiri, exactly as the commit-message diff does today."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "Defaults chosen: new controls reuse the existing Zest-based side pane, shared Dialog and Git menu pattern; keyboard reachable with visible focus and text states; operations run without freezing the window; failed operations leave the repository unchanged; option-like refs are rejected; reads stay inside the repository; only one Hakiri proposal is in flight."
+    }
+  ],
+  "assumptions": [
+    "While a Git operation runs, all Git actions are disabled and a second trigger is ignored; at most one Git operation and at most one Hakiri conflict-proposal request run at a time.",
+    "The Sync offered after a successful commit appears outside the closed Git sidebar in a dismissible notice with a Sync button, does not auto-run, and stays until used or dismissed.",
+    "A typed model identifier that was not picked from a tool\u0027s group carries no tool and is sent as today (model only); only a model picked from a group carries that group\u0027s tool, and the tool\u002Bmodel choice is persisted across restarts in the existing config.",
+    "New controls reuse the app\u0027s existing Zest-based side pane, shared Dialog and existing Git context-menu pattern rather than adding a second menu system.",
+    "Discard removes an untracked new file from disk only after the confirmation, with no in-app undo or backup.",
+    "Merge-conflict proposals are requested per conflicted file on demand, the most user-friendly resolution of the sign-off tension between asking for every file and asking one at a time; no proposal is requested automatically."
+  ],
+  "roles": [
+    "Local developer: uses the Git panel in their own repository to check out a commit, merge a branch or commit, ask Hakiri for a conflict resolution, stage or discard files, commit and sync.",
+    "Local developer: chooses which AI tool and model Hakiri uses for commit messages and for merge-conflict proposals."
+  ],
+  "outOfScope": [
+    "Changing Pull or Sync to bring in a diverged branch; pull stays fast-forward-only and merge is the separate path.",
+    "Rebase or squash merge strategies; only fast-forward or a merge commit are wanted.",
+    "Conflict resolution for operations other than merge (pull, rebase or checkout conflicts).",
+    "Adding a structured response schema to Hakiri; conflict proposals stay free text with one markdown fence unwrapped.",
+    "Redesigning or reordering the existing commit, tag and branch right-click menus beyond adding the new merge and checkout items.",
+    "Changing the existing blank-model = Hakiri-default behaviour or other unrelated Hakiri settings.",
+    "Auto-running Sync on every commit; only offering Sync is in scope.",
+    "Automatically requesting a Hakiri proposal for every conflicted file as soon as a merge conflicts; proposals are requested per file on demand.",
+    "Inspecting the NuGet package or cache from the review session."
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "A merge, checkout, stage, unstage or discard runs without freezing the window, and conflict proposals are requested only when the developer asks for a specific file, one at a time, so a merge with many conflicted files starts no Hakiri processes by itself.",
+      "acceptance": "With 20 conflicted files, no Hakiri ask starts until the developer asks for a file, at most one ask is in flight, the window stays responsive, and the busy indicator shows while each operation runs."
+    },
+    {
+      "area": "reliability",
+      "statement": "A failed Git operation or failed proposal write leaves the repository as it was, with no half-created merge, no partially staged file and no partially discarded file, and shows git\u0027s or Hakiri\u0027s message.",
+      "acceptance": "Simulating a merge, checkout, write or stage failure leaves branch, HEAD and working tree unchanged and shows an error."
+    },
+    {
+      "area": "security",
+      "statement": "Branch names, commit hashes and file paths reach git in a way that cannot be read as command options, and conflict file content is read only from inside the repository and sent only to the locally installed Hakiri.",
+      "acceptance": "A branch or path beginning with two hyphens is rejected, and content outside the repository root is never sent to Hakiri."
+    },
+    {
+      "area": "accessibility",
+      "statement": "Every new menu item, Ask control, proposal action and Sync offer works by keyboard with visible focus and a text name, and the merge, conflict, loading and failed states are announced as text with colour never the only signal.",
+      "acceptance": "The menu key or Shift\u002BF10 opens the new items on a focused commit, branch or file, and a screen reader reads the conflict state and the Ask, Accept, Edit and Reject buttons."
+    },
+    {
+      "area": "privacy",
+      "statement": "Conflicted file content goes only to the locally installed Hakiri, as the commit-message diff already does, and nothing new leaves the machine.",
+      "acceptance": "With no network, conflict proposals still work against a local Hakiri and no request goes to a remote service."
+    }
+  ],
+  "risks": [
+    "Hakiri 0.3.2\u0027s tool-selection contract is still unknown; if it cannot be recovered from the published package or documentation, R5 and R6 cannot be proven and opencode may still fall back to Claude.",
+    "The NuGet package or cache could not be read from the review session, so recovering the contract is part of this work.",
+    "The existing PowerShell-stub tests prove the protocol only; the real 0.3.2 verification needs a machine where the executable can be installed and run.",
+    "Conflict proposals are requested per file on demand, the most user-friendly resolution chosen at sign-off; a developer who expects proposals automatically for every conflicted file may find the merge help less obvious.",
+    "With the sidebar closed on a successful commit, the developer must look outside the sidebar for the commit result and the Sync offer; the design must not leave them without feedback.",
+    "Discarding an untracked new file permanently removes it from disk; there is no in-app undo."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Git tree: the commits, branch labels and tag labels shown in the Git panel\u0027s History.",
+    "Checkout: moving the working copy to a branch or commit.",
+    "Detached HEAD: the state where the working copy points at a commit rather than a branch.",
+    "Merge: combining the changes of another branch or commit into the current branch.",
+    "Fast-forward: a merge that simply moves the current branch forward because it is only behind.",
+    "Merge commit: a commit with two parents that joins diverged histories.",
+    "Merge in progress: a merge that has stopped with conflicts and is waiting to be resolved and committed.",
+    "Conflict: a file both sides changed in ways git cannot combine, marked with conflict markers.",
+    "Sync: the existing action that pulls and then pushes.",
+    "Stage/Unstage: marking or unmarking a changed file to be included in the next commit.",
+    "Discard: throwing away a file\u0027s uncommitted changes.",
+    "Hakiri: the locally installed tool that generates commit messages and proposes conflict resolutions.",
+    "Tool and model: the AI provider group (for example opencode or Claude) and the specific model chosen within it.",
+    "Contract: the published definition of what fields Hakiri 0.3.2 accepts in its ask request.",
+    "On-demand proposal: a Hakiri conflict-resolution proposal the developer asks for on one conflicted file, rather than one generated automatically for every file.",
+    "Stale proposal: a proposal for a file whose content changed after the request was sent."
+  ]
+}

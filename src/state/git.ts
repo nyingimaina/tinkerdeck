@@ -9,6 +9,8 @@ export interface RepoInfo {
   hasUpstream: boolean;
   ahead: number;
   behind: number;
+  /** A merge is still in progress; absent from older payloads treated as false. */
+  mergeInProgress?: boolean;
 }
 
 export interface FileChange {
@@ -26,6 +28,13 @@ export interface Branches {
 
 /** A safe branch delete: gone, or refused because the branch still has unmerged commits. */
 export type BranchDelete = { status: "deleted" } | { status: "unmerged"; message: string };
+
+/** What a merge did: nothing, a fast-forward, one merge commit, or a conflict left in progress. */
+export type MergeOutcome =
+  | { status: "alreadyUpToDate"; message: string }
+  | { status: "fastForward"; message: string }
+  | { status: "merged"; message: string }
+  | { status: "conflicted"; message: string };
 
 export interface CommitInfo {
   hash: string;

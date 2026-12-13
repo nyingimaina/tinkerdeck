@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 // @ts-expect-error node:path is available test-time only
 import { join } from "node:path";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileChange } from "../../state/git";
@@ -147,5 +147,85 @@ describe("ChangesView commit area layout (R1, R2, A1)", () => {
     await act(async () => {
       resolveSave();
     });
+  });
+});
+
+// The changed-file menu and the commit checkbox flow share the same rows, so both are pinned
+// together: the menu must never replace or break the checkbox selection used to commit (R4, A2).
+describe("ChangesView changed-file menu and checkbox flow (R4, A2)", () => {
+  const menuFiles: FileChange[] = [
+    { path: "src/a.ts", status: "M", staged: false, conflict: false },
+    { path: "gone.txt", status: "D", staged: true, conflict: false },
+    { path: "c.txt", status: "U", staged: false, conflict: true },
+  ];
+  const openOn = async (label: string) => {
+    fireEvent.contextMenu(screen.getByLabelText(label), { clientX: 10, clientY: 10 });
+    return screen.findByRole("menu");
+  };
+
+  it("R4: a file offers only the action that fits its state, acting on that one path", async () => {
+    const onStage = vi.fn();
+    const onUnstage = vi.fn();
+    render(
+      <ChangesView files={menuFiles} busy={false} onCommit={vi.fn()} onStage={onStage} onUnstage={onUnstage} onRequest={vi.fn()} />,
+    );
+
+    const unstaged = await openOn("src/a.ts");
+    expect(within(unstaged).queryByRole("menuitem", { name: "Unstage" })).toBeNull();
+    await userEvent.click(within(unstaged).getByRole("menuitem", { name: "Stage" }));
+    expect(onStage).toHaveBeenCalledTimes(1);
+    expect(onStage).toHaveBeenCalledWith("src/a.ts");
+    expect(onUnstage).not.toHaveBeenCalled();
+
+    const staged = await openOn("gone.txt");
+    expect(within(staged).queryByRole("menuitem", { name: "Stage" })).toBeNull();
+    await userEvent.click(within(staged).getByRole("menuitem", { name: "Unstage" }));
+    expect(onUnstage).toHaveBeenCalledTimes(1);
+    expect(onUnstage).toHaveBeenCalledWith("gone.txt");
+    expect(onStage).toHaveBeenCalledTimes(1);
+  });
+
+  it("R4: a conflicted file offers none of Stage, Unstage or Discard and stays marked conflicted", async () => {
+    render(
+      <ChangesView files={menuFiles} busy={false} onCommit={vi.fn()} onStage={vi.fn()} onUnstage={vi.fn()} onRequest={vi.fn()} />,
+    );
+
+    fireEvent.contextMenu(screen.getByLabelText("c.txt"), { clientX: 10, clientY: 10 });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(screen.getByLabelText("c.txt")).toBeInTheDocument();
+  });
+
+  it("R4: Discard only asks for confirmation, running nothing until it is confirmed", async () => {
+    const onStage = vi.fn();
+    const onRequest = vi.fn();
+    render(<ChangesView files={menuFiles} busy={false} onCommit={vi.fn()} onStage={onStage} onRequest={onRequest} />);
+
+    const menu = await openOn("src/a.ts");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Discard" }));
+    expect(onRequest).toHaveBeenCalledWith({ kind: "discard-file", path: "src/a.ts" });
+    expect(onStage).not.toHaveBeenCalled();
+  });
+
+  it("A2: ticking a checkbox and pressing Commit still sends exactly the ticked paths", async () => {
+    const onCommit = vi.fn(async () => true);
+    render(<ChangesView files={menuFiles} busy={false} onCommit={onCommit} onStage={vi.fn()} onRequest={vi.fn()} />);
+
+    // Conflicted files start unticked; drop the other non-conflicted file too.
+    expect(screen.getByText("2 of 3 selected")).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("gone.txt"));
+    await userEvent.type(screen.getByLabelText("Commit message"), "fix");
+    await userEvent.click(screen.getByRole("button", { name: "Commit 1 file" }));
+    expect(onCommit).toHaveBeenCalledWith(["src/a.ts"], "fix");
+  });
+
+  it("A2: the menu key on a focused file opens the same actions as the right-click", async () => {
+    render(<ChangesView files={menuFiles} busy={false} onCommit={vi.fn()} onStage={vi.fn()} onRequest={vi.fn()} />);
+
+    const box = screen.getByLabelText("src/a.ts");
+    box.focus();
+    fireEvent.keyDown(box, { key: "F10", shiftKey: true });
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "Stage" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Discard" })).toBeInTheDocument();
   });
 });

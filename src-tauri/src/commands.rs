@@ -528,6 +528,44 @@ pub async fn git_delete_remote_tag(
     blocking(move || crate::git::delete_remote_tag(&root, &name)).await
 }
 
+#[tauri::command]
+pub async fn git_merge(
+    state: S<'_>,
+    workspace_id: String,
+    target: String,
+) -> Result<crate::git::MergeOutcome, String> {
+    let root = workspace_root(&state, &workspace_id)?;
+    blocking(move || crate::git::merge(&root, &target)).await
+}
+
+#[tauri::command]
+pub async fn git_checkout_commit(
+    state: S<'_>,
+    workspace_id: String,
+    commit: String,
+) -> Result<(), String> {
+    let root = workspace_root(&state, &workspace_id)?;
+    blocking(move || crate::git::checkout_commit(&root, &commit)).await
+}
+
+#[tauri::command]
+pub async fn git_stage(state: S<'_>, workspace_id: String, path: String) -> Result<(), String> {
+    let root = workspace_root(&state, &workspace_id)?;
+    blocking(move || crate::git::stage_file(&root, &path)).await
+}
+
+#[tauri::command]
+pub async fn git_unstage(state: S<'_>, workspace_id: String, path: String) -> Result<(), String> {
+    let root = workspace_root(&state, &workspace_id)?;
+    blocking(move || crate::git::unstage_file(&root, &path)).await
+}
+
+#[tauri::command]
+pub async fn git_discard(state: S<'_>, workspace_id: String, path: String) -> Result<(), String> {
+    let root = workspace_root(&state, &workspace_id)?;
+    blocking(move || crate::git::discard_file(&root, &path)).await
+}
+
 /// The shells installed on this machine (for the pickers).
 #[tauri::command]
 pub async fn list_shells() -> Vec<crate::shells::ShellInfo> {

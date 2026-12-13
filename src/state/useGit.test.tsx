@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { BranchDelete } from "./git";
+import type { BranchDelete, MergeOutcome } from "./git";
 
 vi.mock("../api/tauri", () => ({
   api: {
@@ -16,6 +16,11 @@ vi.mock("../api/tauri", () => ({
     gitDeleteTag: vi.fn(async () => undefined),
     gitPushTag: vi.fn(async () => "Pushed tag v1."),
     gitDeleteRemoteTag: vi.fn(async () => "Deleted tag v1 on origin."),
+    gitMerge: vi.fn(async () => ({ status: "merged" as const, message: "Merged feature into main." })),
+    gitCheckoutCommit: vi.fn(async () => undefined),
+    gitStage: vi.fn(async () => undefined),
+    gitUnstage: vi.fn(async () => undefined),
+    gitDiscard: vi.fn(async () => undefined),
   },
   errorText: (e: unknown) => (typeof e === "string" ? e : String(e)),
 }));
@@ -37,6 +42,11 @@ beforeEach(() => {
   vi.mocked(api.gitDeleteTag).mockResolvedValue(undefined);
   vi.mocked(api.gitPushTag).mockResolvedValue("Pushed tag v1.");
   vi.mocked(api.gitDeleteRemoteTag).mockResolvedValue("Deleted tag v1 on origin.");
+  vi.mocked(api.gitMerge).mockResolvedValue({ status: "merged", message: "Merged feature into main." });
+  vi.mocked(api.gitCheckoutCommit).mockResolvedValue(undefined);
+  vi.mocked(api.gitStage).mockResolvedValue(undefined);
+  vi.mocked(api.gitUnstage).mockResolvedValue(undefined);
+  vi.mocked(api.gitDiscard).mockResolvedValue(undefined);
 });
 describe("useGit branch and tag actions", () => {
   it("R1: switching reloads the branch list, status and History so the new branch shows", async () => {
@@ -186,5 +196,140 @@ describe("useGit branch and tag actions", () => {
     });
 
     expect(result.current.message).toEqual({ kind: "error", text: "error: failed to push some refs" });
+  });
+});
+
+describe("useGit merge, checkout and changed-file actions", () => {
+  it("R1: a clean merge goes through the core, is reported and reloads the lists", async () => {
+    const { result } = renderHook(() => useGit("app"));
+
+    let answer: MergeOutcome | null = null;
+    await act(async () => {
+      answer = await result.current.merge("feature");
+    });
+
+    expect(api.gitMerge).toHaveBeenCalledWith("app", "feature");
+    expect(answer).toEqual({ status: "merged", message: "Merged feature into main." });
+    expect(result.current.message).toEqual({ kind: "ok", text: "Merged feature into main." });
+    await waitFor(() => expect(api.gitBranches).toHaveBeenCalled());
+    expect(result.current.busy).toBeNull();
+  });
+
+  it("R1: a conflicted merge is shown as a failure, not as a clean success", async () => {
+    vi.mocked(api.gitMerge).mockResolvedValueOnce({
+      status: "conflicted",
+      message: "Merging feature stopped with conflicts.",
+    });
+    const { result } = renderHook(() => useGit("app"));
+
+    let answer: MergeOutcome | null = null;
+    await act(async () => {
+      answer = await result.current.merge("feature");
+    });
+
+    expect(answer).toEqual({ status: "conflicted", message: "Merging feature stopped with conflicts." });
+    expect(result.current.message).toEqual({ kind: "error", text: "Merging feature stopped with conflicts." });
+  });
+
+  it("R1: checking out a commit goes through the core and reloads History", async () => {
+    const { result } = renderHook(() => useGit("app"));
+
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.checkoutCommit("abc1234");
+    });
+
+    expect(ok).toBe(true);
+    expect(api.gitCheckoutCommit).toHaveBeenCalledWith("app", "abc1234");
+    await waitFor(() => expect(api.gitLog).toHaveBeenCalled());
+  });
+
+  it("R4: stage, unstage and discard each act on the one path and reload the changes", async () => {
+    const { result } = renderHook(() => useGit("app"));
+
+    await act(async () => {
+      await result.current.stage("a.txt");
+    });
+    expect(api.gitStage).toHaveBeenCalledWith("app", "a.txt");
+
+    await act(async () => {
+      await result.current.unstage("a.txt");
+    });
+    expect(api.gitUnstage).toHaveBeenCalledWith("app", "a.txt");
+
+    await act(async () => {
+      await result.current.discard("a.txt");
+    });
+    expect(api.gitDiscard).toHaveBeenCalledWith("app", "a.txt");
+    await waitFor(() => expect(api.gitChanges).toHaveBeenCalled());
+  });
+
+  it("R4: a refused discard shows git's message and starts nothing else", async () => {
+    const refused = '"/secret.txt" is outside the repository, so it was refused.';
+    vi.mocked(api.gitDiscard).mockRejectedValueOnce(refused);
+    const { result } = renderHook(() => useGit("app"));
+
+    let ok = true;
+    await act(async () => {
+      ok = await result.current.discard("../secret.txt");
+    });
+
+    expect(ok).toBe(false);
+    expect(result.current.message).toEqual({ kind: "error", text: refused });
+  });
+});
+
+// Existing behaviour this feature extends, pinned before it is changed: one git operation at a time
+// and a workspace change wiping the panel's state (A2, USR-004).
+describe("useGit one-operation guard and workspace reset (A2)", () => {
+  it("A2: a second action is refused while one is running, so only one git operation starts", async () => {
+    let release!: (v: MergeOutcome) => void;
+    vi.mocked(api.gitMerge).mockReturnValueOnce(
+      new Promise<MergeOutcome>((r) => {
+        release = r;
+      }),
+    );
+    const { result } = renderHook(() => useGit("app"));
+
+    let pending!: Promise<MergeOutcome | null>;
+    act(() => {
+      pending = result.current.merge("feature");
+    });
+    await waitFor(() => expect(result.current.busy).toBe("Merge"));
+
+    let staged = true;
+    await act(async () => {
+      staged = await result.current.stage("a.txt");
+    });
+    expect(staged).toBe(false);
+    expect(api.gitStage).not.toHaveBeenCalled();
+
+    await act(async () => {
+      release({ status: "merged", message: "Merged." });
+      await pending;
+    });
+    expect(result.current.busy).toBeNull();
+  });
+
+  it("A2: changing workspace clears the git state instead of carrying it to the next", async () => {
+    const { result, rerender } = renderHook(({ id }: { id: string | null }) => useGit(id), {
+      initialProps: { id: "a1" as string | null },
+    });
+
+    await act(async () => {
+      await result.current.loadBranches();
+      await result.current.loadChanges();
+      await result.current.loadHistory();
+    });
+    expect(result.current.branches).not.toBeNull();
+    expect(result.current.changes).not.toBeNull();
+    expect(result.current.commits).not.toBeNull();
+
+    rerender({ id: "a2" });
+
+    expect(result.current.branches).toBeNull();
+    expect(result.current.changes).toBeNull();
+    expect(result.current.commits).toBeNull();
+    expect(result.current.message).toBeNull();
   });
 });

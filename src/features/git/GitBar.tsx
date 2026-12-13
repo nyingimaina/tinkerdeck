@@ -100,6 +100,11 @@ export function GitBar({ git, onSwitch, onOpenChanges, onOpenHistory, onOpenCons
                     }
                   : undefined
               }
+              onMerge={(name) => {
+                setMenu(false);
+                git.watchBranches(false);
+                void git.merge(name);
+              }}
             />
           )}
         </div>

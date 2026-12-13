@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BranchMenu } from "./BranchMenu";
 import { ChangesView } from "./ChangesView";
 import { GitBar } from "./GitBar";
@@ -10,6 +10,11 @@ import { GitDrawer } from "./GitDrawer";
 import { HistoryView } from "./HistoryView";
 import type { CommitInfo, FileChange, RepoInfo } from "../../state/git";
 import type { GitController } from "../../state/useGit";
+
+const { invokeBoundary } = vi.hoisted(() => ({ invokeBoundary: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeBoundary, Channel: class {} }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 vi.mock("../../api/tauri", () => ({ api: {}, errorText: (e: unknown) => String(e) }));
 
@@ -43,6 +48,11 @@ const controller = (o: Partial<GitController> = {}): GitController => ({
   deleteTag: vi.fn(async () => true),
   pushTag: vi.fn(async () => true),
   deleteRemoteTag: vi.fn(async () => true),
+  merge: vi.fn(async () => ({ status: "alreadyUpToDate" as const, message: "Already up to date." })),
+  checkoutCommit: vi.fn(async () => true),
+  stage: vi.fn(async () => true),
+  unstage: vi.fn(async () => true),
+  discard: vi.fn(async () => true),
   dismiss: vi.fn(),
   ...o,
 });
@@ -258,6 +268,20 @@ describe("BranchMenu", () => {
     await userEvent.click(menu().getByRole("button", { name: "New branch here" }));
     expect(onCreate).toHaveBeenCalledWith("abc1234", "New branch here");
   });
+
+  it("R1: the branch picker offers Merge into current branch for another branch, not the current one", async () => {
+    const onMerge = vi.fn();
+    render(<BranchMenu branches={branches} onPick={vi.fn()} onClose={vi.fn()} onMerge={onMerge} />);
+
+    fireEvent.contextMenu(menu().getByRole("button", { name: "feature/login" }), { clientX: 10, clientY: 10 });
+    const ctx = await screen.findByRole("menu");
+    await userEvent.click(within(ctx).getByRole("menuitem", { name: "Merge into current branch" }));
+    expect(onMerge).toHaveBeenCalledWith("feature/login");
+
+    fireEvent.contextMenu(menu().getByRole("button", { name: /✓ main/ }), { clientX: 10, clientY: 10 });
+    const current = await screen.findByRole("menu");
+    expect(within(current).queryByRole("menuitem", { name: "Merge into current branch" })).toBeNull();
+  });
 });
 
 describe("ChangesView", () => {
@@ -318,6 +342,71 @@ describe("ChangesView", () => {
     render(<ChangesView files={files} busy={true} onCommit={vi.fn()} />);
     await userEvent.type(screen.getByLabelText("Commit message"), "m");
     expect(screen.getByRole("button", { name: /Commit 3 files/ })).toBeDisabled();
+  });
+
+  describe("changed-file menu (R4)", () => {
+    const menuFiles: FileChange[] = [
+      { path: "src/a.ts", status: "M", staged: false, conflict: false },
+      { path: "gone.txt", status: "D", staged: true, conflict: false },
+      { path: "c.txt", status: "U", staged: false, conflict: true },
+    ];
+    const openOn = async (label: string) => {
+      fireEvent.contextMenu(screen.getByLabelText(label), { clientX: 10, clientY: 10 });
+      return screen.findByRole("menu");
+    };
+
+    it("R4: an unstaged file offers Stage and Discard, and Stage acts on only that file", async () => {
+      const onStage = vi.fn();
+      const onRequest = vi.fn();
+      render(<ChangesView files={menuFiles} busy={false} onCommit={vi.fn()} onStage={onStage} onRequest={onRequest} />);
+
+      const menu = await openOn("src/a.ts");
+      expect(within(menu).queryByRole("menuitem", { name: "Unstage" })).toBeNull();
+      await userEvent.click(within(menu).getByRole("menuitem", { name: "Stage" }));
+      expect(onStage).toHaveBeenCalledWith("src/a.ts");
+      expect(onRequest).not.toHaveBeenCalled();
+    });
+
+    it("R4: a staged file offers Unstage, not Stage", async () => {
+      const onUnstage = vi.fn();
+      render(<ChangesView files={menuFiles} busy={false} onCommit={vi.fn()} onUnstage={onUnstage} onRequest={vi.fn()} />);
+
+      const menu = await openOn("gone.txt");
+      expect(within(menu).queryByRole("menuitem", { name: "Stage" })).toBeNull();
+      await userEvent.click(within(menu).getByRole("menuitem", { name: "Unstage" }));
+      expect(onUnstage).toHaveBeenCalledWith("gone.txt");
+    });
+
+    it("R4: Discard asks for confirmation instead of running, and a conflicted file offers no action", async () => {
+      const onRequest = vi.fn();
+      render(<ChangesView files={menuFiles} busy={false} onCommit={vi.fn()} onStage={vi.fn()} onRequest={onRequest} />);
+
+      const menu = await openOn("src/a.ts");
+      await userEvent.click(within(menu).getByRole("menuitem", { name: "Discard" }));
+      expect(onRequest).toHaveBeenCalledWith({ kind: "discard-file", path: "src/a.ts" });
+
+      fireEvent.contextMenu(screen.getByLabelText("c.txt"), { clientX: 10, clientY: 10 });
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    });
+
+    it("R2: tells the shell only after a commit actually succeeds", async () => {
+      const onCommitted = vi.fn();
+      const { rerender } = render(
+        <ChangesView files={menuFiles} busy={false} onCommit={vi.fn(async () => true)} onCommitted={onCommitted} />,
+      );
+      await userEvent.type(screen.getByLabelText("Commit message"), "m");
+      await userEvent.click(screen.getByRole("button", { name: /Commit 2 files/ }));
+      await waitFor(() => expect(onCommitted).toHaveBeenCalledTimes(1));
+
+      onCommitted.mockClear();
+      rerender(
+        <ChangesView files={menuFiles} busy={false} onCommit={vi.fn(async () => false)} onCommitted={onCommitted} />,
+      );
+      await userEvent.type(screen.getByLabelText("Commit message"), "m");
+      await userEvent.click(screen.getByRole("button", { name: /Commit 2 files/ }));
+      await waitFor(() => expect(screen.getByLabelText("Commit message")).toHaveValue("m"));
+      expect(onCommitted).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -588,6 +677,68 @@ describe("HistoryView", () => {
     await userEvent.click(within(again).getByRole("menuitem", { name: "New tag on this commit" }));
     expect(onCommitAction).toHaveBeenCalledWith("tag", "abc1234");
   });
+
+  it("R1: right-clicking a commit offers Check out and Merge into the current branch", async () => {
+    const onCommitAction = vi.fn();
+    render(
+      <HistoryView
+        commits={[c("abc1234", [], "init")]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+        onCommitAction={onCommitAction}
+      />,
+    );
+
+    const menu = await openOn(screen.getByRole("button", { name: /init/ }));
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Check out this commit" }));
+    expect(onCommitAction).toHaveBeenCalledWith("checkout", "abc1234");
+
+    const again = await openOn(screen.getByRole("button", { name: /init/ }));
+    await userEvent.click(within(again).getByRole("menuitem", { name: "Merge into current branch" }));
+    expect(onCommitAction).toHaveBeenCalledWith("merge", "abc1234");
+  });
+
+  it("R1: a detached HEAD offers Check out but not Merge", async () => {
+    render(
+      <HistoryView
+        commits={[c("abc1234", [], "init")]}
+        loadFiles={vi.fn(async () => [])}
+        detached
+        head="abc1234"
+      />,
+    );
+
+    const menu = await openOn(screen.getByRole("button", { name: /init/ }));
+    expect(within(menu).getByRole("menuitem", { name: "Check out this commit" })).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitem", { name: "Merge into current branch" })).toBeNull();
+  });
+
+  it("R1: a local branch offers Merge into the current branch, but the checked-out branch does not", async () => {
+    const onBranchAction = vi.fn();
+    render(
+      <HistoryView
+        commits={[c("abc1234", [], "init", ["main", "feature"])]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+        onBranchAction={onBranchAction}
+      />,
+    );
+
+    const menu = await openOn(screen.getByRole("button", { name: "feature" }));
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Merge into current branch" }));
+    expect(onBranchAction).toHaveBeenCalledWith("merge", "feature");
+
+    const current = await openOn(screen.getByRole("button", { name: "main" }));
+    expect(within(current).queryByRole("menuitem", { name: "Merge into current branch" })).toBeNull();
+  });
+
+  it("R1: right-clicking text or empty space where no action applies shows no menu", async () => {
+    render(
+      <HistoryView commits={[c("abc1234", [], "init")]} loadFiles={vi.fn(async () => [])} branches={branches} />,
+    );
+    fireEvent.contextMenu(screen.getByRole("list", { name: "Commit history" }), { clientX: 10, clientY: 10 });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
 });
 
 describe("GitDrawer", () => {
@@ -741,5 +892,113 @@ describe("GitDrawer", () => {
       label: "New branch here",
       switchTo: true,
     });
+  });
+
+  it("R1: Check out asks the dialog host, and Merge runs the controller for the right commit", async () => {
+    const commit: CommitInfo = {
+      hash: "abc1234",
+      short: "abc1234",
+      parents: [],
+      subject: "init",
+      author: "Nyingi",
+      date: Math.floor(Date.now() / 1000),
+      refs: [],
+    };
+    const onRequest = vi.fn();
+    const git = controller({ commits: [commit], branches: { current: "main", local: ["main"], remote: [] } });
+    render(<GitDrawer git={git} tab="history" onTab={vi.fn()} onClose={vi.fn()} onRequest={onRequest} />);
+
+    const row = await screen.findByRole("button", { name: /init/ });
+    fireEvent.contextMenu(row, { clientX: 10, clientY: 10 });
+    let menu = await screen.findByRole("menu");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Check out this commit" }));
+    expect(onRequest).toHaveBeenCalledWith({ kind: "checkout-commit", commit: "abc1234" });
+
+    fireEvent.contextMenu(row, { clientX: 10, clientY: 10 });
+    menu = await screen.findByRole("menu");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Merge into current branch" }));
+    expect(git.merge).toHaveBeenCalledWith("abc1234");
+  });
+
+  it("R1: a branch label's Merge runs the merge into the checked-out branch", async () => {
+    const commit: CommitInfo = {
+      hash: "abc1234",
+      short: "abc1234",
+      parents: [],
+      subject: "init",
+      author: "Nyingi",
+      date: Math.floor(Date.now() / 1000),
+      refs: ["main", "feature"],
+    };
+    const git = controller({ commits: [commit], branches: { current: "main", local: ["main", "feature"], remote: [] } });
+    render(<GitDrawer git={git} tab="history" onTab={vi.fn()} onClose={vi.fn()} onRequest={vi.fn()} />);
+
+    fireEvent.contextMenu(await screen.findByRole("button", { name: "feature" }), { clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole("menu");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Merge into current branch" }));
+    expect(git.merge).toHaveBeenCalledWith("feature");
+  });
+
+  it("A1: shows a merge-in-progress notice on both tabs, and none once the merge is finished", async () => {
+    const { rerender } = render(
+      <GitDrawer git={controller({ info: info({ mergeInProgress: true }), changes: [] })} tab="changes" onTab={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(screen.getByText(/a merge is in progress/i)).toBeInTheDocument();
+
+    rerender(
+      <GitDrawer git={controller({ info: info({ mergeInProgress: true }), commits: [] })} tab="history" onTab={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(screen.getByText(/a merge is in progress/i)).toBeInTheDocument();
+
+    rerender(
+      <GitDrawer git={controller({ info: info({ mergeInProgress: false }), commits: [] })} tab="history" onTab={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(screen.queryByText(/a merge is in progress/i)).toBeNull();
+  });
+});
+
+// The controller and screen suites mock src/api/tauri, so a mistyped command or argument name would
+// pass them and only fail at runtime. These assert the real wrappers against the command names and
+// argument names registered in src-tauri/src/commands.rs and src-tauri/src/lib.rs.
+describe("src/api boundary for the new Git commands (R1, R4)", () => {
+  const realApi = () => vi.importActual<typeof import("../../api/tauri")>("../../api/tauri");
+
+  beforeEach(() => {
+    invokeBoundary.mockReset();
+  });
+
+  it("R1: gitMerge invokes git_merge with the workspace id and merge target", async () => {
+    invokeBoundary.mockResolvedValue({ status: "alreadyUpToDate", message: "Already up to date." });
+    const { api } = await realApi();
+    await api.gitMerge("ws-1", "feature/login");
+    expect(invokeBoundary).toHaveBeenCalledWith("git_merge", { workspaceId: "ws-1", target: "feature/login" });
+  });
+
+  it("R1: gitCheckoutCommit invokes git_checkout_commit with the workspace id and commit", async () => {
+    invokeBoundary.mockResolvedValue(undefined);
+    const { api } = await realApi();
+    await api.gitCheckoutCommit("ws-1", "abc1234");
+    expect(invokeBoundary).toHaveBeenCalledWith("git_checkout_commit", { workspaceId: "ws-1", commit: "abc1234" });
+  });
+
+  it("R4: gitStage invokes git_stage with the workspace id and path", async () => {
+    invokeBoundary.mockResolvedValue(undefined);
+    const { api } = await realApi();
+    await api.gitStage("ws-1", "src/app.ts");
+    expect(invokeBoundary).toHaveBeenCalledWith("git_stage", { workspaceId: "ws-1", path: "src/app.ts" });
+  });
+
+  it("R4: gitUnstage invokes git_unstage with the workspace id and path", async () => {
+    invokeBoundary.mockResolvedValue(undefined);
+    const { api } = await realApi();
+    await api.gitUnstage("ws-1", "src/app.ts");
+    expect(invokeBoundary).toHaveBeenCalledWith("git_unstage", { workspaceId: "ws-1", path: "src/app.ts" });
+  });
+
+  it("R4: gitDiscard invokes git_discard with the workspace id and path", async () => {
+    invokeBoundary.mockResolvedValue(undefined);
+    const { api } = await realApi();
+    await api.gitDiscard("ws-1", "src/app.ts");
+    expect(invokeBoundary).toHaveBeenCalledWith("git_discard", { workspaceId: "ws-1", path: "src/app.ts" });
   });
 });

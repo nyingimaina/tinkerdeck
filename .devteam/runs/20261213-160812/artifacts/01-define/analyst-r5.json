@@ -1,0 +1,197 @@
+{
+  "summary": "This is revision 1 of 4 (R1 to R4) of a larger Git-panel feature for Tinkerdeck, a local Windows desktop app. For the developer working in their own repository, right-clicking a commit in the Git tree offers checking it out and merging it into the current branch; right-clicking a branch offers merging it into the current branch; right-clicking a changed file offers Stage, Unstage and a confirmed Discard; and after a successful commit the Git sidebar closes and the existing pull-then-push Sync is offered outside the closed sidebar without running on its own. The window half is the Git tree menus, the confirmations and the Sync offer; the core half is the Git operations and repository reads. Because these actions must use the same one-operation-at-a-time guard and workspace lifetime as the existing Git panel, they extend the panel's existing state and the app shell that owns the drawer rather than a parallel copy; those are pre-existing areas, so their current behaviour is pinned by characterization tests before they are changed.",
+  "roles": [
+    "Local developer working in their own repository: right-clicks commits, branches and changed files in the Git panel to check out, merge, stage, unstage or discard, commits the selected files, and chooses whether to run the offered Sync."
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Right-clicking an item in the Git tree offers the Git actions that apply to it: checking out a commit, and merging a branch or commit into the currently checked-out branch.",
+      "rationale": "The developer called the Git support weak and named checkout and merge as common activities that are missing, then agreed to the proposed right-click set. The new actions must share the existing Git panel's one-operation-at-a-time guard, its workspace reset and the app shell's drawer lifetime, so this work extends the panel's existing state and the app shell instead of adding a second controller; because those areas already exist and are in use, their current behaviour must be frozen by characterization tests before they are changed.",
+      "acceptance": [
+        "Right-clicking a commit row, or pressing the menu key or Shift+F10 on the focused commit, offers 'Check out this commit' and 'Merge into current branch'.",
+        "Right-clicking a local branch in History, or in the branch picker, offers 'Merge into current branch' next to the existing Switch, Rename and Delete actions.",
+        "Choosing 'Check out this commit' tells the developer it leaves the current branch and asks for confirmation before checking the commit out into detached HEAD.",
+        "Choosing an offered merge action performs the merge into the currently checked-out branch and reports its result in the Git panel.",
+        "An action that does not apply to the right-clicked item (for example merging the current branch) is not offered.",
+        "Before the existing Git panel state, its controller or the app shell is changed, characterization tests pin today's behaviour - the ticked-checkbox Commit send, the current commit, branch and tag menu items, the one-operation-at-a-time guard, the workspace reset and the drawer open/close - and those tests still pass afterwards."
+      ],
+      "edgeCases": [
+        "Right-clicking empty space, text or a tag where no action applies shows no empty menu.",
+        "A failed checkout or merge shows git's own error message and leaves the branch and working tree as they were.",
+        "A merge that stops with conflicts is reported as a conflicted merge, not as a clean success.",
+        "Merging a branch or commit already contained in the current branch reports that it is already up to date and changes nothing.",
+        "The existing New branch, New tag, Switch, Rename, Delete, Push tag and Delete tag actions remain unchanged and still work."
+      ],
+      "pitfalls": [
+        "A merge of a diverged branch must complete rather than being refused the way the fast-forward-only pull is.",
+        "Adding items must not break the existing keyboard path that opens the same menu on a focused item.",
+        "The new actions must not bypass the Git panel's one-operation-at-a-time guard or run against a repository other than the one the panel is showing."
+      ],
+      "rules": ["USR-004", "USR-005", "USR-006"],
+      "facts": [
+        { "subject": "Git tree action", "attribute": "kind", "op": "one-of", "value": "check out a commit, merge a branch, merge a commit", "unit": "", "scope": "current branch" }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "When a commit succeeds, the Git sidebar closes automatically.",
+      "rationale": "Committing today leaves the Git panel open; the developer wants the sidebar to close after a successful commit. The drawer's visibility already lives in the app shell, so this changes that existing area and its current open, close and workspace-switch behaviour is frozen by the same characterization tests before the change.",
+      "acceptance": [
+        "After a successful commit the Git sidebar is closed.",
+        "After a failed commit the Git sidebar stays open and shows the failure.",
+        "The developer can tell the commit succeeded after the sidebar has closed, for example from a success message or the Sync offer.",
+        "Closing the sidebar after a successful commit does not change the commit, the working tree or the branch."
+      ],
+      "edgeCases": [
+        "The sidebar does not close unless the commit actually succeeds.",
+        "If the developer closes the sidebar manually while the commit is still running, the outcome is still reported and no second commit starts."
+      ],
+      "pitfalls": [
+        "A failed commit must not be presented as success by closing the sidebar.",
+        "Closing the sidebar must not cancel or hide a commit that is still in progress."
+      ],
+      "rules": ["USR-004", "USR-006"],
+      "facts": [
+        { "subject": "Git sidebar", "attribute": "state after a successful commit", "op": "equals", "value": "closed", "unit": "", "scope": "" },
+        { "subject": "Git sidebar", "attribute": "state after a failed commit", "op": "equals", "value": "open", "unit": "", "scope": "" }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A successful commit offers the developer a Sync action outside the closed Git sidebar, without running Sync automatically.",
+      "rationale": "The developer wants not to hunt for the Git bar after committing, and agreed that Sync should be offered rather than run on its own. At sign-off they asked that conflicting requirements be settled by the most user-friendly option, so the sidebar still closes and the Sync offer is shown outside it, where the close cannot hide the next step. The offer belongs to the workspace where the commit happened and is cleared when the developer moves to another workspace, matching the app's existing workspace reset.",
+      "acceptance": [
+        "After a successful commit, a visible Sync action is offered outside the Git sidebar without the developer reopening the Git bar or the sidebar.",
+        "Choosing the offered Sync runs the same pull-then-push Sync as the existing Sync button.",
+        "Not choosing Sync leaves the commit in place and starts no network operation.",
+        "The offer stays visible while the developer remains in that workspace, until they choose Sync; moving to another workspace clears it.",
+        "The offer is not shown after a failed commit."
+      ],
+      "edgeCases": [
+        "If Sync fails, the commit remains and the failure is reported.",
+        "If the branch has no upstream, the offered Sync behaves as the existing Sync does and reports why it cannot pull or push.",
+        "Switching to another workspace removes the offer without syncing, and reopening the first workspace later does not restore it.",
+        "After the offer is used, it is not shown again for the same commit."
+      ],
+      "pitfalls": [
+        "A failed sync must not undo, hide or present the commit as failed.",
+        "The offer must not push automatically.",
+        "Closing the sidebar must not hide the Sync offer."
+      ],
+      "rules": ["USR-004", "USR-005", "USR-006"],
+      "facts": [
+        { "subject": "post-commit Sync offer", "attribute": "placement", "op": "equals", "value": "outside the closed Git sidebar", "unit": "", "scope": "" },
+        { "subject": "sync", "attribute": "runs automatically after a commit", "op": "equals", "value": "false", "unit": "", "scope": "" },
+        { "subject": "offered sync", "attribute": "behaviour", "op": "equals", "value": "the same pull-then-push sync as the Git bar", "unit": "", "scope": "" },
+        { "subject": "post-commit Sync offer", "attribute": "cleared when", "op": "equals", "value": "the developer chooses Sync or moves to another workspace", "unit": "", "scope": "" }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Right-clicking a file in the Changes list offers Stage, Unstage and Discard; Discard asks for confirmation and reverts only that file.",
+      "rationale": "The changed-files list today has only checkboxes, and the developer agreed to the proposed right-click set of Stage, Unstage and a confirmed Discard. Because the list and its commit flow already exist and are in use, adding the menu must not change how checkbox selection and Commit behave.",
+      "acceptance": [
+        "Right-clicking an unstaged changed file offers Stage; right-clicking a staged file offers Unstage.",
+        "Right-clicking a changed file offers Discard, which asks for confirmation before reverting that file.",
+        "Choosing Stage or Unstage updates only that file's staged state in the list.",
+        "Discard on a tracked file restores that file's working-tree content after confirmation.",
+        "The existing checkbox selection, Select all and Commit flow still work."
+      ],
+      "edgeCases": [
+        "Discard on a brand-new file that git is not tracking removes the file from disk after the confirmation.",
+        "Cancelling a Discard changes nothing on disk or in the list.",
+        "An action that does not apply to the file's current state (for example Stage on an already staged file) is not offered.",
+        "A file that is conflicted from a merge offers none of Stage, Unstage or Discard and stays marked conflicted.",
+        "A path that is absolute, starts with '-', contains '..' components or lies outside the repository is refused with a readable message and changes nothing."
+      ],
+      "pitfalls": [
+        "Discard must never silently throw away changes without the confirmation.",
+        "Staging or unstaging one file must not change the state of other files.",
+        "The new menu must not break the checkbox selection used to commit."
+      ],
+      "rules": ["USR-001", "USR-004", "USR-005", "USR-006"],
+      "facts": [
+        { "subject": "discard", "attribute": "confirmation", "op": "equals", "value": "required", "unit": "", "scope": "" },
+        { "subject": "discard of an untracked new file", "attribute": "effect after confirmation", "op": "equals", "value": "file removed from disk", "unit": "", "scope": "" },
+        { "subject": "changed-file action", "attribute": "kind", "op": "one-of", "value": "stage, unstage, discard", "unit": "", "scope": "" }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Changing Pull or Sync to bring in a diverged branch; pull stays fast-forward-only and merge is the separate path.",
+    "Rebase or squash merge strategies; only fast-forward or a merge commit are wanted.",
+    "Hakiri-generated merge-conflict proposals, and the Hakiri tool-selection and 0.3.2 verification work; these are later revisions of this feature.",
+    "Conflict resolution for operations other than merge (pull, rebase or checkout conflicts).",
+    "Redesigning or reordering the existing commit, tag and branch right-click menus beyond adding the new merge and checkout items.",
+    "Auto-running Sync on every commit.",
+    "Changing the existing blank-model = Hakiri-default behaviour or other unrelated Hakiri settings.",
+    "Inspecting the NuGet package or cache from the review session."
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "Merge, checkout, stage, unstage and discard run without freezing the window, and only one Git operation runs at a time.",
+      "acceptance": "With a 500-file working tree, choosing Discard on one file leaves the window responsive and the busy indicator visible; a second click while it runs starts no second operation."
+    },
+    {
+      "area": "reliability",
+      "statement": "A failed operation leaves the repository as it was, and the pre-existing Git panel and app-shell behaviour is frozen by characterization tests before it is changed.",
+      "acceptance": "Simulating a failed merge, checkout, stage, unstage or discard leaves branch, HEAD and working tree unchanged and shows an error; the characterization suite covers the current commit checkbox send, the current menu items, the workspace reset and the drawer open/close and passes before and after the change."
+    },
+    {
+      "area": "security",
+      "statement": "Branch names, commit ids and file paths reach git as data, never as command options, and a path outside the repository is refused.",
+      "acceptance": "A branch or path beginning with '--' is rejected with a readable message, and a discard path containing '..' or an absolute path is refused."
+    },
+    {
+      "area": "accessibility",
+      "statement": "Every new menu item, confirmation control and the Sync offer has a text name, is reachable by keyboard with visible focus, and its state is announced as text.",
+      "acceptance": "The menu key or Shift+F10 opens the new items on a focused commit, branch or changed file; a screen reader reads the confirm and cancel controls and the Sync offer."
+    },
+    {
+      "area": "privacy",
+      "statement": "No new personal data is sent anywhere; the Git operations stay local, and the only network action remains the existing Sync when the developer chooses it.",
+      "acceptance": "With no network, checkout, merge, stage, unstage, discard and commit still work, and no network request starts until the developer chooses Sync."
+    }
+  ],
+  "risks": [
+    "The actions extend pre-existing Git panel state and the app shell; characterization tests reduce but cannot remove the chance of regressing the current commit, branch, tag or drawer behaviour.",
+    "Because the Sync offer is cleared when the developer moves to another workspace, a developer who switches away loses the offer even though the commit remains.",
+    "Discard is destructive: an untracked new file is removed from disk and there is no in-app undo.",
+    "Hakiri conflict resolution is a later revision; in this revision a conflicting merge must still stop visibly and must not look like a clean success.",
+    "The Git context menu and its keyboard path are shared with existing actions, so a wiring mistake could duplicate, drop or reorder an action."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Git tree: the commits, branch labels and tag labels shown in the Git panel's History.",
+    "Checkout: moving the working copy to a branch or commit.",
+    "Detached HEAD: the state where the working copy points at a commit rather than a branch.",
+    "Merge: combining the changes of another branch or commit into the current branch.",
+    "Fast-forward: a merge that simply moves the current branch forward because it is only behind.",
+    "Merge commit: a commit with two parents that joins diverged histories.",
+    "Conflict: a file both sides changed in ways git cannot combine, marked with conflict markers.",
+    "Sync: the existing action that pulls and then pushes.",
+    "Stage/Unstage: marking or unmarking a changed file to be included in the next commit.",
+    "Discard: throwing away a file's uncommitted changes.",
+    "Workspace: the app entry whose folder is the Git repository the panel is showing."
+  ],
+  "questions": [],
+  "coverage": [
+    { "topic": "users", "status": "answered", "note": "One kind of user: the local developer working in their own repository from the Git panel; no separate roles or permissions were agreed." },
+    { "topic": "data", "status": "not-applicable", "note": "No new persisted data. The actions operate on the repository's existing branches, commits and working-tree files; the post-commit Sync offer is transient window state only." },
+    { "topic": "permissions", "status": "not-applicable", "note": "Single-user desktop app; the operations run with the developer's existing repository access and there are no per-record permissions." },
+    { "topic": "validation", "status": "answered", "note": "Merging the current branch is never offered; actions that do not apply to the item are not offered; Discard and commit checkout ask for confirmation; git's own refusal (for example uncommitted changes) is shown; branch names, commit ids and paths outside the repository are refused before git runs." },
+    { "topic": "states", "status": "answered", "note": "Existing loading and empty text is reused. Added states: checkout confirmation, merge result (up to date, clean, refused, conflicted), Stage/Unstage/Discard applied or refused, Discard confirmation and cancel, a successful commit closing the sidebar, and the Sync offer shown outside the closed sidebar until used or the workspace changes." },
+    { "topic": "duplicates", "status": "assumed", "note": "While a Git operation runs, Git actions are disabled and a repeat trigger is ignored; at most one Git operation runs at a time." },
+    { "topic": "volume", "status": "not-applicable", "note": "No new list, search or paging; the existing bounded History (200 commits) and Changes list are reused." },
+    { "topic": "deletion", "status": "answered", "note": "Discard restores a tracked file's working-tree content and, by the builder's decision, removes a brand-new untracked file from disk after confirmation; there is no in-app undo. Existing branch and tag deletion is unchanged." },
+    { "topic": "privacy", "status": "not-applicable", "note": "No personal or sensitive data beyond what the repository already contains; the Git operations stay local and the only network action is the existing Sync when chosen." },
+    { "topic": "quality", "status": "assumed", "note": "Defaults chosen: new controls reuse the existing Git context menu and shared dialog/side pane; keyboard reachable with visible focus and text states; operations do not freeze the window; failed operations leave the repository unchanged; option-like refs and paths outside the repository are rejected; only one Git operation runs at a time; and the pre-existing Git panel and app-shell behaviour is pinned by characterization tests first." }
+  ],
+  "assumptions": [
+    "While a Git operation runs, all Git actions are disabled and a second trigger is ignored; at most one Git operation runs at a time.",
+    "New controls reuse the existing Git context menu, the shared dialog and side pane, and the app's existing Zest-based components rather than adding a second menu system, with keyboard reachability and visible focus as the quality default.",
+    "The post-commit Sync offer is shown outside the closed sidebar and is not dismissible on its own; it stays while the developer remains in that workspace until used, and is cleared when the developer moves to another workspace."
+  ]
+}

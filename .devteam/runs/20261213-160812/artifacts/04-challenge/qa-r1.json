@@ -1,0 +1,45 @@
+{
+  "findings": [
+    {
+      "cites": "R4",
+      "severity": "blocking",
+      "file": "src-tauri/tests/git_merge.rs",
+      "line": 444,
+      "evidence": "The only outside-repository test, a4_change_paths_outside_the_repository_are_refused_before_git_runs (git_merge.rs:444-493), uses only lexically invalid paths: '-f', '../secret.txt', '..\\secret.txt', '/etc/passwd', an absolute temp path, 'sub/../../secret.txt' and 'C:relative.txt'. It never creates an in-repo junction/symlink that resolves to a folder outside the repository and then tries it. stage_file (src-tauri/src/git.rs:829-844) and unstage_file (git.rs:847-862) call only require_change_path(), which is a lexical test, so a path such as 'link/secret.txt' (where 'link' is a junction to outside) passes and is handed to git after '--', staging/unstaging content that lives outside the repository and changing the index. Discard's resolve_inside (git.rs:801-826) is reached only on the remove branches (git.rs:882/890), not on the tracked restore at git.rs:892.",
+      "description": "R4's edge 'a path ... that lies outside the repository is refused with a readable message and changes nothing' is not tested for a resolved (junction/symlink) escape, and Stage/Unstage do not refuse one, so the requirement is not met for those two actions."
+    },
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src/api/tauri.ts",
+      "line": 151,
+      "evidence": "gitMerge/gitCheckoutCommit (src/api/tauri.ts:151-154) and gitStage/gitUnstage/gitDiscard (tauri.ts:155-157) are new invoke() wrappers with no boundary test: src/api/tauri.test.ts covers only the Hakiri wrappers, and every UI/controller suite vi.mock()s '../../api/tauri'. No test asserts invoke('git_merge', { workspaceId, target }), invoke('git_checkout_commit', { workspaceId, commit }) or invoke('git_stage'/'git_unstage'/'git_discard', { workspaceId, path }) against the commands registered in src-tauri/src/commands.rs:532-567 and src-tauri/src/lib.rs:270-274, so a mistyped command or argument name passes all suites and only fails at runtime.",
+      "description": "The new core-to-window boundary for merge/checkout (R1) and stage/unstage/discard (R4) has no test that would fail if a command or argument name were wrong."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/git/git.test.tsx",
+      "line": 730,
+      "evidence": "R1 acceptance 1 and the accessibility check both name the menu key / Shift+F10 on a focused commit, but the commit-menu tests (git.test.tsx:676-694 and :730-736) only right-click the row; the keyboard path is pinned only on a branch label (git.test.tsx:609-627) and a changed file (ChangesView.layout.test.tsx:221-230). The commit row is a focusable button with data-git-kind (HistoryView.tsx:156-162) and the shared handler is GitContextMenu.tsx:66-82/105.",
+      "description": "No test opens the commit menu from a focused commit row by keyboard; a regression that made the commit row non-focusable or dropped its keyboard handling would not fail any test."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/git/ChangesView.layout.test.tsx",
+      "line": 166,
+      "evidence": "The performance requirement names a 500-file working tree, but the changed-file menu tests use three files (ChangesView.layout.test.tsx:156-230) and only the one-operation guard/busy state is proven (useGit.test.tsx:285-312, git.test.tsx:114-118). No test renders or operates on a 500-row changes list.",
+      "description": "The stated 500-file scale is not exercised; a scale-only regression in the menu, the one-at-a-time guard or the busy indicator would go unnoticed."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src-tauri/tests/git_merge.rs",
+      "line": 208,
+      "evidence": "The reliability requirement asks that a failed merge, checkout, stage, unstage or discard leave branch, HEAD and working tree unchanged and show an error. Failed merge and checkout are simulated (git_merge.rs:208-251), but for stage/unstage/discard only pre-git path refusals are tested (a4 at git_merge.rs:444-493) and useGit.test.tsx:267-279 refuses a mocked discard. No test drives a git-level stage/unstage/discard failure and asserts the repository is unchanged with an error.",
+      "description": "Failed stage, unstage and discard at the git level are not simulated, unlike merge and checkout."
+    }
+  ],
+  "verifications": []
+}

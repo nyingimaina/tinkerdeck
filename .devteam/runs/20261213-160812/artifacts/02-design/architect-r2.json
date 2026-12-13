@@ -1,0 +1,227 @@
+{
+  "summary": "This revision (R1-R4) extends the Git panel that already exists: merge and checkout on the History/branch menus, Stage/Unstage/Discard on the changed-files list, and a commit that closes the drawer and offers the existing pull-then-push Sync outside it. No new dependency, Tauri plugin, capability permission or CSP entry is needed; the window reaches the core only through new typed wrappers in src/api/tauri.ts. The core half is additive: src-tauri/src/git.rs gains merge(), checkout_commit(), stage_file(), unstage_file(), discard_file() and a merge-in-progress flag on RepoInfo beside the existing git functions, so they reuse its private run() (hidden window, GIT_TERMINAL_PROMPT=0, timeout), OpGuard (one operation per repository), COMMIT_TIMEOUT, current_repo(), valid_start_point()/valid_branch_name(), git_error() and the porcelain parser instead of duplicating a subprocess runner; no existing function body is rewritten. merge runs `git merge --no-edit <target>` into the checked-out branch (fast-forward when possible, one merge commit when histories diverged; never --no-ff, squash or rebase), refuses a detached HEAD and the current branch, and on conflict returns a typed MergeOutcome::Conflicted{message, files} after leaving MERGE_HEAD in place, without aborting or committing; any other refusal is git's own message. checkout_commit runs `git switch --detach <hash>` so git's own dirty-tree refusal is surfaced. stage_file/unstage_file/discard_file each take exactly one path: `git add -A --`, `git restore --staged --` (or `git rm --cached -q --` for an added path), and `git restore --source=HEAD --staged --worktree --`; Discard of an untracked or newly added file unstages it and removes it from disk, and a conflict file offers none of the three because its resolution belongs to a later revision. Every path the window sends must be a relative path inside the top level (no '..', no absolute, no option shape) and every commit id or merge target is shape-checked before git runs; each call is one thin #[tauri::command] over the existing blocking() helper, so nothing slow touches the window thread. In the window, HistoryView's commit menu gains 'Check out this commit' (behind a confirm dialog) and 'Merge into current branch', its branch menu and BranchMenu (the branch picker) gain Merge next to Switch/Rename/Delete but never for the current branch or a detached HEAD; change rows gain data-git-kind and are wrapped in the existing GitContextMenu, whose itemsFor offers Stage/Unstage/Discard (Discard confirmed through GitDialogs, which gains checkout-commit and discard request kinds); the checkbox selection and Commit flow are untouched. RepoInfo.mergeInProgress is read from <gitdir>/MERGE_HEAD with a file test rather than an extra git process, so the drawer shows a banner (and the Changes list already shows the conflicted files) whenever a merge is left in progress, including when the panel is opened after the fact. GitDrawer reports commit success upward through a new optional onCommitted; App then closes the drawer with the existing closeGitTab and renders a small SyncOffer banner (built on the shared apps/Banner) outside the drawer whose Sync calls the same git.sync(); a failed commit leaves the drawer open, Sync never runs on its own, and the offer is one boolean that is cleared when the workspace changes. Scale and cost: each action is one git subprocess on the blocking pool with the existing timeouts, the history stays capped at 200 commits, the changes list is the existing single status read, the only added recurring work is a stat of .git/MERGE_HEAD during the repo-info poll, context menus mount nothing until opened, nothing new is stored, and no timer or listener is added.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/git.rs (add merge, checkout_commit, stage_file, unstage_file, discard_file, a path validator and RepoInfo.merge_in_progress; no existing function rewritten)",
+      "src-tauri/src/commands.rs (five new thin git commands beside git_delete_remote_tag)",
+      "src-tauri/src/lib.rs (register the new commands)",
+      "src/api/tauri.ts (gitMerge, gitCheckoutCommit, gitStage, gitUnstage, gitDiscard wrappers)",
+      "src/state/git.ts (MergeOutcome type and the optional RepoInfo.mergeInProgress)",
+      "src/state/useGit.ts (merge, checkoutCommit, stage, unstage, discard actions with the existing guarded() pattern)",
+      "src/features/git/HistoryView.tsx (Check out this commit and Merge into current branch items)",
+      "src/features/git/BranchMenu.tsx (Merge into current branch item and onMerge)",
+      "src/features/git/GitBar.tsx (pass onMerge from the branch picker)",
+      "src/features/git/GitDrawer.tsx (merge banner, onCommitted, new action callbacks)",
+      "src/features/git/ChangesView.tsx (data-git-kind rows wrapped in GitContextMenu with Stage/Unstage/Discard)",
+      "src/features/git/GitDialogs.tsx (checkout-commit confirm and discard confirm request kinds)",
+      "src/features/git/Git.module.css (drawer notice and Sync offer spacing)",
+      "src/App.tsx (sync offer state, render SyncOffer, close the drawer on commit success)",
+      "src/features/git/git.test.tsx, GitDialogs.test.tsx, GitBar.collapse.test.tsx, ChangesView.layout.test.tsx (fixtures and new menu/dialog tests)",
+      "src/App.features.test.tsx (commit closes the drawer and offers Sync integration test)"
+    ],
+    "reuses": [
+      "src-tauri/src/git.rs private helpers run(), OpGuard, COMMIT_TIMEOUT, current_repo(), valid_start_point(), valid_branch_name(), git_error() and parse_status()",
+      "src-tauri/src/commands.rs workspace_root() and blocking() (spawn_blocking) used by every existing git command",
+      "src/api/tauri.ts one-wrapper-per-command pattern",
+      "src/state/useGit.ts guarded() busy guard, refresh and reloadLists, and the deleteBranch typed-answer pattern",
+      "src/features/git/GitContextMenu.tsx itemsFor/data-git-kind menu with its keyboard path",
+      "src/features/git/GitDialogs.tsx shared request/dialog host and its Dialog/SidePane shells",
+      "src/features/apps/Banner.tsx for the merge notice and the Sync offer",
+      "src/features/git/Git.module.css existing message, notice, menu and fileList styles",
+      "existing src/api errorText(), vitest/jsdom suites and the real-git temporary-repository test helpers of git_branch_tag.rs"
+    ],
+    "adds": [
+      "src-tauri/tests/git_merge.rs (new integration test file: real repositories for merge/checkout/stage/unstage/discard and path validation)",
+      "git.rs types MergeOutcome (merged | conflicted with files) and the merge_in_progress flag",
+      "src/features/git/SyncOffer.tsx (post-commit Sync offer banner)",
+      "src/features/git/SyncOffer.test.tsx"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/git.rs",
+    "src-tauri/src/commands.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/git_merge.rs",
+    "src/api/tauri.ts",
+    "src/state/git.ts",
+    "src/state/useGit.ts",
+    "src/features/git/HistoryView.tsx",
+    "src/features/git/BranchMenu.tsx",
+    "src/features/git/GitBar.tsx",
+    "src/features/git/GitDrawer.tsx",
+    "src/features/git/ChangesView.tsx",
+    "src/features/git/GitDialogs.tsx",
+    "src/features/git/SyncOffer.tsx",
+    "src/features/git/Git.module.css",
+    "src/features/git/git.test.tsx",
+    "src/features/git/GitDialogs.test.tsx",
+    "src/features/git/GitBar.collapse.test.tsx",
+    "src/features/git/ChangesView.layout.test.tsx",
+    "src/features/git/SyncOffer.test.tsx",
+    "src/App.tsx",
+    "src/App.features.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "GitCore",
+      "path": "src-tauri/src/git.rs",
+      "requirements": ["R1", "R4", "A1", "A3", "A4"]
+    },
+    {
+      "name": "GitCommands",
+      "path": "src-tauri/src/commands.rs",
+      "requirements": ["R1", "R4"]
+    },
+    {
+      "name": "CommandRegistration",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R1", "R4"]
+    },
+    {
+      "name": "GitMergeTests",
+      "path": "src-tauri/tests/git_merge.rs",
+      "requirements": ["R1", "R4", "A1", "A3", "A4"]
+    },
+    {
+      "name": "GitBoundary",
+      "path": "src/api/tauri.ts",
+      "requirements": ["R1", "R4"]
+    },
+    {
+      "name": "GitTypes",
+      "path": "src/state/git.ts",
+      "requirements": ["R1", "R4", "A1"]
+    },
+    {
+      "name": "GitController",
+      "path": "src/state/useGit.ts",
+      "requirements": ["R1", "R2", "R4"]
+    },
+    {
+      "name": "HistoryView",
+      "path": "src/features/git/HistoryView.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "BranchMenu",
+      "path": "src/features/git/BranchMenu.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "GitBar",
+      "path": "src/features/git/GitBar.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "GitDrawer",
+      "path": "src/features/git/GitDrawer.tsx",
+      "requirements": ["R1", "R2", "R3", "A1"]
+    },
+    {
+      "name": "ChangesView",
+      "path": "src/features/git/ChangesView.tsx",
+      "requirements": ["R2", "R4", "A4"]
+    },
+    {
+      "name": "GitDialogs",
+      "path": "src/features/git/GitDialogs.tsx",
+      "requirements": ["R1", "R4"]
+    },
+    {
+      "name": "SyncOffer",
+      "path": "src/features/git/SyncOffer.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "GitStyles",
+      "path": "src/features/git/Git.module.css",
+      "requirements": ["R3", "R4", "A1"]
+    },
+    {
+      "name": "AppShell",
+      "path": "src/App.tsx",
+      "requirements": ["R2", "R3"]
+    },
+    {
+      "name": "GitPanelTests",
+      "path": "src/features/git/git.test.tsx",
+      "requirements": ["R1", "R2", "R4", "A2"]
+    },
+    {
+      "name": "GitDialogTests",
+      "path": "src/features/git/GitDialogs.test.tsx",
+      "requirements": ["R1", "R4"]
+    },
+    {
+      "name": "GitBarMenuTests",
+      "path": "src/features/git/GitBar.collapse.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "ChangesViewTests",
+      "path": "src/features/git/ChangesView.layout.test.tsx",
+      "requirements": ["R4", "A2"]
+    },
+    {
+      "name": "SyncOfferTests",
+      "path": "src/features/git/SyncOffer.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "AppGitTests",
+      "path": "src/App.features.test.tsx",
+      "requirements": ["R2", "R3"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "A merge left in progress is visible when the panel opens",
+      "why": "Without it a conflicted merge could look like a successful one after the drawer is closed, and a developer returning the next day would not be told a merge is still open.",
+      "parent": "R1",
+      "kind": "behaviour",
+      "touches": ["api", "ui"],
+      "acceptance": [
+        "Opening the Git panel in a repository whose MERGE_HEAD exists shows a notice that a merge is in progress, on both the Changes and History tabs, and the conflicted files appear in Changes with their conflict state.",
+        "After a clean merge, or after the conflicted result is committed, no merge notice is shown.",
+        "The check costs one file test inside the existing repository-info read and starts no git process and no timer."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Characterization tests freeze the existing git panel behaviour first",
+      "why": "The commit checkbox flow and the existing commit, branch and tag menus are changed by this work, so their current behaviour must be pinned before the new items are added, as the house rule requires.",
+      "parent": "R4",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Before the menus change, passing tests pin the current commit menu items, branch menu items, tag menu items, and that ticking a checkbox and pressing Commit sends exactly the ticked paths.",
+        "The same tests still pass afterwards, and the new items are appended without reordering or renaming the existing ones."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Merge and checkout targets are checked before git runs",
+      "why": "The window is not a trusted caller, so a target that git could read as an option instead of a branch or commit must be refused in the core.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["security"],
+      "acceptance": [
+        "An empty, option-shaped, '..' or otherwise implausible branch or commit target is refused with a readable message before any git process starts.",
+        "A checkout id that is not 4 to 40 hexadecimal characters is refused the same way, and merging the current branch or merging on a detached HEAD is refused with a clear message."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Changed-file paths are confined to the repository",
+      "why": "Stage, Unstage and Discard take a path from the window, and a path outside the repository or shaped like an option could make git touch files the developer did not choose.",
+      "parent": "R4",
+      "kind": "enabling",
+      "touches": ["security"],
+      "acceptance": [
+        "A path that is absolute, starts with '-', contains '..' components or control characters is refused before git runs.",
+        "Discard only ever removes or restores the one named path inside the repository top level, and refuses a path with no change or with a conflict."
+      ]
+    }
+  ]
+}

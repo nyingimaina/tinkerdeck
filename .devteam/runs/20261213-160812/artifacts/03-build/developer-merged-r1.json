@@ -1,0 +1,386 @@
+{
+  "summary": "Slice 1 of 3: the additive Git core and its window boundary. src-tauri/src/git.rs gains merge() (fast-forward or one merge commit, never squash/rebase; a conflict is a typed MergeOutcome::Conflicted with MERGE_HEAD left in place), checkout_commit() into detached HEAD, stage_file/unstage_file for exactly one validated relative path, discard_file (restore tracked files from HEAD; remove an untracked or staged-new file from disk), a MergeOutcome enum and RepoInfo.mergeInProgress read from .git/MERGE_HEAD by one filesystem test (linked worktrees resolved). All new writes reuse run(), OpGuard and git_error(); targets and paths are refused before git runs. commands.rs adds five thin git_merge/git_checkout_commit/git_stage/git_unstage/git_discard commands registered in lib.rs. src/api/tauri.ts adds the five typed wrappers; src/state/git.ts adds MergeOutcome and optional mergeInProgress; useGit adds merge/checkoutCommit/stage/unstage/discard (existing methods untouched); HistoryView appends \u0027Check out this commit\u0027 and (when not detached) \u0027Merge into current branch\u0027 to the commit menu and appends \u0027Merge into current branch\u0027 to a non-current branch menu without reordering existing items. Existing test fixtures gained the new controller methods. Verified: npm run lint, npx vitest run for the touched suites, npm run build, cargo fmt --check, clippy --all-targets -D warnings, cargo test --test git_merge (20), --lib git:: (37) and --test git_branch_tag (30). The only full-suite failures are pre-existing/environmental: App.version still expects the old 2.6.0, three App/EditPane suites time out only under the full parallel run and pass alone, and three engine timing/git tests fail only under parallel load (git_methods passes with --test-threads=1). Slice 2 of the Git-panel feature (R1-R4): merged and checked-out Git tree actions are now usable from the panel. BranchMenu gained onMerge (offered for a non-current branch, hidden on detached HEAD), wired by GitBar to git.merge. GitDrawer routes a branch or commit \u0027Merge into current branch\u0027 to git.merge, a commit \u0027Check out this commit\u0027 to the new checkout-commit confirmation, shows a merge-in-progress notice on both tabs (A1), and passes Stage/Unstage/Discard/onCommitted into ChangesView. ChangesView wraps its file rows in the existing GitContextMenu with Stage, Unstage and a confirmed Discard (never offered for conflicts), keeps the checkbox/Commit flow untouched, and calls onCommitted only after a real commit success. GitDialogs gained the checkout-commit and discard-file confirmations. New SyncOffer.tsx (Banner-based, role=alert, named \u0027Sync now\u0027) is shown by App outside the closed drawer after a successful commit; App closes the drawer, clears the offer when the workspace changes, and runs the existing git.sync only when the offer is chosen. Git.module.css gained the merge notice and offer spacing. No Rust or dependency changes were needed. Full build, clippy, fmt and the targeted suites pass; the only full-suite failures are the known pre-existing App.version stale-2.6.0 expectation (the other two pass alone). Completed the build of revisions R1-R4 and the slice-3 test sets. The core (src-tauri/src/git.rs, commands.rs, lib.rs) and the window (api/tauri.ts, state/git.ts, state/useGit.ts, HistoryView, BranchMenu, GitBar, GitDrawer, ChangesView, GitDialogs, SyncOffer, Git.module.css, App.tsx) were already in place from the earlier slices; this slice added the missing ChangesViewTests and the remaining edge-case/characterization tests. Added to src/features/git/ChangesView.layout.test.tsx: R4 changed-file menu (only the state-appropriate action, acting on one path, no menu on a conflicted file, Discard only asks for confirmation) and A2 preserved checkbox commit send plus the menu-key path. Added to src/App.features.test.tsx: R2 closing the sidebar mid-commit still reports the outcome with no second commit, and R3 a failed offered Sync keeps the commit and reports the failure. Added to src/state/useGit.test.tsx: A2 one-operation guard (a second action is refused without a git call) and workspace reset clearing git state. Verified: npm run lint clean, npm run build clean; the seven git/App test files run 150/150; useGit alone 17/17; cargo test --test git_merge 20/20; cargo fmt --check and cargo clippy --all-targets -D warnings clean. Full npm test shows only the pre-existing stale App.version expectation (2.6.0) and two load-sensitive timeouts (App.shortcuts, features/apps/components) that each pass when run alone; all are unrelated to this feature and outside the design scope.",
+  "tests": [
+    {
+      "name": "r1_merge_fast_forwards_a_branch_that_is_simply_behind",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_merge_makes_one_merge_commit_when_histories_diverged",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_merging_a_branch_already_contained_reports_up_to_date_and_changes_nothing",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_merge_conflict_is_reported_and_left_in_progress",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_checkout_commit_detaches_head_at_that_commit",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_a_failed_merge_shows_gits_message_and_leaves_the_repository_unchanged",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_a_failed_checkout_shows_gits_message_and_leaves_the_branch_and_tree_as_they_were",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "a3_merge_and_checkout_refuse_unsafe_targets_before_git_runs",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "a3_merging_the_checked_out_branch_is_refused",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "a3_merging_on_a_detached_head_is_refused",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "a3_merging_while_a_merge_is_in_progress_is_refused",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r4_stage_and_unstage_change_only_the_one_file",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "r4_discard_a_tracked_file_restores_its_committed_content",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "r4_discard_a_new_untracked_file_removes_it_from_disk",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "r4_discard_a_staged_new_file_removes_it_from_disk_and_the_index",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "r4_discard_refuses_a_file_with_no_change",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "r4_a_conflicted_file_offers_no_stage_unstage_or_discard_and_stays_conflicted",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "a4_change_paths_outside_the_repository_are_refused_before_git_runs",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "a1_a_merge_in_progress_is_reported_and_cleared_once_it_is_finished",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "a1_merge_in_progress_is_found_in_a_linked_worktree",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: a clean merge goes through the core, is reported and reloads the lists",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: a conflicted merge is shown as a failure, not as a clean success",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: checking out a commit goes through the core and reloads History",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R4: stage, unstage and discard each act on the one path and reload the changes",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: a refused discard shows git\u0027s message and starts nothing else",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R1: right-clicking a commit offers Check out and Merge into the current branch",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: a detached HEAD offers Check out but not Merge",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: a local branch offers Merge into the current branch, but the checked-out branch does not",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: the branch picker offers Merge into current branch for another branch, not the current one",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: right-clicking another branch offers Merge into current branch and merges it",
+      "file": "src/features/git/GitBar.collapse.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: Check out asks the dialog host, and Merge runs the controller for the right commit",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: a branch label\u0027s Merge runs the merge into the checked-out branch",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: right-clicking text or empty space where no action applies shows no menu",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: checking out a commit asks first, then checks it out and closes",
+      "file": "src/features/git/GitDialogs.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R2: tells the shell only after a commit actually succeeds",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2/R3: a successful commit closes the drawer and offers Sync outside it, syncing only when chosen",
+      "file": "src/App.features.test.tsx",
+      "requirements": [
+        "R2",
+        "R3"
+      ]
+    },
+    {
+      "name": "R2/R3: a failed commit leaves the sidebar open and shows the error, with no Sync offer",
+      "file": "src/App.features.test.tsx",
+      "requirements": [
+        "R2",
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: offers a named Sync and runs nothing until the developer chooses it",
+      "file": "src/features/git/SyncOffer.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: moving to another workspace clears the offer without syncing, and returning does not restore it",
+      "file": "src/App.features.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R4: an unstaged file offers Stage and Discard, and Stage acts on only that file",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: a staged file offers Unstage, not Stage",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: Discard asks for confirmation instead of running, and a conflicted file offers no action",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: cancelling Discard changes nothing",
+      "file": "src/features/git/GitDialogs.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: confirming Discard reverts only the named file",
+      "file": "src/features/git/GitDialogs.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "A1: shows a merge-in-progress notice on both tabs, and none once the merge is finished",
+      "file": "src/features/git/git.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "A2: a second action is refused while one is running, so only one git operation starts",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "A2: changing workspace clears the git state instead of carrying it to the next",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R4: a file offers only the action that fits its state, acting on that one path",
+      "file": "src/features/git/ChangesView.layout.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: a conflicted file offers none of Stage, Unstage or Discard and stays marked conflicted",
+      "file": "src/features/git/ChangesView.layout.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: Discard only asks for confirmation, running nothing until it is confirmed",
+      "file": "src/features/git/ChangesView.layout.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "A2: ticking a checkbox and pressing Commit still sends exactly the ticked paths",
+      "file": "src/features/git/ChangesView.layout.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "A2: the menu key on a focused file opens the same actions as the right-click",
+      "file": "src/features/git/ChangesView.layout.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R2: closing the sidebar while the commit is still running still reports the outcome and starts no second commit",
+      "file": "src/App.features.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R3: a failed offered Sync keeps the commit and reports the failure without a second commit",
+      "file": "src/App.features.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

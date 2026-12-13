@@ -1,0 +1,81 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "In the Changes list, when someone chooses Discard on a brand-new file that git is not tracking yet, should the file itself be removed from disk? For example, a file they created but never committed.",
+    "why": "It decides whether Discard can permanently delete a file from the computer, and whether the app needs a backup or undo step.",
+    "topic": "deletion",
+    "options": [
+      {
+        "label": "Remove the file from disk after the confirmation",
+        "consequence": "Discard fully undoes the addition; the file is gone and there is no in-app undo.",
+        "recommended": true
+      },
+      {
+        "label": "Leave brand-new files alone; offer Discard only for files git already tracks",
+        "consequence": "A new file cannot be discarded from the menu and stays on disk."
+      },
+      {
+        "label": "Remove it but keep a backup so it can be restored",
+        "consequence": "Adds a backup and restore step to the app."
+      }
+    ]
+  },
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "answered",
+      "note": "One kind of user: the developer working in their own repository from the Git panel; no separate roles were agreed."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "No new records; the only new stored value is the selected AI tool remembered alongside the model. Git operations act on the repository's existing branches, commits and working-tree files."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "Single-user desktop app; operations run with the user's existing repository access and there are no per-record permissions."
+    },
+    {
+      "topic": "validation",
+      "status": "answered",
+      "note": "The request fixes the invalid cases: merging the current branch into itself is never allowed; actions that do not apply are not offered; git's own refusal (for example uncommitted changes) is shown; Discard asks for confirmation; a conflicting merge stops in conflict instead of completing."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "Existing views already show loading ('Loading changes...', 'Loading history...') and empty ('Nothing to commit...', 'No commits yet.') text. The request adds a visible conflicted state with its files, an in-progress merge shown when the panel opens, and git's message on refusal; a successful commit closes the sidebar and offers Sync."
+    },
+    {
+      "topic": "duplicates",
+      "status": "assumed",
+      "note": "While a Git action runs its actions are disabled and a repeat trigger is ignored, so one merge, commit or discard cannot run twice."
+    },
+    {
+      "topic": "volume",
+      "status": "not-applicable",
+      "note": "No new list, search or paging is added; the existing Git tree and Changes list are used as they are."
+    },
+    {
+      "topic": "deletion",
+      "status": "open",
+      "note": "Discard is destructive and confirmed, but whether it also deletes a brand-new untracked file (and whether any undo exists) is not agreed."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "No personal or sensitive data beyond what the repository already contains; conflicted file content goes to the locally installed Hakiri as the commit-message text already does."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "New controls follow the existing accessible menu pattern (keyboard reachable, visible focus, text labels), an operation shows progress without freezing the window, and a failed operation leaves the repository unchanged with git's message shown."
+    }
+  ],
+  "assumptions": [
+    "While a Git action is running, all Git actions are disabled and a second trigger is ignored, so a merge, commit or discard cannot start twice.",
+    "New controls are reachable by keyboard with visible focus and text labels, an operation shows its in-progress state without freezing the window, and a failed operation leaves the repository as it was with git's message shown."
+  ]
+}

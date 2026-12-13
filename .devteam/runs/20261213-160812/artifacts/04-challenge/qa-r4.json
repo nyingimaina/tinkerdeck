@@ -1,0 +1,35 @@
+{
+  "findings": [
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/state/useGit.test.tsx",
+      "line": 285,
+      "evidence": "The one-operation guard is proven only at tiny size: the A2 test (src/state/useGit.test.tsx:285) starts a merge and a stage on a single file 'a.txt', and the core helpers in src-tauri/tests/git_merge.rs use single-file repos. No test uses the 500-file working tree the performance acceptance names, and none asserts the busy indicator stays visible or the window stays responsive while Discard runs.",
+      "description": "R4's performance check (500-file working tree, Discard leaves the window responsive with the busy indicator visible, a second click starts no second operation) is not exercised at the stated scale; only the one-at-a-time guard at one file is proven."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src-tauri/tests/git_merge.rs",
+      "line": 482,
+      "evidence": "a4_change_paths_outside_the_repository_are_refused_before_git_runs asserts only .is_err() for each of '-f', '../secret.txt', '..\\\\secret.txt', '/etc/passwd', the absolute outside path, 'sub/../../secret.txt' and 'C:relative.txt'. It never asserts the returned text is the readable refusal, unlike a3_merge_and_checkout_refuse_unsafe_targets which checks substrings such as 'itself' and 'not on a branch'; a blank or cryptic Err would still pass.",
+      "description": "The R4 edge 'refused with a readable message' is only half asserted for absolute, '-', '..' and outside paths: the refusal is proven, the readability of the message is not."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/git/git.test.tsx",
+      "line": 614,
+      "evidence": "The only Shift+F10 test on a Git tree label (R7, src/features/git/git.test.tsx:614) runs on a branch and asserts merely that a menu opens; it does not assert 'Merge into current branch' is among the items, and no keyboard test targets a focused commit row for 'Check out this commit' or 'Merge into current branch'. The changed-file key path (src/features/git/ChangesView.layout.test.tsx:221) does assert Stage and Discard.",
+      "description": "The accessibility line 'menu key or Shift+F10 opens the new items on a focused commit, branch or changed file' is only explicitly asserted for a changed file; the commit and branch keyboard paths do not prove the new items are present."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src/features/git/git.test.tsx:963-1004 now imports the real src/api/tauri with vi.importActual while @tauri-apps/api/core is mocked, and asserts invoke('git_merge',{workspaceId,target}), invoke('git_checkout_commit',{workspaceId,commit}) and invoke('git_stage'/'git_unstage'/'git_discard',{workspaceId,path}); those names and argument names match the commands registered in src-tauri/src/commands.rs:532-564 and src-tauri/src/lib.rs:270-274, so a mistyped command or argument now fails. I ran the five affected frontend suites (147 tests, including the five boundary tests) and cargo test --test git_merge (22 passed); all pass, and npm run lint (tsc --noEmit) is clean."
+    }
+  ]
+}

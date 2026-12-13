@@ -3,7 +3,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { AppDef, Config, ConfigView, StatePayload, Suggestion, UpdateInfo } from "../state/model";
-import type { BranchDelete, Branches, CommitFile, CommitInfo, FileChange, RepoInfo } from "../state/git";
+import type { BranchDelete, Branches, CommitFile, CommitInfo, FileChange, MergeOutcome, RepoInfo } from "../state/git";
 
 export interface ShellInfo {
   id: string;
@@ -148,6 +148,13 @@ export const api = {
     invoke<string>("git_push_tag", { workspaceId, name }),
   gitDeleteRemoteTag: (workspaceId: string, name: string) =>
     invoke<string>("git_delete_remote_tag", { workspaceId, name }),
+  gitMerge: (workspaceId: string, target: string) =>
+    invoke<MergeOutcome>("git_merge", { workspaceId, target }),
+  gitCheckoutCommit: (workspaceId: string, commit: string) =>
+    invoke<void>("git_checkout_commit", { workspaceId, commit }),
+  gitStage: (workspaceId: string, path: string) => invoke<void>("git_stage", { workspaceId, path }),
+  gitUnstage: (workspaceId: string, path: string) => invoke<void>("git_unstage", { workspaceId, path }),
+  gitDiscard: (workspaceId: string, path: string) => invoke<void>("git_discard", { workspaceId, path }),
 };
 
 /** Replay the buffered output, then stream live output as raw bytes. */

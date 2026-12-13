@@ -9,8 +9,8 @@ const ROW = 34;
 const COLORS = ["#38bdf8", "#34d399", "#f59e0b", "#f472b6", "#a78bfa", "#fb7185", "#22d3ee", "#a3e635"];
 const color = (i: number) => COLORS[i % COLORS.length];
 
-export type BranchAction = "switch" | "rename" | "delete";
-export type CommitAction = "branch" | "branch-here" | "tag";
+export type BranchAction = "switch" | "rename" | "delete" | "merge";
+export type CommitAction = "branch" | "branch-here" | "tag" | "checkout" | "merge";
 export type TagAction = "push" | "delete" | "delete-remote";
 
 interface Props {
@@ -73,6 +73,19 @@ export function HistoryView({
           onSelect: () => onCommitAction?.("branch-here", target.name),
         });
       }
+      // Check out any commit; merging a commit needs a checked-out branch to merge into (R1).
+      items.push({
+        id: "checkout",
+        label: "Check out this commit",
+        onSelect: () => onCommitAction?.("checkout", target.name),
+      });
+      if (!detached) {
+        items.push({
+          id: "merge",
+          label: "Merge into current branch",
+          onSelect: () => onCommitAction?.("merge", target.name),
+        });
+      }
       return items;
     }
     if (target.kind === "branch") {
@@ -88,6 +101,14 @@ export function HistoryView({
       // The checked-out branch can never be deleted, so it is not offered (R2, R7).
       if (target.name !== branches?.current) {
         items.push({ id: "delete", label: "Delete", onSelect: () => onBranchAction?.("delete", target.name) });
+      }
+      // Merging a branch into itself, or on a detached HEAD, does not apply, so it is not offered (R1).
+      if (!detached && target.name !== branches?.current) {
+        items.push({
+          id: "merge",
+          label: "Merge into current branch",
+          onSelect: () => onBranchAction?.("merge", target.name),
+        });
       }
       return items;
     }

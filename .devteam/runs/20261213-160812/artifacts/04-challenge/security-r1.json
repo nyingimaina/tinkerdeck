@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R4",
+      "severity": "blocking",
+      "file": "src-tauri/src/git.rs",
+      "line": 829,
+      "evidence": "stage_file (git.rs:829) and unstage_file (git.rs:847) only call require_change_path(), a lexical check; discard_file (git.rs:867) additionally calls resolve_inside(). A repo-relative path that passes through an in-repo junction/symlink resolves outside the top level and is still handed to git: reproduced with a junction repo\\link -> outside then `git -C repo add -- link/secret.txt`, which staged 'link/secret.txt' (the outside file's content) into the index. So an outside path is not refused for Stage/Unstage, unlike Discard.",
+      "description": "The security requirement says a path outside the repository must be refused. Stage/Unstage receive the path from the (untrusted) window and accept any lexically-inside path, including one whose intermediate component is a junction or symlink to outside the work tree, so git reads/stages content outside the repository. Apply the existing resolve_inside() check in stage_file and unstage_file before running git."
+    }
+  ],
+  "verifications": []
+}

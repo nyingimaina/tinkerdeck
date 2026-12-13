@@ -11,6 +11,7 @@ import { TopBar } from "./features/apps/TopBar";
 import { GitBar } from "./features/git/GitBar";
 import type { GitTab } from "./features/git/GitDrawer";
 import { GitDialogs, useGitDialogs } from "./features/git/GitDialogs";
+import { SyncOffer } from "./features/git/SyncOffer";
 import { HomeScreen } from "./features/home/HomeScreen";
 import { FallbackAlert } from "./features/notifications/FallbackAlert";
 import { GlobalEditorView } from "./features/editor/EditorView";
@@ -111,6 +112,9 @@ export function App() {
   // The last tab shown keeps the drawer mounted while it is hidden, so a typed commit
   // message survives the drawer being closed and reopened in the same visit (R8).
   const [gitTabKept, setGitTabKept] = useState<GitTab | null>(null);
+  // The workspace whose last successful commit is offering Sync, or null. It lives outside the
+  // drawer so closing the sidebar cannot hide it, and is cleared when the developer moves on (R3).
+  const [syncOfferApp, setSyncOfferApp] = useState<string | null>(null);
   const [gitToolsOpen, setGitToolsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   // Zen mode is session-only: it starts off and nothing about it is saved (A2).
@@ -166,6 +170,15 @@ export function App() {
   // It is pinned to the workspace it was opened for, so a pending action cannot follow a workspace
   // switch onto another repository (SEC-1).
   const gitDialogs = useGitDialogs(gitAppId);
+  // A commit's success can arrive after the developer has moved to another workspace, so the latest
+  // workspace is read from a ref and a late answer never closes/offers on the wrong workspace (R2, R3).
+  const gitAppIdNow = useRef<string | null>(gitAppId);
+  gitAppIdNow.current = gitAppId;
+  // The offer belongs to one workspace: leaving it (including to Home) drops the offer, and coming
+  // back later does not restore it (R3).
+  useEffect(() => {
+    if (syncOfferApp && syncOfferApp !== gitAppId) setSyncOfferApp(null);
+  }, [gitAppId, syncOfferApp]);
   const resync = L.resync;
   const U = useUpdates({
     autoCheck: L.loaded && (L.config?.update?.autoCheck ?? true), // never before the saved choice is known
@@ -638,6 +651,17 @@ export function App() {
     setGitTab(null);
     gitReturnFocus.current = null;
   };
+  /** A commit really succeeded: close the drawer and offer Sync in that same workspace (R2, R3). */
+  const handleCommitted = (workspaceId: string | null) => {
+    if (!workspaceId || workspaceId !== gitAppIdNow.current) return;
+    setSyncOfferApp(workspaceId);
+    closeGitTab();
+  };
+  /** The offered Sync runs the existing pull-then-push sync; the offer is not shown again (R3). */
+  const runOfferedSync = () => {
+    setSyncOfferApp(null);
+    void git.sync();
+  };
   const openApp = (id: string, list: AppDef[] = apps ?? []) => {
     L.selectApp(id);
     L.touchWorkspace(id);
@@ -1023,6 +1047,7 @@ export function App() {
                 onOpenChange={setGitToolsOpen}
               />
               </div>
+              {syncOfferApp && syncOfferApp === gitAppId && <SyncOffer onSync={runOfferedSync} />}
               {workspaceError && (
                 // A workspace-owned file that cannot be read (too large, not found, unreadable) has
                 // no tab to sit in, so its existing message is shown here, in the workspace (R1).
@@ -1180,6 +1205,7 @@ export function App() {
                   onClose={closeGitTab}
                   onSwitch={requestSwitch}
                   onRequest={gitDialogs.request}
+                  onCommitted={() => handleCommitted(gitAppId)}
                 />
               </Suspense>
             </div>

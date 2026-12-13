@@ -19,6 +19,8 @@ interface Props {
   onSwitch?: (branch: string) => void;
   /** Opens the shared git dialog host for branch and tag requests. */
   onRequest?: (request: GitDialogRequest) => void;
+  /** Called only after a commit succeeds; the shell closes the drawer and offers Sync (R2, R3). */
+  onCommitted?: () => void;
 }
 
 /**
@@ -27,7 +29,7 @@ interface Props {
  * commit form, History and Console links are unchanged, and the pane's named Close control and
  * Escape both close it.
  */
-export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, onRequest }: Props) {
+export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, onRequest, onCommitted }: Props) {
   const { loadChanges, loadHistory, loadBranches } = git;
   useEffect(() => {
     if (!active) return;
@@ -53,6 +55,11 @@ export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, o
             History
           </button>
         </div>
+        {git.info?.mergeInProgress && (
+          <p className={styles.mergeNotice} role="status">
+            A merge is in progress. Resolve the conflicted files, then commit to finish the merge.
+          </p>
+        )}
         {tab === "changes" ? (
           <ChangesView
             files={git.changes}
@@ -60,6 +67,10 @@ export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, o
             onCommit={git.commit}
             repoPath={git.info?.toplevel ?? null}
             active={active}
+            onStage={(path) => void git.stage(path)}
+            onUnstage={(path) => void git.unstage(path)}
+            onRequest={onRequest}
+            onCommitted={onCommitted}
           />
         ) : (
           <HistoryView
@@ -70,12 +81,15 @@ export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, o
             head={git.info?.head ?? null}
             onBranchAction={(action, name) => {
               if (action === "switch") onSwitch?.(name);
+              else if (action === "merge") void git.merge(name);
               else onRequest?.({ kind: action === "rename" ? "rename-branch" : "delete-branch", name });
             }}
             onCommitAction={(action, hash) => {
               if (action === "tag") onRequest?.({ kind: "tag", commit: hash });
               else if (action === "branch-here")
                 onRequest?.({ kind: "create-branch", startPoint: hash, label: "New branch here", switchTo: true });
+              else if (action === "checkout") onRequest?.({ kind: "checkout-commit", commit: hash });
+              else if (action === "merge") void git.merge(hash);
               else onRequest?.({ kind: "create-branch", startPoint: hash, label: "New branch from this commit" });
             }}
             onTagAction={(action, name) => {

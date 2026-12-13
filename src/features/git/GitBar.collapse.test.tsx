@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { RepoInfo } from "../../state/git";
@@ -37,6 +37,11 @@ const controller = (o: Partial<GitController> = {}): GitController => ({
   deleteTag: vi.fn(async () => true),
   pushTag: vi.fn(async () => true),
   deleteRemoteTag: vi.fn(async () => true),
+  merge: vi.fn(async () => ({ status: "alreadyUpToDate" as const, message: "Already up to date." })),
+  checkoutCommit: vi.fn(async () => true),
+  stage: vi.fn(async () => true),
+  unstage: vi.fn(async () => true),
+  discard: vi.fn(async () => true),
   dismiss: vi.fn(),
   ...o,
 });
@@ -155,6 +160,19 @@ describe("GitBar branch menu (R1)", () => {
     await userEvent.click(menu.getByRole("button", { name: /release/ }));
 
     expect(h.onSwitch).toHaveBeenCalledWith("release");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("R1: right-clicking another branch offers Merge into current branch and merges it", async () => {
+    const git = controller({ branches });
+    render(<GitBar git={git} {...handlers()} />);
+
+    const menu = await openMenu();
+    fireEvent.contextMenu(menu.getByRole("button", { name: "feature/login" }), { clientX: 10, clientY: 10 });
+    const ctx = await screen.findByRole("menu");
+    await userEvent.click(within(ctx).getByRole("menuitem", { name: "Merge into current branch" }));
+
+    expect(git.merge).toHaveBeenCalledWith("feature/login");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

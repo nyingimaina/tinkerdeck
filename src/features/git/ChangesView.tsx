@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { canCommit, statusWord, type FileChange } from "../../state/git";
+import { GitContextMenu, type GitMenuItem, type GitMenuTarget } from "./GitContextMenu";
+import type { GitDialogRequest } from "./GitDialogs";
 import { useCommitMessageGenerate } from "./useCommitMessageGenerate";
 import styles from "./Git.module.css";
 
@@ -11,12 +13,19 @@ interface Props {
   repoPath?: string | null;
   /** False while the drawer is kept mounted but hidden; a pending request is cancelled. */
   active?: boolean;
+  /** Stage or unstage exactly one changed file (R4). */
+  onStage?: (path: string) => void;
+  onUnstage?: (path: string) => void;
+  /** Opens the Discard confirmation for one changed file; Discard is never run without it (R4). */
+  onRequest?: (request: GitDialogRequest) => void;
+  /** Called only after a commit actually succeeds, so the shell closes and offers Sync (R2, R3). */
+  onCommitted?: () => void;
 }
 
 /** The picker value that switches to a typed identifier when Hakiri cannot offer a list (R10). */
 const TYPED = "__typed__";
 
-export function ChangesView({ files, busy, onCommit, repoPath = null, active = true }: Props) {
+export function ChangesView({ files, busy, onCommit, repoPath = null, active = true, onStage, onUnstage, onRequest, onCommitted }: Props) {
   const [selected, setSelected] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [typedMode, setTypedMode] = useState(false);
@@ -44,6 +53,31 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
   const check = canCommit(selected, message, files);
   const allSelected = selected.length === files.length;
   const toggle = (p: string) => setSelected((s) => (s.includes(p) ? s.filter((x) => x !== p) : [...s, p]));
+
+  // Each row answers its own right-click / menu key with the actions that apply to its state: an
+  // unstaged file offers Stage, a staged file offers Unstage, and any non-conflicted file offers a
+  // confirmed Discard. A conflicted file offers none of them (R4).
+  const fileItems = (target: GitMenuTarget): GitMenuItem[] => {
+    if (target.kind !== "file") return [];
+    const file = files.find((f) => f.path === target.name);
+    if (!file || file.conflict) return [];
+    const items: GitMenuItem[] = [];
+    if (file.staged && onUnstage) {
+      items.push({ id: "unstage", label: "Unstage", disabled: busy, onSelect: () => onUnstage(file.path) });
+    }
+    if (!file.staged && onStage) {
+      items.push({ id: "stage", label: "Stage", disabled: busy, onSelect: () => onStage(file.path) });
+    }
+    if (onRequest) {
+      items.push({
+        id: "discard",
+        label: "Discard",
+        disabled: busy,
+        onSelect: () => onRequest({ kind: "discard-file", path: file.path }),
+      });
+    }
+    return items;
+  };
 
   // Only a ready outcome (a real proposed message) ever touches the box; every other outcome is a
   // notice beside it, so a failure never clears or corrupts text the developer already typed.
@@ -85,20 +119,29 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
         />
         {selected.length} of {files.length} selected
       </label>
-      <ul className={styles.fileList}>
-        {files.map((f) => (
-          <li key={f.path}>
-            <label>
-              <input type="checkbox" checked={selected.includes(f.path)} onChange={() => toggle(f.path)} aria-label={f.path} />
-              <span className={`${styles.badge} ${styles[`s${f.status}`] ?? ""}`} title={statusWord(f.status)}>
-                {f.status}
-              </span>
-              <span className={styles.path}>{f.path}</span>
-              {f.staged && <span className={styles.muted}> staged</span>}
-            </label>
-          </li>
-        ))}
-      </ul>
+      <GitContextMenu label="Changed file actions" itemsFor={fileItems}>
+        <ul className={styles.fileList}>
+          {files.map((f) => (
+            <li key={f.path} data-git-kind="file" data-git-name={f.path}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={selected.includes(f.path)}
+                  onChange={() => toggle(f.path)}
+                  aria-label={f.path}
+                  data-git-kind="file"
+                  data-git-name={f.path}
+                />
+                <span className={`${styles.badge} ${styles[`s${f.status}`] ?? ""}`} title={statusWord(f.status)}>
+                  {f.status}
+                </span>
+                <span className={styles.path}>{f.path}</span>
+                {f.staged && <span className={styles.muted}> staged</span>}
+              </label>
+            </li>
+          ))}
+        </ul>
+      </GitContextMenu>
       <textarea
         className={styles.msgBox}
         placeholder="Commit message"
@@ -192,7 +235,10 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
         className={styles.commit}
         disabled={!check.ok || busy}
         onClick={async () => {
-          if (await onCommit(selected, message)) setMessage("");
+          if (await onCommit(selected, message)) {
+            setMessage("");
+            onCommitted?.();
+          }
         }}
       >
         Commit {selected.length} file{selected.length === 1 ? "" : "s"}

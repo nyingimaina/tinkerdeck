@@ -17,10 +17,12 @@ vi.mock("./api/tauri", () => {
     "saveWorkspaces", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
     "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchWorkspace", "setFavourite", "checkUpdate", "downloadUpdate", "applyUpdate", "setUpdateSettings",
     "gitSwitch", "gitFetch", "gitPull", "gitPush", "gitSync", "gitDeleteBranch",
+    "gitStage", "gitUnstage", "gitDiscard", "gitMerge", "gitCheckoutCommit",
   ];
   for (const n of names) h.api[n] = vi.fn(async () => undefined);
   for (const n of ["detectWorkspace", "suggestCommands", "listSubfolders", "dockerContainers", "gitChanges", "gitLog", "gitCommitFiles"])
     h.api[n] = vi.fn(async () => []);
+  h.api.gitCommit = vi.fn(async () => "abc1234");
   h.api.getConfig = vi.fn(async () => h.view);
   h.api.terminalStates = vi.fn(async () => h.states);
   h.api.pathsExist = vi.fn(async (p: string[]) => p.map(() => true));
@@ -83,6 +85,7 @@ async function expandGit() {
 
 beforeEach(() => {
   Object.values(h.api).forEach((f) => f.mockClear());
+  h.api.gitCommit = vi.fn(async () => "abc1234");
   h.view = view();
   h.states = [];
   h.repo = null;
@@ -261,6 +264,131 @@ describe("Git in the app", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Close git panel" }));
     await waitFor(() => expect(screen.queryByRole("complementary", { name: "Git" })).toBeNull());
+  });
+
+  it("R2/R3: a successful commit closes the drawer and offers Sync outside it, syncing only when chosen", async () => {
+    h.repo = repo({ dirty: true });
+    h.api.gitChanges = vi.fn(async () => [{ path: "a.txt", status: "M", staged: false, conflict: false }]);
+    render(<App />);
+    await openApp();
+    await expandGit();
+    await userEvent.click(await screen.findByRole("button", { name: /Changes/ }));
+    const drawer = await screen.findByRole("complementary", { name: "Git" });
+
+    await userEvent.type(within(drawer).getByLabelText("Commit message"), "fix things");
+    await userEvent.click(within(drawer).getByRole("button", { name: /Commit 1 file/ }));
+
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Git" })).toBeNull());
+    expect(h.api.gitCommit).toHaveBeenCalledWith("a1", ["a.txt"], "fix things");
+    const offer = await screen.findByRole("alert");
+    expect(offer).toHaveTextContent(/Committed/);
+    expect(h.api.gitSync).not.toHaveBeenCalled();
+
+    await userEvent.click(within(offer).getByRole("button", { name: "Sync now" }));
+    expect(h.api.gitSync).toHaveBeenCalledWith("a1");
+    await waitFor(() => expect(screen.queryByText(/Committed\. Sync/)).toBeNull());
+  });
+
+  it("R2/R3: a failed commit leaves the sidebar open and shows the error, with no Sync offer", async () => {
+    h.repo = repo({ dirty: true });
+    h.api.gitChanges = vi.fn(async () => [{ path: "a.txt", status: "M", staged: false, conflict: false }]);
+    h.api.gitCommit = vi.fn(async () => {
+      throw "nothing staged to commit";
+    });
+    render(<App />);
+    await openApp();
+    await expandGit();
+    await userEvent.click(await screen.findByRole("button", { name: /Changes/ }));
+    const drawer = await screen.findByRole("complementary", { name: "Git" });
+
+    await userEvent.type(within(drawer).getByLabelText("Commit message"), "fix");
+    await userEvent.click(within(drawer).getByRole("button", { name: /Commit 1 file/ }));
+
+    expect(await screen.findByText(/nothing staged to commit/)).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "Git" })).toBeInTheDocument();
+    expect(screen.queryByText(/Committed\. Sync/)).toBeNull();
+  });
+
+  it("R3: moving to another workspace clears the offer without syncing, and returning does not restore it", async () => {
+    h.view = view([
+      { id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api")] },
+      { id: "a2", name: "Other", root: "E:\\o", terminals: [T("t2", "api")] },
+    ]);
+    h.repo = repo({ dirty: true });
+    h.api.gitChanges = vi.fn(async () => [{ path: "a.txt", status: "M", staged: false, conflict: false }]);
+    render(<App />);
+    await openApp();
+    await expandGit();
+    await userEvent.click(await screen.findByRole("button", { name: /Changes/ }));
+    const drawer = await screen.findByRole("complementary", { name: "Git" });
+
+    await userEvent.type(within(drawer).getByLabelText("Commit message"), "fix");
+    await userEvent.click(within(drawer).getByRole("button", { name: /Commit 1 file/ }));
+    expect(await screen.findByText(/Committed\. Sync/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /^Other/ }));
+    await screen.findByRole("heading", { name: "Other", level: 2 });
+    expect(screen.queryByText(/Committed\. Sync/)).toBeNull();
+    expect(h.api.gitSync).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: /^Qonsol/ }));
+    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    expect(screen.queryByText(/Committed\. Sync/)).toBeNull();
+  });
+
+  it("R2: closing the sidebar while the commit is still running still reports the outcome and starts no second commit", async () => {
+    h.repo = repo({ dirty: true });
+    h.api.gitChanges = vi.fn(async () => [{ path: "a.txt", status: "M", staged: false, conflict: false }]);
+    let resolveCommit!: (hash: string) => void;
+    h.api.gitCommit = vi.fn(
+      () =>
+        new Promise<string>((r) => {
+          resolveCommit = r;
+        }),
+    );
+    render(<App />);
+    await openApp();
+    await expandGit();
+    await userEvent.click(await screen.findByRole("button", { name: /Changes/ }));
+    const drawer = await screen.findByRole("complementary", { name: "Git" });
+
+    await userEvent.type(within(drawer).getByLabelText("Commit message"), "fix");
+    await userEvent.click(within(drawer).getByRole("button", { name: /Commit 1 file/ }));
+    await waitFor(() => expect(h.api.gitCommit).toHaveBeenCalledTimes(1));
+
+    // The developer hides the sidebar before the commit finishes; it must still report the result.
+    await userEvent.click(screen.getByRole("button", { name: "Close git panel" }));
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Git" })).toBeNull());
+
+    await act(async () => {
+      resolveCommit("abc1234");
+    });
+
+    expect(await screen.findByText(/Committed\. Sync/)).toBeInTheDocument();
+    expect(h.api.gitCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("R3: a failed offered Sync keeps the commit and reports the failure without a second commit", async () => {
+    h.repo = repo({ dirty: true });
+    h.api.gitChanges = vi.fn(async () => [{ path: "a.txt", status: "M", staged: false, conflict: false }]);
+    render(<App />);
+    await openApp();
+    await expandGit();
+    await userEvent.click(await screen.findByRole("button", { name: /Changes/ }));
+    const drawer = await screen.findByRole("complementary", { name: "Git" });
+
+    await userEvent.type(within(drawer).getByLabelText("Commit message"), "fix");
+    await userEvent.click(within(drawer).getByRole("button", { name: /Commit 1 file/ }));
+
+    const offer = await screen.findByRole("alert");
+    h.api.gitSync = vi.fn(async () => {
+      throw "no upstream configured";
+    });
+    await userEvent.click(within(offer).getByRole("button", { name: "Sync now" }));
+
+    expect(await screen.findByText(/no upstream configured/)).toBeInTheDocument();
+    expect(h.api.gitCommit).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Committed\. Sync/)).toBeNull();
   });
 
   it("SEC-1/R2: switching workspace drops a pending branch delete instead of retargeting it", async () => {

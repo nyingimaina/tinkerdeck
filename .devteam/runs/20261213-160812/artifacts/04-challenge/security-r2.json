@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "stage_file (src-tauri/src/git.rs:831) and unstage_file (src-tauri/src/git.rs:850) now call resolve_inside(Path::new(&info.toplevel), path)? after require_change_path, the same junction/symlink escape check Discard already used. resolve_inside (git.rs:801) walks up to the deepest existing ancestor so a deleted file in a removed folder is not falsely refused, then canonicalizes and rejects anything not starting with the canonical top level. New tests cover a junction to outside ('link/secret.txt' must be refused for Stage/Unstage with nothing staged) and staging a deletion in a removed folder (src-tauri/tests/git_merge.rs:512). The earlier bypass no longer hands git a path that resolves outside the repository."
+    }
+  ]
+}

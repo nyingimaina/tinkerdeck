@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "Still no boundary test. src/api/tauri.test.ts still covers only the Hakiri wrappers (R7); src/api/notifications.test.ts, explorer.test.ts and browser.test.ts cover other areas. A grep of src for the command strings finds only src/api/tauri.ts itself (lines 151-157): no test asserts invoke('git_merge', { workspaceId, target }), invoke('git_checkout_commit', { workspaceId, commit }) or invoke('git_stage'/'git_unstage'/'git_discard', { workspaceId, path }). The controller/UI suites mock the boundary (src/state/useGit.test.tsx:19-23 defines gitMerge/gitCheckoutCommit/gitStage/gitUnstage/gitDiscard as vi.fn(); App.features.test.tsx:20 also mocks them), so a mistyped command or argument name would pass every suite and only fail at runtime against commands.rs:532-564 and lib.rs:268-274. (The wrappers themselves currently match: tauri.ts:151-157 -> git_merge/git_checkout_commit/git_stage/git_unstage/git_discard with camelCase args, so the gap is the missing test, not a live defect.)"
+    }
+  ]
+}

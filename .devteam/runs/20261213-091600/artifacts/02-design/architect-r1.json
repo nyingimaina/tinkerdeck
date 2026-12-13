@@ -1,0 +1,140 @@
+{
+  "summary": "R5-R7 are a frontend-only presentation change to the existing explorer tree; no core, API, permission or dependency change is involved (CSP stays as it is). In src/features/apps/Sidebar.module.css the decorative border-left on .filesBody is deleted and margin-left: 18px is kept, so both workspace trees and the Home tree lose the guide line. In src/features/explorer/ExplorerPanel.tsx the wrapping five-button toolbar and the header's Up / Show hidden buttons are removed; the header now holds the existing context/slash/folder spans plus one new ExplorerActionsMenu component. That component copies the in-house UtilitiesMenu pattern (a horizontal-ellipsis trigger with aria-haspopup/aria-expanded, a role=menu popup, close on Escape and outside click, trailing check mark, menu items as buttons) rather than adding jattac.libs.web.overflow-menu, and it keeps the same useExplorer/useExplorerOps actions and disabled rules. ExplorerPanel.module.css drops the toolbar rules and restyles the existing spans into a Finder-style title: .folder primary (12.5px, var(--text), medium), .context a quiet 11px var(--muted) prefix, the slash softly dimmed, the title still flex:1 with per-part ellipsis. The right-click ExplorerContextMenu is left untouched. Existing tests that click the old buttons are updated to open the ellipsis menu first; raw-CSS style tests pin the removed border and the new header type. The menu renders only while open and adds document listeners only while open, so its cost is constant and independent of file count; nothing new is read, stored or polled.",
+  "impact": {
+    "touches": [
+      "src/features/explorer/ExplorerPanel.tsx (remove header Up/Show hidden and the five-button toolbar, render the ellipsis menu)",
+      "src/features/explorer/ExplorerPanel.module.css (delete toolbar rules, Finder-style title)",
+      "src/features/apps/Sidebar.module.css (delete .filesBody border-left, keep margin-left: 18px)",
+      "src/features/explorer/ExplorerPanel.test.tsx (open the ellipsis menu before choosing file actions; header tests)",
+      "src/features/apps/Sidebar.tabs.test.tsx (pin no border-left and the 18px indent)",
+      "src/App.explorer.test.tsx (open the ellipsis menu in the rename/delete integration tests)"
+    ],
+    "reuses": [
+      "src/features/apps/UtilitiesMenu.tsx pattern: ellipsis trigger with aria-haspopup/aria-expanded, role=menu popup, Escape and outside-click close, trailing check mark",
+      "src/features/explorer/useExplorer.ts: canGoUp, up, showHidden, setShowHidden",
+      "src/features/explorer/useExplorerOps.ts: createFile, createFolder, rename, move, remove and busy/error state",
+      "src/features/explorer/ExplorerContextMenu.tsx (unchanged; still owns the right-click actions)",
+      "existing theme tokens, 28px rows and per-part ellipsis in ExplorerPanel.module.css"
+    ],
+    "adds": [
+      "src/features/explorer/ExplorerActionsMenu.tsx (one horizontal-ellipsis menu for Up, Show hidden, New file, New folder, Rename, Move, Delete)",
+      "src/features/explorer/ExplorerActionsMenu.module.css (trigger/popup styling sized to fit the 180px minimum sidebar)",
+      "src/features/explorer/ExplorerActionsMenu.test.tsx (open/close, item list, toggle state, disabled rules)",
+      "src/features/explorer/ExplorerPanel.styles.test.ts (raw-CSS assertions for R5/R7)"
+    ]
+  },
+  "scope": [
+    "src/features/explorer/ExplorerPanel.tsx",
+    "src/features/explorer/ExplorerPanel.module.css",
+    "src/features/explorer/ExplorerActionsMenu.tsx",
+    "src/features/explorer/ExplorerActionsMenu.module.css",
+    "src/features/explorer/ExplorerActionsMenu.test.tsx",
+    "src/features/explorer/ExplorerPanel.test.tsx",
+    "src/features/explorer/ExplorerPanel.styles.test.ts",
+    "src/features/apps/Sidebar.module.css",
+    "src/features/apps/Sidebar.tabs.test.tsx",
+    "src/App.explorer.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "ExplorerPanel",
+      "path": "src/features/explorer/ExplorerPanel.tsx",
+      "requirements": ["R6", "R7"]
+    },
+    {
+      "name": "ExplorerActionsMenu",
+      "path": "src/features/explorer/ExplorerActionsMenu.tsx",
+      "requirements": ["R6", "A1"]
+    },
+    {
+      "name": "ExplorerActionsMenuStyles",
+      "path": "src/features/explorer/ExplorerActionsMenu.module.css",
+      "requirements": ["R6", "A1"]
+    },
+    {
+      "name": "ExplorerPanelStyles",
+      "path": "src/features/explorer/ExplorerPanel.module.css",
+      "requirements": ["R6", "R7"]
+    },
+    {
+      "name": "SidebarStyles",
+      "path": "src/features/apps/Sidebar.module.css",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "ExplorerActionsMenuTests",
+      "path": "src/features/explorer/ExplorerActionsMenu.test.tsx",
+      "requirements": ["R6", "A2"]
+    },
+    {
+      "name": "ExplorerPanelTests",
+      "path": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": ["R6", "R7", "A2"]
+    },
+    {
+      "name": "ExplorerPanelStylesTests",
+      "path": "src/features/explorer/ExplorerPanel.styles.test.ts",
+      "requirements": ["R5", "R7", "A3", "A4"]
+    },
+    {
+      "name": "SidebarTests",
+      "path": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["R5", "A3"]
+    },
+    {
+      "name": "AppExplorerTests",
+      "path": "src/App.explorer.test.tsx",
+      "requirements": ["R6", "A2"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "The ellipsis menu fits the narrowest sidebar",
+      "why": "At the 180px minimum width the menu must open fully inside the sidebar instead of being clipped by the sidebar's overflow, or the seven actions would not all be reachable.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["ui"],
+      "acceptance": [
+        "At a 180px sidebar the ellipsis menu opens with its right edge at the trigger and every item visible and reachable.",
+        "Opening the menu never widens, scrolls sideways or clips the tree column."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Existing action tests drive the menu",
+      "why": "The old tests click toolbar buttons that no longer exist, so they must open the ellipsis menu first or the suite fails even though the actions still work.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Every New file, New folder, Rename, Move, Delete, Up and Show hidden test opens the ellipsis menu before choosing the action.",
+        "No test targets a removed toolbar button or the old File actions toolbar role."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "A style test pins the removed line and kept indent",
+      "why": "The window test renderer paints no CSS, so only a raw-stylesheet test can prove the decorative line stays gone while the 18px indent remains.",
+      "parent": "R5",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "The test fails if .filesBody regains a border-left.",
+        "The test fails if .filesBody's margin-left stops being 18px."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "A style test pins the Finder-style header type",
+      "why": "The Finder look is visual, so a raw-stylesheet test is the only way to keep the folder name primary at about 12.5px and the context a muted 11px prefix.",
+      "parent": "R7",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "The test fails if .folder stops being about 12.5px, medium weight, in var(--text).",
+        "The test fails if .context stops being about 11px in var(--muted), or if .title returns to all-caps letter-spaced 11px styling."
+      ]
+    }
+  ]
+}

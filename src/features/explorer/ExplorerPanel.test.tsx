@@ -170,19 +170,23 @@ describe("ExplorerPanel", () => {
     expect(screen.getByText(".vscode")).toBeInTheDocument();
   });
 
-  it("R2 Show hidden turns the hidden names on and off again", async () => {
+  it("R6 Show hidden still toggles from the menu and marks its state with a check mark", async () => {
     api.list.mockResolvedValue(listing(ROOT, []));
     renderPanel();
     await flush();
 
-    await userEvent.click(screen.getByRole("button", { name: "Show hidden" }));
+    await userEvent.click(screen.getByRole("button", { name: "File actions" }));
+    const off = screen.getByRole("menuitem", { name: "Show hidden" });
+    expect(off).not.toHaveTextContent("✓");
+    await userEvent.click(off);
     await flush();
-    expect(screen.getByRole("button", { name: "Hide hidden" })).toHaveAttribute("aria-pressed", "true");
     expect(api.list).toHaveBeenCalledWith(ROOT, true);
 
-    await userEvent.click(screen.getByRole("button", { name: "Hide hidden" }));
+    await userEvent.click(screen.getByRole("button", { name: "File actions" }));
+    const on = screen.getByRole("menuitem", { name: "Show hidden" });
+    expect(on).toHaveTextContent("✓");
+    await userEvent.click(on);
     await flush();
-    expect(screen.getByRole("button", { name: "Show hidden" })).toHaveAttribute("aria-pressed", "false");
     expect(api.list).toHaveBeenLastCalledWith(ROOT, false);
   });
 
@@ -246,16 +250,18 @@ describe("ExplorerPanel", () => {
     expect(ed.pickOpenPaths).not.toHaveBeenCalled(); // the explorer does not open a second picker
   });
 
-  it("R5 a Misc root offers Up that climbs to the drive list", async () => {
+  it("R5 a Misc root offers Up in the menu that climbs to the drive list", async () => {
     api.list.mockImplementation(async (path: string) => listing(path, path === "C:\\Users" ? [folder("me")] : []));
     renderPanel({ root: "C:\\Users", source: "misc" });
     await flush();
 
-    await userEvent.click(screen.getByRole("button", { name: "Up" }));
+    await userEvent.click(screen.getByRole("button", { name: "File actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Up" }));
     await flush();
     expect(api.list).toHaveBeenLastCalledWith("C:\\", false);
 
-    await userEvent.click(screen.getByRole("button", { name: "Up" }));
+    await userEvent.click(screen.getByRole("button", { name: "File actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Up" }));
     await flush();
     expect(screen.getByText("C:")).toBeInTheDocument();
     expect(screen.getByText("D:")).toBeInTheDocument();
@@ -265,10 +271,11 @@ describe("ExplorerPanel", () => {
     expect(api.list).toHaveBeenLastCalledWith("C:\\", false);
   });
 
-  it("R4 an app root offers no Up, so the top folder stays the app root", async () => {
+  it("R4 an app root offers no Up in the menu, so the top folder stays the app root", async () => {
     renderPanel({ root: ROOT, source: "workspace" });
     await flush();
-    expect(screen.queryByRole("button", { name: "Up" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "File actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Up" })).toBeNull();
   });
 
   it("R4 switching the selected app or tab changes the root without touching any tab", async () => {
@@ -295,17 +302,20 @@ describe("ExplorerPanel", () => {
     await flush();
 
     expect(api.list).toHaveBeenCalledWith("C:\\Users\\me", false);
-    expect(screen.getByRole("button", { name: "Up" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "File actions" }));
+    expect(screen.getByRole("menuitem", { name: "Up" })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Up" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Up" }));
     await flush();
     expect(api.list).toHaveBeenLastCalledWith("C:\\Users", false);
 
-    await userEvent.click(screen.getByRole("button", { name: "Up" }));
+    await userEvent.click(screen.getByRole("button", { name: "File actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Up" }));
     await flush();
     expect(api.list).toHaveBeenLastCalledWith("C:\\", false);
 
-    await userEvent.click(screen.getByRole("button", { name: "Up" }));
+    await userEvent.click(screen.getByRole("button", { name: "File actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Up" }));
     await flush();
     expect(api.drives).toHaveBeenCalled();
     expect(screen.getByText("C:")).toBeInTheDocument();
@@ -317,7 +327,8 @@ describe("ExplorerPanel", () => {
     await flush();
 
     expect(screen.getByText(/This folder can't be read\./)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Show hidden" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "File actions" }));
+    expect(screen.getByRole("menuitem", { name: "Show hidden" })).toBeInTheDocument();
   });
 
   it("A1 with no root it shows a hint and asks the core for nothing", async () => {
@@ -366,14 +377,15 @@ describe("the Files header names the context (R6)", () => {
     expect(within(filesRegion()).getByText("me")).toBeInTheDocument();
   });
 
-  it("R6: a very long context and folder are truncated, keep Up and Show hidden, and show full text on hover", async () => {
+  it("R6: a very long context and folder are truncated, keep Up and Show hidden in the menu, and show full text on hover", async () => {
     const app = "A".repeat(120);
     const folder = "B".repeat(120);
     renderPanel({ root: `C:\\${folder}`, source: "misc", context: app });
     await flush();
 
-    expect(screen.getByRole("button", { name: "Up" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Show hidden" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "File actions" }));
+    expect(screen.getByRole("menuitem", { name: "Up" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Show hidden" })).toBeInTheDocument();
     expect(screen.getByTitle(`${app} / C:\\${folder}`)).toBeInTheDocument();
     expect(within(filesRegion()).getByText(app)).toBeInTheDocument();
     expect(within(filesRegion()).getByText(folder)).toBeInTheDocument();
@@ -385,10 +397,27 @@ describe("the Files header names the context (R6)", () => {
     expect(within(filesRegion()).getByText("Misc")).toBeInTheDocument();
     expect(within(filesRegion()).getByText("D:")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Up" }));
+    await userEvent.click(screen.getByRole("button", { name: "File actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Up" }));
     await flush();
     expect(within(filesRegion()).getByText("Misc")).toBeInTheDocument();
     expect(within(filesRegion()).getByText("Drives")).toBeInTheDocument();
+  });
+
+  it("R7: the header keeps the folder title and muted context in one row beside the ellipsis trigger, for a workspace and Home", async () => {
+    let view = renderPanel({ context: "Qonsol" });
+    await flush();
+    let header = within(filesRegion()).getByText("Qonsol").closest("header")!;
+    expect(within(header).getByText("proj")).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: "File actions" })).toBeInTheDocument();
+    view.unmount();
+
+    api.list.mockResolvedValue(listing("C:\\Users\\me", []));
+    view = renderPanel({ root: "C:\\Users\\me", source: "home", context: "Home" });
+    await flush();
+    header = within(filesRegion()).getByText("Home").closest("header")!;
+    expect(within(header).getByText("me")).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: "File actions" })).toBeInTheDocument();
   });
 
   it("R6: with no root or no context it keeps today's Files wording and invents no context", async () => {
@@ -505,17 +534,36 @@ function renderOps(editor: ExplorerEditorBridge, onOpenFile = vi.fn()) {
 const dialog = () => screen.getByRole("dialog");
 const dragData = () => ({ setData: vi.fn(), getData: vi.fn(), effectAllowed: "", dropEffect: "" });
 
+async function openMenu() {
+  await userEvent.click(screen.getByRole("button", { name: "File actions" }));
+}
+
 async function openRename(name = "a.txt") {
   await userEvent.click(screen.getByTitle(`C:\\proj\\${name}`));
-  await userEvent.click(screen.getByRole("button", { name: "Rename" }));
+  await openMenu();
+  await userEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
 }
 
 async function openDelete(name = "a.txt") {
   await userEvent.click(screen.getByTitle(`C:\\proj\\${name}`));
-  await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+  await openMenu();
+  await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
 }
 
 describe("ExplorerPanel file operations", () => {
+  it("A2: the actions are reached only through the ellipsis menu, never a toolbar", async () => {
+    api.list.mockResolvedValue(listing(ROOT, []));
+    renderOps(makeEditor());
+    await flush();
+
+    expect(screen.queryByRole("toolbar", { name: "File actions" })).toBeNull();
+    await openMenu();
+    for (const name of ["New file", "New folder", "Rename", "Move", "Delete", "Show hidden"]) {
+      expect(screen.getByRole("menuitem", { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("menuitem", { name: "Up" })).toBeNull();
+  });
+
   it("R9 creates a new file in the current folder and leaves it unopened in the editor", async () => {
     api.list.mockResolvedValue(listing(ROOT, []));
     api.create.mockResolvedValue("C:\\proj\\new.txt");
@@ -523,7 +571,8 @@ describe("ExplorerPanel file operations", () => {
     const { onOpenFile } = renderOps(editor);
     await flush();
 
-    await userEvent.click(screen.getByRole("button", { name: "New file" }));
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: "New file" }));
     await userEvent.type(within(dialog()).getByLabelText("Name"), "new.txt");
     await userEvent.click(within(dialog()).getByRole("button", { name: "Create" }));
 
@@ -539,7 +588,8 @@ describe("ExplorerPanel file operations", () => {
     renderOps(makeEditor());
     await flush();
 
-    await userEvent.click(screen.getByRole("button", { name: "New folder" }));
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: "New folder" }));
     await userEvent.type(within(dialog()).getByLabelText("Name"), "src");
     await userEvent.click(within(dialog()).getByRole("button", { name: "Create" }));
 
@@ -583,9 +633,10 @@ describe("ExplorerPanel file operations", () => {
     await userEvent.click(within(dialog()).getByRole("button", { name: "Rename" }));
     await waitFor(() => expect(api.rename).toHaveBeenCalledWith("C:\\proj\\a.txt", "b.txt"));
 
-    await waitFor(() => expect(screen.getByRole("button", { name: "Move" })).toBeDisabled());
-    expect(screen.getByRole("button", { name: "Rename" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
+    await openMenu();
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Move" })).toBeDisabled());
+    expect(screen.getByRole("menuitem", { name: "Rename" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toBeDisabled();
     expect(tauri.pickFolder).not.toHaveBeenCalled();
     expect(api.move).not.toHaveBeenCalled();
   });
@@ -600,9 +651,10 @@ describe("ExplorerPanel file operations", () => {
     await userEvent.click(within(dialog()).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith("C:\\proj\\a.txt"));
 
-    await waitFor(() => expect(screen.getByRole("button", { name: "Rename" })).toBeDisabled());
-    expect(screen.getByRole("button", { name: "Move" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
+    await openMenu();
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Rename" })).toBeDisabled());
+    expect(screen.getByRole("menuitem", { name: "Move" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toBeDisabled();
   });
 
   it("R9 renames a folder through the same one operation path", async () => {
@@ -614,7 +666,8 @@ describe("ExplorerPanel file operations", () => {
     await flush();
 
     await userEvent.click(screen.getByTitle("C:\\proj\\lib"));
-    await userEvent.click(screen.getByRole("button", { name: "Rename" }));
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
     const input = within(dialog()).getByLabelText("Name");
     await userEvent.clear(input);
     await userEvent.type(input, "lib2");
@@ -650,7 +703,8 @@ describe("ExplorerPanel file operations", () => {
     await flush();
 
     await userEvent.click(screen.getByTitle("C:\\proj\\lib"));
-    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(within(dialog()).getByText("Everything inside this folder goes with it.")).toBeInTheDocument();
   });
 
@@ -685,7 +739,8 @@ describe("ExplorerPanel file operations", () => {
     await flush();
 
     await userEvent.click(screen.getByTitle("C:\\proj\\a.txt"));
-    await userEvent.click(screen.getByRole("button", { name: "Move" }));
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Move" }));
     await waitFor(() => expect(api.move).toHaveBeenCalledWith("C:\\proj\\a.txt", "C:\\proj\\lib"));
   });
 
@@ -745,7 +800,8 @@ describe("ExplorerPanel file operations", () => {
     renderOps(makeEditor());
     await flush();
 
-    await userEvent.click(screen.getByRole("button", { name: "New file" }));
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: "New file" }));
     await userEvent.type(within(dialog()).getByLabelText("Name"), "new.txt");
     await userEvent.click(within(dialog()).getByRole("button", { name: "Create" }));
 
@@ -765,12 +821,14 @@ describe("ExplorerPanel file operations", () => {
     renderOps(makeEditor());
     await flush();
 
-    await userEvent.click(screen.getByRole("button", { name: "New file" }));
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: "New file" }));
     await userEvent.type(within(dialog()).getByLabelText("Name"), "new.txt");
     await userEvent.click(within(dialog()).getByRole("button", { name: "Create" }));
 
     expect(screen.getByRole("status")).toHaveTextContent("Working…");
-    expect(screen.getByRole("button", { name: "New file" })).toBeDisabled();
+    await openMenu();
+    expect(screen.getByRole("menuitem", { name: "New file" })).toBeDisabled();
 
     await act(async () => {
       release("C:\\proj\\new.txt");
@@ -786,7 +844,8 @@ describe("ExplorerPanel file operations", () => {
     renderOps(makeEditor());
     await flush();
 
-    await userEvent.click(screen.getByRole("button", { name: "New file" }));
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: "New file" }));
     await userEvent.type(within(dialog()).getByLabelText("Name"), "new.txt");
     await userEvent.click(within(dialog()).getByRole("button", { name: "Create" }));
 
@@ -799,7 +858,8 @@ describe("ExplorerPanel file operations", () => {
     renderOps(makeEditor());
     await flush();
 
-    await userEvent.click(screen.getByRole("button", { name: "New file" }));
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: "New file" }));
     await userEvent.click(within(dialog()).getByRole("button", { name: "Create" }));
     expect(screen.getByRole("alert")).toHaveTextContent("A name is required.");
 
@@ -833,7 +893,8 @@ describe("ExplorerPanel file operations", () => {
     await flush();
 
     await userEvent.click(screen.getByTitle("C:\\proj\\lib"));
-    await userEvent.click(screen.getByRole("button", { name: "Move" }));
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Move" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/moved into itself/));
     expect(api.move).not.toHaveBeenCalled();
   });

@@ -299,13 +299,13 @@
     },
     {
       "id": "A1",
-      "text": "Keyboard-operable sidebar resize handle. A person who cannot use a mouse must still be able to resize the sidebar, so the handle is focusable, named, and changes the width with the arrow keys and Home/End within 180-600px.",
+      "text": "The ellipsis menu fits the narrowest sidebar. At the 180px minimum width the menu must open fully inside the sidebar instead of being clipped by the sidebar\u0027s overflow, or the seven actions would not all be reachable.",
       "acceptance": [
-        "The handle is reachable in the tab order, announces itself as a vertical separator with the current width and the 180-600px bounds, and shows a visible focus ring.",
-        "ArrowRight/ArrowLeft widen or narrow by a fixed step inside 180-600px; Home goes to 180px and End to 600px, and the chosen width is remembered like a drag."
+        "At a 180px sidebar the ellipsis menu opens with its right edge at the trigger and every item visible and reachable.",
+        "Opening the menu never widens, scrolls sideways or clips the tree column."
       ],
-      "rationale": "A person who cannot use a mouse must still be able to resize the sidebar, so the handle is focusable, named, and changes the width with the arrow keys and Home/End within 180-600px.",
-      "derivedFrom": "R3",
+      "rationale": "At the 180px minimum width the menu must open fully inside the sidebar instead of being clipped by the sidebar\u0027s overflow, or the seven actions would not all be reachable.",
+      "derivedFrom": "R6",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],
@@ -313,13 +313,13 @@
     },
     {
       "id": "A2",
-      "text": "Bounded minimum height for the open tree. On a short window the open tree keeps a readable height instead of collapsing to nothing, and the sidebar panel scrolls so the rest of its sections stay reachable.",
+      "text": "Existing action tests drive the menu. The old tests click toolbar buttons that no longer exist, so they must open the ellipsis menu first or the suite fails even though the actions still work.",
       "acceptance": [
-        "The growing Files group has a 200px floor, so on a window too short for the tree plus the other rows the tree keeps the floor and the sidebar panel scrolls to the remaining rows.",
-        "When the window is tall enough the tree takes all remaining height with no extra inner or outer scrollbar caused by the change."
+        "Every New file, New folder, Rename, Move, Delete, Up and Show hidden test opens the ellipsis menu before choosing the action.",
+        "No test targets a removed toolbar button or the old File actions toolbar role."
       ],
-      "rationale": "On a short window the open tree keeps a readable height instead of collapsing to nothing, and the sidebar panel scrolls so the rest of its sections stay reachable.",
-      "derivedFrom": "R1",
+      "rationale": "The old tests click toolbar buttons that no longer exist, so they must open the ellipsis menu first or the suite fails even though the actions still work.",
+      "derivedFrom": "R6",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],
@@ -327,13 +327,13 @@
     },
     {
       "id": "A3",
-      "text": "Characterization tests for the merged sidebar before changing it. The sidebar\u0027s current Files-row behaviour is already in production, so its existing behaviour is frozen by tests before the growth and single-open changes land (USR-004).",
+      "text": "A style test pins the removed line and kept indent. The window test renderer paints no CSS, so only a raw-stylesheet test can prove the decorative line stays gone while the 18px indent remains.",
       "acceptance": [
-        "Tests cover that a Files row starts collapsed, mounts its tree on first expand, stays mounted while hidden, and that Home stays the first row and unrelated localStorage keys (including td.sidebarWidth before any drag) are untouched.",
-        "Those tests pass before the behaviour change and keep passing after it, with only the deliberately changed multi-open expectations updated."
+        "The test fails if .filesBody regains a border-left.",
+        "The test fails if .filesBody\u0027s margin-left stops being 18px."
       ],
-      "rationale": "The sidebar\u0027s current Files-row behaviour is already in production, so its existing behaviour is frozen by tests before the growth and single-open changes land (USR-004).",
-      "derivedFrom": "R4",
+      "rationale": "The window test renderer paints no CSS, so only a raw-stylesheet test can prove the decorative line stays gone while the 18px indent remains.",
+      "derivedFrom": "R5",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],
@@ -341,13 +341,13 @@
     },
     {
       "id": "A4",
-      "text": "Collapse all keeps single-open when it expands again. Collapse all\u0027s second activation currently reopens every mounted Files row, which would break the one-open rule the moment a user has visited several folders.",
+      "text": "A style test pins the Finder-style header type. The Finder look is visual, so a raw-stylesheet test is the only way to keep the folder name primary at about 12.5px and the context a muted 11px prefix.",
       "acceptance": [
-        "After Collapse all, activating it again reopens only the most recently used mounted Files row (or none when nothing was mounted), leaving at most one tree open.",
-        "Rows that are not reopened stay mounted and hidden, so opening one of them later shows its cached files without re-reading the folder."
+        "The test fails if .folder stops being about 12.5px, medium weight, in var(--text).",
+        "The test fails if .context stops being about 11px in var(--muted), or if .title returns to all-caps letter-spaced 11px styling."
       ],
-      "rationale": "Collapse all\u0027s second activation currently reopens every mounted Files row, which would break the one-open rule the moment a user has visited several folders.",
-      "derivedFrom": "R4",
+      "rationale": "The Finder look is visual, so a raw-stylesheet test is the only way to keep the folder name primary at about 12.5px and the context a muted 11px prefix.",
+      "derivedFrom": "R7",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],

@@ -207,6 +207,27 @@ describe("the single pane's layout (R1)", () => {
   });
 });
 
+// Both the workspace explorer and the Home explorer mount inside .filesBody (SidebarWorkspaces.tsx),
+// so asserting the wrapper's raw styles proves the guide line is gone for both (R5).
+describe("the Files tree's left guide line (R5, A3)", () => {
+  it("R5: the tree body draws no left border and keeps its 18px indent", () => {
+    const body = block(sidebarCss, ".filesBody");
+    expect(body).not.toMatch(/border-left\s*:/);
+    expect(declaration(body, "margin-left")).toBe("18px");
+    // Deep nesting stays readable through the child indent, not a guide line.
+    expect(declaration(block(cssModule("src/features/explorer/ExplorerPanel.module.css"), ".children"), "padding-left")).toBe(
+      "14px",
+    );
+  });
+
+  it("A3: the test fails if the removed line returns or the indent changes", () => {
+    const body = block(sidebarCss, ".filesBody");
+    expect(declaration(body, "border-left")).toBe("");
+    expect(declaration(body, "margin-left")).toBe("18px");
+    expect(declaration(body, "border-left-width")).toBe("");
+  });
+});
+
 describe("the wider sidebar gives names more room (R2)", () => {
   const explorerCss = cssModule("src/features/explorer/ExplorerPanel.module.css");
 

@@ -503,7 +503,8 @@ describe("the explorer's file operations keep the editor tabs in step (R9)", () 
 
     // Select the row (the file is already open, so this only focuses its tab), then rename it.
     await userEvent.click(within(await files()).getByTitle("E:\\q\\a.txt"));
-    await userEvent.click(screen.getByRole("button", { name: "Rename" }));
+    await userEvent.click(screen.getByRole("button", { name: "File actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
     const dialog = await screen.findByRole("dialog", { name: "Rename" });
     const input = within(dialog).getByLabelText("Name");
     await userEvent.clear(input);
@@ -530,7 +531,8 @@ describe("the explorer's file operations keep the editor tabs in step (R9)", () 
     expect(await screen.findByRole("tab", { name: /a\.txt/ })).toBeInTheDocument();
 
     await userEvent.click(within(await files()).getByTitle("E:\\q\\a.txt"));
-    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await userEvent.click(screen.getByRole("button", { name: "File actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete a.txt?" });
     expect(within(dialog).getByText(/Recycle Bin/)).toBeInTheDocument();
     expect(h.ex.remove).not.toHaveBeenCalled();
@@ -733,7 +735,8 @@ describe("the single sidebar pane in the whole window", () => {
     expect(await screen.findByRole("tab", { name: /a\.txt/ })).toBeInTheDocument();
 
     await userEvent.click(within(await filesPanel()).getByTitle("E:\\q\\a.txt"));
-    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await userEvent.click(screen.getByRole("button", { name: "File actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete a.txt?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
 

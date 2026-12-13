@@ -19,6 +19,7 @@ import { detectKind } from "../../state/fileKinds";
 import { nameFromPath, type AppDef } from "../../state/model";
 import { useExplorer, type ExplorerLevelState } from "./useExplorer";
 import { useExplorerOps, type ExplorerEditorBridge } from "./useExplorerOps";
+import { ExplorerActionsMenu } from "./ExplorerActionsMenu";
 import { ExplorerDialogs } from "./ExplorerDialogs";
 import { ExplorerContextMenu } from "./ExplorerContextMenu";
 import { parentFolder, type ExplorerRootSource } from "./root";
@@ -411,66 +412,22 @@ export function ExplorerPanel({
           ) : null}
           <span className={styles.folder}>{folderName}</span>
         </span>
-        {X.canGoUp && (
-          <button type="button" className={styles.action} onClick={X.up} title="Go up one folder (to the drives at the top)">
-            Up
-          </button>
-        )}
-        <button
-          type="button"
-          className={styles.action}
-          aria-pressed={X.showHidden}
-          onClick={() => X.setShowHidden(!X.showHidden)}
-          title="Show or hide node_modules, .git, target and dist"
-        >
-          {X.showHidden ? "Hide hidden" : "Show hidden"}
-        </button>
+        <ExplorerActionsMenu
+          interactive={interactive}
+          busy={ops.busy}
+          canGoUp={X.canGoUp}
+          showHidden={X.showHidden}
+          hasTargetFolder={!!targetFolder}
+          hasSelection={!!selected}
+          onUp={X.up}
+          onToggleHidden={() => X.setShowHidden(!X.showHidden)}
+          onCreateFile={() => targetFolder && ops.createFile(targetFolder)}
+          onCreateFolder={() => targetFolder && ops.createFolder(targetFolder)}
+          onRename={() => selected && ops.rename(selected)}
+          onMove={() => selected && ops.move(selected)}
+          onDelete={() => selected && ops.remove(selected)}
+        />
       </header>
-
-      {interactive && (
-        <div className={styles.toolbar} role="toolbar" aria-label="File actions">
-          <button
-            type="button"
-            className={styles.action}
-            disabled={ops.busy || !targetFolder}
-            onClick={() => targetFolder && ops.createFile(targetFolder)}
-          >
-            New file
-          </button>
-          <button
-            type="button"
-            className={styles.action}
-            disabled={ops.busy || !targetFolder}
-            onClick={() => targetFolder && ops.createFolder(targetFolder)}
-          >
-            New folder
-          </button>
-          <button
-            type="button"
-            className={styles.action}
-            disabled={ops.busy || !selected}
-            onClick={() => selected && ops.rename(selected)}
-          >
-            Rename
-          </button>
-          <button
-            type="button"
-            className={styles.action}
-            disabled={ops.busy || !selected}
-            onClick={() => selected && ops.move(selected)}
-          >
-            Move
-          </button>
-          <button
-            type="button"
-            className={styles.action}
-            disabled={ops.busy || !selected}
-            onClick={() => selected && ops.remove(selected)}
-          >
-            Delete
-          </button>
-        </div>
-      )}
 
       {ops.busy && (
         <p className={styles.status} role="status">

@@ -1,0 +1,96 @@
+{
+  "summary": "Completed the R5-R7 slice. R5: removed the decorative border-left from .filesBody in Sidebar.module.css while keeping margin-left:18px, so both workspace and Home trees (which share the class) lose the guide line. R6: the wrapping toolbar and header Up/Show hidden buttons are gone; ExplorerActionsMenu renders a single horizontal-ellipsis trigger in the header with role=menu and all seven actions (Up only when canGoUp, Show hidden with trailing check mark, disabled rules for busy/no target/no selection, close on Escape/outside click/choose). R7: the header is a Finder-style single line, .folder at 12.5px/500/var(--text), .context at 11px/var(--muted), dimmed slash, per-part ellipsis. Added the R5/A3 raw-stylesheet tests to Sidebar.tabs.test.tsx; the other design parts (ExplorerActionsMenu and its tests, ExplorerPanel changes/tests, ExplorerPanel.styles.test.ts, App.explorer.test.tsx menu-first updates) were already in place and were verified. Lint, build and the targeted suites pass; full vitest run had only unmodified pre-existing failures (App.version.test.tsx expects 2.6.0 but the repo is 3.2.0) and two App.shortcuts timing flakes that pass alone (40/40).",
+  "tests": [
+    {
+      "name": "R5: the tree body draws no left border and keeps its 18px indent",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "A3: the test fails if the removed line returns or the indent changes",
+      "file": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "R5: .filesBody draws no left border and keeps its 18px indent",
+      "file": "src/features/explorer/ExplorerPanel.styles.test.ts",
+      "requirements": ["R5", "A3"]
+    },
+    {
+      "name": "A3: the style test fails if the removed line returns or the indent changes",
+      "file": "src/features/explorer/ExplorerPanel.styles.test.ts",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "A2: the actions are reached only through the ellipsis menu, never a toolbar",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": ["A2", "R6"]
+    },
+    {
+      "name": "R6 Show hidden still toggles from the menu and marks its state with a check mark",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: is hidden until opened and lists all seven actions in order",
+      "file": "src/features/explorer/ExplorerActionsMenu.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: each action runs once and closes the menu",
+      "file": "src/features/explorer/ExplorerActionsMenu.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: Up is absent, not disabled, at a top-level folder",
+      "file": "src/features/explorer/ExplorerActionsMenu.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: Show hidden marks its on state with a trailing check mark",
+      "file": "src/features/explorer/ExplorerActionsMenu.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: busy, no target folder and no selection disable the matching items instead of hiding them",
+      "file": "src/features/explorer/ExplorerActionsMenu.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: closes on Escape and on a click outside, so it never stays open over the tree",
+      "file": "src/features/explorer/ExplorerActionsMenu.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: the tree styles no longer define a wrapping action toolbar",
+      "file": "src/features/explorer/ExplorerPanel.styles.test.ts",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R7: a long folder name truncates with an ellipsis instead of wrapping under the trigger",
+      "file": "src/features/explorer/ExplorerPanel.styles.test.ts",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "R7: the header keeps the folder title and muted context in one row beside the ellipsis trigger, for a workspace and Home",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "R9: renaming an open file from the explorer re-points its tab to the new path",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": ["R6", "A2"]
+    },
+    {
+      "name": "R9: deleting an open file from the explorer closes its tab after one confirmation",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": ["R6", "A2"]
+    },
+    {
+      "name": "R2: a delete that closes an editor tab keeps the workspace's Files row open",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": ["R6", "A2"]
+    }
+  ],
+  "kickbacks": []
+}

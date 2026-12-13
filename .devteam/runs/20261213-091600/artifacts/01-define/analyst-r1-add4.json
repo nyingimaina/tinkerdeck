@@ -1,0 +1,211 @@
+{
+  "summary": "This is revision 2 of 2 of a larger feature (R5 to R7). This is a presentation-only change to Tinkerdeck\u0027s sidebar Files tree, for the desktop user who browses a workspace\u0027s files while working. The sidebar becomes drag-resizable between 180px and 600px with the chosen width remembered across visits, the one open Files tree fills the sidebar\u0027s remaining height, only one Files tree (including Home) stays open at a time, the decorative 1px left guide line is removed while the 18px indent stays, the seven tree controls move from a wrapping toolbar into a single horizontal-ellipsis menu, and the header becomes a Finder-style title with the folder name primary and the context a muted prefix. No file operation, no file-system access and no quick-open or git view changes.",
+  "requirements": [
+    {
+      "id": "R5",
+      "text": "The Files tree must no longer draw the 1px vertical border line down its left edge; the line is removed for both workspace trees and the Home tree, while the existing 18px left indent is kept so hierarchy stays readable.",
+      "acceptance": [
+        "No vertical border line is visible along the left edge of an open workspace Files tree or the Home tree",
+        "The tree\u0027s rows, nesting and text stay readable and correctly aligned after the line is removed, with the 18px left indent unchanged"
+      ],
+      "rationale": "The developer called the line ugly; it is a purely decorative border on the tree body with nothing depending on it, so it can be removed without changing the tree\u0027s behaviour, and the developer confirmed the 18px indent stays.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Deeply nested folders still show their hierarchy clearly with the line gone and the 18px indent kept",
+        "The Home tree loses the line as well, not just workspace trees"
+      ],
+      "pitfalls": [
+        "Removing the line must not shift or clip the tree\u0027s rows or make file names any harder to read",
+        "Removing the decorative line must not accidentally remove or change the 18px left indent"
+      ],
+      "rules": [
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "Files tree left indent",
+          "attribute": "width",
+          "op": "equals",
+          "value": "18",
+          "unit": "px",
+          "scope": ""
+        },
+        {
+          "subject": "Files tree left border",
+          "attribute": "width",
+          "op": "equals",
+          "value": "0",
+          "unit": "px",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "The Files tree must replace its always-on action buttons (New file, New folder, Rename, Move and Delete) and its Up and Show hidden controls with a single horizontal-ellipsis menu trigger in the tree header, so the tree spends no vertical space on a wrapping button row while all seven actions remain reachable from the menu.",
+      "acceptance": [
+        "Opening the Files tree shows the folder title and a single horizontal-ellipsis trigger in the header, with no wrapping row of buttons above the file rows, and the rows begin right under the title",
+        "Opening the horizontal-ellipsis menu lists New file, New folder, Rename, Move, Delete, Up and Show hidden, and each performs the same action it did as a toolbar control",
+        "Up appears in the menu only when the tree can climb to a parent folder, and Show hidden remains a toggle whose on/off state is visible in the menu",
+        "Actions that were disabled while the tree is busy, when nothing is selected or when there is no target folder appear disabled in the menu instead of disappearing",
+        "The menu closes on Escape or a click outside it"
+      ],
+      "rationale": "The always-on action buttons wrap to two or three lines in a 240px sidebar and eat space before the first file, so consolidating the tree\u0027s controls into a single horizontal-ellipsis trigger takes that space back while keeping every action, including Up and Show hidden, which the developer asked for explicitly.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "At a top-level folder Up is absent from the menu rather than shown disabled, matching today\u0027s behaviour",
+        "Show hidden still shows and hides hidden files when toggled from the menu and marks its current state (for example with a trailing check mark when hidden files are shown)",
+        "The menu does not stay open while the user works in the tree",
+        "A workspace with many files shows more rows without scrolling because the toolbar no longer wraps to two or three lines"
+      ],
+      "pitfalls": [
+        "Moving an action into the menu must not drop it or change what it does; all seven must remain reachable and behave as before",
+        "The existing right-click context menu keeps its actions; the horizontal-ellipsis menu must not remove or conflict with them",
+        "The menu must work without the jattac.libs.web.overflow-menu package, which is unusable here, so no new dependency is added",
+        "The header must still show the folder title, and the rows must start under the header rather than under a leftover toolbar"
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-006",
+        "PERF-001",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "Files tree menu actions",
+          "attribute": "count",
+          "op": "equals",
+          "value": "7",
+          "unit": "actions",
+          "scope": ""
+        },
+        {
+          "subject": "Files tree always-visible action row",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "0",
+          "unit": "rows",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "The Files tree header must become a Finder-style title: the folder name is the primary title in sentence case at about 12.5px in the normal text colour with a medium weight, while the app/context that precedes it is a quiet muted prefix at about 11px, with the slash between them softly dimmed or dropped. The header stays a single line beside the horizontal-ellipsis trigger and applies to both workspace trees and the Home tree.",
+      "acceptance": [
+        "Opening a Files tree shows the folder name as the prominent title in sentence case, with the context as a smaller, quieter muted prefix before it, instead of today\u0027s 11px all-caps letter-spaced label",
+        "The folder title is about 12.5px in a medium weight in the normal text colour, the context about 11px muted, and any slash between them is softly dimmed or absent",
+        "The header still shows the same folder information beside the horizontal-ellipsis trigger at the right, the file rows still begin right under it, and the existing header-content tests still pass because they check the words rather than the styling"
+      ],
+      "rationale": "The developer called the header text ugly and asked for polish, an applesque look and a Finder-style title with the folder name primary and the context a quiet prefix; nothing tests that styling, so it can change safely in the same pass as the menu.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A long folder name truncates cleanly with an ellipsis instead of wrapping or overlapping the horizontal-ellipsis trigger",
+        "The Home tree header gets the same Finder-style treatment even though its context text differs from a workspace header",
+        "The folder name and the muted context stay visually distinct and legible at both the narrowest (180px) and widest (600px) sidebar width"
+      ],
+      "pitfalls": [
+        "Restyling must not remove the folder information or the menu trigger, or break the tests that assert the header words",
+        "Polishing the header must not reintroduce vertical bulk that eats the space freed by removing the toolbar in R6",
+        "Dropping the slash must not run the context and folder name together into one unreadable phrase"
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "Files tree folder title",
+          "attribute": "font size",
+          "op": "equals",
+          "value": "12.5",
+          "unit": "px",
+          "scope": ""
+        },
+        {
+          "subject": "Files tree context prefix",
+          "attribute": "font size",
+          "op": "equals",
+          "value": "11",
+          "unit": "px",
+          "scope": ""
+        },
+        {
+          "subject": "Files tree folder title",
+          "attribute": "text case",
+          "op": "equals",
+          "value": "sentence case",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "text": "The ellipsis menu fits the narrowest sidebar. At the 180px minimum width the menu must open fully inside the sidebar instead of being clipped by the sidebar\u0027s overflow, or the seven actions would not all be reachable.",
+      "acceptance": [
+        "At a 180px sidebar the ellipsis menu opens with its right edge at the trigger and every item visible and reachable.",
+        "Opening the menu never widens, scrolls sideways or clips the tree column."
+      ],
+      "rationale": "At the 180px minimum width the menu must open fully inside the sidebar instead of being clipped by the sidebar\u0027s overflow, or the seven actions would not all be reachable.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Existing action tests drive the menu. The old tests click toolbar buttons that no longer exist, so they must open the ellipsis menu first or the suite fails even though the actions still work.",
+      "acceptance": [
+        "Every New file, New folder, Rename, Move, Delete, Up and Show hidden test opens the ellipsis menu before choosing the action.",
+        "No test targets a removed toolbar button or the old File actions toolbar role."
+      ],
+      "rationale": "The old tests click toolbar buttons that no longer exist, so they must open the ellipsis menu first or the suite fails even though the actions still work.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "A style test pins the removed line and kept indent. The window test renderer paints no CSS, so only a raw-stylesheet test can prove the decorative line stays gone while the 18px indent remains.",
+      "acceptance": [
+        "The test fails if .filesBody regains a border-left.",
+        "The test fails if .filesBody\u0027s margin-left stops being 18px."
+      ],
+      "rationale": "The window test renderer paints no CSS, so only a raw-stylesheet test can prove the decorative line stays gone while the 18px indent remains.",
+      "derivedFrom": "R5",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A4",
+      "text": "A style test pins the Finder-style header type. The Finder look is visual, so a raw-stylesheet test is the only way to keep the folder name primary at about 12.5px and the context a muted 11px prefix.",
+      "acceptance": [
+        "The test fails if .folder stops being about 12.5px, medium weight, in var(--text).",
+        "The test fails if .context stops being about 11px in var(--muted), or if .title returns to all-caps letter-spaced 11px styling."
+      ],
+      "rationale": "The Finder look is visual, so a raw-stylesheet test is the only way to keep the folder name primary at about 12.5px and the context a muted 11px prefix.",
+      "derivedFrom": "R7",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

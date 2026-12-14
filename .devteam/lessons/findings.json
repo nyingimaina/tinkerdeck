@@ -2,7 +2,7 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 34,
+      "count": 35,
       "runs": [
         "20261126-075013",
         "20261126-163957",
@@ -19,14 +19,15 @@
         "20261203-120656",
         "20261208-124426",
         "20261213-200625",
-        "20261214-080036"
+        "20261214-080036",
+        "20261214-120610"
       ],
-      "lastDescription": "A window (or local IPC/MCP) caller can make a Commit read and commit files outside the repository through a junction/symlink escape, or commit every file in the tree via a \u0060:(glob)*\u0060 pathspec, so content the developer never selected (potent",
+      "lastDescription": "Confirming Discard on one changed file can silently discard unconfirmed changes in a sibling file whose name matches the path as a glob (e.g. discarding \u0060a[1].txt\u0060 also reverts \u0060a1.txt\u0060), causing data loss and modifying a file the developer",
       "lastFile": "src-tauri/src/git.rs"
     },
     {
       "rule": "USR-006",
-      "count": 11,
+      "count": 12,
       "runs": [
         "20261126-115005",
         "20261127-072115",
@@ -37,10 +38,11 @@
         "20261202-091102",
         "20261203-082226",
         "20261208-184948",
-        "20261213-200625"
+        "20261213-200625",
+        "20261214-120610"
       ],
-      "lastDescription": "R7\u0027s accessibility nonfunctional requirement is unverified: a regression that broke the keyboard order (action -\u003E proposal text -\u003E Accept -\u003E Reject) or removed the live-region roles from the asking/error notices would leave every existing t",
-      "lastFile": "src/features/git/ChangesView.conflict.test.tsx"
+      "lastDescription": "The post-commit Sync offer re-implements the shared Banner component instead of reusing it, duplicating its markup and CSS-module classes to add a disabled state.",
+      "lastFile": "src/features/git/SyncOffer.tsx"
     },
     {
       "rule": "USR-004",
@@ -136,7 +138,7 @@
   "files": [
     {
       "path": "src/App.tsx",
-      "count": 15,
+      "count": 16,
       "runs": [
         "20261125-153618",
         "20261125-202512",
@@ -144,9 +146,10 @@
         "20261127-102350",
         "20261128-090131",
         "20261202-043047",
-        "20261208-124426"
+        "20261208-124426",
+        "20261214-120610"
       ],
-      "lastDescription": "A2 acceptance 2 (deleting a workspace through the existing delete flow removes its browser record and destroys a live webview) has no test: removing the forgetWorkspace call from handleDelete would leave every test green and leak the hidden",
+      "lastDescription": "R15 \u0027While a Git operation is running, Git actions are disabled and a second trigger is ignored\u0027 is not met by the app-level Git actions outside the Git panel.",
       "lastRule": "A2"
     },
     {
@@ -350,23 +353,25 @@
     },
     {
       "path": "src/features/git/HistoryView.tsx",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261129-064257"
+        "20261129-064257",
+        "20261214-120610"
       ],
-      "lastDescription": "A focusable button that does nothing when activated is a dead control: the label looks and reads as actionable, but a click/Enter/Space silently no-ops, and the previous behaviour of clicking a label to expand the commit is gone. Give the l",
+      "lastDescription": "R15 says other Git actions are disabled while a Git operation runs. In the History view they are not: a developer can open Rename, Delete, New branch, New tag or a tag push/delete while a merge or sync is running. Confirming those forms the",
       "lastRule": "USR-006"
     },
     {
       "path": "src-tauri/src/git.rs",
-      "count": 6,
+      "count": 8,
       "runs": [
         "20261129-064257",
         "20261129-085447",
         "20261213-160812",
-        "20261214-080036"
+        "20261214-080036",
+        "20261214-120610"
       ],
-      "lastDescription": "A window (or local IPC/MCP) caller can make a Commit read and commit files outside the repository through a junction/symlink escape, or commit every file in the tree via a \u0060:(glob)*\u0060 pathspec, so content the developer never selected (potent",
+      "lastDescription": "Confirming Discard on one changed file can silently discard unconfirmed changes in a sibling file whose name matches the path as a glob (e.g. discarding \u0060a[1].txt\u0060 also reverts \u0060a1.txt\u0060), causing data loss and modifying a file the developer",
       "lastRule": "USR-003"
     },
     {
@@ -742,11 +747,12 @@
     },
     {
       "path": "src-tauri/tests/git_merge.rs",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261213-160812"
+        "20261213-160812",
+        "20261214-120610"
       ],
-      "lastDescription": "R4\u0027s edge \u0027a path ... that lies outside the repository is refused with a readable message and changes nothing\u0027 is not tested for a resolved (junction/symlink) escape, and Stage/Unstage do not refuse one, so the requirement is not met for th",
+      "lastDescription": "R13 edge \u0027Accepting one file does not write or stage any other conflicted file\u0027 is unproven: no test includes a second conflicted file at either the core or the window, so the \u0027only that file\u0027 acceptance cannot fail if broken.",
       "lastRule": ""
     },
     {
@@ -783,6 +789,24 @@
         "20261213-200625"
       ],
       "lastDescription": "R7\u0027s accessibility nonfunctional requirement is unverified: a regression that broke the keyboard order (action -\u003E proposal text -\u003E Accept -\u003E Reject) or removed the live-region roles from the asking/error notices would leave every existing t",
+      "lastRule": "USR-006"
+    },
+    {
+      "path": "src/state/useGit.ts",
+      "count": 1,
+      "runs": [
+        "20261214-120610"
+      ],
+      "lastDescription": "R15 edge \u0027A proposal for a file that is deleted or resolved while the request runs is discarded when it returns\u0027 is neither implemented nor tested; the returned proposal is shown for a file that is no longer conflicted.",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/git/SyncOffer.tsx",
+      "count": 1,
+      "runs": [
+        "20261214-120610"
+      ],
+      "lastDescription": "The post-commit Sync offer re-implements the shared Banner component instead of reusing it, duplicating its markup and CSS-module classes to add a disabled state.",
       "lastRule": "USR-006"
     }
   ],
@@ -824,7 +848,8 @@
     "20261213-120748",
     "20261213-160812",
     "20261213-200625",
-    "20261214-080036"
+    "20261214-080036",
+    "20261214-120610"
   ],
   "promotionAsked": {}
 }

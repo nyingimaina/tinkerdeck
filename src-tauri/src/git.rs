@@ -911,6 +911,133 @@ pub fn discard_file(dir: &Path, path: &str) -> Result<(), String> {
     }
 }
 
+// ------------------------------------------------------------- conflict resolution
+
+/// A conflicted file's current text is bounded so a huge file is never read into memory for a
+/// Hakiri proposal; a file past this limit is resolved by hand.
+const MAX_CONFLICT_BYTES: u64 = 2 * 1024 * 1024;
+
+/// One conflicted file read for a proposal: its text and a fingerprint of that exact text, so a
+/// proposal is only applied to the same file the developer was shown (R7).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictedFile {
+    pub path: String,
+    pub content: String,
+    /// A stable fingerprint of the bytes read; acceptance compares it to the file on disk.
+    pub digest: String,
+}
+
+/// The typed answer an accepted resolution can give: the file was written and staged, or it
+/// changed on disk after the proposal was made and nothing was written.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum AcceptOutcome {
+    Applied { message: String },
+    Changed { message: String },
+}
+
+/// A stable, dependency-free fingerprint (FNV-1a 64) of the exact bytes read.
+fn content_digest(bytes: &[u8]) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &byte in bytes {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+fn require_conflicted(parsed: &Parsed, path: &str) -> Result<(), String> {
+    if parsed.changes.iter().any(|c| c.path == path && c.conflict) {
+        return Ok(());
+    }
+    if parsed.changes.iter().any(|c| c.path == path) {
+        return Err(format!(
+            "\"{path}\" is not a conflicted file, so there is nothing to resolve with Hakiri."
+        ));
+    }
+    Err(format!("\"{path}\" has no changes to resolve."))
+}
+
+fn read_bounded(target: &Path, path: &str) -> Result<Vec<u8>, String> {
+    let meta = std::fs::metadata(target)
+        .map_err(|e| format!("Could not read \"{path}\" inside the repository: {e}"))?;
+    if meta.len() > MAX_CONFLICT_BYTES {
+        return Err(format!(
+            "\"{path}\" is too large for a Hakiri proposal. Resolve this conflict by hand."
+        ));
+    }
+    let bytes = std::fs::read(target).map_err(|e| format!("Could not read \"{path}\": {e}"))?;
+    if bytes.len() as u64 > MAX_CONFLICT_BYTES {
+        return Err(format!(
+            "\"{path}\" is too large for a Hakiri proposal. Resolve this conflict by hand."
+        ));
+    }
+    Ok(bytes)
+}
+
+/// Read exactly one conflicted file's text with its conflict markers, for a Hakiri proposal.
+///
+/// The path must be a relative path inside the repository and the file must currently be marked
+/// conflicted by git, so a merge that completed cleanly has nothing to propose. Nothing is
+/// written here (R7).
+pub fn read_conflicted_file(dir: &Path, path: &str) -> Result<ConflictedFile, String> {
+    require_change_path(path)?;
+    let parsed = status(dir)?.ok_or_else(|| "This folder is not a git repository.".to_string())?;
+    require_conflicted(&parsed, path)?;
+    let target = resolve_inside(Path::new(&parsed.info.toplevel), path)?;
+    let bytes = read_bounded(&target, path)?;
+    Ok(ConflictedFile {
+        path: path.to_string(),
+        content: String::from_utf8_lossy(&bytes).into_owned(),
+        digest: content_digest(&bytes),
+    })
+}
+
+/// Write and stage a whole-file resolution for exactly one conflicted file (R7).
+///
+/// The file is written only when its bytes still match `expected_digest` from the proposal, so a
+/// file that changed on disk after the proposal is refused unless `force` confirms it again. It
+/// writes and stages that one file and never commits.
+pub fn accept_resolution(
+    dir: &Path,
+    path: &str,
+    content: &str,
+    expected_digest: Option<&str>,
+    force: bool,
+) -> Result<AcceptOutcome, String> {
+    require_change_path(path)?;
+    if content.len() as u64 > MAX_CONFLICT_BYTES {
+        return Err(format!(
+            "\"{path}\" is too large for a Hakiri resolution. Resolve this conflict by hand."
+        ));
+    }
+    let parsed = status(dir)?.ok_or_else(|| "This folder is not a git repository.".to_string())?;
+    require_conflicted(&parsed, path)?;
+    let top = Path::new(&parsed.info.toplevel);
+    let target = resolve_inside(top, path)?;
+    let current = read_bounded(&target, path)?;
+    if !force && expected_digest != Some(content_digest(&current).as_str()) {
+        return Ok(AcceptOutcome::Changed {
+            message: format!(
+                "\"{path}\" changed on disk since the proposal was made. Review the file, then accept again to replace it."
+            ),
+        });
+    }
+    let _g = OpGuard::acquire(&parsed.info.toplevel)?;
+    std::fs::write(&target, content).map_err(|e| format!("Could not write \"{path}\": {e}"))?;
+    let o = run(top, &["add", "--", path], None, TIMEOUT)?;
+    if o.ok {
+        Ok(AcceptOutcome::Applied {
+            message: format!(
+                "Wrote and staged the resolution for \"{path}\". Review it, then commit when ready."
+            ),
+        })
+    } else {
+        Err(git_error(&o))
+    }
+}
+
 // -------------------------------------------------------------- fetch / pull / push
 
 const NET_TIMEOUT: Duration = Duration::from_secs(120);

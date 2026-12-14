@@ -1,0 +1,215 @@
+{
+  "summary": "This is revision 2 of 4 of a larger feature (R5 to R8). Extend the Git panel for a single developer working in their own repository. Right-clicking a commit offers checking it out into detached HEAD; right-clicking a branch or commit offers merging it into the current branch, which fast-forwards when it can and otherwise makes one merge commit (never squash or rebase). A merge that conflicts stops with the merge left in progress; each conflicted file offers Hakiri on request, and the developer can accept, edit or reject a proposed whole-file resolution before anything is committed. Right-clicking a changed file offers Stage, Unstage and a confirmed Discard. A successful commit closes the Git sidebar, and the existing pull-then-push Sync is offered outside the sidebar without running automatically. Separately, the AI tool chosen beside the model is remembered and sent to Hakiri in the form its 0.3.2 contract defines so opencode is actually used, and the app is verified against a real Hakiri 0.3.2 rather than the PowerShell stub. The window half is the Git menus, confirmations, conflict-proposal controls and Sync offer; the core half is the Git operations, repository reads and Hakiri process calls.",
+  "requirements": [
+    {
+      "id": "R5",
+      "text": "The AI tool the developer selects in the Changes view is remembered with the model and sent to Hakiri in the form its 0.3.2 contract defines, so selecting an opencode model makes Hakiri use opencode.",
+      "acceptance": [
+        "A model picked from a tool\u0027s group is remembered together with that tool and still selected after the app is restarted.",
+        "The ask request Hakiri receives carries the selected tool in the form its 0.3.2 contract defines, not only the bare model name.",
+        "With an opencode model selected, a generated commit message is produced by opencode rather than Claude.",
+        "With a Claude model selected, a generated commit message is produced by Claude.",
+        "A blank model choice still means \u0027use Hakiri\u0027s configured default\u0027 and sends no model."
+      ],
+      "rationale": "The developer reported that selecting opencode still makes Hakiri talk to Claude, because the app groups models by tool but saves and sends only the bare model identifier.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Changing the model within the same tool keeps that tool selected.",
+        "A model name that appears under two different tools resolves to the tool of the group the developer picked.",
+        "A typed model identifier that was not picked from a tool\u0027s group has no known tool and is sent as today (model only).",
+        "If 0.3.2 rejects the tool information, the app reports that the selected tool could not be used instead of silently sending only the model."
+      ],
+      "pitfalls": [
+        "The tool must not be lost when the model is chosen, leaving Hakiri to fall back to Claude.",
+        "The app must not send a tool field that real 0.3.2 rejects and then silently drop it; the accepted form must come from the contract.",
+        "The same sending path must be used for merge-conflict proposals."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "Hakiri ask",
+          "attribute": "tool identifier",
+          "op": "must",
+          "value": "be sent with the model in the form Hakiri 0.3.2 accepts",
+          "unit": "",
+          "scope": "commit message and conflict proposal"
+        },
+        {
+          "subject": "Hakiri model choice",
+          "attribute": "blank value",
+          "op": "equals",
+          "value": "Hakiri default",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Hakiri tool and model choice",
+          "attribute": "persistence",
+          "op": "equals",
+          "value": "remembered across restarts",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "The app runs against Hakiri 0.3.2, and a real Hakiri 0.3.2 executable is verified to produce output.",
+      "acceptance": [
+        "When generating a commit message, the app uses the Hakiri 0.3.2 executable found at runtime or chosen in Hakiri settings.",
+        "A verification run with the real 0.3.2 executable, not the PowerShell stub, produces a commit message; with an opencode model selected it uses opencode.",
+        "The way Hakiri 0.3.2 identifies the selected tool is recovered from the published package or contract documentation and written down, not guessed."
+      ],
+      "rationale": "The developer deployed 0.3.2 and asked that the app use it and that a real executable, not the test stub, be proven to write text, including using opencode when selected.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If 0.3.2 is not installed or not configured, the app reports Hakiri as unavailable as it does today and does not fall back to a stub.",
+        "If the published contract cannot be found, the app still runs against the installed 0.3.2 and the missing contract is reported rather than guessed."
+      ],
+      "pitfalls": [
+        "The existing stub-driven tests prove the protocol only and must not be reported as proof that real 0.3.2 works.",
+        "The verification must run where the 0.3.2 executable can actually be installed and executed, not only against the stub."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "Hakiri",
+          "attribute": "version",
+          "op": "equals",
+          "value": "0.3.2",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Hakiri verification",
+          "attribute": "executable",
+          "op": "equals",
+          "value": "real Hakiri 0.3.2, not the PowerShell stub",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "When a merge leaves conflicted files, each conflicted file offers the developer a way to ask Hakiri for a proposed resolution; the proposal is shown and is never applied to the working tree until the developer accepts it.",
+      "acceptance": [
+        "After a merge that conflicts, each conflicted file shows an action to ask Hakiri for a proposed resolution; no proposal request starts on its own.",
+        "Choosing that action for a file sends that file\u0027s content with its conflict markers to Hakiri using the same ask mechanism and prompt cap as commit messages, and shows a loading state for that file.",
+        "For the file asked, the app shows Hakiri\u0027s proposed whole-file resolution and a one-line rationale.",
+        "Nothing is written to the working tree until the developer accepts the proposal for that file.",
+        "The developer can leave a conflicted file without asking Hakiri and resolve it by hand."
+      ],
+      "rationale": "The developer chose Hakiri as the way to resolve merge conflicts. At sign-off they asked that conflicting requirements be settled by the most user-friendly option, so proposals are requested one file at a time on the developer\u0027s request rather than chained automatically: a merge with many conflicts never makes the developer wait or spends AI work on files they prefer to resolve by hand, while every conflicted file still has Hakiri help available.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A merge that completes without conflicts offers no proposal action and never asks Hakiri.",
+        "If Hakiri is unavailable, not ready, fails to answer, or returns empty text, that file\u0027s proposal fails with a message, the conflict remains, and the developer can ask again or resolve by hand.",
+        "Asking for one conflicted file does not send the content of any other conflicted file.",
+        "A proposal for a file that has changed on disk since the request was sent is not applied without the developer confirming again."
+      ],
+      "pitfalls": [
+        "A proposed resolution must not be written into the working tree without the developer\u0027s acceptance.",
+        "A conflicting merge must not be hidden or reported as if it had succeeded cleanly.",
+        "Asking for or accepting a resolution must not commit anything.",
+        "The app must not start a Hakiri request for every conflicted file automatically; that would make a many-file merge wait in a queue and do work the developer did not ask for."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "Hakiri conflict proposal",
+          "attribute": "requested automatically",
+          "op": "equals",
+          "value": "false",
+          "unit": "",
+          "scope": "each conflicted file"
+        },
+        {
+          "subject": "conflict resolution proposal",
+          "attribute": "applied to working tree before acceptance",
+          "op": "equals",
+          "value": "false",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Hakiri prompt",
+          "attribute": "length",
+          "op": "at-most",
+          "value": "200000",
+          "unit": "characters",
+          "scope": "commit message and conflict proposal"
+        },
+        {
+          "subject": "Hakiri conflict reply",
+          "attribute": "format",
+          "op": "equals",
+          "value": "free text with one markdown fence unwrapped",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "A merge fast-forwards when the current branch is simply behind, and creates one merge commit when the histories have diverged and there are no conflicts; no other strategy is used.",
+      "acceptance": [
+        "Merging a branch that is ahead of the current branch with no divergence moves the current branch forward without creating a merge commit.",
+        "Merging a diverged branch with no conflicts creates exactly one merge commit that keeps both histories.",
+        "Squash and rebase never happen.",
+        "Merging something already contained in the current branch reports that it is already up to date and changes nothing."
+      ],
+      "rationale": "The developer wants merge as the separate path for divergence, while pull stays fast-forward-only, and named only fast-forward or a merge commit.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Merging a commit that is an ancestor of the current branch changes nothing and reports it.",
+        "Merging a branch with no new commits creates no empty merge commit."
+      ],
+      "pitfalls": [
+        "A diverged merge must not be refused the way the fast-forward-only pull refuses it.",
+        "A merge must not rewrite or rebase existing commits."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "merge strategy",
+          "attribute": "allowed",
+          "op": "one-of",
+          "value": "fast-forward, merge commit",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "merge",
+          "attribute": "squash or rebase",
+          "op": "must-not",
+          "value": "be used",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

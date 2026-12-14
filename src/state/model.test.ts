@@ -14,6 +14,7 @@ import {
   rollup,
   stateLabel,
   validateApp,
+  type Config,
   type TermState,
 } from "./model";
 
@@ -227,5 +228,32 @@ describe("novice helpers", () => {
     expect(docker).toMatchObject({ command: "docker start pg", stopCommand: "docker stop pg" });
     expect(TEMPLATES.find((t) => t.id === "shell")!.make([]).command).toBe("");
     expect(TEMPLATES.find((t) => t.id === "dotnet")!.make([]).command).toBe("dotnet watch run");
+  });
+});
+
+// The window's config type must match what the core saves under hakiri.commitMessage (R5, A3).
+describe("ConfigTypes (R5)", () => {
+  const base = {
+    version: 2,
+    theme: "dark",
+    shell: "powershell.exe",
+    lastRunning: [],
+    apps: [],
+  };
+
+  it("R5: a saved tool and model load together from hakiri.commitMessage", () => {
+    const loaded = JSON.parse(
+      JSON.stringify({ ...base, hakiri: { commitMessage: { tool: "opencode", model: "opencode/gpt-5" } } }),
+    ) as Config;
+    expect(loaded.hakiri?.commitMessage?.tool).toBe("opencode");
+    expect(loaded.hakiri?.commitMessage?.model).toBe("opencode/gpt-5");
+  });
+
+  it("R5: a typed model with no known tool loads with no tool", () => {
+    const loaded = JSON.parse(
+      JSON.stringify({ ...base, hakiri: { commitMessage: { model: "gpt-5" } } }),
+    ) as Config;
+    expect(loaded.hakiri?.commitMessage?.tool).toBeUndefined();
+    expect(loaded.hakiri?.commitMessage?.model).toBe("gpt-5");
   });
 });

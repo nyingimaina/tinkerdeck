@@ -566,6 +566,34 @@ pub async fn git_discard(state: S<'_>, workspace_id: String, path: String) -> Re
     blocking(move || crate::git::discard_file(&root, &path)).await
 }
 
+/// Read one conflicted file with its markers so the window can ask Hakiri about it (R7).
+#[tauri::command]
+pub async fn git_read_conflict_file(
+    state: S<'_>,
+    workspace_id: String,
+    path: String,
+) -> Result<crate::git::ConflictedFile, String> {
+    let root = workspace_root(&state, &workspace_id)?;
+    blocking(move || crate::git::read_conflicted_file(&root, &path)).await
+}
+
+/// Write and stage a developer-accepted resolution for one conflicted file; never commits (R7).
+#[tauri::command]
+pub async fn git_accept_resolution(
+    state: S<'_>,
+    workspace_id: String,
+    path: String,
+    content: String,
+    expected_digest: Option<String>,
+    force: bool,
+) -> Result<crate::git::AcceptOutcome, String> {
+    let root = workspace_root(&state, &workspace_id)?;
+    blocking(move || {
+        crate::git::accept_resolution(&root, &path, &content, expected_digest.as_deref(), force)
+    })
+    .await
+}
+
 /// The shells installed on this machine (for the pickers).
 #[tauri::command]
 pub async fn list_shells() -> Vec<crate::shells::ShellInfo> {

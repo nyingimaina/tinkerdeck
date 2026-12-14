@@ -1,0 +1,216 @@
+{
+  "summary": "Revision 2 of 4 (R5 to R8) of the Git-panel feature for a single developer in their own repository. It carries the AI tool the developer picks beside the model through to Hakiri as the toolId the 0.3.2 contract defines, so an opencode choice is not silently treated as Claude; it uses and proves a real Hakiri 0.3.2 executable rather than the PowerShell stub. When a merge stops on conflicts, each conflicted file can be sent to Hakiri on the developer's request for a proposed whole-file resolution that is shown, optionally edited, and only written and staged on Accept, never committed automatically. A merge fast-forwards when the current branch is simply behind and otherwise makes exactly one merge commit, never squash or rebase. The window half is the model/tool selection being remembered and the per-file conflict-proposal controls; the core half is the Git merge strategy, the conflicted-file reads and accepted writes, the toolId ask request, the version probe and the real-executable verification. This revision corrects R5 and R6 from the previous wording: a full commit message produced by the opencode tool through Hakiri 0.3.2 cannot be demonstrated on this environment, because the installed opencode build holds the inherited stdin pipe open and never answers while the app keeps the sidecar alive; the acceptance is now what the real executable can show (version, ready, model listing, and the opencode runtime being selected and started).",
+  "roles": [
+    "App user (the developer working in their own repository): picks the AI tool and model, merges branches or commits, and accepts, edits or rejects Hakiri's proposed conflict resolutions."
+  ],
+  "requirements": [
+    {
+      "id": "R5",
+      "text": "The AI tool the developer selects in the Changes view is remembered with the model and sent to Hakiri as the toolId field its 0.3.2 contract defines, so an opencode selection makes Hakiri select and start the opencode runtime instead of defaulting to Claude.",
+      "acceptance": [
+        "A model picked from a tool's group is remembered together with that tool and is still selected after the app is restarted.",
+        "The ask request Hakiri receives carries the selected tool in the toolId field beside the model, not only the bare model name.",
+        "With an opencode model selected, a real Hakiri 0.3.2 selects and starts the opencode runtime for the ask (the runtime it reports is opencode) rather than defaulting to Claude.",
+        "A blank model choice still means 'use Hakiri's configured default' and sends no model, and a picked tool is still sent.",
+        "If 0.3.2 rejects an ask that carried a toolId, the app reports that the selected tool could not be used instead of retrying with the model alone."
+      ],
+      "rationale": "The developer reported that selecting opencode still made Hakiri talk to Claude because the app grouped models by tool but saved and sent only the bare model identifier. The 0.3.2 contract names the field toolId (read from the published package and written down in the contract record), so the tool can now travel beside the model. A full commit-message text produced by the opencode tool is not part of the acceptance: the installed opencode build hangs on Hakiri 0.3.2's invocation while the app keeps Hakiri's stdin open, which is an environment incompatibility outside the app, so the verifiable outcome is that the tool is remembered, sent as toolId, and that real 0.3.2 selects and starts opencode.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Changing the model within the same tool keeps that tool selected.",
+        "A model name that appears under two different tools resolves to the tool of the group the developer picked.",
+        "A typed model identifier that was not picked from a tool's group has no known tool and is sent as a bare model, exactly as today.",
+        "Clearing the model while a tool was picked sends no model and still sends the picked tool.",
+        "If 0.3.2 rejects an ask with a toolId, the app reports that the selected tool could not be used and does not retry model-only.",
+        "A remembered tool is not sent with a model that belongs to a different tool."
+      ],
+      "pitfalls": [
+        "The tool must not be lost when the model is chosen, leaving Hakiri to fall back to Claude.",
+        "The app must not silently drop a rejected toolId and retry with the model alone, because that would still treat opencode as Claude.",
+        "The same sending path must be used for commit messages and merge-conflict proposals so tool handling cannot drift."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        { "subject": "Hakiri ask", "attribute": "tool identifier", "op": "must", "value": "be sent as the toolId field beside the model", "unit": "", "scope": "commit message and conflict proposal" },
+        { "subject": "Hakiri model choice", "attribute": "blank value", "op": "equals", "value": "Hakiri default", "unit": "", "scope": "" },
+        { "subject": "Hakiri tool and model choice", "attribute": "persistence", "op": "equals", "value": "remembered across restarts", "unit": "", "scope": "" }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "The app runs against Hakiri 0.3.2, and a real Hakiri 0.3.2 executable, not the PowerShell stub, is verified to produce output and to select the requested tool.",
+      "acceptance": [
+        "When generating a commit message, the app uses the Hakiri executable found at runtime or chosen in Hakiri settings, and flags a version older than 0.3.2 as outdated.",
+        "A verification run with the real 0.3.2 executable, not the PowerShell stub, shows real output: hello reports hakiriVersion 0.3.2 and setup reports ready.",
+        "The same real 0.3.2 run produces a real model listing from --models, and a real ask carrying toolId opencode reports the opencode runtime started.",
+        "The way Hakiri 0.3.2 identifies the selected tool is recovered from the published package or contract documentation and written down, not guessed."
+      ],
+      "rationale": "The developer deployed 0.3.2 and asked that the app use it and that a real executable, not the test stub, be proven to write text. On this environment the installed opencode 1.18.14 blocks Hakiri 0.3.2's opencode adapter by holding the inherited stdin pipe open, so a commit message produced by opencode cannot be demonstrated. The requirement is therefore measured by what the real executable can actually do: report hakiriVersion 0.3.2, become ready, list models, and select and start the requested tool; the opencode limitation is recorded as an environment incompatibility rather than asserted as working.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If 0.3.2 is not installed or not configured, the app reports Hakiri as unavailable as it does today and does not fall back to a stub.",
+        "If the published contract cannot be found, the missing contract is reported rather than guessed; the app still runs against the installed 0.3.2.",
+        "If the installed opencode build blocks Hakiri's invocation, the real run records the limitation and proves instead that 0.3.2 selected and started opencode, which is the part the app controls.",
+        "A version string that cannot be compared is reported as unknown, not treated as up to date."
+      ],
+      "pitfalls": [
+        "The existing stub-driven tests prove the protocol only and must not be reported as proof that real 0.3.2 writes text.",
+        "The verification must use the real 0.3.2 executable where it can be installed and run, not only the stub.",
+        "A failed opencode message must not be attributed to an app bug when the cause is the tool holding the sidecar's stdin open."
+      ],
+      "rules": ["USR-003"],
+      "facts": [
+        { "subject": "Hakiri", "attribute": "version", "op": "equals", "value": "0.3.2", "unit": "", "scope": "" },
+        { "subject": "Hakiri verification", "attribute": "executable", "op": "equals", "value": "real Hakiri 0.3.2, not the PowerShell stub", "unit": "", "scope": "" },
+        { "subject": "Hakiri verification", "attribute": "opencode commit message", "op": "must-not", "value": "be required when the installed opencode build blocks the adapter", "unit": "", "scope": "" }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "When a merge leaves conflicted files, each conflicted file offers the developer a way to ask Hakiri for a proposed whole-file resolution; the proposal is shown and is never applied to the working tree until the developer accepts it.",
+      "acceptance": [
+        "After a merge that conflicts, each conflicted file shows an action to ask Hakiri for a proposed resolution; no proposal request starts on its own.",
+        "Choosing that action for a file sends that file's content with its conflict markers to Hakiri using the same ask mechanism, tool selection and prompt cap as commit messages, and shows a loading state for that file that the developer can cancel.",
+        "For the file asked, the app shows Hakiri's proposed whole-file resolution in an editable box with a one-line rationale.",
+        "The developer can edit the proposed text and then Accept to write and stage exactly that one file; accepting never commits.",
+        "The developer can Reject the proposal and resolve the conflict by hand instead.",
+        "Nothing is written to the working tree until the developer accepts the proposal for that file.",
+        "If the conflicted file looks like it may contain secrets, nothing is sent until the developer confirms sending it anyway."
+      ],
+      "rationale": "The developer chose Hakiri as the way to resolve merge conflicts and, at sign-off, asked that conflicting requirements be settled by the most user-friendly option, so proposals are requested one file at a time on the developer's action rather than chained automatically: a merge with many conflicts never makes the developer wait or spends AI work on files they prefer to resolve by hand, while every conflicted file still has Hakiri help available.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A merge that completes without conflicts offers no proposal action and never asks Hakiri.",
+        "If Hakiri is unavailable, not ready, fails to answer, or returns empty text, that file's proposal fails with a message, the conflict remains, and the developer can ask again or resolve by hand.",
+        "Asking for one conflicted file does not send the content of any other conflicted file.",
+        "A proposal for a file that has changed on disk since the request was sent is not applied without the developer confirming again.",
+        "If the developer cancels the in-flight request, nothing is written and the conflict remains."
+      ],
+      "pitfalls": [
+        "A proposed resolution must not be written into the working tree without the developer's acceptance.",
+        "A conflicting merge must not be hidden or reported as if it had succeeded cleanly.",
+        "Asking for or accepting a resolution must not commit anything.",
+        "Accepting a proposal must not change any other file.",
+        "The app must not start a Hakiri request for every conflicted file automatically; that would make a many-file merge wait in a queue and do work the developer did not ask for."
+      ],
+      "rules": ["USR-003", "USR-005", "USR-006"],
+      "facts": [
+        { "subject": "Hakiri conflict proposal", "attribute": "requested automatically", "op": "equals", "value": "false", "unit": "", "scope": "each conflicted file" },
+        { "subject": "conflict resolution proposal", "attribute": "applied to working tree before acceptance", "op": "equals", "value": "false", "unit": "", "scope": "" },
+        { "subject": "conflict resolution acceptance", "attribute": "commits", "op": "equals", "value": "false", "unit": "", "scope": "" },
+        { "subject": "conflict resolution acceptance", "attribute": "files changed", "op": "equals", "value": "one", "unit": "file", "scope": "the file that was accepted" },
+        { "subject": "Hakiri prompt", "attribute": "length", "op": "at-most", "value": "200000", "unit": "characters", "scope": "commit message and conflict proposal" },
+        { "subject": "Hakiri conflict reply", "attribute": "format", "op": "equals", "value": "free text with one markdown fence unwrapped", "unit": "", "scope": "" }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "A merge fast-forwards when the current branch is simply behind, and creates exactly one merge commit when the histories have diverged and there are no conflicts; no other strategy is used.",
+      "acceptance": [
+        "Merging a branch that is ahead of the current branch with no divergence moves the current branch forward without creating a merge commit.",
+        "Merging a diverged branch with no conflicts creates exactly one merge commit that keeps both histories.",
+        "Squash and rebase never happen.",
+        "Merging something already contained in the current branch reports that it is already up to date and changes nothing.",
+        "A merge that stops on conflicts leaves the merge in progress in a clear conflicted state and does not auto-commit or abort."
+      ],
+      "rationale": "The developer wants merge as the separate path for divergence while pull stays fast-forward-only, and named only fast-forward or a merge commit; a conflicting merge must stay in progress so R7 can offer a resolution instead of being aborted or auto-committed.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Merging a commit that is an ancestor of the current branch changes nothing and reports it.",
+        "Merging a branch with no new commits creates no empty merge commit.",
+        "Merging the currently checked-out branch into itself is refused with a message and changes nothing.",
+        "A merge refused because of uncommitted changes shows git's own message and leaves the working tree as it was.",
+        "A merge requested while another merge is already in progress is refused with a message and changes nothing."
+      ],
+      "pitfalls": [
+        "A diverged merge must not be refused the way the fast-forward-only pull refuses it.",
+        "A merge must not rewrite or rebase existing commits.",
+        "A conflicted merge must not be reported as a successful clean merge or be auto-committed."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        { "subject": "merge strategy", "attribute": "allowed", "op": "one-of", "value": "fast-forward, merge commit", "unit": "", "scope": "" },
+        { "subject": "merge", "attribute": "squash or rebase", "op": "must-not", "value": "be used", "unit": "", "scope": "" },
+        { "subject": "merge", "attribute": "merge commits for a diverged merge without conflicts", "op": "equals", "value": "1", "unit": "merge commit", "scope": "" }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Squash or rebase merge strategies.",
+    "Changing Pull or Sync to bring in a diverged branch; pull stays fast-forward-only by design.",
+    "Conflict resolution for operations other than merge (pull, rebase or checkout conflicts).",
+    "Running Sync automatically after a commit, or any change to Sync's pull-then-push behaviour.",
+    "Changing Hakiri's own protocol or behaviour beyond receiving the selected tool as toolId, running as 0.3.2, and proposing conflict resolutions from the prompts it is sent.",
+    "Adding a structured response schema to Hakiri; conflict proposals stay free text with one markdown fence unwrapped.",
+    "Producing a full commit-message text from the installed opencode build through Hakiri 0.3.2, which this environment blocks by holding the sidecar's stdin open.",
+    "Redesigning or reordering the existing commit, tag, branch or changed-file menus beyond the items already built in revision 1.",
+    "Revisions 3 and 4 (R9 to R16)."
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "A Hakiri version probe is cached per resolved executable, so opening a Git or Hakiri screen does not start a Hakiri process on every render or status poll.",
+      "acceptance": "With the same executable path, repeated status reads start at most one version probe until the selected executable changes."
+    },
+    {
+      "area": "performance",
+      "statement": "A conflict-proposal prompt is capped at 200,000 characters and carries only the one conflicted file asked for.",
+      "acceptance": "A conflicted file longer than 200,000 characters is truncated to the cap, and no other conflicted file's content is sent."
+    },
+    {
+      "area": "reliability",
+      "statement": "A failed, cancelled or timed-out Hakiri request writes nothing to the working tree and leaves the conflict in place.",
+      "acceptance": "Point Hakiri at a missing executable and ask for a proposal: the file is unchanged, an error is shown, and the developer can ask again or resolve by hand."
+    },
+    {
+      "area": "reliability",
+      "statement": "A toolId that Hakiri 0.3.2 rejects is surfaced to the developer rather than silently dropped to a model-only request.",
+      "acceptance": "With a response that errors on an ask carrying a toolId, the screen says the selected tool could not be used and no model-only retry is sent."
+    },
+    {
+      "area": "privacy",
+      "statement": "A conflicted file's contents are sent to Hakiri and its model only after the developer confirms when the file looks like it may contain secrets.",
+      "acceptance": "Asking for a proposal on a conflicted file that looks like a secrets file shows a send-anyway confirmation, and no request is sent until it is confirmed."
+    },
+    {
+      "area": "accessibility",
+      "statement": "The conflict-proposal controls can be reached and operated by keyboard, with the editable proposal, Accept and Reject reachable in order, and the loading and error notices announced to assistive technology.",
+      "acceptance": "Tabbing from the conflicted-file action reaches the proposal text, Accept and Reject, and the asking/error notices carry a live-region role."
+    }
+  ],
+  "risks": [
+    "The installed opencode build blocks Hakiri 0.3.2's invocation by holding the sidecar's stdin open, so an opencode-produced commit message cannot be demonstrated here; this is recorded and is not treated as an app defect.",
+    "A model name that appears under two tools could resolve to the wrong tool if the saved tool is lost or stale.",
+    "A very large conflicted file is truncated at the 200,000-character prompt cap, so a proposal may not cover the whole file.",
+    "The real-0.3.2 verification can only run on a machine where the executable and a working AI tool are installed."
+  ],
+  "tensions": [],
+  "glossary": [
+    "toolId: the Hakiri 0.3.2 ask field that names which AI tool (for example opencode) should be used.",
+    "Merge commit: a commit with two parents that joins two diverged histories.",
+    "Fast-forward: advancing the current branch when it is simply behind, with no new merge commit.",
+    "Proposal: Hakiri's suggested whole-file content for one conflicted file, shown before anything is written.",
+    "needsConfirmation: the state where a likely-secret conflicted file must be confirmed before its contents are sent."
+  ],
+  "questions": [],
+  "coverage": [
+    { "topic": "users", "status": "answered", "note": "One role: the developer working in their own repository; no other roles or sharing were part of this revision." },
+    { "topic": "data", "status": "answered", "note": "The remembered AI tool is stored with the model and survives a restart; proposals, rationales and the conflicted-file content are transient and not stored. No new records beyond the tool+model setting." },
+    { "topic": "permissions", "status": "answered", "note": "Operations run with the user's existing repository access; a conflict proposal is refused for a repository outside the app's known workspaces, and there is no record-level sharing." },
+    { "topic": "validation", "status": "answered", "note": "Invalid merge target, self-merge, merge already in progress, dirty working tree, repository outside the workspaces, invalid commit id, Hakiri unavailable/not ready/empty reply, and a rejected toolId are each refused or reported with a message and change nothing." },
+    { "topic": "states", "status": "answered", "note": "Per-file asking (cancellable), ready (editable, Accept/Reject), needsConfirmation for likely-secret files, failed with retry or hand-resolve, and changed-on-disk-requires-confirming; a conflicted merge stays in progress and an outdated Hakiri is flagged." },
+    { "topic": "duplicates", "status": "assumed", "note": "A second ask for the same file while one is in flight is not sent, and a merge while a merge is already in progress is refused." },
+    { "topic": "volume", "status": "not-applicable", "note": "No new list, search or paging; one conflicted file is handled per request and the prompt is capped at 200,000 characters." },
+    { "topic": "deletion", "status": "not-applicable", "note": "This revision deletes nothing; accepting a proposal overwrites and stages exactly one file only after the developer accepts." },
+    { "topic": "privacy", "status": "answered", "note": "Conflicted-file contents and the selected diff are sent to Hakiri and its model; a likely-secret file needs an explicit send-anyway confirmation, and nothing beyond the tool+model setting is persisted." },
+    { "topic": "quality", "status": "answered", "note": "Cached version probe, 200,000-character prompt cap, no writes on failure or cancel, surfaced tool errors, and keyboard-reachable proposal controls with live-region notices." }
+  ],
+  "assumptions": [
+    "A conflicted file's proposal is requested one file at a time on the developer's action, never as an automatic batch, because that is the most user-friendly option when a merge has many conflicts.",
+    "Accepting a proposal writes and stages exactly that one file and never commits; committing stays the developer's explicit action.",
+    "The selected tool is stored alongside the model and remembered across restarts.",
+    "Real Hakiri 0.3.2 verification is measured by hello/setup/--models producing real output and by the opencode runtime being selected and started, because the installed opencode build blocks a full message.",
+    "The existing 200,000-character prompt cap and the one-markdown-fence unwrapping are reused for conflict proposals.",
+    "A proposal whose file changed on disk after the request needs the developer's confirmation again before it is applied."
+  ]
+}

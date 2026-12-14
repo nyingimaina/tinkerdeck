@@ -3,7 +3,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { AppDef, Config, ConfigView, StatePayload, Suggestion, UpdateInfo } from "../state/model";
-import type { BranchDelete, Branches, CommitFile, CommitInfo, FileChange, MergeOutcome, RepoInfo } from "../state/git";
+import type { BranchDelete, Branches, CommitFile, CommitInfo, ConflictProposal, ConflictedFile, AcceptResolution, FileChange, MergeOutcome, RepoInfo } from "../state/git";
 
 export interface ShellInfo {
   id: string;
@@ -29,12 +29,22 @@ export interface CommitMessageSuggestion {
   files: string[];
 }
 
-/** Whether the commit screen may show Generate, plus the saved commit-message model (R9, R10). */
+/** Whether the commit screen may show Generate, plus the saved choice and resolved Hakiri (R5, R6, R9, R10). */
 export interface HakiriStatus {
   available: boolean;
+  /** The saved commit-message tool, or null when the choice has no known tool (R5). */
+  commitMessageTool: string | null;
   commitMessageModel: string | null;
   /** The saved Hakiri executable, or null when automatic discovery is in use (R7). */
   executablePath: string | null;
+  /** The executable the app resolved, saved or discovered (R6, A2). */
+  resolvedPath: string | null;
+  /** The version the resolved executable reported, or null when it could not be read (R6, A2). */
+  version: string | null;
+  /** True only when the reported version is older than 0.3.2 (A2). */
+  versionOutdated: boolean;
+  /** A note when the version is older or could not be read (A2). */
+  versionNote: string | null;
 }
 
 /** One AI tool and the models Hakiri reports for it (R10). */
@@ -125,6 +135,20 @@ export const api = {
   hakiriModels: () => invoke<ModelListing>("hakiri_models"),
   setHakiriCommitMessageModel: (model: string | null) =>
     invoke<void>("set_hakiri_commit_message_model", { model }),
+  setHakiriCommitMessageSelection: (tool: string | null, model: string | null) =>
+    invoke<void>("set_hakiri_commit_message_selection", { tool, model }),
+  hakiriProposeConflictResolution: (
+    repoPath: string,
+    requestId: string,
+    path: string,
+    acceptSecrets: boolean,
+  ) =>
+    invoke<ConflictProposal>("hakiri_propose_conflict_resolution", {
+      repoPath,
+      requestId,
+      path,
+      acceptSecrets,
+    }),
   setHakiriExecutable: (path: string | null) =>
     invoke<void>("set_hakiri_executable", { path }),
   gitLog: (workspaceId: string, limit: number) => invoke<CommitInfo[]>("git_log", { workspaceId, limit }),
@@ -155,6 +179,22 @@ export const api = {
   gitStage: (workspaceId: string, path: string) => invoke<void>("git_stage", { workspaceId, path }),
   gitUnstage: (workspaceId: string, path: string) => invoke<void>("git_unstage", { workspaceId, path }),
   gitDiscard: (workspaceId: string, path: string) => invoke<void>("git_discard", { workspaceId, path }),
+  gitReadConflictFile: (workspaceId: string, path: string) =>
+    invoke<ConflictedFile>("git_read_conflict_file", { workspaceId, path }),
+  gitAcceptResolution: (
+    workspaceId: string,
+    path: string,
+    content: string,
+    expectedDigest: string | null,
+    force: boolean,
+  ) =>
+    invoke<AcceptResolution>("git_accept_resolution", {
+      workspaceId,
+      path,
+      content,
+      expectedDigest,
+      force,
+    }),
 };
 
 /** Replay the buffered output, then stream live output as raw bytes. */

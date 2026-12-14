@@ -18,6 +18,7 @@ const { api } = vi.hoisted(() => ({
     hakiriStatus: vi.fn(),
     hakiriModels: vi.fn(),
     setHakiriCommitMessageModel: vi.fn(),
+    setHakiriCommitMessageSelection: vi.fn(),
   },
 }));
 vi.mock("../../api/tauri", () => ({ api, errorText: (e: unknown) => String(e) }));
@@ -51,6 +52,8 @@ beforeEach(() => {
   api.hakiriModels.mockResolvedValue({ listed: true, tools: [] });
   api.setHakiriCommitMessageModel.mockReset();
   api.setHakiriCommitMessageModel.mockResolvedValue(undefined);
+  api.setHakiriCommitMessageSelection.mockReset();
+  api.setHakiriCommitMessageSelection.mockResolvedValue(undefined);
 });
 
 describe("ChangesView commit area layout (R1, R2, A1)", () => {
@@ -124,7 +127,7 @@ describe("ChangesView commit area layout (R1, R2, A1)", () => {
       ],
     });
     let resolveSave!: () => void;
-    api.setHakiriCommitMessageModel.mockReturnValue(
+    api.setHakiriCommitMessageSelection.mockReturnValue(
       new Promise<void>((r) => {
         resolveSave = r;
       }),

@@ -126,19 +126,36 @@ pub fn generate(
     selected: &[String],
     accept_secrets: bool,
 ) -> Suggestion {
-    generate_with_model(request_id, snapshot, selected, accept_secrets, None)
+    generate_with_selection(request_id, snapshot, selected, accept_secrets, None, None)
 }
 
 /// The generation with an optional commit-message model chosen by the developer (R10).
 ///
-/// The admission gate is taken first, exactly as [`generate`] does, so a second activation is
-/// refused before anything is resolved or spawned. The model is only put on the `ask` request when
-/// it is a non-blank identifier; a blank choice leaves Hakiri's configured model in charge.
+/// A model picked from a tool group also carries that tool; [`generate_with_selection`] sends it.
+/// The model is only put on the `ask` request when it is a non-blank identifier; a blank choice
+/// leaves Hakiri's configured model in charge.
 pub fn generate_with_model(
     request_id: &str,
     snapshot: &diff::Snapshot,
     selected: &[String],
     accept_secrets: bool,
+    model: Option<&str>,
+) -> Suggestion {
+    generate_with_selection(request_id, snapshot, selected, accept_secrets, None, model)
+}
+
+/// The generation with the tool and model the developer picked in the Changes view (R5).
+///
+/// The admission gate is taken first, exactly as [`generate`] does, so a second activation is
+/// refused before anything is resolved or spawned. A non-blank tool is sent beside the model in
+/// the `ask` request; a typed model with no known tool sends only the model, as before. A blank
+/// choice leaves that field out, so a blank model keeps Hakiri's configured default.
+pub fn generate_with_selection(
+    request_id: &str,
+    snapshot: &diff::Snapshot,
+    selected: &[String],
+    accept_secrets: bool,
+    tool: Option<&str>,
     model: Option<&str>,
 ) -> Suggestion {
     // Admission is checked before anything is resolved, diffed or spawned, so extra calls are
@@ -157,6 +174,7 @@ pub fn generate_with_model(
         snapshot,
         selected,
         accept_secrets,
+        tool,
         model,
         &spawner,
     )
@@ -188,11 +206,33 @@ pub fn generate_captured(
     model: Option<&str>,
     spawner: &sidecar::Spawner,
 ) -> Suggestion {
+    generate_captured_selection(
+        request_id,
+        snapshot,
+        selected,
+        accept_secrets,
+        None,
+        model,
+        spawner,
+    )
+}
+
+/// The captured-snapshot dialogue carrying the saved tool beside the saved model (R5).
+pub fn generate_captured_selection(
+    request_id: &str,
+    snapshot: &diff::Snapshot,
+    selected: &[String],
+    accept_secrets: bool,
+    tool: Option<&str>,
+    model: Option<&str>,
+    spawner: &sidecar::Spawner,
+) -> Suggestion {
     generate_snapshot(
         request_id,
         snapshot,
         selected,
         accept_secrets,
+        tool,
         model,
         spawner,
     )
@@ -220,6 +260,28 @@ pub fn generate_with_model_spawner(
     model: Option<&str>,
     spawner: &sidecar::Spawner,
 ) -> Suggestion {
+    generate_with_selection_spawner(
+        request_id,
+        root,
+        selected,
+        accept_secrets,
+        None,
+        model,
+        spawner,
+    )
+}
+
+/// The model- and tool-aware dialogue with the sidecar spawner injected, so tests can prove the
+/// `ask` request carries the chosen tool beside the model without a real Hakiri install (R5).
+pub fn generate_with_selection_spawner(
+    request_id: &str,
+    root: &Path,
+    selected: &[String],
+    accept_secrets: bool,
+    tool: Option<&str>,
+    model: Option<&str>,
+    spawner: &sidecar::Spawner,
+) -> Suggestion {
     let snapshot = match diff::Snapshot::capture(root) {
         Ok(Some(snapshot)) => snapshot,
         Ok(None) => return Suggestion::failed("This folder is not a git repository."),
@@ -230,6 +292,7 @@ pub fn generate_with_model_spawner(
         &snapshot,
         selected,
         accept_secrets,
+        tool,
         model,
         spawner,
     )
@@ -242,6 +305,7 @@ fn generate_snapshot(
     snapshot: &diff::Snapshot,
     selected: &[String],
     accept_secrets: bool,
+    tool: Option<&str>,
     model: Option<&str>,
     spawner: &sidecar::Spawner,
 ) -> Suggestion {
@@ -259,7 +323,7 @@ fn generate_snapshot(
         Ok(session) => session,
         Err(e) => return Suggestion::failed(e),
     };
-    let outcome = run_sidecar(&session, spawner, &built.text, &repo_name, model);
+    let outcome = run_sidecar(&session, spawner, &built.text, &repo_name, tool, model);
     session::global().finish(request_id);
     outcome
 }
@@ -298,52 +362,107 @@ fn run_sidecar(
     spawner: &sidecar::Spawner,
     diff_text: &str,
     repo_name: &str,
+    tool: Option<&str>,
     model: Option<&str>,
 ) -> Suggestion {
     if session.is_cancelled() {
         return Suggestion::cancelled();
     }
 
-    let mut sidecar = match sidecar::Sidecar::start(spawner, Arc::clone(session)) {
-        Ok(sidecar) => sidecar,
-        Err(e) => return cancelled_or_failed(session, e),
-    };
-
-    if let Err(e) = sidecar.call("hello", json!({})) {
-        return cancelled_or_failed(session, e);
+    let composed = prompt::compose(diff_text, repo_name);
+    match dialogue(
+        session,
+        spawner,
+        &composed,
+        prompt::SYSTEM_PROMPT,
+        tool,
+        model,
+    ) {
+        Ok(Dialogue::Text(text)) if text.is_empty() => {
+            Suggestion::failed("Hakiri did not return a commit message.")
+        }
+        Ok(Dialogue::Text(text)) => Suggestion::ready(text),
+        Ok(Dialogue::NotReady {
+            message,
+            next_steps,
+        }) => Suggestion::not_ready(message, next_steps),
+        Ok(Dialogue::Cancelled) => Suggestion::cancelled(),
+        Err(e) => cancelled_or_failed(session, e),
     }
+}
+
+/// What the shared `hello`/`setup`/`ask` dialogue produced, before it is mapped to the caller's
+/// own outcome (a commit-message suggestion or a conflict proposal).
+pub(crate) enum Dialogue {
+    Text(String),
+    NotReady {
+        message: String,
+        next_steps: Option<String>,
+    },
+    Cancelled,
+}
+
+/// Run one `hello`/`setup`/`ask` dialogue against a fresh sidecar in `session`.
+///
+/// This is the single sending path shared by commit messages and conflict proposals, so the
+/// prompt cap, the fence unwrapping and the tool-plus-model `ask` fields cannot drift apart
+/// (R5, R7). A non-blank tool is sent beside the model; if Hakiri rejects a request that carried a
+/// tool, the failure names the tool instead of silently falling back to the model alone.
+pub(crate) fn dialogue(
+    session: &Arc<Session>,
+    spawner: &sidecar::Spawner,
+    prompt_text: &str,
+    system: &str,
+    tool: Option<&str>,
+    model: Option<&str>,
+) -> Result<Dialogue, String> {
     if session.is_cancelled() {
-        return Suggestion::cancelled();
+        return Ok(Dialogue::Cancelled);
     }
 
-    let setup = match sidecar.call("setup", json!({})) {
-        Ok(setup) => setup,
-        Err(e) => return cancelled_or_failed(session, e),
-    };
+    let mut sidecar = sidecar::Sidecar::start(spawner, Arc::clone(session))?;
+
+    sidecar.call("hello", json!({}))?;
     if session.is_cancelled() {
-        return Suggestion::cancelled();
+        return Ok(Dialogue::Cancelled);
+    }
+
+    let setup = sidecar.call("setup", json!({}))?;
+    if session.is_cancelled() {
+        return Ok(Dialogue::Cancelled);
     }
     if !setup_ready(&setup) {
-        return Suggestion::not_ready(setup_message(&setup), setup_next_steps(&setup));
+        return Ok(Dialogue::NotReady {
+            message: setup_message(&setup),
+            next_steps: setup_next_steps(&setup),
+        });
     }
 
-    let composed = prompt::compose(diff_text, repo_name);
+    let tool = tool.map(str::trim).filter(|id| !id.is_empty());
+    let model = model.map(str::trim).filter(|id| !id.is_empty());
     let mut ask = serde_json::Map::new();
-    ask.insert("prompt".into(), Value::String(composed));
-    ask.insert(
-        "system".into(),
-        Value::String(prompt::SYSTEM_PROMPT.to_string()),
-    );
+    ask.insert("prompt".into(), Value::String(prompt_text.to_string()));
+    ask.insert("system".into(), Value::String(system.to_string()));
+    // A picked tool rides beside its model in the 0.3.2 contract's `toolId` field (R5).
+    if let Some(tool) = tool {
+        ask.insert("toolId".into(), Value::String(tool.to_string()));
+    }
     // A blank choice means "use Hakiri's configured model", so no model field is sent (R10).
-    if let Some(model) = model.map(str::trim).filter(|model| !model.is_empty()) {
+    if let Some(model) = model {
         ask.insert("model".into(), Value::String(model.to_string()));
     }
     let answer = match sidecar.call("ask", Value::Object(ask)) {
         Ok(answer) => answer,
-        Err(e) => return cancelled_or_failed(session, e),
+        Err(e) => {
+            // Never retry without the tool: that would silently fall back to Hakiri's default.
+            return Err(match tool {
+                Some(tool) => format!("Hakiri could not use the selected tool \"{tool}\": {e}"),
+                None => e,
+            });
+        }
     };
     if session.is_cancelled() {
-        return Suggestion::cancelled();
+        return Ok(Dialogue::Cancelled);
     }
 
     let text = answer
@@ -351,12 +470,8 @@ fn run_sidecar(
         .and_then(Value::as_str)
         .map(prompt::clean_reply)
         .unwrap_or_default();
-    if text.is_empty() {
-        return Suggestion::failed("Hakiri did not return a commit message.");
-    }
-
     sidecar.shutdown();
-    Suggestion::ready(text)
+    Ok(Dialogue::Text(text))
 }
 
 fn cancelled_or_failed(session: &Session, message: String) -> Suggestion {

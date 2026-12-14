@@ -1,0 +1,43 @@
+{
+  "findings": [
+    {
+      "cites": "USR-006",
+      "severity": "blocking",
+      "file": "src/features/git/ChangesView.conflict.test.tsx",
+      "line": 47,
+      "evidence": "The R7 accessibility check ('Tabbing from the conflicted-file action reaches the proposal text, Accept and Reject, and the asking/error notices carry a live-region role') has no test: ChangesView.conflict.test.tsx has 0 userEvent.tab() calls and never asserts getByRole('status')/getByRole('alert'), while ConflictProposal.tsx implements role=\"status\" (line 65) and role=\"alert\" (lines 91, 112, 134). Nothing in git.test.tsx or ChangesView.layout.test.tsx touches the proposal controls either.",
+      "description": "R7's accessibility nonfunctional requirement is unverified: a regression that broke the keyboard order (action -> proposal text -> Accept -> Reject) or removed the live-region roles from the asking/error notices would leave every existing test passing. USR-006 line 168 treats accessibility as a requirement (keyboard and assistive technologies)."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/commands.rs",
+      "line": 203,
+      "evidence": "generate_with_saved_model reads hakiri.commit_message.tool and .model independently (commands.rs:203-207) and passes both to generate_captured_selection without checking the tool reports that model; toolForModel (src/features/hakiri/modelSelection.ts:53-66) only corrects the picker's display and is never persisted. So a saved tool that no longer owns the saved model (e.g. model re-grouped under another tool after restart) is still sent as toolId beside the other tool's model. No test covers the R5 edge 'A remembered tool is not sent with a model that belongs to a different tool'.",
+      "description": "The R5 edge where a remembered tool belongs to a different tool than the saved model is untested and not enforced on the send path: the ask would carry toolId from one tool with a model from another."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/version.rs",
+      "line": 50,
+      "evidence": "assess() handles an unparseable version (version.rs:50-58) with a 'could not compare' note and outdated:false, but no test drives that branch: a2_a_missing_or_unreadable_version_is_reported_not_guessed (src-tauri/tests/hakiri.rs:2399) uses a stub whose hello omits hakiriVersion and only asserts the 'did not report' message, and no test calls assess() with a non-numeric string.",
+      "description": "The R6 edge 'A version string that cannot be compared is reported as unknown, not treated as up to date' has no test; removing or breaking the unparseable branch in assess() would leave every R6 version test passing."
+    },
+    {
+      "cites": "R8",
+      "severity": "advisory",
+      "file": "src-tauri/src/git.rs",
+      "line": 567,
+      "evidence": "merge() runs `git merge --no-edit` (git.rs:567) and passes git's stderr through, and the only failed-merge test (r1_a_failed_merge_shows_gits_message_and_leaves_the_repository_unchanged, src-tauri/tests/git_merge.rs:209) uses a nonexistent target. The only dirty-tree test is for checkout (r1_a_failed_checkout_shows_gits_message..., git_merge.rs:230). No test merges with uncommitted changes to assert git's own message and an unchanged working tree.",
+      "description": "The R8 edge 'A merge refused because of uncommitted changes shows git's own message and leaves the working tree as it was' has no test; the behaviour currently relies on git's refusal passing through and would go unnoticed if that path changed."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src-tauri/tests/hakiri.rs:603 r7_a_conflict_prompt_is_capped_at_two_hundred_thousand_characters directly calls compose_prompt(\"conflicted.txt\", 300_000 chars) and asserts chars().count() <= 200_000, the truncation note is present, and the path is kept; conflict.rs:193 compose_prompt caps with prompt::MAX_PROMPT_CHARS at line 200. Ran `cargo test --test hakiri r7_a_conflict_prompt_is_capped_at_two_hundred_thousand_characters`: 1 passed. Removing or miscomputing the cap now fails this test."
+    }
+  ]
+}

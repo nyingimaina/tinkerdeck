@@ -10,8 +10,8 @@ use std::process::{Command, Output};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use tempfile::{tempdir, TempDir};
 use tinkerdeck_lib::git::{
-    changes, checkout_commit, discard_file, merge, repo_info, stage_file, unstage_file,
-    MergeOutcome,
+    accept_resolution, changes, checkout_commit, discard_file, merge, read_conflicted_file,
+    repo_info, stage_file, unstage_file, AcceptOutcome, MergeOutcome,
 };
 
 /// Every test in this file drives real git. Run together they starve the machine and git's own
@@ -604,5 +604,267 @@ fn a1_merge_in_progress_is_found_in_a_linked_worktree() {
     assert!(
         info.merge_in_progress,
         "a linked worktree's .git file is resolved"
+    );
+}
+
+// ------------------------------------------------------- R7: conflict proposals
+
+#[test]
+fn r7_a_conflicted_file_is_read_with_its_markers_and_a_stable_fingerprint() {
+    let _serial = serial();
+    let d = repo();
+    make_conflict(&d);
+    let outcome = merge(d.path(), "feature").expect("merge");
+    assert!(matches!(outcome, MergeOutcome::Conflicted { .. }));
+
+    let file = read_conflicted_file(d.path(), "a.txt").expect("the conflicted file is read");
+
+    assert!(file.content.contains("<<<<<<<"), "{}", file.content);
+    assert!(file.content.contains("feature version"), "{}", file.content);
+    assert!(file.content.contains("main version"), "{}", file.content);
+    assert_eq!(file.digest.len(), 16, "a stable fingerprint is returned");
+    let again = read_conflicted_file(d.path(), "a.txt").expect("read again");
+    assert_eq!(
+        again.digest, file.digest,
+        "the same text has the same fingerprint"
+    );
+}
+
+#[test]
+fn r7_a_merge_without_conflicts_has_no_conflicted_file_to_propose() {
+    let _serial = serial();
+    let d = repo();
+    write(d.path(), "a.txt", "ordinary edit\n");
+    git(d.path(), &["commit", "-q", "-am", "ordinary edit"]);
+
+    let error = read_conflicted_file(d.path(), "a.txt").expect_err("there is no conflict");
+    assert!(
+        error.contains("not a conflicted file")
+            || error.contains("nothing to resolve")
+            || error.contains("no changes to resolve"),
+        "{error}"
+    );
+}
+
+#[test]
+fn r7_accepting_a_resolution_writes_and_stages_only_that_file_and_never_commits() {
+    let _serial = serial();
+    let d = repo();
+    make_conflict(&d);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge"),
+        MergeOutcome::Conflicted { .. }
+    ));
+    let file = read_conflicted_file(d.path(), "a.txt").expect("read");
+    let before = head(d.path());
+
+    let outcome = accept_resolution(
+        d.path(),
+        "a.txt",
+        "resolved both sides\n",
+        Some(&file.digest),
+        false,
+    )
+    .expect("accept");
+
+    assert!(
+        matches!(outcome, AcceptOutcome::Applied { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt"),
+        "resolved both sides\n"
+    );
+    assert_eq!(head(d.path()), before, "accepting must not commit anything");
+    let after = changes(d.path()).expect("changes");
+    assert!(
+        after
+            .iter()
+            .any(|c| c.path == "a.txt" && !c.conflict && c.staged),
+        "the accepted file is staged, not conflicted: {after:?}"
+    );
+    assert!(
+        repo_info(d.path())
+            .expect("info")
+            .expect("repo")
+            .merge_in_progress,
+        "the merge is still in progress until the developer commits"
+    );
+}
+
+#[test]
+fn r7_a_resolution_is_not_applied_when_the_file_changed_since_the_proposal() {
+    let _serial = serial();
+    let d = repo();
+    make_conflict(&d);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge"),
+        MergeOutcome::Conflicted { .. }
+    ));
+    let file = read_conflicted_file(d.path(), "a.txt").expect("read");
+    write(d.path(), "a.txt", "developer edit after the proposal\n");
+
+    let outcome = accept_resolution(
+        d.path(),
+        "a.txt",
+        "hakiri resolution\n",
+        Some(&file.digest),
+        false,
+    )
+    .expect("accept");
+
+    assert!(
+        matches!(outcome, AcceptOutcome::Changed { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt"),
+        "developer edit after the proposal\n",
+        "nothing is written without confirming again"
+    );
+
+    let outcome = accept_resolution(
+        d.path(),
+        "a.txt",
+        "hakiri resolution\n",
+        Some(&file.digest),
+        true,
+    )
+    .expect("confirmed accept");
+    assert!(
+        matches!(outcome, AcceptOutcome::Applied { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt"),
+        "hakiri resolution\n"
+    );
+}
+
+#[test]
+fn r7_a_conflict_path_outside_the_repository_is_refused_before_it_is_read_or_written() {
+    let _serial = serial();
+    let d = repo();
+    make_conflict(&d);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge"),
+        MergeOutcome::Conflicted { .. }
+    ));
+
+    let read = read_conflicted_file(d.path(), "../outside.txt").expect_err("outside is refused");
+    assert!(read.contains("inside the repository"), "{read}");
+    let accept = accept_resolution(d.path(), "../outside.txt", "x\n", None, true)
+        .expect_err("outside is refused");
+    assert!(accept.contains("inside the repository"), "{accept}");
+}
+
+// ------------------------------------------------ R8: fast-forward or one merge
+
+#[test]
+fn r8_merge_fast_forwards_when_the_current_branch_is_simply_behind() {
+    let _serial = serial();
+    let d = repo();
+    git(d.path(), &["checkout", "-q", "-b", "feature"]);
+    write(d.path(), "f.txt", "feature\n");
+    git(d.path(), &["add", "."]);
+    git(d.path(), &["commit", "-q", "-m", "feature work"]);
+    let tip = head(d.path());
+    git(d.path(), &["checkout", "-q", "main"]);
+
+    let outcome = merge(d.path(), "feature").expect("merge");
+
+    assert!(
+        matches!(outcome, MergeOutcome::FastForward { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        head(d.path()),
+        tip,
+        "the branch moves forward without a merge commit"
+    );
+    let parents = git_out(d.path(), &["rev-list", "--parents", "-n", "1", "HEAD"]);
+    assert_eq!(parents.split_whitespace().count(), 2, "{parents}");
+}
+
+#[test]
+fn r8_a_diverged_merge_creates_exactly_one_merge_commit_and_never_rebases() {
+    let _serial = serial();
+    let d = repo();
+    git(d.path(), &["checkout", "-q", "-b", "feature"]);
+    write(d.path(), "f.txt", "f\n");
+    git(d.path(), &["add", "."]);
+    git(d.path(), &["commit", "-q", "-m", "feature work"]);
+    let feature_tip = head(d.path());
+    git(d.path(), &["checkout", "-q", "main"]);
+    write(d.path(), "m.txt", "m\n");
+    git(d.path(), &["add", "."]);
+    git(d.path(), &["commit", "-q", "-m", "main work"]);
+    let main_tip = head(d.path());
+
+    let outcome = merge(d.path(), "feature").expect("merge");
+
+    assert!(
+        matches!(outcome, MergeOutcome::Merged { .. }),
+        "{outcome:?}"
+    );
+    let parents = git_out(d.path(), &["rev-list", "--parents", "-n", "1", "HEAD"]);
+    assert_eq!(
+        parents.split_whitespace().count(),
+        3,
+        "one merge commit keeps both histories: {parents}"
+    );
+    assert_eq!(
+        git_out(d.path(), &["rev-parse", "HEAD^2"]),
+        feature_tip,
+        "the second parent is the merged branch's tip, not a copy"
+    );
+    assert_eq!(
+        git_out(d.path(), &["rev-parse", "HEAD^1"]),
+        main_tip,
+        "the first parent is the branch that was checked out"
+    );
+}
+
+#[test]
+fn r8_merging_an_ancestor_changes_nothing_and_reports_it() {
+    let _serial = serial();
+    let d = repo();
+    let ancestor = head(d.path());
+    write(d.path(), "b.txt", "b\n");
+    git(d.path(), &["add", "."]);
+    git(d.path(), &["commit", "-q", "-m", "second"]);
+    let before = head(d.path());
+
+    let outcome = merge(d.path(), &ancestor).expect("merge");
+
+    assert!(
+        matches!(outcome, MergeOutcome::AlreadyUpToDate { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(head(d.path()), before, "HEAD must not move");
+}
+
+#[test]
+fn r8_merging_a_branch_with_no_new_commits_creates_no_empty_merge_commit() {
+    let _serial = serial();
+    let d = repo();
+    write(d.path(), "b.txt", "b\n");
+    git(d.path(), &["add", "."]);
+    git(d.path(), &["commit", "-q", "-m", "second"]);
+    git(d.path(), &["branch", "nothing-new"]);
+    let before = head(d.path());
+
+    let outcome = merge(d.path(), "nothing-new").expect("merge");
+
+    assert!(
+        matches!(outcome, MergeOutcome::AlreadyUpToDate { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(head(d.path()), before);
+    let parents = git_out(d.path(), &["rev-list", "--parents", "-n", "1", "HEAD"]);
+    assert_eq!(
+        parents.split_whitespace().count(),
+        2,
+        "no empty merge commit is made"
     );
 }

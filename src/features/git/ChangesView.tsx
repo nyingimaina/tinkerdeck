@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { canCommit, statusWord, type FileChange } from "../../state/git";
+import { canCommit, statusWord, type AcceptResolution, type FileChange, type GitProposal } from "../../state/git";
 import { GitContextMenu, type GitMenuItem, type GitMenuTarget } from "./GitContextMenu";
 import type { GitDialogRequest } from "./GitDialogs";
 import { useCommitMessageGenerate } from "./useCommitMessageGenerate";
+import { ConflictProposal } from "./ConflictProposal";
+import { decodeSelection, encodeSelection, toolForModel } from "../hakiri/modelSelection";
 import styles from "./Git.module.css";
 
 interface Props {
@@ -20,12 +22,22 @@ interface Props {
   onRequest?: (request: GitDialogRequest) => void;
   /** Called only after a commit actually succeeds, so the shell closes and offers Sync (R2, R3). */
   onCommitted?: () => void;
+  /** The open Hakiri proposal for one conflicted file, or null (R7). */
+  proposal?: GitProposal | null;
+  /** Ask Hakiri about exactly this conflicted file, on the developer's request only (R7). */
+  onAskProposal?: (path: string, acceptSecrets?: boolean) => void;
+  /** Close the proposal without applying it (R7). */
+  onDismissProposal?: () => void;
+  /** Stop the in-flight proposal request but keep the panel open (R7). */
+  onCancelProposal?: () => void;
+  /** Write and stage the accepted resolution; never commits (R7). */
+  onAcceptProposal?: (text: string, force?: boolean) => Promise<AcceptResolution | null>;
 }
 
 /** The picker value that switches to a typed identifier when Hakiri cannot offer a list (R10). */
 const TYPED = "__typed__";
 
-export function ChangesView({ files, busy, onCommit, repoPath = null, active = true, onStage, onUnstage, onRequest, onCommitted }: Props) {
+export function ChangesView({ files, busy, onCommit, repoPath = null, active = true, onStage, onUnstage, onRequest, onCommitted, proposal = null, onAskProposal, onDismissProposal, onCancelProposal, onAcceptProposal }: Props) {
   const [selected, setSelected] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [typedMode, setTypedMode] = useState(false);
@@ -92,7 +104,8 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
     currentModel === null || generate.models.some((tool) => tool.models.includes(currentModel));
   const showTyped =
     typedMode || (generate.modelsLoaded && (!generate.listed || !modelInList));
-  const selectValue = showTyped ? TYPED : generate.model ?? "";
+  const currentTool = toolForModel(generate.models, generate.model, generate.tool);
+  const selectValue = showTyped ? TYPED : encodeSelection(currentTool, generate.model);
 
   const pickModel = (value: string) => {
     if (value === TYPED) {
@@ -101,12 +114,14 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
       return;
     }
     setTypedMode(false);
-    void generate.chooseModel(value === "" ? null : value);
+    const { tool, model } = decodeSelection(value);
+    void generate.chooseSelection(tool, model);
   };
   const saveDraft = () => {
     const next = draft.trim();
     if (next === (generate.model ?? "")) return;
-    void generate.chooseModel(next === "" ? null : next);
+    // A typed identifier has no known tool, so it is saved and sent as the model alone (R5).
+    void generate.chooseSelection(null, next === "" ? null : next);
   };
 
   return (
@@ -138,10 +153,32 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
                 <span className={styles.path}>{f.path}</span>
                 {f.staged && <span className={styles.muted}> staged</span>}
               </label>
+              {f.conflict && onAskProposal && (
+                <button
+                  type="button"
+                  className={styles.askHakiri}
+                  aria-label={`Ask Hakiri about ${f.path}`}
+                  disabled={busy || proposal?.status === "asking"}
+                  onClick={() => onAskProposal(f.path)}
+                >
+                  Ask Hakiri
+                </button>
+              )}
             </li>
           ))}
         </ul>
       </GitContextMenu>
+      {proposal && onAcceptProposal && onDismissProposal && (
+        <ConflictProposal
+          proposal={proposal}
+          busy={busy}
+          onAccept={onAcceptProposal}
+          onReject={onDismissProposal}
+          onCancel={onCancelProposal ?? onDismissProposal}
+          onRetry={onAskProposal ? () => onAskProposal(proposal.path) : undefined}
+          onSendAnyway={onAskProposal ? () => onAskProposal(proposal.path, true) : undefined}
+        />
+      )}
       <textarea
         className={styles.msgBox}
         placeholder="Commit message"
@@ -164,7 +201,7 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
               {generate.models.map((tool) => (
                 <optgroup key={tool.id} label={tool.title || tool.id}>
                   {tool.models.map((model) => (
-                    <option key={`${tool.id}:${model}`} value={model}>
+                    <option key={`${tool.id}:${model}`} value={encodeSelection(tool.id, model)}>
                       {model}
                     </option>
                   ))}

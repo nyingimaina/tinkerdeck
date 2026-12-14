@@ -9,6 +9,7 @@ const { api } = vi.hoisted(() => ({
     hakiriStatus: vi.fn(),
     hakiriModels: vi.fn(),
     setHakiriCommitMessageModel: vi.fn(),
+    setHakiriCommitMessageSelection: vi.fn(),
   },
 }));
 vi.mock("../../api/tauri", () => ({ api, errorText: (e: unknown) => String(e) }));
@@ -40,6 +41,8 @@ beforeEach(() => {
   api.hakiriModels.mockResolvedValue({ listed: false, tools: [] });
   api.setHakiriCommitMessageModel.mockReset();
   api.setHakiriCommitMessageModel.mockResolvedValue(undefined);
+  api.setHakiriCommitMessageSelection.mockReset();
+  api.setHakiriCommitMessageSelection.mockResolvedValue(undefined);
 });
 
 describe("useCommitMessageGenerate", () => {
@@ -199,30 +202,45 @@ describe("useCommitMessageGenerate", () => {
     const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
 
     await act(async () => {
-      await result.current.chooseModel("  gpt-5  ");
+      await result.current.chooseSelection("claude", "  gpt-5  ");
     });
-    expect(api.setHakiriCommitMessageModel).toHaveBeenLastCalledWith("gpt-5");
+    expect(api.setHakiriCommitMessageSelection).toHaveBeenLastCalledWith("claude", "gpt-5");
     expect(result.current.model).toBe("gpt-5");
+    expect(result.current.tool).toBe("claude");
     expect(result.current.savingModel).toBe(false);
 
     await act(async () => {
-      await result.current.chooseModel("   ");
+      await result.current.chooseSelection("claude", "   ");
     });
-    expect(api.setHakiriCommitMessageModel).toHaveBeenLastCalledWith(null);
+    expect(api.setHakiriCommitMessageSelection).toHaveBeenLastCalledWith(null, null);
     expect(result.current.model).toBeNull();
+    expect(result.current.tool).toBeNull();
+  });
+
+  it("R5 saves a typed model with no known tool as a null tool", async () => {
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
+
+    await act(async () => {
+      await result.current.chooseSelection(null, "  my-model  ");
+    });
+
+    expect(api.setHakiriCommitMessageSelection).toHaveBeenLastCalledWith(null, "my-model");
+    expect(result.current.model).toBe("my-model");
+    expect(result.current.tool).toBeNull();
   });
 
   it("R10 a failed save keeps the previous model and shows the error without blocking generation", async () => {
-    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "gpt-5" });
-    api.setHakiriCommitMessageModel.mockRejectedValue("could not save");
+    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "gpt-5", commitMessageTool: "codex" });
+    api.setHakiriCommitMessageSelection.mockRejectedValue("could not save");
     const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
 
     await waitFor(() => expect(result.current.model).toBe("gpt-5"));
     await act(async () => {
-      await result.current.chooseModel("gpt-6");
+      await result.current.chooseSelection("codex", "gpt-6");
     });
 
     expect(result.current.model).toBe("gpt-5");
+    expect(result.current.tool).toBe("codex");
     expect(result.current.modelError).toBe("could not save");
     expect(result.current.savingModel).toBe(false);
   });

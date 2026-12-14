@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/conflict.rs",
+      "line": 117,
+      "evidence": "propose_captured reads the whole conflicted file at line 107 and sends it straight to generate::dialogue at line 117 with no secrets::scan call, whereas the commit-message path screens first and returns needsConfirmation before any ask (src-tauri/src/features/hakiri/generate.rs:317-320). secrets.rs:1-5 states the screen exists \"before anything leaves the machine\", so this new egress path bypasses it.",
+      "description": "Asking Hakiri to resolve a conflicted file sends that file's entire contents to the selected AI tool (and its cloud model) without the likely-secret warning/confirmation that commit messages get. Resolving a merge conflict in a tracked .env, .npmrc or other credential-bearing file therefore silently leaks those secrets off the machine, which is a security regression the existing secrets::scan gate was built to prevent. Reuse the same screen for conflict proposals (warn, and only send on explicit confirmation) before sending the file text."
+    }
+  ],
+  "verifications": []
+}

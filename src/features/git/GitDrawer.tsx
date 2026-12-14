@@ -71,6 +71,11 @@ export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, o
             onUnstage={(path) => void git.unstage(path)}
             onRequest={onRequest}
             onCommitted={onCommitted}
+            proposal={git.proposal}
+            onAskProposal={(path, acceptSecrets) => void git.askProposal(path, acceptSecrets)}
+            onDismissProposal={git.dismissProposal}
+            onCancelProposal={git.cancelProposal}
+            onAcceptProposal={git.acceptProposal}
           />
         ) : (
           <HistoryView

@@ -233,6 +233,22 @@ impl ConfigStore {
         self.commit(next)
     }
 
+    /// Save the tool and model the developer picked together (R5).
+    ///
+    /// Both are trimmed and length-capped, and a blank value clears it, so a typed model with no
+    /// known tool is saved with no tool. Only `hakiri.commit_message` changes; every other setting,
+    /// including the config version, is copied through untouched by the usual commit rules.
+    pub fn set_hakiri_commit_message_selection(
+        &mut self,
+        tool: Option<String>,
+        model: Option<String>,
+    ) -> Result<(), String> {
+        let mut next = self.config.clone();
+        next.hakiri.commit_message.tool = clean_model(tool);
+        next.hakiri.commit_message.model = clean_model(model);
+        self.commit(next)
+    }
+
     pub fn set_theme(&mut self, theme: &str) -> Result<(), String> {
         let mut next = self.config.clone();
         next.theme = theme.to_string();
@@ -785,5 +801,86 @@ mod tests {
             Some("gpt-5")
         );
         assert_eq!(saved.config().workspaces.len(), 1);
+    }
+
+    #[test]
+    fn r5_the_tool_and_model_are_saved_together_and_survive_a_reload() {
+        let d = tempdir().unwrap();
+        write(
+            d.path(),
+            FILE_NAME,
+            r#"{"version":2,"theme":"light","workspaces":[{"id":"a1","name":"Shop","root":"C:\\shop"}]}"#,
+        );
+        let mut s = ConfigStore::load(d.path());
+        s.set_hakiri_commit_message_selection(
+            Some("  opencode  ".into()),
+            Some("  opencode/gpt-5  ".into()),
+        )
+        .unwrap();
+
+        let s2 = ConfigStore::load(d.path());
+        let c = s2.config();
+        assert_eq!(
+            c.hakiri.commit_message.tool.as_deref(),
+            Some("opencode"),
+            "the tool is trimmed and survives a restart"
+        );
+        assert_eq!(
+            c.hakiri.commit_message.model.as_deref(),
+            Some("opencode/gpt-5"),
+            "the model is still saved beside the tool"
+        );
+        assert_eq!(c.theme, "light", "an unrelated setting is unchanged");
+        assert_eq!(c.workspaces.len(), 1);
+        assert_eq!(c.version, 2, "saving must not bump the config version");
+
+        let value: serde_json::Value = serde_json::from_str(&read(d.path(), FILE_NAME)).unwrap();
+        assert_eq!(value["hakiri"]["commitMessage"]["tool"], "opencode");
+        assert_eq!(value["hakiri"]["commitMessage"]["model"], "opencode/gpt-5");
+    }
+
+    #[test]
+    fn r5_a_blank_tool_and_model_clear_them_and_write_no_keys() {
+        let d = tempdir().unwrap();
+        let mut s = ConfigStore::load(d.path());
+        s.set_hakiri_commit_message_selection(
+            Some("opencode".into()),
+            Some("opencode/gpt-5".into()),
+        )
+        .unwrap();
+        s.set_hakiri_commit_message_selection(Some("   \t".into()), Some("  ".into()))
+            .unwrap();
+        let s2 = ConfigStore::load(d.path());
+        assert_eq!(s2.config().hakiri.commit_message.tool, None);
+        assert_eq!(s2.config().hakiri.commit_message.model, None);
+        let text = read(d.path(), FILE_NAME);
+        assert!(!text.contains("\"tool\""), "{text}");
+        assert!(!text.contains("\"model\""), "{text}");
+    }
+
+    #[test]
+    fn a3_saving_the_selection_leaves_a_saved_commit_message_model_and_other_fields_intact() {
+        let d = tempdir().unwrap();
+        let mut s = ConfigStore::load(d.path());
+        s.set_hakiri_commit_message_selection(
+            Some("claude".into()),
+            Some("claude-3-5-sonnet".into()),
+        )
+        .unwrap();
+        s.set_hakiri_commit_message_selection(
+            Some("claude".into()),
+            Some("claude-3-7-sonnet".into()),
+        )
+        .unwrap();
+        let saved = ConfigStore::load(d.path());
+        assert_eq!(
+            saved.config().hakiri.commit_message.tool.as_deref(),
+            Some("claude")
+        );
+        assert_eq!(
+            saved.config().hakiri.commit_message.model.as_deref(),
+            Some("claude-3-7-sonnet")
+        );
+        assert_eq!(saved.config().version, CONFIG_VERSION);
     }
 }

@@ -54,6 +54,19 @@ export interface UpdateInfo {
   size: number;
 }
 
+/** The commit-message tool and model choice saved as `hakiri.commitMessage` (R5). */
+export interface HakiriCommitMessage {
+  /** The AI tool the chosen model belongs to; absent when the choice has no known tool. */
+  tool?: string;
+  /** A model identifier Hakiri reported; absent to use Hakiri's configured model. */
+  model?: string;
+}
+
+/** Hakiri settings saved with the rest of the config; additive and absent in older files (R5). */
+export interface HakiriSettings {
+  commitMessage?: HakiriCommitMessage;
+}
+
 export interface Config {
   version: number;
   theme: "light" | "dark";
@@ -61,6 +74,7 @@ export interface Config {
   lastRunning: string[];
   apps: AppDef[];
   update?: UpdateSettings;
+  hakiri?: HakiriSettings;
 }
 
 export interface ConfigStatus {

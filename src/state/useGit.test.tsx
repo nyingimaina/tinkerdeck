@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { BranchDelete, MergeOutcome } from "./git";
+import type { BranchDelete, ConflictProposal, GitProposal, MergeOutcome, RepoInfo } from "./git";
 
 vi.mock("../api/tauri", () => ({
   api: {
@@ -21,6 +21,18 @@ vi.mock("../api/tauri", () => ({
     gitStage: vi.fn(async () => undefined),
     gitUnstage: vi.fn(async () => undefined),
     gitDiscard: vi.fn(async () => undefined),
+    hakiriProposeConflictResolution: vi.fn(async () => ({
+      status: "ready" as const,
+      path: "a.txt",
+      text: "resolved",
+      rationale: "kept both",
+      digest: "d1",
+      message: null,
+      nextSteps: null,
+    })),
+    hakiriCancelGenerate: vi.fn(async () => undefined),
+    gitReadConflictFile: vi.fn(async () => ({ path: "a.txt", content: "<<<<<<<", digest: "d1" })),
+    gitAcceptResolution: vi.fn(async () => ({ status: "applied" as const, message: "Wrote and staged the resolution for \"a.txt\"." })),
   },
   errorText: (e: unknown) => (typeof e === "string" ? e : String(e)),
 }));
@@ -47,6 +59,21 @@ beforeEach(() => {
   vi.mocked(api.gitStage).mockResolvedValue(undefined);
   vi.mocked(api.gitUnstage).mockResolvedValue(undefined);
   vi.mocked(api.gitDiscard).mockResolvedValue(undefined);
+  vi.mocked(api.hakiriProposeConflictResolution).mockResolvedValue({
+    status: "ready",
+    path: "a.txt",
+    text: "resolved",
+    rationale: "kept both",
+    digest: "d1",
+    message: null,
+    nextSteps: null,
+  });
+  vi.mocked(api.hakiriCancelGenerate).mockResolvedValue(undefined);
+  vi.mocked(api.gitReadConflictFile).mockResolvedValue({ path: "a.txt", content: "<<<<<<<", digest: "d1" });
+  vi.mocked(api.gitAcceptResolution).mockResolvedValue({
+    status: "applied",
+    message: 'Wrote and staged the resolution for "a.txt".',
+  });
 });
 describe("useGit branch and tag actions", () => {
   it("R1: switching reloads the branch list, status and History so the new branch shows", async () => {
@@ -331,5 +358,270 @@ describe("useGit one-operation guard and workspace reset (A2)", () => {
     expect(result.current.changes).toBeNull();
     expect(result.current.commits).toBeNull();
     expect(result.current.message).toBeNull();
+  });
+});
+
+describe("useGit conflict proposals (R7)", () => {
+  const conflicted: RepoInfo = {
+    toplevel: "C:\\repo",
+    branch: "main",
+    detached: false,
+    head: "abc1234",
+    dirty: true,
+    hasUpstream: true,
+    ahead: 0,
+    behind: 0,
+    mergeInProgress: true,
+  };
+  const ready: ConflictProposal = {
+    status: "ready",
+    path: "a.txt",
+    text: "resolved",
+    rationale: "kept both",
+    digest: "d1",
+    message: null,
+    nextSteps: null,
+  };
+
+  async function mounted() {
+    vi.mocked(api.gitInfo).mockResolvedValue(conflicted);
+    const rendered = renderHook(() => useGit("app"));
+    await waitFor(() => expect(rendered.result.current.info?.toplevel).toBe("C:\\repo"));
+    return rendered;
+  }
+
+  it("R7: asking for one conflicted file shows a loading state and sends only that path", async () => {
+    let resolveProposal!: (p: ConflictProposal) => void;
+    vi.mocked(api.hakiriProposeConflictResolution).mockReturnValueOnce(
+      new Promise<ConflictProposal>((r) => {
+        resolveProposal = r;
+      }),
+    );
+    const { result } = await mounted();
+
+    let pending!: Promise<GitProposal | null>;
+    act(() => {
+      pending = result.current.askProposal("a.txt");
+    });
+    await waitFor(() => expect(result.current.proposal?.status).toBe("asking"));
+    expect(result.current.proposal?.path).toBe("a.txt");
+    expect(api.hakiriProposeConflictResolution).toHaveBeenCalledWith(
+      "C:\\repo",
+      expect.any(String),
+      "a.txt",
+      false,
+    );
+
+    await act(async () => {
+      resolveProposal(ready);
+      await pending;
+    });
+    expect(result.current.proposal).toMatchObject({ status: "ready", path: "a.txt" });
+  });
+
+  it("R7: confirming a likely-secret proposal re-sends only that file with acceptSecrets=true", async () => {
+    vi.mocked(api.hakiriProposeConflictResolution).mockResolvedValueOnce({
+      status: "needsConfirmation",
+      path: "a.txt",
+      text: null,
+      rationale: null,
+      digest: null,
+      message: "This file may contain secrets (environment file). Send it to Hakiri anyway?",
+      nextSteps: null,
+    });
+    const { result } = await mounted();
+
+    await act(async () => {
+      await result.current.askProposal("a.txt");
+    });
+    expect(result.current.proposal?.status).toBe("needsConfirmation");
+
+    await act(async () => {
+      await result.current.askProposal("a.txt", true);
+    });
+
+    const calls = vi.mocked(api.hakiriProposeConflictResolution).mock.calls;
+    expect(calls[calls.length - 1][2]).toBe("a.txt");
+    expect(calls[calls.length - 1][3]).toBe(true);
+  });
+
+  it("R7: a proposal is shown and nothing is applied until the developer accepts", async () => {
+    const { result } = await mounted();
+
+    await act(async () => {
+      await result.current.askProposal("a.txt");
+    });
+
+    expect(result.current.proposal).toMatchObject({
+      status: "ready",
+      text: "resolved",
+      rationale: "kept both",
+      digest: "d1",
+    });
+    expect(api.gitAcceptResolution).not.toHaveBeenCalled();
+  });
+
+  it("R7: accepting writes the edited text with the proposal digest and reloads the changes", async () => {
+    const { result } = await mounted();
+    await act(async () => {
+      await result.current.askProposal("a.txt");
+    });
+
+    let answer: unknown = null;
+    await act(async () => {
+      answer = await result.current.acceptProposal("edited by hand");
+    });
+
+    expect(api.gitAcceptResolution).toHaveBeenCalledWith("app", "a.txt", "edited by hand", "d1", false);
+    expect(answer).toEqual({ status: "applied", message: 'Wrote and staged the resolution for "a.txt".' });
+    expect(result.current.proposal).toBeNull();
+    await waitFor(() => expect(api.gitChanges).toHaveBeenCalled());
+  });
+
+  it("R7: a file that changed on disk keeps the proposal and accepts again with force", async () => {
+    vi.mocked(api.gitAcceptResolution).mockResolvedValueOnce({
+      status: "changed",
+      message: '"a.txt" changed on disk since the proposal was made.',
+    });
+    const { result } = await mounted();
+    await act(async () => {
+      await result.current.askProposal("a.txt");
+    });
+
+    let answer: unknown = null;
+    await act(async () => {
+      answer = await result.current.acceptProposal("resolved", false);
+    });
+
+    expect(answer).toEqual({
+      status: "changed",
+      message: '"a.txt" changed on disk since the proposal was made.',
+    });
+    expect(result.current.proposal?.status).toBe("ready");
+    expect(result.current.message).toEqual({
+      kind: "error",
+      text: '"a.txt" changed on disk since the proposal was made.',
+    });
+  });
+
+  it("R7: a failed proposal shows its message, changes nothing and can be asked again", async () => {
+    vi.mocked(api.hakiriProposeConflictResolution).mockRejectedValueOnce(
+      "Hakiri was not found. Install it or set HAKIRI_BIN.",
+    );
+    const { result } = await mounted();
+
+    await act(async () => {
+      await result.current.askProposal("a.txt");
+    });
+    expect(result.current.proposal).toMatchObject({
+      status: "failed",
+      message: "Hakiri was not found. Install it or set HAKIRI_BIN.",
+    });
+    expect(api.gitAcceptResolution).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.askProposal("a.txt");
+    });
+    expect(result.current.proposal?.status).toBe("ready");
+  });
+
+  it("R7: dismissing a running request cancels it and keeps no proposal", async () => {
+    let resolveProposal!: (p: ConflictProposal) => void;
+    vi.mocked(api.hakiriProposeConflictResolution).mockReturnValueOnce(
+      new Promise<ConflictProposal>((r) => {
+        resolveProposal = r;
+      }),
+    );
+    const { result } = await mounted();
+
+    let pending!: Promise<GitProposal | null>;
+    act(() => {
+      pending = result.current.askProposal("a.txt");
+    });
+    await waitFor(() => expect(result.current.proposal?.status).toBe("asking"));
+
+    act(() => {
+      result.current.dismissProposal();
+    });
+
+    expect(api.hakiriCancelGenerate).toHaveBeenCalledWith(expect.any(String));
+    expect(result.current.proposal).toBeNull();
+
+    await act(async () => {
+      resolveProposal(ready);
+      await pending;
+    });
+    expect(result.current.proposal).toBeNull();
+  });
+
+  it("R7: cancelling a running request keeps the panel open with a cancelled status", async () => {
+    let resolveProposal!: (p: ConflictProposal) => void;
+    vi.mocked(api.hakiriProposeConflictResolution).mockReturnValueOnce(
+      new Promise<ConflictProposal>((r) => {
+        resolveProposal = r;
+      }),
+    );
+    const { result } = await mounted();
+
+    let pending!: Promise<GitProposal | null>;
+    act(() => {
+      pending = result.current.askProposal("a.txt");
+    });
+    await waitFor(() => expect(result.current.proposal?.status).toBe("asking"));
+
+    act(() => {
+      result.current.cancelProposal();
+    });
+
+    expect(api.hakiriCancelGenerate).toHaveBeenCalledWith(expect.any(String));
+    expect(result.current.proposal?.status).toBe("cancelled");
+
+    await act(async () => {
+      resolveProposal(ready);
+      await pending;
+    });
+    expect(result.current.proposal?.status).toBe("cancelled");
+  });
+
+  it("R7: one conflicted file can be read on request for display", async () => {
+    const { result } = await mounted();
+
+    let file: unknown = null;
+    await act(async () => {
+      file = await result.current.readConflictFile("a.txt");
+    });
+
+    expect(api.gitReadConflictFile).toHaveBeenCalledWith("app", "a.txt");
+    expect(file).toEqual({ path: "a.txt", content: "<<<<<<<", digest: "d1" });
+  });
+
+  it("R7: the proposal is dropped when the merge ends", async () => {
+    const { result } = await mounted();
+    await act(async () => {
+      await result.current.askProposal("a.txt");
+    });
+    expect(result.current.proposal?.status).toBe("ready");
+
+    vi.mocked(api.gitInfo).mockResolvedValue({ ...conflicted, mergeInProgress: false });
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(result.current.proposal).toBeNull();
+  });
+
+  it("R7: a workspace change clears the open proposal", async () => {
+    vi.mocked(api.gitInfo).mockResolvedValue(conflicted);
+    const { result, rerender } = renderHook(({ id }: { id: string | null }) => useGit(id), {
+      initialProps: { id: "app" as string | null },
+    });
+    await waitFor(() => expect(result.current.info?.toplevel).toBe("C:\\repo"));
+    await act(async () => {
+      await result.current.askProposal("a.txt");
+    });
+    expect(result.current.proposal?.status).toBe("ready");
+
+    rerender({ id: "other" });
+
+    expect(result.current.proposal).toBeNull();
   });
 });

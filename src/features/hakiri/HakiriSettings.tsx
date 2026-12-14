@@ -17,7 +17,19 @@ interface Props {
 
 type StatusState =
   | { kind: "loading" }
-  | { kind: "ready"; available: boolean; executablePath: string | null }
+  | {
+      kind: "ready";
+      available: boolean;
+      executablePath: string | null;
+      /** The executable the app resolved, saved or discovered (R6, A2). */
+      resolvedPath: string | null;
+      /** The version the resolved executable reported, or null when it could not be read (R6, A2). */
+      version: string | null;
+      /** True only when the reported version is older than 0.3.2 (A2). */
+      versionOutdated: boolean;
+      /** The note to show when the version is older or unreadable (A2). */
+      versionNote: string | null;
+    }
   | { kind: "error"; message: string };
 
 type ListingState =
@@ -93,7 +105,15 @@ export function HakiriSettings({ onClose }: Props) {
     try {
       const next: HakiriStatus = await api.hakiriStatus();
       if (!mounted.current) return;
-      setStatus({ kind: "ready", available: next.available, executablePath: next.executablePath ?? null });
+      setStatus({
+        kind: "ready",
+        available: next.available,
+        executablePath: next.executablePath ?? null,
+        resolvedPath: next.resolvedPath ?? null,
+        version: next.version ?? null,
+        versionOutdated: next.versionOutdated ?? false,
+        versionNote: next.versionNote ?? null,
+      });
       setSavedPath(next.executablePath ?? null);
       setSavedModel(next.commitMessageModel ?? null);
       setDraft(next.commitMessageModel ?? "");
@@ -152,7 +172,15 @@ export function HakiriSettings({ onClose }: Props) {
     try {
       const next: HakiriStatus = await api.hakiriStatus();
       if (!mounted.current) return;
-      setStatus({ kind: "ready", available: next.available, executablePath: path });
+      setStatus({
+        kind: "ready",
+        available: next.available,
+        executablePath: path,
+        resolvedPath: next.resolvedPath ?? null,
+        version: next.version ?? null,
+        versionOutdated: next.versionOutdated ?? false,
+        versionNote: next.versionNote ?? null,
+      });
       setSavedPath(path);
       if (next.available) await listModels();
       else setListing({ kind: "idle" });
@@ -327,6 +355,27 @@ export function HakiriSettings({ onClose }: Props) {
               <span className={styles.currentLabel}>Model Hakiri uses now: </span>
               <span>{savedModel === null ? "No model chosen - Hakiri's default is used." : savedModel}</span>
             </p>
+            {status.available && (
+              <p className={styles.version} role="status">
+                <span className={styles.currentLabel}>Hakiri in use: </span>
+                <span className={styles.versionPath}>{status.resolvedPath ?? "Not resolved yet."}</span>
+                {status.version !== null && (
+                  <span className={status.versionOutdated ? styles.versionOld : styles.versionOk}>
+                    {" "}
+                    version {status.version}
+                    {status.versionOutdated ? " (older than 0.3.2)" : ""}
+                  </span>
+                )}
+              </p>
+            )}
+            {status.available && status.versionNote !== null && (
+              <p
+                className={status.versionOutdated ? styles.error : styles.hint}
+                role={status.versionOutdated ? "alert" : undefined}
+              >
+                {status.versionNote}
+              </p>
+            )}
           </>
         )}
 

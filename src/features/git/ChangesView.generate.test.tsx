@@ -11,6 +11,7 @@ const { api } = vi.hoisted(() => ({
     hakiriStatus: vi.fn(),
     hakiriModels: vi.fn(),
     setHakiriCommitMessageModel: vi.fn(),
+    setHakiriCommitMessageSelection: vi.fn(),
   },
 }));
 vi.mock("../../api/tauri", () => ({ api, errorText: (e: unknown) => String(e) }));
@@ -45,6 +46,8 @@ beforeEach(() => {
   api.hakiriModels.mockResolvedValue({ listed: false, tools: [] });
   api.setHakiriCommitMessageModel.mockReset();
   api.setHakiriCommitMessageModel.mockResolvedValue(undefined);
+  api.setHakiriCommitMessageSelection.mockReset();
+  api.setHakiriCommitMessageSelection.mockResolvedValue(undefined);
 });
 
 describe("ChangesView characterization (A5)", () => {
@@ -321,7 +324,7 @@ describe("ChangesView Hakiri controls (R6, R9, R10)", () => {
     expect(screen.getByLabelText("Hakiri model")).toBeInTheDocument();
   });
 
-  it("R10 groups the reported models by tool and saves the selected one before Generate uses it", async () => {
+  it("R5 groups the reported models by tool and saves the picked tool with its model", async () => {
     api.hakiriModels.mockResolvedValue({
       listed: true,
       tools: [
@@ -339,11 +342,50 @@ describe("ChangesView Hakiri controls (R6, R9, R10)", () => {
     ]);
 
     await userEvent.selectOptions(select, "opus");
-    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("opus"));
+    await waitFor(() => expect(api.setHakiriCommitMessageSelection).toHaveBeenCalledWith("claude", "opus"));
   });
 
-  it("R10 clearing the choice saves null so generation uses Hakiri's configured model", async () => {
-    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus" });
+  it("R5 changing the model within the same tool keeps that tool selected", async () => {
+    api.hakiriModels.mockResolvedValue({
+      listed: true,
+      tools: [
+        { id: "opencode", title: "OpenCode", found: true, ready: true, listsModels: true, models: ["gpt-4", "gpt-5"], error: null },
+      ],
+    });
+    renderView();
+    const select = await screen.findByLabelText("Hakiri model");
+    await waitFor(() => expect(screen.getByRole("option", { name: "gpt-4" })).toBeInTheDocument());
+
+    await userEvent.selectOptions(select, "gpt-4");
+    await waitFor(() =>
+      expect(api.setHakiriCommitMessageSelection).toHaveBeenCalledWith("opencode", "gpt-4"),
+    );
+    await userEvent.selectOptions(select, "gpt-5");
+    await waitFor(() =>
+      expect(api.setHakiriCommitMessageSelection).toHaveBeenLastCalledWith("opencode", "gpt-5"),
+    );
+  });
+
+  it("R5 a model that appears under two tools keeps the tool of the group the developer picked", async () => {
+    api.hakiriModels.mockResolvedValue({
+      listed: true,
+      tools: [
+        { id: "claude", title: "Claude", found: true, ready: true, listsModels: true, models: ["shared-model"], error: null },
+        { id: "opencode", title: "OpenCode", found: true, ready: true, listsModels: true, models: ["shared-model"], error: null },
+      ],
+    });
+    renderView();
+    const select = await screen.findByLabelText("Hakiri model");
+    await waitFor(() => expect(screen.getAllByRole("option", { name: "shared-model" })).toHaveLength(2));
+
+    await userEvent.selectOptions(select, screen.getAllByRole("option", { name: "shared-model" })[1]);
+    await waitFor(() =>
+      expect(api.setHakiriCommitMessageSelection).toHaveBeenCalledWith("opencode", "shared-model"),
+    );
+  });
+
+  it("R5 clearing the choice saves Hakiri's default with no tool", async () => {
+    api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus", commitMessageTool: "claude" });
     api.hakiriModels.mockResolvedValue({
       listed: true,
       tools: [
@@ -351,14 +393,14 @@ describe("ChangesView Hakiri controls (R6, R9, R10)", () => {
       ],
     });
     renderView();
-    const select = await screen.findByLabelText("Hakiri model");
-    await waitFor(() => expect(select).toHaveValue("opus"));
+    const select = (await screen.findByLabelText("Hakiri model")) as HTMLSelectElement;
+    await waitFor(() => expect(select.selectedOptions[0]?.textContent).toBe("opus"));
 
     await userEvent.selectOptions(select, "");
-    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith(null));
+    await waitFor(() => expect(api.setHakiriCommitMessageSelection).toHaveBeenCalledWith(null, null));
   });
 
-  it("R10 falls back to a typed identifier when Hakiri cannot list models and generation still works", async () => {
+  it("R5 falls back to a typed identifier sent as the model alone and generation still works", async () => {
     api.hakiriModels.mockResolvedValue({ listed: false, tools: [] });
     api.hakiriGenerateCommitMessage.mockResolvedValue(suggestion({ text: "feat: typed model" }));
     renderView();
@@ -366,7 +408,9 @@ describe("ChangesView Hakiri controls (R6, R9, R10)", () => {
 
     const input = await screen.findByLabelText("Model identifier");
     await userEvent.type(input, "my-model{enter}");
-    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("my-model"));
+    await waitFor(() =>
+      expect(api.setHakiriCommitMessageSelection).toHaveBeenCalledWith(null, "my-model"),
+    );
 
     await userEvent.click(screen.getByRole("button", { name: "Generate" }));
     await waitFor(() =>
@@ -411,7 +455,9 @@ describe("ChangesView Hakiri controls (R6, R9, R10)", () => {
     await userEvent.selectOptions(select, "__typed__");
     const input = screen.getByLabelText("Model identifier");
     await userEvent.type(input, "claude-custom{enter}");
-    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("claude-custom"));
+    await waitFor(() =>
+      expect(api.setHakiriCommitMessageSelection).toHaveBeenCalledWith(null, "claude-custom"),
+    );
 
     await userEvent.click(screen.getByRole("button", { name: "Generate" }));
     await waitFor(() =>
@@ -452,7 +498,7 @@ describe("ChangesView Hakiri controls (R6, R9, R10)", () => {
 
   it("R10 saving a model does not block typing or committing", async () => {
     let resolveSave!: () => void;
-    api.setHakiriCommitMessageModel.mockReturnValue(
+    api.setHakiriCommitMessageSelection.mockReturnValue(
       new Promise<void>((r) => {
         resolveSave = r;
       }),

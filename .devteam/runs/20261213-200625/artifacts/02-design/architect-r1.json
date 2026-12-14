@@ -1,0 +1,271 @@
+{
+  "summary": "This revision stays inside the existing Git and Hakiri slices. R8 needs no new production code: git::merge already fast-forwards when it can and otherwise makes exactly one --no-edit merge commit (never squash or rebase), so this revision only pins that behaviour with R8-named regression tests in the existing real-git test file. R5 extends the existing per-use model setting: the model picker's option value becomes a tool+model selection (a small codec in src/features/hakiri), the saved config gains hakiri.commitMessage.tool beside model, and the same selection is sent on every ask (commit message and conflict proposal) as the tool id next to the model; a typed model with no known tool keeps today's model-only request, and a contract/parse error is reported rather than silently dropping the tool. R7 adds a per-file, on-request conflict flow: git.rs gains a guarded read of one conflicted file (path resolved inside the repository, must currently be conflicted) and a guarded write-and-stage of a developer-accepted resolution; the existing Hakiri hello/setup/ask session is reused with the existing 200000-character cap and clean_reply fence unwrapping, and a new prompt/parser separates a one-line rationale from the whole resolved file. ChangesView shows an Ask Hakiri action only on conflicted rows, then a proposal panel with editable text and Accept/Reject; nothing is written or committed until Accept, and a proposal is refused over a file that changed since it was generated until the developer confirms. R6 is an environment/verification change, not a pin: the app keeps runtime discovery, a one-shot version probe reports which executable/version is in use (and flags anything older than 0.3.2) in Hakiri settings, the recovered 0.3.2 tool contract and verification steps are written to docs/hakiri-0.3.2.md, and an ignored-by-default real-executable integration test asserts 0.3.2 writes a non-empty commit message. Design for scale and low resource: proposals are made only for files the developer asks about, one at a time, over the already-running sidecar session - never one request per conflicted file automatically; file reads are bounded, the prompt is capped, the version probe runs once and is cached, no new timer or poller is added, proposal text lives only in memory for the open panel and is dropped when the merge ends, and no new dependency, permission or CSP change is needed. Screen states are: conflicted row idle, asking (per file), proposal shown, accepting, changed-on-disk confirmation, and error with retry; commit-message states keep today's idle/generating/error behaviour.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/git.rs (guarded read of one conflicted file and guarded write-and-stage of an accepted resolution, next to the existing merge/checkout/stage functions)",
+      "src-tauri/src/commands.rs, src-tauri/src/lib.rs (thin command shells and registration)",
+      "src-tauri/src/config.rs, src-tauri/src/model.rs (saved tool beside the saved commit-message model)",
+      "src-tauri/src/features/hakiri (ask params carry the tool, conflict proposal generation, prompt/rationale parser, version probe, settings)",
+      "src-tauri/tests/git_merge.rs, hakiri.rs, hakiri_settings.rs, new hakiri_real.rs (regression and real-executable verification)",
+      "src/api/tauri.ts (typed wrappers and types for tool+model, conflict proposal, accept resolution, version)",
+      "src/state/model.ts, src/state/git.ts, src/state/useGit.ts (config type, proposal state and controller methods)",
+      "src/features/hakiri/modelChoices.ts and new modelSelection.ts (tool id carried in the picker value)",
+      "src/features/hakiri/HakiriSettings.tsx (show resolved executable and version)",
+      "src/features/git/ChangesView.tsx, useCommitMessageGenerate.ts, new ConflictProposal.tsx, Git.module.css",
+      "docs/hakiri-0.3.2.md (new contract and verification record)"
+    ],
+    "reuses": [
+      "git::merge, MergeOutcome, merge_in_progress and the existing conflicted FileChange detection",
+      "git.rs resolve_inside, changes(), stage_file and git_error for repository-contained paths and git's own messages",
+      "the existing async git/hakiri command registration pattern and blocking/spawn_blocking helper",
+      "src-tauri/src/features/hakiri session hello/setup/ask flow, clean_reply fence unwrapping and the 200000-character prompt cap",
+      "the existing model listing tool ids and the per-use hakiri.commitMessage model setting and its copy-modify-write setter",
+      "src/api one typed wrapper per command, useGit guarded()/message/refresh and usePoller (no new timer)",
+      "GitDialogs confirmation host, GitContextMenu, existing ChangesView rows and Git.module.css styles",
+      "the existing Hakiri status/settings screen and its PowerShell-stub integration tests"
+    ],
+    "adds": [
+      "tool+model selection codec and tool-aware option values in the Changes model picker",
+      "hakiri.commitMessage.tool persistence beside the existing model, with blank model still meaning Hakiri default",
+      "conflict proposal core (guarded file read, prompt, rationale/content parser, proposal state) and the Accept/Reject UI panel",
+      "guarded accept path that writes the chosen text and stages that one file, never commits, and refuses a file changed since the proposal",
+      "one-shot Hakiri version probe and its display in Hakiri settings",
+      "ignored-by-default real Hakiri 0.3.2 integration test and docs/hakiri-0.3.2.md",
+      "R8-named fast-forward, single merge commit and already-up-to-date regression tests"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/git.rs",
+    "src-tauri/src/commands.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/src/config.rs",
+    "src-tauri/src/model.rs",
+    "src-tauri/src/features/hakiri/**",
+    "src-tauri/tests/git_merge.rs",
+    "src-tauri/tests/hakiri.rs",
+    "src-tauri/tests/hakiri_settings.rs",
+    "src-tauri/tests/hakiri_real.rs",
+    "src/api/tauri.ts",
+    "src/api/tauri.test.ts",
+    "src/state/model.ts",
+    "src/state/model.test.ts",
+    "src/state/git.ts",
+    "src/state/useGit.ts",
+    "src/state/useGit.test.tsx",
+    "src/features/git/**",
+    "src/features/hakiri/**",
+    "docs/hakiri-0.3.2.md"
+  ],
+  "components": [
+    {
+      "name": "GitConflictFiles",
+      "path": "src-tauri/src/git.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "GitCommandShells",
+      "path": "src-tauri/src/commands.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "CommandRegistry",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R5", "R6", "R7"]
+    },
+    {
+      "name": "AppConfig",
+      "path": "src-tauri/src/config.rs",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "ConfigModel",
+      "path": "src-tauri/src/model.rs",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "HakiriSession",
+      "path": "src-tauri/src/features/hakiri/session.rs",
+      "requirements": ["R5", "R7"]
+    },
+    {
+      "name": "HakiriGenerate",
+      "path": "src-tauri/src/features/hakiri/generate.rs",
+      "requirements": ["R5", "R7"]
+    },
+    {
+      "name": "HakiriConflict",
+      "path": "src-tauri/src/features/hakiri/conflict.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "HakiriPrompt",
+      "path": "src-tauri/src/features/hakiri/prompt.rs",
+      "requirements": ["R5", "R7"]
+    },
+    {
+      "name": "HakiriCommands",
+      "path": "src-tauri/src/features/hakiri/commands.rs",
+      "requirements": ["R5", "R6", "R7"]
+    },
+    {
+      "name": "HakiriVersion",
+      "path": "src-tauri/src/features/hakiri/version.rs",
+      "requirements": ["R6", "A2"]
+    },
+    {
+      "name": "HakiriSettings",
+      "path": "src-tauri/src/features/hakiri/settings.rs",
+      "requirements": ["R5", "R6"]
+    },
+    {
+      "name": "TauriApi",
+      "path": "src/api/tauri.ts",
+      "requirements": ["R5", "R6", "R7"]
+    },
+    {
+      "name": "ConfigTypes",
+      "path": "src/state/model.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "GitTypes",
+      "path": "src/state/git.ts",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "UseGit",
+      "path": "src/state/useGit.ts",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "ModelChoices",
+      "path": "src/features/hakiri/modelChoices.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "ModelSelection",
+      "path": "src/features/hakiri/modelSelection.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "HakiriSettingsView",
+      "path": "src/features/hakiri/HakiriSettings.tsx",
+      "requirements": ["R6", "A2"]
+    },
+    {
+      "name": "UseCommitMessageGenerate",
+      "path": "src/features/git/useCommitMessageGenerate.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "ChangesView",
+      "path": "src/features/git/ChangesView.tsx",
+      "requirements": ["R5", "R7"]
+    },
+    {
+      "name": "ConflictProposal",
+      "path": "src/features/git/ConflictProposal.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "GitStyles",
+      "path": "src/features/git/Git.module.css",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "GitMergeTests",
+      "path": "src-tauri/tests/git_merge.rs",
+      "requirements": ["R7", "R8"]
+    },
+    {
+      "name": "HakiriTests",
+      "path": "src-tauri/tests/hakiri.rs",
+      "requirements": ["R5", "R6", "R7", "A3"]
+    },
+    {
+      "name": "HakiriSettingsTests",
+      "path": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": ["R5", "R6", "A3"]
+    },
+    {
+      "name": "HakiriRealTests",
+      "path": "src-tauri/tests/hakiri_real.rs",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "HakiriContractDoc",
+      "path": "docs/hakiri-0.3.2.md",
+      "requirements": ["R6", "A1"]
+    },
+    {
+      "name": "ModelChoicesTests",
+      "path": "src/features/hakiri/modelChoices.test.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "ModelSelectionTests",
+      "path": "src/features/hakiri/modelSelection.test.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "HakiriSettingsViewTests",
+      "path": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": ["R6", "A2"]
+    },
+    {
+      "name": "UseCommitMessageGenerateTests",
+      "path": "src/features/git/useCommitMessageGenerate.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "ChangesViewGenerateTests",
+      "path": "src/features/git/ChangesView.generate.test.tsx",
+      "requirements": ["R5", "R7", "A3"]
+    },
+    {
+      "name": "UseGitTests",
+      "path": "src/state/useGit.test.tsx",
+      "requirements": ["R7"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Record Hakiri 0.3.2's tool contract and the real-executable verification",
+      "why": "So the tool field and the real-exe proof come from the published contract and an actual run, not from a guess or the PowerShell stub.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "docs/hakiri-0.3.2.md states the exact field name, placement and format Hakiri 0.3.2 accepts for a selected tool, and names the package or contract document it was read from.",
+        "If that contract cannot be found, the document says so and records the field the app sends and the error-reporting fallback instead of claiming the contract was recovered.",
+        "The document gives the exact command that runs the real-executable check and records the date, resolved executable and result of that run."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Show the resolved Hakiri executable and version",
+      "why": "So the developer can see that the app is running against 0.3.2, and is told when the found executable is older.",
+      "parent": "R6",
+      "kind": "behaviour",
+      "touches": ["ui"],
+      "acceptance": [
+        "Hakiri settings shows the path and version of the executable the app resolved.",
+        "When the resolved version is older than 0.3.2 the screen says so, and when it is 0.3.2 or newer it does not warn.",
+        "The version is probed once when the screen or status is read, not on every render or poll."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Freeze today's commit-message request and saved model before extending them",
+      "why": "So adding a tool to the request and the config cannot quietly change what a blank model, a saved model or a generated message does today.",
+      "parent": "R5",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Before the change, tests pin that an ask carries prompt, system and an optional model and no tool, and that a saved commit-message model survives a save and reload with other config fields intact.",
+        "Those tests still pass after the tool is added, with new assertions that a picked tool is saved and sent and that a blank model still sends no model."
+      ]
+    }
+  ]
+}

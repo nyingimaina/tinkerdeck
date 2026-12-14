@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "src-tauri/src/features/hakiri/conflict.rs:148-151 now runs secrets::scan over the conflicted file's path and full content and returns Proposal::needs_confirmation (text None, no session begun, no sidecar started, no ask) unless accept_secrets is set; generate::dialogue at conflict.rs:158 is only reached after that gate, so the egress path now matches the commit-message screen. The whole-file text is re-read and re-screened on the confirm call (propose_captured runs the scan before dialogue every time), and the window only passes acceptSecrets=true from ConflictProposal.tsx's explicit 'Send anyway' button, never on first ask (ChangesView.tsx onAskProposal(f.path) sends no flag; useGit.askProposal defaults acceptSecrets=false). Test r7_a_likely_secret_conflict_is_warned_about_and_sent_only_when_the_developer_confirms (src-tauri/tests/hakiri.rs:2122) asserts status needsConfirmation, no stub request captured, the .env left untouched, and only a confirmed call sends the one file; the warning message contains only fixed kind labels (conflict.rs:72-101), never the matched secret values."
+    }
+  ]
+}

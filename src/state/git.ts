@@ -36,6 +36,46 @@ export type MergeOutcome =
   | { status: "merged"; message: string }
   | { status: "conflicted"; message: string };
 
+/** One conflicted file's text and the fingerprint of the exact bytes read (R7). */
+export interface ConflictedFile {
+  path: string;
+  content: string;
+  digest: string;
+}
+
+/** Where a Hakiri conflict proposal left things; only `ready` carries proposed text (R7). */
+export type ConflictProposalStatus = "ready" | "needsConfirmation" | "notReady" | "failed" | "cancelled";
+
+/** Hakiri's proposed whole-file resolution for one conflicted file (R7). */
+export interface ConflictProposal {
+  status: ConflictProposalStatus;
+  path: string;
+  /** The whole proposed file content, only for `ready`. */
+  text: string | null;
+  /** The one-line rationale, only for `ready`. */
+  rationale: string | null;
+  /** The fingerprint of the file the proposal was read from, only for `ready`. */
+  digest: string | null;
+  message: string | null;
+  nextSteps: string | null;
+}
+
+/** The open proposal in the panel, including the local `asking` loading state (R7). */
+export interface GitProposal {
+  status: "asking" | ConflictProposalStatus;
+  path: string;
+  text: string | null;
+  rationale: string | null;
+  digest: string | null;
+  message: string | null;
+  nextSteps: string | null;
+}
+
+/** The typed answer an accepted resolution gives: written and staged, or changed on disk (R7). */
+export type AcceptResolution =
+  | { status: "applied"; message: string }
+  | { status: "changed"; message: string };
+
 export interface CommitInfo {
   hash: string;
   short: string;

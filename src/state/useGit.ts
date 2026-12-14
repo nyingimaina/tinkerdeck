@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "../api/tauri";
-import type { BranchDelete, Branches, CommitFile, CommitInfo, FileChange, MergeOutcome, RepoInfo } from "./git";
+import type { AcceptResolution, BranchDelete, Branches, CommitFile, CommitInfo, ConflictedFile, FileChange, GitProposal, MergeOutcome, RepoInfo } from "./git";
 import { usePoller } from "./usePoller";
 
 export interface GitMessage {
@@ -43,6 +43,18 @@ export interface GitController {
   stage: (path: string) => Promise<boolean>;
   unstage: (path: string) => Promise<boolean>;
   discard: (path: string) => Promise<boolean>;
+  /** The open conflict proposal, or null; its text lives only in memory (R7). */
+  proposal: GitProposal | null;
+  /** Read one conflicted file with its markers, for display (R7). */
+  readConflictFile: (path: string) => Promise<ConflictedFile | null>;
+  /** Ask Hakiri about exactly one conflicted file, on request, and keep the proposal (R7). */
+  askProposal: (path: string, acceptSecrets?: boolean) => Promise<GitProposal | null>;
+  /** Drop the open proposal, cancelling the request if it is still running (R7). */
+  dismissProposal: () => void;
+  /** Stop the in-flight proposal request but keep the panel open (R7). */
+  cancelProposal: () => void;
+  /** Write and stage the accepted text; a changed file is returned, never applied blind (R7). */
+  acceptProposal: (text: string, force?: boolean) => Promise<AcceptResolution | null>;
   dismiss: () => void;
 }
 
@@ -64,8 +76,18 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
   const [branches, setBranches] = useState<Branches | null>(null);
   const [changes, setChanges] = useState<FileChange[] | null>(null);
   const [commits, setCommits] = useState<CommitInfo[] | null>(null);
+  const [proposal, setProposal] = useState<GitProposal | null>(null);
+  const proposalRequest = useRef<string | null>(null);
+  const proposalSeq = useRef(0);
   const current = useRef(appId);
   current.current = appId;
+
+  // The proposal text lives only for the open merge; when the merge ends it is dropped (R7).
+  useEffect(() => {
+    if (!proposal || proposal.status === "asking") return;
+    if (!info || info.mergeInProgress) return;
+    setProposal(null);
+  }, [info, proposal]);
 
   const refresh = useCallback(async () => {
     if (!appId) return setInfo(null);
@@ -87,6 +109,8 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
     setCommits(null);
     setMessage(null);
     setBranchesOpen(false);
+    proposalRequest.current = null;
+    setProposal(null);
   }, [appId]);
 
   // Live state (BRS 7.9): only for the open app, paused while the window is hidden, backing off when unchanged.
@@ -329,6 +353,96 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
       const ok = await guarded("Discard", () => api.gitDiscard(appId ?? "", path), `Discarded changes in ${path}.`);
       if (ok) void loadChanges();
       return ok;
+    },
+    proposal,
+    readConflictFile: async (path) => {
+      if (!appId) return null;
+      try {
+        return await api.gitReadConflictFile(appId, path);
+      } catch (e) {
+        setMessage({ kind: "error", text: errorText(e) });
+        return null;
+      }
+    },
+    askProposal: async (path, acceptSecrets = false) => {
+      const repo = info?.toplevel;
+      if (!appId || !repo) return null;
+      proposalSeq.current += 1;
+      const requestId = `conflict-${proposalSeq.current}`;
+      proposalRequest.current = requestId;
+      const asking: GitProposal = {
+        status: "asking",
+        path,
+        text: null,
+        rationale: null,
+        digest: null,
+        message: null,
+        nextSteps: null,
+      };
+      setProposal(asking);
+      try {
+        const answer = await api.hakiriProposeConflictResolution(repo, requestId, path, acceptSecrets);
+        if (proposalRequest.current !== requestId || current.current !== appId) return null;
+        const next: GitProposal = {
+          status: answer.status,
+          path: answer.path,
+          text: answer.text,
+          rationale: answer.rationale,
+          digest: answer.digest,
+          message: answer.message,
+          nextSteps: answer.nextSteps,
+        };
+        setProposal(next);
+        return next;
+      } catch (e) {
+        if (proposalRequest.current !== requestId || current.current !== appId) return null;
+        const next: GitProposal = { ...asking, status: "failed", message: errorText(e) };
+        setProposal(next);
+        return next;
+      } finally {
+        if (proposalRequest.current === requestId) proposalRequest.current = null;
+      }
+    },
+    dismissProposal: () => {
+      const id = proposalRequest.current;
+      proposalRequest.current = null;
+      if (id) void api.hakiriCancelGenerate(id).catch(() => undefined);
+      setProposal(null);
+    },
+    cancelProposal: () => {
+      const id = proposalRequest.current;
+      if (!id) return;
+      proposalRequest.current = null;
+      void api.hakiriCancelGenerate(id).catch(() => undefined);
+      setProposal((open) =>
+        open ? { ...open, status: "cancelled", message: "The request was cancelled." } : open,
+      );
+    },
+    acceptProposal: async (text, force = false) => {
+      if (!appId || !proposal || proposal.status !== "ready" || busy) return null;
+      const path = proposal.path;
+      const digest = proposal.digest;
+      setBusy("Accept resolution");
+      setMessage(null);
+      try {
+        const answer = await api.gitAcceptResolution(appId, path, text, digest, force);
+        if (answer.status === "applied") {
+          setMessage({ kind: "ok", text: answer.message });
+          setProposal(null);
+          await loadChanges();
+          await refresh();
+        } else {
+          // The file changed on disk since the proposal; keep the panel so it can be reviewed
+          // and accepted again with a confirmation (R7).
+          setMessage({ kind: "error", text: answer.message });
+        }
+        return answer;
+      } catch (e) {
+        setMessage({ kind: "error", text: errorText(e) });
+        return null;
+      } finally {
+        setBusy(null);
+      }
     },
     dismiss: () => setMessage(null),
   };

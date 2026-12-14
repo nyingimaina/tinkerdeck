@@ -122,13 +122,17 @@ pub struct HakiriSettings {
     pub commit_message: HakiriCommitMessage,
 }
 
-/// The commit-message model choice, saved per use as `hakiri.commitMessage.model` (R10).
+/// The commit-message tool and model choice, saved per use as
+/// `hakiri.commitMessage.{tool,model}` (R5, R10).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct HakiriCommitMessage {
     /// A model identifier reported by Hakiri, or `None` to use Hakiri's configured model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The AI tool the chosen model belongs to, or `None` when the choice has no known tool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -609,6 +613,47 @@ mod tests {
         assert!(
             !text.contains("\"model\""),
             "no model key is written when nothing is chosen: {text}"
+        );
+    }
+
+    #[test]
+    fn r5_a_file_written_before_the_tool_existed_loads_with_no_tool() {
+        let c: Config = serde_json::from_str(
+            r#"{"version":2,"hakiri":{"commitMessage":{"model":"claude-3-5-sonnet"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            c.hakiri.commit_message.model.as_deref(),
+            Some("claude-3-5-sonnet")
+        );
+        assert_eq!(
+            c.hakiri.commit_message.tool, None,
+            "the tool is additive and a file without one still loads"
+        );
+    }
+
+    #[test]
+    fn r5_the_tool_is_saved_beside_the_model_under_hakiri_commit_message_and_only_when_chosen() {
+        let c: Config = serde_json::from_str(
+            r#"{"version":2,"hakiri":{"commitMessage":{"tool":"opencode","model":"opencode/gpt-5"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(c.hakiri.commit_message.tool.as_deref(), Some("opencode"));
+        assert_eq!(
+            c.hakiri.commit_message.model.as_deref(),
+            Some("opencode/gpt-5")
+        );
+
+        let saved = serde_json::to_string(&c).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        assert_eq!(value["hakiri"]["commitMessage"]["tool"], "opencode");
+        assert_eq!(value["hakiri"]["commitMessage"]["model"], "opencode/gpt-5");
+
+        let blank = Config::default();
+        let text = serde_json::to_string(&blank).unwrap();
+        assert!(
+            !text.contains("\"tool\""),
+            "no tool key is written when nothing is chosen: {text}"
         );
     }
 }

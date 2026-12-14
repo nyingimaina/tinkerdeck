@@ -1,0 +1,19 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/version.rs",
+      "line": 149,
+      "evidence": "probe_cached_with only stores the answer when probed.version.is_some() (version.rs:148-152), so when the resolved executable reports no usable version (hello fails or omits hakiriVersion, handled as unread at version.rs:44-58) every later status read starts a fresh probe rather than reusing the one already made. a2_the_version_is_probed_once_and_cached_per_executable (src-tauri/tests/hakiri.rs:2416) only exercises the successful 0.3.2 path, so the unreadable-version branch is untested for caching.",
+      "description": "The R6 performance requirement says a version probe is cached per resolved executable so repeated status reads start at most one probe until the executable changes; the current code caches only successful probes, so an installed-but-unreadable Hakiri (or a mis-saved path) re-spawns the sidecar on each status read instead of reusing the cached answer."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "docs/hakiri-0.3.2.md:86-94 now records the real 0.3.2 ask emitting {\"method\":\"event\",\"params\":{\"requestId\":3,\"event\":\"started\",\"data\":{\"runtime\":\"opencode\",...}}} and states the test reproduces it; src-tauri/tests/hakiri_real.rs:186-237 asserts hello hakiriVersion 0.3.2, setup ready:true, and started.data.runtime == \"opencode\" for an ask carrying toolId opencode. I ran the ignored test against the real executable (HAKIRI_BIN=.../scratch/developer/hakiri032bin/hakiri.exe, cargo test --test hakiri_real -- --ignored): 1 passed in 5.5s, and the plain a1_ contract-doc test passes too. This is the stub-independent 0.3.2 proof the revised R6 acceptance (analyst-r2 R6 acceptance 2-3: hello 0.3.2, setup ready, --models listing, opencode runtime started) now requires; the earlier deferral to 'a machine whose opencode answers' is gone."
+    }
+  ]
+}

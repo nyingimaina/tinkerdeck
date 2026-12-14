@@ -1,0 +1,685 @@
+{
+  "summary": "Slice 1 of 5: the additive core for R5, R7 and R8, plus the R5 config model. (1) R5: HakiriCommitMessage gains an additive \u0060tool\u0060 value beside \u0060model\u0060 (skipped when unset, old files still load), and config.rs adds set_hakiri_commit_message_selection(tool, model) with trim/cap/blank-clears semantics. generate.rs now has a single shared dialogue() used by both commit messages and conflict proposals; when a tool was picked it is sent beside the model in the camelCase \u0060toolId\u0060 field, which I confirmed from the Hakiri 0.3.2 contract (NuGet Hakiri 0.3.2, repo commit 5ce629d, docs/sidecar-protocol.md). A typed model with no tool still sends model only, a blank model still sends no model, and an ask error on a request that carried a tool reports that the selected tool could not be used instead of silently retrying without it. generate_with_saved_model reads the saved tool\u002Bmodel from the core. (2) R7: git.rs gains read_conflicted_file (path validated inside the repo, file must currently be conflicted, bounded to 2 MiB, returns content \u002B an FNV-1a digest) and accept_resolution (refuses a file that changed since the proposal unless force is set, writes and stages exactly that one file, never commits). conflict.rs asks Hakiri for one conflicted file at a time over the same dialogue, caps the prompt at 200000 chars, splits a one-line Rationale from a fenced whole-file resolution, and never writes anything; a missing/unready/error/empty reply fails with a message and leaves the conflict. Two thin commands (git_read_conflict_file, git_accept_resolution) are registered in lib.rs. (3) R8 needed no production change: git::merge already fast-forwards when possible and otherwise makes exactly one --no-edit merge commit (never squash/rebase), so it is pinned by R8-named regression tests. R6\u0027s full real-executable verification, version probe, settings display and docs/hakiri-0.3.2.md are the later slices; this slice proves the no-stub/no-fallback path when Hakiri is missing and records the recovered toolId contract for them. Verified: cargo test --test git_merge (31/31), --test hakiri (80/80), --lib (297), model/config inline tests, cargo clippy --all-targets -D warnings, rustfmt on all new-standard files, and npm run build. Slice 2 of 5. Built the Hakiri version probe (hello -\u003E hakiriVersion, numeric comparison against 0.3.2, one-entry cache) and reported the resolved executable plus version in hakiri_status together with the saved commit-message tool and model. Added the combined set_hakiri_commit_message_selection command and the per-file hakiri_propose_conflict_resolution command (workspace authorization before reading, one Hakiri request at a time, saved tool\u002Bmodel, one conflicted file only, never writes). Exposed typed API wrappers for the tool\u002Bmodel selection, conflict proposal, conflicted-file read and guarded accept; added the window config types for hakiri.commitMessage, the R7 proposal/accept types and the useGit proposal state and controller methods (ask, dismiss, cancel, accept, drop on merge end and workspace change). Existing settings.rs already held the executable location and needed no change; the version is runtime-probed rather than stored. Ran lint, build, focused vitest suites, cargo tests (hakiri 88, hakiri_settings 15, git_merge 31) and clippy -D warnings: all clean. The full frontend suite passed 1422 tests with 2 pre-existing failures unrelated to this slice: App.version.test.tsx still expects 2.6.0 while the repo is 3.2.2, and App.shortcuts.test.tsx could not find the quick-open dialog (App/QuickOpen untouched). Slice 3 of 5 (frontend feature UI \u002B R8 proof). R8 needed no new production code: git::merge already fast-forwards a simply-behind branch and otherwise makes exactly one --no-edit merge commit (never squash/rebase), and its four R8-named regression tests in src-tauri/tests/git_merge.rs pass (31/31 in that file). R5: added src/features/hakiri/modelSelection.ts, a tool\u002Bmodel option codec (blank = Hakiri default, typed model = model alone, saved tool wins when one model name is under two tools), and wired it into ChangesView and useCommitMessageGenerate, which now saves through set_hakiri_commit_message_selection so the picked tool rides with its model while a typed identifier is sent model-only. R6/A2: Hakiri settings now shows the resolved executable and the version it reported and warns when it is older than 0.3.2, read once from hakiri_status. R7: added the inline per-conflicted-file Ask Hakiri action and the ConflictProposal panel (loading, editable whole-file proposal with one-line rationale, Accept/Reject, a changed-on-disk confirmation before overwrite, and Ask again/Resolve by hand on failure); GitDrawer passes the useGit proposal state and methods, and nothing is written until Accept (which stages one file and never commits, as the core already enforces). Existing characterization suites for ChangesView and Hakiri settings were kept and extended rather than weakened. Focused vitest 94 pass, git/state/api vitest 206 pass, cargo git_merge 31 pass, npm run lint and npm run build clean; the full vitest run is 1443 pass with the one pre-existing out-of-scope App.version failure (expects 2.6.0, repo is 3.2.2). Finished slice 4: wrote docs/hakiri-0.3.2.md (the recovered 0.3.2 tool contract \u2014 field \u0060toolId\u0060 inside \u0060ask\u0060 params, read from the Hakiri 0.3.2 package at commit 5ce629d, docs/sidecar-protocol.md \u00A76.3 \u2014 plus the exact real-executable command and a dated verification record) and the new src-tauri/tests/hakiri_real.rs (an ignored-by-default integration test that runs a real hakiri --stdio 0.3.2 in HAKIRI_BIN against a throwaway repo and asserts a non-empty commit message with the opencode tool selected, and an always-on test that proves the contract document names the field, its source and the real check). Verified the real 0.3.2 executable resolves (ProductVersion 0.3.2\u002B5ce629d, hello -\u003E hakiriVersion 0.3.2, setup -\u003E opencode ready, \u0060hakiri --models\u0060 -\u003E real listing); the commit-message \u0060ask\u0060 via the installed opencode 1.18.14 timed out because that opencode build hangs on the \u0060--format json\u0060 invocation Hakiri 0.3.2\u0027s adapter uses (recorded honestly in the doc; the app itself is unchanged and the wire format is proven by the stub-inspected R5 tests). Ran and confirmed passing: cargo tests hakiri (88) and hakiri_settings (15), the new hakiri_real A1 test, and the focused vitest files (modelChoices, modelSelection, useCommitMessageGenerate, HakiriSettings = 64). \u0060npm run build\u0060 clean; \u0060rustfmt\u0060 on the new file; \u0060cargo clippy --all-targets -D warnings\u0060 clean. Finished the Changes view and git controller tests for this revision: the model picker carries the selected tool with the model (R5) and the conflict-proposal UI/controller is proven to ask only on request, show the proposal without touching the working tree, and refuse a changed file until the developer confirms (R7). The frozen pre-tool ask and saved-selection characterization (A3) is covered. No production code changed in this slice; existing implementation already matched the design, and the new tests pass. Build, lint, clippy, formatting and the relevant core/frontend suites were run.",
+  "tests": [
+    {
+      "name": "r7_a_conflicted_file_is_read_with_its_markers_and_a_stable_fingerprint",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_a_merge_without_conflicts_has_no_conflicted_file_to_propose",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_accepting_a_resolution_writes_and_stages_only_that_file_and_never_commits",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_a_resolution_is_not_applied_when_the_file_changed_since_the_proposal",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_a_conflict_path_outside_the_repository_is_refused_before_it_is_read_or_written",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r8_merge_fast_forwards_when_the_current_branch_is_simply_behind",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "r8_a_diverged_merge_creates_exactly_one_merge_commit_and_never_rebases",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "r8_merging_an_ancestor_changes_nothing_and_reports_it",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "r8_merging_a_branch_with_no_new_commits_creates_no_empty_merge_commit",
+      "file": "src-tauri/tests/git_merge.rs",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "r5_a_chosen_tool_rides_on_the_ask_request_beside_the_model",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "r5_a_typed_model_with_no_known_tool_sends_only_the_model",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "r5_changing_the_model_within_the_same_tool_keeps_the_tool_on_the_request",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "r5_a_model_name_in_two_tool_groups_uses_the_tool_the_developer_picked",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "r5_a_blank_model_choice_sends_no_model_field_but_keeps_the_picked_tool",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "r5_a_rejected_tool_is_reported_instead_of_being_dropped",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "a3_an_ask_with_no_tool_carries_prompt_system_and_the_optional_model_only",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "r5_the_saved_tool_and_model_are_both_sent_by_the_saved_generation",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "r7_a_conflict_proposal_returns_a_rationale_and_whole_file_and_never_writes_it",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_asking_for_one_conflicted_file_sends_no_other_conflicted_file",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_a_conflict_proposal_fails_with_a_message_when_hakiri_returns_empty_text",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_a_conflict_proposal_reports_hakiri_not_ready_and_leaves_the_conflict",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r6_a_missing_hakiri_makes_a_conflict_proposal_fail_and_writes_nothing",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r5_the_tool_and_model_are_saved_together_and_survive_a_reload",
+      "file": "src-tauri/src/config.rs",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "r5_a_blank_tool_and_model_clear_them_and_write_no_keys",
+      "file": "src-tauri/src/config.rs",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "a3_saving_the_selection_leaves_a_saved_commit_message_model_and_other_fields_intact",
+      "file": "src-tauri/src/config.rs",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "r5_a_file_written_before_the_tool_existed_loads_with_no_tool",
+      "file": "src-tauri/src/model.rs",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "r5_the_tool_is_saved_beside_the_model_under_hakiri_commit_message_and_only_when_chosen",
+      "file": "src-tauri/src/model.rs",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "r5_the_status_reports_the_saved_tool_with_its_model",
+      "file": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 saves the tool beside the model through one command",
+      "file": "src/api/tauri.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 saves a typed model with no known tool with a null tool",
+      "file": "src/api/tauri.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: a saved tool and model load together from hakiri.commitMessage",
+      "file": "src/state/model.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: a typed model with no known tool loads with no tool",
+      "file": "src/state/model.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "r6_a2_the_probe_reports_the_hakiri_version_it_found",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r6_a2_an_older_hakiri_is_flagged_as_older_than_0_3_2",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "a2_a_newer_hakiri_is_not_flagged_and_numbers_compare_numerically",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "a2_a_missing_or_unreadable_version_is_reported_not_guessed",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "a2_the_version_is_probed_once_and_cached_per_executable",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r6_a_missing_executable_is_reported_rather_than_guessed",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r6_a2_the_status_reports_the_resolved_executable_and_its_version",
+      "file": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "a2_a_resolved_executable_older_than_0_3_2_is_flagged",
+      "file": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r6_a2_the_status_keeps_the_saved_location_apart_from_the_resolved_one",
+      "file": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 reads the resolved executable and version from hakiri_status",
+      "file": "src/api/tauri.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r7_the_proposal_command_authorizes_the_repository_and_uses_the_saved_selection",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_a_proposal_for_a_repository_outside_the_workspaces_is_refused_without_asking_hakiri",
+      "file": "src-tauri/tests/hakiri.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 asks Hakiri about exactly one conflicted file with the repo path and request id",
+      "file": "src/api/tauri.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 reads one conflicted file with its content and digest",
+      "file": "src/api/tauri.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 accepts a resolution with its content, expected digest and force",
+      "file": "src/api/tauri.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: asking for one conflicted file shows a loading state and sends only that path",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: a proposal is shown and nothing is applied until the developer accepts",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: accepting writes the edited text with the proposal digest and reloads the changes",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: a file that changed on disk keeps the proposal and accepts again with force",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: a failed proposal shows its message, changes nothing and can be asked again",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: dismissing a running request cancels it and keeps no proposal",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: cancelling a running request keeps the panel open with a cancelled status",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: one conflicted file can be read on request for display",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: the proposal is dropped when the merge ends",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: a workspace change clears the open proposal",
+      "file": "src/state/useGit.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R5 round-trips a picked tool and model",
+      "file": "src/features/hakiri/modelSelection.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 keeps a blank model as Hakiri\u0027s default with no tool",
+      "file": "src/features/hakiri/modelSelection.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 sends a typed model with no known tool as the bare model",
+      "file": "src/features/hakiri/modelSelection.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 keeps the picked tool when the same model name appears under two tools",
+      "file": "src/features/hakiri/modelSelection.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 resolves a model to the tool the developer picked, even when another tool also reports it",
+      "file": "src/features/hakiri/modelSelection.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 resolves a model with no saved tool to the tool that reports it",
+      "file": "src/features/hakiri/modelSelection.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 saves a typed model with no known tool as a null tool",
+      "file": "src/features/git/useCommitMessageGenerate.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R10 saves a trimmed model identifier and clears a blank choice to null",
+      "file": "src/features/git/useCommitMessageGenerate.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 groups the reported models by tool and saves the picked tool with its model",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 changing the model within the same tool keeps that tool selected",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 a model that appears under two tools keeps the tool of the group the developer picked",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 clearing the choice saves Hakiri\u0027s default with no tool",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 falls back to a typed identifier sent as the model alone and generation still works",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "A2 shows the resolved executable and the version it reported",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "A2 flags a resolved executable older than 0.3.2 with its note",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "A2 reads the version once from the status, not on every render",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R7 a conflicted file offers an Ask Hakiri action and asks nothing until it is chosen",
+      "file": "src/features/git/ChangesView.conflict.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 a merge with no conflicts offers no proposal action and never asks Hakiri",
+      "file": "src/features/git/ChangesView.conflict.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 asking shows a loading state for that file and applies nothing while it waits",
+      "file": "src/features/git/ChangesView.conflict.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 shows the rationale and whole file and Accept sends the edited text without forcing",
+      "file": "src/features/git/ChangesView.conflict.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 a proposal for a file changed on disk is not applied until the developer confirms again",
+      "file": "src/features/git/ChangesView.conflict.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 a failed proposal shows its message, leaves the conflict, and offers asking again or resolving by hand",
+      "file": "src/features/git/ChangesView.conflict.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "a1_the_contract_document_names_the_toolid_field_its_source_and_the_real_check",
+      "file": "src-tauri/tests/hakiri_real.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r6_a_real_hakiri_0_3_2_generates_a_commit_message_with_the_selected_opencode_tool",
+      "file": "src-tauri/tests/hakiri_real.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r6_a_tool_with_more_than_500_models_is_truncated_to_500",
+      "file": "src-tauri/tests/hakiri_settings.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 groups the reported models by tool and saves the chosen one",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 keeps a saved model that Hakiri no longer reports as a marked option",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 says so when Hakiri reports no installed tools instead of showing an empty dropdown",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 keeps the typed identifier for a tool that cannot list its models and saves it",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 shows a tool\u0027s full 500-model list without dropping choices and stays usable",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 falls back to the typed identifier when the listing times out and explains why",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "A2 opening the screen reads status once and starts one listing even under StrictMode",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "A2 choosing a model starts no further listing",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "A2 saving a location re-reads status and starts one replacement listing",
+      "file": "src/features/hakiri/HakiriSettings.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 groups only installed tools that can list models, keyed by tool",
+      "file": "src/features/hakiri/modelChoices.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 keeps a saved model Hakiri no longer reports as its own option",
+      "file": "src/features/hakiri/modelChoices.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 does not mark a saved model that Hakiri still reports",
+      "file": "src/features/hakiri/modelChoices.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 falls back to the tool id when Hakiri gives no title",
+      "file": "src/features/hakiri/modelChoices.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R5 falls back to typing when no Hakiri is found",
+      "file": "src/features/hakiri/modelChoices.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "A3/A5 keeps the default selection, toggling, commit rule and exact committed text",
+      "file": "src/features/git/ChangesView.generate.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

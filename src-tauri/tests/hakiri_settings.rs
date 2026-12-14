@@ -7,9 +7,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 use tinkerdeck_lib::config::ConfigStore;
+use tinkerdeck_lib::features::hakiri::commands::status_with_probe;
 use tinkerdeck_lib::features::hakiri::models::{list_with, ModelListing};
 use tinkerdeck_lib::features::hakiri::resolve::{resolve_configured_with, Sources};
 use tinkerdeck_lib::features::hakiri::settings::HakiriLocationStore;
+use tinkerdeck_lib::features::hakiri::version;
 
 fn touch(path: &Path) {
     if let Some(parent) = path.parent() {
@@ -302,5 +304,86 @@ fn r6_a_tool_with_more_than_500_models_is_truncated_to_500() {
     assert_eq!(
         listing.tools[0].models.last().map(String::as_str),
         Some("model-0499")
+    );
+}
+
+// --------------------------------------------------- status and version (R5, R6, A2)
+
+#[test]
+fn r5_the_status_reports_the_saved_tool_with_its_model() {
+    let d = tempdir().expect("dir");
+    let mut config = ConfigStore::load(d.path());
+    config
+        .set_hakiri_commit_message_selection(Some("opencode".into()), Some("opencode/gpt-5".into()))
+        .expect("save selection");
+    let saved = config.config().hakiri.commit_message.clone();
+
+    let status = status_with_probe(saved.tool, saved.model, None, None, |_| {
+        panic!("no executable was resolved, so nothing is probed")
+    });
+
+    assert!(!status.available);
+    assert_eq!(status.commit_message_tool.as_deref(), Some("opencode"));
+    assert_eq!(
+        status.commit_message_model.as_deref(),
+        Some("opencode/gpt-5")
+    );
+    assert!(status.resolved_path.is_none());
+    assert!(status.version.is_none());
+}
+
+#[test]
+fn r6_a2_the_status_reports_the_resolved_executable_and_its_version() {
+    let d = tempdir().expect("dir");
+    let resolved = d.path().join("hakiri.exe");
+    let expected = resolved.to_string_lossy().into_owned();
+
+    let status = status_with_probe(None, None, None, Some(resolved.clone()), |path| {
+        assert_eq!(path, resolved.as_path());
+        version::assess(Some("0.3.2"))
+    });
+
+    assert!(status.available);
+    assert_eq!(status.resolved_path.as_deref(), Some(expected.as_str()));
+    assert_eq!(status.version.as_deref(), Some("0.3.2"));
+    assert!(!status.version_outdated);
+    assert!(status.version_note.is_none());
+}
+
+#[test]
+fn a2_a_resolved_executable_older_than_0_3_2_is_flagged() {
+    let status = status_with_probe(
+        None,
+        None,
+        None,
+        Some(PathBuf::from("C:\\Tools\\Hakiri\\hakiri.exe")),
+        |_| version::assess(Some("0.3.1")),
+    );
+
+    assert!(status.available);
+    assert!(status.version_outdated);
+    let note = status.version_note.unwrap_or_default();
+    assert!(note.contains("older"), "{note}");
+    assert!(note.contains("0.3.2"), "{note}");
+}
+
+#[test]
+fn r6_a2_the_status_keeps_the_saved_location_apart_from_the_resolved_one() {
+    let saved = PathBuf::from("C:\\Saved\\hakiri.exe");
+    let resolved = PathBuf::from("C:\\Found\\hakiri.exe");
+    let expected_saved = saved.to_string_lossy().into_owned();
+    let expected_resolved = resolved.to_string_lossy().into_owned();
+
+    let status = status_with_probe(None, None, Some(saved), Some(resolved), |_| {
+        version::assess(Some("0.3.2"))
+    });
+
+    assert_eq!(
+        status.executable_path.as_deref(),
+        Some(expected_saved.as_str())
+    );
+    assert_eq!(
+        status.resolved_path.as_deref(),
+        Some(expected_resolved.as_str())
     );
 }

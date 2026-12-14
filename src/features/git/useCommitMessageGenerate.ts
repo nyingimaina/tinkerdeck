@@ -28,8 +28,10 @@ export interface GenerateState {
   modelsLoaded: boolean;
   /** True only when Hakiri returned a usable list; false offers a typed identifier (R10). */
   listed: boolean;
-  /** The saved commit-message model, or null when generation uses Hakiri's own model (R10). */
+  /** The saved commit-message model, or null when generation uses Hakiri's own model (R5, R10). */
   model: string | null;
+  /** The saved tool that owns the model, or null when the choice has no known tool (R5). */
+  tool: string | null;
   savingModel: boolean;
   modelError: string | null;
 }
@@ -41,8 +43,12 @@ export interface GenerateController extends GenerateState {
   confirm: () => Promise<CommitMessageSuggestion | null>;
   /** Clear the last outcome (the secret warning's Cancel). */
   dismiss: () => void;
-  /** Save the commit-message model (blank clears it to null); updates state only on success. */
-  chooseModel: (model: string | null) => Promise<void>;
+  /**
+   * Save the tool and model the developer picked together (R5). A blank model clears both to
+   * Hakiri's default; a typed model with no known tool passes a null tool. State changes only on
+   * success, so a failed save keeps the previous choice in effect.
+   */
+  chooseSelection: (tool: string | null, model: string | null) => Promise<void>;
 }
 
 const IDLE: GenerateState = {
@@ -57,6 +63,7 @@ const IDLE: GenerateState = {
   modelsLoaded: false,
   listed: false,
   model: null,
+  tool: null,
   savingModel: false,
   modelError: null,
 };
@@ -133,6 +140,7 @@ export function useCommitMessageGenerate({ repoPath, active }: Options): Generat
             ...prev,
             available: status.available,
             model: status.commitMessageModel ?? null,
+            tool: status.commitMessageTool ?? null,
           }));
           if (!status.available) {
             setState((prev) => ({ ...prev, modelsLoaded: true }));
@@ -223,19 +231,20 @@ export function useCommitMessageGenerate({ repoPath, active }: Options): Generat
   const confirm = useCallback(() => send(screenedRef.current, true), [send]);
   const dismiss = useCallback(() => setState(resetGeneration), []);
 
-  const chooseModel = useCallback(async (model: string | null) => {
-    const trimmed = model?.trim() ?? "";
-    const next = trimmed === "" ? null : trimmed;
+  const chooseSelection = useCallback(async (tool: string | null, model: string | null) => {
+    const nextModel = model?.trim() ? model.trim() : null;
+    // A blank model means Hakiri's own default, so no tool is needed to steer it (R5).
+    const nextTool = nextModel === null ? null : tool?.trim() ? tool.trim() : null;
     setState((prev) => ({ ...prev, savingModel: true, modelError: null }));
     try {
-      await api.setHakiriCommitMessageModel(next);
+      await api.setHakiriCommitMessageSelection(nextTool, nextModel);
       if (!mountedRef.current) return;
-      setState((prev) => ({ ...prev, savingModel: false, model: next }));
+      setState((prev) => ({ ...prev, savingModel: false, model: nextModel, tool: nextTool }));
     } catch (e) {
       if (!mountedRef.current) return;
       setState((prev) => ({ ...prev, savingModel: false, modelError: errorText(e) }));
     }
   }, []);
 
-  return { ...state, run, confirm, dismiss, chooseModel };
+  return { ...state, run, confirm, dismiss, chooseSelection };
 }

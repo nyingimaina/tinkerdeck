@@ -14,12 +14,15 @@ use std::sync::Arc;
 use std::time::Duration;
 use tempfile::{tempdir, TempDir};
 use tinkerdeck_lib::config::ConfigStore;
-use tinkerdeck_lib::features::hakiri::commands::generate_with_saved_model;
+use tinkerdeck_lib::features::hakiri::commands::{
+    generate_with_saved_model, propose_conflict_with,
+};
+use tinkerdeck_lib::features::hakiri::conflict::{compose_prompt, propose_captured};
 use tinkerdeck_lib::features::hakiri::diff::{
     collect_diff, collect_diff_from, Snapshot, MAX_DIFF_CHARS,
 };
 use tinkerdeck_lib::features::hakiri::generate::{
-    generate, generate_with, generate_with_model_spawner,
+    generate, generate_with, generate_with_model_spawner, generate_with_selection_spawner,
 };
 use tinkerdeck_lib::features::hakiri::models::{
     list_with, list_with_timeout, listing_gate, ModelListing,
@@ -29,6 +32,8 @@ use tinkerdeck_lib::features::hakiri::resolve::{resolve_with, Sources};
 use tinkerdeck_lib::features::hakiri::secrets::{scan, SecretKind};
 use tinkerdeck_lib::features::hakiri::session::{generation_gate, Gate, Registry, Session};
 use tinkerdeck_lib::features::hakiri::sidecar::{Sidecar, Spawner};
+use tinkerdeck_lib::features::hakiri::version;
+use tinkerdeck_lib::git::{changes, merge, MergeOutcome};
 
 // -------------------------------------------------------------------------------- fixtures
 
@@ -162,7 +167,9 @@ while ($true) {
       if ($mode -eq 'exit') { exit 0 }
       if ($mode -eq 'malformed') { [Console]::Out.WriteLine('this is not json'); [Console]::Out.Flush(); continue }
       if ($mode -eq 'error') { SendError $id 'hello failed'; continue }
-      Send $id ([ordered]@{})
+      $result = [ordered]@{}
+      if ($cfg.version) { $result['hakiriVersion'] = $cfg.version }
+      Send $id $result
     }
     'setup' {
       $mode = $cfg.setup.mode
@@ -590,6 +597,21 @@ fn r5_the_prompt_is_capped_at_two_hundred_thousand_characters() {
         prompt.contains("cut to fit the prompt size limit"),
         "{prompt}"
     );
+}
+
+#[test]
+fn r7_a_conflict_prompt_is_capped_at_two_hundred_thousand_characters() {
+    let huge = "x".repeat(300_000);
+    let prompt = compose_prompt("conflicted.txt", &huge);
+    assert!(
+        prompt.chars().count() <= 200_000,
+        "the conflict prompt must not exceed Hakiri's cap"
+    );
+    assert!(
+        prompt.contains("cut to fit the prompt size limit"),
+        "a truncated conflict prompt says so"
+    );
+    assert!(prompt.contains("conflicted.txt"), "the file path is kept");
 }
 
 #[test]
@@ -1719,5 +1741,777 @@ fn r9_availability_is_only_a_file_check_so_a_found_but_unlaunchable_hakiri_still
         resolve_with(&sources),
         Some(found),
         "being present is enough to show the control; a launch failure is reported after activation"
+    );
+}
+
+// ------------------------------------------------------- R5: tool plus model
+
+#[test]
+fn r5_a_chosen_tool_rides_on_the_ask_request_beside_the_model() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nwith opencode\n");
+    let stub = Stub::new();
+    ready_config(&stub, "feat: with opencode\n");
+
+    let suggestion = generate_with_selection_spawner(
+        "r5-tool",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        Some("opencode"),
+        Some("opencode/gpt-5"),
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "ready", "{suggestion:?}");
+    let ask = stub
+        .captured()
+        .into_iter()
+        .find(|request| request.get("method").and_then(Value::as_str) == Some("ask"))
+        .expect("an ask was sent");
+    assert_eq!(
+        ask["params"].get("toolId").and_then(Value::as_str),
+        Some("opencode")
+    );
+    assert_eq!(
+        ask["params"].get("model").and_then(Value::as_str),
+        Some("opencode/gpt-5")
+    );
+}
+
+#[test]
+fn r5_a_typed_model_with_no_known_tool_sends_only_the_model() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\ntyped model\n");
+    let stub = Stub::new();
+    ready_config(&stub, "feat: typed\n");
+
+    let suggestion = generate_with_selection_spawner(
+        "r5-typed",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        None,
+        Some("some-typed-model"),
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "ready", "{suggestion:?}");
+    let ask = stub
+        .captured()
+        .into_iter()
+        .find(|request| request.get("method").and_then(Value::as_str) == Some("ask"))
+        .expect("an ask was sent");
+    assert_eq!(
+        ask["params"].get("model").and_then(Value::as_str),
+        Some("some-typed-model")
+    );
+    assert!(
+        ask["params"].get("toolId").is_none(),
+        "a typed model with no picked tool is sent as today"
+    );
+}
+
+#[test]
+fn r5_changing_the_model_within_the_same_tool_keeps_the_tool_on_the_request() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nsame tool\n");
+    let stub = Stub::new();
+    ready_config(&stub, "feat: same tool\n");
+
+    for (id, model) in [
+        ("r5-same-1", "opencode/gpt-5"),
+        ("r5-same-2", "opencode/sonnet"),
+    ] {
+        let suggestion = generate_with_selection_spawner(
+            id,
+            repo_dir.path(),
+            &["a.txt".to_string()],
+            false,
+            Some("opencode"),
+            Some(model),
+            &stub.spawner(),
+        );
+        assert_eq!(suggestion.status, "ready", "{suggestion:?}");
+    }
+
+    let asks: Vec<Value> = stub
+        .captured()
+        .into_iter()
+        .filter(|request| request.get("method").and_then(Value::as_str) == Some("ask"))
+        .collect();
+    assert_eq!(asks.len(), 2);
+    for ask in asks {
+        assert_eq!(
+            ask["params"].get("toolId").and_then(Value::as_str),
+            Some("opencode")
+        );
+    }
+}
+
+#[test]
+fn r5_a_model_name_in_two_tool_groups_uses_the_tool_the_developer_picked() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nshared name\n");
+    let stub = Stub::new();
+    ready_config(&stub, "feat: shared\n");
+
+    for (id, tool) in [
+        ("r5-shared-opencode", "opencode"),
+        ("r5-shared-claude", "claude"),
+    ] {
+        let suggestion = generate_with_selection_spawner(
+            id,
+            repo_dir.path(),
+            &["a.txt".to_string()],
+            false,
+            Some(tool),
+            Some("shared-model-name"),
+            &stub.spawner(),
+        );
+        assert_eq!(suggestion.status, "ready", "{suggestion:?}");
+    }
+
+    let tools: Vec<String> = stub
+        .captured()
+        .into_iter()
+        .filter(|request| request.get("method").and_then(Value::as_str) == Some("ask"))
+        .map(|ask| {
+            ask["params"]["toolId"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string()
+        })
+        .collect();
+    assert_eq!(tools, vec!["opencode".to_string(), "claude".to_string()]);
+}
+
+#[test]
+fn r5_a_blank_model_choice_sends_no_model_field_but_keeps_the_picked_tool() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nblank model\n");
+    let stub = Stub::new();
+    ready_config(&stub, "feat: default model\n");
+
+    let suggestion = generate_with_selection_spawner(
+        "r5-blank-model",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        Some("opencode"),
+        Some("   "),
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "ready", "{suggestion:?}");
+    let ask = stub
+        .captured()
+        .into_iter()
+        .find(|request| request.get("method").and_then(Value::as_str) == Some("ask"))
+        .expect("an ask was sent");
+    assert_eq!(
+        ask["params"].get("toolId").and_then(Value::as_str),
+        Some("opencode")
+    );
+    assert!(
+        ask["params"].get("model").is_none(),
+        "a blank choice leaves Hakiri's configured model in charge"
+    );
+}
+
+#[test]
+fn r5_a_rejected_tool_is_reported_instead_of_being_dropped() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nbad tool\n");
+    let stub = Stub::new();
+    stub.configure(json!({
+        "hello": "ok",
+        "setup": { "mode": "ready" },
+        "ask": { "mode": "error" },
+    }));
+
+    let suggestion = generate_with_selection_spawner(
+        "r5-rejected-tool",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        Some("opencode"),
+        Some("opencode/gpt-5"),
+        &stub.spawner(),
+    );
+
+    assert_eq!(suggestion.status, "failed", "{suggestion:?}");
+    assert!(suggestion.text.is_none(), "no partial message is proposed");
+    let message = suggestion.message.unwrap_or_default();
+    assert!(message.contains("selected tool"), "{message}");
+    assert!(message.contains("opencode"), "{message}");
+    let asks = stub
+        .captured()
+        .into_iter()
+        .filter(|request| request.get("method").and_then(Value::as_str) == Some("ask"))
+        .count();
+    assert_eq!(asks, 1, "the tool is never silently dropped and retried");
+}
+
+#[test]
+fn a3_an_ask_with_no_tool_carries_prompt_system_and_the_optional_model_only() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nfrozen request\n");
+    let stub = Stub::new();
+    ready_config(&stub, "feat: frozen\n");
+
+    let suggestion = generate_with_model_spawner(
+        "a3-frozen-request",
+        repo_dir.path(),
+        &["a.txt".to_string()],
+        false,
+        Some("claude-3-5-sonnet"),
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "ready", "{suggestion:?}");
+    let ask = stub
+        .captured()
+        .into_iter()
+        .find(|request| request.get("method").and_then(Value::as_str) == Some("ask"))
+        .expect("an ask was sent");
+    assert!(ask["params"]
+        .get("prompt")
+        .and_then(Value::as_str)
+        .is_some());
+    assert_eq!(
+        ask["params"].get("system").and_then(Value::as_str),
+        Some(SYSTEM_PROMPT)
+    );
+    assert_eq!(
+        ask["params"].get("model").and_then(Value::as_str),
+        Some("claude-3-5-sonnet")
+    );
+    assert!(
+        ask["params"].get("toolId").is_none(),
+        "no tool is added without one"
+    );
+}
+
+#[test]
+fn r5_the_saved_tool_and_model_are_both_sent_by_the_saved_generation() {
+    let repo_dir = repo();
+    write(repo_dir.path(), "a.txt", "one\nsaved selection\n");
+    let stub = Stub::new();
+    ready_config(&stub, "feat: saved selection\n");
+
+    let config_dir = tempdir().expect("config dir");
+    let mut store = ConfigStore::load(config_dir.path());
+    store
+        .set_hakiri_commit_message_selection(Some("opencode".into()), Some("opencode/gpt-5".into()))
+        .expect("the selection is saved");
+    let config = parking_lot::Mutex::new(store);
+
+    let snapshot = Snapshot::capture(repo_dir.path())
+        .expect("snapshot")
+        .expect("a repository");
+    let suggestion = generate_with_saved_model(
+        &config,
+        "r5-saved-selection",
+        &snapshot,
+        &["a.txt".to_string()],
+        false,
+        &stub.spawner(),
+    );
+    assert_eq!(suggestion.status, "ready", "{suggestion:?}");
+    let ask = stub
+        .captured()
+        .into_iter()
+        .find(|request| request.get("method").and_then(Value::as_str) == Some("ask"))
+        .expect("an ask was sent");
+    assert_eq!(
+        ask["params"].get("toolId").and_then(Value::as_str),
+        Some("opencode")
+    );
+    assert_eq!(
+        ask["params"].get("model").and_then(Value::as_str),
+        Some("opencode/gpt-5")
+    );
+}
+
+// ------------------------------------------------- R6/R7: conflict proposals
+
+fn make_conflict(d: &TempDir) {
+    git(d.path(), &["checkout", "-q", "-b", "feature"]);
+    write(d.path(), "a.txt", "feature a\n");
+    git(d.path(), &["commit", "-q", "-am", "feature change"]);
+    git(d.path(), &["checkout", "-q", "main"]);
+    write(d.path(), "a.txt", "main a\n");
+    git(d.path(), &["commit", "-q", "-am", "main change"]);
+}
+
+fn make_secret_conflict(d: &TempDir) {
+    write(d.path(), ".env", "TOKEN=base\n");
+    git(d.path(), &["add", "."]);
+    git(d.path(), &["commit", "-q", "-m", "env base"]);
+    git(d.path(), &["checkout", "-q", "-b", "feature"]);
+    write(d.path(), ".env", "TOKEN=feature\n");
+    git(d.path(), &["commit", "-q", "-am", "feature env"]);
+    git(d.path(), &["checkout", "-q", "main"]);
+    write(d.path(), ".env", "TOKEN=main\n");
+    git(d.path(), &["commit", "-q", "-am", "main env"]);
+}
+
+fn make_two_conflicts(d: &TempDir) {
+    write(d.path(), "b.txt", "base b\n");
+    git(d.path(), &["add", "."]);
+    git(d.path(), &["commit", "-q", "-m", "b base"]);
+    git(d.path(), &["checkout", "-q", "-b", "feature"]);
+    write(d.path(), "a.txt", "feature a\n");
+    write(d.path(), "b.txt", "feature b\n");
+    git(d.path(), &["commit", "-q", "-am", "feature both"]);
+    git(d.path(), &["checkout", "-q", "main"]);
+    write(d.path(), "a.txt", "main a\n");
+    write(d.path(), "b.txt", "main b\n");
+    git(d.path(), &["commit", "-q", "-am", "main both"]);
+}
+
+fn conflict_answer(stub: &Stub, text: &str) {
+    stub.configure(json!({
+        "hello": "ok",
+        "setup": { "mode": "ready" },
+        "ask": { "mode": "text", "text": text },
+    }));
+}
+
+#[test]
+fn r7_a_conflict_proposal_returns_a_rationale_and_whole_file_and_never_writes_it() {
+    let d = repo();
+    make_conflict(&d);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge"),
+        MergeOutcome::Conflicted { .. }
+    ));
+    let before = std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt");
+    let stub = Stub::new();
+    conflict_answer(&stub, "Rationale: kept both changes.\n```\nmerged a\n```\n");
+
+    let proposal = propose_captured(
+        "r7-proposal",
+        d.path(),
+        "a.txt",
+        false,
+        Some("opencode"),
+        Some("opencode/gpt-5"),
+        &stub.spawner(),
+    );
+
+    assert_eq!(proposal.status, "ready", "{proposal:?}");
+    assert_eq!(proposal.text.as_deref(), Some("merged a"));
+    assert_eq!(proposal.rationale.as_deref(), Some("kept both changes."));
+    assert!(proposal.digest.is_some());
+    let after = std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt");
+    assert_eq!(
+        after, before,
+        "nothing is written before the developer accepts"
+    );
+    assert!(
+        changes(d.path())
+            .expect("changes")
+            .iter()
+            .any(|c| c.path == "a.txt" && c.conflict),
+        "the conflict remains until the developer accepts and commits"
+    );
+    let ask = stub
+        .captured()
+        .into_iter()
+        .find(|request| request.get("method").and_then(Value::as_str) == Some("ask"))
+        .expect("an ask was sent");
+    let prompt = ask["params"]
+        .get("prompt")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    assert!(prompt.contains("<<<<<<<"), "{prompt}");
+    assert_eq!(
+        ask["params"].get("toolId").and_then(Value::as_str),
+        Some("opencode")
+    );
+    assert_eq!(
+        ask["params"].get("model").and_then(Value::as_str),
+        Some("opencode/gpt-5")
+    );
+}
+
+#[test]
+fn r7_a_likely_secret_conflict_is_warned_about_and_sent_only_when_the_developer_confirms() {
+    let d = repo();
+    make_secret_conflict(&d);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge"),
+        MergeOutcome::Conflicted { .. }
+    ));
+    let before = std::fs::read_to_string(d.path().join(".env")).expect(".env");
+    let stub = Stub::new();
+    conflict_answer(&stub, "Rationale: kept both.\n```\nTOKEN=both\n```\n");
+
+    let screened = propose_captured(
+        "r7-secret",
+        d.path(),
+        ".env",
+        false,
+        None,
+        None,
+        &stub.spawner(),
+    );
+
+    assert_eq!(screened.status, "needsConfirmation", "{screened:?}");
+    assert!(screened.text.is_none());
+    let message = screened.message.clone().unwrap_or_default();
+    assert!(message.to_ascii_lowercase().contains("secret"), "{message}");
+    assert!(
+        stub.captured().is_empty(),
+        "a likely-secret conflict is not sent before the developer confirms"
+    );
+    assert_eq!(
+        std::fs::read_to_string(d.path().join(".env")).expect(".env"),
+        before,
+        "the conflict is left in the working tree while the warning is shown"
+    );
+
+    let confirmed = propose_captured(
+        "r7-secret-confirmed",
+        d.path(),
+        ".env",
+        true,
+        None,
+        None,
+        &stub.spawner(),
+    );
+
+    assert_eq!(confirmed.status, "ready", "{confirmed:?}");
+    assert_eq!(confirmed.text.as_deref(), Some("TOKEN=both"));
+    assert!(
+        stub.captured()
+            .iter()
+            .any(|request| request.get("method").and_then(Value::as_str) == Some("ask")),
+        "confirming sends the one file to Hakiri"
+    );
+    assert_eq!(
+        std::fs::read_to_string(d.path().join(".env")).expect(".env"),
+        before,
+        "a confirmed proposal is still not written to the working tree"
+    );
+}
+
+#[test]
+fn r7_asking_for_one_conflicted_file_sends_no_other_conflicted_file() {
+    let d = repo();
+    make_two_conflicts(&d);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge"),
+        MergeOutcome::Conflicted { .. }
+    ));
+    let stub = Stub::new();
+    conflict_answer(&stub, "Rationale: only a.\n```\nonly a\n```\n");
+
+    let proposal = propose_captured(
+        "r7-one-file",
+        d.path(),
+        "a.txt",
+        false,
+        None,
+        None,
+        &stub.spawner(),
+    );
+
+    assert_eq!(proposal.status, "ready", "{proposal:?}");
+    let asks: Vec<Value> = stub
+        .captured()
+        .into_iter()
+        .filter(|request| request.get("method").and_then(Value::as_str) == Some("ask"))
+        .collect();
+    assert_eq!(asks.len(), 1, "only the asked file is sent, once");
+    let prompt = asks[0]["params"]
+        .get("prompt")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    assert!(prompt.contains("feature a"), "{prompt}");
+    assert!(
+        !prompt.contains("feature b") && !prompt.contains("main b"),
+        "no other conflicted file is sent: {prompt}"
+    );
+}
+
+#[test]
+fn r7_a_conflict_proposal_fails_with_a_message_when_hakiri_returns_empty_text() {
+    let d = repo();
+    make_conflict(&d);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge"),
+        MergeOutcome::Conflicted { .. }
+    ));
+    let before = std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt");
+    let stub = Stub::new();
+    conflict_answer(&stub, "");
+
+    let proposal = propose_captured(
+        "r7-empty",
+        d.path(),
+        "a.txt",
+        false,
+        None,
+        None,
+        &stub.spawner(),
+    );
+
+    assert_eq!(proposal.status, "failed", "{proposal:?}");
+    assert!(proposal.text.is_none());
+    let message = proposal.message.unwrap_or_default();
+    assert!(message.contains("did not return"), "{message}");
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt"),
+        before,
+        "a failed proposal changes nothing"
+    );
+    assert!(changes(d.path())
+        .expect("changes")
+        .iter()
+        .any(|c| c.path == "a.txt" && c.conflict));
+}
+
+#[test]
+fn r7_a_conflict_proposal_reports_hakiri_not_ready_and_leaves_the_conflict() {
+    let d = repo();
+    make_conflict(&d);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge"),
+        MergeOutcome::Conflicted { .. }
+    ));
+    let stub = Stub::new();
+    stub.configure(json!({
+        "hello": "ok",
+        "setup": { "mode": "notReady", "details": "Sign in to Hakiri first." },
+        "ask": { "mode": "text", "text": "unused" },
+    }));
+
+    let proposal = propose_captured(
+        "r7-not-ready",
+        d.path(),
+        "a.txt",
+        false,
+        None,
+        None,
+        &stub.spawner(),
+    );
+
+    assert_eq!(proposal.status, "notReady", "{proposal:?}");
+    assert!(proposal.text.is_none());
+    let message = proposal.message.unwrap_or_default();
+    assert!(message.contains("Sign in"), "{message}");
+    assert!(changes(d.path())
+        .expect("changes")
+        .iter()
+        .any(|c| c.path == "a.txt" && c.conflict));
+    assert!(
+        !stub
+            .captured()
+            .iter()
+            .any(|request| request.get("method").and_then(Value::as_str) == Some("ask")),
+        "no ask runs when Hakiri is not ready"
+    );
+}
+
+#[test]
+fn r6_a_missing_hakiri_makes_a_conflict_proposal_fail_and_writes_nothing() {
+    let d = repo();
+    make_conflict(&d);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge"),
+        MergeOutcome::Conflicted { .. }
+    ));
+    let before = std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt");
+    let missing = Spawner::hakiri(&d.path().join("no-such-hakiri.exe"));
+
+    let proposal = propose_captured("r6-missing", d.path(), "a.txt", false, None, None, &missing);
+
+    assert_eq!(proposal.status, "failed", "{proposal:?}");
+    let message = proposal.message.unwrap_or_default();
+    assert!(message.contains("not found"), "{message}");
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt"),
+        before
+    );
+}
+
+// ------------------------------------------------------- version probe (R6, A2)
+
+fn version_answer(stub: &Stub, version: &str) {
+    stub.configure(json!({
+        "hello": "ok",
+        "version": version,
+        "setup": { "mode": "ready" },
+        "ask": { "mode": "text", "text": "unused" },
+    }));
+}
+
+fn hello_count(stub: &Stub) -> usize {
+    stub.captured()
+        .iter()
+        .filter(|request| request.get("method").and_then(Value::as_str) == Some("hello"))
+        .count()
+}
+
+#[test]
+fn r6_a2_the_probe_reports_the_hakiri_version_it_found() {
+    let stub = Stub::new();
+    version_answer(&stub, "0.3.2");
+
+    let probed = version::probe(&stub.spawner());
+
+    assert_eq!(probed.version.as_deref(), Some("0.3.2"));
+    assert!(!probed.outdated, "{probed:?}");
+    assert!(probed.message.is_none(), "{probed:?}");
+    assert_eq!(hello_count(&stub), 1, "one hello reads the version");
+}
+
+#[test]
+fn r6_a2_an_older_hakiri_is_flagged_as_older_than_0_3_2() {
+    let stub = Stub::new();
+    version_answer(&stub, "0.3.1");
+
+    let probed = version::probe(&stub.spawner());
+
+    assert_eq!(probed.version.as_deref(), Some("0.3.1"));
+    assert!(probed.outdated);
+    let message = probed.message.unwrap_or_default();
+    assert!(message.contains("older"), "{message}");
+    assert!(message.contains("0.3.2"), "{message}");
+}
+
+#[test]
+fn a2_a_newer_hakiri_is_not_flagged_and_numbers_compare_numerically() {
+    let stub = Stub::new();
+    version_answer(&stub, "0.3.10");
+    assert!(!version::probe(&stub.spawner()).outdated);
+
+    version_answer(&stub, "0.4.0");
+    assert!(!version::probe(&stub.spawner()).outdated);
+
+    // A pre-release of the same release is not treated as a different release here.
+    version_answer(&stub, "v0.3.2");
+    let probed = version::probe(&stub.spawner());
+    assert_eq!(probed.version.as_deref(), Some("v0.3.2"));
+    assert!(!probed.outdated);
+}
+
+#[test]
+fn a2_a_missing_or_unreadable_version_is_reported_not_guessed() {
+    let stub = Stub::new();
+    stub.configure(json!({
+        "hello": "ok",
+        "setup": { "mode": "ready" },
+        "ask": { "mode": "text", "text": "unused" },
+    }));
+
+    let probed = version::probe(&stub.spawner());
+
+    assert!(probed.version.is_none());
+    assert!(!probed.outdated);
+    let message = probed.message.unwrap_or_default();
+    assert!(message.contains("did not report"), "{message}");
+}
+
+#[test]
+fn a2_the_version_is_probed_once_and_cached_per_executable() {
+    let d = tempdir().expect("dir");
+    let key = d.path().join("hakiri.exe");
+    touch(&key);
+    let stub = Stub::new();
+    version_answer(&stub, "0.3.2");
+
+    let first = version::probe_cached_with(&key, &stub.spawner());
+    let second = version::probe_cached_with(&key, &stub.spawner());
+
+    assert_eq!(first, second);
+    assert_eq!(
+        hello_count(&stub),
+        1,
+        "the status read probes the version once, not on every read"
+    );
+}
+
+#[test]
+fn r6_a_missing_executable_is_reported_rather_than_guessed() {
+    let d = tempdir().expect("dir");
+    let missing = Spawner::hakiri(&d.path().join("no-such-hakiri.exe"));
+
+    let probed = version::probe(&missing);
+
+    assert!(probed.version.is_none());
+    assert!(!probed.outdated);
+    let message = probed.message.unwrap_or_default();
+    assert!(message.contains("not found"), "{message}");
+}
+
+// ------------------------------------------------- conflict proposal command (R7)
+
+#[test]
+fn r7_the_proposal_command_authorizes_the_repository_and_uses_the_saved_selection() {
+    let d = repo();
+    make_conflict(&d);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge"),
+        MergeOutcome::Conflicted { .. }
+    ));
+    let stub = Stub::new();
+    conflict_answer(&stub, "Rationale: kept both.\n```\nresolved a\n```\n");
+    let roots = vec![d.path().to_path_buf()];
+    let repo_path = d.path().to_string_lossy().into_owned();
+
+    let proposal = propose_conflict_with(
+        &roots,
+        &repo_path,
+        "r7-command",
+        "a.txt",
+        false,
+        Some("opencode"),
+        Some("opencode/gpt-5"),
+        &stub.spawner(),
+    );
+
+    assert_eq!(proposal.status, "ready", "{proposal:?}");
+    let ask = stub
+        .captured()
+        .into_iter()
+        .find(|request| request.get("method").and_then(Value::as_str) == Some("ask"))
+        .expect("an ask was sent");
+    assert_eq!(
+        ask["params"].get("toolId").and_then(Value::as_str),
+        Some("opencode")
+    );
+}
+
+#[test]
+fn r7_a_proposal_for_a_repository_outside_the_workspaces_is_refused_without_asking_hakiri() {
+    let d = repo();
+    make_conflict(&d);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge"),
+        MergeOutcome::Conflicted { .. }
+    ));
+    let elsewhere = tempdir().expect("dir");
+    let stub = Stub::new();
+    conflict_answer(&stub, "Rationale: kept both.\n```\nresolved a\n```\n");
+    let roots = vec![elsewhere.path().to_path_buf()];
+    let repo_path = d.path().to_string_lossy().into_owned();
+
+    let proposal = propose_conflict_with(
+        &roots,
+        &repo_path,
+        "r7-outside",
+        "a.txt",
+        false,
+        None,
+        None,
+        &stub.spawner(),
+    );
+
+    assert_eq!(proposal.status, "failed", "{proposal:?}");
+    let message = proposal.message.unwrap_or_default();
+    assert!(message.contains("not one of your workspaces"), "{message}");
+    assert!(
+        stub.captured().is_empty(),
+        "no Hakiri request starts for an unauthorized repository"
     );
 }

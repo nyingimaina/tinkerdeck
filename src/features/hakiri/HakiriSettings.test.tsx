@@ -505,3 +505,59 @@ describe("Hakiri settings listing discipline (A2)", () => {
     await waitFor(() => expect(api.hakiriModels).toHaveBeenCalledTimes(2));
   });
 });
+
+describe("Hakiri settings resolved version (R6, A2)", () => {
+  it("A2 shows the resolved executable and the version it reported", async () => {
+    api.hakiriStatus.mockResolvedValue({
+      available: true,
+      commitMessageModel: null,
+      commitMessageTool: null,
+      executablePath: null,
+      resolvedPath: "C:\\Tools\\hakiri.exe",
+      version: "0.3.2",
+      versionOutdated: false,
+      versionNote: null,
+    });
+    renderScreen();
+
+    expect(await within(dialog()).findByText(/Hakiri in use/)).toBeInTheDocument();
+    expect(within(dialog()).getByText("C:\\Tools\\hakiri.exe")).toBeInTheDocument();
+    expect(within(dialog()).getByText(/version 0\.3\.2/)).toBeInTheDocument();
+    expect(within(dialog()).queryByText(/older than 0\.3\.2/)).toBeNull();
+  });
+
+  it("A2 flags a resolved executable older than 0.3.2 with its note", async () => {
+    api.hakiriStatus.mockResolvedValue({
+      available: true,
+      commitMessageModel: null,
+      commitMessageTool: null,
+      executablePath: null,
+      resolvedPath: "C:\\Tools\\hakiri.exe",
+      version: "0.3.1",
+      versionOutdated: true,
+      versionNote: "Hakiri 0.3.1 is older than 0.3.2. Update Hakiri to write commit messages.",
+    });
+    renderScreen();
+
+    const alert = await within(dialog()).findByRole("alert");
+    expect(alert).toHaveTextContent("older than 0.3.2");
+    expect(within(dialog()).getByText(/version 0\.3\.1/)).toBeInTheDocument();
+  });
+
+  it("A2 reads the version once from the status, not on every render", async () => {
+    api.hakiriStatus.mockResolvedValue({
+      available: true,
+      commitMessageModel: null,
+      commitMessageTool: null,
+      executablePath: null,
+      resolvedPath: "C:\\Tools\\hakiri.exe",
+      version: "0.3.2",
+      versionOutdated: false,
+      versionNote: null,
+    });
+    renderScreen();
+    await within(dialog()).findByText(/version 0\.3\.2/);
+
+    expect(api.hakiriStatus).toHaveBeenCalledTimes(1);
+  });
+});

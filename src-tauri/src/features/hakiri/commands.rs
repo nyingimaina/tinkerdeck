@@ -4,11 +4,13 @@
 //! dialogue) runs on a worker so the window never waits on it, and cancellation only flips the
 //! registered session's flag so the sidecar's whole process tree is ended.
 
+use super::conflict::{self, Proposal};
 use super::diff::{probe_toplevel, Snapshot};
-use super::generate::{generate_captured, in_progress, no_hakiri, Suggestion};
+use super::generate::{generate_captured_selection, in_progress, no_hakiri, Suggestion};
 use super::models::{self, ModelListing};
 use super::settings::HakiriLocationStore;
 use super::sidecar::Spawner;
+use super::version::{self, HakiriVersion};
 use super::{resolve, session};
 use crate::commands::AppState;
 use crate::config::ConfigStore;
@@ -196,49 +198,190 @@ pub fn generate_with_saved_model(
     accept_secrets: bool,
     spawner: &Spawner,
 ) -> Suggestion {
-    let model = config.lock().config().hakiri.commit_message.model.clone();
-    generate_captured(
+    // The chosen tool and model are read together from the core, not taken from the window, so
+    // selecting an opencode model keeps opencode for the request (R5, R10, A2).
+    let (tool, model) = {
+        let config = config.lock();
+        let choice = &config.config().hakiri.commit_message;
+        (choice.tool.clone(), choice.model.clone())
+    };
+    generate_captured_selection(
         request_id,
         snapshot,
         selected,
         accept_secrets,
+        tool.as_deref(),
         model.as_deref(),
         spawner,
     )
 }
 
-/// Whether the commit screen may show Generate, plus the saved commit-message model (R9, R10).
+/// Whether the commit screen may show Generate, plus the saved commit-message choice and the
+/// resolved Hakiri executable and version (R5, R6, R9, R10, A2).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HakiriStatus {
     pub available: bool,
+    /// The saved commit-message tool, or `None` when the choice has no known tool (R5).
+    pub commit_message_tool: Option<String>,
     pub commit_message_model: Option<String>,
     /// The saved executable location, or `None` when automatic discovery is in use (R7).
     pub executable_path: Option<String>,
+    /// The executable the app resolved, saved or discovered (R6, A2).
+    pub resolved_path: Option<String>,
+    /// The version the resolved executable reported, or `None` when it could not be read (R6, A2).
+    pub version: Option<String>,
+    /// True only when the reported version is older than 0.3.2 (A2).
+    pub version_outdated: bool,
+    /// A plain-language note when the version is older or could not be read (A2).
+    pub version_note: Option<String>,
 }
 
-/// Report whether a Hakiri executable can be found and which commit-message model is saved.
+/// Compose the status from the saved choice, the resolved executable and one version probe.
 ///
-/// This is a handful of file checks (no sidecar is started) so the commit screen can hide Generate
-/// and its picker when Hakiri is not installed, while everything else stays usable (R9).
-#[tauri::command]
-pub fn hakiri_status(state: State<'_, Arc<AppState>>) -> HakiriStatus {
-    let saved = saved_executable(&state);
-    let available = resolve::resolve_configured(saved.as_deref()).is_some();
-    let executable_path = saved.map(|path| path.to_string_lossy().into_owned());
-    let commit_message_model = state
-        .config
-        .lock()
-        .config()
-        .hakiri
-        .commit_message
-        .model
-        .clone();
+/// Plain Rust so the saved tool and model and the version fields can be proven without a window.
+/// The probe runs only when an executable was resolved, and only once per resolved executable in
+/// production via [`version::probe_cached`] (A2).
+pub fn status_with_probe(
+    commit_message_tool: Option<String>,
+    commit_message_model: Option<String>,
+    saved: Option<PathBuf>,
+    resolved: Option<PathBuf>,
+    probe: impl FnOnce(&Path) -> HakiriVersion,
+) -> HakiriStatus {
+    let (version, version_outdated, version_note) = match resolved.as_deref() {
+        Some(path) => {
+            let probed = probe(path);
+            (probed.version, probed.outdated, probed.message)
+        }
+        None => (None, false, None),
+    };
     HakiriStatus {
-        available,
+        available: resolved.is_some(),
+        commit_message_tool,
         commit_message_model,
-        executable_path,
+        executable_path: saved.map(|path| path.to_string_lossy().into_owned()),
+        resolved_path: resolved.map(|path| path.to_string_lossy().into_owned()),
+        version,
+        version_outdated,
+        version_note,
     }
+}
+
+/// Report whether a Hakiri executable can be found, the saved commit-message choice and the
+/// resolved executable's version.
+///
+/// The version probe is a short sidecar dialogue, so it runs on a worker and its result is cached
+/// per resolved executable; the window never waits on every render or poll (R9, A2).
+#[tauri::command]
+pub async fn hakiri_status(state: State<'_, Arc<AppState>>) -> Result<HakiriStatus, String> {
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let (tool, model) = {
+            let config = state.config.lock();
+            let choice = &config.config().hakiri.commit_message;
+            (choice.tool.clone(), choice.model.clone())
+        };
+        let saved = saved_executable(&state);
+        let resolved = resolve::resolve_configured(saved.as_deref());
+        status_with_probe(tool, model, saved, resolved, version::probe_cached)
+    })
+    .await
+    .map_err(|e| format!("The Hakiri status could not be read: {e}"))
+}
+
+/// Ask Hakiri for a proposed resolution of exactly one conflicted file (R7).
+///
+/// The repository is authorized before the file is read, only one Hakiri request may run at a time,
+/// and the saved tool and model are taken from the core so the proposal uses the same sending path
+/// as a commit message (R5, R7). A likely-secret file is returned as `needsConfirmation` and not
+/// sent unless `accept_secrets` is set (SEC-1). Plain Rust so the authorization and proposal flow is
+/// proven without a window.
+// The arguments mirror the one sending path (authorization, session, the one file, the
+// secret confirmation and the saved tool/model); splitting them into a struct would hide that.
+#[allow(clippy::too_many_arguments)]
+pub fn propose_conflict_with(
+    workspace_roots: &[PathBuf],
+    repo_path: &str,
+    request_id: &str,
+    path: &str,
+    accept_secrets: bool,
+    tool: Option<&str>,
+    model: Option<&str>,
+    spawner: &Spawner,
+) -> Proposal {
+    let root = match authorize_workspace_repo(workspace_roots, repo_path) {
+        Ok(root) => root,
+        Err(e) => return Proposal::failed(path, e),
+    };
+    let Some(_permit) = session::generation_gate().try_enter() else {
+        return Proposal::failed(
+            path,
+            "A Hakiri request is already in progress. Wait for it to finish and try again.",
+        );
+    };
+    conflict::propose_captured(
+        request_id,
+        &root,
+        path,
+        accept_secrets,
+        tool,
+        model,
+        spawner,
+    )
+}
+
+/// Ask Hakiri for a proposed resolution of one conflicted file, on the developer's request (R7).
+///
+/// The window names the repository and the one path; nothing is read before the repository is
+/// authorized, no other conflicted file is sent, and the proposal is returned without writing or
+/// committing anything. A file that looks like it holds a secret is warned about first and only
+/// sent again with `accept_secrets`, exactly like a commit message (SEC-1). The developer must
+/// accept it before it reaches the working tree.
+#[tauri::command]
+pub async fn hakiri_propose_conflict_resolution(
+    state: State<'_, Arc<AppState>>,
+    repo_path: String,
+    request_id: String,
+    path: String,
+    accept_secrets: bool,
+) -> Result<Proposal, String> {
+    let workspace_roots: Vec<PathBuf> = {
+        let config = state.config.lock();
+        config
+            .config()
+            .workspaces
+            .iter()
+            .map(|workspace| PathBuf::from(crate::paths::normalize_slashes(&workspace.root)))
+            .collect()
+    };
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(executable) = resolve_executable(&state) else {
+            return Proposal::failed(
+                &path,
+                "Hakiri was not found. Install it or set HAKIRI_BIN to its executable.",
+            );
+        };
+        let spawner = Spawner::hakiri(&executable);
+        let (tool, model) = {
+            let config = state.config.lock();
+            let choice = &config.config().hakiri.commit_message;
+            (choice.tool.clone(), choice.model.clone())
+        };
+        propose_conflict_with(
+            &workspace_roots,
+            &repo_path,
+            &request_id,
+            &path,
+            accept_secrets,
+            tool.as_deref(),
+            model.as_deref(),
+            &spawner,
+        )
+    })
+    .await
+    .map_err(|e| format!("The conflict proposal could not be generated: {e}"))
 }
 
 /// List the models Hakiri reports, once, for the commit-message picker (R10).
@@ -270,6 +413,19 @@ pub fn set_hakiri_commit_message_model(
     model: Option<String>,
 ) -> Result<(), String> {
     state.config.lock().set_hakiri_commit_message_model(model)
+}
+
+/// Save (or clear, when blank) the commit-message tool and model choice in the core (R5).
+#[tauri::command]
+pub fn set_hakiri_commit_message_selection(
+    state: State<'_, Arc<AppState>>,
+    tool: Option<String>,
+    model: Option<String>,
+) -> Result<(), String> {
+    state
+        .config
+        .lock()
+        .set_hakiri_commit_message_selection(tool, model)
 }
 
 /// Save (or clear, when blank) the Hakiri executable location in the per-user config folder (R7).

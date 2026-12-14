@@ -1,0 +1,35 @@
+{
+  "findings": [
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src/features/hakiri/modelSelection.ts",
+      "line": 48,
+      "evidence": "toolForModel's fallback branch (the saved tool no longer lists the model, so another tool owns it) is untested: modelSelection.test.ts lines 30-47 cover only a saved tool that does own the model and a model with no saved tool. commands.rs:203-214 then sends the saved tool+model straight from config with no cross-check.",
+      "description": "R5 edge case 'A remembered tool is not sent with a model that belongs to a different tool' has no test that would fail if it regressed; a stale saved tool would be sent with another tool's model undetected."
+    },
+    {
+      "cites": "R8",
+      "severity": "advisory",
+      "file": "src-tauri/tests/git_merge.rs",
+      "line": 209,
+      "evidence": "The only failed-merge test uses a missing target (lines 208-227) and the only dirty-worktree test is checkout_commit (lines 229-251); no test calls merge() with uncommitted changes in the tree.",
+      "description": "R8 edge case 'A merge refused because of uncommitted changes shows git's own message and leaves the working tree as it was' has no test; a regression that lost git's message or altered the tree on that refusal would pass."
+    },
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src-tauri/tests/git_merge.rs",
+      "line": 650,
+      "evidence": "r7_accepting_a_resolution_writes_and_stages_only_that_file_and_never_commits runs on make_conflict, which makes a single conflicted file (a.txt), so 'only that file' has no second file to prove untouched.",
+      "description": "R7 acceptance 4 / pitfall 'Accepting a proposal must not change any other file' is asserted against only one file; collateral writes or staging of another file would not be caught."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-4",
+      "status": "fixed",
+      "evidence": "ChangesView.conflict.test.tsx now has 'R7 the conflicted-file action, proposal text, Accept and Reject are reachable by keyboard in order' (line 234: focus the ask button, then user.tab asserts ask->editor->Accept->Reject), 'R7 the asking notice carries a live status role' (line 265, getByRole('status')) and 'R7 a failed proposal notice carries a live alert role' (line 283, getByRole('alert')). I ran this file together with modelSelection, useGit and tauri tests: 55 passed, 0 failed."
+    }
+  ]
+}

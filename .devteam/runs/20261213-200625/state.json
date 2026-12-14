@@ -1,0 +1,2371 @@
+{
+  "runId": "20261213-200625",
+  "options": {
+    "browser": "end",
+    "visible": false,
+    "document": false,
+    "referenceFolders": [],
+    "grantedFolders": []
+  },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "80F77A8CE3BD15B155BFD69295B37A6F90BBBB0211C166292E4C51F73F88E89A",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
+  "isVerification": false,
+  "stageSeconds": {
+    "define": 239.7165466,
+    "design": 10025.6374204,
+    "build": 12102.219674900001,
+    "challenge": 17131.019689
+  },
+  "timeCapExtensions": {
+    "design": 3
+  },
+  "stageClockStart": {
+    "design": 280.3271399,
+    "build": 11276.211812700001,
+    "challenge": 16274.5450428,
+    "define": 0.0107376,
+    "prove": 0
+  },
+  "featureRequest": "This is revision 2 of 4 of a larger feature. Build only this revision.\r\n\r\nThe whole feature, as the person asked for it:\r\n# Merge a branch or commit into the current branch (and 6 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nGit support is thin: there is no merge, no way to check out a commit, no right-click on the changed-files list, and a successful commit neither closes the Git panel nor offers Sync. The developer wants all of these built, with merge conflicts resolved by asking Hakiri to propose a resolution the developer can accept, edit or reject. Separately, Hakiri ignores the chosen tool: the model dropdown is grouped by tool but only the bare model is saved and sent, so an opencode choice falls back to Claude. The repo pins no Hakiri version (it finds hakiri.exe at runtime), so using 0.3.2 is a local/exe change and proving real 0.3.2 writes a message needs a real-exe run that could not happen here; the exact way 0.3.2 selects a tool is still unknown.\r\n\r\n## What to build or fix\r\n\r\n### 1. Merge a branch or commit into the current branch (confirmed)\r\nAdd merge end to end: git layer, Tauri command, API wrapper, and right-click menu items. A developer can merge a chosen branch (and a chosen commit) into the currently checked-out branch. Fast-forward when the current branch is simply behind; create a merge commit when the histories have diverged and there are no conflicts; when there are conflicts, stop in a clear conflicted state and leave the merge in progress (do not abort, do not auto-commit). If a merge is already in progress when the Git panel opens, show that and the conflicted files. Offer it from the branch right-click menu in History and the branch picker, next to the existing Switch/Rename/Delete, and from the commit right-click menu in History. Surface git\u0027s own message when the merge is refused (e.g. uncommitted changes), and never allow merging the current branch into itself. Note this is genuinely new: pull is deliberately fast-forward-only and currently tells the user to merge in the Console. Only fast-forward or a merge commit is wanted; no squash/rebase.\r\n\r\nEvidence:\r\n- src-tauri/src/commands.rs:367-522 lists the git commands; there is no merge command\r\n- src/api/tauri.ts:104-150 lists the git API; there is no merge call\r\n- git grep -n -i merge -- src-tauri/src/git.rs src-tauri/src/commands.rs src/api/tauri.ts src/features/git src/state/git.ts found only the unmerged-branch delete warning and test helpers, no merge implementation\r\n- src-tauri/src/git.rs:706 \u0027Fast-forward only: a pull can never create a merge\u0027\r\n- src-tauri/src/git.rs:734 pull refusal: \u0027...a fast-forward is not possible. Nothing was changed. Use the Console tab to merge or rebase.\u0027\r\n- src-tauri/src/git.rs:782-802 sync = pull then push\r\n- src/features/git/HistoryView.tsx:62-93 commit menu offers only new branch/tag; branch menu only switch/rename/delete\r\n- src/features/git/BranchMenu.tsx:38-45 branch picker offers only Switch/Rename/Delete\r\n- .devteam/runs/20261129-085447/feature-request.md:126-129 R3 (merge) was requested before but never built\r\n\r\n### 2. Hakiri proposes merge-conflict resolutions (accept / edit / reject) (confirmed)\r\nAfter a merge leaves conflicts, for each conflicted file ask Hakiri for a proposed resolution: send that file\u0027s content with its conflict markers and ask for the whole resolved file content plus a one-line rationale. Reuse the existing ask protocol (hello/setup/ask), unwrap one leading/trailing markdown fence as the commit-message reply does, and cap the prompt the same way it is capped now. Show each file\u0027s proposal and rationale, and let the developer Accept (write the resolved content to the file and stage it), Edit the proposed text before accepting, or Reject and resolve by hand. Nothing is committed until the developer explicitly commits. The same tool-selection fix (separate item) must apply to these prompts. This is R4 from the earlier run.\r\n\r\nEvidence:\r\n- src-tauri/src/git.rs:253-265 merge-conflict entries are already detected (porcelain v2 \u0027u\u0027 -\u003E conflict=true)\r\n- src/state/git.ts:67-69 commit is already refused: \u0027A selected file has a conflict. Resolve it in the Console tab first.\u0027\r\n- src/features/git/ChangesView.tsx:31,37 conflict files are only deselected/blocked; no resolution UI\r\n- src-tauri/src/features/hakiri/generate.rs:312-356 hello/setup/ask flow; ask carries prompt/system/optional model, reply is free text\r\n- src-tauri/src/features/hakiri/prompt.rs:42-57 clean_reply unwraps one markdown fence\r\n- src-tauri/src/features/hakiri/sidecar.rs:137 generic call(method, params)\r\n- .devteam/runs/20261129-085447/feature-request.md:130-133 R4 wording (accept, edit or reject before anything is committed)\r\n\r\n### 3. Check out a commit from History (confirmed)\r\nAdd a \u0027Check out this commit\u0027 action to the commit right-click menu in History (reachable from the keyboard menu too), which checks out that commit into detached HEAD. The existing detached-HEAD state already shows \u0027New branch here\u0027, so after checkout the developer can get back onto a branch. Warn/confirm because checking out a commit leaves the current branch (and may be refused if the working tree is dirty, in which case show git\u0027s message). Needs a backend command accepting a commit hash plus the API wrapper and menu item; git_switch today takes only a branch name. Do not reuse switch, which expects a branch.\r\n\r\nEvidence:\r\n- src/features/git/HistoryView.tsx:62-76 commit menu offers only New branch / New tag (plus New branch here in detached HEAD); no checkout\r\n- src-tauri/src/commands.rs:394-398 git_switch takes a branch name only\r\n- src/features/git/HistoryView.tsx:68-75 detached-HEAD \u0027New branch here\u0027 already exists\r\n\r\n### 4. Right-click actions on the changed-files list (confirmed)\r\nThe Changes (working-files) list currently has only checkboxes for committing. Add a right-click menu on each file. Proposed actions (assumed, not chosen by the developer - confirm): Stage, Unstage, and Discard changes with a confirmation because it is destructive. This needs backend stage/unstage/discard commands, API wrappers, and wiring into the existing generic GitContextMenu (it resolves targets from data-git-kind, so the change rows need that attribute). Keep the checkbox commit flow working.\r\n\r\nEvidence:\r\n- src/features/git/ChangesView.tsx:78-101 the file list is only labels\u002Bcheckboxes; no context menu and no data-git-kind\r\n- src/features/git/GitContextMenu.tsx:45-47 target resolved from [data-git-kind]\r\n- no stage/unstage/discard commands in src-tauri/src/commands.rs:367-522 or src/api/tauri.ts:104-150\r\n\r\n### 5. Commit closes the Git drawer and offers Sync (confirmed)\r\nOn a successful commit, close the Git drawer (or at least leave the Changes view) instead of only clearing the message box, and offer Sync. Sync already exists as pull-when-upstream then push, but today it is only a Git bar button. Proposal: after commit, close the drawer and present a Sync action (e.g. a toast/button), not an automatic push - confirm whether it should auto-run. Do not change Sync\u0027s pull-then-push behaviour here.\r\n\r\nEvidence:\r\n- src/features/git/ChangesView.tsx:191-199 on success only setMessage(\u0022\u0022) runs; the drawer stays\r\n- src/features/git/GitDrawer.tsx:56-63 the drawer is only closed by its own close/Escape\r\n- src/features/git/GitBar.tsx:140-142 Sync exists only as a Git bar button\r\n- src-tauri/src/git.rs:782-802 sync = pull (when upstream) then push\r\n\r\n### 6. Hakiri: send the tool id with the model so opencode is used (confirmed)\r\nThe model dropdown groups choices by tool, but the option value, the saved setting and the ask request all carry only the bare model identifier; the tool id is dropped before the request leaves the app, and ask sends prompt/system/(model) with no tool field. That fits an opencode model falling back to Claude. Fix: carry and send the tool id alongside the model (e.g. when the developer picks a model from a tool\u0027s group), so Hakiri knows which tool to use. The exact field/format 0.3.2 expects is unknown (see open questions); if Hakiri rejects the extra field, fall back to today\u0027s request. Decide whether to persist tool\u002Bmodel or derive the tool from the chosen list at send time. Apply the same sending path to the merge-conflict prompts. Keep the existing \u0027blank = Hakiri default\u0027 behaviour.\r\n\r\nEvidence:\r\n- src/features/git/ChangesView.tsx:121-127 optgroup label is the tool, but each option value is only the model\r\n- src/features/git/ChangesView.tsx:63-71 pickModel passes only the model to chooseModel\r\n- src/features/hakiri/modelChoices.ts:63-72 groups are display-only; the saved/selected value is the model string\r\n- src-tauri/src/config.rs:226-234 config stores only hakiri.commit_message.model\r\n- src-tauri/src/features/hakiri/generate.rs:330-340 ask params = prompt, system, optional model; no tool field\r\n- src-tauri/src/features/hakiri/models.rs:61-73 the tool id is available from the model listing but unused for sending\r\n\r\n### 7. Hakiri 0.3.2: point at the 0.3.2 executable and verify it really writes text (confirmed)\r\nThere is nothing in this repo to \u0027update to 0.3.2\u0027: no Hakiri/NuGet version is pinned; hakiri.exe is discovered at runtime from HAKIRI_BIN, the app folder, LOCALAPPDATA folders, or PATH. So deploying 0.3.2 means making the app point at the 0.3.2 executable (Hakiri settings -\u003E Browse, or HAKIRI_BIN), not editing a dependency. Separately, the Hakiri tests drive a PowerShell stub, so they prove the protocol, not that real 0.3.2 returns a commit message. Add a real-exe verification on the developer\u0027s machine: with 0.3.2 installed, ask for a commit message and confirm it returns text; and, for an opencode selection, confirm opencode is actually used. This could not be run from the review session; the real-exe run is unverified.\r\n\r\nEvidence:\r\n- src-tauri/src/features/hakiri/resolve.rs:30-66 runtime discovery of hakiri.exe (HAKIRI_BIN, app dir, LOCALAPPDATA, PATH); nothing pinned\r\n- git grep \u0027hakiri\u0027 in src-tauri/Cargo.toml, package.json, vite.config.ts -\u003E no matches\r\n- src-tauri/tests/hakiri.rs:251-261 tests spawn powershell.exe with a stub script\r\n- src-tauri/tests/hakiri.rs:280-286 ready_config stubs hello/setup/ask text\r\n- 0.3.1 appears only as sample JSON in tests (src-tauri/tests/hakiri.rs:1337,1398; src-tauri/tests/hakiri_settings.rs:288)\r\n\r\n## Not part of this\r\n- Changing Pull/Sync to bring in a diverged branch: pull stays fast-forward-only by design; merge is the separate path for divergence.\r\n- Rebase or squash merge strategies: only fast-forward or a merge commit are wanted.\r\n- Conflict resolution for operations other than merge (pull/rebase/checkout conflicts).\r\n- Adding a structured response schema to Hakiri: conflict proposals stay free text with one markdown fence unwrapped.\r\n- Redesigning or reordering the existing commit/tag/branch right-click menus beyond adding the new merge/checkout items.\r\n- Changing the existing blank-model = Hakiri-default behaviour or other unrelated Hakiri settings.\r\n- Inspecting the NuGet package/cache from the review session (access was refused).\r\n- Auto-running Sync on every commit (only \u0027offer Sync\u0027 is in scope until confirmed).\r\n\r\n## Not settled yet (do not treat as fact)\r\n- How does Hakiri 0.3.2\u0027s ask select the tool: a separate tool field (e.g. \u0027opencode\u0027), a combined tool\u002Bmodel string, or inferred from the model name? The contract/package was not reachable from this session.\r\n- What is Hakiri\u0027s NuGet package id (so the contract can be read)?\r\n- Which changed-files right-click actions are actually wanted? Stage/Unstage/Discard-with-confirm is an assumption.\r\n- Should a successful commit auto-run Sync, or only offer it? The conversation assumed \u0027offer\u0027.\r\n- Should the tool id be stored in config alongside the model, or derived from the model listing at send time (keeping the stored setting as the bare model)?\r\n- Should merge be offered for a commit as well as a branch, or branch-only?\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: A right-click in the Git tree offers common Git actions: checking out a commit, and merging a branch or commit into the current branch.\r\n  - Done when: Right-clicking a commit in the Git tree offers an action that checks out that commit.\r\n  - Done when: Right-clicking a commit in the Git tree offers an action that merges it into the current branch.\r\n  - Done when: Right-clicking a branch in the Git tree offers a Merge action.\r\n  - Done when: Choosing any of these actions performs the corresponding Git operation and reports its result.\r\n- **R2**: When a commit succeeds, the Git sidebar closes automatically.\r\n  - Done when: After a successful commit the Git sidebar is closed.\r\n  - Done when: After a failed commit the Git sidebar remains open.\r\n- **R3**: A successful commit offers the developer a sync.\r\n  - Done when: After a successful commit a sync action is offered without the developer having to find the Git bar.\r\n  - Done when: Choosing the offered sync runs the same pull-then-push sync as the existing Sync button.\r\n- **R4**: Right-clicking a file in the Changes (working-files) list offers Stage/Unstage and Discard.\r\n  - Done when: Right-clicking an unstaged changed file offers Stage, and right-clicking a staged file offers Unstage.\r\n  - Done when: Right-clicking a changed file offers Discard, which asks for confirmation before reverting that file\u0027s changes.\r\n  - Done when: Choosing an action updates that file\u0027s state in the list.\r\n- **R5**: The AI tool the developer selects in the Changes view is remembered and sent to Hakiri in the form Hakiri 0.3.2 expects, so selecting opencode makes Hakiri use opencode instead of Claude.\r\n  - Done when: The selected tool is remembered alongside the model and sent to Hakiri in the form its 0.3.2 contract defines, not only as a bare model name.\r\n  - Done when: When the developer selects an opencode model, Hakiri uses opencode rather than Claude.\r\n  - Done when: When the developer selects a Claude model, Hakiri uses Claude.\r\n- **R6**: The app runs against Hakiri 0.3.2, and a real Hakiri 0.3.2 is verified to write output.\r\n  - Done when: The app uses Hakiri 0.3.2 when generating a commit message.\r\n  - Done when: A real Hakiri 0.3.2, not the PowerShell stub, produces a commit message in a verification run.\r\n  - Done when: The way Hakiri 0.3.2 identifies the selected tool is taken from the published package or contract documentation, not assumed.\r\n- **R7**: When a merge leaves conflicted files, the app asks Hakiri to propose a resolution instead of making the developer hand-edit conflict markers.\r\n  - Done when: After a merge that conflicts, the app sends the conflicted file with its conflict markers to Hakiri and asks for a proposed resolution.\r\n  - Done when: The proposed resolution is shown to the developer and is not applied to the working tree until the developer chooses to accept it.\r\n  - Done when: The developer can decline the proposal and resolve the conflict by hand instead.\r\n\r\nNot part of this: Other common Git activities the developer mentioned but did not name; A general redesign of the Git panel beyond the right-click actions and commit behaviour above; Changing Hakiri\u0027s own protocol or behaviour beyond receiving the selected tool in the form its contract defines, running as 0.3.2, and proposing conflict resolutions from the prompts it is sent\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiU3RyZW5ndGhlbiB0aGUgYXBwXHUwMDI3cyBHaXQgc3VwcG9ydCBmb3IgdGhlIGRldmVsb3BlciB1c2luZyB0aGUgR2l0IHBhbmVsLCBhbmQgZml4IEFJIGNvbW1pdC1tZXNzYWdlIGdlbmVyYXRpb24gd2l0aCBIYWtpcmkuIFJpZ2h0LWNsaWNraW5nIGl0ZW1zIGluIHRoZSBHaXQgdHJlZSBvZmZlcnMgY29tbW9uIEdpdCBhY3Rpb25zOiBjaGVja2luZyBvdXQgYSBjb21taXQsIGFuZCBtZXJnaW5nIGEgYnJhbmNoIG9yIGNvbW1pdCBpbnRvIHRoZSBjdXJyZW50IGJyYW5jaCwgd2hlcmUgYSBjb25mbGljdGluZyBtZXJnZSBhc2tzIEhha2lyaSB0byBwcm9wb3NlIGEgcmVzb2x1dGlvbi4gUmlnaHQtY2xpY2tpbmcgYSBmaWxlIGluIHRoZSBDaGFuZ2VzICh3b3JraW5nLWZpbGVzKSBsaXN0IG9mZmVycyBTdGFnZS9VbnN0YWdlIGFuZCBhIGNvbmZpcm1lZCBEaXNjYXJkLiBBIHN1Y2Nlc3NmdWwgY29tbWl0IGNsb3NlcyB0aGUgR2l0IHNpZGViYXIgYW5kIHRoZW4gb2ZmZXJzIGEgc3luYy4gU2VwYXJhdGVseSwgdGhlIEFJIHRvb2wgc2VsZWN0ZWQgaW4gdGhlIENoYW5nZXMgdmlldyAoZm9yIGV4YW1wbGUgb3BlbmNvZGUgcmF0aGVyIHRoYW4gQ2xhdWRlKSBtdXN0IGFjdHVhbGx5IHJlYWNoIEhha2lyaSwgdGhlIGFwcCBtdXN0IHVzZSBIYWtpcmkgMC4zLjIsIGFuZCBhIHJlYWwgMC4zLjIgbXVzdCBiZSB2ZXJpZmllZCB0byB3cml0ZSBvdXRwdXQuIFRvZGF5IHRoZSByaWdodC1jbGljayBtZW51cyBhcmUgbGltaXRlZCwgdGhlcmUgaXMgbm8gbWVyZ2UgY29tbWFuZCwgdGhlIGNoYW5nZWQtZmlsZXMgbGlzdCBoYXMgbm8gcmlnaHQtY2xpY2ssIGEgY29tbWl0IGxlYXZlcyB0aGUgc2lkZWJhciBvcGVuLCBzeW5jIGlzIG9ubHkgYSBzZXBhcmF0ZSBHaXQgYmFyIGJ1dHRvbiwgYW5kIHRoZSBhcHAgc2F2ZXMgYW5kIHNlbmRzIG9ubHkgdGhlIGJhcmUgbW9kZWwgbmFtZSBzbyBIYWtpcmkgY2Fubm90IHRlbGwgd2hpY2ggdG9vbCB0byB1c2UuIFRoZSBkZXZlbG9wZXIgZG9lcyBub3Qga25vdyBIYWtpcmlcdTAwMjdzIHRvb2wgY29udHJhY3QgYW5kIGhhcyBhc2tlZCB0aGF0IGl0IGJlIHJlc29sdmVkIGZyb20gdGhlIHB1Ymxpc2hlZCBOdUdldCBwYWNrYWdlIG9yIHdoZXJldmVyIHRoZSBjb250cmFjdCBpcyBzdG9yZWQuIiwicmVxdWlyZW1lbnRzIjpbeyJpZCI6IlIxIiwidGV4dCI6IkEgcmlnaHQtY2xpY2sgaW4gdGhlIEdpdCB0cmVlIG9mZmVycyBjb21tb24gR2l0IGFjdGlvbnM6IGNoZWNraW5nIG91dCBhIGNvbW1pdCwgYW5kIG1lcmdpbmcgYSBicmFuY2ggb3IgY29tbWl0IGludG8gdGhlIGN1cnJlbnQgYnJhbmNoLiIsImFjY2VwdGFuY2UiOlsiUmlnaHQtY2xpY2tpbmcgYSBjb21taXQgaW4gdGhlIEdpdCB0cmVlIG9mZmVycyBhbiBhY3Rpb24gdGhhdCBjaGVja3Mgb3V0IHRoYXQgY29tbWl0LiIsIlJpZ2h0LWNsaWNraW5nIGEgY29tbWl0IGluIHRoZSBHaXQgdHJlZSBvZmZlcnMgYW4gYWN0aW9uIHRoYXQgbWVyZ2VzIGl0IGludG8gdGhlIGN1cnJlbnQgYnJhbmNoLiIsIlJpZ2h0LWNsaWNraW5nIGEgYnJhbmNoIGluIHRoZSBHaXQgdHJlZSBvZmZlcnMgYSBNZXJnZSBhY3Rpb24uIiwiQ2hvb3NpbmcgYW55IG9mIHRoZXNlIGFjdGlvbnMgcGVyZm9ybXMgdGhlIGNvcnJlc3BvbmRpbmcgR2l0IG9wZXJhdGlvbiBhbmQgcmVwb3J0cyBpdHMgcmVzdWx0LiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIGNhbGxlZCB0aGUgR2l0IHN1cHBvcnQgd2VhayBhbmQgbmFtZWQgY2hlY2tvdXQgYW5kIG1lcmdlIGFzIGNvbW1vbiBhY3Rpdml0aWVzIHRoYXQgYXJlIG1pc3NpbmcsIHRoZW4gc2FpZCBcdTAwMjdkbyBhbGxcdTAwMjcgdG8gdGhlIHByb3Bvc2VkIHNldDogY2hlY2sgb3V0IGEgY29tbWl0LCBtZXJnZSBhIGJyYW5jaCBvciBjb21taXQgaW50byB0aGUgY3VycmVudCBicmFuY2gsIGFuZCBhZGQgcmlnaHQtY2xpY2sgYWN0aW9ucyBvbiB0aGUgY2hhbmdlZC1maWxlcyBsaXN0LiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkFuIGFjdGlvbiB0aGF0IGRvZXMgbm90IGFwcGx5IHRvIHRoZSByaWdodC1jbGlja2VkIGl0ZW0gaXMgbm90IG9mZmVyZWQuIiwiQSBjaGVja291dCBvciBtZXJnZSB0aGF0IGZhaWxzIHNob3dzIGFuIGVycm9yIGFuZCBsZWF2ZXMgdGhlIGN1cnJlbnQgYnJhbmNoIGFuZCB3b3JraW5nIHRyZWUgYXMgdGhleSB3ZXJlLiJdLCJwaXRmYWxscyI6WyJBIG1lcmdlIG9mIGEgZGl2ZXJnZWQgYnJhbmNoIG11c3QgY29tcGxldGUgcmF0aGVyIHRoYW4gYmVpbmcgcmVmdXNlZCB0aGUgd2F5IHRoZSBmYXN0LWZvcndhcmQtb25seSBwdWxsIGlzLiIsIkEgbWVyZ2UgdGhhdCBoaXRzIGNvbmZsaWN0cyBtdXN0IHN0b3AgaW4gYSBjb25mbGljdGVkIHN0YXRlIGFuZCBhc2sgSGFraXJpIGZvciBhIHByb3Bvc2VkIHJlc29sdXRpb24gcmF0aGVyIHRoYW4gYWJvcnRpbmcgb3IgYXBwZWFyaW5nIHRvIHN1Y2NlZWQuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjIiLCJ0ZXh0IjoiV2hlbiBhIGNvbW1pdCBzdWNjZWVkcywgdGhlIEdpdCBzaWRlYmFyIGNsb3NlcyBhdXRvbWF0aWNhbGx5LiIsImFjY2VwdGFuY2UiOlsiQWZ0ZXIgYSBzdWNjZXNzZnVsIGNvbW1pdCB0aGUgR2l0IHNpZGViYXIgaXMgY2xvc2VkLiIsIkFmdGVyIGEgZmFpbGVkIGNvbW1pdCB0aGUgR2l0IHNpZGViYXIgcmVtYWlucyBvcGVuLiJdLCJyYXRpb25hbGUiOiJDb21taXR0aW5nIGN1cnJlbnRseSBsZWF2ZXMgdGhlIEdpdCBwYW5lbCBvcGVuOyB0aGUgZGV2ZWxvcGVyIHdhbnRzIHRoZSBzaWRlYmFyIHRvIGNsb3NlIGFmdGVyIGEgc3VjY2Vzc2Z1bCBjb21taXQuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiVGhlIHNpZGViYXIgZG9lcyBub3QgY2xvc2UgdW5sZXNzIHRoZSBjb21taXQgYWN0dWFsbHkgc3VjY2VlZHMuIiwiVGhlIGRldmVsb3BlciBjYW4gc3RpbGwgdGVsbCB0aGF0IHRoZSBjb21taXQgc3VjY2VlZGVkIGFmdGVyIHRoZSBzaWRlYmFyIGhhcyBjbG9zZWQuIl0sInBpdGZhbGxzIjpbIkEgZmFpbGVkIGNvbW1pdCBtdXN0IG5vdCBiZSBwcmVzZW50ZWQgYXMgc3VjY2VzcyBieSBjbG9zaW5nIHRoZSBzaWRlYmFyLiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlIzIiwidGV4dCI6IkEgc3VjY2Vzc2Z1bCBjb21taXQgb2ZmZXJzIHRoZSBkZXZlbG9wZXIgYSBzeW5jLiIsImFjY2VwdGFuY2UiOlsiQWZ0ZXIgYSBzdWNjZXNzZnVsIGNvbW1pdCBhIHN5bmMgYWN0aW9uIGlzIG9mZmVyZWQgd2l0aG91dCB0aGUgZGV2ZWxvcGVyIGhhdmluZyB0byBmaW5kIHRoZSBHaXQgYmFyLiIsIkNob29zaW5nIHRoZSBvZmZlcmVkIHN5bmMgcnVucyB0aGUgc2FtZSBwdWxsLXRoZW4tcHVzaCBzeW5jIGFzIHRoZSBleGlzdGluZyBTeW5jIGJ1dHRvbi4iXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBzYXlzIGNvbW1pdHRpbmcgZG9lcyBub3Qgb2ZmZXIgYSBzeW5jOyBzeW5jIGN1cnJlbnRseSBleGlzdHMgb25seSBhcyBhIHNlcGFyYXRlIEdpdCBiYXIgYnV0dG9uLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIklmIHRoZSBkZXZlbG9wZXIgZG9lcyBub3QgY2hvb3NlIHN5bmMsIHRoZSBjb21taXQgcmVtYWlucyBhbmQgbm8gc3luYyBoYXBwZW5zLiIsIklmIHN5bmMgZmFpbHMsIHRoZSBjb21taXQgcmVtYWlucyBhbmQgdGhlIGZhaWx1cmUgaXMgcmVwb3J0ZWQuIl0sInBpdGZhbGxzIjpbIkEgZmFpbGVkIHN5bmMgbXVzdCBub3QgdW5kbyBvciBoaWRlIHRoZSBjb21taXQuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjQiLCJ0ZXh0IjoiUmlnaHQtY2xpY2tpbmcgYSBmaWxlIGluIHRoZSBDaGFuZ2VzICh3b3JraW5nLWZpbGVzKSBsaXN0IG9mZmVycyBTdGFnZS9VbnN0YWdlIGFuZCBEaXNjYXJkLiIsImFjY2VwdGFuY2UiOlsiUmlnaHQtY2xpY2tpbmcgYW4gdW5zdGFnZWQgY2hhbmdlZCBmaWxlIG9mZmVycyBTdGFnZSwgYW5kIHJpZ2h0LWNsaWNraW5nIGEgc3RhZ2VkIGZpbGUgb2ZmZXJzIFVuc3RhZ2UuIiwiUmlnaHQtY2xpY2tpbmcgYSBjaGFuZ2VkIGZpbGUgb2ZmZXJzIERpc2NhcmQsIHdoaWNoIGFza3MgZm9yIGNvbmZpcm1hdGlvbiBiZWZvcmUgcmV2ZXJ0aW5nIHRoYXQgZmlsZVx1MDAyN3MgY2hhbmdlcy4iLCJDaG9vc2luZyBhbiBhY3Rpb24gdXBkYXRlcyB0aGF0IGZpbGVcdTAwMjdzIHN0YXRlIGluIHRoZSBsaXN0LiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHNhaWQgXHUwMDI3ZG8gYWxsXHUwMDI3IHRvIHRoZSBwcm9wb3NlZCByaWdodC1jbGljayBhY3Rpb25zIG9uIHRoZSBjaGFuZ2VkLWZpbGVzIGxpc3QsIHdoaWNoIHRvZGF5IGhhcyBubyByaWdodC1jbGljayBhdCBhbGwgYW5kIG9ubHkgdXNlcyBjaGVja2JveGVzIGZvciBjb21taXQuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiRGlzY2FyZCBkb2VzIG5vdCBjaGFuZ2UgdGhlIGZpbGUgdW5sZXNzIHRoZSBkZXZlbG9wZXIgY29uZmlybXMuIiwiQW4gYWN0aW9uIHRoYXQgZG9lcyBub3QgYXBwbHkgdG8gdGhlIGZpbGVcdTAwMjdzIGN1cnJlbnQgc3RhdGUgaXMgbm90IG9mZmVyZWQuIl0sInBpdGZhbGxzIjpbIkRpc2NhcmQgbXVzdCBub3Qgc2lsZW50bHkgdGhyb3cgYXdheSBjaGFuZ2VzIHdpdGhvdXQgY29uZmlybWF0aW9uLiIsIlN0YWdpbmcgb3IgdW5zdGFnaW5nIG9uZSBmaWxlIG11c3Qgbm90IGNoYW5nZSB0aGUgc3RhdGUgb2Ygb3RoZXIgZmlsZXMuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjUiLCJ0ZXh0IjoiVGhlIEFJIHRvb2wgdGhlIGRldmVsb3BlciBzZWxlY3RzIGluIHRoZSBDaGFuZ2VzIHZpZXcgaXMgcmVtZW1iZXJlZCBhbmQgc2VudCB0byBIYWtpcmkgaW4gdGhlIGZvcm0gSGFraXJpIDAuMy4yIGV4cGVjdHMsIHNvIHNlbGVjdGluZyBvcGVuY29kZSBtYWtlcyBIYWtpcmkgdXNlIG9wZW5jb2RlIGluc3RlYWQgb2YgQ2xhdWRlLiIsImFjY2VwdGFuY2UiOlsiVGhlIHNlbGVjdGVkIHRvb2wgaXMgcmVtZW1iZXJlZCBhbG9uZ3NpZGUgdGhlIG1vZGVsIGFuZCBzZW50IHRvIEhha2lyaSBpbiB0aGUgZm9ybSBpdHMgMC4zLjIgY29udHJhY3QgZGVmaW5lcywgbm90IG9ubHkgYXMgYSBiYXJlIG1vZGVsIG5hbWUuIiwiV2hlbiB0aGUgZGV2ZWxvcGVyIHNlbGVjdHMgYW4gb3BlbmNvZGUgbW9kZWwsIEhha2lyaSB1c2VzIG9wZW5jb2RlIHJhdGhlciB0aGFuIENsYXVkZS4iLCJXaGVuIHRoZSBkZXZlbG9wZXIgc2VsZWN0cyBhIENsYXVkZSBtb2RlbCwgSGFraXJpIHVzZXMgQ2xhdWRlLiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHJlcG9ydGVkIHRoYXQgc3dpdGNoaW5nIHRvIG9wZW5jb2RlIG1ha2VzIEhha2lyaSB0aGluayBpdCBpcyB0YWxraW5nIHRvIENsYXVkZTsgdGhlIGFwcCBncm91cHMgbW9kZWxzIGJ5IHRvb2wgZm9yIGRpc3BsYXkgYnV0IHNhdmVzIGFuZCBzZW5kcyBvbmx5IHRoZSBiYXJlIG1vZGVsIG5hbWUsIG5ldmVyIHRoZSB0b29sLCBzbyBIYWtpcmkgaGFzIG5vIHdheSB0byBrbm93IHdoaWNoIHRvb2wgdG8gdXNlLiBUaGUgZGV2ZWxvcGVyIGRvZXMgbm90IGtub3cgdGhlIGV4YWN0IGNvbnRyYWN0IGFuZCBoYXMgZGVsZWdhdGVkIHJlY292ZXJpbmcgaXQgdG8gdGhlIGFzc2lzdGFudCBmcm9tIHRoZSBwdWJsaXNoZWQgcGFja2FnZSBvciBzdG9yZWQgY29udHJhY3QuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQ2hhbmdpbmcgdGhlIG1vZGVsIHdpdGhpbiB0aGUgc2FtZSB0b29sIGtlZXBzIHRoZSB0b29sIHRoYXQgd2FzIHNlbGVjdGVkLiIsIklmIEhha2lyaVx1MDAyN3MgY29udHJhY3QgbmFtZXMgdGhlIHRvb2wgZmllbGQgZGlmZmVyZW50bHkgZnJvbSB3aGF0IHRoZSBhcHAgYXNzdW1lcywgdGhlIGFwcCBmb2xsb3dzIHRoZSBjb250cmFjdCByYXRoZXIgdGhhbiBhIGd1ZXNzZWQgZmllbGQgbmFtZS4iXSwicGl0ZmFsbHMiOlsiU2VsZWN0aW5nIGEgdG9vbCBtdXN0IG5vdCBiZSBsb3N0IHdoZW4gdGhlIG1vZGVsIGlzIGNob3NlbiwgbGVhdmluZyBIYWtpcmkgdG8gZGVmYXVsdCB0byBDbGF1ZGUuIiwiVGhlIGFwcCBtdXN0IG5vdCBhZGQgYSB0b29sIGZpZWxkIHRoYXQgcmVhbCAwLjMuMiByZWplY3RzIGFuZCB0aGVuIGZhbGwgYmFjayB0byBzZW5kaW5nIG9ubHkgdGhlIG1vZGVsLCBiZWNhdXNlIG9wZW5jb2RlIHdvdWxkIHN0aWxsIGJlIHRyZWF0ZWQgYXMgQ2xhdWRlLiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI2IiwidGV4dCI6IlRoZSBhcHAgcnVucyBhZ2FpbnN0IEhha2lyaSAwLjMuMiwgYW5kIGEgcmVhbCBIYWtpcmkgMC4zLjIgaXMgdmVyaWZpZWQgdG8gd3JpdGUgb3V0cHV0LiIsImFjY2VwdGFuY2UiOlsiVGhlIGFwcCB1c2VzIEhha2lyaSAwLjMuMiB3aGVuIGdlbmVyYXRpbmcgYSBjb21taXQgbWVzc2FnZS4iLCJBIHJlYWwgSGFraXJpIDAuMy4yLCBub3QgdGhlIFBvd2VyU2hlbGwgc3R1YiwgcHJvZHVjZXMgYSBjb21taXQgbWVzc2FnZSBpbiBhIHZlcmlmaWNhdGlvbiBydW4uIiwiVGhlIHdheSBIYWtpcmkgMC4zLjIgaWRlbnRpZmllcyB0aGUgc2VsZWN0ZWQgdG9vbCBpcyB0YWtlbiBmcm9tIHRoZSBwdWJsaXNoZWQgcGFja2FnZSBvciBjb250cmFjdCBkb2N1bWVudGF0aW9uLCBub3QgYXNzdW1lZC4iXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBkZXBsb3llZCB2ZXJzaW9uIDAuMy4yIHRvIE51R2V0LCBhc2tlZCB0byB1cGRhdGUgdG8gaXQsIGFuZCBhc2tlZCB0byBlbnN1cmUgaXQgaXMgdGVzdGVkIGJ5IGFjdHVhbGx5IGdldHRpbmcgaXQgdG8gd3JpdGUgc29tZXRoaW5nLiBUaGUgZGV2ZWxvcGVyIGRvZXMgbm90IGtub3cgdGhlIHRvb2wgY29udHJhY3QgZWl0aGVyIGFuZCBhc2tlZCB0aGF0IGl0IGJlIHJlc29sdmVkIGZyb20gdGhlIE51R2V0IHBhY2thZ2Ugb3Igd2hlcmV2ZXIgdGhlIGNvbnRyYWN0IGlzIHN0b3JlZC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJUaGUgZGV2ZWxvcGVyIGNhbiBwb2ludCB0aGUgYXBwIGF0IHRoZSAwLjMuMiBleGVjdXRhYmxlIHRocm91Z2ggSGFraXJpIHNldHRpbmdzLiIsIklmIHRoZSBwdWJsaXNoZWQgcGFja2FnZSBvciBjb250cmFjdCBjYW5ub3QgYmUgZm91bmQsIHRoZSBhcHAgc3RpbGwgcnVucyBhZ2FpbnN0IHRoZSBpbnN0YWxsZWQgMC4zLjIgYW5kIHRoZSBtaXNzaW5nIGNvbnRyYWN0IGlzIHJlcG9ydGVkIHRvIHRoZSBkZXZlbG9wZXIuIl0sInBpdGZhbGxzIjpbIlRoZSBleGlzdGluZyBQb3dlclNoZWxsIHN0dWIgdGVzdHMgb25seSBwcm92ZSB0aGUgcHJvdG9jb2w7IHRoZSB2ZXJpZmljYXRpb24gbXVzdCB1c2UgdGhlIHJlYWwgMC4zLjIgZXhlY3V0YWJsZS4iLCJUaGUgcmVhbCAwLjMuMiB2ZXJpZmljYXRpb24gbXVzdCBydW4gc29tZXdoZXJlIGl0IGNhbiBhY3R1YWxseSBiZSBpbnN0YWxsZWQgYW5kIGV4ZWN1dGVkLCBub3Qgb25seSB0aHJvdWdoIHRoZSBzdHViLiJdLCJydWxlcyI6W10sImZhY3RzIjpbeyJzdWJqZWN0IjoiSGFraXJpIiwiYXR0cmlidXRlIjoidmVyc2lvbiIsIm9wIjoiZXF1YWxzIiwidmFsdWUiOiIwLjMuMiIsInVuaXQiOiIiLCJzY29wZSI6IiJ9XX0seyJpZCI6IlI3IiwidGV4dCI6IldoZW4gYSBtZXJnZSBsZWF2ZXMgY29uZmxpY3RlZCBmaWxlcywgdGhlIGFwcCBhc2tzIEhha2lyaSB0byBwcm9wb3NlIGEgcmVzb2x1dGlvbiBpbnN0ZWFkIG9mIG1ha2luZyB0aGUgZGV2ZWxvcGVyIGhhbmQtZWRpdCBjb25mbGljdCBtYXJrZXJzLiIsImFjY2VwdGFuY2UiOlsiQWZ0ZXIgYSBtZXJnZSB0aGF0IGNvbmZsaWN0cywgdGhlIGFwcCBzZW5kcyB0aGUgY29uZmxpY3RlZCBmaWxlIHdpdGggaXRzIGNvbmZsaWN0IG1hcmtlcnMgdG8gSGFraXJpIGFuZCBhc2tzIGZvciBhIHByb3Bvc2VkIHJlc29sdXRpb24uIiwiVGhlIHByb3Bvc2VkIHJlc29sdXRpb24gaXMgc2hvd24gdG8gdGhlIGRldmVsb3BlciBhbmQgaXMgbm90IGFwcGxpZWQgdG8gdGhlIHdvcmtpbmcgdHJlZSB1bnRpbCB0aGUgZGV2ZWxvcGVyIGNob29zZXMgdG8gYWNjZXB0IGl0LiIsIlRoZSBkZXZlbG9wZXIgY2FuIGRlY2xpbmUgdGhlIHByb3Bvc2FsIGFuZCByZXNvbHZlIHRoZSBjb25mbGljdCBieSBoYW5kIGluc3RlYWQuIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgYW5zd2VyZWQgdGhlIG1lcmdlLWNvbmZsaWN0IHF1ZXN0aW9uIHdpdGggXHUwMDI3QXNrIEhha2lyaSB0byBwcm9wb3NlIGEgcmVzb2x1dGlvblx1MDAyNywgc28gYSBjb25mbGljdGluZyBtZXJnZSBtdXN0IGxlYWQgdG8gYSBIYWtpcmkgcHJvcG9zYWwgcmF0aGVyIHRoYW4gb25seSBhIGNvbmZsaWN0IG1lc3NhZ2UuIFRvZGF5IGNvbmZsaWN0ZWQgZmlsZXMgYXJlIGRldGVjdGVkIGFuZCB0aGUgY29tbWl0IGlzIGJsb2NrZWQgd2l0aCBcdTAwMjdSZXNvbHZlIGl0IGluIHRoZSBDb25zb2xlIHRhYiBmaXJzdFx1MDAyNywgc28gdGhlcmUgaXMgbm8gaW4tYXBwIHJlc29sdXRpb24uIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQSBtZXJnZSB0aGF0IGNvbXBsZXRlcyB3aXRob3V0IGNvbmZsaWN0cyBkb2VzIG5vdCBhc2sgSGFraXJpIGZvciBhIHJlc29sdXRpb24uIiwiSWYgSGFraXJpIGNhbm5vdCBwcm9wb3NlIGEgcmVzb2x1dGlvbiwgdGhlIGNvbmZsaWN0IHJlbWFpbnMgYW5kIHRoZSBkZXZlbG9wZXIgY2FuIHN0aWxsIHJlc29sdmUgaXQgYnkgaGFuZC4iLCJOb3RoaW5nIGlzIGNvbW1pdHRlZCBhcyBwYXJ0IG9mIHByb3Bvc2luZyBvciBhY2NlcHRpbmcgYSByZXNvbHV0aW9uLiJdLCJwaXRmYWxscyI6WyJBIHByb3Bvc2VkIHJlc29sdXRpb24gbXVzdCBub3QgYmUgd3JpdHRlbiBpbnRvIHRoZSB3b3JraW5nIHRyZWUgd2l0aG91dCB0aGUgZGV2ZWxvcGVyXHUwMDI3cyBhY2NlcHRhbmNlLiIsIkEgY29uZmxpY3QgdGhhdCBIYWtpcmkgcmVzb2x2ZXMgbXVzdCBub3QgYmUgaGlkZGVuIGZyb20gdGhlIGRldmVsb3BlciBhcyBpZiB0aGUgbWVyZ2UgaGFkIHN1Y2NlZWRlZCBjbGVhbmx5LiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX1dLCJxdWVzdGlvbnMiOltdLCJjb3ZlcmFnZSI6W3sidG9waWMiOiJ1c2VycyIsInN0YXR1cyI6ImFuc3dlcmVkIiwibm90ZSI6IlRoZSBwZW9wbGUgdXNpbmcgdGhlIEdpdCBwYW5lbCBhbmQgSGFraXJpOiBkZXZlbG9wZXJzIHdvcmtpbmcgb24gdGhlaXIgb3duIHJlcG9zaXRvcnk7IG5vIHNlcGFyYXRlIHJvbGVzIHdlcmUgZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJkYXRhIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiTm8gbmV3IHN0b3JlZCBkYXRhIGJleW9uZCB0aGUgc2VsZWN0ZWQgQUkgdG9vbCByZW1lbWJlcmVkIGFsb25nc2lkZSB0aGUgbW9kZWw7IHRoZSBHaXQgZmVhdHVyZSBvcGVyYXRlcyBvbiB0aGUgcmVwb3NpdG9yeVx1MDAyN3MgZXhpc3RpbmcgYnJhbmNoZXMgYW5kIGNvbW1pdHMuIn0seyJ0b3BpYyI6InBlcm1pc3Npb25zIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiTm8gcmVjb3JkLWxldmVsIHBlcm1pc3Npb25zOyBvcGVyYXRpb25zIHJ1biB3aXRoIHRoZSB1c2VyXHUwMDI3cyBleGlzdGluZyByZXBvc2l0b3J5IGFjY2Vzcy4ifSx7InRvcGljIjoidmFsaWRhdGlvbiIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiTWVyZ2UgY29uZmxpY3RzIGFyZSBub3cgaGFuZGxlZCBieSBhc2tpbmcgSGFraXJpIGZvciBhIHByb3Bvc2VkIHJlc29sdXRpb247IHN0aWxsIG9wZW4gaXMgd2hhdCB0aGUgcGVyc29uIHNlZXMgd2hlbiBhbiBhY3Rpb24gaXMgdW5hdmFpbGFibGUgb3IgdGhlIGlucHV0IGlzIGludmFsaWQuIn0seyJ0b3BpYyI6InN0YXRlcyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiQ29tbWl0IHN1Y2Nlc3MgY2xvc2luZyB0aGUgc2lkZWJhciBhbmQgb2ZmZXJpbmcgc3luYyBpcyBhZ3JlZWQsIGFuZCBhIGNvbmZsaWN0ZWQgbWVyZ2UgbXVzdCBzaG93IGEgY29uZmxpY3RlZCBzdGF0ZSBwbHVzIHRoZSBIYWtpcmkgcHJvcG9zYWw7IGxvYWRpbmcsIGVtcHR5IGFuZCBlcnJvciBzdGF0ZXMgZm9yIHRoZSBuZXcgdHJlZSBhbmQgY2hhbmdlZC1maWxlcyBhY3Rpb25zIGFyZSBzdGlsbCBub3QgYWdyZWVkLiJ9LHsidG9waWMiOiJkdXBsaWNhdGVzIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJOb3QgZGlzY3Vzc2VkOiByZXBlYXRlZCBjbGlja3Mgb3IgdHdvIEdpdCBvcGVyYXRpb25zIHJ1bm5pbmcgYXQgb25jZSBhcmUgbm90IGNvdmVyZWQuIn0seyJ0b3BpYyI6InZvbHVtZSIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6Ik5vIG5ldyBsaXN0LCBzZWFyY2ggb3IgcGFnaW5nOyB0aGUgZXhpc3RpbmcgR2l0IHRyZWUgaXMgdXNlZCBhcyBpcy4ifSx7InRvcGljIjoiZGVsZXRpb24iLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IkRpc2NhcmQgdGhyb3dzIGF3YXkgdW5jb21taXR0ZWQgY2hhbmdlcyBhbmQgd2hldGhlciB0aGF0IGlzIHJlY292ZXJhYmxlIHdhcyBub3QgZGlzY3Vzc2VkOyBleGlzdGluZyBicmFuY2ggYW5kIHRhZyBkZWxldGlvbiBpcyB1bmNoYW5nZWQuIn0seyJ0b3BpYyI6InByaXZhY3kiLCJzdGF0dXMiOiJub3QtYXBwbGljYWJsZSIsIm5vdGUiOiJObyBwZXJzb25hbCBvciBzZW5zaXRpdmUgZGF0YSBiZXlvbmQgd2hhdCB0aGUgcmVwb3NpdG9yeSBhbHJlYWR5IGNvbnRhaW5zLiJ9LHsidG9waWMiOiJxdWFsaXR5Iiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJTZWN1cml0eSwgYWNjZXNzaWJpbGl0eSBhbmQgcGVyZm9ybWFuY2Ugb2YgdGhlIG5ldyBhY3Rpb25zIHdlcmUgbm90IGRpc2N1c3NlZDsgY29tbWl0LW1lc3NhZ2UgYW5kIGNvbmZsaWN0LXJlc29sdXRpb24gcmVsaWFiaWxpdHkgcmVzdCBvbiByZWNvdmVyaW5nIEhha2lyaVx1MDAyN3MgY29udHJhY3QgYW5kIHZlcmlmeWluZyBhIHJlYWwgSGFraXJpIDAuMy4yLiJ9XSwiYXNzdW1wdGlvbnMiOlsiQ2hlY2tvdXQgbWVhbnMgY2hlY2tpbmcgb3V0IGEgY29tbWl0LCBiZWNhdXNlIGNoZWNraW5nIG91dCBhIGJyYW5jaCBhbHJlYWR5IGV4aXN0cyBhcyBTd2l0Y2guIiwiTWVyZ2UgbWVhbnMgbWVyZ2luZyBhIGJyYW5jaCBvciBhIGNvbW1pdCBpbnRvIHRoZSBjdXJyZW50IGJyYW5jaC4iLCJBIG1lcmdlIGZhc3QtZm9yd2FyZHMgd2hlbiBpdCBjYW4gYW5kIG1ha2VzIGEgbWVyZ2UgY29tbWl0IHdoZW4gdGhlIGhpc3RvcmllcyBkaXZlcmdlZC4iLCJUaGUgc3luYyBvZmZlcmVkIGFmdGVyIGEgY29tbWl0IGlzIHRoZSBleGlzdGluZyBwdWxsLXRoZW4tcHVzaCBzeW5jLiIsIkRpc2NhcmQgcmV2ZXJ0cyB0aGUgZmlsZVx1MDAyN3Mgd29ya2luZy10cmVlIGNoYW5nZXMgYW5kIGFza3MgZm9yIGNvbmZpcm1hdGlvbiBmaXJzdCwgYWdyZWVkIHRocm91Z2ggXHUwMDI3ZG8gYWxsXHUwMDI3IG9mIHRoZSBwcm9wb3NhbC4iLCJUaGUgc2VsZWN0ZWQgQUkgdG9vbCBpcyByZW1lbWJlcmVkIGFzIHBhcnQgb2YgdGhlIG1vZGVsIHNlbGVjdGlvbiBhbmQgaWRlbnRpZmllZCB0byBIYWtpcmkgdXNpbmcgdGhlIG1lY2hhbmlzbSBpdHMgMC4zLjIgY29udHJhY3QgZGVmaW5lcy4iLCJUaGUgZGV2ZWxvcGVyIGhhcyBkZWxlZ2F0ZWQgZGV0ZXJtaW5pbmcgaG93IEhha2lyaSAwLjMuMiBpZGVudGlmaWVzIHRoZSBzZWxlY3RlZCB0b29sIHRvIHRoZSBhc3Npc3RhbnQ7IGl0IHdpbGwgYmUgdGFrZW4gZnJvbSB0aGUgcHVibGlzaGVkIE51R2V0IHBhY2thZ2Ugb3Igc3RvcmVkIGNvbnRyYWN0IHJhdGhlciB0aGFuIGFza2VkIG9mIHRoZSBkZXZlbG9wZXIuIiwiVGhlIGNvbmZsaWN0IHByb3Bvc2FsIGlzIHJlcXVlc3RlZCBwZXIgY29uZmxpY3RlZCBmaWxlIHRocm91Z2ggdGhlIGV4aXN0aW5nIGFzayBjYWxsIHdpdGggYW4gYXBwLXN1cHBsaWVkIHN5c3RlbSBwcm9tcHQsIGFuZCBIYWtpcmkgcmV0dXJucyB0aGUgd2hvbGUgcmVzb2x2ZWQgZmlsZSBhcyBmcmVlIHRleHQsIHVud3JhcHBlZCBmcm9tIGEgc2luZ2xlIGZlbmNlIGFzIHRoZSBjb21taXQtbWVzc2FnZSByZXBseSBpcy4iXSwicm9sZXMiOlsiQXBwIHVzZXIgd29ya2luZyBvbiBhIEdpdCByZXBvc2l0b3J5OiBjaGVja3Mgb3V0IGNvbW1pdHMsIG1lcmdlcyBicmFuY2hlcywgcmVzb2x2ZXMgbWVyZ2UgY29uZmxpY3RzIHdpdGggSGFraXJpXHUwMDI3cyBoZWxwLCBzdGFnZXMgYW5kIGRpc2NhcmRzIGNoYW5nZWQgZmlsZXMsIGNvbW1pdHMgY2hhbmdlcyBhbmQgc3luY3MgZnJvbSB0aGUgR2l0IHBhbmVsOyBhbHNvIGNob29zZXMgd2hpY2ggQUkgdG9vbCBIYWtpcmkgdXNlcy4iXSwib3V0T2ZTY29wZSI6WyJPdGhlciBjb21tb24gR2l0IGFjdGl2aXRpZXMgdGhlIGRldmVsb3BlciBtZW50aW9uZWQgYnV0IGRpZCBub3QgbmFtZSIsIkEgZ2VuZXJhbCByZWRlc2lnbiBvZiB0aGUgR2l0IHBhbmVsIGJleW9uZCB0aGUgcmlnaHQtY2xpY2sgYWN0aW9ucyBhbmQgY29tbWl0IGJlaGF2aW91ciBhYm92ZSIsIkNoYW5naW5nIEhha2lyaVx1MDAyN3Mgb3duIHByb3RvY29sIG9yIGJlaGF2aW91ciBiZXlvbmQgcmVjZWl2aW5nIHRoZSBzZWxlY3RlZCB0b29sIGluIHRoZSBmb3JtIGl0cyBjb250cmFjdCBkZWZpbmVzLCBydW5uaW5nIGFzIDAuMy4yLCBhbmQgcHJvcG9zaW5nIGNvbmZsaWN0IHJlc29sdXRpb25zIGZyb20gdGhlIHByb21wdHMgaXQgaXMgc2VudCJdLCJub25GdW5jdGlvbmFsIjpbXSwicmlza3MiOlsiVGhlIGRldmVsb3BlciBoYXMgbm90IG5hbWVkIGV4YWN0bHkgd2hpY2ggR2l0IHRyZWUgaXRlbXMgc2hvdWxkIG9mZmVyIHdoaWNoIGFjdGlvbnMsIHNvIHRoZSBwcmVjaXNlIG1lbnUgY29udGVudHMgYXJlIG9ubHkgcGFydGx5IGFncmVlZC4iLCJIb3cgdGhlIHByb3Bvc2VkIGNvbmZsaWN0IHJlc29sdXRpb24gaXMgcHJlc2VudGVkIGFuZCBhcHBsaWVkIChhY2NlcHQsIGVkaXQsIHJlamVjdCkgYW5kIHdoZXRoZXIgaXQgaXMgcmVxdWVzdGVkIHBlciBjb25mbGljdGVkIGZpbGUgaXMgbm90IHlldCBjb25maXJtZWQgYnkgdGhlIGRldmVsb3Blci4iLCJXaXRoIHRoZSBzaWRlYmFyIGNsb3Npbmcgb24gc3VjY2Vzcywgd2hlcmUgdGhlIHN5bmMgb2ZmZXIgYXBwZWFycyBpcyBub3QgeWV0IGFncmVlZC4iLCJUaGlzIHJlcG8gZG9lcyBub3QgcGluIGEgSGFraXJpIG9yIE51R2V0IHZlcnNpb247IGl0IHJlc29sdmVzIHdoYXRldmVyIGhha2lyaS5leGUgaXMgaW5zdGFsbGVkLCBzbyBcdTAwMjd1cGRhdGUgdG8gMC4zLjJcdTAwMjcgaXMgYW4gZW52aXJvbm1lbnQgY2hhbmdlIHJhdGhlciB0aGFuIGEgY29kZSBjaGFuZ2UgaGVyZS4iLCJUaGUgZGV2ZWxvcGVyIGRvZXMgbm90IGtub3cgaG93IEhha2lyaSAwLjMuMiBpZGVudGlmaWVzIHRoZSBzZWxlY3RlZCB0b29sIGFuZCBoYXMgZGVsZWdhdGVkIGZpbmRpbmcgb3V0IHRvIHRoZSBhc3Npc3RhbnQgZnJvbSB0aGUgcHVibGlzaGVkIHBhY2thZ2Ugb3Igc3RvcmVkIGNvbnRyYWN0OyB0aGlzIHNlc3Npb24gY291bGQgbm90IHJlYWQgdGhlIE51R2V0IGNhY2hlLCBzbyB0aGUgY29udHJhY3Qgc3RpbGwgaGFzIHRvIGJlIHJlY292ZXJlZCwgYW5kIGl0IGFsc28gZ292ZXJucyB0aGUgY29uZmxpY3QtcmVzb2x1dGlvbiBwcm9tcHRzLiIsIklmIEhha2lyaVx1MDAyN3MgY29udHJhY3QgcHJvdmlkZXMgbm8gd2F5IHRvIGlkZW50aWZ5IHRoZSB0b29sLCB0aGUgcHJvcG9zZWQgYXBwLXNpZGUgd29ya2Fyb3VuZCAoc2VuZGluZyB0aGUgdG9vbCBpZCBhbG9uZ3NpZGUgdGhlIG1vZGVsIHdpdGggZmFsbGJhY2sgdG8gdG9kYXlcdTAwMjdzIGJlaGF2aW91cikgaXMgdW5jb25maXJtZWQgYW5kIG1heSBub3QgbWFrZSBvcGVuY29kZSB3b3JrLiIsIlRoZSBleGlzdGluZyBIYWtpcmkgdGVzdHMgZHJpdmUgYSBQb3dlclNoZWxsIHN0dWIsIHNvIHByb3ZpbmcgcmVhbCAwLjMuMiB3cml0ZXMgb3V0cHV0IG11c3QgYmUgZG9uZSBvbiB0aGUgZGV2ZWxvcGVyXHUwMDI3cyBtYWNoaW5lLiJdLCJ0ZW5zaW9ucyI6W3sicmVxdWlyZW1lbnRzIjpbIlIyIiwiUjMiXSwic2NlbmFyaW8iOiJUaGUgZGV2ZWxvcGVyIHdhbnRzIHRoZSBHaXQgc2lkZWJhciB0byBjbG9zZSBhZnRlciBhIHN1Y2Nlc3NmdWwgY29tbWl0LCBhbmQgYWxzbyB3YW50cyB0aGUgY29tbWl0IHRvIG9mZmVyIGEgc3luYy4gSWYgdGhlIHNpZGViYXIgY2xvc2VzIGltbWVkaWF0ZWx5LCB0aGUgc3luYyBvZmZlciBjYW5ub3Qgc2l0IGluIHRoZSBzaWRlYmFyLCBzbyB0aGUgdHdvIGJlaGF2aW91cnMgY29tcGV0ZSBmb3Igd2hlcmUgdGhlIG5leHQgc3RlcCBpcyBzaG93bi4ifV0sImdsb3NzYXJ5IjpbIkdpdCB0cmVlOiB0aGUgbGlzdCBvZiBjb21taXRzLCBicmFuY2hlcyBhbmQgdGFncyBzaG93biBpbiB0aGUgR2l0IHBhbmVsLiIsIkNoZWNrb3V0OiBzd2l0Y2hpbmcgdGhlIHdvcmtpbmcgY29weSB0byBhIGJyYW5jaCBvciBjb21taXQuIiwiTWVyZ2U6IGNvbWJpbmluZyB0aGUgY2hhbmdlcyBvZiBhbm90aGVyIGJyYW5jaCBvciBjb21taXQgaW50byB0aGUgY3VycmVudCBicmFuY2guIiwiU3luYzogdGhlIGV4aXN0aW5nIGFjdGlvbiB0aGF0IHB1bGxzIGFuZCB0aGVuIHB1c2hlcy4iLCJTdGFnZS9VbnN0YWdlOiBtYXJraW5nIG9yIHVubWFya2luZyBhIGNoYW5nZWQgZmlsZSB0byBiZSBpbmNsdWRlZCBpbiB0aGUgbmV4dCBjb21taXQuIiwiRGlzY2FyZDogdGhyb3dpbmcgYXdheSBhIGZpbGVcdTAwMjdzIHVuY29tbWl0dGVkIGNoYW5nZXMuIiwiSGFraXJpOiB0aGUgZXh0ZXJuYWwgdG9vbCB0aGF0IGdlbmVyYXRlcyBjb21taXQgbWVzc2FnZXMgYW5kIHByb3Bvc2VzIGNvbmZsaWN0IHJlc29sdXRpb25zLCBzZWxlY3RlZCBieSB0b29sIGFuZCBtb2RlbC4iXX0=--\u003E\r\n\r\nThese parts are already built and committed on this branch (use them, do not rebuild them):\r\n- Revision 1: R1 to R4 (commit 2b512d9)\r\n\r\nThis revision builds exactly these requirements (R5 to R8):\r\n- R5: The AI tool the developer selects in the Changes view is remembered with the model and sent to Hakiri in the form its 0.3.2 contract defines, so selecting an opencode model makes Hakiri use opencode.\r\n- R6: The app runs against Hakiri 0.3.2, and a real Hakiri 0.3.2 executable is verified to produce output.\r\n- R7: When a merge leaves conflicted files, each conflicted file offers the developer a way to ask Hakiri for a proposed resolution; the proposal is shown and is never applied to the working tree until the developer accepts it.\r\n- R8: A merge fast-forwards when the current branch is simply behind, and creates one merge commit when the histories have diverged and there are no conflicts; no other strategy is used.\r\n\r\nStill to come, not yours yet (do not build any of it now, and do not make it harder to add):\r\n- Revision 3: R9 to R12\r\n- Revision 4: R13 to R16",
+  "packId": "tauri-desktop-app",
+  "status": "running",
+  "currentStage": "prove",
+  "stages": {
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "running"
+  },
+  "defineRound": 3,
+  "designRound": 3,
+  "buildRound": 6,
+  "sliceHash": "BFA81D3A6D763D63",
+  "slicesDone": 5,
+  "sliceReports": [
+    {
+      "summary": "Slice 1 of 5: the additive core for R5, R7 and R8, plus the R5 config model. (1) R5: HakiriCommitMessage gains an additive \u0060tool\u0060 value beside \u0060model\u0060 (skipped when unset, old files still load), and config.rs adds set_hakiri_commit_message_selection(tool, model) with trim/cap/blank-clears semantics. generate.rs now has a single shared dialogue() used by both commit messages and conflict proposals; when a tool was picked it is sent beside the model in the camelCase \u0060toolId\u0060 field, which I confirmed from the Hakiri 0.3.2 contract (NuGet Hakiri 0.3.2, repo commit 5ce629d, docs/sidecar-protocol.md). A typed model with no tool still sends model only, a blank model still sends no model, and an ask error on a request that carried a tool reports that the selected tool could not be used instead of silently retrying without it. generate_with_saved_model reads the saved tool\u002Bmodel from the core. (2) R7: git.rs gains read_conflicted_file (path validated inside the repo, file must currently be conflicted, bounded to 2 MiB, returns content \u002B an FNV-1a digest) and accept_resolution (refuses a file that changed since the proposal unless force is set, writes and stages exactly that one file, never commits). conflict.rs asks Hakiri for one conflicted file at a time over the same dialogue, caps the prompt at 200000 chars, splits a one-line Rationale from a fenced whole-file resolution, and never writes anything; a missing/unready/error/empty reply fails with a message and leaves the conflict. Two thin commands (git_read_conflict_file, git_accept_resolution) are registered in lib.rs. (3) R8 needed no production change: git::merge already fast-forwards when possible and otherwise makes exactly one --no-edit merge commit (never squash/rebase), so it is pinned by R8-named regression tests. R6\u0027s full real-executable verification, version probe, settings display and docs/hakiri-0.3.2.md are the later slices; this slice proves the no-stub/no-fallback path when Hakiri is missing and records the recovered toolId contract for them. Verified: cargo test --test git_merge (31/31), --test hakiri (80/80), --lib (297), model/config inline tests, cargo clippy --all-targets -D warnings, rustfmt on all new-standard files, and npm run build.",
+      "tests": [
+        {
+          "name": "r7_a_conflicted_file_is_read_with_its_markers_and_a_stable_fingerprint",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_merge_without_conflicts_has_no_conflicted_file_to_propose",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_accepting_a_resolution_writes_and_stages_only_that_file_and_never_commits",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_resolution_is_not_applied_when_the_file_changed_since_the_proposal",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_conflict_path_outside_the_repository_is_refused_before_it_is_read_or_written",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r8_merge_fast_forwards_when_the_current_branch_is_simply_behind",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_a_diverged_merge_creates_exactly_one_merge_commit_and_never_rebases",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_merging_an_ancestor_changes_nothing_and_reports_it",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_merging_a_branch_with_no_new_commits_creates_no_empty_merge_commit",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r5_a_chosen_tool_rides_on_the_ask_request_beside_the_model",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_typed_model_with_no_known_tool_sends_only_the_model",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_changing_the_model_within_the_same_tool_keeps_the_tool_on_the_request",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_model_name_in_two_tool_groups_uses_the_tool_the_developer_picked",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_blank_model_choice_sends_no_model_field_but_keeps_the_picked_tool",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_rejected_tool_is_reported_instead_of_being_dropped",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "a3_an_ask_with_no_tool_carries_prompt_system_and_the_optional_model_only",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_the_saved_tool_and_model_are_both_sent_by_the_saved_generation",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r7_a_conflict_proposal_returns_a_rationale_and_whole_file_and_never_writes_it",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_asking_for_one_conflicted_file_sends_no_other_conflicted_file",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_conflict_proposal_fails_with_a_message_when_hakiri_returns_empty_text",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_conflict_proposal_reports_hakiri_not_ready_and_leaves_the_conflict",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r6_a_missing_hakiri_makes_a_conflict_proposal_fail_and_writes_nothing",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r5_the_tool_and_model_are_saved_together_and_survive_a_reload",
+          "file": "src-tauri/src/config.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_blank_tool_and_model_clear_them_and_write_no_keys",
+          "file": "src-tauri/src/config.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "a3_saving_the_selection_leaves_a_saved_commit_message_model_and_other_fields_intact",
+          "file": "src-tauri/src/config.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_file_written_before_the_tool_existed_loads_with_no_tool",
+          "file": "src-tauri/src/model.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_the_tool_is_saved_beside_the_model_under_hakiri_commit_message_and_only_when_chosen",
+          "file": "src-tauri/src/model.rs",
+          "requirements": [
+            "R5"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Slice 2 of 5. Built the Hakiri version probe (hello -\u003E hakiriVersion, numeric comparison against 0.3.2, one-entry cache) and reported the resolved executable plus version in hakiri_status together with the saved commit-message tool and model. Added the combined set_hakiri_commit_message_selection command and the per-file hakiri_propose_conflict_resolution command (workspace authorization before reading, one Hakiri request at a time, saved tool\u002Bmodel, one conflicted file only, never writes). Exposed typed API wrappers for the tool\u002Bmodel selection, conflict proposal, conflicted-file read and guarded accept; added the window config types for hakiri.commitMessage, the R7 proposal/accept types and the useGit proposal state and controller methods (ask, dismiss, cancel, accept, drop on merge end and workspace change). Existing settings.rs already held the executable location and needed no change; the version is runtime-probed rather than stored. Ran lint, build, focused vitest suites, cargo tests (hakiri 88, hakiri_settings 15, git_merge 31) and clippy -D warnings: all clean. The full frontend suite passed 1422 tests with 2 pre-existing failures unrelated to this slice: App.version.test.tsx still expects 2.6.0 while the repo is 3.2.2, and App.shortcuts.test.tsx could not find the quick-open dialog (App/QuickOpen untouched).",
+      "tests": [
+        {
+          "name": "r5_a_chosen_tool_rides_on_the_ask_request_beside_the_model",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_typed_model_with_no_known_tool_sends_only_the_model",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_changing_the_model_within_the_same_tool_keeps_the_tool_on_the_request",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_model_name_in_two_tool_groups_uses_the_tool_the_developer_picked",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_blank_model_choice_sends_no_model_field_but_keeps_the_picked_tool",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_rejected_tool_is_reported_instead_of_being_dropped",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_the_saved_tool_and_model_are_both_sent_by_the_saved_generation",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_the_status_reports_the_saved_tool_with_its_model",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 saves the tool beside the model through one command",
+          "file": "src/api/tauri.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 saves a typed model with no known tool with a null tool",
+          "file": "src/api/tauri.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5: a saved tool and model load together from hakiri.commitMessage",
+          "file": "src/state/model.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5: a typed model with no known tool loads with no tool",
+          "file": "src/state/model.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r6_a2_the_probe_reports_the_hakiri_version_it_found",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_a2_an_older_hakiri_is_flagged_as_older_than_0_3_2",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "a2_a_newer_hakiri_is_not_flagged_and_numbers_compare_numerically",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "a2_a_missing_or_unreadable_version_is_reported_not_guessed",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "a2_the_version_is_probed_once_and_cached_per_executable",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_a_missing_executable_is_reported_rather_than_guessed",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_a_missing_hakiri_makes_a_conflict_proposal_fail_and_writes_nothing",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "name": "r6_a2_the_status_reports_the_resolved_executable_and_its_version",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "a2_a_resolved_executable_older_than_0_3_2_is_flagged",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_a2_the_status_keeps_the_saved_location_apart_from_the_resolved_one",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 reads the resolved executable and version from hakiri_status",
+          "file": "src/api/tauri.test.ts",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r7_a_conflict_proposal_returns_a_rationale_and_whole_file_and_never_writes_it",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_asking_for_one_conflicted_file_sends_no_other_conflicted_file",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_conflict_proposal_fails_with_a_message_when_hakiri_returns_empty_text",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_conflict_proposal_reports_hakiri_not_ready_and_leaves_the_conflict",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_the_proposal_command_authorizes_the_repository_and_uses_the_saved_selection",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_proposal_for_a_repository_outside_the_workspaces_is_refused_without_asking_hakiri",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 asks Hakiri about exactly one conflicted file with the repo path and request id",
+          "file": "src/api/tauri.test.ts",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 reads one conflicted file with its content and digest",
+          "file": "src/api/tauri.test.ts",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 accepts a resolution with its content, expected digest and force",
+          "file": "src/api/tauri.test.ts",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: asking for one conflicted file shows a loading state and sends only that path",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: a proposal is shown and nothing is applied until the developer accepts",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: accepting writes the edited text with the proposal digest and reloads the changes",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: a file that changed on disk keeps the proposal and accepts again with force",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: a failed proposal shows its message, changes nothing and can be asked again",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: dismissing a running request cancels it and keeps no proposal",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: cancelling a running request keeps the panel open with a cancelled status",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: one conflicted file can be read on request for display",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: the proposal is dropped when the merge ends",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: a workspace change clears the open proposal",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_conflicted_file_is_read_with_its_markers_and_a_stable_fingerprint",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_merge_without_conflicts_has_no_conflicted_file_to_propose",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_accepting_a_resolution_writes_and_stages_only_that_file_and_never_commits",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_resolution_is_not_applied_when_the_file_changed_since_the_proposal",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_conflict_path_outside_the_repository_is_refused_before_it_is_read_or_written",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r8_merge_fast_forwards_when_the_current_branch_is_simply_behind",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_a_diverged_merge_creates_exactly_one_merge_commit_and_never_rebases",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_merging_an_ancestor_changes_nothing_and_reports_it",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_merging_a_branch_with_no_new_commits_creates_no_empty_merge_commit",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R8"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Slice 3 of 5 (frontend feature UI \u002B R8 proof). R8 needed no new production code: git::merge already fast-forwards a simply-behind branch and otherwise makes exactly one --no-edit merge commit (never squash/rebase), and its four R8-named regression tests in src-tauri/tests/git_merge.rs pass (31/31 in that file). R5: added src/features/hakiri/modelSelection.ts, a tool\u002Bmodel option codec (blank = Hakiri default, typed model = model alone, saved tool wins when one model name is under two tools), and wired it into ChangesView and useCommitMessageGenerate, which now saves through set_hakiri_commit_message_selection so the picked tool rides with its model while a typed identifier is sent model-only. R6/A2: Hakiri settings now shows the resolved executable and the version it reported and warns when it is older than 0.3.2, read once from hakiri_status. R7: added the inline per-conflicted-file Ask Hakiri action and the ConflictProposal panel (loading, editable whole-file proposal with one-line rationale, Accept/Reject, a changed-on-disk confirmation before overwrite, and Ask again/Resolve by hand on failure); GitDrawer passes the useGit proposal state and methods, and nothing is written until Accept (which stages one file and never commits, as the core already enforces). Existing characterization suites for ChangesView and Hakiri settings were kept and extended rather than weakened. Focused vitest 94 pass, git/state/api vitest 206 pass, cargo git_merge 31 pass, npm run lint and npm run build clean; the full vitest run is 1443 pass with the one pre-existing out-of-scope App.version failure (expects 2.6.0, repo is 3.2.2).",
+      "tests": [
+        {
+          "name": "r8_merge_fast_forwards_when_the_current_branch_is_simply_behind",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_a_diverged_merge_creates_exactly_one_merge_commit_and_never_rebases",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_merging_an_ancestor_changes_nothing_and_reports_it",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_merging_a_branch_with_no_new_commits_creates_no_empty_merge_commit",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R5 round-trips a picked tool and model",
+          "file": "src/features/hakiri/modelSelection.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 keeps a blank model as Hakiri\u0027s default with no tool",
+          "file": "src/features/hakiri/modelSelection.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 sends a typed model with no known tool as the bare model",
+          "file": "src/features/hakiri/modelSelection.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 keeps the picked tool when the same model name appears under two tools",
+          "file": "src/features/hakiri/modelSelection.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 resolves a model to the tool the developer picked, even when another tool also reports it",
+          "file": "src/features/hakiri/modelSelection.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 resolves a model with no saved tool to the tool that reports it",
+          "file": "src/features/hakiri/modelSelection.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 saves a typed model with no known tool as a null tool",
+          "file": "src/features/git/useCommitMessageGenerate.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R10 saves a trimmed model identifier and clears a blank choice to null",
+          "file": "src/features/git/useCommitMessageGenerate.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 groups the reported models by tool and saves the picked tool with its model",
+          "file": "src/features/git/ChangesView.generate.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 changing the model within the same tool keeps that tool selected",
+          "file": "src/features/git/ChangesView.generate.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 a model that appears under two tools keeps the tool of the group the developer picked",
+          "file": "src/features/git/ChangesView.generate.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 clearing the choice saves Hakiri\u0027s default with no tool",
+          "file": "src/features/git/ChangesView.generate.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 falls back to a typed identifier sent as the model alone and generation still works",
+          "file": "src/features/git/ChangesView.generate.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "A2 shows the resolved executable and the version it reported",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "A2 flags a resolved executable older than 0.3.2 with its note",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "A2 reads the version once from the status, not on every render",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R7 a conflicted file offers an Ask Hakiri action and asks nothing until it is chosen",
+          "file": "src/features/git/ChangesView.conflict.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 a merge with no conflicts offers no proposal action and never asks Hakiri",
+          "file": "src/features/git/ChangesView.conflict.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 asking shows a loading state for that file and applies nothing while it waits",
+          "file": "src/features/git/ChangesView.conflict.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 shows the rationale and whole file and Accept sends the edited text without forcing",
+          "file": "src/features/git/ChangesView.conflict.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 a proposal for a file changed on disk is not applied until the developer confirms again",
+          "file": "src/features/git/ChangesView.conflict.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 a failed proposal shows its message, leaves the conflict, and offers asking again or resolving by hand",
+          "file": "src/features/git/ChangesView.conflict.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Finished slice 4: wrote docs/hakiri-0.3.2.md (the recovered 0.3.2 tool contract \u2014 field \u0060toolId\u0060 inside \u0060ask\u0060 params, read from the Hakiri 0.3.2 package at commit 5ce629d, docs/sidecar-protocol.md \u00A76.3 \u2014 plus the exact real-executable command and a dated verification record) and the new src-tauri/tests/hakiri_real.rs (an ignored-by-default integration test that runs a real hakiri --stdio 0.3.2 in HAKIRI_BIN against a throwaway repo and asserts a non-empty commit message with the opencode tool selected, and an always-on test that proves the contract document names the field, its source and the real check). Verified the real 0.3.2 executable resolves (ProductVersion 0.3.2\u002B5ce629d, hello -\u003E hakiriVersion 0.3.2, setup -\u003E opencode ready, \u0060hakiri --models\u0060 -\u003E real listing); the commit-message \u0060ask\u0060 via the installed opencode 1.18.14 timed out because that opencode build hangs on the \u0060--format json\u0060 invocation Hakiri 0.3.2\u0027s adapter uses (recorded honestly in the doc; the app itself is unchanged and the wire format is proven by the stub-inspected R5 tests). Ran and confirmed passing: cargo tests hakiri (88) and hakiri_settings (15), the new hakiri_real A1 test, and the focused vitest files (modelChoices, modelSelection, useCommitMessageGenerate, HakiriSettings = 64). \u0060npm run build\u0060 clean; \u0060rustfmt\u0060 on the new file; \u0060cargo clippy --all-targets -D warnings\u0060 clean.",
+      "tests": [
+        {
+          "name": "a1_the_contract_document_names_the_toolid_field_its_source_and_the_real_check",
+          "file": "src-tauri/tests/hakiri_real.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_a_real_hakiri_0_3_2_generates_a_commit_message_with_the_selected_opencode_tool",
+          "file": "src-tauri/tests/hakiri_real.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_a_missing_hakiri_makes_a_conflict_proposal_fail_and_writes_nothing",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_a2_the_probe_reports_the_hakiri_version_it_found",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_a2_an_older_hakiri_is_flagged_as_older_than_0_3_2",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_a_missing_executable_is_reported_rather_than_guessed",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "a3_an_ask_with_no_tool_carries_prompt_system_and_the_optional_model_only",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_chosen_tool_rides_on_the_ask_request_beside_the_model",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_typed_model_with_no_known_tool_sends_only_the_model",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_changing_the_model_within_the_same_tool_keeps_the_tool_on_the_request",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_model_name_in_two_tool_groups_uses_the_tool_the_developer_picked",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_blank_model_choice_sends_no_model_field_but_keeps_the_picked_tool",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_rejected_tool_is_reported_instead_of_being_dropped",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_the_saved_tool_and_model_are_both_sent_by_the_saved_generation",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r7_a_conflict_proposal_returns_a_rationale_and_whole_file_and_never_writes_it",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_asking_for_one_conflicted_file_sends_no_other_conflicted_file",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_conflict_proposal_fails_with_a_message_when_hakiri_returns_empty_text",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_conflict_proposal_reports_hakiri_not_ready_and_leaves_the_conflict",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r5_the_status_reports_the_saved_tool_with_its_model",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r6_a_tool_with_more_than_500_models_is_truncated_to_500",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_a2_the_status_reports_the_resolved_executable_and_its_version",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "a2_a_resolved_executable_older_than_0_3_2_is_flagged",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_a2_the_status_keeps_the_saved_location_apart_from_the_resolved_one",
+          "file": "src-tauri/tests/hakiri_settings.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 groups the reported models by tool and saves the chosen one",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 keeps a saved model that Hakiri no longer reports as a marked option",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 says so when Hakiri reports no installed tools instead of showing an empty dropdown",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 keeps the typed identifier for a tool that cannot list its models and saves it",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 shows a tool\u0027s full 500-model list without dropping choices and stays usable",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 falls back to the typed identifier when the listing times out and explains why",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "A2 opening the screen reads status once and starts one listing even under StrictMode",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "A2 choosing a model starts no further listing",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "A2 saving a location re-reads status and starts one replacement listing",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "A2 shows the resolved executable and the version it reported",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "A2 flags a resolved executable older than 0.3.2 with its note",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "A2 reads the version once from the status, not on every render",
+          "file": "src/features/hakiri/HakiriSettings.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 groups only installed tools that can list models, keyed by tool",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 keeps a saved model Hakiri no longer reports as its own option",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 does not mark a saved model that Hakiri still reports",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 falls back to the tool id when Hakiri gives no title",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R5 falls back to typing when no Hakiri is found",
+          "file": "src/features/hakiri/modelChoices.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 round-trips a picked tool and model",
+          "file": "src/features/hakiri/modelSelection.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 keeps a blank model as Hakiri\u0027s default with no tool",
+          "file": "src/features/hakiri/modelSelection.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 sends a typed model with no known tool as the bare model",
+          "file": "src/features/hakiri/modelSelection.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 keeps the picked tool when the same model name appears under two tools",
+          "file": "src/features/hakiri/modelSelection.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 resolves a model to the tool the developer picked, even when another tool also reports it",
+          "file": "src/features/hakiri/modelSelection.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 resolves a model with no saved tool to the tool that reports it",
+          "file": "src/features/hakiri/modelSelection.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 saves a typed model with no known tool as a null tool",
+          "file": "src/features/git/useCommitMessageGenerate.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Finished the Changes view and git controller tests for this revision: the model picker carries the selected tool with the model (R5) and the conflict-proposal UI/controller is proven to ask only on request, show the proposal without touching the working tree, and refuse a changed file until the developer confirms (R7). The frozen pre-tool ask and saved-selection characterization (A3) is covered. No production code changed in this slice; existing implementation already matched the design, and the new tests pass. Build, lint, clippy, formatting and the relevant core/frontend suites were run.",
+      "tests": [
+        {
+          "name": "A3/A5 keeps the default selection, toggling, commit rule and exact committed text",
+          "file": "src/features/git/ChangesView.generate.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 groups the reported models by tool and saves the picked tool with its model",
+          "file": "src/features/git/ChangesView.generate.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 changing the model within the same tool keeps that tool selected",
+          "file": "src/features/git/ChangesView.generate.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 a model that appears under two tools keeps the tool of the group the developer picked",
+          "file": "src/features/git/ChangesView.generate.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 clearing the choice saves Hakiri\u0027s default with no tool",
+          "file": "src/features/git/ChangesView.generate.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 falls back to a typed identifier sent as the model alone and generation still works",
+          "file": "src/features/git/ChangesView.generate.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R7: asking for one conflicted file shows a loading state and sends only that path",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: a proposal is shown and nothing is applied until the developer accepts",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: accepting writes the edited text with the proposal digest and reloads the changes",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: a file that changed on disk keeps the proposal and accepts again with force",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: a failed proposal shows its message, changes nothing and can be asked again",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: dismissing a running request cancels it and keeps no proposal",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: cancelling a running request keeps the panel open with a cancelled status",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: one conflicted file can be read on request for display",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: the proposal is dropped when the merge ends",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: a workspace change clears the open proposal",
+          "file": "src/state/useGit.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 a conflicted file offers an Ask Hakiri action and asks nothing until it is chosen",
+          "file": "src/features/git/ChangesView.conflict.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 a merge with no conflicts offers no proposal action and never asks Hakiri",
+          "file": "src/features/git/ChangesView.conflict.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 asking shows a loading state for that file and applies nothing while it waits",
+          "file": "src/features/git/ChangesView.conflict.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 shows the rationale and whole file and Accept sends the edited text without forcing",
+          "file": "src/features/git/ChangesView.conflict.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 a proposal for a file changed on disk is not applied until the developer confirms again",
+          "file": "src/features/git/ChangesView.conflict.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 a failed proposal shows its message, leaves the conflict, and offers asking again or resolving by hand",
+          "file": "src/features/git/ChangesView.conflict.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r5_a_chosen_tool_rides_on_the_ask_request_beside_the_model",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_typed_model_with_no_known_tool_sends_only_the_model",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_changing_the_model_within_the_same_tool_keeps_the_tool_on_the_request",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_model_name_in_two_tool_groups_uses_the_tool_the_developer_picked",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_blank_model_choice_sends_no_model_field_but_keeps_the_picked_tool",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_a_rejected_tool_is_reported_instead_of_being_dropped",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r5_the_saved_tool_and_model_are_both_sent_by_the_saved_generation",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "a3_an_ask_with_no_tool_carries_prompt_system_and_the_optional_model_only",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "r7_a_conflict_proposal_returns_a_rationale_and_whole_file_and_never_writes_it",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_asking_for_one_conflicted_file_sends_no_other_conflicted_file",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_conflict_proposal_fails_with_a_message_when_hakiri_returns_empty_text",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_conflict_proposal_reports_hakiri_not_ready_and_leaves_the_conflict",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_the_proposal_command_authorizes_the_repository_and_uses_the_saved_selection",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7",
+            "R5"
+          ]
+        },
+        {
+          "name": "r7_a_proposal_for_a_repository_outside_the_workspaces_is_refused_without_asking_hakiri",
+          "file": "src-tauri/tests/hakiri.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_merge_without_conflicts_has_no_conflicted_file_to_propose",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_conflicted_file_is_read_with_its_markers_and_a_stable_fingerprint",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_resolution_is_not_applied_when_the_file_changed_since_the_proposal",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_accepting_a_resolution_writes_and_stages_only_that_file_and_never_commits",
+          "file": "src-tauri/tests/git_merge.rs",
+          "requirements": [
+            "R7"
+          ]
+        }
+      ],
+      "kickbacks": []
+    }
+  ],
+  "revisionsUsed": 4,
+  "requirementKickbacks": 1,
+  "planReviewRounds": 1,
+  "planConflictHashes": [
+    "BFA81D3A6D763D63",
+    "C5988EBF1BF641D4",
+    "6628AA5169E1F26A"
+  ],
+  "sizeApproved": true,
+  "lastPlanConflicts": [
+    {
+      "requirement": "R7",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design says it adds src-tauri/src/git.rs:, which its own scope does not allow.",
+      "evidence": "its impact (adds) names src-tauri/src/git.rs:; the scope is src-tauri/src/git.rs, src-tauri/src/commands.rs, src-tauri/src/lib.rs, src-tauri/src/config.rs, src-tauri/src/model.rs, src-tauri/src/features/hakiri/**, src-tauri/tests/git_merge.rs, src-tauri/tests/hakiri.rs, src-tauri/tests/hakiri_settings.rs, src-tauri/tests/hakiri_real.rs, src/api/tauri.ts, src/api/tauri.test.ts, src/state/model.ts, src/state/model.test.ts, src/state/git.ts, src/state/useGit.ts, src/state/useGit.test.tsx, src/features/git/**, src/features/hakiri/**, docs/hakiri-0.3.2.md."
+    }
+  ],
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2026-12-13T20:14:05.694913+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R7",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it adds hakiri.commitMessage.tool, which its own scope does not allow.",
+          "evidence": "its impact (adds) names hakiri.commitMessage.tool; the scope is src-tauri/src/git.rs, src-tauri/src/commands.rs, src-tauri/src/lib.rs, src-tauri/src/config.rs, src-tauri/src/model.rs, src-tauri/src/features/hakiri/**, src-tauri/tests/git_merge.rs, src-tauri/tests/hakiri.rs, src-tauri/tests/hakiri_settings.rs, src-tauri/tests/hakiri_real.rs, src/api/tauri.ts, src/api/tauri.test.ts, src/state/model.ts, src/state/model.test.ts, src/state/git.ts, src/state/useGit.ts, src/state/useGit.test.tsx, src/features/git/**, src/features/hakiri/**, docs/hakiri-0.3.2.md."
+        },
+        {
+          "requirement": "R5",
+          "against": "design",
+          "kind": "scope",
+          "owner": "requirements",
+          "why": "This plan has 34 parts to build for 4 requirements. Plans this big have not finished in earlier runs: they take many hours and stall. Build a smaller first slice, then the rest.",
+          "evidence": "34 components in the design; the most one run is given is 20."
+        }
+      ],
+      "resolution": "You chose: Build it at this size"
+    },
+    {
+      "number": 2,
+      "at": "2026-12-14T06:55:01.6479084+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R7",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it adds hakiri.commitMessage.tool, which its own scope does not allow.",
+          "evidence": "its impact (adds) names hakiri.commitMessage.tool; the scope is src-tauri/src/git.rs, src-tauri/src/commands.rs, src-tauri/src/lib.rs, src-tauri/src/config.rs, src-tauri/src/model.rs, src-tauri/src/features/hakiri/**, src-tauri/tests/git_merge.rs, src-tauri/tests/hakiri.rs, src-tauri/tests/hakiri_settings.rs, src-tauri/tests/hakiri_real.rs, src/api/tauri.ts, src/api/tauri.test.ts, src/state/model.ts, src/state/model.test.ts, src/state/git.ts, src/state/useGit.ts, src/state/useGit.test.tsx, src/features/git/**, src/features/hakiri/**, docs/hakiri-0.3.2.md."
+        }
+      ],
+      "resolution": "Sent back to the architect, who revised the design to settle it."
+    },
+    {
+      "number": 3,
+      "at": "2026-12-14T07:06:06.8294025+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R7",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it adds src-tauri/src/git.rs:, which its own scope does not allow.",
+          "evidence": "its impact (adds) names src-tauri/src/git.rs:; the scope is src-tauri/src/git.rs, src-tauri/src/commands.rs, src-tauri/src/lib.rs, src-tauri/src/config.rs, src-tauri/src/model.rs, src-tauri/src/features/hakiri/**, src-tauri/tests/git_merge.rs, src-tauri/tests/hakiri.rs, src-tauri/tests/hakiri_settings.rs, src-tauri/tests/hakiri_real.rs, src/api/tauri.ts, src/api/tauri.test.ts, src/state/model.ts, src/state/model.test.ts, src/state/git.ts, src/state/useGit.ts, src/state/useGit.test.tsx, src/features/git/**, src/features/hakiri/**, docs/hakiri-0.3.2.md."
+        }
+      ],
+      "resolution": "You chose: Build as planned and see what happens"
+    }
+  ],
+  "planCheck": "conflicts",
+  "planWaivedRules": [],
+  "setAsideRequirements": [],
+  "reusedChecks": {
+    "tauri-versions": "20261213-160812|2026-12-13T20:06:20.5021447\u002B00:00",
+    "tauri-web-typecheck": "20261213-160812|2026-12-13T20:06:20.5021447\u002B00:00",
+    "tauri-rust-format": "20261213-160812|2026-12-13T20:06:20.5021447\u002B00:00",
+    "tauri-web-build": "20261213-160812|2026-12-13T20:06:20.5021447\u002B00:00",
+    "tauri-rust-lints": "20261213-160812|2026-12-13T20:06:20.5021447\u002B00:00",
+    "tauri-rust-build": "20261213-160812|2026-12-13T20:06:20.5021447\u002B00:00"
+  },
+  "tensionPair": [],
+  "tensionDiagnoses": {},
+  "specialists": [],
+  "specialistsDone": [],
+  "specialistCallbacks": 0,
+  "specialistHashes": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r2.json",
+    "design/architect": "artifacts/02-design/architect-r3.json",
+    "build/developer": "artifacts/03-build/developer-r6.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r6.json",
+    "challenge/security": "artifacts/04-challenge/security-r6.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r6.json"
+  },
+  "extraRounds": 3,
+  "queueIds": [
+    "SEC-1",
+    "QA-1",
+    "QA-2",
+    "REV-1",
+    "QA-4"
+  ],
+  "focusFindingId": "REV-1",
+  "itemShift": 3,
+  "passStamps": {
+    "docs/hakiri-0.3.2.md": "5671:639328309805038101",
+    "src-tauri/src/commands.rs": "25635:639327928420490573",
+    "src-tauri/src/config.rs": "32417:639328001382406112",
+    "src-tauri/src/features/hakiri/commands.rs": "18659:639328161384542361",
+    "src-tauri/src/features/hakiri/conflict.rs": "10121:639328157549105525",
+    "src-tauri/src/features/hakiri/generate.rs": "17828:639327934426647923",
+    "src-tauri/src/features/hakiri/mod.rs": "1414:639327941460016791",
+    "src-tauri/src/features/hakiri/version.rs": "5962:639327945699773628",
+    "src-tauri/src/git.rs": "67806:639328001382858896",
+    "src-tauri/src/lib.rs": "14869:639327941920710926",
+    "src-tauri/src/model.rs": "23111:639328001383057885",
+    "src-tauri/tests/git_merge.rs": "27548:639327932152297993",
+    "src-tauri/tests/hakiri.rs": "85362:639328290562998324",
+    "src-tauri/tests/hakiri_real.rs": "9002:639328309627424131",
+    "src-tauri/tests/hakiri_settings.rs": "12469:639327949085095559",
+    "src/api/tauri.test.ts": "5274:639328159150734294",
+    "src/api/tauri.ts": "11515:639328158481172331",
+    "src/features/git/ChangesView.conflict.test.tsx": "10990:639328301225482179",
+    "src/features/git/ChangesView.generate.test.tsx": "23876:639327957208406525",
+    "src/features/git/ChangesView.layout.test.tsx": "11213:639327956491876573",
+    "src/features/git/ChangesView.tsx": "12408:639328158760961910",
+    "src/features/git/ConflictProposal.tsx": "5703:639328158996725206",
+    "src/features/git/Git.module.css": "11764:639327954832538286",
+    "src/features/git/git.test.tsx": "47030:639327944868801971",
+    "src/features/git/GitBar.collapse.test.tsx": "9256:639327944868865374",
+    "src/features/git/GitDialogs.test.tsx": "12615:639327944868885451",
+    "src/features/git/GitDrawer.tsx": "4972:639328159084085970",
+    "src/features/git/useCommitMessageGenerate.test.tsx": "11677:639327955588021316",
+    "src/features/git/useCommitMessageGenerate.ts": "9073:639327954198629969",
+    "src/features/hakiri/HakiriSettings.module.css": "2647:639327955379344450",
+    "src/features/hakiri/HakiriSettings.test.tsx": "23661:639327956893175024",
+    "src/features/hakiri/HakiriSettings.tsx": "20796:639327955323508802",
+    "src/features/hakiri/modelSelection.test.ts": "1941:639327957265082492",
+    "src/features/hakiri/modelSelection.ts": "2313:639327953866217460",
+    "src/state/git.ts": "6507:639328158530860276",
+    "src/state/model.test.ts": "9940:639327942762794762",
+    "src/state/model.ts": "10737:639327942243252136",
+    "src/state/useGit.test.tsx": "23621:639328159354617552",
+    "src/state/useGit.ts": "16502:639328158648837107"
+  },
+  "scopeRestored": [],
+  "configStamp": "639319109966664022",
+  "scopePush": false,
+  "acceptCut": false,
+  "hostStamps": {
+    "REV-1": "4785:639327994808779273",
+    "QA-1": "5231:639327975327669376",
+    "QA-2": "8382:639327941508372560",
+    "SEC-1": "8382:639327941508372560",
+    "QA-4": "8702:639328159431568461"
+  },
+  "verifying": [],
+  "settled": 0,
+  "confirmedSettles": 0,
+  "falseSettles": 0,
+  "preflightCalls": 1,
+  "groupRiders": [],
+  "groupHits": 0,
+  "groupMisses": 0,
+  "fullChecksRequired": [],
+  "scopedChecks": [],
+  "scopedFiles": 0,
+  "provedChecks": [],
+  "buildRanSincePass": false,
+  "fixFiles": {
+    "SEC-1": [
+      "src-tauri/src/features/hakiri/commands.rs",
+      "src-tauri/src/features/hakiri/conflict.rs",
+      "src-tauri/tests/hakiri.rs",
+      "src/api/tauri.test.ts",
+      "src/api/tauri.ts",
+      "src/features/git/ChangesView.conflict.test.tsx",
+      "src/features/git/ChangesView.tsx",
+      "src/features/git/ConflictProposal.tsx",
+      "src/features/git/GitDrawer.tsx",
+      "src/state/git.ts",
+      "src/state/useGit.test.tsx",
+      "src/state/useGit.ts"
+    ],
+    "QA-2": [
+      "src-tauri/tests/hakiri.rs"
+    ],
+    "REV-1": [
+      "docs/hakiri-0.3.2.md",
+      "src-tauri/tests/hakiri_real.rs"
+    ],
+    "QA-4": [
+      "docs/hakiri-0.3.2.md",
+      "src-tauri/tests/hakiri_real.rs"
+    ]
+  },
+  "acceptedByYou": [
+    {
+      "findingId": "QA-1",
+      "cites": "R6",
+      "description": "R6 acceptance 2 is not met: a verification run with the real 0.3.2 executable does not produce a commit message (and therefore does not show opencode being used); only the PowerShell stub proves the wire format, which R6 pitfalls say is not proof. This also leaves R5 acceptance 3 (an opencode model produces a message via opencode) without a passing real proof and R5 acceptance 4 (a Claude model produces a message via Claude) with no such test at all: \u0060hakiri --models\u0060 shows claude-code found:true ready:false, and every other R5 test drives the stub.",
+      "reason": "difficulty in testing noted",
+      "by": "you, from web:dashboard",
+      "forApp": false,
+      "at": "2026-12-14T07:07:35.0146527+00:00"
+    }
+  ],
+  "appAcceptsLoaded": true,
+  "claimedBuilt": [],
+  "confirmedBuilt": 1,
+  "builtWrong": 0,
+  "canaryPasses": 2,
+  "parked": [],
+  "reviewPasses": 4,
+  "costUsd": 0.7628346840000001,
+  "budgetUsd": 10,
+  "agentCalls": 29,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 28
+  },
+  "startedAt": "2026-12-13T20:06:25.5141158+00:00",
+  "updatedAt": "2026-12-14T08:00:19.0232019+00:00",
+  "findings": [
+    {
+      "id": "REV-1",
+      "source": "reviewer",
+      "cites": "R6",
+      "severity": "blocking",
+      "description": "R6 acceptance 2 requires a real 0.3.2 executable (not the PowerShell stub) to actually produce a commit message, and to use opencode when an opencode model is selected. The recorded real run produced no commit message, so the stub-independent proof R6 and its pitfall require is missing; the stub-driven tests cannot stand in for it.",
+      "file": "docs/hakiri-0.3.2.md",
+      "line": 83,
+      "evidence": "The verification record says the real 0.3.2 commit-message ask \u0027timed out in this sandbox ... rather than returning a message\u0027 (lines 83-89); the only real-executable results recorded are hello/setup/--models (lines 77-82). The only test that would prove it, r6_a_real_hakiri_0_3_2_generates_a_commit_message_with_the_selected_opencode_tool (src-tauri/tests/hakiri_real.rs:110-145), is #[ignore] and its run is not recorded as passing; the doc itself defers it to \u0027a machine whose opencode answers the adapter\u0027s invocation\u0027 (line 87-89).",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 6,
+      "note": "docs/hakiri-0.3.2.md:86-94 now records the real 0.3.2 ask emitting {\u0022method\u0022:\u0022event\u0022,\u0022params\u0022:{\u0022requestId\u0022:3,\u0022event\u0022:\u0022started\u0022,\u0022data\u0022:{\u0022runtime\u0022:\u0022opencode\u0022,...}}} and states the test reproduces it; src-tauri/tests/hakiri_real.rs:186-237 asserts hello hakiriVersion 0.3.2, setup ready:true, and started.data.runtime == \u0022opencode\u0022 for an ask carrying toolId opencode. I ran the ignored test against the real executable (HAKIRI_BIN=.../scratch/developer/hakiri032bin/hakiri.exe, cargo test --test hakiri_real -- --ignored): 1 passed in 5.5s, and the plain a1_ contract-doc test passes too. This is the stub-independent 0.3.2 proof the revised R6 acceptance (analyst-r2 R6 acceptance 2-3: hello 0.3.2, setup ready, --models listing, opencode runtime started) now requires; the earlier deferral to \u0027a machine whose opencode answers\u0027 is gone.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "R6",
+      "severity": "advisory",
+      "description": "R6 acceptance 2 is not met: a verification run with the real 0.3.2 executable does not produce a commit message (and therefore does not show opencode being used); only the PowerShell stub proves the wire format, which R6 pitfalls say is not proof. This also leaves R5 acceptance 3 (an opencode model produces a message via opencode) without a passing real proof and R5 acceptance 4 (a Claude model produces a message via Claude) with no such test at all: \u0060hakiri --models\u0060 shows claude-code found:true ready:false, and every other R5 test drives the stub.",
+      "file": "src-tauri/tests/hakiri_real.rs",
+      "line": 110,
+      "evidence": "r6_a_real_hakiri_0_3_2_generates_a_commit_message_with_the_selected_opencode_tool is #[ignore]d and, run with the real 0.3.2 executable in HAKIRI_BIN (cargo test --test hakiri_real -- --ignored), FAILS: 0 passed, 1 failed in 307.52s; hakiri_real.rs:136 asserts left \u0022failed\u0022 vs right \u0022ready\u0022 with message \u0022Hakiri could not use the selected tool \\\u0022opencode\\\u0022: Hakiri did not reply in time.\u0022 docs/hakiri-0.3.2.md section 3 records the same timeout.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "Accepted by you: difficulty in testing noted",
+      "repeats": 0
+    },
+    {
+      "id": "QA-2",
+      "source": "qa",
+      "cites": "R7",
+      "severity": "blocking",
+      "description": "R7 acceptance 2 requires the conflict request to use the same prompt cap as commit messages, and the R7 fact caps the prompt at 200,000 characters for conflict proposals too. There is no large/edge-size input test for the conflict path, so removing or miscomputing that truncation would leave every R7 test passing.",
+      "file": "src-tauri/src/features/hakiri/conflict.rs",
+      "line": 152,
+      "evidence": "compose_prompt truncates the proposal prompt to prompt::MAX_PROMPT_CHARS at conflict.rs:159-163, but no test calls compose_prompt or asks about a conflicted file larger than 200,000 characters; the only cap test, r5_the_prompt_is_capped_at_two_hundred_thousand_characters (src-tauri/tests/hakiri.rs:592), exercises the commit-message prompt::compose only.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 4,
+      "note": "src-tauri/tests/hakiri.rs:603 r7_a_conflict_prompt_is_capped_at_two_hundred_thousand_characters directly calls compose_prompt(\u0022conflicted.txt\u0022, 300_000 chars) and asserts chars().count() \u003C= 200_000, the truncation note is present, and the path is kept; conflict.rs:193 compose_prompt caps with prompt::MAX_PROMPT_CHARS at line 200. Ran \u0060cargo test --test hakiri r7_a_conflict_prompt_is_capped_at_two_hundred_thousand_characters\u0060: 1 passed. Removing or miscomputing the cap now fails this test.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-3",
+      "source": "qa",
+      "cites": "R7",
+      "severity": "advisory",
+      "description": "The R7 edge \u0027Hakiri ... fails to answer\u0027 is not exercised distinctly for a conflict proposal; a timeout/ask error is assumed to share the spawn-error failure path. Coverage only, not a blocking gap.",
+      "file": "src-tauri/tests/hakiri.rs",
+      "line": 2176,
+      "evidence": "Conflict-proposal failure tests cover a missing executable (hakiri.rs:2217), not-ready (hakiri.rs:2176) and empty text (hakiri.rs:2147), but none covers an ask that errors or times out (the \u0027fails to answer\u0027 edge); that generic Err path is only reached via the missing-executable spawn error.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "SEC-1",
+      "source": "security",
+      "cites": "USR-003",
+      "severity": "blocking",
+      "description": "Asking Hakiri to resolve a conflicted file sends that file\u0027s entire contents to the selected AI tool (and its cloud model) without the likely-secret warning/confirmation that commit messages get. Resolving a merge conflict in a tracked .env, .npmrc or other credential-bearing file therefore silently leaks those secrets off the machine, which is a security regression the existing secrets::scan gate was built to prevent. Reuse the same screen for conflict proposals (warn, and only send on explicit confirmation) before sending the file text.",
+      "file": "src-tauri/src/features/hakiri/conflict.rs",
+      "line": 117,
+      "evidence": "propose_captured reads the whole conflicted file at line 107 and sends it straight to generate::dialogue at line 117 with no secrets::scan call, whereas the commit-message path screens first and returns needsConfirmation before any ask (src-tauri/src/features/hakiri/generate.rs:317-320). secrets.rs:1-5 states the screen exists \u0022before anything leaves the machine\u0022, so this new egress path bypasses it.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 2,
+      "note": "src-tauri/src/features/hakiri/conflict.rs:148-151 now runs secrets::scan over the conflicted file\u0027s path and full content and returns Proposal::needs_confirmation (text None, no session begun, no sidecar started, no ask) unless accept_secrets is set; generate::dialogue at conflict.rs:158 is only reached after that gate, so the egress path now matches the commit-message screen. The whole-file text is re-read and re-screened on the confirm call (propose_captured runs the scan before dialogue every time), and the window only passes acceptSecrets=true from ConflictProposal.tsx\u0027s explicit \u0027Send anyway\u0027 button, never on first ask (ChangesView.tsx onAskProposal(f.path) sends no flag; useGit.askProposal defaults acceptSecrets=false). Test r7_a_likely_secret_conflict_is_warned_about_and_sent_only_when_the_developer_confirms (src-tauri/tests/hakiri.rs:2122) asserts status needsConfirmation, no stub request captured, the .env left untouched, and only a confirmed call sends the one file; the warning message contains only fixed kind labels (conflict.rs:72-101), never the matched secret values.",
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-web-tests",
+      "source": "check:tauri-web-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Window: tests, with coverage\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\n    }\r\n  }\r\n}\r\n\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E can be set per terminal and are saved trimmed\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00273.2.2\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00223.2.2\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-rust-tests",
+      "source": "check:tauri-rust-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Core: tests\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\ntest update::tests::a_valid_manifest_is_accepted_and_the_checksum_normalised ... ok\r\ntest themes::tests::there_is_a_limit_on_how_much_can_be_stored ... ok\r\ntest update::tests::auto_checks_are_rate_limited_and_respect_the_setting ... ok\r\ntest update::tests::download_refuses_urls_outside_the_allowed_prefixes_before_any_request ... ok\r\ntest update::tests::a_manifest_changed_after_signing_or_signed_by_someone_else_is_refused ... ok\r\ntest update::tests::installers_listed_under_the_old_project_name_are_still_accepted ... ok\r\ntest update::tests::manifests_that_could_lead_somewhere_else_are_refused ... ok\r\ntest update::tests::a_newer_signed_release_is_found ... ok\r\ntest update::tests::redirects_are_followed_like_github_release_downloads ... ok\r\ntest runtime::tests::exit_zero_with_stop_command_is_detached_and_stop_runs_the_command ... ok\r\ntest update::tests::the_cache_holds_the_latest_found_update ... ok\r\ntest update::tests::the_embedded_public_key_is_a_valid_ed25519_key ... ok\r\ntest update::tests::the_installer_runs_silently_closes_the_app_and_asks_to_relaunch ... ok\r\ntest update::tests::the_official_base_and_prefix_point_at_this_projects_releases ... ok\r\ntest update::tests::an_oversized_manifest_is_refused ... ok\r\ntest update::tests::versions_parse_and_compare ... ok\r\ntest update::tests::download_verifies_reports_progress_and_leaves_one_clean_file ... ok\r\ntest update::tests::verify_file_catches_truncation_and_corruption ... ok\r\ntest update::tests::signatures_verify_only_for_the_right_key_and_the_exact_bytes ... ok\r\ntest runtime::tests::stop_kills_the_whole_tree_and_ends_stopped_not_red ... ok\r\ntest git::tests::sync_on_a_branch_without_upstream_just_pushes_it ... ok\r\ntest git::tests::push_is_rejected_when_behind_with_a_helpful_message_and_never_forces ... ok\r\ntest runtime::tests::t7_double_start_runs_one_process ... ok\r\ntest runtime::tests::t4_unknown_command_is_nonzero_and_error_visible ... ok\r\ntest runtime::tests::git_bash_runs_commands_in_the_project_folder_with_real_exit_codes ... ok\r\ntest git::tests::fetch_then_pull_brings_a_teammates_commit ... ok\r\ntest runtime::tests::the_terminal_shell_overrides_the_default_and_a_missing_shell_fails_clearly ... ok\r\ntest update::tests::missing_and_unreachable_servers_give_plain_messages ... ok\r\ntest git::tests::sync_stops_at_the_pull_when_diverged ... ok\r\ntest git::tests::sync_pulls_then_pushes ... ok\r\ntest engine::tests::run_kills_the_whole_tree_on_timeout_and_reports_it has been running for over 60 seconds\r\ntest engine::tests::run_kills_the_whole_tree_on_timeout_and_reports_it ... FAILED\r\n\r\nfailures:\r\n\r\n---- engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\u0027 (51424) panicked at src\\engine.rs:1341:9:\r\nassertion \u0060left == right\u0060 failed: {\u0022elapsed_ms\u0022:2083,\u0022ready\u0022:true,\u0022terminals\u0022:[{\u0022name\u0022:\u0022db\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022},{\u0022name\u0022:\u0022api\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022}]}\r\n  left: (Some(true), None)\r\n right: (Some(false), Some(\u0022api\u0022))\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n---- engine::tests::run_kills_the_whole_tree_on_timeout_and_reports_it stdout ----\r\n\r\nthread \u0027engine::tests::run_kills_the_whole_tree_on_timeout_and_reports_it\u0027 (44636) panicked at src\\engine.rs:1617:9:\r\nassertion failed: start.elapsed() \u003C Duration::from_secs(15)\r\n\r\n\r\nfailures:\r\n    engine::tests::run_kills_the_whole_tree_on_timeout_and_reports_it\r\n    engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\r\n\r\ntest result: FAILED. 295 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 62.73s\r\n\r\n\n   Compiling tinkerdeck v3.2.2 (D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri)\r\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 30.86s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/0a02d6f586db05fd\\out\\tinkerdeck_lib-0a02d6f586db05fd.exe)\r\nerror: test failed, to rerun pass \u0060--lib\u0060",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-4",
+      "source": "qa",
+      "cites": "USR-006",
+      "severity": "blocking",
+      "description": "R7\u0027s accessibility nonfunctional requirement is unverified: a regression that broke the keyboard order (action -\u003E proposal text -\u003E Accept -\u003E Reject) or removed the live-region roles from the asking/error notices would leave every existing test passing. USR-006 line 168 treats accessibility as a requirement (keyboard and assistive technologies).",
+      "file": "src/features/git/ChangesView.conflict.test.tsx",
+      "line": 47,
+      "evidence": "The R7 accessibility check (\u0027Tabbing from the conflicted-file action reaches the proposal text, Accept and Reject, and the asking/error notices carry a live-region role\u0027) has no test: ChangesView.conflict.test.tsx has 0 userEvent.tab() calls and never asserts getByRole(\u0027status\u0027)/getByRole(\u0027alert\u0027), while ConflictProposal.tsx implements role=\u0022status\u0022 (line 65) and role=\u0022alert\u0022 (lines 91, 112, 134). Nothing in git.test.tsx or ChangesView.layout.test.tsx touches the proposal controls either.",
+      "status": "fixed",
+      "raisedRound": 4,
+      "fixedRound": 6,
+      "note": "confirmed by the whole Challenge after being built (ChangesView.conflict.test.tsx now has \u0027R7 the conflicted-file action, proposal text, Accept and Reject are reachable by keyboard in order\u0027 (line 234: focus the ask button, then user.tab asserts ask-\u003Eeditor-\u003EAccept-\u003EReject), \u0027R7 the asking notice carries a live status role\u0027 (line 265, getByRole(\u0027status\u0027)) and \u0027R7 a failed proposal notice carries a live alert role\u0027 (line 283, getByRole(\u0027alert\u0027)). I ran this file together with modelSelection, useGit and tauri tests: 55 passed, 0 failed.)",
+      "repeats": 0
+    },
+    {
+      "id": "QA-5",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "advisory",
+      "description": "The R5 edge where a remembered tool belongs to a different tool than the saved model is untested and not enforced on the send path: the ask would carry toolId from one tool with a model from another.",
+      "file": "src-tauri/src/features/hakiri/commands.rs",
+      "line": 203,
+      "evidence": "generate_with_saved_model reads hakiri.commit_message.tool and .model independently (commands.rs:203-207) and passes both to generate_captured_selection without checking the tool reports that model; toolForModel (src/features/hakiri/modelSelection.ts:53-66) only corrects the picker\u0027s display and is never persisted. So a saved tool that no longer owns the saved model (e.g. model re-grouped under another tool after restart) is still sent as toolId beside the other tool\u0027s model. No test covers the R5 edge \u0027A remembered tool is not sent with a model that belongs to a different tool\u0027.",
+      "status": "advisory",
+      "raisedRound": 4,
+      "repeats": 0
+    },
+    {
+      "id": "QA-6",
+      "source": "qa",
+      "cites": "R6",
+      "severity": "advisory",
+      "description": "The R6 edge \u0027A version string that cannot be compared is reported as unknown, not treated as up to date\u0027 has no test; removing or breaking the unparseable branch in assess() would leave every R6 version test passing.",
+      "file": "src-tauri/src/features/hakiri/version.rs",
+      "line": 50,
+      "evidence": "assess() handles an unparseable version (version.rs:50-58) with a \u0027could not compare\u0027 note and outdated:false, but no test drives that branch: a2_a_missing_or_unreadable_version_is_reported_not_guessed (src-tauri/tests/hakiri.rs:2399) uses a stub whose hello omits hakiriVersion and only asserts the \u0027did not report\u0027 message, and no test calls assess() with a non-numeric string.",
+      "status": "advisory",
+      "raisedRound": 4,
+      "repeats": 0
+    },
+    {
+      "id": "QA-7",
+      "source": "qa",
+      "cites": "R8",
+      "severity": "advisory",
+      "description": "The R8 edge \u0027A merge refused because of uncommitted changes shows git\u0027s own message and leaves the working tree as it was\u0027 has no test; the behaviour currently relies on git\u0027s refusal passing through and would go unnoticed if that path changed.",
+      "file": "src-tauri/src/git.rs",
+      "line": 567,
+      "evidence": "merge() runs \u0060git merge --no-edit\u0060 (git.rs:567) and passes git\u0027s stderr through, and the only failed-merge test (r1_a_failed_merge_shows_gits_message_and_leaves_the_repository_unchanged, src-tauri/tests/git_merge.rs:209) uses a nonexistent target. The only dirty-tree test is for checkout (r1_a_failed_checkout_shows_gits_message..., git_merge.rs:230). No test merges with uncommitted changes to assert git\u0027s own message and an unchanged working tree.",
+      "status": "advisory",
+      "raisedRound": 4,
+      "repeats": 1
+    },
+    {
+      "id": "REV-2",
+      "source": "reviewer",
+      "cites": "R6",
+      "severity": "advisory",
+      "description": "The R6 performance requirement says a version probe is cached per resolved executable so repeated status reads start at most one probe until the executable changes; the current code caches only successful probes, so an installed-but-unreadable Hakiri (or a mis-saved path) re-spawns the sidecar on each status read instead of reusing the cached answer.",
+      "file": "src-tauri/src/features/hakiri/version.rs",
+      "line": 149,
+      "evidence": "probe_cached_with only stores the answer when probed.version.is_some() (version.rs:148-152), so when the resolved executable reports no usable version (hello fails or omits hakiriVersion, handled as unread at version.rs:44-58) every later status read starts a fresh probe rather than reusing the one already made. a2_the_version_is_probed_once_and_cached_per_executable (src-tauri/tests/hakiri.rs:2416) only exercises the successful 0.3.2 path, so the unreadable-version branch is untested for caching.",
+      "status": "advisory",
+      "raisedRound": 6,
+      "repeats": 0
+    },
+    {
+      "id": "QA-8",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "advisory",
+      "description": "R5 edge case \u0027A remembered tool is not sent with a model that belongs to a different tool\u0027 has no test that would fail if it regressed; a stale saved tool would be sent with another tool\u0027s model undetected.",
+      "file": "src/features/hakiri/modelSelection.ts",
+      "line": 48,
+      "evidence": "toolForModel\u0027s fallback branch (the saved tool no longer lists the model, so another tool owns it) is untested: modelSelection.test.ts lines 30-47 cover only a saved tool that does own the model and a model with no saved tool. commands.rs:203-214 then sends the saved tool\u002Bmodel straight from config with no cross-check.",
+      "status": "advisory",
+      "raisedRound": 6,
+      "repeats": 0
+    },
+    {
+      "id": "QA-10",
+      "source": "qa",
+      "cites": "R7",
+      "severity": "advisory",
+      "description": "R7 acceptance 4 / pitfall \u0027Accepting a proposal must not change any other file\u0027 is asserted against only one file; collateral writes or staging of another file would not be caught.",
+      "file": "src-tauri/tests/git_merge.rs",
+      "line": 650,
+      "evidence": "r7_accepting_a_resolution_writes_and_stages_only_that_file_and_never_commits runs on make_conflict, which makes a single conflicted file (a.txt), so \u0027only that file\u0027 has no second file to prove untouched.",
+      "status": "advisory",
+      "raisedRound": 6,
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.3896453,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.134868,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1050441,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1015548,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0898547,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0907738,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.1469569,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.313168,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 3.2.2 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 14.0813896,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@3.2.2 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.3498211,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 29.9510971,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\ndist/assets/mirc-CjQqDB4T.js                 5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/CommandPalette-D98PgKXM.js       6.16 kB \u2502 gzip:   2.53 kB\r\ndist/assets/cobol-CWcv1MsR.js                6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js               6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js               6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js               6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                  6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js              6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                 7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/Combination-D02yDxoH.js          7.16 kB \u2502 gzip:   2.94 kB\r\ndist/assets/nginx-DdIZxoE0.js                7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js           7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                 7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js              7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js               8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js              8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-CZtC3sQM.js                8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                  9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                 9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-CHoSLwJQ.js            10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/clojure-BMjYHr_A.js             10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js                 11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/HakiriSettings-D73xzea2.js      11.76 kB \u2502 gzip:   3.54 kB\r\ndist/assets/dist-B3sgyGr_.js                12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-Byzeyj0c.js                14.70 kB \u2502 gzip:   5.97 kB\r\ndist/assets/dist-ub1jlX0q.js                16.34 kB \u2502 gzip:   7.46 kB\r\ndist/assets/GitDrawer-DkaUpZ6a.js           16.90 kB \u2502 gzip:   5.60 kB\r\ndist/assets/javascript-qCveANmP.js          17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-y7ljKej_.js                20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-DIjllcR_.js                22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js               22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-DXOd7Mlc.js                23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js              25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-BrFwCt9P.js               26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js                 27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-hvPV-3G6.js                28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-CEk-oGIv.js                28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-D5n8kcqA.js                30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js           31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-3fYhNgJ0.js                32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-C1n5KXnG.js               36.61 kB \u2502 gzip:  12.62 kB\r\ndist/assets/sql-D0XecflT.js                 37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-ZXzTyBBW.js                45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-C9Xc28Oj.js                45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/dist-CHMj3Ivf.js                50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js          55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-BuqeAZNy.js                83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-DFl_GVzr.js                87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-CpEw7V8f.js                98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-ABN-UeSw.js               103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/WorkspaceBrowser-BWpPKXak.js   151.32 kB \u2502 gzip:  42.33 kB\r\ndist/assets/CodeSurface-Co0pcCdk.js        364.83 kB \u2502 gzip: 117.56 kB\r\ndist/assets/index-C0gi0kZX.js              849.87 kB \u2502 gzip: 255.22 kB\r\n\u2713 built in 15.09s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 16.2769657,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 1.8968317,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.59s",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 82.3086723,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\n    }\r\n  }\r\n}\r\n\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E can be set per terminal and are saved trimmed\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00273.2.2\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00223.2.2\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 95.2642342,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\ntest update::tests::a_valid_manifest_is_accepted_and_the_checksum_normalised ... ok\r\ntest themes::tests::there_is_a_limit_on_how_much_can_be_stored ... ok\r\ntest update::tests::auto_checks_are_rate_limited_and_respect_the_setting ... ok\r\ntest update::tests::download_refuses_urls_outside_the_allowed_prefixes_before_any_request ... ok\r\ntest update::tests::a_manifest_changed_after_signing_or_signed_by_someone_else_is_refused ... ok\r\ntest update::tests::installers_listed_under_the_old_project_name_are_still_accepted ... ok\r\ntest update::tests::manifests_that_could_lead_somewhere_else_are_refused ... ok\r\ntest update::tests::a_newer_signed_release_is_found ... ok\r\ntest update::tests::redirects_are_followed_like_github_release_downloads ... ok\r\ntest runtime::tests::exit_zero_with_stop_command_is_detached_and_stop_runs_the_command ... ok\r\ntest update::tests::the_cache_holds_the_latest_found_update ... ok\r\ntest update::tests::the_embedded_public_key_is_a_valid_ed25519_key ... ok\r\ntest update::tests::the_installer_runs_silently_closes_the_app_and_asks_to_relaunch ... ok\r\ntest update::tests::the_official_base_and_prefix_point_at_this_projects_releases ... ok\r\ntest update::tests::an_oversized_manifest_is_refused ... ok\r\ntest update::tests::versions_parse_and_compare ... ok\r\ntest update::tests::download_verifies_reports_progress_and_leaves_one_clean_file ... ok\r\ntest update::tests::verify_file_catches_truncation_and_corruption ... ok\r\ntest update::tests::signatures_verify_only_for_the_right_key_and_the_exact_bytes ... ok\r\ntest runtime::tests::stop_kills_the_whole_tree_and_ends_stopped_not_red ... ok\r\ntest git::tests::sync_on_a_branch_without_upstream_just_pushes_it ... ok\r\ntest git::tests::push_is_rejected_when_behind_with_a_helpful_message_and_never_forces ... ok\r\ntest runtime::tests::t7_double_start_runs_one_process ... ok\r\ntest runtime::tests::t4_unknown_command_is_nonzero_and_error_visible ... ok\r\ntest runtime::tests::git_bash_runs_commands_in_the_project_folder_with_real_exit_codes ... ok\r\ntest git::tests::fetch_then_pull_brings_a_teammates_commit ... ok\r\ntest runtime::tests::the_terminal_shell_overrides_the_default_and_a_missing_shell_fails_clearly ... ok\r\ntest update::tests::missing_and_unreachable_servers_give_plain_messages ... ok\r\ntest git::tests::sync_stops_at_the_pull_when_diverged ... ok\r\ntest git::tests::sync_pulls_then_pushes ... ok\r\ntest engine::tests::run_kills_the_whole_tree_on_timeout_and_reports_it has been running for over 60 seconds\r\ntest engine::tests::run_kills_the_whole_tree_on_timeout_and_reports_it ... FAILED\r\n\r\nfailures:\r\n\r\n---- engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\u0027 (51424) panicked at src\\engine.rs:1341:9:\r\nassertion \u0060left == right\u0060 failed: {\u0022elapsed_ms\u0022:2083,\u0022ready\u0022:true,\u0022terminals\u0022:[{\u0022name\u0022:\u0022db\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022},{\u0022name\u0022:\u0022api\u0022,\u0022ready\u0022:true,\u0022state\u0022:\u0022running\u0022}]}\r\n  left: (Some(true), None)\r\n right: (Some(false), Some(\u0022api\u0022))\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n---- engine::tests::run_kills_the_whole_tree_on_timeout_and_reports_it stdout ----\r\n\r\nthread \u0027engine::tests::run_kills_the_whole_tree_on_timeout_and_reports_it\u0027 (44636) panicked at src\\engine.rs:1617:9:\r\nassertion failed: start.elapsed() \u003C Duration::from_secs(15)\r\n\r\n\r\nfailures:\r\n    engine::tests::run_kills_the_whole_tree_on_timeout_and_reports_it\r\n    engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\r\n\r\ntest result: FAILED. 295 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 62.73s\r\n\r\n\n   Compiling tinkerdeck v3.2.2 (D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri)\r\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 30.86s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/0a02d6f586db05fd\\out\\tinkerdeck_lib-0a02d6f586db05fd.exe)\r\nerror: test failed, to rerun pass \u0060--lib\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "fullGreenHash": "80F77A8CE3BD15B155BFD69295B37A6F90BBBB0211C166292E4C51F73F88E89A",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.4384623,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1897884,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1474856,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1552067,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.1451998,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.137218,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.212897,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 103.3806948,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\n    }\r\n  }\r\n}\r\n\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E can be set per terminal and are saved trimmed\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00273.2.2\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00223.2.2\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 36.1002704,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest a5_the_two_capabilities_are_narrowed_not_widened ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (50636) panicked at tests\\browser.rs:640:5:\r\nCargo.toml keeps the 3.0.1 version: version = \u00223.2.2\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.62s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/0a02d6f586db05fd\\out\\tinkerdeck_lib-0a02d6f586db05fd.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/dd8a4103742f8fe2\\out\\tdk-dd8a4103742f8fe2.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ea3a400efffb0ead\\out\\tinkerdeck-ea3a400efffb0ead.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/a5f12a1a9f614aa6\\out\\browser-a5f12a1a9f614aa6.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "93714C76A59C51C35F13C9208DAFA6C2E341EFBC7E7261F0F6623BE297A31A18",
+    "tauri-web-typecheck": "AD4D72CC0ADDD2C98830651ADA4EB8EFE49B3A90B0F1AADB8B0EE57B59C1089F",
+    "tauri-rust-format": "8E559BB7EA797DCA7D8C9D402E237BCF8E399B647966329C0674BE7ACFBCBD30",
+    "tauri-web-build": "DA98652A99B863B37B1EB5ECA7570CC6F7C3E80D6690EC32315368B8095468C6",
+    "tauri-rust-lints": "D7EB6B6D50B61E35B55A0B32C31E12662406393DD6EC6B0B70923594A87F972C",
+    "tauri-rust-build": "EFC9219102AEFCB68848202C4C5FB6C9E0ADB58B842728EFB5AD3B192AB4A99F"
+  },
+  "checkFailedOn": {
+    "tauri-web-tests": "CF4A92A6FE890FB1606617B075DAA3FC4A58452C406AA26EBA66477C383F3402",
+    "tauri-rust-tests": "06583AE73C9F13FAE7D43A768ED0EA4E64D88A9BC9DDAA2715437B22EBF1F1EB"
+  },
+  "generatedByChecks": [],
+  "ignoredPaths": [],
+  "acceptedGaps": [],
+  "convertedFindings": [],
+  "scopeExtensions": [],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    },
+    {
+      "key": "R6|r6 acceptance 2 is not met a verification run with the real 0 3 2 executable does not produce a commit message and therefore does not show opencode being used o",
+      "findingId": "QA-1",
+      "codeHash": "*",
+      "reason": "difficulty in testing noted"
+    }
+  ],
+  "shortcuts": 0,
+  "routeHistory": [],
+  "amendments": [],
+  "scopeSeen": {},
+  "scopeRequestsMade": 0,
+  "skippedFolders": [],
+  "skippedFiles": [],
+  "skippedWhy": [],
+  "blockerKey": "requirements|qa-1 cannot be fixed inside the app: r6 acceptance 2 (and r5 acceptance 3) require a real hakiri 0.3.2 executable, driven with the opencode tool, to produce a commit message, but real hakiri 0.3.2 passes its own json-rpc stdin pipe through to the ai tool, and opencode 1.18.14 blocks reading stdin until eof, so the tool never answers while the app keeps the sidecar alive. evidence: src-tauri/src/features/hakiri/sidecar.rs:79 starts hakiri with .stdin(stdio::piped()) because the json-rpc channel must stay open; hakiri 0.3.2\u0027s hakiri.runtime.process/processrunner.cs:145 sets redirectstandardinput = stdin is not null and opencoderuntime.cs:199 defaults usestdin to false, so the tool inherits that open pipe; the sidecar builds airuntimeoptions with only model (sidecarserver.cs:443) and hakiriconfiguration.cs:21 tooloverride cannot set runtime args, so no request or config from the app can change it. reproduced on this machine with the real 0.3.2 at scratch/developer/hakiri032bin: a prompt plus toolid opencode over an open stdin returns ask timeout after 120s with no stdout, and closing the stdin to give opencode eof makes hakiri cancel the ask after its 5s shutdown grace (opencode needs ~12s); opencode invoked directly with an open pipe stdin hangs, while a closed stdin returns a message. the app cannot close hakiri\u0027s stdin (that shuts the sidecar down) and cannot give the tool a tty, so a real opencode commit message cannot be produced through hakiri 0.3.2 on this environment. this needs a hakiri build that redirects or closes the tool\u0027s stdin (or exposes opencode usestdin/args), or a relaxation of r6 acceptance 2 and r5 acceptance 3 to what the real executable can demonstrate: it does select and start the opencode runtime (the real ask emits the started event runtime:opencode) and --models/hello/setup produce real output.||0|0|0",
+  "blockerRepeats": 1,
+  "pendingAdditionIds": [],
+  "acceptedAdditions": [],
+  "designSeeded": false,
+  "preflightAnswered": false,
+  "analystQuestions": 0,
+  "analysisClosed": true,
+  "youDecided": 0,
+  "requirementsApproved": true,
+  "seriesProposed": true,
+  "seriesDeclined": false,
+  "seriesId": "de097990",
+  "revisionNumber": 2,
+  "title": "The AI tool the developer selects in the Changes view is remembered with the\u2026 (and 3 more)",
+  "subtitle": "Revision 2 of 4 \u00B7 part of: Merge a branch or commit into the current branch (and 6 more)",
+  "seriesBoundaryAnswered": false,
+  "signOffRounds": 1,
+  "changedFiles": [
+    "docs/hakiri-0.3.2.md",
+    "src-tauri/src/commands.rs",
+    "src-tauri/src/config.rs",
+    "src-tauri/src/features/hakiri/commands.rs",
+    "src-tauri/src/features/hakiri/conflict.rs",
+    "src-tauri/src/features/hakiri/generate.rs",
+    "src-tauri/src/features/hakiri/mod.rs",
+    "src-tauri/src/features/hakiri/version.rs",
+    "src-tauri/src/git.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/src/model.rs",
+    "src-tauri/tests/git_merge.rs",
+    "src-tauri/tests/hakiri.rs",
+    "src-tauri/tests/hakiri_real.rs",
+    "src-tauri/tests/hakiri_settings.rs",
+    "src/api/tauri.test.ts",
+    "src/api/tauri.ts",
+    "src/features/git/ChangesView.conflict.test.tsx",
+    "src/features/git/ChangesView.generate.test.tsx",
+    "src/features/git/ChangesView.layout.test.tsx",
+    "src/features/git/ChangesView.tsx",
+    "src/features/git/ConflictProposal.tsx",
+    "src/features/git/Git.module.css",
+    "src/features/git/git.test.tsx",
+    "src/features/git/GitBar.collapse.test.tsx",
+    "src/features/git/GitDialogs.test.tsx",
+    "src/features/git/GitDrawer.tsx",
+    "src/features/git/useCommitMessageGenerate.test.tsx",
+    "src/features/git/useCommitMessageGenerate.ts",
+    "src/features/hakiri/HakiriSettings.module.css",
+    "src/features/hakiri/HakiriSettings.test.tsx",
+    "src/features/hakiri/HakiriSettings.tsx",
+    "src/features/hakiri/modelSelection.test.ts",
+    "src/features/hakiri/modelSelection.ts",
+    "src/state/git.ts",
+    "src/state/model.test.ts",
+    "src/state/model.ts",
+    "src/state/useGit.test.tsx",
+    "src/state/useGit.ts"
+  ]
+}

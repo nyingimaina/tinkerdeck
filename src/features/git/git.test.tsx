@@ -53,6 +53,12 @@ const controller = (o: Partial<GitController> = {}): GitController => ({
   stage: vi.fn(async () => true),
   unstage: vi.fn(async () => true),
   discard: vi.fn(async () => true),
+  proposal: null,
+  readConflictFile: vi.fn(async () => null),
+  askProposal: vi.fn(async () => null),
+  dismissProposal: vi.fn(),
+  cancelProposal: vi.fn(),
+  acceptProposal: vi.fn(async () => null),
   dismiss: vi.fn(),
   ...o,
 });

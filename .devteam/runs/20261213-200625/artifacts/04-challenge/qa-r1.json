@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src-tauri/tests/hakiri_real.rs",
+      "line": 110,
+      "evidence": "r6_a_real_hakiri_0_3_2_generates_a_commit_message_with_the_selected_opencode_tool is #[ignore]d and, run with the real 0.3.2 executable in HAKIRI_BIN (cargo test --test hakiri_real -- --ignored), FAILS: 0 passed, 1 failed in 307.52s; hakiri_real.rs:136 asserts left \"failed\" vs right \"ready\" with message \"Hakiri could not use the selected tool \\\"opencode\\\": Hakiri did not reply in time.\" docs/hakiri-0.3.2.md section 3 records the same timeout.",
+      "description": "R6 acceptance 2 is not met: a verification run with the real 0.3.2 executable does not produce a commit message (and therefore does not show opencode being used); only the PowerShell stub proves the wire format, which R6 pitfalls say is not proof. This also leaves R5 acceptance 3 (an opencode model produces a message via opencode) without a passing real proof and R5 acceptance 4 (a Claude model produces a message via Claude) with no such test at all: `hakiri --models` shows claude-code found:true ready:false, and every other R5 test drives the stub."
+    },
+    {
+      "cites": "R7",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/conflict.rs",
+      "line": 152,
+      "evidence": "compose_prompt truncates the proposal prompt to prompt::MAX_PROMPT_CHARS at conflict.rs:159-163, but no test calls compose_prompt or asks about a conflicted file larger than 200,000 characters; the only cap test, r5_the_prompt_is_capped_at_two_hundred_thousand_characters (src-tauri/tests/hakiri.rs:592), exercises the commit-message prompt::compose only.",
+      "description": "R7 acceptance 2 requires the conflict request to use the same prompt cap as commit messages, and the R7 fact caps the prompt at 200,000 characters for conflict proposals too. There is no large/edge-size input test for the conflict path, so removing or miscomputing that truncation would leave every R7 test passing."
+    },
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src-tauri/tests/hakiri.rs",
+      "line": 2176,
+      "evidence": "Conflict-proposal failure tests cover a missing executable (hakiri.rs:2217), not-ready (hakiri.rs:2176) and empty text (hakiri.rs:2147), but none covers an ask that errors or times out (the 'fails to answer' edge); that generic Err path is only reached via the missing-executable spawn error.",
+      "description": "The R7 edge 'Hakiri ... fails to answer' is not exercised distinctly for a conflict proposal; a timeout/ask error is assumed to share the spawn-error failure path. Coverage only, not a blocking gap."
+    }
+  ],
+  "verifications": []
+}

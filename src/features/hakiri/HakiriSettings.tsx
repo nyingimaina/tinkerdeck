@@ -8,6 +8,8 @@ import {
 } from "../../api/tauri";
 import { Dialog } from "../apps/Dialog";
 import { modelChoices, type ModelFallback } from "./modelChoices";
+import { decodeSelection, encodeSelection, toolForModel } from "./modelSelection";
+import { describeTool, filterGroups } from "./toolStatus";
 import styles from "./HakiriSettings.module.css";
 
 interface Props {
@@ -80,6 +82,8 @@ export function HakiriSettings({ onClose }: Props) {
   const [listing, setListing] = useState<ListingState>({ kind: "idle" });
   const [savedModel, setSavedModel] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [savedTool, setSavedTool] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveResult, setSaveResult] = useState<Result>({ kind: "idle" });
   const [savedPath, setSavedPath] = useState<string | null>(null);
@@ -116,6 +120,7 @@ export function HakiriSettings({ onClose }: Props) {
       });
       setSavedPath(next.executablePath ?? null);
       setSavedModel(next.commitMessageModel ?? null);
+      setSavedTool(next.commitMessageTool ?? null);
       setDraft(next.commitMessageModel ?? "");
       if (next.available) await listModels();
       else setListing({ kind: "idle" });
@@ -138,14 +143,16 @@ export function HakiriSettings({ onClose }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const saveModel = async (next: string | null) => {
+  const saveModel = async (next: string | null, tool: string | null) => {
     if (saving) return;
     setSaving(true);
     setSaveResult({ kind: "idle" });
     try {
-      await api.setHakiriCommitMessageModel(next);
+      // The tool is saved with its model, so Hakiri is asked for the one that was picked.
+      await api.setHakiriCommitMessageSelection(next === null ? null : tool, next);
       if (!mounted.current) return;
       setSavedModel(next);
+      setSavedTool(next === null ? null : tool);
       setDraft(next ?? "");
       setSaveResult({
         kind: "saved",
@@ -165,7 +172,8 @@ export function HakiriSettings({ onClose }: Props) {
 
   const saveTyped = () => {
     const next = draft.trim();
-    return saveModel(next === "" ? null : next);
+    const only = choices.unlistable.length === 1 ? choices.unlistable[0].id : null;
+    return saveModel(next === "" ? null : next, only);
   };
 
   const refreshAfterLocation = async (path: string | null) => {
@@ -313,6 +321,9 @@ export function HakiriSettings({ onClose }: Props) {
         ? fallbackText(choices.fallback)
         : null;
   const listable = choices.canList;
+  const tools = listing.kind === "ready" ? (listing.listing.tools ?? []) : [];
+  const currentTool = toolForModel(choices.groups, savedModel, savedTool);
+  const shownGroups = filterGroups(choices.groups, filter, savedModel);
   const unlistableNames = choices.unlistable.map((tool) => tool.title).join(", ");
   const typedLabel =
     choices.unlistable.length === 1
@@ -353,7 +364,13 @@ export function HakiriSettings({ onClose }: Props) {
             </p>
             <p className={styles.current}>
               <span className={styles.currentLabel}>Model Hakiri uses now: </span>
-              <span>{savedModel === null ? "No model chosen - Hakiri's default is used." : savedModel}</span>
+              <span>
+                {savedModel === null
+                  ? "No model chosen - Hakiri's default is used."
+                  : currentTool === null
+                    ? savedModel
+                    : `${savedModel} (${currentTool})`}
+              </span>
             </p>
             {status.available && (
               <p className={styles.version} role="status">
@@ -377,6 +394,14 @@ export function HakiriSettings({ onClose }: Props) {
               </p>
             )}
           </>
+        )}
+
+        {tools.length > 0 && (
+          <ul className={styles.tools} aria-label="AI tools Hakiri found">
+            {tools.map((tool) => (
+              <li key={tool.id}>{describeTool(tool)}</li>
+            ))}
+          </ul>
         )}
 
         {loadingModels ? (
@@ -418,26 +443,38 @@ export function HakiriSettings({ onClose }: Props) {
         ) : listable ? (
           <div className={styles.field}>
             <label htmlFor={MODEL_FIELD}>Commit-message model</label>
+            <input
+              type="search"
+              className={styles.input}
+              aria-label="Filter models"
+              placeholder="Filter models, for example: kimi"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+            {filterGroups(choices.groups, filter, null).length === 0 && <p className={styles.hint}>No model matches.</p>}
             <select
               id={MODEL_FIELD}
               className={styles.select}
-              value={savedModel ?? ""}
+              value={encodeSelection(currentTool, savedModel)}
               aria-describedby={MODEL_HINT}
               disabled={saving}
-              onChange={(e) => void saveModel(e.target.value === "" ? null : e.target.value)}
+              onChange={(e) => {
+                const { tool, model } = decodeSelection(e.target.value);
+                void saveModel(model, tool);
+              }}
             >
               <option value="">Hakiri default</option>
-              {choices.groups.map((group) => (
+              {shownGroups.map((group) => (
                 <optgroup key={group.id} label={group.title}>
                   {group.models.map((model) => (
-                    <option key={`${group.id}:${model}`} value={model}>
+                    <option key={`${group.id}:${model}`} value={encodeSelection(group.id, model)}>
                       {model}
                     </option>
                   ))}
                 </optgroup>
               ))}
               {choices.unreported !== null && (
-                <option value={choices.unreported}>{choices.unreported} (saved; not reported by Hakiri)</option>
+                <option value={encodeSelection(currentTool, choices.unreported)}>{choices.unreported} (saved; not reported by Hakiri)</option>
               )}
             </select>
             <p id={MODEL_HINT} className={styles.hint}>

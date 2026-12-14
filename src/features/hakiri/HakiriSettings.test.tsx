@@ -9,6 +9,7 @@ const { api, pickExecutable } = vi.hoisted(() => ({
     hakiriStatus: vi.fn(),
     hakiriModels: vi.fn(),
     setHakiriCommitMessageModel: vi.fn(),
+    setHakiriCommitMessageSelection: vi.fn(),
     setHakiriExecutable: vi.fn(),
     hakiriGenerateCommitMessage: vi.fn(),
   },
@@ -60,6 +61,8 @@ beforeEach(() => {
   api.hakiriModels.mockResolvedValue(listing());
   api.setHakiriCommitMessageModel.mockReset();
   api.setHakiriCommitMessageModel.mockResolvedValue(undefined);
+  api.setHakiriCommitMessageSelection.mockReset();
+  api.setHakiriCommitMessageSelection.mockResolvedValue(undefined);
   api.setHakiriExecutable.mockReset();
   api.setHakiriExecutable.mockResolvedValue(undefined);
   api.hakiriGenerateCommitMessage.mockReset();
@@ -74,7 +77,7 @@ describe("Hakiri settings screen (R3, A3)", () => {
 
     expect(await within(dialog()).findByText(/Hakiri is available on this machine/)).toBeInTheDocument();
     const select = await loadedSelect();
-    expect(select).toHaveValue("opus");
+    expect(select.selectedOptions[0].textContent).toBe("opus");
     expect(within(dialog()).getByText(/Model Hakiri uses now/)).toBeInTheDocument();
     expect(api.hakiriModels).toHaveBeenCalledTimes(1);
   });
@@ -95,9 +98,9 @@ describe("Hakiri settings screen (R3, A3)", () => {
 
     await userEvent.selectOptions(select, "sonnet");
 
-    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("sonnet"));
-    expect(api.setHakiriCommitMessageModel).toHaveBeenCalledTimes(1);
-    expect(select).toHaveValue("sonnet");
+    await waitFor(() => expect(api.setHakiriCommitMessageSelection).toHaveBeenCalledWith(expect.anything(), "sonnet"));
+    expect(api.setHakiriCommitMessageSelection).toHaveBeenCalledTimes(1);
+    expect(select.selectedOptions[0].textContent).toBe("sonnet");
     expect(await within(dialog()).findByText(/Saved\. Commit messages will use/)).toBeInTheDocument();
     // Saving the model never generates, commits or lists models again.
     expect(api.hakiriGenerateCommitMessage).not.toHaveBeenCalled();
@@ -111,14 +114,14 @@ describe("Hakiri settings screen (R3, A3)", () => {
 
     await userEvent.selectOptions(select, "");
 
-    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith(null));
+    await waitFor(() => expect(api.setHakiriCommitMessageSelection).toHaveBeenCalledWith(null, null));
     expect(await within(dialog()).findByText(/Hakiri will use its own default model/)).toBeInTheDocument();
     expect(within(dialog()).getByText(/No model chosen/)).toBeInTheDocument();
   });
 
   it("R3 a failed save keeps the previous model in effect and shows an error", async () => {
     api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "opus", executablePath: null });
-    api.setHakiriCommitMessageModel.mockRejectedValue("The config file is locked.");
+    api.setHakiriCommitMessageSelection.mockRejectedValue("The config file is locked.");
     renderScreen();
     const select = await loadedSelect();
 
@@ -128,7 +131,7 @@ describe("Hakiri settings screen (R3, A3)", () => {
     expect(error).toHaveTextContent("Could not save the model.");
     expect(error).toHaveTextContent("The config file is locked.");
     expect(error).toHaveTextContent("The previously saved model is still in effect.");
-    expect(select).toHaveValue("opus");
+    expect(select.selectedOptions[0].textContent).toBe("opus");
   });
 });
 
@@ -143,7 +146,7 @@ describe("Hakiri settings Test action (R4, A2)", () => {
     expect(await within(dialog()).findByText(/Test passed: Hakiri started and reported the model/)).toBeInTheDocument();
     expect(api.hakiriModels).toHaveBeenCalledTimes(2);
     expect(api.hakiriGenerateCommitMessage).not.toHaveBeenCalled();
-    expect(api.setHakiriCommitMessageModel).not.toHaveBeenCalled();
+    expect(api.setHakiriCommitMessageSelection).not.toHaveBeenCalled();
   });
 
   it("R4 passes with no model shown and says Hakiri's default will be used", async () => {
@@ -164,7 +167,7 @@ describe("Hakiri settings Test action (R4, A2)", () => {
     await userEvent.click(testButton());
 
     expect(await within(dialog()).findByText(/Test passed: Hakiri started and reported the model/)).toBeInTheDocument();
-    expect(api.setHakiriCommitMessageModel).not.toHaveBeenCalled();
+    expect(api.setHakiriCommitMessageSelection).not.toHaveBeenCalled();
   });
 
   it("R4 fails clearly when Hakiri cannot be started", async () => {
@@ -303,7 +306,7 @@ describe("Hakiri settings model control (R5)", () => {
 
     await userEvent.selectOptions(select, "sonnet");
 
-    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("sonnet"));
+    await waitFor(() => expect(api.setHakiriCommitMessageSelection).toHaveBeenCalledWith(expect.anything(), "sonnet"));
     expect(within(dialog()).queryByRole("textbox")).toBeNull();
   });
 });
@@ -327,7 +330,7 @@ describe("Hakiri settings model list (R6)", () => {
     ]);
 
     await userEvent.selectOptions(select, "pro");
-    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("pro"));
+    await waitFor(() => expect(api.setHakiriCommitMessageSelection).toHaveBeenCalledWith(expect.anything(), "pro"));
   });
 
   it("R6 keeps a saved model that Hakiri no longer reports as a marked option", async () => {
@@ -335,7 +338,7 @@ describe("Hakiri settings model list (R6)", () => {
     renderScreen();
     const select = await loadedSelect();
 
-    expect(select).toHaveValue("retired-model");
+    expect(select.selectedOptions[0].textContent).toBe("retired-model (saved; not reported by Hakiri)");
     expect(
       within(select).getByRole("option", { name: /retired-model \(saved; not reported by Hakiri\)/ }),
     ).toBeInTheDocument();
@@ -359,7 +362,7 @@ describe("Hakiri settings model list (R6)", () => {
     await userEvent.type(typed, "legacy-model");
     await userEvent.click(within(dialog()).getByRole("button", { name: "Save" }));
 
-    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("legacy-model"));
+    await waitFor(() => expect(api.setHakiriCommitMessageSelection).toHaveBeenCalledWith(expect.anything(), "legacy-model"));
   });
 
   it("R6 shows a tool's full 500-model list without dropping choices and stays usable", async () => {
@@ -371,7 +374,7 @@ describe("Hakiri settings model list (R6)", () => {
     expect(within(select).getAllByRole("option")).toHaveLength(501);
 
     await userEvent.selectOptions(select, "model-500");
-    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("model-500"));
+    await waitFor(() => expect(api.setHakiriCommitMessageSelection).toHaveBeenCalledWith(expect.anything(), "model-500"));
   });
 
   it("R6 falls back to the typed identifier when the listing times out and explains why", async () => {
@@ -487,7 +490,7 @@ describe("Hakiri settings listing discipline (A2)", () => {
     const select = await loadedSelect();
 
     await userEvent.selectOptions(select, "sonnet");
-    await waitFor(() => expect(api.setHakiriCommitMessageModel).toHaveBeenCalledWith("sonnet"));
+    await waitFor(() => expect(api.setHakiriCommitMessageSelection).toHaveBeenCalledWith(expect.anything(), "sonnet"));
 
     expect(api.hakiriModels).toHaveBeenCalledTimes(1);
   });
@@ -559,5 +562,71 @@ describe("Hakiri settings resolved version (R6, A2)", () => {
     await within(dialog()).findByText(/version 0\.3\.2/);
 
     expect(api.hakiriStatus).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Picking the AI tool and model", () => {
+  const two = () =>
+    listing({
+      tools: [
+        tool({ id: "claude-code", title: "Claude Code", ready: false, listsModels: false, models: [] }),
+        tool({ id: "opencode", title: "opencode", models: ["opencode-go/glm-5.3", "opencode-go/kimi-k3"] }),
+        tool({ id: "codex", title: "Codex", found: false, ready: false, models: [], error: null }),
+      ],
+    });
+
+  beforeEach(() => api.hakiriModels.mockResolvedValue(two()));
+
+  it("saves the tool together with the picked model", async () => {
+    renderScreen();
+    const select = await loadedSelect();
+
+    await userEvent.selectOptions(select, "opencode-go/kimi-k3");
+
+    await waitFor(() =>
+      expect(api.setHakiriCommitMessageSelection).toHaveBeenCalledWith("opencode", "opencode-go/kimi-k3"),
+    );
+    expect(api.setHakiriCommitMessageModel).not.toHaveBeenCalled();
+  });
+
+  it("says which tools are ready and what the others need", async () => {
+    renderScreen();
+    await loadedSelect();
+
+    const list = within(dialog()).getByRole("list", { name: "AI tools Hakiri found" });
+    expect(list).toHaveTextContent("opencode: ready, 2 models");
+    expect(list).toHaveTextContent("Claude Code: installed, needs sign-in or setup");
+    expect(list).toHaveTextContent("Codex: not installed");
+  });
+
+  it("narrows a long model list by typing part of a name, keeping the saved one", async () => {
+    api.hakiriStatus.mockResolvedValue({
+      available: true,
+      commitMessageTool: "opencode",
+      commitMessageModel: "opencode-go/glm-5.3",
+      executablePath: null,
+    });
+    renderScreen();
+    const select = await loadedSelect();
+
+    await userEvent.type(within(dialog()).getByRole("searchbox", { name: "Filter models" }), "kimi");
+
+    const shown = within(select).getAllByRole("option").map((o) => o.textContent);
+    expect(shown).toEqual(["Hakiri default", "opencode-go/glm-5.3", "opencode-go/kimi-k3"]);
+    await userEvent.clear(within(dialog()).getByRole("searchbox", { name: "Filter models" }));
+    await userEvent.type(within(dialog()).getByRole("searchbox", { name: "Filter models" }), "nothing");
+    expect(within(dialog()).getByText("No model matches.")).toBeInTheDocument();
+  });
+
+  it("names the tool beside the model in use", async () => {
+    api.hakiriStatus.mockResolvedValue({
+      available: true,
+      commitMessageTool: "opencode",
+      commitMessageModel: "opencode-go/glm-5.3",
+      executablePath: null,
+    });
+    renderScreen();
+
+    expect(await within(dialog()).findByText("opencode-go/glm-5.3 (opencode)")).toBeInTheDocument();
   });
 });

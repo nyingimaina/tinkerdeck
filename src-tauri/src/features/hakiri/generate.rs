@@ -7,7 +7,7 @@
 //! message.
 
 use crate::features::hakiri::session::{self, Session};
-use crate::features::hakiri::{diff, prompt, resolve, secrets, sidecar};
+use crate::features::hakiri::{diff, prompt, readiness, resolve, secrets, sidecar};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -422,7 +422,7 @@ pub(crate) fn dialogue(
 
     let mut sidecar = sidecar::Sidecar::start(spawner, Arc::clone(session))?;
 
-    sidecar.call("hello", json!({}))?;
+    let hello = sidecar.call("hello", json!({}))?;
     if session.is_cancelled() {
         return Ok(Dialogue::Cancelled);
     }
@@ -431,27 +431,29 @@ pub(crate) fn dialogue(
     if session.is_cancelled() {
         return Ok(Dialogue::Cancelled);
     }
-    if !setup_ready(&setup) {
+    let tool = readiness::effective_tool(tool, model);
+    if let Some(blocked) = readiness::blocker(&setup, &hello, tool.as_deref()) {
         return Ok(Dialogue::NotReady {
-            message: setup_message(&setup),
-            next_steps: setup_next_steps(&setup),
+            message: blocked.message,
+            next_steps: blocked.next_steps,
         });
     }
 
-    let tool = tool.map(str::trim).filter(|id| !id.is_empty());
     let model = model.map(str::trim).filter(|id| !id.is_empty());
     let mut ask = serde_json::Map::new();
+    // Only the final reply is read, so no events are asked for.
+    ask.insert("stream".into(), Value::Bool(false));
     ask.insert("prompt".into(), Value::String(prompt_text.to_string()));
     ask.insert("system".into(), Value::String(system.to_string()));
     // A picked tool rides beside its model in the 0.3.2 contract's `toolId` field (R5).
-    if let Some(tool) = tool {
-        ask.insert("toolId".into(), Value::String(tool.to_string()));
+    if let Some(tool) = &tool {
+        ask.insert("toolId".into(), Value::String(tool.clone()));
     }
     // A blank choice means "use Hakiri's configured model", so no model field is sent (R10).
     if let Some(model) = model {
         ask.insert("model".into(), Value::String(model.to_string()));
     }
-    let answer = match sidecar.call("ask", Value::Object(ask)) {
+    let answer = match sidecar.ask(Value::Object(ask)) {
         Ok(answer) => answer,
         Err(e) => {
             // Never retry without the tool: that would silently fall back to Hakiri's default.
@@ -479,51 +481,5 @@ fn cancelled_or_failed(session: &Session, message: String) -> Suggestion {
         Suggestion::cancelled()
     } else {
         Suggestion::failed(message)
-    }
-}
-
-fn setup_ready(setup: &Value) -> bool {
-    setup.get("ready").and_then(Value::as_bool).unwrap_or(false)
-}
-
-fn setup_message(setup: &Value) -> String {
-    text_field(
-        setup,
-        &["message", "details", "detail", "reason", "readiness"],
-    )
-    .unwrap_or_else(|| "Hakiri is not ready.".to_string())
-}
-
-fn setup_next_steps(setup: &Value) -> Option<String> {
-    text_field(setup, &["nextSteps", "next_steps", "steps"])
-}
-
-fn text_field(value: &Value, names: &[&str]) -> Option<String> {
-    for name in names {
-        if let Some(field) = value.get(*name) {
-            if let Some(text) = as_text(field) {
-                let trimmed = text.trim();
-                if !trimmed.is_empty() {
-                    return Some(trimmed.to_string());
-                }
-            }
-        }
-    }
-    None
-}
-
-fn as_text(value: &Value) -> Option<String> {
-    match value {
-        Value::String(text) => Some(text.clone()),
-        Value::Array(items) => {
-            let parts: Vec<String> = items.iter().filter_map(as_text).collect();
-            if parts.is_empty() {
-                None
-            } else {
-                Some(parts.join("\n"))
-            }
-        }
-        Value::Null => None,
-        other => Some(other.to_string()),
     }
 }

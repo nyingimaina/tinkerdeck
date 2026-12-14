@@ -98,6 +98,11 @@ Check "and set up to track it" ((& git rev-parse --abbrev-ref '@{u}').Trim() -eq
 Pop-Location
 Remove-Item $g -Recurse -Force -ErrorAction SilentlyContinue
 
+Write-Host "Legacy release address"
+$ship = Get-Command "$PSScriptRoot\ship.ps1"
+Check "no legacy switches are offered" (-not @($ship.Parameters.Keys | Where-Object { $_ -like "*Legacy*" }))
+Check "nothing asks about or points at lite-commander" ([IO.File]::ReadAllText($ship.Source) -notmatch '(?i)legacy|lite-commander')
+
 Remove-Item $root -Recurse -Force
 if ($script:failed -gt 0) { Write-Host "`n$($script:failed) failed" -ForegroundColor Red; exit 1 }
 Write-Host "`nall passed"

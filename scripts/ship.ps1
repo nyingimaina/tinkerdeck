@@ -17,8 +17,6 @@
 .PARAMETER Push     push the current branch to its upstream
 .PARAMETER Release  tag v<version>, push the tag, publish the GitHub release
 .PARAMETER Message  commit message (default "Tinkerdeck <version>")
-.PARAMETER LegacyUrl     keep the old lite-commander download address in the update manifest (while 1.x installs exist)
-.PARAMETER NoLegacyUrl   use the current repository address
 .PARAMETER Yes      do not ask for the final confirmation
 .PARAMETER DryRun   show what would happen and change nothing
 .PARAMETER Root     the project folder (default: the folder above this script)
@@ -31,14 +29,11 @@ param(
   [switch]$Push,
   [switch]$Release,
   [string]$Message,
-  [switch]$LegacyUrl,
-  [switch]$NoLegacyUrl,
   [switch]$Yes,
   [switch]$DryRun
 )
 
 $ErrorActionPreference = "Stop"
-$LEGACY_REPO_URL = "https://github.com/nyingimaina/lite-commander/releases/download"
 
 # ------------------------------------------------------------------ pure helpers (tested in ship.tests.ps1)
 
@@ -155,7 +150,6 @@ function Invoke-Ship {
   # ---- 1. ask everything up front
   $doBump = [bool]$Bump; $doBuild = [bool]$Build; $doCommit = [bool]$Commit; $doPush = [bool]$Push; $doRelease = [bool]$Release
   $target = $current
-  $legacy = [bool]$LegacyUrl
   $msg = $Message
 
   if ($interactive) {
@@ -172,9 +166,6 @@ function Invoke-Ship {
       }
     }
     $doBuild = Ask-YesNo "2. Build the signed installer?" $false
-    if ($doBuild) {
-      $legacy = Ask-YesNo "     Keep the old lite-commander download address in the update manifest (needed while 1.x installs exist)?" $true
-    }
     $doCommit = Ask-YesNo "3. Commit all changes?" $false
     if ($doCommit -and -not $msg) {
       $default = "Tinkerdeck $target"
@@ -185,7 +176,6 @@ function Invoke-Ship {
     $doRelease = Ask-YesNo "5. Release (tag, push the tag, publish the GitHub release)?" $false
   } else {
     if ($Bump) { $target = Get-NextVersion $current $Bump }
-    if ($NoLegacyUrl) { $legacy = $false }
   }
 
   if ($doBump -and $target -eq $current) { throw "The new version is the same as the current one ($current)." }
@@ -199,7 +189,7 @@ function Invoke-Ship {
   Say "Plan:" "Cyan"
   $n = 0
   if ($doBump)    { $n++; Say "  $n. Bump the version $current -> $version" }
-  if ($doBuild)   { $n++; Say "  $n. Build and sign the installer for $version$(if ($legacy) { ' (old lite-commander download address kept in the manifest)' })" }
+  if ($doBuild)   { $n++; Say "  $n. Build and sign the installer for $version" }
   if ($doCommit)  { $n++; Say "  $n. Commit all changes: `"$msg`"" }
   if ($doPush)    { $n++; Say "  $n. Push the current branch" }
   if ($doRelease) { $n++; Say "  $n. Release v${version}: tag, push the tag, publish on GitHub" }
@@ -247,8 +237,9 @@ function Invoke-Ship {
 
   if ($doBuild) {
     Say "`n[build] npm run installer" "Cyan"
-    if ($legacy) { $env:TD_RELEASE_URL_BASE = "$LEGACY_REPO_URL/v$version" } else { Remove-Item Env:\TD_RELEASE_URL_BASE -ErrorAction SilentlyContinue }
-    try { Invoke-Native "The build" { & npm run installer } } finally { Remove-Item Env:\TD_RELEASE_URL_BASE -ErrorAction SilentlyContinue }
+    # A leftover test override would otherwise end up in the signed update manifest.
+    Remove-Item Env:\TD_RELEASE_URL_BASE -ErrorAction SilentlyContinue
+    Invoke-Native "The build" { & npm run installer }
     $m = Get-Content (Join-Path $Root "installer\output\latest.json") -Raw | ConvertFrom-Json
     if ($m.version -ne $version) { throw "The build produced version $($m.version), expected $version." }
     Say "  built and signed: $installer"

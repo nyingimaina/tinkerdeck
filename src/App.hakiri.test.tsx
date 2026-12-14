@@ -15,7 +15,7 @@ vi.mock("./api/tauri", () => {
     "saveWorkspaces", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
     "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchWorkspace", "setFavourite", "checkUpdate",
     "downloadUpdate", "applyUpdate", "setUpdateSettings", "gitSwitch", "gitFetch", "gitPull", "gitPush", "gitSync",
-    "hakiriGenerateCommitMessage", "hakiriCancelGenerate", "setHakiriCommitMessageModel", "setHakiriExecutable",
+    "hakiriGenerateCommitMessage", "hakiriCancelGenerate", "setHakiriCommitMessageModel", "setHakiriCommitMessageSelection", "setHakiriExecutable",
   ];
   for (const n of names) h.api[n] = vi.fn(async () => undefined);
   for (const n of ["detectWorkspace", "suggestCommands", "listSubfolders", "dockerContainers", "gitChanges", "gitLog", "gitCommitFiles"])
@@ -128,7 +128,7 @@ describe("Hakiri settings entry points (R3)", () => {
     const field = within(settings).getByRole("combobox", { name: "Commit-message model" });
     await userEvent.selectOptions(field, "opus");
 
-    await waitFor(() => expect(h.api.setHakiriCommitMessageModel).toHaveBeenCalledWith("opus"));
+    await waitFor(() => expect(h.api.setHakiriCommitMessageSelection).toHaveBeenCalledWith(expect.anything(), "opus"));
     expect(await within(settings).findByText(/Saved\. Commit messages will use/)).toBeInTheDocument();
 
     await userEvent.click(within(settings).getByRole("button", { name: "Close" }));

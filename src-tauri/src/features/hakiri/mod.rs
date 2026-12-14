@@ -14,6 +14,7 @@ pub mod diff;
 pub mod generate;
 pub mod models;
 pub mod prompt;
+pub mod readiness;
 pub mod resolve;
 pub mod secrets;
 pub mod session;

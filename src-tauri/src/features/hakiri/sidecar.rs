@@ -138,6 +138,11 @@ impl Sidecar {
         self.call_with_timeout(method, params, self.timeout)
     }
 
+    /// Ask for a model's answer, which takes far longer than the other calls.
+    pub fn ask(&mut self, params: Value) -> Result<Value, String> {
+        self.call_with_timeout("ask", params, self.timeout * 6)
+    }
+
     fn call_with_timeout(
         &mut self,
         method: &str,

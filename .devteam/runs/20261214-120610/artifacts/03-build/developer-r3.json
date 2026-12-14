@@ -1,0 +1,40 @@
+{
+  "summary": "QA-2 (cites R13) is real, but it can only be fixed in the Rust core, which the design scope (src/features/git/**) does not include. accept_resolution (src-tauri/src/git.rs:1026) reads the conflicted file's bytes into `current` at 1043, writes the proposal at 1052, and only then runs `git add -- <path>` at 1053; if that add fails it returns Err at 1061 with the proposal already written, so R13's edge 'If writing or staging a proposal fails, the file keeps its previous state' is not met, and ConflictProposal.tsx:135 wrongly tells the developer 'The conflict is unchanged'. The window test named by QA-2 (ChangesView.conflict.test.tsx:449) mocks onAcceptProposal, so it can never observe disk state; only a core fix plus a real-git core test proves this edge. Both the fix and its test live outside the design scope, so this round makes no app-code change and asks for a scope extension. This matches the established flow for this feature: run 20261214-080036 developer-r2 raised the same kind of scope kickback for git.rs, the arbiter allowed it, and developer-r3 then implemented and tested it. Nothing this round touches the previously passed frontend work, so its tests are unchanged and were not re-run because nothing they depend on changed.",
+  "tests": [
+    { "name": "R15 a second begin is refused while the first operation holds the slot", "file": "src/features/git/operationGate.test.ts", "requirements": ["R15"] },
+    { "name": "R15 a stale duplicate release cannot free a later claim", "file": "src/features/git/operationGate.test.ts", "requirements": ["R15"] },
+    { "name": "R15 one gate is shared per repository root and separate roots do not block each other", "file": "src/features/git/operationGate.test.ts", "requirements": ["R15"] },
+    { "name": "R15 the label is published to subscribers and cleared on release", "file": "src/features/git/operationGate.test.ts", "requirements": ["R15"] },
+    { "name": "R15 a second trigger for the same repository is ignored while the first runs", "file": "src/features/git/useGitOperations.test.tsx", "requirements": ["R15"] },
+    { "name": "R15 an operation that fails still frees the slot so Git actions work again", "file": "src/features/git/useGitOperations.test.tsx", "requirements": ["R15"] },
+    { "name": "R15 two panels for the same repository share the one slot", "file": "src/features/git/useGitOperations.test.tsx", "requirements": ["R15"] },
+    { "name": "R15 closing the panel during an operation does not free the slot, so a second trigger is still ignored", "file": "src/features/git/useGitOperations.test.tsx", "requirements": ["R15"] },
+    { "name": "R15 a conflict-proposal request occupies the same single slot as a Git operation", "file": "src/features/git/useGitOperations.test.tsx", "requirements": ["R15"] },
+    { "name": "R15 dismiss and cancel are never gated, so a running request can be stopped", "file": "src/features/git/useGitOperations.test.tsx", "requirements": ["R15"] },
+    { "name": "R16 the busy value carries the running operation's text name for the status line", "file": "src/features/git/useGitOperations.test.tsx", "requirements": ["R15", "R16"] },
+    { "name": "R15: a repeated Sync starts only one operation and the busy line names it", "file": "src/features/git/git.test.tsx", "requirements": ["R15"] },
+    { "name": "R15: while a Git operation runs the drawer is aria-busy and says what is running", "file": "src/features/git/git.test.tsx", "requirements": ["R15", "R16"] },
+    { "name": "R15/R16: while a Git operation runs every branch action is disabled and the pane says what is running", "file": "src/features/git/git.test.tsx", "requirements": ["R15", "R16"] },
+    { "name": "R16: the menu key on a focused branch row opens its named actions", "file": "src/features/git/git.test.tsx", "requirements": ["R16"] },
+    { "name": "R16: the menu key on a focused changed file opens its named actions", "file": "src/features/git/git.test.tsx", "requirements": ["R16"] },
+    { "name": "R16: while an operation runs the Merge and Check out menu items are disabled but keep their names", "file": "src/features/git/git.test.tsx", "requirements": ["R15", "R16"] },
+    { "name": "R14: the checkbox commit still commits exactly the selected files through the gated controller", "file": "src/features/git/git.test.tsx", "requirements": ["R13", "R14"] },
+    { "name": "R16 the conflicted-file action, proposal text, Accept, Edit and Reject are reachable by keyboard in order", "file": "src/features/git/ChangesView.conflict.test.tsx", "requirements": ["R13", "R16"] },
+    { "name": "R13 editing and saving the proposal keeps the changed text, which Accept writes and stages", "file": "src/features/git/ChangesView.conflict.test.tsx", "requirements": ["R13", "R16"] },
+    { "name": "R13 accepting one file's proposal writes and stages only that file, never another conflicted file", "file": "src/features/git/ChangesView.conflict.test.tsx", "requirements": ["R13"] },
+    { "name": "R13 cancelling an edit restores the proposal text and writes nothing", "file": "src/features/git/ChangesView.conflict.test.tsx", "requirements": ["R13"] },
+    { "name": "R13 rejecting writes nothing and stages nothing, leaving the conflict for hand resolution", "file": "src/features/git/ChangesView.conflict.test.tsx", "requirements": ["R13"] },
+    { "name": "R13 a failed write or stage leaves the proposal text and the conflict in place and shows an error", "file": "src/features/git/ChangesView.conflict.test.tsx", "requirements": ["R13", "R16"] },
+    { "name": "R13 a proposal for a file changed on disk is not written until the developer confirms again", "file": "src/features/git/ChangesView.conflict.test.tsx", "requirements": ["R13"] },
+    { "name": "R16 the ready proposal is announced as text and every proposal action has a text name", "file": "src/features/git/ChangesView.conflict.test.tsx", "requirements": ["R13", "R16"] },
+    { "name": "R16 a conflicted file says it is conflicted in text, so colour is not the only signal", "file": "src/features/git/ChangesView.conflict.test.tsx", "requirements": ["R13", "R16"] }
+  ],
+  "kickbacks": [
+    {
+      "type": "scope",
+      "files": ["src-tauri/src/git.rs", "src-tauri/tests/git_merge.rs"],
+      "cites": ["R13"],
+      "reason": "QA-2 needs R13's edge 'If writing or staging a proposal fails, the file keeps its previous state and an error is shown', which is broken in the Rust core: accept_resolution (src-tauri/src/git.rs:1026) reads the conflicted file into `current` at 1043, writes the proposal at 1052, then runs `git add -- <path>` at 1053 and returns Err at 1061 when the add fails, so the proposed content stays on disk while ConflictProposal.tsx:135 says 'The conflict is unchanged'. The fix is to restore the already-read `current` bytes when either the write or the `git add` fails (keeping the Err message), and to prove it with a real-git test in src-tauri/tests/git_merge.rs that makes `git add` fail (for example by creating .git/index.lock) and asserts the conflicted file still holds its original conflict-marked content and an Err is returned; the window test at ChangesView.conflict.test.tsx:449 mocks onAcceptProposal so it cannot observe disk state. Both files are outside the design scope src/features/git/**, so please add them to scope so QA-2 can be fixed and tested."
+    }
+  ]
+}

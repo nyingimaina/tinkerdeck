@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-3",
+      "status": "fixed",
+      "evidence": "src/features/git/ChangesView.tsx:66-69 discards a non-asking proposal via onDismissProposal when its path is no longer a conflicted row in the file list, and :78-80 suppresses rendering of any proposal whose file is no longer conflicted. Test 'R15 a proposal for a file resolved or deleted while the request ran is discarded' (src/features/git/ChangesView.conflict.test.tsx:550) renders asking, rerenders with the file resolved and a ready proposal, and asserts onDismissProposal is called and the proposal region/textarea disappear; I ran it and it passed. Stale content still cannot be written without confirmation because useGit.acceptProposal sends the digest and accept_resolution returns 'changed' (src-tauri/tests/git_merge.rs r7_a_resolution_is_not_applied_when_the_file_changed_since_the_proposal)."
+    },
+    {
+      "id": "QA-4",
+      "status": "fixed",
+      "evidence": "src/App.tsx:171 creates ops = useGitOperations(git) and routes the previously raw controller actions through it: palette Git fetch/pull/push/sync at :873-876 are disabled with a '… is running.' reason while ops.busy, SyncOffer at :1055 gets busy={ops.busy} and ignores clicks while busy, and the raw switchBranch calls at :767, :775, :1365 now go through ops.git.switchBranch (runOfferedSync at :666 uses ops.git.sync). Tests 'R15: while a Git operation runs the palette's Git actions are disabled and say what is running', 'R15: the post-commit Sync offer is disabled and ignored while another Git operation runs' and 'R15: a branch switch confirmed while another Git operation runs is ignored' (src/App.features.test.tsx:431,469,505) cover these paths; I ran App.features.test.tsx and all 43 tests passed."
+    }
+  ]
+}

@@ -59,12 +59,25 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
     });
   }, [files]);
 
+  // A proposal whose file was resolved by hand (staged) or deleted while Hakiri was working is no
+  // longer a conflicted file, so it is discarded rather than shown against a conflict that is gone
+  // (R15). The file list is the app's one source of truth for conflicted rows, so the check uses it.
+  // An asking proposal stays: its request is still running and is discarded when it returns.
+  useEffect(() => {
+    if (!proposal || !onDismissProposal || proposal.status === "asking" || files === null) return;
+    if (!files.some((f) => f.path === proposal.path && f.conflict)) onDismissProposal();
+  }, [proposal, files, onDismissProposal]);
+
   if (!files) return <p className={styles.muted}>Loading changes…</p>;
   if (files.length === 0) return <p className={styles.muted}>Nothing to commit. Your working folder is clean.</p>;
 
   const check = canCommit(selected, message, files);
   const allSelected = selected.length === files.length;
   const toggle = (p: string) => setSelected((s) => (s.includes(p) ? s.filter((x) => x !== p) : [...s, p]));
+  // Never show a proposal for a file that is no longer conflicted (R15).
+  const proposalShown =
+    proposal !== null &&
+    (proposal.status === "asking" || files.some((f) => f.path === proposal.path && f.conflict));
 
   // Each row answers its own right-click / menu key with the actions that apply to its state: an
   // unstaged file offers Stage, a staged file offers Unstage, and any non-conflicted file offers a
@@ -125,7 +138,7 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
   };
 
   return (
-    <div className={styles.changes}>
+    <div className={styles.changes} aria-busy={busy}>
       <label className={styles.selectAll}>
         <input
           type="checkbox"
@@ -151,6 +164,7 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
                   {f.status}
                 </span>
                 <span className={styles.path}>{f.path}</span>
+                {f.conflict && <span className={styles.muted}> conflicted</span>}
                 {f.staged && <span className={styles.muted}> staged</span>}
               </label>
               {f.conflict && onAskProposal && (
@@ -168,7 +182,7 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
           ))}
         </ul>
       </GitContextMenu>
-      {proposal && onAcceptProposal && onDismissProposal && (
+      {proposal && proposalShown && onAcceptProposal && onDismissProposal && (
         <ConflictProposal
           proposal={proposal}
           busy={busy}

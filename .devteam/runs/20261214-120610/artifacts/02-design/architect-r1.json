@@ -1,0 +1,97 @@
+{
+  "summary": "This revision hardens the Git panel that revisions 1-3 already built instead of adding a new surface. The Hakiri conflict proposal already has an editable whole-file text box (the Edit path), Accept (write and stage that one file, never commit) and Reject (leave the conflict for hand resolution); this revision keeps that shape and closes the remaining gaps. In useGit a synchronous one-operation lock makes a same-tick second Merge/Checkout/Commit/Stage/Unstage/Discard be ignored and always clears the busy state on failure, and a guard ignores a second Ask while a conflict-proposal request is in flight. History, branch-picker and changed-file actions are disabled while an operation runs, and a visible busy line is shown. Accessible names, live status/alert text and focus-visible styling make merge-in-progress, conflicted, loading and failed states announce themselves, and the conflict is no longer signalled by colour alone. Everything reuses the existing GitContextMenu (Radix keyboard and menu-key handling), GitDialogs (focus-trapped Dialog), SidePane/Banner, the Rust OpGuard and Hakiri generation_gate, and the existing accept_resolution/read_conflicted_file commands. There are no new files, commands, dependencies, permissions or CSP changes. The lock is O(1), there is no new polling, unbounded read, cache or child process, so data growth and resource use are unchanged: a hundred times more changes or commits only affects the existing lists and the same bounded status/log reads, and only one Git operation and one Hakiri request can ever run at a time.",
+  "impact": {
+    "touches": [
+      "src/features/git/ConflictProposal.tsx (Accept/Edit/Reject states, accessible labels and announcements)",
+      "src/features/git/ChangesView.tsx (Ask disabled while busy or asking, explicit conflict text, keep checkbox commit flow)",
+      "src/features/git/GitDrawer.tsx (pass busy to History, show a busy line, keep the merge notice)",
+      "src/features/git/HistoryView.tsx (disable merge/checkout/branch/tag items while busy)",
+      "src/features/git/BranchMenu.tsx (disable switch/rename/delete/merge while busy)",
+      "src/features/git/GitBar.tsx (pass busy to the branch picker, keep the single live busy status)",
+      "src/features/git/Git.module.css (focus-visible, disabled and busy styling)",
+      "src/features/git/SyncOffer.tsx (verify the offered Sync control stays named and keyboard reachable)",
+      "src/state/useGit.ts (synchronous one-operation lock, one conflict-proposal request at a time, clear busy on failure)",
+      "src/features/git/ChangesView.conflict.test.tsx, src/features/git/git.test.tsx, src/state/useGit.test.tsx (regression, concurrency and accessibility tests)"
+    ],
+    "reuses": [
+      "GitContextMenu (one Radix ContextMenu with menu-key/Shift+F10 handling and data-git-kind targets)",
+      "GitDialogs and the shared Dialog/SidePane (focus trap, Escape, named actions)",
+      "SyncOffer and Banner (existing post-commit Sync offer)",
+      "useGit.guarded() and the Rust OpGuard that already serialises Git operations",
+      "Hakiri generation_gate and propose_conflict_with (already refuses a second request)",
+      "git::accept_resolution and git::read_conflicted_file (already write, stage and never commit)",
+      "The existing git changes/history/branch pollers; no new poll is added"
+    ],
+    "adds": [
+      "No new files, commands, API wrappers, dependencies, permissions, CSP rules or version bump; only in-place hardening of existing Git-panel controls and their tests"
+    ]
+  },
+  "scope": [
+    "src/features/git/**",
+    "src/state/useGit.ts",
+    "src/state/useGit.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "GitController",
+      "path": "src/state/useGit.ts",
+      "requirements": ["R13", "R14", "R15"]
+    },
+    {
+      "name": "ConflictProposal",
+      "path": "src/features/git/ConflictProposal.tsx",
+      "requirements": ["R13", "R16"]
+    },
+    {
+      "name": "ChangesView",
+      "path": "src/features/git/ChangesView.tsx",
+      "requirements": ["R13", "R14", "R15", "R16"]
+    },
+    {
+      "name": "GitDrawer",
+      "path": "src/features/git/GitDrawer.tsx",
+      "requirements": ["R15", "R16"]
+    },
+    {
+      "name": "HistoryView",
+      "path": "src/features/git/HistoryView.tsx",
+      "requirements": ["R15", "R16"]
+    },
+    {
+      "name": "BranchMenu",
+      "path": "src/features/git/BranchMenu.tsx",
+      "requirements": ["R15", "R16"]
+    },
+    {
+      "name": "GitBar",
+      "path": "src/features/git/GitBar.tsx",
+      "requirements": ["R15", "R16"]
+    },
+    {
+      "name": "GitStyles",
+      "path": "src/features/git/Git.module.css",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "SyncOffer",
+      "path": "src/features/git/SyncOffer.tsx",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "ConflictProposalTests",
+      "path": "src/features/git/ChangesView.conflict.test.tsx",
+      "requirements": ["R13", "R16"]
+    },
+    {
+      "name": "GitPanelTests",
+      "path": "src/features/git/git.test.tsx",
+      "requirements": ["R14", "R15", "R16"]
+    },
+    {
+      "name": "GitControllerTests",
+      "path": "src/state/useGit.test.tsx",
+      "requirements": ["R13", "R14", "R15"]
+    }
+  ],
+  "additions": []
+}

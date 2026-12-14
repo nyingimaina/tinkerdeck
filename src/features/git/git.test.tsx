@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import { GitBar } from "./GitBar";
 import { GitDialogs, type GitDialogRequest } from "./GitDialogs";
 import { GitDrawer } from "./GitDrawer";
 import { HistoryView } from "./HistoryView";
+import { resetOperationGates } from "./operationGate";
 import type { CommitInfo, FileChange, RepoInfo } from "../../state/git";
 import type { GitController } from "../../state/useGit";
 
@@ -160,6 +161,23 @@ describe("GitBar", () => {
     await userEvent.click(screen.getByRole("button", { name: /Console/ }));
     expect([h.onOpenChanges, h.onOpenHistory, h.onOpenConsole].every((f) => f.mock.calls.length === 1)).toBe(true);
   });
+
+  it("R15: a repeated Sync starts only one operation and the busy line names it", async () => {
+    resetOperationGates();
+    let finish!: () => void;
+    const sync = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    bar(controller({ sync }));
+
+    const button = screen.getByRole("button", { name: /Sync/ });
+    await userEvent.click(button);
+    await userEvent.click(button);
+
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect(button).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("Sync…");
+
+    await act(async () => finish());
+  });
 });
 
 describe("BranchMenu", () => {
@@ -310,6 +328,57 @@ describe("BranchMenu", () => {
     const other = await screen.findByRole("menu");
     expect(within(other).getByRole("menuitem", { name: "Merge into current branch" })).toBeInTheDocument();
   });
+
+  it("R15/R16: while a Git operation runs every branch action is disabled and the pane says what is running", async () => {
+    const onPick = vi.fn();
+    const onRename = vi.fn();
+    const onDelete = vi.fn();
+    const onMerge = vi.fn();
+    render(
+      <BranchMenu
+        branches={branches}
+        onPick={onPick}
+        onClose={vi.fn()}
+        onCreate={vi.fn()}
+        onRename={onRename}
+        onDelete={onDelete}
+        onMerge={onMerge}
+        busy
+        busyLabel="Merge"
+      />,
+    );
+
+    expect(screen.getByRole("dialog", { name: "Switch branch" })).toHaveAttribute("aria-busy", "true");
+    expect(menu().getByRole("status")).toHaveTextContent(
+      "Merge is running. Branch actions are disabled until it finishes.",
+    );
+
+    for (const name of ["New branch", "feature/login", "Rename feature/login", "Delete feature/login", /release/]) {
+      expect(menu().getByRole("button", { name })).toBeDisabled();
+    }
+    await userEvent.click(menu().getByRole("button", { name: "feature/login" }));
+    expect(onPick).not.toHaveBeenCalled();
+
+    // The menu actions keep their text names but are clearly unavailable, so a second operation
+    // cannot be started from the pane (R15, R16).
+    fireEvent.contextMenu(menu().getByRole("button", { name: "feature/login" }), { clientX: 10, clientY: 10 });
+    const ctx = await screen.findByRole("menu", { name: "Branch actions" });
+    for (const name of ["Rename", "Delete", "Merge into current branch"]) {
+      expect(within(ctx).getByRole("menuitem", { name })).toHaveAttribute("aria-disabled", "true");
+    }
+  });
+
+  it("R16: the menu key on a focused branch row opens its named actions", async () => {
+    render(<BranchMenu branches={branches} onPick={vi.fn()} onClose={vi.fn()} onMerge={vi.fn()} />);
+
+    const row = menu().getByRole("button", { name: "feature/login" });
+    row.focus();
+    fireEvent.keyDown(row, { key: "F10", shiftKey: true });
+
+    const ctx = await screen.findByRole("menu", { name: "Branch actions" });
+    expect(within(ctx).getByRole("menuitem", { name: "Switch" })).toBeInTheDocument();
+    expect(within(ctx).getByRole("menuitem", { name: "Merge into current branch" })).toBeInTheDocument();
+  });
 });
 
 describe("ChangesView", () => {
@@ -443,6 +512,17 @@ describe("ChangesView", () => {
 
       fireEvent.contextMenu(screen.getByLabelText("c.txt"), { clientX: 10, clientY: 10 });
       await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    });
+
+    it("R16: the menu key on a focused changed file opens its named actions", async () => {
+      render(<ChangesView files={menuFiles} busy={false} onCommit={vi.fn()} onStage={vi.fn()} />);
+
+      const box = screen.getByLabelText("src/a.ts");
+      box.focus();
+      fireEvent.keyDown(box, { key: "F10", shiftKey: true });
+
+      const menu = await screen.findByRole("menu", { name: "Changed file actions" });
+      expect(within(menu).getByRole("menuitem", { name: "Stage" })).toBeInTheDocument();
     });
 
     it("R2: tells the shell only after a commit actually succeeds", async () => {
@@ -827,6 +907,72 @@ describe("HistoryView", () => {
     fireEvent.contextMenu(screen.getByRole("list", { name: "Commit history" }), { clientX: 10, clientY: 10 });
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
+
+  it("R16: while an operation runs the Merge and Check out menu items are disabled but keep their names", async () => {
+    render(
+      <HistoryView
+        commits={[c("abc1234", [], "init")]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+        busy
+        onCommitAction={vi.fn()}
+      />,
+    );
+
+    const menu = await openOn(screen.getByRole("button", { name: /init/ }));
+    expect(within(menu).getByRole("menuitem", { name: "Check out this commit" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(within(menu).getByRole("menuitem", { name: "Merge into current branch" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("R15/R16: while an operation runs every History menu action (commit, branch, tag) is disabled", async () => {
+    const onBranchAction = vi.fn();
+    const onCommitAction = vi.fn();
+    const onTagAction = vi.fn();
+    render(
+      <HistoryView
+        commits={[c("abc1234", [], "init", ["main", "feature", "tag: v1"])]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+        busy
+        onBranchAction={onBranchAction}
+        onCommitAction={onCommitAction}
+        onTagAction={onTagAction}
+      />,
+    );
+
+    const commitMenu = await openOn(screen.getByRole("button", { name: /init/ }));
+    for (const name of [
+      "New branch from this commit",
+      "New tag on this commit",
+      "Check out this commit",
+      "Merge into current branch",
+    ]) {
+      expect(within(commitMenu).getByRole("menuitem", { name })).toHaveAttribute("aria-disabled", "true");
+    }
+    await userEvent.keyboard("{Escape}");
+
+    const branchMenu = await openOn(screen.getByRole("button", { name: "feature" }));
+    for (const name of ["Switch", "Rename", "Delete", "Merge into current branch"]) {
+      expect(within(branchMenu).getByRole("menuitem", { name })).toHaveAttribute("aria-disabled", "true");
+    }
+    await userEvent.keyboard("{Escape}");
+
+    const tagMenu = await openOn(screen.getByRole("button", { name: "tag: v1" }));
+    for (const name of ["Push tag", "Delete tag", "Delete tag on remote"]) {
+      expect(within(tagMenu).getByRole("menuitem", { name })).toHaveAttribute("aria-disabled", "true");
+    }
+
+    await userEvent.click(within(tagMenu).getByRole("menuitem", { name: "Push tag" }));
+    expect(onTagAction).not.toHaveBeenCalled();
+    expect(onBranchAction).not.toHaveBeenCalled();
+    expect(onCommitAction).not.toHaveBeenCalled();
+  });
 });
 
 describe("GitDrawer", () => {
@@ -1137,6 +1283,32 @@ describe("GitDrawer", () => {
     await waitFor(() => expect(git.checkoutCommit).toHaveBeenCalled());
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: "Check out abc1234?" })).toBeInTheDocument();
+  });
+
+  it("R14: the checkbox commit still commits exactly the selected files through the gated controller", async () => {
+    resetOperationGates();
+    const files: FileChange[] = [{ path: "a.txt", status: "M", staged: false, conflict: false }];
+    const git = controller({ changes: files });
+    render(<GitDrawer git={git} tab="changes" onTab={vi.fn()} onClose={vi.fn()} />);
+
+    await userEvent.type(screen.getByLabelText("Commit message"), "message");
+    await userEvent.click(screen.getByRole("button", { name: "Commit 1 file" }));
+
+    await waitFor(() => expect(git.commit).toHaveBeenCalledWith(["a.txt"], "message"));
+  });
+
+  it("R15: while a Git operation runs the drawer is aria-busy and says what is running", () => {
+    render(
+      <GitDrawer
+        git={controller({ changes: [], busy: "Merge" })}
+        tab="changes"
+        onTab={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("complementary", { name: "Git" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("Merge…");
   });
 });
 

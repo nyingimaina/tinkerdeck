@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "accept_resolution now restores the previously read bytes on both failure paths: a failed write restores `current` at src-tauri/src/git.rs:1057-1065, and a failed `git --literal-pathspecs add -- <path>` restores `current` and returns the staging error at src-tauri/src/git.rs:1069-1085, so the proposed text no longer stays on disk after a failed stage. The named real-git test r13_a_failed_stage_restores_the_conflicted_file_and_returns_an_error (src-tauri/tests/git_merge.rs:868-913) creates a real .git/index.lock to force `git add` to fail, calls accept_resolution, and asserts a non-empty error, a.txt still equals the original conflicted content, HEAD unchanged, the file still conflicted and unstaged, and the merge still in progress. I ran `cargo test --manifest-path src-tauri/Cargo.toml --test git_merge r13_` and all 3 R13 tests passed, including the new glob-path and pathspec-magic tests; the affected frontend suites (ChangesView.conflict, useGitOperations, operationGate, git, SyncOffer, App.features) also passed 160/160."
+    }
+  ]
+}

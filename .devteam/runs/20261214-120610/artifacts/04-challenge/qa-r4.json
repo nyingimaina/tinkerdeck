@@ -1,0 +1,20 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "accept_resolution (src-tauri/src/git.rs:1052-1078) now restores the already-read `current` bytes when the write fails (1055) and when `git add` fails (1075-1078), then returns the error; the success message is unchanged. The new real-git test r13_a_failed_stage_restores_the_conflicted_file_and_returns_an_error (src-tauri/tests/git_merge.rs:868) creates .git/index.lock so `git add` fails after the proposal is written, and asserts the conflict-marked content is back, nothing is committed and the merge is still in progress. I ran it (`cargo test --test git_merge r13_a_failed_stage...`) and it passed."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "R15 edge 'A proposal for a file that is deleted or resolved while the request runs is discarded when it returns' is still neither implemented nor tested. askProposal (src/state/useGit.ts:385,398) re-checks only the requestId and the appId, never whether the file is still conflicted, before calling setProposal(next) at 395/400; propose_captured reads the file once before the dialogue and has no re-check; ChangesView.tsx renders ConflictProposal whenever the proposal prop is non-null, with no membership/conflict check against `files`. The only proposal-drop tests are 'the proposal is dropped when the merge ends' (src/state/useGit.test.tsx:640) and 'a workspace change clears the open proposal' (654); neither covers one file resolved or deleted while its own request is still in flight."
+    },
+    {
+      "id": "QA-4",
+      "status": "open",
+      "evidence": "App still bypasses the one-operation gate. App.tsx:164 calls useGit directly and never useGitOperations, so the palette's Git fetch/pull/push/sync actions (src/App.tsx:869-872), the post-commit SyncOffer handler (runOfferedSync at 661-663) and the raw switchBranch calls (764, 772, 1359) reach the controller without the gate and have no disabled state. guarded() (src/state/useGit.ts) checks the busy state value, so a same-tick call still runs before React re-renders. No test covers these controls during a running operation; all R15 tests exercise only the panel via useGitOperations."
+    }
+  ]
+}

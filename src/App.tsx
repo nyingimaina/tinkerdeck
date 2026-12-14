@@ -12,6 +12,7 @@ import { GitBar } from "./features/git/GitBar";
 import type { GitTab } from "./features/git/GitDrawer";
 import { GitDialogs, useGitDialogs } from "./features/git/GitDialogs";
 import { SyncOffer } from "./features/git/SyncOffer";
+import { useGitOperations } from "./features/git/useGitOperations";
 import { HomeScreen } from "./features/home/HomeScreen";
 import { FallbackAlert } from "./features/notifications/FallbackAlert";
 import { GlobalEditorView } from "./features/editor/EditorView";
@@ -166,6 +167,8 @@ export function App() {
     history: gitTab === "history",
     refreshKey,
   });
+  // App-level Git actions share the panel's one-operation gate for this repository (R15).
+  const ops = useGitOperations(git);
   // One git dialog host for every branch and tag request from the History view or branch pane.
   // It is pinned to the workspace it was opened for, so a pending action cannot follow a workspace
   // switch onto another repository (SEC-1).
@@ -660,7 +663,7 @@ export function App() {
   /** The offered Sync runs the existing pull-then-push sync; the offer is not shown again (R3). */
   const runOfferedSync = () => {
     setSyncOfferApp(null);
-    void git.sync();
+    void ops.git.sync();
   };
   const openApp = (id: string, list: AppDef[] = apps ?? []) => {
     L.selectApp(id);
@@ -761,7 +764,7 @@ export function App() {
   const requestSwitch = (branch: string) => {
     if (!app) return;
     const running = app.terminals.filter((t) => isUp(L.stateOf(t.id))).map((t) => t.id);
-    if (running.length === 0) void git.switchBranch(branch);
+    if (running.length === 0) void ops.git.switchBranch(branch);
     else setPendingSwitch({ branch, running });
   };
 
@@ -769,7 +772,7 @@ export function App() {
     if (!app) return;
     setPendingSwitch(null);
     await L.stopAndWait(p.running);
-    if (await git.switchBranch(p.branch)) for (const id of p.running) L.actions.start(app.id, id);
+    if (await ops.git.switchBranch(p.branch)) for (const id of p.running) L.actions.start(app.id, id);
   };
 
   /** Say briefly that a bulk start had nothing executable to act on (A5). */
@@ -865,11 +868,12 @@ export function App() {
       );
     }
     if (git.info) {
+      const gitBusyReason = ops.busy ? `${ops.label ?? "Git operation"} is running.` : undefined;
       paletteActions.push(
-        { id: "gitFetch", label: "Git fetch", run: () => void git.fetch() },
-        { id: "gitPull", label: "Git pull", run: () => void git.pull() },
-        { id: "gitPush", label: "Git push", run: () => void git.push() },
-        { id: "gitSync", label: "Git sync", run: () => void git.sync() },
+        { id: "gitFetch", label: "Git fetch", disabled: ops.busy, disabledReason: gitBusyReason, run: () => void ops.git.fetch() },
+        { id: "gitPull", label: "Git pull", disabled: ops.busy, disabledReason: gitBusyReason, run: () => void ops.git.pull() },
+        { id: "gitPush", label: "Git push", disabled: ops.busy, disabledReason: gitBusyReason, run: () => void ops.git.push() },
+        { id: "gitSync", label: "Git sync", disabled: ops.busy, disabledReason: gitBusyReason, run: () => void ops.git.sync() },
         { id: "gitChanges", label: "Git: show changes", run: () => openGitTab("changes") },
         { id: "gitHistory", label: "Git: show history", run: () => openGitTab("history") },
         {
@@ -1047,7 +1051,9 @@ export function App() {
                 onOpenChange={setGitToolsOpen}
               />
               </div>
-              {syncOfferApp && syncOfferApp === gitAppId && <SyncOffer onSync={runOfferedSync} />}
+              {syncOfferApp && syncOfferApp === gitAppId && (
+                <SyncOffer onSync={runOfferedSync} busy={ops.busy} />
+              )}
               {workspaceError && (
                 // A workspace-owned file that cannot be read (too large, not found, unreadable) has
                 // no tab to sit in, so its existing message is shown here, in the workspace (R1).
@@ -1356,7 +1362,7 @@ export function App() {
                     onSwitchAnyway: () => {
                       const b = pendingSwitch.branch;
                       setPendingSwitch(null);
-                      void git.switchBranch(b);
+                      void ops.git.switchBranch(b);
                     },
                     onCancel: () => setPendingSwitch(null),
                   }

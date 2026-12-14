@@ -1,0 +1,5 @@
+{
+  "ruling": "allow",
+  "reason": "R13's edge case 'If writing or staging a proposal fails, the file keeps its previous state and an error is shown' lives in the Rust core, not the window: accept_resolution (src-tauri/src/git.rs:1026) reads the file at 1043, writes at 1052 and runs 'git add' at 1053, then returns Err at 1061 with the proposed bytes already on disk, while ConflictProposal.tsx:135 promises the developer 'The conflict is unchanged' (USR-006's honest-state requirement reinforces this). accept_resolution is reached only through commands::git_accept_resolution (src-tauri/src/commands.rs:592), so both files serve R13 and the change is confined to the conflict-proposal feature rather than shared behaviour other features depend on; no house rule forbids it. USR-004 is met by the existing r7 characterization tests (git_merge.rs:773 and 819), and the new failure test must be written first and shown to fail before the fix is made.",
+  "recommended": "allow"
+}

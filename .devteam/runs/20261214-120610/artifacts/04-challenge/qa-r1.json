@@ -1,0 +1,69 @@
+{
+  "findings": [
+    {
+      "cites": "R13",
+      "severity": "blocking",
+      "file": "src-tauri/tests/git_merge.rs",
+      "line": 773,
+      "evidence": "The only core test that accepts a resolution while conflicts exist (line 773) builds one conflicted file: make_conflict at line 78 only creates a.txt. The window tests render a single conflicted file too (ChangesView.conflict.test.tsx:19-21), and the R7 accept test asserts only that a.txt is staged. No test has a second conflicted file, so a regression that wrote or staged other conflicted files when Accept runs would still pass.",
+      "description": "R13 edge 'Accepting one file does not write or stage any other conflicted file' is unproven: no test includes a second conflicted file at either the core or the window, so the 'only that file' acceptance cannot fail if broken."
+    },
+    {
+      "cites": "R13",
+      "severity": "blocking",
+      "file": "src-tauri/src/git.rs",
+      "line": 1053,
+      "evidence": "accept_resolution writes the proposed content at line 1052 and only then runs 'git add -- <path>' at line 1053; when add fails it returns Err at line 1061 with the file already overwritten, while ConflictProposal.tsx:134-137 tells the developer 'The conflict is unchanged'. The R13 failure test (ChangesView.conflict.test.tsx:400-424) stubs onAcceptProposal to resolve null, so it cannot observe a write that happened before a failed stage.",
+      "description": "R13 edge 'If writing or staging a proposal fails, the file keeps its previous state and an error is shown' is not met for a staging failure, and its named test cannot fail on that path."
+    },
+    {
+      "cites": "R15",
+      "severity": "blocking",
+      "file": "src/state/useGit.ts",
+      "line": 385,
+      "evidence": "askProposal only checks the request id and the app id (385, 398, 403) then stores whatever the core returns (395). propose_captured in src-tauri/src/features/hakiri/conflict.rs:135-174 reads the conflicted file once before the dialogue and returns Proposal::ready from those earlier bytes, with no re-check. The only proposal-drop tests are 'the proposal is dropped when the merge ends' (useGit.test.tsx:640) and 'a workspace change clears the open proposal' (654); neither covers one file resolved or deleted while its request is still running.",
+      "description": "R15 edge 'A proposal for a file that is deleted or resolved while the request runs is discarded when it returns' is neither implemented nor tested; the returned proposal is shown for a file that is no longer conflicted."
+    },
+    {
+      "cites": "R15",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 869,
+      "evidence": "The palette's Git fetch/pull/push/sync actions (869-872), the post-commit SyncOffer handler (663) and the raw switchBranch calls (764, 772, 1359) use the useGit controller directly; App never calls useGitOperations and these palette actions have no disabled state. While git.busy is set they stay enabled, and a same-tick double call reaches the controller's state-based guarded() before React re-renders, so it is not synchronously refused. No test covers these controls during a running operation.",
+      "description": "R15 'While a Git operation is running, Git actions are disabled and a second trigger is ignored' is not met by the app-level Git actions outside the Git panel."
+    },
+    {
+      "cites": "R14",
+      "severity": "advisory",
+      "file": "src/state/useGit.test.tsx",
+      "line": 383,
+      "evidence": "The workspace-switch edge is covered by 'A2: changing workspace clears the git state instead of carrying it to the next' (383) and by 'SEC-1/R2: switching workspace drops a pending branch delete instead of retargeting it' (App.features.test.tsx:394), but neither test names R14; the only R14-named test is the checkbox commit at git.test.tsx:1244.",
+      "description": "R14's workspace-switch edge is behaviourally covered but not by a test naming R14 (TEST-001); add or rename one R14 test."
+    },
+    {
+      "cites": "R16",
+      "severity": "advisory",
+      "file": "src/features/git/git.test.tsx",
+      "line": 884,
+      "evidence": "The focused-commit Shift+F10 path is proved only by 'R12: the focused commit's keyboard menu offers Check out this commit' (884-901). The R16-named keyboard tests cover the branch row (371) and the changed file (517) only.",
+      "description": "R16's edge 'The menu key or Shift+F10 opens the new items on a focused commit, branch or changed file' is proved, but the commit case is not under an R16-named test."
+    },
+    {
+      "cites": "R15",
+      "severity": "advisory",
+      "file": "src/features/git/useGitOperations.test.tsx",
+      "line": 64,
+      "evidence": "The double-trigger tests exercise merge (64), askProposal and stage (161), sync (git.test.tsx:165) and commit as the refused second action (109); no test triggers checkoutCommit or discard twice, though the adapter wraps both (useGitOperations.ts:60/63) and each dialog also has its own local busy guard.",
+      "description": "R15 acceptance 1 names Check out and Discard; their double-trigger refusal is not asserted (advisory, since the shared gate and the dialog guards cover them)."
+    },
+    {
+      "cites": "R13",
+      "severity": "advisory",
+      "file": "src/features/git/ChangesView.conflict.test.tsx",
+      "line": 377,
+      "evidence": "The Reject test (377-398) asserts onDismissProposal and that Accept was not called, but never asserts onCommit was not called; the asking tests (47, 125) likewise do not assert a commit. No-commit is asserted only in the edit+accept test (347-348) and the core accept test (git_merge.rs:801).",
+      "description": "R13 acceptance 'No commit happens when a proposal is asked for, accepted, edited or rejected' is not asserted for ask and reject; add the assertion so a future reject-commits regression is caught."
+    }
+  ],
+  "verifications": []
+}

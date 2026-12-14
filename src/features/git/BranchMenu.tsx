@@ -16,6 +16,10 @@ interface Props {
   onDelete?: (name: string) => void;
   /** Merge a local branch into the checked-out branch; not offered for the current branch or on a detached HEAD (R1). */
   onMerge?: (name: string) => void;
+  /** True while a Git operation or proposal request runs for this repository, so no branch action starts (R15). */
+  busy?: boolean;
+  /** What is running, named on screen instead of leaving the pane silent (R16). */
+  busyLabel?: string | null;
 }
 
 /**
@@ -25,7 +29,7 @@ interface Props {
  * callbacks, the same New branch, Rename and Delete actions are visible controls here too, so a
  * keyboard-only developer reaches them without opening a menu (R2, R7).
  */
-export function BranchMenu({ branches, onPick, onClose, head = null, onCreate, onRename, onDelete, onMerge }: Props) {
+export function BranchMenu({ branches, onPick, onClose, head = null, onCreate, onRename, onDelete, onMerge, busy = false, busyLabel = null }: Props) {
   const [q, setQ] = useState("");
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
@@ -33,27 +37,33 @@ export function BranchMenu({ branches, onPick, onClose, head = null, onCreate, o
   const local = filterBranches(branches?.local ?? [], q);
   const remote = filterBranches(branches?.remote ?? [], q);
   const newStart = branches?.current ?? head;
+  const off = busy;
 
   const itemsFor = (target: GitMenuTarget): GitMenuItem[] => {
     if (target.kind !== "branch") return [];
     const name = target.name;
     const items: GitMenuItem[] = [
-      { id: "switch", label: "Switch", disabled: name === branches?.current, onSelect: () => onPick(name) },
+      { id: "switch", label: "Switch", disabled: off || name === branches?.current, onSelect: () => onPick(name) },
     ];
-    if (onRename) items.push({ id: "rename", label: "Rename", onSelect: () => onRename(name) });
+    if (onRename) items.push({ id: "rename", label: "Rename", disabled: off, onSelect: () => onRename(name) });
     if (onDelete && name !== branches?.current) {
-      items.push({ id: "delete", label: "Delete", onSelect: () => onDelete(name) });
+      items.push({ id: "delete", label: "Delete", disabled: off, onSelect: () => onDelete(name) });
     }
     // Merging the checked-out branch into itself, or on a detached HEAD, does not apply (R1).
     if (onMerge && !head && name !== branches?.current) {
-      items.push({ id: "merge", label: "Merge into current branch", onSelect: () => onMerge(name) });
+      items.push({
+        id: "merge",
+        label: "Merge into current branch",
+        disabled: off,
+        onSelect: () => onMerge(name),
+      });
     }
     return items;
   };
 
   return (
     <SidePane title="Switch branch" onClose={onClose} closeLabel="Close Switch branch">
-      <div className={styles.menu} role="dialog" aria-label="Switch branch">
+      <div className={styles.menu} role="dialog" aria-label="Switch branch" aria-busy={off}>
         <input
           ref={input}
           className={styles.filter}
@@ -62,10 +72,16 @@ export function BranchMenu({ branches, onPick, onClose, head = null, onCreate, o
           onChange={(e) => setQ(e.target.value)}
           aria-label="Filter branches"
         />
+        {off && (
+          <p className={styles.busy} role="status">
+            {busyLabel ?? "A Git operation"} is running. Branch actions are disabled until it finishes.
+          </p>
+        )}
         {onCreate && newStart && (
           <button
             className={styles.item}
             onClick={() => onCreate(newStart, branches?.current ? "New branch" : "New branch here")}
+            disabled={off}
           >
             {branches?.current ? "New branch" : "New branch here"}
           </button>
@@ -87,19 +103,29 @@ export function BranchMenu({ branches, onPick, onClose, head = null, onCreate, o
                     className={styles.item}
                     data-git-kind="branch"
                     data-git-name={b}
-                    disabled={b === branches?.current}
+                    disabled={off || b === branches?.current}
                     onClick={() => onPick(b)}
                   >
                     {b === branches?.current ? "✓ " : ""}
                     {b}
                   </button>
                   {onRename && (
-                    <button className={styles.rowAction} onClick={() => onRename(b)} aria-label={`Rename ${b}`}>
+                    <button
+                      className={styles.rowAction}
+                      onClick={() => onRename(b)}
+                      aria-label={`Rename ${b}`}
+                      disabled={off}
+                    >
                       Rename
                     </button>
                   )}
                   {onDelete && b !== branches?.current && (
-                    <button className={styles.rowAction} onClick={() => onDelete(b)} aria-label={`Delete ${b}`}>
+                    <button
+                      className={styles.rowAction}
+                      onClick={() => onDelete(b)}
+                      aria-label={`Delete ${b}`}
+                      disabled={off}
+                    >
                       Delete
                     </button>
                   )}
@@ -110,7 +136,7 @@ export function BranchMenu({ branches, onPick, onClose, head = null, onCreate, o
         )}
         {remote.length > 0 && <p className={styles.menuHead}>On the remote (creates a local branch)</p>}
         {remote.map((b) => (
-          <button key={`r-${b}`} className={styles.item} onClick={() => onPick(b)}>
+          <button key={`r-${b}`} className={styles.item} onClick={() => onPick(b)} disabled={off}>
             ⇣ {b}
           </button>
         ))}

@@ -1,0 +1,19 @@
+{
+  "findings": [
+    {
+      "cites": "USR-006",
+      "severity": "blocking",
+      "file": "src/features/git/SyncOffer.tsx",
+      "line": 21,
+      "evidence": "SyncOffer stopped rendering the shared Banner component and now copies its markup and styling by hand: it imports ../apps/Banner.module.css and rebuilds <div className={`${banner.banner} ${banner.info}`} role=\"alert\"><span className={banner.text}>...<button>Sync now</button></div> (lines 8, 21-28). Banner.tsx already provides exactly that (div role=alert, span.text, actions as named buttons). The only new need was a disabled Sync, which Banner could gain as an additive prop (composition over modification). The comment on line 6 claims it \"uses the shared Banner look\" while in fact it bypasses the component and duplicates its DOM/classes. That is the \"Reuse before reinventing / centralise shared functionality and visual conventions\" and \"Avoid ... duplicated design tokens; components must consume the shared design system\" break in USR-006 (§4.1, §5.4); it also introduces the code duplication USR-003 forbids. From now on any change to Banner (roles, styling, keyboard handling) silently diverges from the post-commit Sync offer.",
+      "description": "The post-commit Sync offer re-implements the shared Banner component instead of reusing it, duplicating its markup and CSS-module classes to add a disabled state."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "HistoryView now sets disabled: busy on every menu item for every target kind: commit items New branch from this commit (line 71), New tag on this commit (line 77), New branch here (line 86), Check out this commit (line 94), Merge into current branch (line 101); branch items Switch (line 112, disabled when current OR busy), Rename (line 118), Delete (line 127), Merge (line 136); tag items Push tag (line 144), Delete tag (line 145), Delete tag on remote (line 149). GitDrawer passes busy={ops.busy} (GitDrawer.tsx:118) and GitContextMenu passes disabled through to Radix ContextMenu.Item (GitContextMenu.tsx:115), so no History action can be opened or fired while a Git operation runs. A test proves every commit/branch/tag menu item is aria-disabled and fires nothing while busy (git.test.tsx, developer report)."
+    }
+  ]
+}

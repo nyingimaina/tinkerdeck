@@ -1,0 +1,181 @@
+{
+  "summary": "This is revision 4 of 4 of a larger feature (R13 to R16). Extend the Git panel for a single developer working in their own repository. Right-clicking a commit offers checking it out into detached HEAD; right-clicking a branch or commit offers merging it into the current branch, which fast-forwards when it can and otherwise makes one merge commit (never squash or rebase). A merge that conflicts stops with the merge left in progress; each conflicted file offers Hakiri on request, and the developer can accept, edit or reject a proposed whole-file resolution before anything is committed. Right-clicking a changed file offers Stage, Unstage and a confirmed Discard. A successful commit closes the Git sidebar, and the existing pull-then-push Sync is offered outside the sidebar without running automatically. Separately, the AI tool chosen beside the model is remembered and sent to Hakiri in the form its 0.3.2 contract defines so opencode is actually used, and the app is verified against a real Hakiri 0.3.2 rather than the PowerShell stub. The window half is the Git menus, confirmations, conflict-proposal controls and Sync offer; the core half is the Git operations, repository reads and Hakiri process calls.",
+  "requirements": [
+    {
+      "id": "R13",
+      "text": "For a conflicted file whose Hakiri proposal is shown, the developer can Accept the proposal, Edit it before accepting, or Reject it and resolve by hand; nothing is committed.",
+      "acceptance": [
+        "The proposal and its one-line rationale are shown for the conflicted file.",
+        "Accept writes the proposed content to that file and stages only that file.",
+        "Edit lets the developer change the proposed text, then writes and stages the edited text.",
+        "Reject leaves the file conflicted and unstaged for hand resolution.",
+        "Before a proposal is shown, the file offers the ask action and remains editable by hand.",
+        "No commit happens when a proposal is asked for, accepted, edited or rejected."
+      ],
+      "rationale": "The developer asked for accept, edit or reject per conflicted file, with nothing committed until the developer explicitly commits.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Accepting one file does not write or stage any other conflicted file.",
+        "Cancelling an edit changes nothing on disk.",
+        "If writing or staging a proposal fails, the file keeps its previous state and an error is shown.",
+        "A stale proposal for a file that changed since it was requested is not written without a fresh confirmation."
+      ],
+      "pitfalls": [
+        "A proposal must not be written or staged without the developer\u0027s action on that file.",
+        "Accepting a proposal must not commit, and must not apply the text to a different file.",
+        "The conflict state must not be hidden after a proposal is accepted but before the merge is committed."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "accepted conflict proposal",
+          "attribute": "effect",
+          "op": "equals",
+          "value": "resolved content written and file staged",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "commit after accepting a proposal",
+          "attribute": "trigger",
+          "op": "must",
+          "value": "be an explicit developer action",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "proposal acceptance",
+          "attribute": "scope",
+          "op": "equals",
+          "value": "only the file whose proposal is accepted",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "Existing commit, branch, tag and checkbox behaviour keeps working while the new actions are added.",
+      "acceptance": [
+        "Committing selected files by checkbox still works.",
+        "Existing New branch, New tag, Switch, Rename, Delete, Push tag and Delete tag actions still work.",
+        "The existing loading and empty messages for Changes and History still appear."
+      ],
+      "rationale": "The feature edits already-shipped Git code, so the work must not regress the actions the developer already uses.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A workspace switch still clears the Git state and does not run a pending new action against another repository."
+      ],
+      "pitfalls": [
+        "Adding a second context-menu listener or a second dialog host must not duplicate actions or fire an action twice.",
+        "The new menus must not capture right-clicks on items that already have a menu."
+      ],
+      "rules": [
+        "USR-004",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "existing commit, branch, tag and checkbox actions",
+          "attribute": "behaviour",
+          "op": "must",
+          "value": "continue to work",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "While a Git operation is running, Git actions are disabled and a second trigger is ignored; only one Git operation and at most one Hakiri conflict-proposal request run at a time.",
+      "acceptance": [
+        "Triggering Merge, Checkout, Commit, Stage, Unstage or Discard twice quickly starts only one operation.",
+        "While an operation runs, its busy state is shown and other Git actions are disabled.",
+        "While a conflicted file\u0027s proposal is being asked, that file shows a loading state and asking for another proposal is disabled or ignored.",
+        "An operation that fails still clears the busy state so actions can be used again."
+      ],
+      "rationale": "Double submits and two Git operations at once could leave the repository in a confusing state or start many AI processes. With proposals asked per file on demand, the same limit keeps a quick second ask from starting a second Hakiri process.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Closing or switching away from the panel during an operation does not start a second operation.",
+        "A proposal for a file that is deleted or resolved while the request runs is discarded when it returns."
+      ],
+      "pitfalls": [
+        "The busy state must not stay stuck after a failure, leaving the panel unusable.",
+        "A repeated trigger must not run a second merge, commit or discard, or start a second Hakiri request."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "concurrent Git operations",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "1",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "concurrent Hakiri conflict-proposal requests",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "1",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "The new controls and the conflict proposals are usable by keyboard and screen reader, and every loading, conflicted and failed state says what is happening.",
+      "acceptance": [
+        "Every new menu item and every Ask, Accept, Edit, Reject, Save and Sync control has a text name and is reachable by keyboard with a visible focus.",
+        "The merge-in-progress, conflicted-file and proposal loading or failed states are announced as text.",
+        "Colour is not the only signal that a file is conflicted."
+      ],
+      "rationale": "The window must remain accessible and honest about state, including while a merge is in progress.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The menu key or Shift\u002BF10 opens the new items on a focused commit, branch or changed file.",
+        "A screen reader reads the conflict state and the proposal actions on the conflicted file."
+      ],
+      "pitfalls": [
+        "No new control may be icon-only without a text name.",
+        "A conflict must not be indicated by colour alone.",
+        "An operation must not fail silently on screen."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "new Git control",
+          "attribute": "accessible name",
+          "op": "must",
+          "value": "have a text label",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

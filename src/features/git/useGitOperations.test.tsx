@@ -1,0 +1,228 @@
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { GitProposal, MergeOutcome, RepoInfo } from "../../state/git";
+import type { GitController } from "../../state/useGit";
+import { resetOperationGates } from "./operationGate";
+import { useGitOperations } from "./useGitOperations";
+
+const info = (o: Partial<RepoInfo> = {}): RepoInfo => ({
+  toplevel: "C:\\repo",
+  branch: "main",
+  detached: false,
+  head: "abc1234",
+  dirty: false,
+  hasUpstream: true,
+  ahead: 0,
+  behind: 0,
+  ...o,
+});
+
+const controller = (o: Partial<GitController> = {}): GitController => ({
+  info: info(),
+  busy: null,
+  message: null,
+  branches: null,
+  changes: null,
+  commits: null,
+  refresh: vi.fn(async () => {}),
+  watchBranches: vi.fn(),
+  loadBranches: vi.fn(async () => {}),
+  loadChanges: vi.fn(async () => {}),
+  loadHistory: vi.fn(async () => {}),
+  loadCommitFiles: vi.fn(async () => []),
+  fetch: vi.fn(async () => {}),
+  pull: vi.fn(async () => {}),
+  push: vi.fn(async () => {}),
+  sync: vi.fn(async () => {}),
+  switchBranch: vi.fn(async () => true),
+  commit: vi.fn(async () => true),
+  createBranch: vi.fn(async () => true),
+  renameBranch: vi.fn(async () => true),
+  deleteBranch: vi.fn(async () => ({ status: "deleted" as const })),
+  createTag: vi.fn(async () => true),
+  deleteTag: vi.fn(async () => true),
+  pushTag: vi.fn(async () => true),
+  deleteRemoteTag: vi.fn(async () => true),
+  merge: vi.fn(async () => ({ status: "alreadyUpToDate" as const, message: "Already up to date." })),
+  checkoutCommit: vi.fn(async () => true),
+  stage: vi.fn(async () => true),
+  unstage: vi.fn(async () => true),
+  discard: vi.fn(async () => true),
+  proposal: null,
+  readConflictFile: vi.fn(async () => null),
+  askProposal: vi.fn(async () => null),
+  dismissProposal: vi.fn(),
+  cancelProposal: vi.fn(),
+  acceptProposal: vi.fn(async () => null),
+  dismiss: vi.fn(),
+  ...o,
+});
+
+describe("useGitOperations (R15, R16)", () => {
+  beforeEach(() => resetOperationGates());
+
+  it("R15 a second trigger for the same repository is ignored while the first runs", async () => {
+    let finish!: (value: MergeOutcome | null) => void;
+    const merge = vi.fn(() => new Promise<MergeOutcome | null>((resolve) => (finish = resolve)));
+    const git = controller({ merge });
+    const { result } = renderHook(() => useGitOperations(git));
+
+    let first!: Promise<MergeOutcome | null>;
+    let second: MergeOutcome | null = { status: "alreadyUpToDate", message: "not refused" };
+    await act(async () => {
+      first = result.current.git.merge("feature");
+      second = await result.current.git.merge("feature");
+    });
+
+    expect(merge).toHaveBeenCalledTimes(1);
+    expect(second).toBeNull();
+    expect(result.current.busy).toBe(true);
+    expect(result.current.label).toBe("Merge");
+    expect(result.current.git.busy).toBe("Merge");
+
+    await act(async () => {
+      finish({ status: "alreadyUpToDate", message: "ok" });
+      await first;
+    });
+    expect(result.current.busy).toBe(false);
+    expect(result.current.label).toBeNull();
+  });
+
+  it("R15 an operation that fails still frees the slot so Git actions work again", async () => {
+    const merge = vi.fn(async () => {
+      throw new Error("boom");
+    });
+    const git = controller({ merge });
+    const { result } = renderHook(() => useGitOperations(git));
+
+    await act(async () => {
+      await expect(result.current.git.merge("feature")).rejects.toThrow("boom");
+    });
+    expect(result.current.busy).toBe(false);
+
+    await act(async () => {
+      await result.current.git.commit(["a.txt"], "finish");
+    });
+    expect(git.commit).toHaveBeenCalledWith(["a.txt"], "finish");
+  });
+
+  it("R15 two panels for the same repository share the one slot", async () => {
+    let finish!: (value: MergeOutcome | null) => void;
+    const merge = vi.fn(() => new Promise<MergeOutcome | null>((resolve) => (finish = resolve)));
+    const drawer = controller({ merge });
+    const bar = controller();
+    const one = renderHook(() => useGitOperations(drawer));
+    const two = renderHook(() => useGitOperations(bar));
+
+    let first!: Promise<MergeOutcome | null>;
+    await act(async () => {
+      first = one.result.current.git.merge("feature");
+      await two.result.current.git.commit(["a.txt"], "second");
+    });
+
+    expect(bar.commit).not.toHaveBeenCalled();
+    expect(two.result.current.busy).toBe(true);
+
+    await act(async () => {
+      finish(null);
+      await first;
+    });
+    expect(two.result.current.busy).toBe(false);
+  });
+
+  it("R15 closing the panel during an operation does not free the slot, so a second trigger is still ignored", async () => {
+    let finish!: (value: MergeOutcome | null) => void;
+    const merge = vi.fn(() => new Promise<MergeOutcome | null>((resolve) => (finish = resolve)));
+    const first = renderHook(() => useGitOperations(controller({ merge })));
+
+    let pending!: Promise<MergeOutcome | null>;
+    await act(async () => {
+      pending = first.result.current.git.merge("feature");
+    });
+    first.unmount();
+
+    // A remounted panel for the same repository wraps a fresh controller, but shares the one gate.
+    const other = controller();
+    const second = renderHook(() => useGitOperations(other));
+    await act(async () => {
+      await second.result.current.git.commit(["a.txt"], "second");
+    });
+
+    expect(other.commit).not.toHaveBeenCalled();
+    expect(second.result.current.busy).toBe(true);
+
+    await act(async () => {
+      finish(null);
+      await pending;
+    });
+    expect(second.result.current.busy).toBe(false);
+  });
+
+  it("R15 a conflict-proposal request occupies the same single slot as a Git operation", async () => {
+    let finish!: (value: GitProposal | null) => void;
+    const askProposal = vi.fn(() => new Promise<GitProposal | null>((resolve) => (finish = resolve)));
+    const git = controller({ askProposal });
+    const { result } = renderHook(() => useGitOperations(git));
+
+    let first!: Promise<GitProposal | null>;
+    await act(async () => {
+      first = result.current.git.askProposal("a.txt");
+      await result.current.git.askProposal("b.txt");
+      await result.current.git.stage("a.txt");
+    });
+
+    expect(askProposal).toHaveBeenCalledTimes(1);
+    expect(askProposal).toHaveBeenCalledWith("a.txt");
+    expect(git.stage).not.toHaveBeenCalled();
+    expect(result.current.label).toBe("Ask Hakiri");
+
+    await act(async () => {
+      finish(null);
+      await first;
+    });
+  });
+
+  it("R15 dismiss and cancel are never gated, so a running request can be stopped", async () => {
+    let finish!: (value: GitProposal | null) => void;
+    const askProposal = vi.fn(() => new Promise<GitProposal | null>((resolve) => (finish = resolve)));
+    const git = controller({ askProposal });
+    const { result } = renderHook(() => useGitOperations(git));
+
+    let first!: Promise<GitProposal | null>;
+    await act(async () => {
+      first = result.current.git.askProposal("a.txt");
+    });
+
+    act(() => {
+      result.current.git.cancelProposal();
+      result.current.git.dismissProposal();
+    });
+    expect(git.cancelProposal).toHaveBeenCalledTimes(1);
+    expect(git.dismissProposal).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finish(null);
+      await first;
+    });
+  });
+
+  it("R16 the busy value carries the running operation's text name for the status line", async () => {
+    let finish!: (value: boolean) => void;
+    const commit = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    const git = controller({ commit });
+    const { result } = renderHook(() => useGitOperations(git));
+
+    let pending!: Promise<boolean>;
+    await act(async () => {
+      pending = result.current.git.commit(["a.txt"], "message");
+    });
+    expect(result.current.busy).toBe(true);
+    expect(result.current.label).toBe("Commit");
+
+    await act(async () => {
+      finish(true);
+      await pending;
+    });
+    expect(result.current.busy).toBe(false);
+  });
+});

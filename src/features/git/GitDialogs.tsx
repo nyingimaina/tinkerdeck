@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { GitController } from "../../state/useGit";
 import { Dialog } from "../apps/Dialog";
+import { useGitOperations } from "./useGitOperations";
 import styles from "./Git.module.css";
 
 export type GitDialogRequest =
@@ -441,19 +442,23 @@ export function GitDialogs({
   request: GitDialogRequest;
   onClose: () => void;
 }) {
+  // Every form's action runs through the one shared gate, so a double confirm cannot start a
+  // second create, rename, delete, tag, checkout or discard (R15).
+  const ops = useGitOperations(git);
+  const gated = ops.git;
   switch (request.kind) {
     case "tag":
-      return <TagDialog git={git} commit={request.commit} onClose={onClose} />;
+      return <TagDialog git={gated} commit={request.commit} onClose={onClose} />;
     case "delete-tag":
-      return <DeleteTagDialog git={git} name={request.name} onClose={onClose} />;
+      return <DeleteTagDialog git={gated} name={request.name} onClose={onClose} />;
     case "push-tag":
-      return <PushTagDialog git={git} name={request.name} onClose={onClose} />;
+      return <PushTagDialog git={gated} name={request.name} onClose={onClose} />;
     case "delete-remote-tag":
-      return <DeleteRemoteTagDialog git={git} name={request.name} onClose={onClose} />;
+      return <DeleteRemoteTagDialog git={gated} name={request.name} onClose={onClose} />;
     case "create-branch":
       return (
         <CreateBranchDialog
-          git={git}
+          git={gated}
           startPoint={request.startPoint}
           label={request.label}
           defaultSwitch={request.switchTo ?? false}
@@ -461,13 +466,13 @@ export function GitDialogs({
         />
       );
     case "rename-branch":
-      return <RenameBranchDialog git={git} name={request.name} onClose={onClose} />;
+      return <RenameBranchDialog git={gated} name={request.name} onClose={onClose} />;
     case "delete-branch":
-      return <DeleteBranchDialog git={git} name={request.name} onClose={onClose} />;
+      return <DeleteBranchDialog git={gated} name={request.name} onClose={onClose} />;
     case "checkout-commit":
-      return <CheckoutCommitDialog git={git} commit={request.commit} onClose={onClose} />;
+      return <CheckoutCommitDialog git={gated} commit={request.commit} onClose={onClose} />;
     case "discard-file":
-      return <DiscardFileDialog git={git} path={request.path} onClose={onClose} />;
+      return <DiscardFileDialog git={gated} path={request.path} onClose={onClose} />;
     default:
       return null;
   }

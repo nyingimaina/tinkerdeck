@@ -891,6 +891,11 @@ pub fn unstage_file(dir: &Path, path: &str) -> Result<(), String> {
 /// refused; the window asks for confirmation before calling this.
 pub fn discard_file(dir: &Path, path: &str) -> Result<(), String> {
     require_change_path(path)?;
+    if path.starts_with(':') {
+        return Err(format!(
+            "\"{path}\" uses git pathspec magic, which is not an ordinary file, so it was refused."
+        ));
+    }
     let info = current_repo(dir)?;
     let top = Path::new(&info.toplevel);
     let entry = changes(dir)?
@@ -908,7 +913,12 @@ pub fn discard_file(dir: &Path, path: &str) -> Result<(), String> {
     } else if entry.staged && entry.status == "A" {
         // A brand-new file that is only in the index has no HEAD version to restore: unstage it,
         // then remove it from disk, exactly as the developer confirmed.
-        let o = run(top, &["restore", "--staged", "--", path], None, TIMEOUT)?;
+        let o = run(
+            top,
+            &["--literal-pathspecs", "restore", "--staged", "--", path],
+            None,
+            TIMEOUT,
+        )?;
         if !o.ok {
             return Err(git_error(&o));
         }
@@ -917,6 +927,7 @@ pub fn discard_file(dir: &Path, path: &str) -> Result<(), String> {
         let o = run(
             top,
             &[
+                "--literal-pathspecs",
                 "restore",
                 "--source=HEAD",
                 "--staged",
@@ -1031,6 +1042,11 @@ pub fn accept_resolution(
     force: bool,
 ) -> Result<AcceptOutcome, String> {
     require_change_path(path)?;
+    if path.starts_with(':') {
+        return Err(format!(
+            "\"{path}\" uses git pathspec magic, which is not an ordinary file, so it was refused."
+        ));
+    }
     if content.len() as u64 > MAX_CONFLICT_BYTES {
         return Err(format!(
             "\"{path}\" is too large for a Hakiri resolution. Resolve this conflict by hand."
@@ -1049,17 +1065,35 @@ pub fn accept_resolution(
         });
     }
     let _g = OpGuard::acquire(&parsed.info.toplevel)?;
-    std::fs::write(&target, content).map_err(|e| format!("Could not write \"{path}\": {e}"))?;
-    let o = run(top, &["add", "--", path], None, TIMEOUT)?;
-    if o.ok {
-        Ok(AcceptOutcome::Applied {
-            message: format!(
-                "Wrote and staged the resolution for \"{path}\". Review it, then commit when ready."
+    if let Err(e) = std::fs::write(&target, content) {
+        // A failed write can leave the file truncated, so put the bytes read above back: a
+        // failed accept never leaves a half-written resolution behind (R13).
+        return Err(match std::fs::write(&target, &current) {
+            Ok(()) => format!("Could not write \"{path}\": {e}"),
+            Err(restore) => format!(
+                "Could not write \"{path}\": {e}. The conflicted file could not be restored: {restore}"
             ),
-        })
-    } else {
-        Err(git_error(&o))
+        });
     }
+    // `--literal-pathspecs` makes git stage this exact file name, so a conflicted name containing
+    // glob characters such as `a[1].txt` cannot match and stage a sibling instead (R13).
+    let failure = match run(top, &["--literal-pathspecs", "add", "--", path], None, TIMEOUT) {
+        Ok(o) if o.ok => {
+            return Ok(AcceptOutcome::Applied {
+                message: format!(
+                    "Wrote and staged the resolution for \"{path}\". Review it, then commit when ready."
+                ),
+            })
+        }
+        Ok(o) => git_error(&o),
+        Err(e) => e,
+    };
+    // Staging failed, so the proposed text is rolled back to the conflict the developer still
+    // has to resolve; the error says what happened (R13).
+    std::fs::write(&target, &current).map_err(|restore| {
+        format!("{failure} The conflicted file could not be restored: {restore}")
+    })?;
+    Err(failure)
 }
 
 // -------------------------------------------------------------- fetch / pull / push

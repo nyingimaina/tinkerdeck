@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { GitController } from "../../state/useGit";
 import { BranchMenu } from "./BranchMenu";
 import type { GitDialogRequest } from "./GitDialogs";
+import { useGitOperations } from "./useGitOperations";
 import styles from "./Git.module.css";
 
 interface Props {
@@ -29,9 +30,10 @@ interface Props {
 export function GitBar({ git, onSwitch, onOpenChanges, onOpenHistory, onOpenConsole, onRequest, onRefresh, collapsible = false, defaultCollapsed = false, open, onOpenChange }: Props) {
   const [menu, setMenu] = useState(false);
   const [ownTools, setOwnTools] = useState(() => !(collapsible && defaultCollapsed));
+  const ops = useGitOperations(git);
   const controlled = open !== undefined;
   const tools = controlled ? open : ownTools;
-  const { info, busy, message } = git;
+  const { info, message } = ops.git;
   if (!info) return null; // loading, or not a repository
 
   const setTools = (next: boolean) => {
@@ -40,10 +42,10 @@ export function GitBar({ git, onSwitch, onOpenChanges, onOpenHistory, onOpenCons
   };
 
   const onBranch = !!info.branch;
-  const off = !!busy;
+  const off = ops.busy;
 
   return (
-    <div className={styles.bar}>
+    <div className={styles.bar} aria-busy={off}>
       <div className={styles.row}>
         <div className={styles.pillWrap}>
           <button
@@ -53,8 +55,8 @@ export function GitBar({ git, onSwitch, onOpenChanges, onOpenHistory, onOpenCons
             disabled={off}
             onClick={() => {
               setMenu((m) => !m);
-              git.watchBranches(!menu);
-              if (!menu) void git.loadBranches();
+              ops.git.watchBranches(!menu);
+              if (!menu) void ops.git.loadBranches();
             }}
           >
             <span className={styles.pillIcon}>⎇</span>
@@ -62,22 +64,24 @@ export function GitBar({ git, onSwitch, onOpenChanges, onOpenHistory, onOpenCons
           </button>
           {menu && (
             <BranchMenu
-              branches={git.branches}
+              branches={ops.git.branches}
               head={info.detached ? info.head : null}
+              busy={off}
+              busyLabel={ops.label}
               onClose={() => {
                 setMenu(false);
-                git.watchBranches(false);
+                ops.git.watchBranches(false);
               }}
               onPick={(b) => {
                 setMenu(false);
-                git.watchBranches(false);
+                ops.git.watchBranches(false);
                 onSwitch(b);
               }}
               onCreate={
                 onRequest
                   ? (startPoint, label) => {
                       setMenu(false);
-                      git.watchBranches(false);
+                      ops.git.watchBranches(false);
                       onRequest({ kind: "create-branch", startPoint, label, switchTo: !onBranch });
                     }
                   : undefined
@@ -86,7 +90,7 @@ export function GitBar({ git, onSwitch, onOpenChanges, onOpenHistory, onOpenCons
                 onRequest
                   ? (name) => {
                       setMenu(false);
-                      git.watchBranches(false);
+                      ops.git.watchBranches(false);
                       onRequest({ kind: "rename-branch", name });
                     }
                   : undefined
@@ -95,15 +99,15 @@ export function GitBar({ git, onSwitch, onOpenChanges, onOpenHistory, onOpenCons
                 onRequest
                   ? (name) => {
                       setMenu(false);
-                      git.watchBranches(false);
+                      ops.git.watchBranches(false);
                       onRequest({ kind: "delete-branch", name });
                     }
                   : undefined
               }
               onMerge={(name) => {
                 setMenu(false);
-                git.watchBranches(false);
-                void git.merge(name);
+                ops.git.watchBranches(false);
+                void ops.git.merge(name);
               }}
             />
           )}
@@ -133,16 +137,16 @@ export function GitBar({ git, onSwitch, onOpenChanges, onOpenHistory, onOpenCons
         )}
         {tools && (
           <>
-        <button onClick={() => void git.fetch()} disabled={off}>
+        <button onClick={() => void ops.git.fetch()} disabled={off}>
           Fetch
         </button>
-        <button onClick={() => void git.pull()} disabled={off || !onBranch || !info.hasUpstream} title="Fast-forward only">
+        <button onClick={() => void ops.git.pull()} disabled={off || !onBranch || !info.hasUpstream} title="Fast-forward only">
           ↓ Pull
         </button>
-        <button onClick={() => void git.push()} disabled={off || !onBranch}>
+        <button onClick={() => void ops.git.push()} disabled={off || !onBranch}>
           ↑ Push
         </button>
-        <button onClick={() => void git.sync()} disabled={off || !onBranch}>
+        <button onClick={() => void ops.git.sync()} disabled={off || !onBranch}>
           ⇅ Sync
         </button>
         <span className={styles.spacer} />
@@ -154,15 +158,15 @@ export function GitBar({ git, onSwitch, onOpenChanges, onOpenHistory, onOpenCons
           </>
         )}
       </div>
-      {busy && (
+      {off && (
         <p className={styles.busy} role="status">
-          {busy}…
+          {ops.label ?? "Git operation"}…
         </p>
       )}
       {message && (
         <p className={`${styles.message} ${message.kind === "error" ? styles.error : styles.ok}`} role={message.kind === "error" ? "alert" : "status"}>
           <span className={styles.msgText}>{message.text}</span>
-          <button onClick={git.dismiss} aria-label="Dismiss message">
+          <button onClick={ops.git.dismiss} aria-label="Dismiss message">
             ✕
           </button>
         </p>

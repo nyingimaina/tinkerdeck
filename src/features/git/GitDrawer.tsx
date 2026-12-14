@@ -4,6 +4,7 @@ import { SidePane } from "../apps/SidePane";
 import { ChangesView } from "./ChangesView";
 import type { GitDialogRequest } from "./GitDialogs";
 import { HistoryView } from "./HistoryView";
+import { useGitOperations } from "./useGitOperations";
 import styles from "./Git.module.css";
 
 export type GitTab = "changes" | "history";
@@ -30,6 +31,7 @@ interface Props {
  * Escape both close it.
  */
 export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, onRequest, onCommitted }: Props) {
+  const ops = useGitOperations(git);
   const { loadChanges, loadHistory, loadBranches } = git;
   const mergeInProgress = !!git.info?.mergeInProgress;
   useEffect(() => {
@@ -56,9 +58,14 @@ export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, o
   const conflicted = (git.changes ?? []).filter((f) => f.conflict).map((f) => f.path);
 
   return (
-    <aside className={styles.gitPane} aria-label="Git">
+    <aside className={styles.gitPane} aria-label="Git" aria-busy={ops.busy}>
       <SidePane title="Git" onClose={onClose} closeLabel="Close git panel" nonBlocking active={active}>
         <div className={styles.drawerBody}>
+        {ops.busy && (
+          <p className={styles.busy} role="status">
+            {ops.label ?? "Git operation"}…
+          </p>
+        )}
         <div role="tablist" className={styles.tabs}>
           <button role="tab" aria-selected={tab === "changes"} onClick={() => onTab("changes")}>
             Changes
@@ -87,19 +94,19 @@ export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, o
         {tab === "changes" ? (
           <ChangesView
             files={git.changes}
-            busy={!!git.busy}
-            onCommit={git.commit}
+            busy={ops.busy}
+            onCommit={ops.git.commit}
             repoPath={git.info?.toplevel ?? null}
             active={active}
-            onStage={(path) => void git.stage(path)}
-            onUnstage={(path) => void git.unstage(path)}
+            onStage={(path) => void ops.git.stage(path)}
+            onUnstage={(path) => void ops.git.unstage(path)}
             onRequest={onRequest}
             onCommitted={onCommitted}
             proposal={git.proposal}
-            onAskProposal={(path, acceptSecrets) => void git.askProposal(path, acceptSecrets)}
+            onAskProposal={(path, acceptSecrets) => void ops.git.askProposal(path, acceptSecrets)}
             onDismissProposal={git.dismissProposal}
             onCancelProposal={git.cancelProposal}
-            onAcceptProposal={git.acceptProposal}
+            onAcceptProposal={ops.git.acceptProposal}
           />
         ) : (
           <HistoryView
@@ -108,9 +115,10 @@ export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, o
             branches={git.branches}
             detached={!!git.info?.detached}
             head={git.info?.head ?? null}
+            busy={ops.busy}
             onBranchAction={(action, name) => {
               if (action === "switch") onSwitch?.(name);
-              else if (action === "merge") void git.merge(name);
+              else if (action === "merge") void ops.git.merge(name);
               else onRequest?.({ kind: action === "rename" ? "rename-branch" : "delete-branch", name });
             }}
             onCommitAction={(action, hash) => {
@@ -118,7 +126,7 @@ export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, o
               else if (action === "branch-here")
                 onRequest?.({ kind: "create-branch", startPoint: hash, label: "New branch here", switchTo: true });
               else if (action === "checkout") onRequest?.({ kind: "checkout-commit", commit: hash });
-              else if (action === "merge") void git.merge(hash);
+              else if (action === "merge") void ops.git.merge(hash);
               else onRequest?.({ kind: "create-branch", startPoint: hash, label: "New branch from this commit" });
             }}
             onTagAction={(action, name) => {

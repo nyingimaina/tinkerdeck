@@ -419,6 +419,72 @@ fn r4_discard_a_staged_new_file_removes_it_from_disk_and_the_index() {
 }
 
 #[test]
+fn r14_discard_of_a_glob_named_file_leaves_a_matching_sibling_alone() {
+    let _serial = serial();
+    let d = repo();
+    write(d.path(), "a[1].txt", "base glob\n");
+    write(d.path(), "a1.txt", "base sibling\n");
+    git(d.path(), &["add", "."]);
+    git(d.path(), &["commit", "-q", "-m", "add glob-named files"]);
+
+    write(d.path(), "a[1].txt", "changed glob\n");
+    write(d.path(), "a1.txt", "changed sibling\n");
+    write(d.path(), "c[1].txt", "new staged glob\n");
+    write(d.path(), "c1.txt", "new staged sibling\n");
+    git(
+        d.path(),
+        &["--literal-pathspecs", "add", "c[1].txt", "c1.txt"],
+    );
+
+    discard_file(d.path(), "a[1].txt").expect("discard tracked glob-named file");
+
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a[1].txt"))
+            .expect("a[1].txt")
+            .replace("\r\n", "\n"),
+        "base glob\n",
+        "the confirmed file is restored from HEAD"
+    );
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a1.txt")).expect("a1.txt"),
+        "changed sibling\n",
+        "a sibling matched by the glob stays modified"
+    );
+
+    discard_file(d.path(), "c[1].txt").expect("discard staged new glob-named file");
+
+    assert!(
+        !d.path().join("c[1].txt").exists(),
+        "the confirmed staged new file is removed from disk"
+    );
+    assert!(
+        d.path().join("c1.txt").exists(),
+        "a sibling matched by the glob is not removed"
+    );
+    let staged = git_out(d.path(), &["diff", "--cached", "--name-only"]);
+    assert!(
+        staged.contains("c1.txt"),
+        "the sibling stays staged: {staged}"
+    );
+}
+
+#[test]
+fn r14_discard_refuses_git_pathspec_magic() {
+    let _serial = serial();
+    let d = repo();
+    write(d.path(), "a.txt", "work\n");
+
+    let error = discard_file(d.path(), ":(glob)a.txt").expect_err("pathspec magic is refused");
+
+    assert!(error.contains("refused"), "{error}");
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt"),
+        "work\n",
+        "the changed file is untouched"
+    );
+}
+
+#[test]
 fn r4_discard_refuses_a_file_with_no_change() {
     let _serial = serial();
     let d = repo();
@@ -862,6 +928,131 @@ fn r7_a_resolution_is_not_applied_when_the_file_changed_since_the_proposal() {
         std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt"),
         "hakiri resolution\n"
     );
+}
+
+#[test]
+fn r13_a_failed_stage_restores_the_conflicted_file_and_returns_an_error() {
+    let _serial = serial();
+    let d = repo();
+    make_conflict(&d);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge"),
+        MergeOutcome::Conflicted { .. }
+    ));
+    let file = read_conflicted_file(d.path(), "a.txt").expect("read");
+    let before = head(d.path());
+    // A lock held by another git process makes `git add` fail after the proposal has been
+    // written, the way a crashed editor or a parallel git command does in real life.
+    let lock = d.path().join(".git").join("index.lock");
+    std::fs::write(&lock, "").expect("index lock");
+
+    let error = accept_resolution(
+        d.path(),
+        "a.txt",
+        "hakiri resolution\n",
+        Some(&file.digest),
+        false,
+    )
+    .expect_err("the failed stage is reported");
+
+    std::fs::remove_file(&lock).expect("remove lock");
+    assert!(!error.is_empty(), "the developer is told what went wrong");
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt"),
+        file.content,
+        "a failed stage leaves the previous, conflict-marked content in place"
+    );
+    assert_eq!(head(d.path()), before, "nothing is committed");
+    let after = changes(d.path()).expect("changes");
+    let a = change(&after, "a.txt");
+    assert!(
+        a.conflict && !a.staged,
+        "the conflict is still there for hand resolution: {a:?}"
+    );
+    assert!(
+        repo_info(d.path())
+            .expect("info")
+            .expect("repo")
+            .merge_in_progress,
+        "the merge stays in progress"
+    );
+}
+
+#[test]
+fn r13_accepting_a_resolution_stages_only_the_literal_path_with_glob_characters() {
+    let _serial = serial();
+    let d = repo();
+    write(d.path(), "a[1].txt", "base glob\n");
+    write(d.path(), "a1.txt", "base sibling\n");
+    git(d.path(), &["add", "."]);
+    git(d.path(), &["commit", "-q", "-m", "add glob-named files"]);
+    git(d.path(), &["checkout", "-q", "-b", "feature"]);
+    write(d.path(), "a[1].txt", "feature glob\n");
+    write(d.path(), "a1.txt", "feature sibling\n");
+    git(d.path(), &["commit", "-q", "-am", "feature changes"]);
+    git(d.path(), &["checkout", "-q", "main"]);
+    write(d.path(), "a[1].txt", "main glob\n");
+    write(d.path(), "a1.txt", "main sibling\n");
+    git(d.path(), &["commit", "-q", "-am", "main changes"]);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge"),
+        MergeOutcome::Conflicted { .. }
+    ));
+
+    let file = read_conflicted_file(d.path(), "a[1].txt").expect("read");
+    let outcome = accept_resolution(
+        d.path(),
+        "a[1].txt",
+        "resolved glob\n",
+        Some(&file.digest),
+        false,
+    )
+    .expect("accept");
+
+    assert!(
+        matches!(outcome, AcceptOutcome::Applied { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a[1].txt")).expect("a[1].txt"),
+        "resolved glob\n"
+    );
+    let after = changes(d.path()).expect("changes");
+    let glob = change(&after, "a[1].txt");
+    assert!(
+        !glob.conflict && glob.staged,
+        "the resolved file itself is staged: {glob:?}"
+    );
+    let sibling = change(&after, "a1.txt");
+    assert!(
+        sibling.conflict && !sibling.staged,
+        "the sibling a glob would match stays conflicted and unstaged: {sibling:?}"
+    );
+}
+
+#[test]
+fn r13_accepting_a_resolution_refuses_git_pathspec_magic() {
+    let _serial = serial();
+    let d = repo();
+    make_conflict(&d);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge"),
+        MergeOutcome::Conflicted { .. }
+    ));
+    let file = read_conflicted_file(d.path(), "a.txt").expect("read");
+
+    let error = accept_resolution(d.path(), ":(glob)a.txt", "x\n", None, true)
+        .expect_err("pathspec magic is refused");
+
+    assert!(error.contains("refused"), "{error}");
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt"),
+        file.content,
+        "nothing is written"
+    );
+    let after = changes(d.path()).expect("changes");
+    let a = change(&after, "a.txt");
+    assert!(a.conflict && !a.staged, "the conflict is untouched: {a:?}");
 }
 
 #[test]

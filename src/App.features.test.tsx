@@ -61,6 +61,7 @@ vi.mock("./api/explorer", () => ({
 }));
 
 import { App } from "./App";
+import { resetOperationGates } from "./features/git/operationGate";
 
 const T = (id: string, name: string) => ({ id, name, cwd: ".", command: "", env: {} });
 const view = (apps = [{ id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api"), T("t2", "web")] }]): ConfigView => ({
@@ -84,6 +85,7 @@ async function expandGit() {
 }
 
 beforeEach(() => {
+  resetOperationGates();
   Object.values(h.api).forEach((f) => f.mockClear());
   h.api.gitCommit = vi.fn(async () => "abc1234");
   h.view = view();
@@ -422,6 +424,114 @@ describe("Git in the app", () => {
 
     expect(screen.queryByRole("dialog", { name: "Delete feature?" })).toBeNull();
     expect(h.api.gitDeleteBranch).not.toHaveBeenCalled();
+  });
+});
+
+describe("Git operation gate in the app shell (R15)", () => {
+  it("R15: while a Git operation runs the palette's Git actions are disabled and say what is running", async () => {
+    h.repo = repo();
+    let finishSync!: (value: string) => void;
+    h.api.gitSync = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          finishSync = resolve;
+        }),
+    );
+    render(<App />);
+    await openApp();
+    await screen.findByRole("button", { name: /Switch branch/ });
+
+    fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
+    let palette = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
+    await userEvent.click(within(palette).getByRole("button", { name: /Git sync/ }));
+    await waitFor(() => expect(h.api.gitSync).toHaveBeenCalledTimes(1));
+    expect(h.api.gitSync).toHaveBeenCalledWith("a1");
+
+    fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
+    palette = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
+    for (const name of ["Git fetch", "Git pull", "Git push", "Git sync"]) {
+      const item = within(palette).getByRole("button", { name: new RegExp(name) });
+      expect(item).toBeDisabled();
+      expect(item).toHaveTextContent("Sync is running.");
+    }
+    fireEvent.click(within(palette).getByRole("button", { name: /Git fetch/ }));
+    expect(h.api.gitFetch).not.toHaveBeenCalled();
+    expect(h.api.gitPull).not.toHaveBeenCalled();
+    expect(h.api.gitPush).not.toHaveBeenCalled();
+    expect(h.api.gitSync).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishSync("Synced.");
+    });
+    await waitFor(() => expect(within(palette).getByRole("button", { name: /Git sync/ })).not.toBeDisabled());
+  });
+
+  it("R15: the post-commit Sync offer is disabled and ignored while another Git operation runs", async () => {
+    h.repo = repo({ dirty: true });
+    h.api.gitChanges = vi.fn(async () => [{ path: "a.txt", status: "M", staged: false, conflict: false }]);
+    let finishFetch!: (value: string) => void;
+    h.api.gitFetch = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          finishFetch = resolve;
+        }),
+    );
+    render(<App />);
+    await openApp();
+    await expandGit();
+    await userEvent.click(await screen.findByRole("button", { name: /Changes/ }));
+    const drawer = await screen.findByRole("complementary", { name: "Git" });
+    await userEvent.type(within(drawer).getByLabelText("Commit message"), "fix");
+    await userEvent.click(within(drawer).getByRole("button", { name: /Commit 1 file/ }));
+    const offer = await screen.findByRole("alert");
+    expect(offer).toHaveTextContent(/Committed/);
+
+    await userEvent.click(screen.getByRole("button", { name: "Fetch" }));
+    await waitFor(() => expect(h.api.gitFetch).toHaveBeenCalledTimes(1));
+    const syncNow = within(offer).getByRole("button", { name: "Sync now" });
+    expect(syncNow).toBeDisabled();
+    expect(offer).toHaveTextContent(/A Git operation is running/);
+    fireEvent.click(syncNow);
+    expect(h.api.gitSync).not.toHaveBeenCalled();
+
+    await act(async () => {
+      finishFetch("Fetched.");
+    });
+    await waitFor(() => expect(within(offer).getByRole("button", { name: "Sync now" })).not.toBeDisabled());
+    await userEvent.click(within(offer).getByRole("button", { name: "Sync now" }));
+    expect(h.api.gitSync).toHaveBeenCalledWith("a1");
+  });
+
+  it("R15: a branch switch confirmed while another Git operation runs is ignored", async () => {
+    h.repo = repo();
+    h.states = [{ terminalId: "t1", appId: "a1", state: { kind: "running" } }];
+    let finishFetch!: (value: string) => void;
+    h.api.gitFetch = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          finishFetch = resolve;
+        }),
+    );
+    render(<App />);
+    await openApp();
+    await screen.findByRole("button", { name: /Switch branch/ });
+    await userEvent.click(screen.getByRole("button", { name: /Switch branch/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "feature" }));
+    expect(await screen.findByRole("dialog", { name: "Switch to feature?" })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
+    const palette = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
+    await userEvent.click(within(palette).getByRole("button", { name: /Git fetch/ }));
+    await waitFor(() => expect(h.api.gitFetch).toHaveBeenCalledTimes(1));
+
+    await userEvent.click(screen.getByRole("button", { name: "Switch anyway" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Switch to feature?" })).toBeNull());
+    expect(h.api.gitSwitch).not.toHaveBeenCalled();
+
+    await act(async () => {
+      finishFetch("Fetched.");
+    });
+    expect(h.api.gitSwitch).not.toHaveBeenCalled();
   });
 });
 

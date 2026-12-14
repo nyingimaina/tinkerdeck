@@ -1,0 +1,13 @@
+{
+  "summary": "The plan is largely self-consistent, but it puts the new R15 operation lock by editing src/state/useGit.ts in place, which the compatibility layer treats as an old area, with no technical reason given.",
+  "conflicts": [
+    {
+      "requirement": "R15",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "R15's single-operation lock and single-proposal guard are delivered by editing the existing controller at src/state/useGit.ts and its test src/state/useGit.test.tsx (design scope entries 2 and 3, and impact.touches 'src/state/useGit.ts (synchronous one-operation lock, one conflict-proposal request at a time, clear busy on failure)' plus 'src/state/useGit.test.tsx'). Those paths sit outside the three places the compatibility layer says new code lives (src/features, src/shared, src/api), and the design gives no technical reason why a new file under src/features/git plus an adapter into the existing guarded() cannot meet R15, and does not say the old behaviour gets tests first. The design's own summary says the change is an in-place hardening ('In useGit a synchronous one-operation lock ...'), which the compatibility layer disallows without such a reason.",
+      "evidence": "Design scope: [\"src/features/git/**\", \"src/state/useGit.ts\", \"src/state/useGit.test.tsx\"]; impact.touches: \"src/state/useGit.ts (synchronous one-operation lock, one conflict-proposal request at a time, clear busy on failure)\". Compatibility layer: \"Old areas stay as they are. New code goes in the new places below and reaches old code only through adapters.\" / \"New code goes in the new places below\" with the new places being src/features, src/shared and src/api (\"Everything in `src` outside `features/`, `shared/` and `api/` ... is old\"). / \"a path in an old area, with no very valid technical reason in the design (why new code plus an adapter cannot meet the requirement, and which tests freeze the old behaviour first), is a conflict of kind `scope`\" / \"Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).\""
+    }
+  ]
+}

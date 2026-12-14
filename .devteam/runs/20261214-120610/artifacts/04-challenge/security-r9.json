@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R13",
+      "severity": "blocking",
+      "file": "src-tauri/src/git.rs",
+      "line": 1062,
+      "evidence": "accept_resolution() runs `run(top, &[\"add\", \"--\", path], None, TIMEOUT)` without `--literal-pathspecs` and without commit()'s leading-':' pathspec-magic refusal (git.rs:752). stage_file (git.rs:858), unstage_file (git.rs:878) and commit (git.rs:762) all pass `--literal-pathspecs`; accept_resolution does not. require_change_path() (git.rs:794-808) allows glob characters such as '[' and ']', which are valid Windows filename characters. Reproduced in a scratch repo: with files `a1.txt` (modified) and `a[1].txt` present, `git add -- 'a[1].txt'` staged `a1.txt` (status showed `M  a1.txt`) instead of the literal `a[1].txt`, because git interprets the path as a glob pathspec. In accept_resolution the proposed resolution is written to the conflicted `a[1].txt`, but the subsequent `git add` stages the sibling `a1.txt` instead, leaving the resolved file unstaged while staging a file the developer never chose for resolution (which may be another unresolved conflicted file, or unrelated changes).",
+      "description": "Accepting a conflict proposal can stage a different file than the one whose resolution was written, violating R13's 'stages only that file' and 'must not apply the text to a different file' pitfall. Run the staging command in accept_resolution with `--literal-pathspecs` (as stage_file/commit/unstage_file already do) and refuse a path starting with ':' like commit() does, so the resolution can only ever stage the exact conflicted file."
+    }
+  ],
+  "verifications": []
+}

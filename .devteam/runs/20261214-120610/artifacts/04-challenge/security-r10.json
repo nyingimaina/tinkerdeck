@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/git.rs",
+      "line": 920,
+      "evidence": "discard_file() runs `run(top, &[\"restore\", \"--source=HEAD\", \"--staged\", \"--worktree\", \"--\", path], ...)` at src-tauri/src/git.rs:917-929 and `run(top, &[\"restore\", \"--staged\", \"--\", path], ...)` at src-tauri/src/git.rs:911 without `--literal-pathspecs` or commit()'s leading-':' refusal. require_change_path() allows glob characters such as '[' and ']', which are valid Windows filename characters, and discard_file matches the path against the real changed-file list, so a changed file literally named `a[1].txt` is accepted. Reproduced in a scratch repo with `a[1].txt` and `a1.txt` both modified: `git restore --source=HEAD --staged --worktree -- 'a[1].txt'` restored BOTH files, reverting the sibling `a1.txt` that the developer never confirmed (with `--literal-pathspecs` only `a[1].txt` was restored and `a1.txt` kept its change). The same glob pathspec on the staged-new-file branch (line 911) also unstages any matching sibling. The accept_resolution fix in this revision added `--literal-pathspecs`, but discard_file still interprets the window-supplied changed path as a git glob pathspec.",
+      "description": "Confirming Discard on one changed file can silently discard unconfirmed changes in a sibling file whose name matches the path as a glob (e.g. discarding `a[1].txt` also reverts `a1.txt`), causing data loss and modifying a file the developer did not confirm. Run every `git restore` in discard_file with `--literal-pathspecs` (as stage_file, unstage_file, commit and accept_resolution already do) and optionally refuse a leading ':' path, so Discard can only ever touch the exact confirmed file."
+    }
+  ],
+  "verifications": []
+}

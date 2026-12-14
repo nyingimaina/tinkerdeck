@@ -22,6 +22,8 @@ interface Props {
   detached?: boolean;
   /** The detached HEAD's short hash, to mark which commit is the current one (R2, R7). */
   head?: string | null;
+  /** True while a Git operation runs, so another action cannot start from a menu (R15). */
+  busy?: boolean;
   onBranchAction?: (action: BranchAction, name: string) => void;
   onCommitAction?: (action: CommitAction, hash: string) => void;
   onTagAction?: (action: TagAction, name: string) => void;
@@ -35,6 +37,7 @@ export function HistoryView({
   branches,
   detached = false,
   head = null,
+  busy = false,
   onBranchAction,
   onCommitAction,
   onTagAction,
@@ -62,14 +65,25 @@ export function HistoryView({
   const itemsFor = (target: GitMenuTarget): GitMenuItem[] => {
     if (target.kind === "commit") {
       const items: GitMenuItem[] = [
-        { id: "branch", label: "New branch from this commit", onSelect: () => onCommitAction?.("branch", target.name) },
-        { id: "tag", label: "New tag on this commit", onSelect: () => onCommitAction?.("tag", target.name) },
+        {
+          id: "branch",
+          label: "New branch from this commit",
+          disabled: busy,
+          onSelect: () => onCommitAction?.("branch", target.name),
+        },
+        {
+          id: "tag",
+          label: "New tag on this commit",
+          disabled: busy,
+          onSelect: () => onCommitAction?.("tag", target.name),
+        },
       ];
       // In detached HEAD the current commit also offers the way back onto a branch (R7).
       if (detached && !!head && (target.name === head || target.name.startsWith(head))) {
         items.push({
           id: "branch-here",
           label: "New branch here",
+          disabled: busy,
           onSelect: () => onCommitAction?.("branch-here", target.name),
         });
       }
@@ -77,12 +91,14 @@ export function HistoryView({
       items.push({
         id: "checkout",
         label: "Check out this commit",
+        disabled: busy,
         onSelect: () => onCommitAction?.("checkout", target.name),
       });
       if (!detached) {
         items.push({
           id: "merge",
           label: "Merge into current branch",
+          disabled: busy,
           onSelect: () => onCommitAction?.("merge", target.name),
         });
       }
@@ -93,20 +109,31 @@ export function HistoryView({
         {
           id: "switch",
           label: "Switch",
-          disabled: target.name === branches?.current,
+          disabled: target.name === branches?.current || busy,
           onSelect: () => onBranchAction?.("switch", target.name),
         },
-        { id: "rename", label: "Rename", onSelect: () => onBranchAction?.("rename", target.name) },
+        {
+          id: "rename",
+          label: "Rename",
+          disabled: busy,
+          onSelect: () => onBranchAction?.("rename", target.name),
+        },
       ];
       // The checked-out branch can never be deleted, so it is not offered (R2, R7).
       if (target.name !== branches?.current) {
-        items.push({ id: "delete", label: "Delete", onSelect: () => onBranchAction?.("delete", target.name) });
+        items.push({
+          id: "delete",
+          label: "Delete",
+          disabled: busy,
+          onSelect: () => onBranchAction?.("delete", target.name),
+        });
       }
       // Merging a branch into itself, or on a detached HEAD, does not apply, so it is not offered (R1).
       if (!detached && target.name !== branches?.current) {
         items.push({
           id: "merge",
           label: "Merge into current branch",
+          disabled: busy,
           onSelect: () => onBranchAction?.("merge", target.name),
         });
       }
@@ -114,11 +141,12 @@ export function HistoryView({
     }
     if (target.kind === "tag") {
       return [
-        { id: "push", label: "Push tag", onSelect: () => onTagAction?.("push", target.name) },
-        { id: "delete", label: "Delete tag", onSelect: () => onTagAction?.("delete", target.name) },
+        { id: "push", label: "Push tag", disabled: busy, onSelect: () => onTagAction?.("push", target.name) },
+        { id: "delete", label: "Delete tag", disabled: busy, onSelect: () => onTagAction?.("delete", target.name) },
         {
           id: "delete-remote",
           label: "Delete tag on remote",
+          disabled: busy,
           onSelect: () => onTagAction?.("delete-remote", target.name),
         },
       ];
@@ -146,7 +174,7 @@ export function HistoryView({
 
   return (
     <GitContextMenu label="Git actions" itemsFor={itemsFor}>
-      <ol className={styles.history} aria-label="Commit history">
+      <ol className={styles.history} aria-label="Commit history" aria-busy={busy}>
         {graph.rows.map((r) => {
           const mid = ROW / 2;
           const isLocal = (ref: string) => local.has(ref) && !ref.startsWith("tag: ");

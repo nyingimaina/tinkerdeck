@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "discard_file in src-tauri/src/git.rs:892-947 now refuses a leading ':' path (lines 894-898) and runs both `git restore` invocations with `--literal-pathspecs`: the staged-new branch at line 918 (`[\"--literal-pathspecs\", \"restore\", \"--staged\", \"--\", path]`) and the tracked branch at lines 928-937 (`[\"--literal-pathspecs\", \"restore\", \"--source=HEAD\", \"--staged\", \"--worktree\", \"--\", path]`). New tests r14_discard_of_a_glob_named_file_leaves_a_matching_sibling_alone and r14_discard_refuses_git_pathspec_magic in src-tauri/tests/git_merge.rs:422-485 assert that discarding a[1].txt restores only that file while a1.txt keeps its unconfirmed change, discarding staged-new c[1].txt leaves c1.txt staged on disk, and ':(glob)a.txt' is refused; both ran and passed with `cargo test --test git_merge r14_discard` (2 passed, 0 failed)."
+    }
+  ]
+}

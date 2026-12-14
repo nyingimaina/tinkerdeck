@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "R15",
+      "severity": "blocking",
+      "file": "src/features/git/HistoryView.tsx",
+      "line": 104,
+      "evidence": "In itemsFor only Switch (line 101), Check out (line 83) and Merge (lines 90, 115) get `disabled: busy`; Rename (line 104), Delete (line 108), New branch from this commit (line 68), New tag on this commit (line 69), New branch here (lines 72-78) and the tag Push/Delete tag/Delete tag on remote items (lines 122-130) have no `disabled`. GitDrawer passes `busy={ops.busy}` (GitDrawer.tsx:118), so while a merge, sync, commit or Hakiri proposal request runs these History actions stay enabled.",
+      "description": "R15 says other Git actions are disabled while a Git operation runs. In the History view they are not: a developer can open Rename, Delete, New branch, New tag or a tag push/delete while a merge or sync is running. Confirming those forms then calls the gated wrapper, which refuses and returns null/false; DeleteBranchDialog treats a null answer as done (GitDialogs.tsx:236) and closes, and the other forms return with no message, so the second trigger is ignored without telling the developer what happened (also R16)."
+    },
+    {
+      "cites": "R16",
+      "severity": "advisory",
+      "file": "src/features/git/ConflictProposal.tsx",
+      "line": 144,
+      "evidence": "The Save button click sets `editing=false`, which unmounts the focused Save/Cancel edit buttons; the only focus effect is `if (editing) editor.current?.focus()` (lines 55-57), so after Save (or Cancel edit) focus falls to the document body and a keyboard user must re-tab from the top to reach Accept/Edit/Reject.",
+      "description": "Keyboard focus is not restored when leaving edit mode, unlike entering edit mode which focuses the editor. A keyboard/screen-reader user who presses Save loses their place in the proposal, weakening the R16 keyboard usability of the new Save/Cancel edit/Accept controls."
+    }
+  ],
+  "verifications": []
+}

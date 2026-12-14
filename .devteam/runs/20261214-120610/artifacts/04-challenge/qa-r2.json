@@ -1,0 +1,25 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "New test at src/features/git/ChangesView.conflict.test.tsx:351 renders two conflicted files (src/conflict.ts and src/other-conflict.ts) and asserts only the proposal's own region exists, Accept calls onAcceptProposal exactly once with the proposal text, and onStage/onUnstage/onCommit are never called while the other conflicted file stays listed. I ran `npx vitest run src/features/git/ChangesView.conflict.test.tsx`: 18 tests passed, including it. Advisory only: the accept handler is mocked, so the core write/stage path (accept_resolution in src-tauri/src/git.rs:1026) is still exercised with one conflicted file; a core regression that staged other conflicted files would not fail this window test."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "Unchanged: accept_resolution writes the proposal at src-tauri/src/git.rs:1052 and only then runs `git add -- <path>` at 1053; when add fails it returns Err(git_error(&o)) at 1061 with the file already overwritten, while src/features/git/ConflictProposal.tsx:135 still tells the developer \"The conflict is unchanged\". The R13 failure test (src/features/git/ChangesView.conflict.test.tsx:449) mocks onAcceptProposal to resolve null, so it cannot observe a write that happened before a failed stage, and no core test makes `git add` fail."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "Unchanged: askProposal in src/state/useGit.ts:367-403 only checks the request id (385, 398) and app id before storing the result (395, 400); it never re-checks that the file is still conflicted or on disk. propose_captured in src-tauri/src/features/hakiri/conflict.rs:135-174 reads the file once at 144 and returns Proposal::ready at 174 from those earlier bytes with no re-check. The only proposal-drop tests remain merge-end (src/state/useGit.test.tsx:640) and workspace change (654); a file resolved or deleted while its request runs still gets its proposal shown."
+    },
+    {
+      "id": "QA-4",
+      "status": "open",
+      "evidence": "Unchanged: src/App.tsx:164 still calls useGit directly and never imports or calls useGitOperations, so the palette's Git fetch/pull/push/sync (869-872), the post-commit SyncOffer handler (663) and the raw switchBranch calls (764, 772, 1359) bypass operationGate and have no disabled state while git.busy is set; a same-tick double trigger reaches useGit's state-based guarded() before a re-render. No test exercises these App-level controls during a running operation."
+    }
+  ]
+}

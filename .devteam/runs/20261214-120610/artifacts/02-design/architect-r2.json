@@ -1,0 +1,104 @@
+{
+  "summary": "Revision 4 hardens the Git panel revisions 1-3 already built; it adds no new surface. R13 is already shaped in ConflictProposal (an always-editable whole-file box with Accept and Reject, and accept_resolution writes+stages but never commits); this revision makes Accept/Edit/Reject explicit, announced and keyboard/screen-reader complete. R14 is protected by characterization tests that freeze the existing commit, branch, tag and checkbox behaviour before any component is touched (USR-004). R15's single-operation lock moves OUT of the old controller and INTO new code under src/features/git, which settles the earlier scope conflict: a pure new operationGate.ts holds one synchronous in-flight slot, and a new useGitOperations.ts hook adapts it onto the existing GitController methods, so every Git-panel action (GitBar, GitDrawer, GitDialogs, ChangesView, HistoryView, BranchMenu) shares one gate and reaches the old guarded() only through the controller methods it already exposes. The gate is keyed by repository root because useGit rebuilds its controller object every render, so a second trigger within the same tick is ignored synchronously and the slot always frees in finally on success or failure; a Hakiri conflict-proposal request occupies the same slot, so at most one Git operation or one proposal request runs at a time, while cancel/dismiss stay un-gated so they can always stop a request. R16 adds accessible names, live status/alert text, aria-busy, focus-visible and disabled styling, and explicit loading/conflicted/failed text to the new controls and proposals. Nothing commits as part of a proposal. There are no new commands, Rust changes, dependencies, permissions, CSP rules or version bumps: the work is one feature folder. The gate is O(1) (one string slot and one small registry entry per repository), adds no polling, cache, unbounded read or child process, so a hundred times more changes or commits changes nothing but the existing lists, and only one Git operation or proposal request can ever run.",
+  "impact": {
+    "touches": [
+      "src/features/git/ConflictProposal.tsx (explicit Accept/Edit/Reject, accessible labels, announced asking/ready/conflicted/failed states, focus handling)",
+      "src/features/git/ChangesView.tsx (route every action through the gate's busy state, keep checkbox commit flow, conflict text, announce loading)",
+      "src/features/git/GitDrawer.tsx (own the gate for its subtree, wrap commit/stage/unstage/merge/checkout/ask/accept, pass combined busy, aria-busy and a live busy line)",
+      "src/features/git/GitBar.tsx (wrap fetch/pull/push/sync through the shared gate, disable branch and tool controls while busy, keep the live status)",
+      "src/features/git/GitDialogs.tsx (run create/rename/delete/tag/checkout/discard through the shared gate, keep the existing forms and validation)",
+      "src/features/git/HistoryView.tsx (disable and clearly name merge/checkout menu items while busy, keyboard menu path unchanged)",
+      "src/features/git/BranchMenu.tsx (disable switch/rename/delete/merge while busy, keep the filter and Escape close)",
+      "src/features/git/Git.module.css (focus-visible, disabled and busy styling for the new states)"
+    ],
+    "reuses": [
+      "GitContextMenu (one Radix ContextMenu with menu-key/Shift+F10 handling, data-git-kind targets and per-item disabled)",
+      "GitDialogs plus the shared Dialog/SidePane (focus trap, Escape, named actions) — forms stay as they are",
+      "The existing GitController methods in src/state/useGit.ts and its guarded() busy check, reached only through the controller (the adapter boundary)",
+      "The existing Rust accept_resolution/read_conflicted_file commands (already write, stage and never commit) and the Hakiri generation_gate that already refuses a second request",
+      "The existing git changes/history/branch pollers; no new poll is added",
+      "The existing component test helpers in git.test.tsx and ChangesView.conflict.test.tsx"
+    ],
+    "adds": [
+      "src/features/git/operationGate.ts (pure synchronous one-slot gate plus a repository-root registry)",
+      "src/features/git/useGitOperations.ts (adapter hook wrapping the existing GitController with the shared gate)",
+      "src/features/git/operationGate.test.ts and src/features/git/useGitOperations.test.tsx (gate and adapter concurrency/characterization tests)"
+    ]
+  },
+  "scope": [
+    "src/features/git/**"
+  ],
+  "components": [
+    {
+      "name": "OperationGate",
+      "path": "src/features/git/operationGate.ts",
+      "requirements": ["R15"]
+    },
+    {
+      "name": "UseGitOperations",
+      "path": "src/features/git/useGitOperations.ts",
+      "requirements": ["R15"]
+    },
+    {
+      "name": "ConflictProposal",
+      "path": "src/features/git/ConflictProposal.tsx",
+      "requirements": ["R13", "R16"]
+    },
+    {
+      "name": "ChangesView",
+      "path": "src/features/git/ChangesView.tsx",
+      "requirements": ["R13", "R14", "R15", "R16"]
+    },
+    {
+      "name": "GitDrawer",
+      "path": "src/features/git/GitDrawer.tsx",
+      "requirements": ["R13", "R14", "R15", "R16"]
+    },
+    {
+      "name": "GitBar",
+      "path": "src/features/git/GitBar.tsx",
+      "requirements": ["R14", "R15", "R16"]
+    },
+    {
+      "name": "GitDialogs",
+      "path": "src/features/git/GitDialogs.tsx",
+      "requirements": ["R14", "R15", "R16"]
+    },
+    {
+      "name": "HistoryView",
+      "path": "src/features/git/HistoryView.tsx",
+      "requirements": ["R14", "R15", "R16"]
+    },
+    {
+      "name": "BranchMenu",
+      "path": "src/features/git/BranchMenu.tsx",
+      "requirements": ["R15", "R16"]
+    },
+    {
+      "name": "GitStyles",
+      "path": "src/features/git/Git.module.css",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "OperationGateTests",
+      "path": "src/features/git/operationGate.test.ts",
+      "requirements": ["R15"]
+    },
+    {
+      "name": "GitOperationsTests",
+      "path": "src/features/git/useGitOperations.test.tsx",
+      "requirements": ["R15", "R16"]
+    },
+    {
+      "name": "ConflictProposalTests",
+      "path": "src/features/git/ChangesView.conflict.test.tsx",
+      "requirements": ["R13", "R14", "R16"]
+    },
+    {
+      "name": "GitPanelTests",
+      "path": "src/features/git/git.test.tsx",
+      "requirements": ["R14", "R15", "R16"]
+    }
+  ],
+  "additions": []
+}

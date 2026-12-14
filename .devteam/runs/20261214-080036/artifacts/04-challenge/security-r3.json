@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/git.rs",
+      "line": 746,
+      "evidence": "commit() (git.rs:735) hands the caller-supplied `paths` straight to `git add -A -- <paths>` (git.rs:746-748) and to `git commit -F - -- <paths>` (git.rs:756-759) without the require_change_path/resolve_inside checks its siblings apply: stage_file (git.rs:833-836), unstage_file (git.rs:852-856) and discard_file (git.rs:873-876). Reproduced in a scratch repo: (1) an in-repo junction `link -> outside` makes `git status --untracked-files=all` list `link/secret.txt`, and running the same `git add -A -- link/secret.txt` then `git commit -F - -- link/secret.txt` that commit() runs committed the outside file's contents ('TOPSECRET-OUTSIDE') into the repository; (2) a single path `:(glob)*` passes unchecked ('--' does not stop git pathspec magic) so `git add -A -- ':(glob)*'` staged every untracked file and the following commit committed `secret.env` and `other.txt`, none of which the caller selected. Both callers reach commit() with caller-controlled paths: the window via commands.rs:408 and the local IPC/MCP engine via engine.rs:822-832. The change files list (git status --untracked-files=all) surfaces `link/secret.txt`, so a developer can select it in the Changes tab and click Commit.",
+      "description": "A window (or local IPC/MCP) caller can make a Commit read and commit files outside the repository through a junction/symlink escape, or commit every file in the tree via a `:(glob)*` pathspec, so content the developer never selected (potentially secrets) is committed and can then be pushed to the remote. Validate every path in commit() exactly as stage_file does — require_change_path() plus resolve_inside(Path::new(&info.toplevel), path)? — and reject git pathspec magic (refuse a path starting with ':' or run that git command with literal pathspecs, e.g. GIT_LITERAL_PATHSPECS=1 / `--literal-pathspecs`), so a Commit can only ever touch literal files inside the work tree."
+    }
+  ],
+  "verifications": []
+}

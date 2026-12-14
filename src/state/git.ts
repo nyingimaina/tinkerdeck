@@ -114,7 +114,10 @@ export function canCommit(
   if (selected.length === 0) return { ok: false, reason: "Select at least one file." };
   if (!message.trim()) return { ok: false, reason: "Write a commit message." };
   if (files.some((f) => f.conflict && selected.includes(f.path))) {
-    return { ok: false, reason: "A selected file has a conflict. Resolve it in the Console tab first." };
+    return {
+      ok: false,
+      reason: "A selected file has a conflict. Resolve it with Ask Hakiri or by hand before committing.",
+    };
   }
   return { ok: true };
 }

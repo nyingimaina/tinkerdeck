@@ -1,0 +1,745 @@
+{
+  "runId": "20261214-080036",
+  "options": {
+    "browser": "end",
+    "visible": false,
+    "document": false,
+    "referenceFolders": [],
+    "grantedFolders": []
+  },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "E491B0E91271F94215931400A7E3D40BFF15919FE73A34EC62A741BE3A04B5AF",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
+  "isVerification": false,
+  "stageSeconds": {
+    "define": 0.0115515,
+    "design": 1107.4885946,
+    "build": 4164.028244,
+    "challenge": 4121.4863954
+  },
+  "timeCapExtensions": {},
+  "stageClockStart": {
+    "design": 0,
+    "build": 2910.5829454,
+    "challenge": 3457.4576629000003,
+    "prove": 0
+  },
+  "featureRequest": "This is revision 3 of 4 of a larger feature. Build only this revision.\r\n\r\nThe whole feature, as the person asked for it:\r\n# Merge a branch or commit into the current branch (and 6 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nGit support is thin: there is no merge, no way to check out a commit, no right-click on the changed-files list, and a successful commit neither closes the Git panel nor offers Sync. The developer wants all of these built, with merge conflicts resolved by asking Hakiri to propose a resolution the developer can accept, edit or reject. Separately, Hakiri ignores the chosen tool: the model dropdown is grouped by tool but only the bare model is saved and sent, so an opencode choice falls back to Claude. The repo pins no Hakiri version (it finds hakiri.exe at runtime), so using 0.3.2 is a local/exe change and proving real 0.3.2 writes a message needs a real-exe run that could not happen here; the exact way 0.3.2 selects a tool is still unknown.\r\n\r\n## What to build or fix\r\n\r\n### 1. Merge a branch or commit into the current branch (confirmed)\r\nAdd merge end to end: git layer, Tauri command, API wrapper, and right-click menu items. A developer can merge a chosen branch (and a chosen commit) into the currently checked-out branch. Fast-forward when the current branch is simply behind; create a merge commit when the histories have diverged and there are no conflicts; when there are conflicts, stop in a clear conflicted state and leave the merge in progress (do not abort, do not auto-commit). If a merge is already in progress when the Git panel opens, show that and the conflicted files. Offer it from the branch right-click menu in History and the branch picker, next to the existing Switch/Rename/Delete, and from the commit right-click menu in History. Surface git\u0027s own message when the merge is refused (e.g. uncommitted changes), and never allow merging the current branch into itself. Note this is genuinely new: pull is deliberately fast-forward-only and currently tells the user to merge in the Console. Only fast-forward or a merge commit is wanted; no squash/rebase.\r\n\r\nEvidence:\r\n- src-tauri/src/commands.rs:367-522 lists the git commands; there is no merge command\r\n- src/api/tauri.ts:104-150 lists the git API; there is no merge call\r\n- git grep -n -i merge -- src-tauri/src/git.rs src-tauri/src/commands.rs src/api/tauri.ts src/features/git src/state/git.ts found only the unmerged-branch delete warning and test helpers, no merge implementation\r\n- src-tauri/src/git.rs:706 \u0027Fast-forward only: a pull can never create a merge\u0027\r\n- src-tauri/src/git.rs:734 pull refusal: \u0027...a fast-forward is not possible. Nothing was changed. Use the Console tab to merge or rebase.\u0027\r\n- src-tauri/src/git.rs:782-802 sync = pull then push\r\n- src/features/git/HistoryView.tsx:62-93 commit menu offers only new branch/tag; branch menu only switch/rename/delete\r\n- src/features/git/BranchMenu.tsx:38-45 branch picker offers only Switch/Rename/Delete\r\n- .devteam/runs/20261129-085447/feature-request.md:126-129 R3 (merge) was requested before but never built\r\n\r\n### 2. Hakiri proposes merge-conflict resolutions (accept / edit / reject) (confirmed)\r\nAfter a merge leaves conflicts, for each conflicted file ask Hakiri for a proposed resolution: send that file\u0027s content with its conflict markers and ask for the whole resolved file content plus a one-line rationale. Reuse the existing ask protocol (hello/setup/ask), unwrap one leading/trailing markdown fence as the commit-message reply does, and cap the prompt the same way it is capped now. Show each file\u0027s proposal and rationale, and let the developer Accept (write the resolved content to the file and stage it), Edit the proposed text before accepting, or Reject and resolve by hand. Nothing is committed until the developer explicitly commits. The same tool-selection fix (separate item) must apply to these prompts. This is R4 from the earlier run.\r\n\r\nEvidence:\r\n- src-tauri/src/git.rs:253-265 merge-conflict entries are already detected (porcelain v2 \u0027u\u0027 -\u003E conflict=true)\r\n- src/state/git.ts:67-69 commit is already refused: \u0027A selected file has a conflict. Resolve it in the Console tab first.\u0027\r\n- src/features/git/ChangesView.tsx:31,37 conflict files are only deselected/blocked; no resolution UI\r\n- src-tauri/src/features/hakiri/generate.rs:312-356 hello/setup/ask flow; ask carries prompt/system/optional model, reply is free text\r\n- src-tauri/src/features/hakiri/prompt.rs:42-57 clean_reply unwraps one markdown fence\r\n- src-tauri/src/features/hakiri/sidecar.rs:137 generic call(method, params)\r\n- .devteam/runs/20261129-085447/feature-request.md:130-133 R4 wording (accept, edit or reject before anything is committed)\r\n\r\n### 3. Check out a commit from History (confirmed)\r\nAdd a \u0027Check out this commit\u0027 action to the commit right-click menu in History (reachable from the keyboard menu too), which checks out that commit into detached HEAD. The existing detached-HEAD state already shows \u0027New branch here\u0027, so after checkout the developer can get back onto a branch. Warn/confirm because checking out a commit leaves the current branch (and may be refused if the working tree is dirty, in which case show git\u0027s message). Needs a backend command accepting a commit hash plus the API wrapper and menu item; git_switch today takes only a branch name. Do not reuse switch, which expects a branch.\r\n\r\nEvidence:\r\n- src/features/git/HistoryView.tsx:62-76 commit menu offers only New branch / New tag (plus New branch here in detached HEAD); no checkout\r\n- src-tauri/src/commands.rs:394-398 git_switch takes a branch name only\r\n- src/features/git/HistoryView.tsx:68-75 detached-HEAD \u0027New branch here\u0027 already exists\r\n\r\n### 4. Right-click actions on the changed-files list (confirmed)\r\nThe Changes (working-files) list currently has only checkboxes for committing. Add a right-click menu on each file. Proposed actions (assumed, not chosen by the developer - confirm): Stage, Unstage, and Discard changes with a confirmation because it is destructive. This needs backend stage/unstage/discard commands, API wrappers, and wiring into the existing generic GitContextMenu (it resolves targets from data-git-kind, so the change rows need that attribute). Keep the checkbox commit flow working.\r\n\r\nEvidence:\r\n- src/features/git/ChangesView.tsx:78-101 the file list is only labels\u002Bcheckboxes; no context menu and no data-git-kind\r\n- src/features/git/GitContextMenu.tsx:45-47 target resolved from [data-git-kind]\r\n- no stage/unstage/discard commands in src-tauri/src/commands.rs:367-522 or src/api/tauri.ts:104-150\r\n\r\n### 5. Commit closes the Git drawer and offers Sync (confirmed)\r\nOn a successful commit, close the Git drawer (or at least leave the Changes view) instead of only clearing the message box, and offer Sync. Sync already exists as pull-when-upstream then push, but today it is only a Git bar button. Proposal: after commit, close the drawer and present a Sync action (e.g. a toast/button), not an automatic push - confirm whether it should auto-run. Do not change Sync\u0027s pull-then-push behaviour here.\r\n\r\nEvidence:\r\n- src/features/git/ChangesView.tsx:191-199 on success only setMessage(\u0022\u0022) runs; the drawer stays\r\n- src/features/git/GitDrawer.tsx:56-63 the drawer is only closed by its own close/Escape\r\n- src/features/git/GitBar.tsx:140-142 Sync exists only as a Git bar button\r\n- src-tauri/src/git.rs:782-802 sync = pull (when upstream) then push\r\n\r\n### 6. Hakiri: send the tool id with the model so opencode is used (confirmed)\r\nThe model dropdown groups choices by tool, but the option value, the saved setting and the ask request all carry only the bare model identifier; the tool id is dropped before the request leaves the app, and ask sends prompt/system/(model) with no tool field. That fits an opencode model falling back to Claude. Fix: carry and send the tool id alongside the model (e.g. when the developer picks a model from a tool\u0027s group), so Hakiri knows which tool to use. The exact field/format 0.3.2 expects is unknown (see open questions); if Hakiri rejects the extra field, fall back to today\u0027s request. Decide whether to persist tool\u002Bmodel or derive the tool from the chosen list at send time. Apply the same sending path to the merge-conflict prompts. Keep the existing \u0027blank = Hakiri default\u0027 behaviour.\r\n\r\nEvidence:\r\n- src/features/git/ChangesView.tsx:121-127 optgroup label is the tool, but each option value is only the model\r\n- src/features/git/ChangesView.tsx:63-71 pickModel passes only the model to chooseModel\r\n- src/features/hakiri/modelChoices.ts:63-72 groups are display-only; the saved/selected value is the model string\r\n- src-tauri/src/config.rs:226-234 config stores only hakiri.commit_message.model\r\n- src-tauri/src/features/hakiri/generate.rs:330-340 ask params = prompt, system, optional model; no tool field\r\n- src-tauri/src/features/hakiri/models.rs:61-73 the tool id is available from the model listing but unused for sending\r\n\r\n### 7. Hakiri 0.3.2: point at the 0.3.2 executable and verify it really writes text (confirmed)\r\nThere is nothing in this repo to \u0027update to 0.3.2\u0027: no Hakiri/NuGet version is pinned; hakiri.exe is discovered at runtime from HAKIRI_BIN, the app folder, LOCALAPPDATA folders, or PATH. So deploying 0.3.2 means making the app point at the 0.3.2 executable (Hakiri settings -\u003E Browse, or HAKIRI_BIN), not editing a dependency. Separately, the Hakiri tests drive a PowerShell stub, so they prove the protocol, not that real 0.3.2 returns a commit message. Add a real-exe verification on the developer\u0027s machine: with 0.3.2 installed, ask for a commit message and confirm it returns text; and, for an opencode selection, confirm opencode is actually used. This could not be run from the review session; the real-exe run is unverified.\r\n\r\nEvidence:\r\n- src-tauri/src/features/hakiri/resolve.rs:30-66 runtime discovery of hakiri.exe (HAKIRI_BIN, app dir, LOCALAPPDATA, PATH); nothing pinned\r\n- git grep \u0027hakiri\u0027 in src-tauri/Cargo.toml, package.json, vite.config.ts -\u003E no matches\r\n- src-tauri/tests/hakiri.rs:251-261 tests spawn powershell.exe with a stub script\r\n- src-tauri/tests/hakiri.rs:280-286 ready_config stubs hello/setup/ask text\r\n- 0.3.1 appears only as sample JSON in tests (src-tauri/tests/hakiri.rs:1337,1398; src-tauri/tests/hakiri_settings.rs:288)\r\n\r\n## Not part of this\r\n- Changing Pull/Sync to bring in a diverged branch: pull stays fast-forward-only by design; merge is the separate path for divergence.\r\n- Rebase or squash merge strategies: only fast-forward or a merge commit are wanted.\r\n- Conflict resolution for operations other than merge (pull/rebase/checkout conflicts).\r\n- Adding a structured response schema to Hakiri: conflict proposals stay free text with one markdown fence unwrapped.\r\n- Redesigning or reordering the existing commit/tag/branch right-click menus beyond adding the new merge/checkout items.\r\n- Changing the existing blank-model = Hakiri-default behaviour or other unrelated Hakiri settings.\r\n- Inspecting the NuGet package/cache from the review session (access was refused).\r\n- Auto-running Sync on every commit (only \u0027offer Sync\u0027 is in scope until confirmed).\r\n\r\n## Not settled yet (do not treat as fact)\r\n- How does Hakiri 0.3.2\u0027s ask select the tool: a separate tool field (e.g. \u0027opencode\u0027), a combined tool\u002Bmodel string, or inferred from the model name? The contract/package was not reachable from this session.\r\n- What is Hakiri\u0027s NuGet package id (so the contract can be read)?\r\n- Which changed-files right-click actions are actually wanted? Stage/Unstage/Discard-with-confirm is an assumption.\r\n- Should a successful commit auto-run Sync, or only offer it? The conversation assumed \u0027offer\u0027.\r\n- Should the tool id be stored in config alongside the model, or derived from the model listing at send time (keeping the stored setting as the bare model)?\r\n- Should merge be offered for a commit as well as a branch, or branch-only?\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: A right-click in the Git tree offers common Git actions: checking out a commit, and merging a branch or commit into the current branch.\r\n  - Done when: Right-clicking a commit in the Git tree offers an action that checks out that commit.\r\n  - Done when: Right-clicking a commit in the Git tree offers an action that merges it into the current branch.\r\n  - Done when: Right-clicking a branch in the Git tree offers a Merge action.\r\n  - Done when: Choosing any of these actions performs the corresponding Git operation and reports its result.\r\n- **R2**: When a commit succeeds, the Git sidebar closes automatically.\r\n  - Done when: After a successful commit the Git sidebar is closed.\r\n  - Done when: After a failed commit the Git sidebar remains open.\r\n- **R3**: A successful commit offers the developer a sync.\r\n  - Done when: After a successful commit a sync action is offered without the developer having to find the Git bar.\r\n  - Done when: Choosing the offered sync runs the same pull-then-push sync as the existing Sync button.\r\n- **R4**: Right-clicking a file in the Changes (working-files) list offers Stage/Unstage and Discard.\r\n  - Done when: Right-clicking an unstaged changed file offers Stage, and right-clicking a staged file offers Unstage.\r\n  - Done when: Right-clicking a changed file offers Discard, which asks for confirmation before reverting that file\u0027s changes.\r\n  - Done when: Choosing an action updates that file\u0027s state in the list.\r\n- **R5**: The AI tool the developer selects in the Changes view is remembered and sent to Hakiri in the form Hakiri 0.3.2 expects, so selecting opencode makes Hakiri use opencode instead of Claude.\r\n  - Done when: The selected tool is remembered alongside the model and sent to Hakiri in the form its 0.3.2 contract defines, not only as a bare model name.\r\n  - Done when: When the developer selects an opencode model, Hakiri uses opencode rather than Claude.\r\n  - Done when: When the developer selects a Claude model, Hakiri uses Claude.\r\n- **R6**: The app runs against Hakiri 0.3.2, and a real Hakiri 0.3.2 is verified to write output.\r\n  - Done when: The app uses Hakiri 0.3.2 when generating a commit message.\r\n  - Done when: A real Hakiri 0.3.2, not the PowerShell stub, produces a commit message in a verification run.\r\n  - Done when: The way Hakiri 0.3.2 identifies the selected tool is taken from the published package or contract documentation, not assumed.\r\n- **R7**: When a merge leaves conflicted files, the app asks Hakiri to propose a resolution instead of making the developer hand-edit conflict markers.\r\n  - Done when: After a merge that conflicts, the app sends the conflicted file with its conflict markers to Hakiri and asks for a proposed resolution.\r\n  - Done when: The proposed resolution is shown to the developer and is not applied to the working tree until the developer chooses to accept it.\r\n  - Done when: The developer can decline the proposal and resolve the conflict by hand instead.\r\n\r\nNot part of this: Other common Git activities the developer mentioned but did not name; A general redesign of the Git panel beyond the right-click actions and commit behaviour above; Changing Hakiri\u0027s own protocol or behaviour beyond receiving the selected tool in the form its contract defines, running as 0.3.2, and proposing conflict resolutions from the prompts it is sent\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiU3RyZW5ndGhlbiB0aGUgYXBwXHUwMDI3cyBHaXQgc3VwcG9ydCBmb3IgdGhlIGRldmVsb3BlciB1c2luZyB0aGUgR2l0IHBhbmVsLCBhbmQgZml4IEFJIGNvbW1pdC1tZXNzYWdlIGdlbmVyYXRpb24gd2l0aCBIYWtpcmkuIFJpZ2h0LWNsaWNraW5nIGl0ZW1zIGluIHRoZSBHaXQgdHJlZSBvZmZlcnMgY29tbW9uIEdpdCBhY3Rpb25zOiBjaGVja2luZyBvdXQgYSBjb21taXQsIGFuZCBtZXJnaW5nIGEgYnJhbmNoIG9yIGNvbW1pdCBpbnRvIHRoZSBjdXJyZW50IGJyYW5jaCwgd2hlcmUgYSBjb25mbGljdGluZyBtZXJnZSBhc2tzIEhha2lyaSB0byBwcm9wb3NlIGEgcmVzb2x1dGlvbi4gUmlnaHQtY2xpY2tpbmcgYSBmaWxlIGluIHRoZSBDaGFuZ2VzICh3b3JraW5nLWZpbGVzKSBsaXN0IG9mZmVycyBTdGFnZS9VbnN0YWdlIGFuZCBhIGNvbmZpcm1lZCBEaXNjYXJkLiBBIHN1Y2Nlc3NmdWwgY29tbWl0IGNsb3NlcyB0aGUgR2l0IHNpZGViYXIgYW5kIHRoZW4gb2ZmZXJzIGEgc3luYy4gU2VwYXJhdGVseSwgdGhlIEFJIHRvb2wgc2VsZWN0ZWQgaW4gdGhlIENoYW5nZXMgdmlldyAoZm9yIGV4YW1wbGUgb3BlbmNvZGUgcmF0aGVyIHRoYW4gQ2xhdWRlKSBtdXN0IGFjdHVhbGx5IHJlYWNoIEhha2lyaSwgdGhlIGFwcCBtdXN0IHVzZSBIYWtpcmkgMC4zLjIsIGFuZCBhIHJlYWwgMC4zLjIgbXVzdCBiZSB2ZXJpZmllZCB0byB3cml0ZSBvdXRwdXQuIFRvZGF5IHRoZSByaWdodC1jbGljayBtZW51cyBhcmUgbGltaXRlZCwgdGhlcmUgaXMgbm8gbWVyZ2UgY29tbWFuZCwgdGhlIGNoYW5nZWQtZmlsZXMgbGlzdCBoYXMgbm8gcmlnaHQtY2xpY2ssIGEgY29tbWl0IGxlYXZlcyB0aGUgc2lkZWJhciBvcGVuLCBzeW5jIGlzIG9ubHkgYSBzZXBhcmF0ZSBHaXQgYmFyIGJ1dHRvbiwgYW5kIHRoZSBhcHAgc2F2ZXMgYW5kIHNlbmRzIG9ubHkgdGhlIGJhcmUgbW9kZWwgbmFtZSBzbyBIYWtpcmkgY2Fubm90IHRlbGwgd2hpY2ggdG9vbCB0byB1c2UuIFRoZSBkZXZlbG9wZXIgZG9lcyBub3Qga25vdyBIYWtpcmlcdTAwMjdzIHRvb2wgY29udHJhY3QgYW5kIGhhcyBhc2tlZCB0aGF0IGl0IGJlIHJlc29sdmVkIGZyb20gdGhlIHB1Ymxpc2hlZCBOdUdldCBwYWNrYWdlIG9yIHdoZXJldmVyIHRoZSBjb250cmFjdCBpcyBzdG9yZWQuIiwicmVxdWlyZW1lbnRzIjpbeyJpZCI6IlIxIiwidGV4dCI6IkEgcmlnaHQtY2xpY2sgaW4gdGhlIEdpdCB0cmVlIG9mZmVycyBjb21tb24gR2l0IGFjdGlvbnM6IGNoZWNraW5nIG91dCBhIGNvbW1pdCwgYW5kIG1lcmdpbmcgYSBicmFuY2ggb3IgY29tbWl0IGludG8gdGhlIGN1cnJlbnQgYnJhbmNoLiIsImFjY2VwdGFuY2UiOlsiUmlnaHQtY2xpY2tpbmcgYSBjb21taXQgaW4gdGhlIEdpdCB0cmVlIG9mZmVycyBhbiBhY3Rpb24gdGhhdCBjaGVja3Mgb3V0IHRoYXQgY29tbWl0LiIsIlJpZ2h0LWNsaWNraW5nIGEgY29tbWl0IGluIHRoZSBHaXQgdHJlZSBvZmZlcnMgYW4gYWN0aW9uIHRoYXQgbWVyZ2VzIGl0IGludG8gdGhlIGN1cnJlbnQgYnJhbmNoLiIsIlJpZ2h0LWNsaWNraW5nIGEgYnJhbmNoIGluIHRoZSBHaXQgdHJlZSBvZmZlcnMgYSBNZXJnZSBhY3Rpb24uIiwiQ2hvb3NpbmcgYW55IG9mIHRoZXNlIGFjdGlvbnMgcGVyZm9ybXMgdGhlIGNvcnJlc3BvbmRpbmcgR2l0IG9wZXJhdGlvbiBhbmQgcmVwb3J0cyBpdHMgcmVzdWx0LiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIGNhbGxlZCB0aGUgR2l0IHN1cHBvcnQgd2VhayBhbmQgbmFtZWQgY2hlY2tvdXQgYW5kIG1lcmdlIGFzIGNvbW1vbiBhY3Rpdml0aWVzIHRoYXQgYXJlIG1pc3NpbmcsIHRoZW4gc2FpZCBcdTAwMjdkbyBhbGxcdTAwMjcgdG8gdGhlIHByb3Bvc2VkIHNldDogY2hlY2sgb3V0IGEgY29tbWl0LCBtZXJnZSBhIGJyYW5jaCBvciBjb21taXQgaW50byB0aGUgY3VycmVudCBicmFuY2gsIGFuZCBhZGQgcmlnaHQtY2xpY2sgYWN0aW9ucyBvbiB0aGUgY2hhbmdlZC1maWxlcyBsaXN0LiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkFuIGFjdGlvbiB0aGF0IGRvZXMgbm90IGFwcGx5IHRvIHRoZSByaWdodC1jbGlja2VkIGl0ZW0gaXMgbm90IG9mZmVyZWQuIiwiQSBjaGVja291dCBvciBtZXJnZSB0aGF0IGZhaWxzIHNob3dzIGFuIGVycm9yIGFuZCBsZWF2ZXMgdGhlIGN1cnJlbnQgYnJhbmNoIGFuZCB3b3JraW5nIHRyZWUgYXMgdGhleSB3ZXJlLiJdLCJwaXRmYWxscyI6WyJBIG1lcmdlIG9mIGEgZGl2ZXJnZWQgYnJhbmNoIG11c3QgY29tcGxldGUgcmF0aGVyIHRoYW4gYmVpbmcgcmVmdXNlZCB0aGUgd2F5IHRoZSBmYXN0LWZvcndhcmQtb25seSBwdWxsIGlzLiIsIkEgbWVyZ2UgdGhhdCBoaXRzIGNvbmZsaWN0cyBtdXN0IHN0b3AgaW4gYSBjb25mbGljdGVkIHN0YXRlIGFuZCBhc2sgSGFraXJpIGZvciBhIHByb3Bvc2VkIHJlc29sdXRpb24gcmF0aGVyIHRoYW4gYWJvcnRpbmcgb3IgYXBwZWFyaW5nIHRvIHN1Y2NlZWQuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjIiLCJ0ZXh0IjoiV2hlbiBhIGNvbW1pdCBzdWNjZWVkcywgdGhlIEdpdCBzaWRlYmFyIGNsb3NlcyBhdXRvbWF0aWNhbGx5LiIsImFjY2VwdGFuY2UiOlsiQWZ0ZXIgYSBzdWNjZXNzZnVsIGNvbW1pdCB0aGUgR2l0IHNpZGViYXIgaXMgY2xvc2VkLiIsIkFmdGVyIGEgZmFpbGVkIGNvbW1pdCB0aGUgR2l0IHNpZGViYXIgcmVtYWlucyBvcGVuLiJdLCJyYXRpb25hbGUiOiJDb21taXR0aW5nIGN1cnJlbnRseSBsZWF2ZXMgdGhlIEdpdCBwYW5lbCBvcGVuOyB0aGUgZGV2ZWxvcGVyIHdhbnRzIHRoZSBzaWRlYmFyIHRvIGNsb3NlIGFmdGVyIGEgc3VjY2Vzc2Z1bCBjb21taXQuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiVGhlIHNpZGViYXIgZG9lcyBub3QgY2xvc2UgdW5sZXNzIHRoZSBjb21taXQgYWN0dWFsbHkgc3VjY2VlZHMuIiwiVGhlIGRldmVsb3BlciBjYW4gc3RpbGwgdGVsbCB0aGF0IHRoZSBjb21taXQgc3VjY2VlZGVkIGFmdGVyIHRoZSBzaWRlYmFyIGhhcyBjbG9zZWQuIl0sInBpdGZhbGxzIjpbIkEgZmFpbGVkIGNvbW1pdCBtdXN0IG5vdCBiZSBwcmVzZW50ZWQgYXMgc3VjY2VzcyBieSBjbG9zaW5nIHRoZSBzaWRlYmFyLiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlIzIiwidGV4dCI6IkEgc3VjY2Vzc2Z1bCBjb21taXQgb2ZmZXJzIHRoZSBkZXZlbG9wZXIgYSBzeW5jLiIsImFjY2VwdGFuY2UiOlsiQWZ0ZXIgYSBzdWNjZXNzZnVsIGNvbW1pdCBhIHN5bmMgYWN0aW9uIGlzIG9mZmVyZWQgd2l0aG91dCB0aGUgZGV2ZWxvcGVyIGhhdmluZyB0byBmaW5kIHRoZSBHaXQgYmFyLiIsIkNob29zaW5nIHRoZSBvZmZlcmVkIHN5bmMgcnVucyB0aGUgc2FtZSBwdWxsLXRoZW4tcHVzaCBzeW5jIGFzIHRoZSBleGlzdGluZyBTeW5jIGJ1dHRvbi4iXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBzYXlzIGNvbW1pdHRpbmcgZG9lcyBub3Qgb2ZmZXIgYSBzeW5jOyBzeW5jIGN1cnJlbnRseSBleGlzdHMgb25seSBhcyBhIHNlcGFyYXRlIEdpdCBiYXIgYnV0dG9uLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIklmIHRoZSBkZXZlbG9wZXIgZG9lcyBub3QgY2hvb3NlIHN5bmMsIHRoZSBjb21taXQgcmVtYWlucyBhbmQgbm8gc3luYyBoYXBwZW5zLiIsIklmIHN5bmMgZmFpbHMsIHRoZSBjb21taXQgcmVtYWlucyBhbmQgdGhlIGZhaWx1cmUgaXMgcmVwb3J0ZWQuIl0sInBpdGZhbGxzIjpbIkEgZmFpbGVkIHN5bmMgbXVzdCBub3QgdW5kbyBvciBoaWRlIHRoZSBjb21taXQuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjQiLCJ0ZXh0IjoiUmlnaHQtY2xpY2tpbmcgYSBmaWxlIGluIHRoZSBDaGFuZ2VzICh3b3JraW5nLWZpbGVzKSBsaXN0IG9mZmVycyBTdGFnZS9VbnN0YWdlIGFuZCBEaXNjYXJkLiIsImFjY2VwdGFuY2UiOlsiUmlnaHQtY2xpY2tpbmcgYW4gdW5zdGFnZWQgY2hhbmdlZCBmaWxlIG9mZmVycyBTdGFnZSwgYW5kIHJpZ2h0LWNsaWNraW5nIGEgc3RhZ2VkIGZpbGUgb2ZmZXJzIFVuc3RhZ2UuIiwiUmlnaHQtY2xpY2tpbmcgYSBjaGFuZ2VkIGZpbGUgb2ZmZXJzIERpc2NhcmQsIHdoaWNoIGFza3MgZm9yIGNvbmZpcm1hdGlvbiBiZWZvcmUgcmV2ZXJ0aW5nIHRoYXQgZmlsZVx1MDAyN3MgY2hhbmdlcy4iLCJDaG9vc2luZyBhbiBhY3Rpb24gdXBkYXRlcyB0aGF0IGZpbGVcdTAwMjdzIHN0YXRlIGluIHRoZSBsaXN0LiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHNhaWQgXHUwMDI3ZG8gYWxsXHUwMDI3IHRvIHRoZSBwcm9wb3NlZCByaWdodC1jbGljayBhY3Rpb25zIG9uIHRoZSBjaGFuZ2VkLWZpbGVzIGxpc3QsIHdoaWNoIHRvZGF5IGhhcyBubyByaWdodC1jbGljayBhdCBhbGwgYW5kIG9ubHkgdXNlcyBjaGVja2JveGVzIGZvciBjb21taXQuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiRGlzY2FyZCBkb2VzIG5vdCBjaGFuZ2UgdGhlIGZpbGUgdW5sZXNzIHRoZSBkZXZlbG9wZXIgY29uZmlybXMuIiwiQW4gYWN0aW9uIHRoYXQgZG9lcyBub3QgYXBwbHkgdG8gdGhlIGZpbGVcdTAwMjdzIGN1cnJlbnQgc3RhdGUgaXMgbm90IG9mZmVyZWQuIl0sInBpdGZhbGxzIjpbIkRpc2NhcmQgbXVzdCBub3Qgc2lsZW50bHkgdGhyb3cgYXdheSBjaGFuZ2VzIHdpdGhvdXQgY29uZmlybWF0aW9uLiIsIlN0YWdpbmcgb3IgdW5zdGFnaW5nIG9uZSBmaWxlIG11c3Qgbm90IGNoYW5nZSB0aGUgc3RhdGUgb2Ygb3RoZXIgZmlsZXMuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjUiLCJ0ZXh0IjoiVGhlIEFJIHRvb2wgdGhlIGRldmVsb3BlciBzZWxlY3RzIGluIHRoZSBDaGFuZ2VzIHZpZXcgaXMgcmVtZW1iZXJlZCBhbmQgc2VudCB0byBIYWtpcmkgaW4gdGhlIGZvcm0gSGFraXJpIDAuMy4yIGV4cGVjdHMsIHNvIHNlbGVjdGluZyBvcGVuY29kZSBtYWtlcyBIYWtpcmkgdXNlIG9wZW5jb2RlIGluc3RlYWQgb2YgQ2xhdWRlLiIsImFjY2VwdGFuY2UiOlsiVGhlIHNlbGVjdGVkIHRvb2wgaXMgcmVtZW1iZXJlZCBhbG9uZ3NpZGUgdGhlIG1vZGVsIGFuZCBzZW50IHRvIEhha2lyaSBpbiB0aGUgZm9ybSBpdHMgMC4zLjIgY29udHJhY3QgZGVmaW5lcywgbm90IG9ubHkgYXMgYSBiYXJlIG1vZGVsIG5hbWUuIiwiV2hlbiB0aGUgZGV2ZWxvcGVyIHNlbGVjdHMgYW4gb3BlbmNvZGUgbW9kZWwsIEhha2lyaSB1c2VzIG9wZW5jb2RlIHJhdGhlciB0aGFuIENsYXVkZS4iLCJXaGVuIHRoZSBkZXZlbG9wZXIgc2VsZWN0cyBhIENsYXVkZSBtb2RlbCwgSGFraXJpIHVzZXMgQ2xhdWRlLiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHJlcG9ydGVkIHRoYXQgc3dpdGNoaW5nIHRvIG9wZW5jb2RlIG1ha2VzIEhha2lyaSB0aGluayBpdCBpcyB0YWxraW5nIHRvIENsYXVkZTsgdGhlIGFwcCBncm91cHMgbW9kZWxzIGJ5IHRvb2wgZm9yIGRpc3BsYXkgYnV0IHNhdmVzIGFuZCBzZW5kcyBvbmx5IHRoZSBiYXJlIG1vZGVsIG5hbWUsIG5ldmVyIHRoZSB0b29sLCBzbyBIYWtpcmkgaGFzIG5vIHdheSB0byBrbm93IHdoaWNoIHRvb2wgdG8gdXNlLiBUaGUgZGV2ZWxvcGVyIGRvZXMgbm90IGtub3cgdGhlIGV4YWN0IGNvbnRyYWN0IGFuZCBoYXMgZGVsZWdhdGVkIHJlY292ZXJpbmcgaXQgdG8gdGhlIGFzc2lzdGFudCBmcm9tIHRoZSBwdWJsaXNoZWQgcGFja2FnZSBvciBzdG9yZWQgY29udHJhY3QuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQ2hhbmdpbmcgdGhlIG1vZGVsIHdpdGhpbiB0aGUgc2FtZSB0b29sIGtlZXBzIHRoZSB0b29sIHRoYXQgd2FzIHNlbGVjdGVkLiIsIklmIEhha2lyaVx1MDAyN3MgY29udHJhY3QgbmFtZXMgdGhlIHRvb2wgZmllbGQgZGlmZmVyZW50bHkgZnJvbSB3aGF0IHRoZSBhcHAgYXNzdW1lcywgdGhlIGFwcCBmb2xsb3dzIHRoZSBjb250cmFjdCByYXRoZXIgdGhhbiBhIGd1ZXNzZWQgZmllbGQgbmFtZS4iXSwicGl0ZmFsbHMiOlsiU2VsZWN0aW5nIGEgdG9vbCBtdXN0IG5vdCBiZSBsb3N0IHdoZW4gdGhlIG1vZGVsIGlzIGNob3NlbiwgbGVhdmluZyBIYWtpcmkgdG8gZGVmYXVsdCB0byBDbGF1ZGUuIiwiVGhlIGFwcCBtdXN0IG5vdCBhZGQgYSB0b29sIGZpZWxkIHRoYXQgcmVhbCAwLjMuMiByZWplY3RzIGFuZCB0aGVuIGZhbGwgYmFjayB0byBzZW5kaW5nIG9ubHkgdGhlIG1vZGVsLCBiZWNhdXNlIG9wZW5jb2RlIHdvdWxkIHN0aWxsIGJlIHRyZWF0ZWQgYXMgQ2xhdWRlLiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI2IiwidGV4dCI6IlRoZSBhcHAgcnVucyBhZ2FpbnN0IEhha2lyaSAwLjMuMiwgYW5kIGEgcmVhbCBIYWtpcmkgMC4zLjIgaXMgdmVyaWZpZWQgdG8gd3JpdGUgb3V0cHV0LiIsImFjY2VwdGFuY2UiOlsiVGhlIGFwcCB1c2VzIEhha2lyaSAwLjMuMiB3aGVuIGdlbmVyYXRpbmcgYSBjb21taXQgbWVzc2FnZS4iLCJBIHJlYWwgSGFraXJpIDAuMy4yLCBub3QgdGhlIFBvd2VyU2hlbGwgc3R1YiwgcHJvZHVjZXMgYSBjb21taXQgbWVzc2FnZSBpbiBhIHZlcmlmaWNhdGlvbiBydW4uIiwiVGhlIHdheSBIYWtpcmkgMC4zLjIgaWRlbnRpZmllcyB0aGUgc2VsZWN0ZWQgdG9vbCBpcyB0YWtlbiBmcm9tIHRoZSBwdWJsaXNoZWQgcGFja2FnZSBvciBjb250cmFjdCBkb2N1bWVudGF0aW9uLCBub3QgYXNzdW1lZC4iXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBkZXBsb3llZCB2ZXJzaW9uIDAuMy4yIHRvIE51R2V0LCBhc2tlZCB0byB1cGRhdGUgdG8gaXQsIGFuZCBhc2tlZCB0byBlbnN1cmUgaXQgaXMgdGVzdGVkIGJ5IGFjdHVhbGx5IGdldHRpbmcgaXQgdG8gd3JpdGUgc29tZXRoaW5nLiBUaGUgZGV2ZWxvcGVyIGRvZXMgbm90IGtub3cgdGhlIHRvb2wgY29udHJhY3QgZWl0aGVyIGFuZCBhc2tlZCB0aGF0IGl0IGJlIHJlc29sdmVkIGZyb20gdGhlIE51R2V0IHBhY2thZ2Ugb3Igd2hlcmV2ZXIgdGhlIGNvbnRyYWN0IGlzIHN0b3JlZC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJUaGUgZGV2ZWxvcGVyIGNhbiBwb2ludCB0aGUgYXBwIGF0IHRoZSAwLjMuMiBleGVjdXRhYmxlIHRocm91Z2ggSGFraXJpIHNldHRpbmdzLiIsIklmIHRoZSBwdWJsaXNoZWQgcGFja2FnZSBvciBjb250cmFjdCBjYW5ub3QgYmUgZm91bmQsIHRoZSBhcHAgc3RpbGwgcnVucyBhZ2FpbnN0IHRoZSBpbnN0YWxsZWQgMC4zLjIgYW5kIHRoZSBtaXNzaW5nIGNvbnRyYWN0IGlzIHJlcG9ydGVkIHRvIHRoZSBkZXZlbG9wZXIuIl0sInBpdGZhbGxzIjpbIlRoZSBleGlzdGluZyBQb3dlclNoZWxsIHN0dWIgdGVzdHMgb25seSBwcm92ZSB0aGUgcHJvdG9jb2w7IHRoZSB2ZXJpZmljYXRpb24gbXVzdCB1c2UgdGhlIHJlYWwgMC4zLjIgZXhlY3V0YWJsZS4iLCJUaGUgcmVhbCAwLjMuMiB2ZXJpZmljYXRpb24gbXVzdCBydW4gc29tZXdoZXJlIGl0IGNhbiBhY3R1YWxseSBiZSBpbnN0YWxsZWQgYW5kIGV4ZWN1dGVkLCBub3Qgb25seSB0aHJvdWdoIHRoZSBzdHViLiJdLCJydWxlcyI6W10sImZhY3RzIjpbeyJzdWJqZWN0IjoiSGFraXJpIiwiYXR0cmlidXRlIjoidmVyc2lvbiIsIm9wIjoiZXF1YWxzIiwidmFsdWUiOiIwLjMuMiIsInVuaXQiOiIiLCJzY29wZSI6IiJ9XX0seyJpZCI6IlI3IiwidGV4dCI6IldoZW4gYSBtZXJnZSBsZWF2ZXMgY29uZmxpY3RlZCBmaWxlcywgdGhlIGFwcCBhc2tzIEhha2lyaSB0byBwcm9wb3NlIGEgcmVzb2x1dGlvbiBpbnN0ZWFkIG9mIG1ha2luZyB0aGUgZGV2ZWxvcGVyIGhhbmQtZWRpdCBjb25mbGljdCBtYXJrZXJzLiIsImFjY2VwdGFuY2UiOlsiQWZ0ZXIgYSBtZXJnZSB0aGF0IGNvbmZsaWN0cywgdGhlIGFwcCBzZW5kcyB0aGUgY29uZmxpY3RlZCBmaWxlIHdpdGggaXRzIGNvbmZsaWN0IG1hcmtlcnMgdG8gSGFraXJpIGFuZCBhc2tzIGZvciBhIHByb3Bvc2VkIHJlc29sdXRpb24uIiwiVGhlIHByb3Bvc2VkIHJlc29sdXRpb24gaXMgc2hvd24gdG8gdGhlIGRldmVsb3BlciBhbmQgaXMgbm90IGFwcGxpZWQgdG8gdGhlIHdvcmtpbmcgdHJlZSB1bnRpbCB0aGUgZGV2ZWxvcGVyIGNob29zZXMgdG8gYWNjZXB0IGl0LiIsIlRoZSBkZXZlbG9wZXIgY2FuIGRlY2xpbmUgdGhlIHByb3Bvc2FsIGFuZCByZXNvbHZlIHRoZSBjb25mbGljdCBieSBoYW5kIGluc3RlYWQuIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgYW5zd2VyZWQgdGhlIG1lcmdlLWNvbmZsaWN0IHF1ZXN0aW9uIHdpdGggXHUwMDI3QXNrIEhha2lyaSB0byBwcm9wb3NlIGEgcmVzb2x1dGlvblx1MDAyNywgc28gYSBjb25mbGljdGluZyBtZXJnZSBtdXN0IGxlYWQgdG8gYSBIYWtpcmkgcHJvcG9zYWwgcmF0aGVyIHRoYW4gb25seSBhIGNvbmZsaWN0IG1lc3NhZ2UuIFRvZGF5IGNvbmZsaWN0ZWQgZmlsZXMgYXJlIGRldGVjdGVkIGFuZCB0aGUgY29tbWl0IGlzIGJsb2NrZWQgd2l0aCBcdTAwMjdSZXNvbHZlIGl0IGluIHRoZSBDb25zb2xlIHRhYiBmaXJzdFx1MDAyNywgc28gdGhlcmUgaXMgbm8gaW4tYXBwIHJlc29sdXRpb24uIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQSBtZXJnZSB0aGF0IGNvbXBsZXRlcyB3aXRob3V0IGNvbmZsaWN0cyBkb2VzIG5vdCBhc2sgSGFraXJpIGZvciBhIHJlc29sdXRpb24uIiwiSWYgSGFraXJpIGNhbm5vdCBwcm9wb3NlIGEgcmVzb2x1dGlvbiwgdGhlIGNvbmZsaWN0IHJlbWFpbnMgYW5kIHRoZSBkZXZlbG9wZXIgY2FuIHN0aWxsIHJlc29sdmUgaXQgYnkgaGFuZC4iLCJOb3RoaW5nIGlzIGNvbW1pdHRlZCBhcyBwYXJ0IG9mIHByb3Bvc2luZyBvciBhY2NlcHRpbmcgYSByZXNvbHV0aW9uLiJdLCJwaXRmYWxscyI6WyJBIHByb3Bvc2VkIHJlc29sdXRpb24gbXVzdCBub3QgYmUgd3JpdHRlbiBpbnRvIHRoZSB3b3JraW5nIHRyZWUgd2l0aG91dCB0aGUgZGV2ZWxvcGVyXHUwMDI3cyBhY2NlcHRhbmNlLiIsIkEgY29uZmxpY3QgdGhhdCBIYWtpcmkgcmVzb2x2ZXMgbXVzdCBub3QgYmUgaGlkZGVuIGZyb20gdGhlIGRldmVsb3BlciBhcyBpZiB0aGUgbWVyZ2UgaGFkIHN1Y2NlZWRlZCBjbGVhbmx5LiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX1dLCJxdWVzdGlvbnMiOltdLCJjb3ZlcmFnZSI6W3sidG9waWMiOiJ1c2VycyIsInN0YXR1cyI6ImFuc3dlcmVkIiwibm90ZSI6IlRoZSBwZW9wbGUgdXNpbmcgdGhlIEdpdCBwYW5lbCBhbmQgSGFraXJpOiBkZXZlbG9wZXJzIHdvcmtpbmcgb24gdGhlaXIgb3duIHJlcG9zaXRvcnk7IG5vIHNlcGFyYXRlIHJvbGVzIHdlcmUgZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJkYXRhIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiTm8gbmV3IHN0b3JlZCBkYXRhIGJleW9uZCB0aGUgc2VsZWN0ZWQgQUkgdG9vbCByZW1lbWJlcmVkIGFsb25nc2lkZSB0aGUgbW9kZWw7IHRoZSBHaXQgZmVhdHVyZSBvcGVyYXRlcyBvbiB0aGUgcmVwb3NpdG9yeVx1MDAyN3MgZXhpc3RpbmcgYnJhbmNoZXMgYW5kIGNvbW1pdHMuIn0seyJ0b3BpYyI6InBlcm1pc3Npb25zIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiTm8gcmVjb3JkLWxldmVsIHBlcm1pc3Npb25zOyBvcGVyYXRpb25zIHJ1biB3aXRoIHRoZSB1c2VyXHUwMDI3cyBleGlzdGluZyByZXBvc2l0b3J5IGFjY2Vzcy4ifSx7InRvcGljIjoidmFsaWRhdGlvbiIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiTWVyZ2UgY29uZmxpY3RzIGFyZSBub3cgaGFuZGxlZCBieSBhc2tpbmcgSGFraXJpIGZvciBhIHByb3Bvc2VkIHJlc29sdXRpb247IHN0aWxsIG9wZW4gaXMgd2hhdCB0aGUgcGVyc29uIHNlZXMgd2hlbiBhbiBhY3Rpb24gaXMgdW5hdmFpbGFibGUgb3IgdGhlIGlucHV0IGlzIGludmFsaWQuIn0seyJ0b3BpYyI6InN0YXRlcyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiQ29tbWl0IHN1Y2Nlc3MgY2xvc2luZyB0aGUgc2lkZWJhciBhbmQgb2ZmZXJpbmcgc3luYyBpcyBhZ3JlZWQsIGFuZCBhIGNvbmZsaWN0ZWQgbWVyZ2UgbXVzdCBzaG93IGEgY29uZmxpY3RlZCBzdGF0ZSBwbHVzIHRoZSBIYWtpcmkgcHJvcG9zYWw7IGxvYWRpbmcsIGVtcHR5IGFuZCBlcnJvciBzdGF0ZXMgZm9yIHRoZSBuZXcgdHJlZSBhbmQgY2hhbmdlZC1maWxlcyBhY3Rpb25zIGFyZSBzdGlsbCBub3QgYWdyZWVkLiJ9LHsidG9waWMiOiJkdXBsaWNhdGVzIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJOb3QgZGlzY3Vzc2VkOiByZXBlYXRlZCBjbGlja3Mgb3IgdHdvIEdpdCBvcGVyYXRpb25zIHJ1bm5pbmcgYXQgb25jZSBhcmUgbm90IGNvdmVyZWQuIn0seyJ0b3BpYyI6InZvbHVtZSIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6Ik5vIG5ldyBsaXN0LCBzZWFyY2ggb3IgcGFnaW5nOyB0aGUgZXhpc3RpbmcgR2l0IHRyZWUgaXMgdXNlZCBhcyBpcy4ifSx7InRvcGljIjoiZGVsZXRpb24iLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IkRpc2NhcmQgdGhyb3dzIGF3YXkgdW5jb21taXR0ZWQgY2hhbmdlcyBhbmQgd2hldGhlciB0aGF0IGlzIHJlY292ZXJhYmxlIHdhcyBub3QgZGlzY3Vzc2VkOyBleGlzdGluZyBicmFuY2ggYW5kIHRhZyBkZWxldGlvbiBpcyB1bmNoYW5nZWQuIn0seyJ0b3BpYyI6InByaXZhY3kiLCJzdGF0dXMiOiJub3QtYXBwbGljYWJsZSIsIm5vdGUiOiJObyBwZXJzb25hbCBvciBzZW5zaXRpdmUgZGF0YSBiZXlvbmQgd2hhdCB0aGUgcmVwb3NpdG9yeSBhbHJlYWR5IGNvbnRhaW5zLiJ9LHsidG9waWMiOiJxdWFsaXR5Iiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJTZWN1cml0eSwgYWNjZXNzaWJpbGl0eSBhbmQgcGVyZm9ybWFuY2Ugb2YgdGhlIG5ldyBhY3Rpb25zIHdlcmUgbm90IGRpc2N1c3NlZDsgY29tbWl0LW1lc3NhZ2UgYW5kIGNvbmZsaWN0LXJlc29sdXRpb24gcmVsaWFiaWxpdHkgcmVzdCBvbiByZWNvdmVyaW5nIEhha2lyaVx1MDAyN3MgY29udHJhY3QgYW5kIHZlcmlmeWluZyBhIHJlYWwgSGFraXJpIDAuMy4yLiJ9XSwiYXNzdW1wdGlvbnMiOlsiQ2hlY2tvdXQgbWVhbnMgY2hlY2tpbmcgb3V0IGEgY29tbWl0LCBiZWNhdXNlIGNoZWNraW5nIG91dCBhIGJyYW5jaCBhbHJlYWR5IGV4aXN0cyBhcyBTd2l0Y2guIiwiTWVyZ2UgbWVhbnMgbWVyZ2luZyBhIGJyYW5jaCBvciBhIGNvbW1pdCBpbnRvIHRoZSBjdXJyZW50IGJyYW5jaC4iLCJBIG1lcmdlIGZhc3QtZm9yd2FyZHMgd2hlbiBpdCBjYW4gYW5kIG1ha2VzIGEgbWVyZ2UgY29tbWl0IHdoZW4gdGhlIGhpc3RvcmllcyBkaXZlcmdlZC4iLCJUaGUgc3luYyBvZmZlcmVkIGFmdGVyIGEgY29tbWl0IGlzIHRoZSBleGlzdGluZyBwdWxsLXRoZW4tcHVzaCBzeW5jLiIsIkRpc2NhcmQgcmV2ZXJ0cyB0aGUgZmlsZVx1MDAyN3Mgd29ya2luZy10cmVlIGNoYW5nZXMgYW5kIGFza3MgZm9yIGNvbmZpcm1hdGlvbiBmaXJzdCwgYWdyZWVkIHRocm91Z2ggXHUwMDI3ZG8gYWxsXHUwMDI3IG9mIHRoZSBwcm9wb3NhbC4iLCJUaGUgc2VsZWN0ZWQgQUkgdG9vbCBpcyByZW1lbWJlcmVkIGFzIHBhcnQgb2YgdGhlIG1vZGVsIHNlbGVjdGlvbiBhbmQgaWRlbnRpZmllZCB0byBIYWtpcmkgdXNpbmcgdGhlIG1lY2hhbmlzbSBpdHMgMC4zLjIgY29udHJhY3QgZGVmaW5lcy4iLCJUaGUgZGV2ZWxvcGVyIGhhcyBkZWxlZ2F0ZWQgZGV0ZXJtaW5pbmcgaG93IEhha2lyaSAwLjMuMiBpZGVudGlmaWVzIHRoZSBzZWxlY3RlZCB0b29sIHRvIHRoZSBhc3Npc3RhbnQ7IGl0IHdpbGwgYmUgdGFrZW4gZnJvbSB0aGUgcHVibGlzaGVkIE51R2V0IHBhY2thZ2Ugb3Igc3RvcmVkIGNvbnRyYWN0IHJhdGhlciB0aGFuIGFza2VkIG9mIHRoZSBkZXZlbG9wZXIuIiwiVGhlIGNvbmZsaWN0IHByb3Bvc2FsIGlzIHJlcXVlc3RlZCBwZXIgY29uZmxpY3RlZCBmaWxlIHRocm91Z2ggdGhlIGV4aXN0aW5nIGFzayBjYWxsIHdpdGggYW4gYXBwLXN1cHBsaWVkIHN5c3RlbSBwcm9tcHQsIGFuZCBIYWtpcmkgcmV0dXJucyB0aGUgd2hvbGUgcmVzb2x2ZWQgZmlsZSBhcyBmcmVlIHRleHQsIHVud3JhcHBlZCBmcm9tIGEgc2luZ2xlIGZlbmNlIGFzIHRoZSBjb21taXQtbWVzc2FnZSByZXBseSBpcy4iXSwicm9sZXMiOlsiQXBwIHVzZXIgd29ya2luZyBvbiBhIEdpdCByZXBvc2l0b3J5OiBjaGVja3Mgb3V0IGNvbW1pdHMsIG1lcmdlcyBicmFuY2hlcywgcmVzb2x2ZXMgbWVyZ2UgY29uZmxpY3RzIHdpdGggSGFraXJpXHUwMDI3cyBoZWxwLCBzdGFnZXMgYW5kIGRpc2NhcmRzIGNoYW5nZWQgZmlsZXMsIGNvbW1pdHMgY2hhbmdlcyBhbmQgc3luY3MgZnJvbSB0aGUgR2l0IHBhbmVsOyBhbHNvIGNob29zZXMgd2hpY2ggQUkgdG9vbCBIYWtpcmkgdXNlcy4iXSwib3V0T2ZTY29wZSI6WyJPdGhlciBjb21tb24gR2l0IGFjdGl2aXRpZXMgdGhlIGRldmVsb3BlciBtZW50aW9uZWQgYnV0IGRpZCBub3QgbmFtZSIsIkEgZ2VuZXJhbCByZWRlc2lnbiBvZiB0aGUgR2l0IHBhbmVsIGJleW9uZCB0aGUgcmlnaHQtY2xpY2sgYWN0aW9ucyBhbmQgY29tbWl0IGJlaGF2aW91ciBhYm92ZSIsIkNoYW5naW5nIEhha2lyaVx1MDAyN3Mgb3duIHByb3RvY29sIG9yIGJlaGF2aW91ciBiZXlvbmQgcmVjZWl2aW5nIHRoZSBzZWxlY3RlZCB0b29sIGluIHRoZSBmb3JtIGl0cyBjb250cmFjdCBkZWZpbmVzLCBydW5uaW5nIGFzIDAuMy4yLCBhbmQgcHJvcG9zaW5nIGNvbmZsaWN0IHJlc29sdXRpb25zIGZyb20gdGhlIHByb21wdHMgaXQgaXMgc2VudCJdLCJub25GdW5jdGlvbmFsIjpbXSwicmlza3MiOlsiVGhlIGRldmVsb3BlciBoYXMgbm90IG5hbWVkIGV4YWN0bHkgd2hpY2ggR2l0IHRyZWUgaXRlbXMgc2hvdWxkIG9mZmVyIHdoaWNoIGFjdGlvbnMsIHNvIHRoZSBwcmVjaXNlIG1lbnUgY29udGVudHMgYXJlIG9ubHkgcGFydGx5IGFncmVlZC4iLCJIb3cgdGhlIHByb3Bvc2VkIGNvbmZsaWN0IHJlc29sdXRpb24gaXMgcHJlc2VudGVkIGFuZCBhcHBsaWVkIChhY2NlcHQsIGVkaXQsIHJlamVjdCkgYW5kIHdoZXRoZXIgaXQgaXMgcmVxdWVzdGVkIHBlciBjb25mbGljdGVkIGZpbGUgaXMgbm90IHlldCBjb25maXJtZWQgYnkgdGhlIGRldmVsb3Blci4iLCJXaXRoIHRoZSBzaWRlYmFyIGNsb3Npbmcgb24gc3VjY2Vzcywgd2hlcmUgdGhlIHN5bmMgb2ZmZXIgYXBwZWFycyBpcyBub3QgeWV0IGFncmVlZC4iLCJUaGlzIHJlcG8gZG9lcyBub3QgcGluIGEgSGFraXJpIG9yIE51R2V0IHZlcnNpb247IGl0IHJlc29sdmVzIHdoYXRldmVyIGhha2lyaS5leGUgaXMgaW5zdGFsbGVkLCBzbyBcdTAwMjd1cGRhdGUgdG8gMC4zLjJcdTAwMjcgaXMgYW4gZW52aXJvbm1lbnQgY2hhbmdlIHJhdGhlciB0aGFuIGEgY29kZSBjaGFuZ2UgaGVyZS4iLCJUaGUgZGV2ZWxvcGVyIGRvZXMgbm90IGtub3cgaG93IEhha2lyaSAwLjMuMiBpZGVudGlmaWVzIHRoZSBzZWxlY3RlZCB0b29sIGFuZCBoYXMgZGVsZWdhdGVkIGZpbmRpbmcgb3V0IHRvIHRoZSBhc3Npc3RhbnQgZnJvbSB0aGUgcHVibGlzaGVkIHBhY2thZ2Ugb3Igc3RvcmVkIGNvbnRyYWN0OyB0aGlzIHNlc3Npb24gY291bGQgbm90IHJlYWQgdGhlIE51R2V0IGNhY2hlLCBzbyB0aGUgY29udHJhY3Qgc3RpbGwgaGFzIHRvIGJlIHJlY292ZXJlZCwgYW5kIGl0IGFsc28gZ292ZXJucyB0aGUgY29uZmxpY3QtcmVzb2x1dGlvbiBwcm9tcHRzLiIsIklmIEhha2lyaVx1MDAyN3MgY29udHJhY3QgcHJvdmlkZXMgbm8gd2F5IHRvIGlkZW50aWZ5IHRoZSB0b29sLCB0aGUgcHJvcG9zZWQgYXBwLXNpZGUgd29ya2Fyb3VuZCAoc2VuZGluZyB0aGUgdG9vbCBpZCBhbG9uZ3NpZGUgdGhlIG1vZGVsIHdpdGggZmFsbGJhY2sgdG8gdG9kYXlcdTAwMjdzIGJlaGF2aW91cikgaXMgdW5jb25maXJtZWQgYW5kIG1heSBub3QgbWFrZSBvcGVuY29kZSB3b3JrLiIsIlRoZSBleGlzdGluZyBIYWtpcmkgdGVzdHMgZHJpdmUgYSBQb3dlclNoZWxsIHN0dWIsIHNvIHByb3ZpbmcgcmVhbCAwLjMuMiB3cml0ZXMgb3V0cHV0IG11c3QgYmUgZG9uZSBvbiB0aGUgZGV2ZWxvcGVyXHUwMDI3cyBtYWNoaW5lLiJdLCJ0ZW5zaW9ucyI6W3sicmVxdWlyZW1lbnRzIjpbIlIyIiwiUjMiXSwic2NlbmFyaW8iOiJUaGUgZGV2ZWxvcGVyIHdhbnRzIHRoZSBHaXQgc2lkZWJhciB0byBjbG9zZSBhZnRlciBhIHN1Y2Nlc3NmdWwgY29tbWl0LCBhbmQgYWxzbyB3YW50cyB0aGUgY29tbWl0IHRvIG9mZmVyIGEgc3luYy4gSWYgdGhlIHNpZGViYXIgY2xvc2VzIGltbWVkaWF0ZWx5LCB0aGUgc3luYyBvZmZlciBjYW5ub3Qgc2l0IGluIHRoZSBzaWRlYmFyLCBzbyB0aGUgdHdvIGJlaGF2aW91cnMgY29tcGV0ZSBmb3Igd2hlcmUgdGhlIG5leHQgc3RlcCBpcyBzaG93bi4ifV0sImdsb3NzYXJ5IjpbIkdpdCB0cmVlOiB0aGUgbGlzdCBvZiBjb21taXRzLCBicmFuY2hlcyBhbmQgdGFncyBzaG93biBpbiB0aGUgR2l0IHBhbmVsLiIsIkNoZWNrb3V0OiBzd2l0Y2hpbmcgdGhlIHdvcmtpbmcgY29weSB0byBhIGJyYW5jaCBvciBjb21taXQuIiwiTWVyZ2U6IGNvbWJpbmluZyB0aGUgY2hhbmdlcyBvZiBhbm90aGVyIGJyYW5jaCBvciBjb21taXQgaW50byB0aGUgY3VycmVudCBicmFuY2guIiwiU3luYzogdGhlIGV4aXN0aW5nIGFjdGlvbiB0aGF0IHB1bGxzIGFuZCB0aGVuIHB1c2hlcy4iLCJTdGFnZS9VbnN0YWdlOiBtYXJraW5nIG9yIHVubWFya2luZyBhIGNoYW5nZWQgZmlsZSB0byBiZSBpbmNsdWRlZCBpbiB0aGUgbmV4dCBjb21taXQuIiwiRGlzY2FyZDogdGhyb3dpbmcgYXdheSBhIGZpbGVcdTAwMjdzIHVuY29tbWl0dGVkIGNoYW5nZXMuIiwiSGFraXJpOiB0aGUgZXh0ZXJuYWwgdG9vbCB0aGF0IGdlbmVyYXRlcyBjb21taXQgbWVzc2FnZXMgYW5kIHByb3Bvc2VzIGNvbmZsaWN0IHJlc29sdXRpb25zLCBzZWxlY3RlZCBieSB0b29sIGFuZCBtb2RlbC4iXX0=--\u003E\r\n\r\nThese parts are already built and committed on this branch (use them, do not rebuild them):\r\n- Revision 1: R1 to R4 (commit 2b512d9)\r\n- Revision 2: R5 to R8 (commit 58b2028)\r\n\r\nThis revision builds exactly these requirements (R9 to R12):\r\n- R9: A conflicting merge stops in a clear conflicted state, leaves the merge in progress, and neither aborts nor auto-commits.\r\n- R10: If a merge is already in progress when the Git panel opens, the panel shows the merge in progress and its conflicted files.\r\n- R11: A merge that git refuses shows git\u0027s own message and changes nothing, and merging the current branch into itself is never allowed.\r\n- R12: Checking out a commit from History checks it out into detached HEAD after a warning, and afterwards \u0027New branch here\u0027 is available.\r\n\r\nStill to come, not yours yet (do not build any of it now, and do not make it harder to add):\r\n- Revision 4: R13 to R16",
+  "packId": "tauri-desktop-app",
+  "status": "running",
+  "currentStage": "prove",
+  "stages": {
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "running"
+  },
+  "defineRound": 1,
+  "designRound": 2,
+  "buildRound": 8,
+  "slicesDone": 0,
+  "sliceReports": [],
+  "revisionsUsed": 4,
+  "requirementKickbacks": 0,
+  "planReviewRounds": 1,
+  "planConflictHashes": [
+    "88316EDFDC880D65",
+    "5A4C019F5A0C1135"
+  ],
+  "sizeApproved": false,
+  "lastPlanConflicts": [
+    {
+      "requirement": "R9",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design and its A2 addition edit src/state/git.ts (plus the old src/state tests useGit.test.tsx and homeGit.test.ts) only to reword the conflict commit-refusal message. No requirement of this revision needs that edit: R9 acceptance requires only that conflicted files \u0027cannot be committed while unresolved\u0027, which the current refusal already enforces, and R7\u0027s in-app resolution was built in revision 2 so pointing the old message at it is convenience, not a requirement that cannot be met otherwise. src/state is outside src/features, src/shared and src/api, i.e. an old area, and the design gives no technical reason why new code plus an adapter in the new place cannot meet the requirement (there is nothing to meet), and no characterization of the old canCommit behaviour is planned. The architect can drop A2 and still satisfy every requirement.",
+      "evidence": "Design impact.touches: \u0022src/state/git.ts (the conflict commit-refusal reason points at Ask Hakiri or resolving by hand instead of only the Console tab)\u0022 and scope lists \u0022src/state/git.ts\u0022, \u0022src/state/useGit.test.tsx\u0022, \u0022src/state/homeGit.test.ts\u0022; A2: \u0027Point the conflict commit-refusal at the in-app resolution ... the refusal still tells the developer to go to the Console\u0027. Compatibility section: \u0022Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).\u0022 R9 acceptance already holds via the existing check: canCommit() blocks a selected conflict with a \u0027Resolve it in the Console tab first\u0027 message, so \u0027Conflicted files are marked and cannot be committed while unresolved\u0027 is already true."
+    }
+  ],
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2026-12-14T08:15:17.6349663+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R9",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it adds RepoInfo.mergeConflicts:, which its own scope does not allow.",
+          "evidence": "its impact (adds) names RepoInfo.mergeConflicts:; the scope is src-tauri/src/git.rs, src-tauri/tests/git_merge.rs, src/state/git.ts, src/state/homeGit.test.ts, src/features/git/GitDrawer.tsx, src/features/git/HistoryView.tsx, src/features/git/BranchMenu.tsx, src/features/git/Git.module.css, src/features/git/git.test.tsx."
+        }
+      ],
+      "resolution": "Sent back to the architect, who revised the design to settle it."
+    },
+    {
+      "number": 2,
+      "at": "2026-12-14T08:24:17.3240801+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R9",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design and its A2 addition edit src/state/git.ts (plus the old src/state tests useGit.test.tsx and homeGit.test.ts) only to reword the conflict commit-refusal message. No requirement of this revision needs that edit: R9 acceptance requires only that conflicted files \u0027cannot be committed while unresolved\u0027, which the current refusal already enforces, and R7\u0027s in-app resolution was built in revision 2 so pointing the old message at it is convenience, not a requirement that cannot be met otherwise. src/state is outside src/features, src/shared and src/api, i.e. an old area, and the design gives no technical reason why new code plus an adapter in the new place cannot meet the requirement (there is nothing to meet), and no characterization of the old canCommit behaviour is planned. The architect can drop A2 and still satisfy every requirement.",
+          "evidence": "Design impact.touches: \u0022src/state/git.ts (the conflict commit-refusal reason points at Ask Hakiri or resolving by hand instead of only the Console tab)\u0022 and scope lists \u0022src/state/git.ts\u0022, \u0022src/state/useGit.test.tsx\u0022, \u0022src/state/homeGit.test.ts\u0022; A2: \u0027Point the conflict commit-refusal at the in-app resolution ... the refusal still tells the developer to go to the Console\u0027. Compatibility section: \u0022Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).\u0022 R9 acceptance already holds via the existing check: canCommit() blocks a selected conflict with a \u0027Resolve it in the Console tab first\u0027 message, so \u0027Conflicted files are marked and cannot be committed while unresolved\u0027 is already true."
+        }
+      ],
+      "resolution": "You chose: Build as planned and see what happens"
+    }
+  ],
+  "planCheck": "conflicts",
+  "planWaivedRules": [],
+  "setAsideRequirements": [],
+  "reusedChecks": {},
+  "tensionPair": [],
+  "tensionDiagnoses": {},
+  "specialists": [],
+  "specialistsDone": [],
+  "specialistCallbacks": 0,
+  "specialistHashes": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r1.json",
+    "design/architect": "artifacts/02-design/architect-r2.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r2.json",
+    "build/developer": "artifacts/03-build/developer-r8.json",
+    "challenge/security": "artifacts/04-challenge/security-r8.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r1.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r3.json",
+    "build/arbiter": "artifacts/03-build/arbiter-r2.json"
+  },
+  "extraRounds": 2,
+  "queueIds": [
+    "REV-1",
+    "SEC-1"
+  ],
+  "focusFindingId": "SEC-1",
+  "itemShift": 2,
+  "passStamps": {
+    "src-tauri/src/git.rs": "69210:639328452822914219",
+    "src-tauri/tests/git_merge.rs": "43139:639328452122908272",
+    "src/features/git/Git.module.css": "11995:639328386507103154",
+    "src/features/git/git.test.tsx": "55856:639328389621513928",
+    "src/features/git/GitDrawer.tsx": "6195:639328386433309904",
+    "src/state/git.ts": "6547:639328386564193035",
+    "src/state/homeGit.test.ts": "7551:639328392304815459",
+    "src/state/useGit.test.tsx": "25331:639328386808505888"
+  },
+  "scopeRestored": [],
+  "configStamp": "639319109966664022",
+  "scopePush": false,
+  "acceptCut": false,
+  "hostStamps": {
+    "REV-1": "67806:639328001382858896",
+    "SEC-1": "68037:639328411000314085"
+  },
+  "verifying": [],
+  "settled": 2,
+  "confirmedSettles": 0,
+  "falseSettles": 2,
+  "preflightCalls": 0,
+  "groupRiders": [],
+  "groupHits": 0,
+  "groupMisses": 0,
+  "fullChecksRequired": [],
+  "scopedChecks": [],
+  "scopedFiles": 0,
+  "provedChecks": [],
+  "buildRanSincePass": false,
+  "fixFiles": {
+    "REV-1": [
+      "src-tauri/src/git.rs",
+      "src-tauri/tests/git_merge.rs"
+    ],
+    "SEC-1": [
+      "src-tauri/src/git.rs",
+      "src-tauri/tests/git_merge.rs"
+    ]
+  },
+  "acceptedByYou": [],
+  "appAcceptsLoaded": true,
+  "claimedBuilt": [],
+  "confirmedBuilt": 0,
+  "builtWrong": 0,
+  "canaryPasses": 0,
+  "parked": [],
+  "reviewPasses": 7,
+  "costUsd": 0.43703329800000007,
+  "budgetUsd": 10,
+  "agentCalls": 20,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 20
+  },
+  "startedAt": "2026-12-14T08:00:36.3608841+00:00",
+  "updatedAt": "2026-12-14T12:05:56.303873+00:00",
+  "findings": [
+    {
+      "id": "REV-1",
+      "source": "reviewer",
+      "cites": "R9",
+      "severity": "blocking",
+      "description": "R9 acceptance 4 (\u0027After the conflicts are resolved, the developer can commit the result explicitly\u0027) is not met: a commit made from the panel while a merge is in progress always fails with git\u0027s \u0027cannot do a partial commit during a merge\u0027, so the merge can never be finished in-app and the notice\u0027s \u0027Commit to finish the merge\u0027 leads the developer to an error.",
+      "file": "src-tauri/src/git.rs",
+      "line": 754,
+      "evidence": "commit() always appends the selected paths to \u0060git commit -F - -- \u003Cpaths\u003E\u0060 (src-tauri/src/git.rs:754-756). Git refuses any path-limited commit while MERGE_HEAD exists; reproduced in a scratch repo with git 2.46.0 by creating a conflict, writing the resolution and running \u0060git add a.txt\u0060, then \u0060git commit -F - -- a.txt\u0060, which returns \u0060fatal: cannot do a partial commit during a merge.\u0060 (exit 128). Every panel commit goes through this function (ChangesView.tsx:275 passes \u0060selected\u0060 to onCommit -\u003E useGit.ts:245 gitCommit -\u003E git::commit), and the new notice tells the developer to \u0027commit to finish the merge\u0027 (GitDrawer.tsx:73 and :83). No test covers this: the new R9 window test \u0027once the conflict is resolved and staged the file can be committed explicitly\u0027 stubs onCommit, and no test in src-tauri/tests/git_merge.rs calls commit() while a merge is in progress.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 3,
+      "note": "commit() in src-tauri/src/git.rs:756-761 now builds \u0060git commit -F -\u0060 and appends \u0060-- \u003Cpaths\u003E\u0060 only when info.merge_in_progress is false, so a commit made during a merge commits the staged resolved result as a real merge commit instead of being refused with \u0027cannot do a partial commit during a merge\u0027; ordinary commits still path-limit to the selected files (verified by the unchanged hakiri.rs r2_a_generated_message_commits_only_the_selected_files). A real-git test now covers the merge path: r9_a_resolved_conflict_can_be_committed_explicitly_to_finish_the_merge (git_merge.rs) conflicts, writes the resolution, stages it, calls commit([\u0027a.txt\u0027]), asserts merge_in_progress becomes false and HEAD has two parents (one merge commit). I ran the full suite: \u0060cargo test --test git_merge\u0060 -\u003E 45 passed, 0 failed; the frontend git suites -\u003E 125 passed. The panel\u0027s commit route (ChangesView -\u003E useGit.commit -\u003E git::commit) and the merge notice\u0027s \u0027commit to finish the merge\u0027 text now reach a working finish.",
+      "repeats": 0
+    },
+    {
+      "id": "REV-2",
+      "source": "reviewer",
+      "cites": "R10",
+      "severity": "advisory",
+      "description": "The merge notice can briefly, or after a failed status read persistently, claim all conflicts are resolved while the merge is still unresolved; it should key the line off a read that is known to belong to the current merge.",
+      "file": "src/features/git/GitDrawer.tsx",
+      "line": 82,
+      "evidence": "The notice renders \u0027All conflicts are resolved. Commit to finish the merge.\u0027 for any non-null git.changes with no conflict rows. If the Changes tab was opened earlier on a clean tree (git.changes === []), starting a conflicting merge from History sets info.mergeInProgress in refresh() before reloadLists()\u0027s loadChanges() resolves (useGit.ts:314-325), so at least one render shows the resolved line while conflicts exist; if that status read fails, changes stays [] and the claim stays on screen.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "R11",
+      "severity": "advisory",
+      "description": "No test exercises merging in a repository with no commits, so the \u0027shows a clear message instead of attempting the merge\u0027 half of R11 acceptance 3 is unproven. Advisory, not blocking: the no-commits case is unreachable from the branch/commit menus (no local branch or commit exists to choose) and git still answers with a clear message and no change, so this is a proof-coverage gap rather than a user-visible break.",
+      "file": "src-tauri/tests/git_merge.rs",
+      "line": 1022,
+      "evidence": "R11 acceptance 3 also names a repository with no commits. r10_a_repository_with_no_commits_reports_an_empty_state_not_a_merge (git_merge.rs:1023) only reads repo_info/changes and never calls merge(); a3_merging_on_a_detached_head_is_refused (git_merge.rs:297) covers only the \u0027no branch\u0027 half. git.rs merge() (src-tauri/src/git.rs:547) checks info.branch but not info.head, so an unborn branch (branch Some(\u0022main\u0022), head None) still reaches \u0060git merge\u0060 and relies on git\u0027s own \u0022not something we can merge\u0022 error instead of short-circuiting.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-web-tests",
+      "source": "check:tauri-web-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Window: tests, with coverage\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\n            Tinkerdeck\r\n          \u003C/span\u003E\r\n          \u003Cbutton\r\n            aria-label=\u0022Toggle sidebar\u0022\r\n            aria-pressed=\u0022false\u0022\r\n            class=\u0022_toggle_cc5ae7\u0022\r\n            title=\u0022Toggle sidebar (Ctrl\u002BB)\u0022\r\n            type=\u0022button\u0022\r\n          \u003E\r\n            \u003Cspan\r\n              aria-hidden=\u0022true\u0022\r\n              class=\u0022_toggleIcon_cc5ae7\u0022\r\n            \u003E\r\n              \u00AB\r\n            \u003C/span\u003E\r\n            \u003Cspan\u003E\r\n              Sidebar\r\n            \u003C/span\u003E\r\n          \u003C/button\u003E\r\n          \u003Cspan\r\n            class=\u0022_spacer_cc5ae7\u0022\r\n          /\u003E\r\n          \u003Cspan\r\n            class=\u0022_version_cc5ae7\u0022\r\n            title=\u0022Tinkerdeck version\u0022\r\n          \u003E\r\n            v3.2.2\r\n          \u003C/span\u003E\r\n        \u003C/footer\u003E\r\n      \u003C/div\u003E\r\n    \u003C/div\u003E\r\n  \u003C/div\u003E\r\n\u003C/body\u003E\r\n \u276F waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27\r\n \u276F node_modules/@testing-library/dom/dist/query-helpers.js:86:33\r\n \u276F src/App.shortcuts.test.tsx:149:33\r\n    147| \r\n    148|     fireEvent.keyDown(window, { key: \u0022p\u0022, ctrlKey: true });\r\n    149|     const dialog = await screen.findByRole(\u0022dialog\u0022, { name: \u0022Quick op\u2026\r\n       |                                 ^\r\n    150|     await waitFor(() =\u003E expect(within(dialog).getByLabelText(\u0022Search f\u2026\r\n    151|     expect(h.ed.open).not.toHaveBeenCalled();\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[4/5]\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00273.2.2\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00223.2.2\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[5/5]\u23AF",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-rust-tests",
+      "source": "check:tauri-rust-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Core: tests\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\ntest state::tests::stop_is_ignored_when_not_running ... ok\r\ntest themes::tests::a_damaged_file_starts_fresh_and_is_kept_aside ... ok\r\ntest themes::tests::a_choice_with_no_imports_is_fine ... ok\r\ntest themes::tests::nothing_saved_means_the_defaults ... ok\r\ntest themes::tests::nonsense_is_refused_and_the_old_file_is_kept ... ok\r\ntest themes::tests::the_chosen_theme_and_imported_themes_survive_a_restart ... ok\r\ntest update::tests::a_download_that_does_not_match_is_discarded_and_nothing_is_kept ... ok\r\ntest update::tests::a_newer_signed_release_is_found ... ok\r\ntest update::tests::a_release_published_hours_after_the_last_check_is_found_without_a_restart ... ok\r\ntest update::tests::a_manifest_changed_after_signing_or_signed_by_someone_else_is_refused ... ok\r\ntest update::tests::a_valid_manifest_is_accepted_and_the_checksum_normalised ... ok\r\ntest update::tests::auto_checks_are_rate_limited_and_respect_the_setting ... ok\r\ntest update::tests::download_refuses_urls_outside_the_allowed_prefixes_before_any_request ... ok\r\ntest update::tests::an_oversized_manifest_is_refused ... ok\r\ntest update::tests::installers_listed_under_the_old_project_name_are_still_accepted ... ok\r\ntest update::tests::manifests_that_could_lead_somewhere_else_are_refused ... ok\r\ntest update::tests::download_verifies_reports_progress_and_leaves_one_clean_file ... ok\r\ntest themes::tests::there_is_a_limit_on_how_much_can_be_stored ... ok\r\ntest runtime::tests::t2_echo_hello_exits_zero_and_shows_output ... ok\r\ntest update::tests::the_cache_holds_the_latest_found_update ... ok\r\ntest update::tests::the_embedded_public_key_is_a_valid_ed25519_key ... ok\r\ntest update::tests::the_installer_runs_silently_closes_the_app_and_asks_to_relaunch ... ok\r\ntest update::tests::the_official_base_and_prefix_point_at_this_projects_releases ... ok\r\ntest update::tests::redirects_are_followed_like_github_release_downloads ... ok\r\ntest update::tests::verify_file_catches_truncation_and_corruption ... ok\r\ntest runtime::tests::stopping_a_git_bash_terminal_kills_its_whole_tree ... ok\r\ntest update::tests::versions_parse_and_compare ... ok\r\ntest update::tests::signatures_verify_only_for_the_right_key_and_the_exact_bytes ... ok\r\ntest git::tests::sync_on_a_branch_without_upstream_just_pushes_it ... ok\r\ntest runtime::tests::exit_zero_with_stop_command_is_detached_and_stop_runs_the_command ... ok\r\ntest runtime::tests::t7_double_start_runs_one_process ... ok\r\ntest git::tests::pull_never_merges_when_branches_diverged_and_changes_nothing ... ok\r\ntest runtime::tests::t4_unknown_command_is_nonzero_and_error_visible ... ok\r\ntest runtime::tests::the_terminal_shell_overrides_the_default_and_a_missing_shell_fails_clearly ... ok\r\ntest git::tests::push_is_rejected_when_behind_with_a_helpful_message_and_never_forces ... ok\r\ntest runtime::tests::git_bash_runs_commands_in_the_project_folder_with_real_exit_codes ... ok\r\ntest update::tests::missing_and_unreachable_servers_give_plain_messages ... ok\r\ntest git::tests::fetch_then_pull_brings_a_teammates_commit ... ok\r\ntest git::tests::sync_stops_at_the_pull_when_diverged ... ok\r\ntest git::tests::sync_pulls_then_pushes ... ok\r\n\r\nfailures:\r\n\r\n---- engine::tests::git_methods_work_through_the_engine stdout ----\r\n\r\nthread \u0027engine::tests::git_methods_work_through_the_engine\u0027 (47064) panicked at src\\engine.rs:1652:68:\r\ncalled \u0060Result::unwrap()\u0060 on an \u0060Err\u0060 value: \u0022git took longer than 15 seconds and was stopped.\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    engine::tests::git_methods_work_through_the_engine\r\n\r\ntest result: FAILED. 296 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 39.72s\r\n\r\n\n   Compiling tinkerdeck v3.2.2 (D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri)\r\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 2m 01s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/0a02d6f586db05fd\\out\\tinkerdeck_lib-0a02d6f586db05fd.exe)\r\nerror: test failed, to rerun pass \u0060--lib\u0060",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "SEC-1",
+      "source": "security",
+      "cites": "USR-003",
+      "severity": "blocking",
+      "description": "A window (or local IPC/MCP) caller can make a Commit read and commit files outside the repository through a junction/symlink escape, or commit every file in the tree via a \u0060:(glob)*\u0060 pathspec, so content the developer never selected (potentially secrets) is committed and can then be pushed to the remote. Validate every path in commit() exactly as stage_file does \u2014 require_change_path() plus resolve_inside(Path::new(\u0026info.toplevel), path)? \u2014 and reject git pathspec magic (refuse a path starting with \u0027:\u0027 or run that git command with literal pathspecs, e.g. GIT_LITERAL_PATHSPECS=1 / \u0060--literal-pathspecs\u0060), so a Commit can only ever touch literal files inside the work tree.",
+      "file": "src-tauri/src/git.rs",
+      "line": 746,
+      "evidence": "commit() (git.rs:735) hands the caller-supplied \u0060paths\u0060 straight to \u0060git add -A -- \u003Cpaths\u003E\u0060 (git.rs:746-748) and to \u0060git commit -F - -- \u003Cpaths\u003E\u0060 (git.rs:756-759) without the require_change_path/resolve_inside checks its siblings apply: stage_file (git.rs:833-836), unstage_file (git.rs:852-856) and discard_file (git.rs:873-876). Reproduced in a scratch repo: (1) an in-repo junction \u0060link -\u003E outside\u0060 makes \u0060git status --untracked-files=all\u0060 list \u0060link/secret.txt\u0060, and running the same \u0060git add -A -- link/secret.txt\u0060 then \u0060git commit -F - -- link/secret.txt\u0060 that commit() runs committed the outside file\u0027s contents (\u0027TOPSECRET-OUTSIDE\u0027) into the repository; (2) a single path \u0060:(glob)*\u0060 passes unchecked (\u0027--\u0027 does not stop git pathspec magic) so \u0060git add -A -- \u0027:(glob)*\u0027\u0060 staged every untracked file and the following commit committed \u0060secret.env\u0060 and \u0060other.txt\u0060, none of which the caller selected. Both callers reach commit() with caller-controlled paths: the window via commands.rs:408 and the local IPC/MCP engine via engine.rs:822-832. The change files list (git status --untracked-files=all) surfaces \u0060link/secret.txt\u0060, so a developer can select it in the Changes tab and click Commit.",
+      "status": "fixed",
+      "raisedRound": 3,
+      "fixedRound": 8,
+      "note": "commit() (src-tauri/src/git.rs:735) now enforces every caller path before git runs: require_change_path(), a leading-\u0027:\u0027 pathspec-magic refusal, and resolve_inside(top, path) \u2014 the same guards its siblings use \u2014 and both git invocations run with --literal-pathspecs (git.rs:762 add, git.rs:772 commit). stage_file (git.rs:849-858) and unstage_file (git.rs:870-878) also run --literal-pathspecs, closing the note\u0027s second vector. Reproduced in a scratch repo: \u0060git --literal-pathspecs add -- \u0027*\u0027\u0060 exits 128 (\u0027pathspec * did not match any files\u0027) and \u0060git --literal-pathspecs restore --staged -- \u0027*\u0027\u0060 exits 1, leaving the index and tree untouched. Real-git tests pass: r9_a_commit_refuses_a_path_through_a_junction_outside_the_repository, r9_a_commit_refuses_git_pathspec_magic_instead_of_committing_every_file, r9_a_commit_refuses_a_plain_glob_path_instead_of_committing_every_file, and r9_a_stage_and_unstage_refuse_a_plain_glob_path_instead_of_the_whole_tree (cargo test --test git_merge r9_a: 8/8 ok). A junction path resolves outside the repository and is refused; \u0027:(glob)*\u0027 is refused; a bare \u0027*\u0027 now matches no file and stages/commits nothing.",
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.5569443,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1818241,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1863102,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1163632,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.096334,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.096351,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.3261909,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.5951012,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 3.2.2 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 55.6609249,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@3.2.2 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.9434169,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 19.7876142,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 19.35s",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 157.9381272,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\n            Tinkerdeck\r\n          \u003C/span\u003E\r\n          \u003Cbutton\r\n            aria-label=\u0022Toggle sidebar\u0022\r\n            aria-pressed=\u0022false\u0022\r\n            class=\u0022_toggle_cc5ae7\u0022\r\n            title=\u0022Toggle sidebar (Ctrl\u002BB)\u0022\r\n            type=\u0022button\u0022\r\n          \u003E\r\n            \u003Cspan\r\n              aria-hidden=\u0022true\u0022\r\n              class=\u0022_toggleIcon_cc5ae7\u0022\r\n            \u003E\r\n              \u00AB\r\n            \u003C/span\u003E\r\n            \u003Cspan\u003E\r\n              Sidebar\r\n            \u003C/span\u003E\r\n          \u003C/button\u003E\r\n          \u003Cspan\r\n            class=\u0022_spacer_cc5ae7\u0022\r\n          /\u003E\r\n          \u003Cspan\r\n            class=\u0022_version_cc5ae7\u0022\r\n            title=\u0022Tinkerdeck version\u0022\r\n          \u003E\r\n            v3.2.2\r\n          \u003C/span\u003E\r\n        \u003C/footer\u003E\r\n      \u003C/div\u003E\r\n    \u003C/div\u003E\r\n  \u003C/div\u003E\r\n\u003C/body\u003E\r\n \u276F waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27\r\n \u276F node_modules/@testing-library/dom/dist/query-helpers.js:86:33\r\n \u276F src/App.shortcuts.test.tsx:149:33\r\n    147| \r\n    148|     fireEvent.keyDown(window, { key: \u0022p\u0022, ctrlKey: true });\r\n    149|     const dialog = await screen.findByRole(\u0022dialog\u0022, { name: \u0022Quick op\u2026\r\n       |                                 ^\r\n    150|     await waitFor(() =\u003E expect(within(dialog).getByLabelText(\u0022Search f\u2026\r\n    151|     expect(h.ed.open).not.toHaveBeenCalled();\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[4/5]\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00273.2.2\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00223.2.2\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[5/5]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 164.8150511,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\ntest state::tests::stop_is_ignored_when_not_running ... ok\r\ntest themes::tests::a_damaged_file_starts_fresh_and_is_kept_aside ... ok\r\ntest themes::tests::a_choice_with_no_imports_is_fine ... ok\r\ntest themes::tests::nothing_saved_means_the_defaults ... ok\r\ntest themes::tests::nonsense_is_refused_and_the_old_file_is_kept ... ok\r\ntest themes::tests::the_chosen_theme_and_imported_themes_survive_a_restart ... ok\r\ntest update::tests::a_download_that_does_not_match_is_discarded_and_nothing_is_kept ... ok\r\ntest update::tests::a_newer_signed_release_is_found ... ok\r\ntest update::tests::a_release_published_hours_after_the_last_check_is_found_without_a_restart ... ok\r\ntest update::tests::a_manifest_changed_after_signing_or_signed_by_someone_else_is_refused ... ok\r\ntest update::tests::a_valid_manifest_is_accepted_and_the_checksum_normalised ... ok\r\ntest update::tests::auto_checks_are_rate_limited_and_respect_the_setting ... ok\r\ntest update::tests::download_refuses_urls_outside_the_allowed_prefixes_before_any_request ... ok\r\ntest update::tests::an_oversized_manifest_is_refused ... ok\r\ntest update::tests::installers_listed_under_the_old_project_name_are_still_accepted ... ok\r\ntest update::tests::manifests_that_could_lead_somewhere_else_are_refused ... ok\r\ntest update::tests::download_verifies_reports_progress_and_leaves_one_clean_file ... ok\r\ntest themes::tests::there_is_a_limit_on_how_much_can_be_stored ... ok\r\ntest runtime::tests::t2_echo_hello_exits_zero_and_shows_output ... ok\r\ntest update::tests::the_cache_holds_the_latest_found_update ... ok\r\ntest update::tests::the_embedded_public_key_is_a_valid_ed25519_key ... ok\r\ntest update::tests::the_installer_runs_silently_closes_the_app_and_asks_to_relaunch ... ok\r\ntest update::tests::the_official_base_and_prefix_point_at_this_projects_releases ... ok\r\ntest update::tests::redirects_are_followed_like_github_release_downloads ... ok\r\ntest update::tests::verify_file_catches_truncation_and_corruption ... ok\r\ntest runtime::tests::stopping_a_git_bash_terminal_kills_its_whole_tree ... ok\r\ntest update::tests::versions_parse_and_compare ... ok\r\ntest update::tests::signatures_verify_only_for_the_right_key_and_the_exact_bytes ... ok\r\ntest git::tests::sync_on_a_branch_without_upstream_just_pushes_it ... ok\r\ntest runtime::tests::exit_zero_with_stop_command_is_detached_and_stop_runs_the_command ... ok\r\ntest runtime::tests::t7_double_start_runs_one_process ... ok\r\ntest git::tests::pull_never_merges_when_branches_diverged_and_changes_nothing ... ok\r\ntest runtime::tests::t4_unknown_command_is_nonzero_and_error_visible ... ok\r\ntest runtime::tests::the_terminal_shell_overrides_the_default_and_a_missing_shell_fails_clearly ... ok\r\ntest git::tests::push_is_rejected_when_behind_with_a_helpful_message_and_never_forces ... ok\r\ntest runtime::tests::git_bash_runs_commands_in_the_project_folder_with_real_exit_codes ... ok\r\ntest update::tests::missing_and_unreachable_servers_give_plain_messages ... ok\r\ntest git::tests::fetch_then_pull_brings_a_teammates_commit ... ok\r\ntest git::tests::sync_stops_at_the_pull_when_diverged ... ok\r\ntest git::tests::sync_pulls_then_pushes ... ok\r\n\r\nfailures:\r\n\r\n---- engine::tests::git_methods_work_through_the_engine stdout ----\r\n\r\nthread \u0027engine::tests::git_methods_work_through_the_engine\u0027 (47064) panicked at src\\engine.rs:1652:68:\r\ncalled \u0060Result::unwrap()\u0060 on an \u0060Err\u0060 value: \u0022git took longer than 15 seconds and was stopped.\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    engine::tests::git_methods_work_through_the_engine\r\n\r\ntest result: FAILED. 296 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 39.72s\r\n\r\n\n   Compiling tinkerdeck v3.2.2 (D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri)\r\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 2m 01s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/0a02d6f586db05fd\\out\\tinkerdeck_lib-0a02d6f586db05fd.exe)\r\nerror: test failed, to rerun pass \u0060--lib\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "fullGreenHash": "E491B0E91271F94215931400A7E3D40BFF15919FE73A34EC62A741BE3A04B5AF",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.4843007,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1026212,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.0854337,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.0933676,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0823572,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0677794,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.146588,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.3690677,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 3.2.2 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 13.0695556,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@3.2.2 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.2145537,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 163.92391099999998,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\n    }\r\n  }\r\n}\r\n\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E can be set per terminal and are saved trimmed\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 2.6.0\r\nAssertionError: expected \u00273.2.2\u0027 to be \u00272.6.0\u0027 // Object.is equality\r\n\r\nExpected: \u00222.6.0\u0022\r\nReceived: \u00223.2.2\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00222.6.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 31.090979,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\ndist/assets/mirc-CjQqDB4T.js                 5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/CommandPalette-D98PgKXM.js       6.16 kB \u2502 gzip:   2.53 kB\r\ndist/assets/cobol-CWcv1MsR.js                6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js               6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js               6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js               6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                  6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js              6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                 7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/Combination-D02yDxoH.js          7.16 kB \u2502 gzip:   2.94 kB\r\ndist/assets/nginx-DdIZxoE0.js                7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js           7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                 7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js              7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js               8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js              8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-CZtC3sQM.js                8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                  9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                 9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-CHoSLwJQ.js            10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/clojure-BMjYHr_A.js             10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js                 11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/HakiriSettings-D73xzea2.js      11.76 kB \u2502 gzip:   3.54 kB\r\ndist/assets/dist-B3sgyGr_.js                12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-Byzeyj0c.js                14.70 kB \u2502 gzip:   5.97 kB\r\ndist/assets/dist-ub1jlX0q.js                16.34 kB \u2502 gzip:   7.46 kB\r\ndist/assets/GitDrawer-DkaUpZ6a.js           16.90 kB \u2502 gzip:   5.60 kB\r\ndist/assets/javascript-qCveANmP.js          17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-y7ljKej_.js                20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-DIjllcR_.js                22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js               22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-DXOd7Mlc.js                23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js              25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-BrFwCt9P.js               26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js                 27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-hvPV-3G6.js                28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-CEk-oGIv.js                28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-D5n8kcqA.js                30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js           31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-3fYhNgJ0.js                32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-C1n5KXnG.js               36.61 kB \u2502 gzip:  12.62 kB\r\ndist/assets/sql-D0XecflT.js                 37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-ZXzTyBBW.js                45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-C9Xc28Oj.js                45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/dist-CHMj3Ivf.js                50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js          55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-BuqeAZNy.js                83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-DFl_GVzr.js                87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-CpEw7V8f.js                98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-ABN-UeSw.js               103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/WorkspaceBrowser-BWpPKXak.js   151.32 kB \u2502 gzip:  42.33 kB\r\ndist/assets/CodeSurface-Co0pcCdk.js        364.83 kB \u2502 gzip: 117.56 kB\r\ndist/assets/index-C0gi0kZX.js              849.87 kB \u2502 gzip: 255.22 kB\r\n\u2713 built in 15.31s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 3.4125032,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 58.401709499999996,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest a5_the_two_capabilities_are_narrowed_not_widened ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (9780) panicked at tests\\browser.rs:640:5:\r\nCargo.toml keeps the 3.0.1 version: version = \u00223.2.2\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 2.30s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/0a02d6f586db05fd\\out\\tinkerdeck_lib-0a02d6f586db05fd.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/dd8a4103742f8fe2\\out\\tdk-dd8a4103742f8fe2.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ea3a400efffb0ead\\out\\tinkerdeck-ea3a400efffb0ead.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/a5f12a1a9f614aa6\\out\\browser-a5f12a1a9f614aa6.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 1.9343221,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.54s",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "6E9B1DCA0005E42B22ABC9DC9DE1C1B33074955FDD030A36900F71CD0BBF5068",
+    "tauri-web-typecheck": "4137C35FC1AE74804DDB97393FD6A3788C60873E0388559F02CBFE68498E9BF6",
+    "tauri-rust-format": "6E964DEFD6CF34109B5657EE07F2646B3726BDAE15D8ADE42CB97ED5490C3103",
+    "tauri-web-build": "4B804E2FA753CBF24A7CA3CCEF2D5BDAD6ACE709BF73A89A2D474CE89747BDA7",
+    "tauri-rust-lints": "19E48F4667BB224DF6FC97CDFCFC654308CA679000840D46C405E7FB1A69DB82",
+    "tauri-rust-build": "908F2FA7D4555B79392A91AE4CCF31B60D48C75520F679637E585FDA0B2FD1A6"
+  },
+  "checkFailedOn": {
+    "tauri-web-tests": "F8DF21D9B0EC822E7E27EB2B89A32D6AFB733508949CC617331E825258FDF466",
+    "tauri-rust-tests": "AECD7F55D3EE93F834819BEEEEFD637AF5860A6F6879D0D3F0257305CFA99CAF"
+  },
+  "generatedByChecks": [],
+  "ignoredPaths": [],
+  "acceptedGaps": [],
+  "convertedFindings": [],
+  "scopeExtensions": [
+    "src-tauri/src/git.rs"
+  ],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    }
+  ],
+  "shortcuts": 0,
+  "routeHistory": [],
+  "amendments": [],
+  "scopeSeen": {},
+  "scopeRequestsMade": 1,
+  "skippedFolders": [],
+  "skippedFiles": [],
+  "skippedWhy": [],
+  "blockerKey": "scope|rev-1 needs r9 acceptance 4 (commit the resolved result explicitly to finish a merge), which is broken in src-tauri/src/git.rs: commit() always appends the selected paths to \u0060git commit -f - -- \u003Cpaths\u003E\u0060 (git.rs:754-756), and git 2.46.0 refuses any path-limited commit while merge_head exists \u2014 i reproduced \u0060fatal: cannot do a partial commit during a merge.\u0060 (exit 128) in a scratch repo by creating a conflict, resolving it, \u0060git add a.txt\u0060, then \u0060git commit -f msg -- a.txt\u0060. the fix is to stop adding the pathspec while repo_info.merge_in_progress is true (commit all staged resolutions), which can only be done in src-tauri/src/git.rs, a file the design scope does not include; please add it to scope so rev-1 can be finished.|src-tauri/src/git.rs|0|0|0",
+  "blockerRepeats": 1,
+  "pendingAdditionIds": [],
+  "acceptedAdditions": [],
+  "designSeeded": false,
+  "preflightAnswered": false,
+  "analystQuestions": 0,
+  "analysisClosed": true,
+  "youDecided": 0,
+  "requirementsApproved": true,
+  "seriesProposed": true,
+  "seriesDeclined": false,
+  "seriesId": "de097990",
+  "revisionNumber": 3,
+  "title": "A conflicting merge stops in a clear conflicted state, leaves the merge in\u2026 (and 3 more)",
+  "subtitle": "Revision 3 of 4 \u00B7 part of: Merge a branch or commit into the current branch (and 6 more)",
+  "seriesBoundaryAnswered": false,
+  "signOffRounds": 0,
+  "changedFiles": [
+    "src-tauri/src/git.rs",
+    "src-tauri/tests/git_merge.rs",
+    "src/features/git/Git.module.css",
+    "src/features/git/git.test.tsx",
+    "src/features/git/GitDrawer.tsx",
+    "src/state/git.ts",
+    "src/state/homeGit.test.ts",
+    "src/state/useGit.test.tsx"
+  ]
+}

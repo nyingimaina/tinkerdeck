@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "commit() (src-tauri/src/git.rs:735) now enforces every caller path before git runs: require_change_path(), a leading-':' pathspec-magic refusal, and resolve_inside(top, path) — the same guards its siblings use — and both git invocations run with --literal-pathspecs (git.rs:762 add, git.rs:772 commit). stage_file (git.rs:849-858) and unstage_file (git.rs:870-878) also run --literal-pathspecs, closing the note's second vector. Reproduced in a scratch repo: `git --literal-pathspecs add -- '*'` exits 128 ('pathspec * did not match any files') and `git --literal-pathspecs restore --staged -- '*'` exits 1, leaving the index and tree untouched. Real-git tests pass: r9_a_commit_refuses_a_path_through_a_junction_outside_the_repository, r9_a_commit_refuses_git_pathspec_magic_instead_of_committing_every_file, r9_a_commit_refuses_a_plain_glob_path_instead_of_committing_every_file, and r9_a_stage_and_unstage_refuse_a_plain_glob_path_instead_of_the_whole_tree (cargo test --test git_merge r9_a: 8/8 ok). A junction path resolves outside the repository and is refused; ':(glob)*' is refused; a bare '*' now matches no file and stages/commits nothing."
+    }
+  ]
+}

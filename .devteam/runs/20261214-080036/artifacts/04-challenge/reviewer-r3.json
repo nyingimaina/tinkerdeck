@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "commit() in src-tauri/src/git.rs:756-761 now builds `git commit -F -` and appends `-- <paths>` only when info.merge_in_progress is false, so a commit made during a merge commits the staged resolved result as a real merge commit instead of being refused with 'cannot do a partial commit during a merge'; ordinary commits still path-limit to the selected files (verified by the unchanged hakiri.rs r2_a_generated_message_commits_only_the_selected_files). A real-git test now covers the merge path: r9_a_resolved_conflict_can_be_committed_explicitly_to_finish_the_merge (git_merge.rs) conflicts, writes the resolution, stages it, calls commit(['a.txt']), asserts merge_in_progress becomes false and HEAD has two parents (one merge commit). I ran the full suite: `cargo test --test git_merge` -> 45 passed, 0 failed; the frontend git suites -> 125 passed. The panel's commit route (ChangesView -> useGit.commit -> git::commit) and the merge notice's 'commit to finish the merge' text now reach a working finish."
+    }
+  ]
+}

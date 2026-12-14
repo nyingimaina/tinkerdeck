@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "open",
+      "evidence": "Still open; the glob-metacharacter hole remains. commit() (src-tauri/src/git.rs:735) now runs require_change_path (git.rs:751), refuses a leading ':' (git.rs:752-756) and calls resolve_inside (git.rs:757) for every selected path, and stage_file/unstage_file still only do require_change_path + resolve_inside (git.rs:847-850, 866-869). But none of these checks reject glob wildcards and none of the git invocations use literal pathspecs: `git add -A -- <paths>` (git.rs:760-762), `git commit -F - -- <paths>` (git.rs:770-774) and `git add -- <path>` (git.rs:852-857) run with no GIT_LITERAL_PATHSPECS/--literal-pathspecs (run() at git.rs:80-100 sets only GIT_TERMINAL_PROMPT/GIT_EDITOR). valid_change_path('*') is true (git.rs:792-806: non-empty, not '-', no control char, not absolute, not drive-relative, no '.'/'..' part), '*' does not start with ':', and resolve_inside(top,'*') (git.rs:820-838) canonicalizes the nearest existing ancestor - the top level - because the literal '*' does not exist, so it returns Ok. Reproduced in a scratch repo with the exact argv commit() builds after `git add a.txt && git commit -m init`: writing secret.env and other.txt, then `git add -A -- '*'` and `git commit -F - -- '*'`, committed both files (HEAD now contains a.txt, other.txt, secret.env), none of which the caller selected; `git add -- '*'` likewise staged every untracked file for stage_file(). Both callers pass caller-controlled paths: the window via commands.rs:401-409 and the local IPC/MCP engine via engine.rs:832 (which also accepts arbitrary `paths`). Fix by running these four git commands with literal pathspecs (GIT_LITERAL_PATHSPECS=1 or --literal-pathspecs) and/or rejecting any path component containing glob metacharacters (* ? [) in commit(), stage_file(), unstage_file() and discard_file()."
+    }
+  ]
+}

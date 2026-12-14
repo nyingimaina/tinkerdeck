@@ -1,0 +1,181 @@
+{
+  "summary": "This is revision 3 of 4 of a larger feature (R9 to R12). Extend the Git panel for a single developer working in their own repository. Right-clicking a commit offers checking it out into detached HEAD; right-clicking a branch or commit offers merging it into the current branch, which fast-forwards when it can and otherwise makes one merge commit (never squash or rebase). A merge that conflicts stops with the merge left in progress; each conflicted file offers Hakiri on request, and the developer can accept, edit or reject a proposed whole-file resolution before anything is committed. Right-clicking a changed file offers Stage, Unstage and a confirmed Discard. A successful commit closes the Git sidebar, and the existing pull-then-push Sync is offered outside the sidebar without running automatically. Separately, the AI tool chosen beside the model is remembered and sent to Hakiri in the form its 0.3.2 contract defines so opencode is actually used, and the app is verified against a real Hakiri 0.3.2 rather than the PowerShell stub. The window half is the Git menus, confirmations, conflict-proposal controls and Sync offer; the core half is the Git operations, repository reads and Hakiri process calls.",
+  "requirements": [
+    {
+      "id": "R9",
+      "text": "A conflicting merge stops in a clear conflicted state, leaves the merge in progress, and neither aborts nor auto-commits.",
+      "acceptance": [
+        "A conflicting merge shows a merge-in-progress state and lists the conflicted files.",
+        "No commit is created by the merge.",
+        "Conflicted files are marked and cannot be committed while unresolved.",
+        "After the conflicts are resolved, the developer can commit the result explicitly."
+      ],
+      "rationale": "The developer asked that a conflicted merge stop clearly with the merge left in progress, then be resolved through Hakiri proposals and an explicit commit.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A merge refused before it starts (for example because of uncommitted changes) leaves nothing in progress.",
+        "A merge that conflicts in several files lists every conflicted file."
+      ],
+      "pitfalls": [
+        "A conflicting merge must not be aborted just to hide the conflict.",
+        "A conflicting merge must not auto-commit a result.",
+        "A conflicting merge must not be reported as a clean success."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "conflicting merge",
+          "attribute": "state after operation",
+          "op": "equals",
+          "value": "merge in progress with conflicted files",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "conflicting merge",
+          "attribute": "automatic commit",
+          "op": "must-not",
+          "value": "happen",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "conflicted file",
+          "attribute": "committable while unresolved",
+          "op": "equals",
+          "value": "false",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "If a merge is already in progress when the Git panel opens, the panel shows the merge in progress and its conflicted files.",
+      "acceptance": [
+        "Opening Changes or History while a merge is in progress shows that a merge is in progress and lists the conflicted files.",
+        "A merge started outside the app and left in progress is detected the same way."
+      ],
+      "rationale": "The developer asked that a merge already under way be visible when the panel opens, including conflicts left from before the app was opened.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A conflict resolved on disk but not yet committed still shows the merge as in progress.",
+        "A repository that is not a repository or has no commits shows the existing empty or not-a-repository state instead."
+      ],
+      "pitfalls": [
+        "The panel must not show a clean working tree while an unresolved merge is pending.",
+        "The panel must not present the conflicted files as ordinary changes that can be committed."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "merge in progress",
+          "attribute": "shown when the Git panel opens",
+          "op": "equals",
+          "value": "true",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "A merge that git refuses shows git\u0027s own message and changes nothing, and merging the current branch into itself is never allowed.",
+      "acceptance": [
+        "Requesting a merge with uncommitted changes shows git\u0027s refusal message and leaves the branch, HEAD and working tree unchanged.",
+        "The current branch\u0027s Merge action is not offered or is disabled, so it cannot be merged into itself.",
+        "A repository with no branch or no commits shows a clear message instead of attempting the merge."
+      ],
+      "rationale": "The developer asked that git\u0027s refusal (for example uncommitted changes) be surfaced and that the current branch never be merged into itself.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A dirty working tree is not partly modified by a refused merge.",
+        "A merge of an unknown or deleted branch shows a clear error and changes nothing."
+      ],
+      "pitfalls": [
+        "git\u0027s dirty-tree refusal must not be swallowed or replaced with a generic success message.",
+        "The app must not allow the current branch to be merged into itself by any menu path."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "merging the current branch into itself",
+          "attribute": "allowed",
+          "op": "equals",
+          "value": "false",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "refused merge",
+          "attribute": "working tree change",
+          "op": "equals",
+          "value": "none",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Checking out a commit from History checks it out into detached HEAD after a warning, and afterwards \u0027New branch here\u0027 is available.",
+      "acceptance": [
+        "The commit right-click menu offers \u0027Check out this commit\u0027, reachable by keyboard as well.",
+        "Choosing it asks the developer to confirm leaving the current branch.",
+        "Confirming checks out that commit into detached HEAD and the panel shows the detached state.",
+        "The current commit then offers \u0027New branch here\u0027 so the developer can get back onto a branch."
+      ],
+      "rationale": "The developer asked for a \u0027Check out this commit\u0027 action that leaves the current branch, with a warning, while the existing detached-HEAD state already offers a way back onto a branch.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Checking out a commit while already in detached HEAD works.",
+        "Cancelling the confirmation changes nothing.",
+        "A dirty working tree that git refuses shows git\u0027s message and leaves the branch and working tree unchanged."
+      ],
+      "pitfalls": [
+        "Checking out a commit must not switch to a branch of the same name and must not reuse the branch switch.",
+        "A refused checkout must not leave the working tree half-changed."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "commit checkout",
+          "attribute": "resulting HEAD",
+          "op": "equals",
+          "value": "detached HEAD",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "commit checkout",
+          "attribute": "confirmation before leaving the branch",
+          "op": "equals",
+          "value": "required",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

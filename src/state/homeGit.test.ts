@@ -110,7 +110,10 @@ describe("git helpers", () => {
     expect(canCommit(["a"], "   ", files).ok).toBe(false);
     const c = canCommit(["b"], "msg", files);
     expect(c.ok).toBe(false);
-    expect((c as { reason: string }).reason).toMatch(/conflict/i);
+    // The refusal points at the in-app resolution, not only the Console (A2, R9).
+    expect((c as { reason: string }).reason).toBe(
+      "A selected file has a conflict. Resolve it with Ask Hakiri or by hand before committing.",
+    );
   });
 
   it("statusWord names the letters", () => {
@@ -121,6 +124,14 @@ describe("git helpers", () => {
     expect(statusWord("R")).toBe("renamed");
     expect(statusWord("U")).toBe("conflict");
     expect(statusWord("Z")).toBe("changed");
+  });
+
+  it("R9: the conflict refusal points at Ask Hakiri or resolving by hand, not only the Console", () => {
+    const files: FileChange[] = [{ path: "b", status: "U", staged: false, conflict: true }];
+    expect(canCommit(["b"], "msg", files)).toEqual({
+      ok: false,
+      reason: "A selected file has a conflict. Resolve it with Ask Hakiri or by hand before committing.",
+    });
   });
 });
 

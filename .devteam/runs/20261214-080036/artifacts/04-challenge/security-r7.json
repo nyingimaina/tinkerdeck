@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "open",
+      "evidence": "Only the commit half is fixed. commit() now runs `git --literal-pathspecs add -A -- <paths>` (src-tauri/src/git.rs:762) and `git --literal-pathspecs commit -F - -- <paths>` (git.rs:772-775), and I confirmed in a scratch repo with the exact argv it builds that `git --literal-pathspecs add -A -- '*'` fails with `fatal: pathspec '*' did not match any files` (exit 128) and stages nothing, so Commit can no longer glob the tree or bypass the junction check. But the same root cause remains in the sibling commands that still receive caller-controlled paths and still run git without literal-pathspec mode: stage_file hands the path to `git add -- <path>` (git.rs:849-857) and unstage_file to `git restore --staged -- <path>` (git.rs:868-876); neither rejects glob metacharacters and run() (git.rs:80-100) sets only GIT_TERMINAL_PROMPT/GIT_EDITOR. Reproduced in a scratch repo (init commit, then untracked secret.env and other.txt) with the exact argv stage_file builds: `git add -- '*'` exited 0 and staged both files (`A other.txt`, `A secret.env`) though the caller selected none, and `git restore --staged -- '*'` then unstaged everything. The window reaches both with a caller-controlled path: git_stage (src-tauri/src/commands.rs:552-555) -> stage_file and git_unstage (commands.rs:558-561) -> unstage_file, so an untrusted window caller can stage content the developer never picked (including secrets) or unstage the whole tree. Fix stage_file and unstage_file the same way commit was fixed: pass `--literal-pathspecs` to those two git invocations (git.rs:856, 875) and/or reject any path component containing * ? [ ; discard_file's restore/add calls (git.rs:908, 1054) lack literal pathspecs too, though its changes() lookup stops a plain '*' first."
+    }
+  ]
+}

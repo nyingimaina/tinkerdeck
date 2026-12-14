@@ -258,6 +258,48 @@ describe("useGit merge, checkout and changed-file actions", () => {
     expect(result.current.message).toEqual({ kind: "error", text: "Merging feature stopped with conflicts." });
   });
 
+  it("R9: a conflicted merge stays a failure and the changes reload so the conflict is visible", async () => {
+    vi.mocked(api.gitMerge).mockResolvedValueOnce({
+      status: "conflicted",
+      message: "Merging feature stopped with conflicts.",
+    });
+    vi.mocked(api.gitChanges).mockResolvedValueOnce([
+      { path: "a.txt", status: "U", staged: false, conflict: true },
+    ]);
+    const { result } = renderHook(() => useGit("app"));
+
+    let answer: MergeOutcome | null = null;
+    await act(async () => {
+      answer = await result.current.merge("feature");
+    });
+
+    expect(answer).toEqual({ status: "conflicted", message: "Merging feature stopped with conflicts." });
+    expect(result.current.message?.kind).toBe("error");
+    await waitFor(() =>
+      expect(result.current.changes).toEqual([
+        { path: "a.txt", status: "U", staged: false, conflict: true },
+      ]),
+    );
+  });
+
+  it("R11: a merge git refuses surfaces git's own message and starts nothing else", async () => {
+    const message =
+      "error: Your local changes to the following files would be overwritten by merge:\n\ta.txt";
+    vi.mocked(api.gitMerge).mockRejectedValueOnce(message);
+    const { result } = renderHook(() => useGit("app"));
+
+    let answer: MergeOutcome | null = { status: "merged", message: "stale" };
+    await act(async () => {
+      answer = await result.current.merge("feature");
+    });
+
+    expect(answer).toBeNull();
+    expect(result.current.message).toEqual({ kind: "error", text: message });
+    expect(result.current.busy).toBeNull();
+    expect(api.gitChanges).not.toHaveBeenCalled();
+    expect(api.gitLog).not.toHaveBeenCalled();
+  });
+
   it("R1: checking out a commit goes through the core and reloads History", async () => {
     const { result } = renderHook(() => useGit("app"));
 

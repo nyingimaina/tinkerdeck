@@ -31,6 +31,7 @@ interface Props {
  */
 export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, onRequest, onCommitted }: Props) {
   const { loadChanges, loadHistory, loadBranches } = git;
+  const mergeInProgress = !!git.info?.mergeInProgress;
   useEffect(() => {
     if (!active) return;
     if (tab === "changes") {
@@ -42,6 +43,17 @@ export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, o
     // local branch or a remote/tag label. No timer: the branch poll stays with the branch pane (R7).
     void loadBranches();
   }, [active, tab, loadChanges, loadHistory, loadBranches]);
+
+  // A merge already in progress when History opens still lists its conflicted files, so that one
+  // existing status read is loaded on demand. It stays a single bounded read, not a new poll (R10).
+  useEffect(() => {
+    if (!active || tab !== "history" || !mergeInProgress) return;
+    void loadChanges();
+  }, [active, tab, mergeInProgress, loadChanges]);
+
+  // The conflicted files come from the same status rows the Changes tab already shows, so the
+  // notice never needs a second command and the rows cannot disagree with it (R9, R10).
+  const conflicted = (git.changes ?? []).filter((f) => f.conflict).map((f) => f.path);
 
   return (
     <aside className={styles.gitPane} aria-label="Git">
@@ -55,10 +67,22 @@ export function GitDrawer({ git, tab, onTab, onClose, active = true, onSwitch, o
             History
           </button>
         </div>
-        {git.info?.mergeInProgress && (
-          <p className={styles.mergeNotice} role="status">
-            A merge is in progress. Resolve the conflicted files, then commit to finish the merge.
-          </p>
+        {mergeInProgress && (
+          <div className={styles.mergeNotice} role="status">
+            <p className={styles.noticeText}>
+              A merge is in progress. Resolve the conflicted files, then commit to finish the merge.
+            </p>
+            {conflicted.length > 0 && (
+              <ul className={styles.noticeFiles} aria-label="Conflicted files">
+                {conflicted.map((path) => (
+                  <li key={path}>{path}</li>
+                ))}
+              </ul>
+            )}
+            {conflicted.length === 0 && git.changes !== null && (
+              <p className={styles.noticeText}>All conflicts are resolved. Commit to finish the merge.</p>
+            )}
+          </div>
         )}
         {tab === "changes" ? (
           <ChangesView

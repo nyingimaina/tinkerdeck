@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "R9",
+      "severity": "blocking",
+      "file": "src-tauri/src/git.rs",
+      "line": 754,
+      "evidence": "commit() always appends the selected paths to `git commit -F - -- <paths>` (src-tauri/src/git.rs:754-756). Git refuses any path-limited commit while MERGE_HEAD exists; reproduced in a scratch repo with git 2.46.0 by creating a conflict, writing the resolution and running `git add a.txt`, then `git commit -F - -- a.txt`, which returns `fatal: cannot do a partial commit during a merge.` (exit 128). Every panel commit goes through this function (ChangesView.tsx:275 passes `selected` to onCommit -> useGit.ts:245 gitCommit -> git::commit), and the new notice tells the developer to 'commit to finish the merge' (GitDrawer.tsx:73 and :83). No test covers this: the new R9 window test 'once the conflict is resolved and staged the file can be committed explicitly' stubs onCommit, and no test in src-tauri/tests/git_merge.rs calls commit() while a merge is in progress.",
+      "description": "R9 acceptance 4 ('After the conflicts are resolved, the developer can commit the result explicitly') is not met: a commit made from the panel while a merge is in progress always fails with git's 'cannot do a partial commit during a merge', so the merge can never be finished in-app and the notice's 'Commit to finish the merge' leads the developer to an error."
+    },
+    {
+      "cites": "R10",
+      "severity": "advisory",
+      "file": "src/features/git/GitDrawer.tsx",
+      "line": 82,
+      "evidence": "The notice renders 'All conflicts are resolved. Commit to finish the merge.' for any non-null git.changes with no conflict rows. If the Changes tab was opened earlier on a clean tree (git.changes === []), starting a conflicting merge from History sets info.mergeInProgress in refresh() before reloadLists()'s loadChanges() resolves (useGit.ts:314-325), so at least one render shows the resolved line while conflicts exist; if that status read fails, changes stays [] and the claim stays on screen.",
+      "description": "The merge notice can briefly, or after a failed status read persistently, claim all conflicts are resolved while the merge is still unresolved; it should key the line off a read that is known to belong to the current merge."
+    }
+  ],
+  "verifications": []
+}

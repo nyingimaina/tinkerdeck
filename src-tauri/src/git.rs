@@ -743,16 +743,37 @@ pub fn commit(dir: &Path, paths: &[String], message: &str) -> Result<String, Str
     let _g = OpGuard::acquire(&info.toplevel)?;
     let top = Path::new(&info.toplevel);
 
-    let mut add: Vec<&str> = vec!["add", "-A", "--"];
+    // Every selected path must be a literal file inside the work tree. `--` stops git from
+    // reading a path as an option, but a leading `:` is still pathspec magic (`:(glob)*`
+    // would stage the whole tree) and a junction or symlink can reach outside the repository.
+    // Refuse both before git runs, exactly as stage_file does.
+    for path in paths {
+        require_change_path(path)?;
+        if path.starts_with(':') {
+            return Err(format!(
+                "\"{path}\" uses git pathspec magic, which is not an ordinary file, so it was refused."
+            ));
+        }
+        resolve_inside(top, path)?;
+    }
+
+    // `--literal-pathspecs` makes git treat each path as an exact file name, so a glob
+    // such as `*` (which does not start with `:`) cannot expand to the whole tree.
+    let mut add: Vec<&str> = vec!["--literal-pathspecs", "add", "-A", "--"];
     add.extend(paths.iter().map(|p| p.as_str()));
     let a = run(top, &add, None, TIMEOUT)?;
     if !a.ok {
         return Err(git_error(&a));
     }
     // `-F -` reads the message from stdin (no shell, no quoting problems); paths limit
-    // the commit to the selected files even if others are staged.
-    let mut args: Vec<&str> = vec!["commit", "-F", "-", "--"];
-    args.extend(paths.iter().map(|p| p.as_str()));
+    // the commit to the selected files even if others are staged. While a merge is in
+    // progress git refuses any path-limited commit, so the resolved result is committed
+    // as the merge commit that finishes the merge instead.
+    let mut args: Vec<&str> = vec!["--literal-pathspecs", "commit", "-F", "-"];
+    if !info.merge_in_progress {
+        args.push("--");
+        args.extend(paths.iter().map(|p| p.as_str()));
+    }
     let c = run(top, &args, Some(message.as_bytes()), COMMIT_TIMEOUT)?;
     if !c.ok {
         let mut msg = git_error(&c);
@@ -830,9 +851,11 @@ pub fn stage_file(dir: &Path, path: &str) -> Result<(), String> {
     let info = current_repo(dir)?;
     resolve_inside(Path::new(&info.toplevel), path)?;
     let _g = OpGuard::acquire(&info.toplevel)?;
+    // `--literal-pathspecs` (as in commit) makes git read the path as an exact file name, so a
+    // bare glob such as `*` stages nothing instead of the whole tree.
     let o = run(
         Path::new(&info.toplevel),
-        &["add", "--", path],
+        &["--literal-pathspecs", "add", "--", path],
         None,
         TIMEOUT,
     )?;
@@ -849,9 +872,10 @@ pub fn unstage_file(dir: &Path, path: &str) -> Result<(), String> {
     let info = current_repo(dir)?;
     resolve_inside(Path::new(&info.toplevel), path)?;
     let _g = OpGuard::acquire(&info.toplevel)?;
+    // As with `add`, `--literal-pathspecs` stops a bare glob such as `*` from unstaging every file.
     let o = run(
         Path::new(&info.toplevel),
-        &["restore", "--staged", "--", path],
+        &["--literal-pathspecs", "restore", "--staged", "--", path],
         None,
         TIMEOUT,
     )?;

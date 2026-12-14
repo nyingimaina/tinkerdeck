@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R11",
+      "severity": "advisory",
+      "file": "src-tauri/tests/git_merge.rs",
+      "line": 1022,
+      "evidence": "R11 acceptance 3 also names a repository with no commits. r10_a_repository_with_no_commits_reports_an_empty_state_not_a_merge (git_merge.rs:1023) only reads repo_info/changes and never calls merge(); a3_merging_on_a_detached_head_is_refused (git_merge.rs:297) covers only the 'no branch' half. git.rs merge() (src-tauri/src/git.rs:547) checks info.branch but not info.head, so an unborn branch (branch Some(\"main\"), head None) still reaches `git merge` and relies on git's own \"not something we can merge\" error instead of short-circuiting.",
+      "description": "No test exercises merging in a repository with no commits, so the 'shows a clear message instead of attempting the merge' half of R11 acceptance 3 is unproven. Advisory, not blocking: the no-commits case is unreachable from the branch/commit menus (no local branch or commit exists to choose) and git still answers with a clear message and no change, so this is a proof-coverage gap rather than a user-visible break."
+    }
+  ],
+  "verifications": []
+}

@@ -1,0 +1,131 @@
+{
+  "summary": "This revision closes the gap between the merge/checkout behaviour already built in revisions 1-2 and the stricter R9-R12 acceptance, without new commands, dependencies, permissions or CSP changes. The core already runs merge (fast-forward or one --no-edit merge commit, leaving MERGE_HEAD and never aborting or committing on conflict) and checkout (git switch --detach), and its single porcelain status read already detects conflicted files and merge-in-progress. That read gains one additive field, RepoInfo.mergeConflicts, filled only while a merge is in progress, so both Git tabs can name every conflicted file from the existing repo-info poll with no second git process, timer or cache; the matching TypeScript field is optional for older payloads. GitDrawer refreshes the repo info when it opens, shows the merge-in-progress state on both Changes and History with the conflicted-file list (or 'all conflicts resolved, commit to finish'), and shows a detached-HEAD notice after a commit checkout. HistoryView and BranchMenu stop offering Merge when there is no checked-out branch; the core still refuses self-merge and a detached HEAD, and the existing CheckoutCommitDialog warning plus the detached commit's New branch here satisfy R12 unchanged. The conflicted-file commit refusal message now points at in-app Ask Hakiri/by-hand resolution rather than only the Console. Scale and cost: the only new data is the conflicted path list during a merge, bounded by the conflict count, riding the existing 5 s repo-info poll and its one status read; no new subprocess, listener, stored state, dependency or permission is added, and R9-R12 are pinned by new real-git and window tests.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/git.rs (add RepoInfo.merge_conflicts, filled from the existing status parse only while MERGE_HEAD exists; merge/checkout bodies unchanged)",
+      "src-tauri/tests/git_merge.rs (R9-R12 real-git tests and characterization of the already-built conflict, refusal and checkout paths)",
+      "src/state/git.ts (mirror mergeConflicts on RepoInfo; correct the conflict commit-refusal guidance)",
+      "src/state/homeGit.test.ts (canCommit conflict refusal coverage)",
+      "src/features/git/GitDrawer.tsx (refresh info on open, list conflicted files in the merge notice on both tabs, detached-HEAD notice)",
+      "src/features/git/HistoryView.tsx (offer branch Merge only with a checked-out branch; keep New branch here for the detached HEAD)",
+      "src/features/git/BranchMenu.tsx (offer Merge only when a branch is checked out and it is not that branch)",
+      "src/features/git/Git.module.css (conflicted-file list and detached notice styles)",
+      "src/features/git/git.test.tsx (R9-R12 window tests for the notice, list, menu gating and detached state)"
+    ],
+    "reuses": [
+      "git::merge, MergeOutcome and merge_in_progress, which already leave a conflict in progress and never abort or auto-commit",
+      "git::checkout_commit and git switch --detach, which already surface git's dirty-tree refusal",
+      "the single porcelain-v2 status parse that already marks conflicted FileChange rows and the <gitdir>/MERGE_HEAD file test (linked worktree handled)",
+      "the existing git_info command and useGit/usePoller repo-info poll (no new command or timer)",
+      "useGit guarded()/refresh/reloadLists and the typed MergeOutcome error message",
+      "GitContextMenu keyboard and right-click path, and the existing CheckoutCommitDialog confirmation",
+      "the existing detached-HEAD New branch here flow in HistoryView and BranchMenu",
+      "the existing real-git temporary-repository helpers in git_merge.rs and the vitest Git panel fixtures",
+      "Git.module.css notice styling conventions and the src/api-only boundary (no wrapper change)"
+    ],
+    "adds": [
+      "RepoInfo.mergeConflicts: the conflicted paths carried on the existing repo-info read only during a merge, mirrored as an optional TypeScript field",
+      "a conflicted-file list and an all-resolved message inside the drawer's merge-in-progress notice, shown on both Changes and History",
+      "a detached-HEAD notice in the Git drawer after checking out a commit",
+      "Merge menu gating that requires a checked-out branch in HistoryView and BranchMenu",
+      "R9-R12 real-git and window tests, plus characterization tests for the merge/checkout behaviour already shipped"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/git.rs",
+    "src-tauri/tests/git_merge.rs",
+    "src/state/git.ts",
+    "src/state/homeGit.test.ts",
+    "src/features/git/GitDrawer.tsx",
+    "src/features/git/HistoryView.tsx",
+    "src/features/git/BranchMenu.tsx",
+    "src/features/git/Git.module.css",
+    "src/features/git/git.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "RepoMergeState",
+      "path": "src-tauri/src/git.rs",
+      "requirements": ["R9", "R10", "R11", "A1"]
+    },
+    {
+      "name": "GitMergeCheckoutTests",
+      "path": "src-tauri/tests/git_merge.rs",
+      "requirements": ["R9", "R10", "R11", "R12", "A2"]
+    },
+    {
+      "name": "GitTypes",
+      "path": "src/state/git.ts",
+      "requirements": ["R9", "R10", "A1", "A3"]
+    },
+    {
+      "name": "GitStateTests",
+      "path": "src/state/homeGit.test.ts",
+      "requirements": ["R9", "A2", "A3"]
+    },
+    {
+      "name": "GitDrawer",
+      "path": "src/features/git/GitDrawer.tsx",
+      "requirements": ["R9", "R10", "R12"]
+    },
+    {
+      "name": "HistoryView",
+      "path": "src/features/git/HistoryView.tsx",
+      "requirements": ["R11", "R12"]
+    },
+    {
+      "name": "BranchMenu",
+      "path": "src/features/git/BranchMenu.tsx",
+      "requirements": ["R11"]
+    },
+    {
+      "name": "GitStyles",
+      "path": "src/features/git/Git.module.css",
+      "requirements": ["R10", "R12"]
+    },
+    {
+      "name": "GitPanelTests",
+      "path": "src/features/git/git.test.tsx",
+      "requirements": ["R9", "R10", "R11", "R12", "A2"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Carry a merge's conflicted files on the repository info read",
+      "why": "So the History tab can list a merge's conflicted files the moment the panel opens, without a second status read, an extra git process or a new timer.",
+      "parent": "R10",
+      "kind": "enabling",
+      "touches": ["api", "ui"],
+      "acceptance": [
+        "git_info returns the merge's conflicted paths (mergeConflicts) from the same porcelain status parse, populated only while MERGE_HEAD exists and empty once the merge is finished.",
+        "No extra git subprocess, poll or stored cache is added, and the added payload is bounded by the number of conflicted files.",
+        "The TypeScript RepoInfo mirrors the field as optional, so an older payload without it still renders."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Freeze today's merge, checkout and merge-notice behaviour first",
+      "why": "This revision edits Git-panel code that is already merged, so the behaviour that exists today must be pinned before the conflict list, detached notice and menu gating are added.",
+      "parent": "R9",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Before the new notice and menu changes, passing tests pin that a conflict leaves the merge in progress with no new commit, that self-merge and a detached-HEAD merge are refused, that checkout detaches HEAD, and that the drawer shows the merge notice on both tabs.",
+        "Those tests still pass after the conflicted-file list, detached notice and checked-out-branch gating are added, and the existing Check out/Merge menu items are unchanged in name and action."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Point the conflict commit refusal at the in-app resolution",
+      "why": "The panel now offers Ask Hakiri and hand editing, but the refusal still tells the developer to go to the Console, which is no longer the only way to resolve a conflict.",
+      "parent": "R9",
+      "kind": "behaviour",
+      "touches": ["ui"],
+      "acceptance": [
+        "With a conflicted file selected, Commit stays disabled and the reason says to resolve that conflict (ask Hakiri or resolve it by hand) before committing.",
+        "No conflicted file can be committed while unresolved, and the refusal still names the conflict."
+      ]
+    }
+  ]
+}

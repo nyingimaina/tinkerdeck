@@ -10,8 +10,8 @@ use std::process::{Command, Output};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use tempfile::{tempdir, TempDir};
 use tinkerdeck_lib::git::{
-    accept_resolution, changes, checkout_commit, discard_file, merge, read_conflicted_file,
-    repo_info, stage_file, unstage_file, AcceptOutcome, MergeOutcome,
+    accept_resolution, changes, checkout_commit, commit, create_branch, discard_file, merge,
+    read_conflicted_file, repo_info, stage_file, unstage_file, AcceptOutcome, MergeOutcome,
 };
 
 /// Every test in this file drives real git. Run together they starve the machine and git's own
@@ -551,6 +551,129 @@ fn r4_a_path_through_a_junction_outside_the_repository_is_refused_for_stage_and_
 }
 
 #[test]
+fn r9_a_commit_refuses_a_path_through_a_junction_outside_the_repository() {
+    let _serial = serial();
+    let d = repo();
+    write(d.path(), "a.txt", "work\n");
+    let outside = tempdir().expect("outside");
+    write(outside.path(), "secret.txt", "TOPSECRET-OUTSIDE\n");
+    let link = d.path().join("link");
+    let made = Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(&link)
+        .arg(outside.path())
+        .output();
+    let Ok(output) = made else { return };
+    if !output.status.success() {
+        return;
+    }
+
+    let path = "link/secret.txt";
+    assert!(
+        d.path().join(path).exists(),
+        "the junction must reach the outside file for this test to mean anything"
+    );
+    let before_head = head(d.path());
+    let before = git_out(d.path(), &["status", "--porcelain"]);
+
+    let refused = commit(d.path(), &[path.to_string()], "Sneak outside\n")
+        .expect_err("a junction escape must be refused");
+
+    assert!(refused.contains("outside the repository"), "{refused}");
+    assert_eq!(
+        git_out(d.path(), &["status", "--porcelain"]),
+        before,
+        "the index and working tree are unchanged"
+    );
+    assert_eq!(head(d.path()), before_head, "nothing was committed");
+    assert!(
+        outside.path().join("secret.txt").exists(),
+        "a file outside the repository must never be committed or touched"
+    );
+
+    let _ = std::fs::remove_dir(&link);
+}
+
+#[test]
+fn r9_a_commit_refuses_git_pathspec_magic_instead_of_committing_every_file() {
+    let _serial = serial();
+    let d = repo();
+    write(d.path(), "secret.env", "TOKEN=abc\n");
+    write(d.path(), "other.txt", "other\n");
+    let before_head = head(d.path());
+
+    let refused = commit(d.path(), &[":(glob)*".to_string()], "Commit everything\n")
+        .expect_err("a pathspec magic path must be refused");
+
+    assert!(refused.contains("refused"), "{refused}");
+    assert_eq!(head(d.path()), before_head, "nothing was committed");
+    assert_eq!(
+        git_out(d.path(), &["status", "--porcelain"]),
+        "?? other.txt\n?? secret.env",
+        "both files are still untracked and nothing reached the index"
+    );
+    assert!(
+        git_out(d.path(), &["diff", "--cached", "--name-only"]).is_empty(),
+        "the index is empty"
+    );
+}
+
+#[test]
+fn r9_a_commit_refuses_a_plain_glob_path_instead_of_committing_every_file() {
+    let _serial = serial();
+    let d = repo();
+    write(d.path(), "secret.env", "TOKEN=abc\n");
+    write(d.path(), "other.txt", "other\n");
+    let before_head = head(d.path());
+
+    // `*` is not pathspec magic (no leading `:`), so the guard alone lets it through; git must be
+    // told to read it literally or it expands to every file in the tree.
+    commit(d.path(), &["*".to_string()], "Commit everything\n")
+        .expect_err("a plain glob path must not commit every file");
+
+    assert_eq!(head(d.path()), before_head, "nothing was committed");
+    assert_eq!(
+        git_out(d.path(), &["status", "--porcelain"]),
+        "?? other.txt\n?? secret.env",
+        "both files are still untracked and nothing reached the index"
+    );
+    assert!(
+        git_out(d.path(), &["diff", "--cached", "--name-only"]).is_empty(),
+        "the index is empty"
+    );
+}
+
+#[test]
+fn r9_a_stage_and_unstage_refuse_a_plain_glob_path_instead_of_the_whole_tree() {
+    let _serial = serial();
+    let d = repo();
+    write(d.path(), "secret.env", "TOKEN=abc\n");
+    write(d.path(), "other.txt", "other\n");
+    let before = git_out(d.path(), &["status", "--porcelain"]);
+
+    // `*` is a valid change path (no leading `:`, no option, no `..`), so only git's literal
+    // pathspecs stop it from expanding to every untracked file and staging secrets the developer
+    // never picked.
+    stage_file(d.path(), "*").expect_err("a plain glob path must not stage every file");
+    assert_eq!(
+        git_out(d.path(), &["status", "--porcelain"]),
+        before,
+        "nothing reached the index"
+    );
+
+    stage_file(d.path(), "other.txt").expect("stage one real file");
+    assert!(
+        git_out(d.path(), &["diff", "--cached", "--name-only"]).contains("other.txt"),
+        "the one real file is staged"
+    );
+    unstage_file(d.path(), "*").expect_err("a plain glob path must not unstage every file");
+    assert!(
+        git_out(d.path(), &["diff", "--cached", "--name-only"]).contains("other.txt"),
+        "the staged file is untouched"
+    );
+}
+
+#[test]
 fn a1_a_merge_in_progress_is_reported_and_cleared_once_it_is_finished() {
     let _serial = serial();
     let d = repo();
@@ -867,4 +990,334 @@ fn r8_merging_a_branch_with_no_new_commits_creates_no_empty_merge_commit() {
         2,
         "no empty merge commit is made"
     );
+}
+
+// ------------------------------------------ R9-R12: conflict state, visibility, refusal
+
+#[test]
+fn r9_a_conflicting_merge_leaves_the_merge_in_progress_without_committing() {
+    let _serial = serial();
+    let d = repo();
+    make_conflict(&d);
+    let before = head(d.path());
+    let commits_before = git_out(d.path(), &["rev-list", "--count", "HEAD"]);
+
+    let outcome = merge(d.path(), "feature").expect("merge runs");
+
+    assert!(
+        matches!(outcome, MergeOutcome::Conflicted { .. }),
+        "{outcome:?}"
+    );
+    let info = repo_info(d.path()).expect("info").expect("repo");
+    assert!(
+        info.merge_in_progress,
+        "the merge is left in progress, never aborted"
+    );
+    assert_eq!(head(d.path()), before, "the merge must not move HEAD");
+    assert_eq!(
+        git_out(d.path(), &["rev-list", "--count", "HEAD"]),
+        commits_before,
+        "the merge must not auto-commit a result"
+    );
+    let list = changes(d.path()).expect("changes");
+    assert!(change(&list, "a.txt").conflict, "{list:?}");
+}
+
+#[test]
+fn r9_a_resolved_conflict_can_be_committed_explicitly_to_finish_the_merge() {
+    let _serial = serial();
+    let d = repo();
+    make_conflict(&d);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge runs"),
+        MergeOutcome::Conflicted { .. }
+    ));
+    // Resolve the conflict on disk and stage it, exactly as the panel does.
+    write(d.path(), "a.txt", "resolved version\n");
+    git(d.path(), &["add", "a.txt"]);
+
+    let short = commit(d.path(), &["a.txt".to_string()], "Merge feature\n")
+        .expect("a resolved merge can be committed explicitly");
+
+    assert!(!short.is_empty(), "the new commit id is returned");
+    let info = repo_info(d.path()).expect("info").expect("repo");
+    assert!(!info.merge_in_progress, "committing finishes the merge");
+    let parents = git_out(d.path(), &["rev-list", "--parents", "-n", "1", "HEAD"]);
+    assert_eq!(
+        parents.split_whitespace().count(),
+        3,
+        "the result is one merge commit, not a partial commit: {parents}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt"),
+        "resolved version\n"
+    );
+}
+
+#[test]
+fn r9_a_merge_refused_before_it_starts_leaves_nothing_in_progress() {
+    let _serial = serial();
+    let d = repo();
+    git(d.path(), &["checkout", "-q", "-b", "feature"]);
+    write(d.path(), "a.txt", "feature version\n");
+    git(d.path(), &["commit", "-q", "-am", "feature change"]);
+    git(d.path(), &["checkout", "-q", "main"]);
+    // An uncommitted change to the same file makes git refuse the merge outright.
+    write(d.path(), "a.txt", "local work\n");
+    let before = head(d.path());
+
+    let refused = merge(d.path(), "feature").expect_err("git must refuse a dirty merge");
+
+    assert!(!refused.is_empty(), "git's own refusal is surfaced");
+    assert_eq!(head(d.path()), before);
+    let info = repo_info(d.path()).expect("info").expect("repo");
+    assert!(
+        !info.merge_in_progress,
+        "nothing must be left in progress after a refusal"
+    );
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt"),
+        "local work\n"
+    );
+}
+
+#[test]
+fn r9_a_merge_with_several_conflicts_lists_every_conflicted_file() {
+    let _serial = serial();
+    let d = repo();
+    write(d.path(), "b.txt", "b one\n");
+    git(d.path(), &["add", "."]);
+    git(d.path(), &["commit", "-q", "-m", "add b"]);
+    git(d.path(), &["checkout", "-q", "-b", "feature"]);
+    write(d.path(), "a.txt", "feature a\n");
+    write(d.path(), "b.txt", "feature b\n");
+    git(d.path(), &["commit", "-q", "-am", "feature both"]);
+    git(d.path(), &["checkout", "-q", "main"]);
+    write(d.path(), "a.txt", "main a\n");
+    write(d.path(), "b.txt", "main b\n");
+    git(d.path(), &["commit", "-q", "-am", "main both"]);
+
+    let outcome = merge(d.path(), "feature").expect("merge runs");
+
+    assert!(
+        matches!(outcome, MergeOutcome::Conflicted { .. }),
+        "{outcome:?}"
+    );
+    let list = changes(d.path()).expect("changes");
+    let conflicted: Vec<&str> = list
+        .iter()
+        .filter(|f| f.conflict)
+        .map(|f| f.path.as_str())
+        .collect();
+    assert_eq!(
+        conflicted.len(),
+        2,
+        "every conflicted file is listed: {list:?}"
+    );
+    assert!(
+        conflicted.contains(&"a.txt") && conflicted.contains(&"b.txt"),
+        "{list:?}"
+    );
+}
+
+#[test]
+fn r10_a_merge_started_outside_the_app_is_detected_with_its_conflicted_files() {
+    let _serial = serial();
+    let d = repo();
+    make_conflict(&d);
+    // Start the merge with git itself, exactly as a developer might in a console.
+    let started = Command::new("git")
+        .args(["merge", "feature"])
+        .current_dir(d.path())
+        .output()
+        .expect("git runs");
+    assert!(
+        !started.status.success(),
+        "the fixture must conflict for this test to mean anything"
+    );
+
+    let info = repo_info(d.path()).expect("info").expect("repo");
+
+    assert!(info.merge_in_progress, "an outside merge is detected");
+    let list = changes(d.path()).expect("changes");
+    assert!(change(&list, "a.txt").conflict, "{list:?}");
+}
+
+#[test]
+fn r10_a_conflict_resolved_on_disk_still_shows_the_merge_in_progress() {
+    let _serial = serial();
+    let d = repo();
+    make_conflict(&d);
+    assert!(matches!(
+        merge(d.path(), "feature").expect("merge"),
+        MergeOutcome::Conflicted { .. }
+    ));
+    write(d.path(), "a.txt", "resolved by hand\n");
+    git(d.path(), &["add", "a.txt"]);
+
+    let info = repo_info(d.path()).expect("info").expect("repo");
+
+    assert!(
+        info.merge_in_progress,
+        "a resolved but uncommitted merge is still in progress"
+    );
+    let list = changes(d.path()).expect("changes");
+    assert!(!change(&list, "a.txt").conflict, "the file is resolved");
+}
+
+#[test]
+fn r10_a_folder_that_is_not_a_repository_reports_no_merge_and_no_changes() {
+    let outside = tempdir().expect("folder");
+
+    assert!(repo_info(outside.path()).expect("info").is_none());
+    assert!(changes(outside.path()).expect("changes").is_empty());
+}
+
+#[test]
+fn r10_a_repository_with_no_commits_reports_an_empty_state_not_a_merge() {
+    let d = tempdir().expect("temp dir");
+    git(d.path(), &["init", "-q", "-b", "main"]);
+
+    let info = repo_info(d.path()).expect("info").expect("a repository");
+
+    assert!(!info.merge_in_progress);
+    assert_eq!(info.head, None);
+    assert!(changes(d.path()).expect("changes").is_empty());
+}
+
+#[test]
+fn r11_a_refused_merge_leaves_the_dirty_working_tree_untouched() {
+    let _serial = serial();
+    let d = repo();
+    git(d.path(), &["checkout", "-q", "-b", "feature"]);
+    write(d.path(), "a.txt", "feature version\n");
+    git(d.path(), &["commit", "-q", "-am", "feature change"]);
+    git(d.path(), &["checkout", "-q", "main"]);
+    write(d.path(), "a.txt", "local work\n");
+    write(d.path(), "untouched.txt", "keep\n");
+    let before = head(d.path());
+
+    let refused = merge(d.path(), "feature").expect_err("git refuses because the tree is dirty");
+
+    assert!(!refused.is_empty());
+    assert_eq!(head(d.path()), before);
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt"),
+        "local work\n",
+        "git's refusal must not partly modify the file"
+    );
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("untouched.txt")).expect("untouched.txt"),
+        "keep\n"
+    );
+    assert!(
+        !repo_info(d.path())
+            .expect("info")
+            .expect("repo")
+            .merge_in_progress
+    );
+}
+
+#[test]
+fn r11_merging_an_unknown_branch_shows_a_clear_error_and_changes_nothing() {
+    let _serial = serial();
+    let d = repo();
+    let before = head(d.path());
+
+    let refused = merge(d.path(), "ghost").expect_err("an unknown branch cannot be merged");
+
+    assert!(
+        refused.contains("ghost"),
+        "git's own message names the target: {refused}"
+    );
+    assert_eq!(head(d.path()), before);
+    assert!(
+        !repo_info(d.path())
+            .expect("info")
+            .expect("repo")
+            .merge_in_progress
+    );
+}
+
+#[test]
+fn r11_the_checked_out_branch_cannot_be_merged_into_itself() {
+    let _serial = serial();
+    let d = repo();
+    let before = head(d.path());
+
+    let refused = merge(d.path(), "main").expect_err("self-merge is refused before git runs");
+
+    assert!(refused.contains("itself"), "{refused}");
+    assert_eq!(head(d.path()), before);
+    assert!(
+        !repo_info(d.path())
+            .expect("info")
+            .expect("repo")
+            .merge_in_progress
+    );
+}
+
+#[test]
+fn r12_checking_out_a_commit_while_already_detached_works() {
+    let _serial = serial();
+    let d = repo();
+    let first = head(d.path());
+    write(d.path(), "b.txt", "b\n");
+    git(d.path(), &["add", "."]);
+    git(d.path(), &["commit", "-q", "-m", "second"]);
+    let second = head(d.path());
+
+    checkout_commit(d.path(), &first[..7]).expect("first checkout");
+    assert!(repo_info(d.path()).expect("info").expect("repo").detached);
+
+    checkout_commit(d.path(), &second[..7]).expect("checkout while detached");
+
+    let info = repo_info(d.path()).expect("info").expect("repo");
+    assert!(info.detached, "a second checkout stays detached");
+    assert_eq!(info.head.as_deref(), Some(&second[..7]));
+}
+
+#[test]
+fn r12_a_refused_checkout_leaves_the_branch_and_working_tree_unchanged() {
+    let _serial = serial();
+    let d = repo();
+    write(d.path(), "a.txt", "two\n");
+    git(d.path(), &["commit", "-q", "-am", "second"]);
+    let older = git_out(d.path(), &["rev-parse", "HEAD~1"]);
+    write(d.path(), "a.txt", "uncommitted work\n");
+    let before = head(d.path());
+
+    let refused = checkout_commit(d.path(), &older[..7]).expect_err("git refuses a dirty checkout");
+
+    assert!(refused.contains("a.txt"), "{refused}");
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a.txt")).expect("a.txt"),
+        "uncommitted work\n",
+        "the working tree is not half-changed"
+    );
+    let info = repo_info(d.path()).expect("info").expect("repo");
+    assert_eq!(info.branch.as_deref(), Some("main"));
+    assert!(!info.detached, "the branch stays checked out");
+    assert_eq!(head(d.path()), before);
+}
+
+#[test]
+fn r12_after_a_detached_checkout_a_branch_can_be_created_here() {
+    let _serial = serial();
+    let d = repo();
+    let first = head(d.path());
+    write(d.path(), "b.txt", "b\n");
+    git(d.path(), &["add", "."]);
+    git(d.path(), &["commit", "-q", "-m", "second"]);
+    checkout_commit(d.path(), &first[..7]).expect("checkout");
+    let info = repo_info(d.path()).expect("info").expect("repo");
+    assert!(info.detached);
+    let detached_at = info.head.expect("detached head");
+
+    create_branch(d.path(), "recover", &detached_at, true).expect("new branch here");
+
+    let info = repo_info(d.path()).expect("info").expect("repo");
+    assert_eq!(info.branch.as_deref(), Some("recover"));
+    assert!(!info.detached);
+    assert_eq!(info.head.as_deref(), Some(detached_at.as_str()));
 }

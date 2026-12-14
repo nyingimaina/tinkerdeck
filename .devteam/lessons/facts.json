@@ -20,1046 +20,6 @@
       ]
     },
     {
-      "text": "injected main-frame reporter signs location.href with a per-session HMAC key and writes \u0022mac\\u001furl\u0022 to document.title; its JS SHA-256/HMAC matches Node crypto (and Rust sign_report) for ASCII, unicode and long input.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/script.rs",
-          "hash": "69264b78686da3784b84"
-        }
-      ],
-      "at": "2026-12-08T12:25:30.3853285+00:00",
-      "runs": [
-        "20261208-052411"
-      ]
-    },
-    {
-      "text": "gate_app_commands wraps generate_handler and returns false for any webview label starting with browser-; browser-state events are emitted only to webview \u0022main\u0022.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "c4e2d0173f542d8687af"
-        }
-      ],
-      "at": "2026-12-08T12:25:30.4006835+00:00",
-      "runs": [
-        "20261208-052411"
-      ]
-    },
-    {
-      "text": "tauri dependency carries features=[\u0022unstable\u0022] for Window::add_child; no new crate, plugin or version change (3.0.1).",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/Cargo.toml",
-          "hash": "ab942dca46c516d5487e"
-        }
-      ],
-      "at": "2026-12-08T12:25:30.4384834+00:00",
-      "runs": [
-        "20261208-052411"
-      ]
-    },
-    {
-      "text": "TitleChanged is handled while holding the global BrowserStore Mutex (line 310) and calls parse_title_report (line 339); MAX_URL is only checked afterwards (line 351).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/controller.rs",
-          "hash": "37ec78daf26fe404993a"
-        }
-      ],
-      "at": "2026-12-08T12:31:06.3411062+00:00",
-      "runs": [
-        "20261208-052411"
-      ]
-    },
-    {
-      "text": "parse_title_report (line 191) accepts any title with a 64-hex prefix \u002B separator and HMACs the remainder (line 197) with no length guard; decode_hex requires exactly 64 chars.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/script.rs",
-          "hash": "69264b78686da3784b84"
-        }
-      ],
-      "at": "2026-12-08T12:31:06.3586986+00:00",
-      "runs": [
-        "20261208-052411"
-      ]
-    },
-    {
-      "text": "make_room (line 213) evicts only records with label None and breaks when none, so MAX_RECORDS=256 is not a hard cap once records have live pages.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/records.rs",
-          "hash": "82391ed5bb954d426664"
-        }
-      ],
-      "at": "2026-12-08T12:31:06.37514+00:00",
-      "runs": [
-        "20261208-052411"
-      ]
-    },
-    {
-      "text": "on_navigation cancels non-web schemes, on_new_window denies popups, on_download returns false; create uses WebviewUrl::External and the label from the request.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/tauri_surface.rs",
-          "hash": "8101d9707b5eb7490b81"
-        }
-      ],
-      "at": "2026-12-08T12:31:06.3970046+00:00",
-      "runs": [
-        "20261208-052411"
-      ]
-    },
-    {
-      "text": "gate_app_commands (line 81) wraps generate_handler (line 227) and refuses every invoke whose message.webview_ref().label() starts with \u0022browser-\u0022.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "c4e2d0173f542d8687af"
-        }
-      ],
-      "at": "2026-12-08T12:31:06.4154788+00:00",
-      "runs": [
-        "20261208-052411"
-      ]
-    },
-    {
-      "text": "Tauri 2.12.7 webview/mod.rs on_message already rejects custom commands from a remote origin when acl is none, but is_local_url treats http(s)://tauri.localhost as local, so gate_app_commands is the decisive lock for that local-origin case.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "c4e2d0173f542d8687af"
-        }
-      ],
-      "at": "2026-12-08T12:43:48.762215+00:00",
-      "runs": [
-        "20261208-052411"
-      ]
-    },
-    {
-      "text": "is_allowed_url accepts any http/https URL, including the app\u0027s own http(s)://tauri.localhost origin, so the injected page can navigate the child to the local frontend; the browser-\u003Cn\u003E label gate is what stops commands there.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/records.rs",
-          "hash": "82391ed5bb954d426664"
-        }
-      ],
-      "at": "2026-12-08T12:43:48.7834717+00:00",
-      "runs": [
-        "20261208-052411"
-      ]
-    },
-    {
-      "text": "browserApi mirrors the ten browser_* commands; browser-state carries {workspaceId,url,canBack,canForward,live,loading} camelCase.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/api/browser.ts",
-          "hash": "4e02e28db0e93735dba1"
-        }
-      ],
-      "at": "2026-12-08T13:07:39.3388393+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "open() is idempotent and creates the page at the saved url; navigate/back/forward set loading=true and a pending url before the native call.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/controller.rs",
-          "hash": "37ec78daf26fe404993a"
-        }
-      ],
-      "at": "2026-12-08T13:07:39.3572843+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "resolveAddress refuses non-web schemes before any native call, returns http:// for localhost/host:port and https:// for bare domains, and DuckDuckGo-encodes anything else.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/browserAddress.ts",
-          "hash": "6774a74b9f35efecbdef"
-        }
-      ],
-      "at": "2026-12-08T13:07:39.3745004+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "keeps a per-workspace Browser-tab selection for the session and one 60s timer per visited workspace; it is fed activeWorkspaceId=null whenever view!==\u0022app\u0022, and forgetWorkspace cancels the timer and calls browserApi.forget.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/useBrowserSessions.ts",
-          "hash": "ad2e98cf37d3ae8eac7d"
-        }
-      ],
-      "at": "2026-12-08T13:45:30.3474191+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "optional browserTabId appends the Browser tab after terminals/Console/editors; when it is the activeTabId the terminal Start/Stop/Restart actions are disabled.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/TabStrip.tsx",
-          "hash": "14ba82319decc4663433"
-        }
-      ],
-      "at": "2026-12-08T13:45:30.3629852+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "browserTabActive wins workspaceTabId, hides the terminals wrapper and the empty state, and passes browserObscured (palette/finders/git drawer/zen/dialogs) to WorkspaceBrowser; WorkspaceBrowser must stay code-split or App.explorer R12\u0027s 5s timeout tips over.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "6809b09b98becca7b59a"
-        }
-      ],
-      "at": "2026-12-08T13:45:30.3798561+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "R2 tests assert only browserApi.offload calls; no test of offload silence or terminal isolation.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/useBrowserSessions.test.tsx",
-          "hash": "ce0100f76ea3b1eaf75c"
-        }
-      ],
-      "at": "2026-12-08T14:04:28.9398344+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "only inline-refusal error is tested; no browse/native-load failure or unreachable-site error test.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/WorkspaceBrowser.test.tsx",
-          "hash": "4d1b2585f0f88435a8b6"
-        }
-      ],
-      "at": "2026-12-08T14:04:28.9543092+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "725 calls browserSessions.forgetWorkspace in handleDelete but no App test asserts it (App.test.tsx:228 only checks saveWorkspaces).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "6809b09b98becca7b59a"
-        }
-      ],
-      "at": "2026-12-08T14:04:28.9734096+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "401-417 browserObscured lists palette/finders/drawer/dialogs/zen, but only zen is exercised at App level.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "6809b09b98becca7b59a"
-        }
-      ],
-      "at": "2026-12-08T14:04:28.9896949+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "no forget test, no navigate-failure test, and back/forward tests do not assert surface.navigate was called.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/browser.rs",
-          "hash": "ddc61e65b2c6d13c4e51"
-        }
-      ],
-      "at": "2026-12-08T14:04:29.0109325+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "160 A7 test checks tagName INPUT and button roles only, so it cannot tell Zest controls from native elements.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/WorkspaceBrowser.test.tsx",
-          "hash": "4d1b2585f0f88435a8b6"
-        }
-      ],
-      "at": "2026-12-08T14:04:29.0299859+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "\u0060gate_app_commands\u0060 wraps the whole generate_handler list and returns false for any invoke whose webview label starts with \u0060browser-\u0060; both capability files target webviews:[\u0022main\u0022] only.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "c4e2d0173f542d8687af"
-        }
-      ],
-      "at": "2026-12-08T14:04:52.9702025+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "report() writes hex(HMAC-SHA256(key, location.href)) \u002B \\u001f \u002B href into document.title; its only dedupe is \u0060if (url === last)\u0060, so alternating URLs report every call.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/script.rs",
-          "hash": "69264b78686da3784b84"
-        }
-      ],
-      "at": "2026-12-08T14:04:52.9864831+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "TitleChanged verifies the MAC, accepts only same-origin non-start http(s), then visits/replaces and publishes a browser-state with no throttle (title arm lines ~335-372).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/controller.rs",
-          "hash": "37ec78daf26fe404993a"
-        }
-      ],
-      "at": "2026-12-08T14:04:53.0046319+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "new main-window consumer subscribes to browser-state, filters by workspaceId, and setState()s for every event (no debounce) -\u003E amplified re-renders.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/useWorkspaceBrowser.ts",
-          "hash": "8b1fdcc694ccfd3f6d27"
-        }
-      ],
-      "at": "2026-12-08T14:04:53.0222587+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "resolveAddress refuses every non-http(s)/about:blank scheme before any native call; bare hosts -\u003E http(local)/https; other text -\u003E encoded DuckDuckGo search.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/browserAddress.ts",
-          "hash": "6774a74b9f35efecbdef"
-        }
-      ],
-      "at": "2026-12-08T14:04:53.0385911+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "offload/forget/state do NOT call check_workspace_id (open/navigate/back/forward/reload/set_bounds/set_visible do); they only lookup so an over-long/unknown id cannot reach native.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/controller.rs",
-          "hash": "37ec78daf26fe404993a"
-        }
-      ],
-      "at": "2026-12-08T14:04:53.0561753+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "bounds come from getBoundingClientRect, backend SurfaceBounds::validate \u002B clamp_to_window enforce finite and in-window.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/useWorkspaceBrowser.ts",
-          "hash": "8b1fdcc694ccfd3f6d27"
-        }
-      ],
-      "at": "2026-12-08T14:04:53.0809925+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "visible is true for a live page whose url is about:blank (revealing is false), so setVisible(true) covers the HTML start overlay with the native about:blank page.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/useWorkspaceBrowser.ts",
-          "hash": "8b1fdcc694ccfd3f6d27"
-        }
-      ],
-      "at": "2026-12-08T14:18:11.6224568+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "ensure_live sets loading=false and CreateSurface{visible:true} on create/recreate, so open\u0027s reply is live but not loading until a Navigate event arrives.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/controller.rs",
-          "hash": "37ec78daf26fe404993a"
-        }
-      ],
-      "at": "2026-12-08T14:18:11.6468729+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "the browser-state listener calls setState on every event; the core emits one per valid pushState title report (no coalescing).",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/useWorkspaceBrowser.ts",
-          "hash": "8b1fdcc694ccfd3f6d27"
-        }
-      ],
-      "at": "2026-12-08T14:18:11.6659866+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "BrowserController::new spawns a single interval_flusher(16ms) thread; with_scheduler lets tests inject an immediate/manual scheduler. publish() coalesces to newest pending state, at most one scheduled flush.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/controller.rs",
-          "hash": "bb185bb72f071a815761"
-        }
-      ],
-      "at": "2026-12-08T14:32:50.0417928+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "injected reporter schedules reports through requestAnimationFrame behind a scheduled guard; pushState/replaceState/popstate/hashchange no longer report synchronously per call.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/script.rs",
-          "hash": "a183bef7c799462b6a56"
-        }
-      ],
-      "at": "2026-12-08T14:32:50.0634928+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "TitleChanged verifies the MAC, accepts only same-origin non-start http(s), then visits/replaces; publish() now coalesces (newest pending \u002B one scheduled flush, 16ms interval_flusher), SEC-1 fixed.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/controller.rs",
-          "hash": "bb185bb72f071a815761"
-        }
-      ],
-      "at": "2026-12-08T14:40:17.6436499+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "A7 test asserts tagName===\u0022INPUT\u0022 and role buttons, which a native \u003Cinput\u003E/\u003Cbutton\u003E also satisfies; it cannot distinguish Zest from native, and no test asserts package.json/package-lock declare zest-textbox/zest-button.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/WorkspaceBrowser.test.tsx",
-          "hash": "4d1b2585f0f88435a8b6"
-        }
-      ],
-      "at": "2026-12-08T17:51:50.8092771+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "popup refusal (on_new_window Deny) and download refusal (on_download false) are inline closures at lines 72-73 with no test anywhere in src-tauri/tests.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/tauri_surface.rs",
-          "hash": "8101d9707b5eb7490b81"
-        }
-      ],
-      "at": "2026-12-08T17:51:50.8256352+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "an open()/navigate() rejection sets error (lines 142-144, 205); no test rejects open/navigate to prove the R4/R3 unreachable-site error state.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/useWorkspaceBrowser.ts",
-          "hash": "8b1fdcc694ccfd3f6d27"
-        }
-      ],
-      "at": "2026-12-08T17:51:50.8428793+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "handleDelete calls browserSessions.forgetWorkspace at line 725; no App-level test asserts it and no core test covers controller.forget/close.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "6809b09b98becca7b59a"
-        }
-      ],
-      "at": "2026-12-08T17:51:50.8610321+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "browserObscured (line 401) correctly includes palette/finders/git drawer/zen/dialogs, but only the zen overlay path is tested in App.browser.test.tsx.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "6809b09b98becca7b59a"
-        }
-      ],
-      "at": "2026-12-08T17:51:50.8779722+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "both open() and navigate/back/forward/reload rejections set the single \u001Brror state via errorText; a successful apply() clears it (line 205, 203).",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/useWorkspaceBrowser.ts",
-          "hash": "8b1fdcc694ccfd3f6d27"
-        }
-      ],
-      "at": "2026-12-08T17:55:11.3495379+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "handleDelete (line ~725) calls browserSessions.forgetWorkspace(a.id) before commit; that is the only forget path (useBrowserSessions.forgetWorkspace -\u003E browserApi.forget). App.browser.test.tsx \u0027A2: deleting a workspace...\u0027 covers it via the real Edit -\u003E Delete flow.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "6809b09b98becca7b59a"
-        }
-      ],
-      "at": "2026-12-08T18:03:32.2257383+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "builder wires \u0060.on_new_window(|_url,_features| NewWindowResponse::Deny)\u0060 and \u0060.on_download(|_webview,_event| false)\u0060 at lines 72-73; no runtime needed to prove wiring, so browser.rs a1_A1 test scans the source via include_str!.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/tauri_surface.rs",
-          "hash": "8101d9707b5eb7490b81"
-        }
-      ],
-      "at": "2026-12-08T18:10:33.1346561+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "visible now excludes the neutral about:blank start address, so the live native start page stays hidden behind the HTML start state (REV-1).",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/useWorkspaceBrowser.ts",
-          "hash": "cfea723520864400e4ef"
-        }
-      ],
-      "at": "2026-12-08T18:18:31.2927053+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "a1_a_page_requested_popup_or_download_is_refused (line 786) include_str!-scans tauri_surface.rs for on_new_window NewWindowResponse::Deny and on_download false; deleting/flipping either fails the test (QA-9 closed).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/browser.rs",
-          "hash": "2da1ea12fae0fb3926ed"
-        }
-      ],
-      "at": "2026-12-08T18:34:28.7195906+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "visible now requires !atStart (url != about:blank), so on a live about:blank start the hook sends setVisible(false) and keeps the native start page from covering the HTML start state (REV-1 fixed).",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/useWorkspaceBrowser.ts",
-          "hash": "cfea723520864400e4ef"
-        }
-      ],
-      "at": "2026-12-08T18:36:15.055263+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "the R1 start-state tests stub open with live:true/about:blank and assert setVisible(...,false) and never true (WorkspaceBrowser.test.tsx:73-84, useWorkspaceBrowser.test.tsx:106-114).",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/WorkspaceBrowser.test.tsx",
-          "hash": "e7edb45a04d0e374060a"
-        }
-      ],
-      "at": "2026-12-08T18:36:15.076668+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "A1 popup/download wiring is frozen by a1_a_page_requested_popup_or_download_is_refused (~line 786) which include_str!s tauri_surface.rs and asserts NewWindowResponse::Deny and on_download false; a3 tests cover the label gate, no-IPC script, HMAC and same-origin-only reports.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/browser.rs",
-          "hash": "2da1ea12fae0fb3926ed"
-        }
-      ],
-      "at": "2026-12-08T18:36:59.1409176+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "the A7 chrome test now pins ZestTextbox-module_textbox__/ZestButton-module_button__ classes and a second A7 test reads package.json\u002Bpackage-lock.json versions, so both QA-8/QA-13 are genuinely covered.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/WorkspaceBrowser.test.tsx",
-          "hash": "2894eb6a2f168534c918"
-        }
-      ],
-      "at": "2026-12-08T18:46:28.5550525+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "\u0060gate_app_commands\u0060 wraps the whole generate_handler list and returns false for any invoke whose webview label starts with \u0060browser-\u0060; both capability files target webviews:[\u0022main\u0022] only, so the child gets no IPC.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "c4e2d0173f542d8687af"
-        }
-      ],
-      "at": "2026-12-08T18:48:54.2044499+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "report() (146-153) writes hex(HMAC-SHA256(key, location.href)) \u002B \\u001f \u002B href into document.title; pushState/replaceState/popstate/hashchange are now coalesced to one requestAnimationFrame report behind a \u0060scheduled\u0060 guard (158-183), SEC-1 fixed; key lives only in the IIFE closure and is never exp\u2026",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/script.rs",
-          "hash": "a183bef7c799462b6a56"
-        }
-      ],
-      "at": "2026-12-08T18:48:54.2299176+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "publish() (440-455) keeps only the newest pending BrowserState and schedules at most one flush; interval_flusher (37-54) emits at most one browser-state per EMIT_INTERVAL=16ms (SEC-1); the only self.emit call is inside that job (447/451).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/controller.rs",
-          "hash": "bb185bb72f071a815761"
-        }
-      ],
-      "at": "2026-12-08T18:48:54.3174919+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "TitleChanged (384-416) accepts a title only if parser_title_report\u0027s HMAC verifies for that exact URL AND the URL\u0027s origin equals the recorded page origin, so a page cannot spoof the address bar to another site (SEC-3).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/controller.rs",
-          "hash": "bb185bb72f071a815761"
-        }
-      ],
-      "at": "2026-12-08T18:48:54.3598937+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "is_allowed_url (272-283) permits only http/https/about:blank and caps at MAX_URL=8192; browserAddress.ts mirrors the same scheme refusal before any native call.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/records.rs",
-          "hash": "82391ed5bb954d426664"
-        }
-      ],
-      "at": "2026-12-08T18:48:54.3855081+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "create builds the child with on_new_window Deny (72) and on_download false (73), on_navigation refuses non-web schemes (53-61), and clamp_to_window keeps the pane inside the window (146-152); frozen by browser.rs:786.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/tauri_surface.rs",
-          "hash": "8101d9707b5eb7490b81"
-        }
-      ],
-      "at": "2026-12-08T18:48:54.4014302+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "offload/forget/state do NOT call check_workspace_id (open/navigate/back/forward/reload/set_bounds/set_visible do); they are pure HashMap lookups, so an over-long/unknown id cannot reach native.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/controller.rs",
-          "hash": "bb185bb72f071a815761"
-        }
-      ],
-      "at": "2026-12-08T18:48:54.4197017+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "is_allowed_url also accepts http(s)://tauri.localhost (the app origin); the browser-\u003Cn\u003E invoke gate plus main-only capabilities block every app/plugin command there, so a page navigating the child to the app origin gains no IPC.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/tauri_surface.rs",
-          "hash": "8101d9707b5eb7490b81"
-        }
-      ],
-      "at": "2026-12-08T18:48:54.4364932+00:00",
-      "runs": [
-        "20261208-124426"
-      ]
-    },
-    {
-      "text": "the Home block (onHome \u0026\u0026 ...) renders AFTER workspaces.map inside \u003Cdiv className={styles.homeGroup}\u003E; R6 moves it before the map and drops .homeGroup.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/SidebarWorkspaces.tsx",
-          "hash": "94e6dc6b18a50a988703"
-        }
-      ],
-      "at": "2026-12-08T19:01:50.5997431+00:00",
-      "runs": [
-        "20261208-184948"
-      ]
-    },
-    {
-      "text": ".panel is the only scroll area (flex:1, overflow-y:auto) under the fixed .topRow; .homeGroup carries margin-top:6px, padding-top:6px, border-top:1px \u2014 remove those for R6; .group adds margin-bottom:6px to each workspace row.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.module.css",
-          "hash": "5366890941f5b0130096"
-        }
-      ],
-      "at": "2026-12-08T19:01:50.6197871+00:00",
-      "runs": [
-        "20261208-184948"
-      ]
-    },
-    {
-      "text": "Home fold lives in the explorers state (homeMounted/homeOpen) separate from workspace folds, so Collapse all never touches it; only line ~25 prop comment says \u0022at the bottom\u0022.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "a86821134d7cf5a73b26"
-        }
-      ],
-      "at": "2026-12-08T19:01:50.6319338+00:00",
-      "runs": [
-        "20261208-184948"
-      ]
-    },
-    {
-      "text": "creates the page lazily on first \u0060active\u0060 visit via browserApi.open; start state is about:blank; error state is set only from command rejection/refusal; hides on leave; 8s skeleton fallback.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/useWorkspaceBrowser.ts",
-          "hash": "cfea723520864400e4ef"
-        }
-      ],
-      "at": "2026-12-08T19:01:50.6926737+00:00",
-      "runs": [
-        "20261208-184948"
-      ]
-    },
-    {
-      "text": "resolveAddress returns none/url/search/refused; SEARCH_BASE is DuckDuckGo; localhost/IP/port -\u003E http, bare domain -\u003E https; non-web schemes refused inline.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/browserAddress.ts",
-          "hash": "6774a74b9f35efecbdef"
-        }
-      ],
-      "at": "2026-12-08T19:01:50.7114823+00:00",
-      "runs": [
-        "20261208-184948"
-      ]
-    },
-    {
-      "text": "HTML chrome (ZestTextbox \u002B ZestButton) above the measured native surface, with neutral start, Loading indicator, skeleton and error alert already implemented.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/WorkspaceBrowser.tsx",
-          "hash": "611472bfe31e92d3d7fa"
-        }
-      ],
-      "at": "2026-12-08T19:01:50.7259691+00:00",
-      "runs": [
-        "20261208-184948"
-      ]
-    },
-    {
-      "text": "only place that calls Window::add_child with WebviewBuilder; on_new_window Deny and on_download false; needs tauri \u0022unstable\u0022 (already in Cargo.toml).",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/browser/tauri_surface.rs",
-          "hash": "8101d9707b5eb7490b81"
-        }
-      ],
-      "at": "2026-12-08T19:01:50.7405861+00:00",
-      "runs": [
-        "20261208-184948"
-      ]
-    },
-    {
-      "text": "gate_app_commands wraps generate_handler and returns false for any invoke whose webview label starts with \u0022browser-\u0022; LABEL_PREFIX lives in features/browser/controller.rs.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "c4e2d0173f542d8687af"
-        }
-      ],
-      "at": "2026-12-08T19:01:50.7618135+00:00",
-      "runs": [
-        "20261208-184948"
-      ]
-    },
-    {
       "text": "The design puts SidebarHomeRow at src/features/apps/SidebarWorkspaces.tsx.",
       "role": "planchecker",
       "stage": "Design",
@@ -1071,86 +31,6 @@
         }
       ],
       "at": "2026-12-08T19:21:55.2424637+00:00",
-      "runs": [
-        "20261208-184948"
-      ]
-    },
-    {
-      "text": "The design puts SidebarHomeRowStyles at src/features/apps/Sidebar.module.css.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.module.css",
-          "hash": "5366890941f5b0130096"
-        }
-      ],
-      "at": "2026-12-08T19:06:35.8554698+00:00",
-      "runs": [
-        "20261208-184948"
-      ]
-    },
-    {
-      "text": "The design puts SidebarHomeComment at src/features/apps/Sidebar.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "a86821134d7cf5a73b26"
-        }
-      ],
-      "at": "2026-12-08T19:06:35.8732255+00:00",
-      "runs": [
-        "20261208-184948"
-      ]
-    },
-    {
-      "text": "The design puts SidebarHomeOrderTests at src/features/apps/Sidebar.explorer.test.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.explorer.test.tsx",
-          "hash": "6f3f7189c5ab1b8c101a"
-        }
-      ],
-      "at": "2026-12-08T19:06:35.8961758+00:00",
-      "runs": [
-        "20261208-184948"
-      ]
-    },
-    {
-      "text": "The design puts SidebarHomeCollapseTests at src/features/apps/Sidebar.collapse.test.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.collapse.test.tsx",
-          "hash": "c68d0b1f1b8c5d7f8e6b"
-        }
-      ],
-      "at": "2026-12-08T19:06:35.9389061+00:00",
-      "runs": [
-        "20261208-184948"
-      ]
-    },
-    {
-      "text": "The design puts AppHomeOrderTests at src/App.explorer.test.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/App.explorer.test.tsx",
-          "hash": "41c846c912ac1f948cf7"
-        }
-      ],
-      "at": "2026-12-08T19:06:35.9818144+00:00",
       "runs": [
         "20261208-184948"
       ]
@@ -4243,10 +3123,11 @@
           "hash": "71f7c7633c5f546fb62a"
         }
       ],
-      "at": "2026-12-14T06:54:58.4059694+00:00",
+      "at": "2026-12-14T08:24:14.5434833+00:00",
       "runs": [
         "20261213-160812",
-        "20261213-200625"
+        "20261213-200625",
+        "20261214-080036"
       ]
     },
     {
@@ -4273,12 +3154,13 @@
       "anchors": [
         {
           "path": "src/features/git/HistoryView.tsx",
-          "hash": "160f5caf542f86e68937"
+          "hash": "dc1f3eedf42d95cfdcb6"
         }
       ],
-      "at": "2026-12-13T16:57:22.1898717+00:00",
+      "at": "2026-12-14T08:22:05.3515565+00:00",
       "runs": [
-        "20261213-160812"
+        "20261213-160812",
+        "20261214-080036"
       ]
     },
     {
@@ -4289,12 +3171,13 @@
       "anchors": [
         {
           "path": "src/features/git/BranchMenu.tsx",
-          "hash": "c809ddfefe927b03e1ad"
+          "hash": "75e2ef46cbda6c000768"
         }
       ],
-      "at": "2026-12-13T16:57:22.2292612+00:00",
+      "at": "2026-12-14T08:22:05.3689333+00:00",
       "runs": [
-        "20261213-160812"
+        "20261213-160812",
+        "20261214-080036"
       ]
     },
     {
@@ -4324,10 +3207,11 @@
           "hash": "313241353250e352080a"
         }
       ],
-      "at": "2026-12-14T07:06:03.5885991+00:00",
+      "at": "2026-12-14T08:24:14.445562+00:00",
       "runs": [
         "20261213-160812",
-        "20261213-200625"
+        "20261213-200625",
+        "20261214-080036"
       ]
     },
     {
@@ -4374,10 +3258,11 @@
           "hash": "03c010f7ad9154808845"
         }
       ],
-      "at": "2026-12-14T06:54:58.5624556+00:00",
+      "at": "2026-12-14T08:24:14.4646529+00:00",
       "runs": [
         "20261213-160812",
-        "20261213-200625"
+        "20261213-200625",
+        "20261214-080036"
       ]
     },
     {
@@ -4388,12 +3273,13 @@
       "anchors": [
         {
           "path": "src/features/git/git.test.tsx",
-          "hash": "c1d838af747a98c95470"
+          "hash": "6e7576bf17a473346c33"
         }
       ],
-      "at": "2026-12-13T16:57:22.3881766+00:00",
+      "at": "2026-12-14T08:24:14.4831683+00:00",
       "runs": [
-        "20261213-160812"
+        "20261213-160812",
+        "20261214-080036"
       ]
     },
     {
@@ -6410,6 +5296,1126 @@
       "at": "2026-12-14T08:00:09.6959403+00:00",
       "runs": [
         "20261213-200625"
+      ]
+    },
+    {
+      "text": "merge() already fast-forwards or makes one --no-edit merge commit, leaves MERGE_HEAD on conflict and never aborts/commits; checkout_commit() uses git switch --detach.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T08:15:14.902037+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "status() parses porcelain v2 (u = conflict) once and fills RepoInfo.merge_in_progress from \u003Cgitdir\u003E/MERGE_HEAD, resolving a linked worktree\u0027s .git file.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T08:15:14.92535+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "RepoInfo is the payload of git_info; merge/checkout/stage commands and the current_repo() helper all reuse status(), so an additive field costs no extra git process.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T08:15:14.9469107+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "renders the merge notice above both tabs from git.info?.mergeInProgress, but History opens only history\u002Bbranches, so it has no conflicted-file list today.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/GitDrawer.tsx",
+          "hash": "313241353250e352080a"
+        }
+      ],
+      "at": "2026-12-14T08:15:14.9878528+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "RepoInfo has optional mergeInProgress; canCommit() blocks a selected conflict with a \u0027Resolve it in the Console tab first\u0027 message.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/git.ts",
+          "hash": "71f7c7633c5f546fb62a"
+        }
+      ],
+      "at": "2026-12-14T08:15:15.0050869+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit menu already offers Check out this commit, Merge into current branch (not in detached HEAD) and New branch here for the detached HEAD\u0027s commit.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/HistoryView.tsx",
+          "hash": "dc1f3eedf42d95cfdcb6"
+        }
+      ],
+      "at": "2026-12-14T08:15:15.0256803+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "branch picker offers Merge only when onMerge is passed, not detached and not the current branch; no check that a branch is checked out.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/BranchMenu.tsx",
+          "hash": "75e2ef46cbda6c000768"
+        }
+      ],
+      "at": "2026-12-14T08:15:15.0457331+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "merge() shows a conflicted answer as an error message and refreshes info\u002Blists; checkoutCommit() runs via guarded() and reloads lists.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/useGit.ts",
+          "hash": "867bc424c2a7dc71b6f4"
+        }
+      ],
+      "at": "2026-12-14T08:15:15.0704641+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "CheckoutCommitDialog already warns that checkout leaves the current branch and closes only on success; git\u0027s refusal stays visible.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/GitDialogs.tsx",
+          "hash": "efc690f8510d99c783af"
+        }
+      ],
+      "at": "2026-12-14T08:15:15.0909081+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "real-git tests already pin conflict-in-progress, self-merge/detached refusal, checkout detach, and merge_in_progress in a linked worktree.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/git_merge.rs",
+          "hash": "a84d736a6d09dd8c5b7c"
+        }
+      ],
+      "at": "2026-12-14T08:15:15.1126761+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "merge() already fast-forwards or makes one --no-edit commit and returns MergeOutcome; on conflict it returns Conflicted and leaves MERGE_HEAD (no abort, no commit).",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T08:22:04.9571834+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "checkout_commit() runs \u0060git switch --detach \u003Cid\u003E\u0060 and surfaces git\u0027s own dirty-tree refusal; merge() refuses self-merge, a detached HEAD and a merge already in progress.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T08:22:05.0152456+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "RepoInfo already carries merge_in_progress (one MERGE_HEAD file test, linked worktree handled) and changes() marks conflicted rows as FileChange.conflict=true.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T08:22:05.0364555+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "changes are polled only when watch.changes (Changes tab); loadChanges() is an on-demand read reusable from the drawer.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/useGit.ts",
+          "hash": "867bc424c2a7dc71b6f4"
+        }
+      ],
+      "at": "2026-12-14T08:22:05.0578683+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "shows the merge-in-progress notice from git.info.mergeInProgress on both tabs, but does not list conflicted files; its effect loads changes only on the Changes tab.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/GitDrawer.tsx",
+          "hash": "313241353250e352080a"
+        }
+      ],
+      "at": "2026-12-14T08:22:05.0798974+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "useGit is called with changes: gitTab === \u0022changes\u0022; the drawer stays mounted hidden and its effect runs only when active.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "14ab6c315a595e29c941"
+        }
+      ],
+      "at": "2026-12-14T08:22:05.0999153+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "canCommit() already blocks a selected conflicted file but its reason still says \u0022Resolve it in the Console tab first\u0022.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/git.ts",
+          "hash": "71f7c7633c5f546fb62a"
+        }
+      ],
+      "at": "2026-12-14T08:22:05.129903+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit menu offers checkout \u002B merge, hides merge on a detached HEAD; branch menu hides merge for the current branch.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/HistoryView.tsx",
+          "hash": "dc1f3eedf42d95cfdcb6"
+        }
+      ],
+      "at": "2026-12-14T08:22:05.1488685+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "hides Merge for the current branch and on a detached HEAD.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/BranchMenu.tsx",
+          "hash": "75e2ef46cbda6c000768"
+        }
+      ],
+      "at": "2026-12-14T08:22:05.1679582+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "existing r1/a1/a3 tests already pin conflict-in-progress, self-merge refusal, git\u0027s message on refusal and detached checkout.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/git_merge.rs",
+          "hash": "a84d736a6d09dd8c5b7c"
+        }
+      ],
+      "at": "2026-12-14T08:22:05.1876456+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "A1 test shows the merge notice on both tabs; no test yet for the conflicted-file list.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/git.test.tsx",
+          "hash": "6e7576bf17a473346c33"
+        }
+      ],
+      "at": "2026-12-14T08:22:05.2060223+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": ".mergeNotice and .noticeFiles styles already exist and can hold the conflicted list.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/Git.module.css",
+          "hash": "03c010f7ad9154808845"
+        }
+      ],
+      "at": "2026-12-14T08:22:05.2276118+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "The design puts RepoMergeState at src-tauri/src/git.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T08:22:05.2495371+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "The design puts GitMergeCheckoutTests at src-tauri/tests/git_merge.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/git_merge.rs",
+          "hash": "a84d736a6d09dd8c5b7c"
+        }
+      ],
+      "at": "2026-12-14T08:24:14.5021876+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "The design puts GitStateTests at src/state/homeGit.test.ts.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/state/homeGit.test.ts",
+          "hash": "3a0c2d958bf668d4c232"
+        }
+      ],
+      "at": "2026-12-14T08:22:05.3033121+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "The design puts GitStateTests at src/state/useGit.test.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/state/useGit.test.tsx",
+          "hash": "7b557f2ca301129ca2b8"
+        }
+      ],
+      "at": "2026-12-14T08:24:14.5052478+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "The design puts GitStateUnitTests at src/state/homeGit.test.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/state/homeGit.test.ts",
+          "hash": "3a0c2d958bf668d4c232"
+        }
+      ],
+      "at": "2026-12-14T08:24:14.5479526+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "the merge notice now lists conflicted paths from git.changes (FileChange.conflict) and loads that one status read when History opens during a merge; no new command or poll.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/GitDrawer.tsx",
+          "hash": "29991ab6a6a9fea6d46b"
+        }
+      ],
+      "at": "2026-12-14T10:01:24.23645+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "canCommit() refuses a selected conflicted file with wording that names Ask Hakiri or resolving by hand.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/git.ts",
+          "hash": "48872e2ac278dc7ab715"
+        }
+      ],
+      "at": "2026-12-14T10:01:24.2527201+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "the current-branch button regex must use the literal check mark the BranchMenu renders; a U\u002BFFFD copy never matches.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/git.test.tsx",
+          "hash": "7c2166fd01b72b66c83e"
+        }
+      ],
+      "at": "2026-12-14T10:01:24.2700419+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "running \u0060git merge \u003Cbranch\u003E\u0060 directly (not via merge()) leaves MERGE_HEAD in place, which is how an outside-app merge is detected.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/git_merge.rs",
+          "hash": "5bf09022f93aee91e88f"
+        }
+      ],
+      "at": "2026-12-14T10:01:24.2880201+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "the conflicted-file list is built from git.changes rows (FileChange.conflict) and rendered only while info.mergeInProgress; opening History during a merge fires one loadChanges().",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/GitDrawer.tsx",
+          "hash": "29991ab6a6a9fea6d46b"
+        }
+      ],
+      "at": "2026-12-14T10:07:51.4891594+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "canCommit() refuses a selected conflicted file with \u0022Resolve it with Ask Hakiri or by hand before committing.\u0022 (A2 wording).",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/git.ts",
+          "hash": "48872e2ac278dc7ab715"
+        }
+      ],
+      "at": "2026-12-14T10:07:51.5003815+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "merge() validates target with valid_start_point (4-40 hex or valid branch name), refuses detached HEAD, an in-progress merge and self-merge; checkout_commit() validates 4-40 hex.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T10:07:51.5180815+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit() builds \u0060git add -A -- \u003Cpaths\u003E\u0060 and \u0060git commit -F - -- \u003Cpaths\u003E\u0060, so paths can never be read as options; conflicted rows are stopped by git itself, not by a core-side check.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T10:07:51.5360686+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "merge_in_progress() reads toplevel/.git (dir, or a linked worktree\u0027s gitdir: file) and only tests MERGE_HEAD existence, returning a bool.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T10:07:51.5547294+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "merge notice lists conflicted paths filtered from git.changes and loads changes once when History opens while merging; no new command or poll (R9/R10)",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/GitDrawer.tsx",
+          "hash": "29991ab6a6a9fea6d46b"
+        }
+      ],
+      "at": "2026-12-14T10:14:07.0460295+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "merge() (around line 540) refuses detached HEAD, a merge already in progress and self-merge before git runs; on conflict-with-MERGE_HEAD returns Conflicted, otherwise Err(git_error)",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T10:14:07.065938+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "an unborn repo reports branch Some(\u0022main\u0022) and head None, so merge() still runs \u0060git merge\u0060 (no explicit no-commits short-circuit)",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T10:14:07.0894896+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "Merge is offered only when onMerge is passed, not detached (head null) and name !== current",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/BranchMenu.tsx",
+          "hash": "75e2ef46cbda6c000768"
+        }
+      ],
+      "at": "2026-12-14T10:14:07.1123621+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "branch labels hide Merge for the current branch and on detached HEAD; commit menu offers New branch here only when detached and bit equals head",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/HistoryView.tsx",
+          "hash": "dc1f3eedf42d95cfdcb6"
+        }
+      ],
+      "at": "2026-12-14T10:14:07.133447+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "merge() shows a conflicted answer as an error message then refresh()\u002BreloadLists(); a thrown refusal shows errorText and reloads nothing",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/useGit.ts",
+          "hash": "867bc424c2a7dc71b6f4"
+        }
+      ],
+      "at": "2026-12-14T10:14:07.1559892+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "new tests r9_*/r10_*/r11_*/r12_* (13 total) run real git and all pass with --test-threads=1",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/git_merge.rs",
+          "hash": "5bf09022f93aee91e88f"
+        }
+      ],
+      "at": "2026-12-14T10:14:07.1818165+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "R9/R10/R11/R12 window tests plus A1 characterization; all 77 tests pass",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/git.test.tsx",
+          "hash": "7c2166fd01b72b66c83e"
+        }
+      ],
+      "at": "2026-12-14T10:14:07.200211+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit() always runs \u0060git commit -F - -- \u003Cpaths\u003E\u0060, and git refuses any path-limited commit while MERGE_HEAD exists (\u0022fatal: cannot do a partial commit during a merge\u0022), so the panel\u0027s Commit cannot finish a merge (R9 acceptance 4).",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T10:18:52.7006108+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "the merge notice lists conflicted paths from git.changes and loads that one read when the drawer opens on History during a merge; it shows \u0022All conflicts are resolved\u0022 whenever changes is non-null and has no conflict rows.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/GitDrawer.tsx",
+          "hash": "29991ab6a6a9fea6d46b"
+        }
+      ],
+      "at": "2026-12-14T10:18:52.7181166+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "135 lines; Props include active/onTab/onRequest; history view receives detached/head from git.info.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/GitDrawer.tsx",
+          "hash": "29991ab6a6a9fea6d46b"
+        }
+      ],
+      "at": "2026-12-14T10:18:52.7443059+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "the merge notice lists conflicted paths from git.changes (FileChange.conflict) and loads that one status read when History opens during a merge; no new command or poll.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/GitDrawer.tsx",
+          "hash": "29991ab6a6a9fea6d46b"
+        }
+      ],
+      "at": "2026-12-14T10:25:35.2558798+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit() path-limits every commit (\u0060git commit -F - -- \u003Cpaths\u003E\u0060), which git 2.46 refuses during a merge (\u0022fatal: cannot do a partial commit during a merge\u0022); finishing a merge needs commit() to drop the pathspec while repo_info.merge_in_progress is true.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T10:25:35.2730521+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit() (git.rs:735) always runs \u0060git commit -F - -- \u003Cpaths\u003E\u0060 (git.rs:754-756); git refuses any path-limited commit while MERGE_HEAD exists, so finishing a merge needs commit() to drop the pathspec when RepoInfo.merge_in_progress is true.",
+      "role": "arbiter",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T10:28:59.2034131+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "the r9_* real-git tests cover conflict-left-in-progress and refusal but do NOT commit the resolved result, so R9 acceptance 4 is currently untested and unmet.",
+      "role": "arbiter",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/git_merge.rs",
+          "hash": "5bf09022f93aee91e88f"
+        }
+      ],
+      "at": "2026-12-14T10:28:59.2201347+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "merge() stops with MergeOutcome::Conflicted when MERGE_HEAD remains, and its in-progress message already says to finish or abort in the Console tab.",
+      "role": "arbiter",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "da5209935056fa25b322"
+        }
+      ],
+      "at": "2026-12-14T10:28:59.2444928+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit() drops the -- \u003Cpaths\u003E pathspec when info.merge_in_progress is true, because git refuses any path-limited commit while MERGE_HEAD exists; that is how the panel finishes a merge (R9).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "02ea4cdcd6b9b6cabce3"
+        }
+      ],
+      "at": "2026-12-14T10:37:19.1561804+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit() (git.rs:735) passes caller paths straight to \u0027git add -A -- \u003Cpaths\u003E\u0027/\u0027git commit -F - -- \u003Cpaths\u003E\u0027 with no require_change_path/resolve_inside (unlike stage_file/unstage_file/discard_file), so a junction path or \u0027:(glob)*\u0027 pathspec reaches git (reached from commands.rs:408 and engine.rs:822-\u2026",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "02ea4cdcd6b9b6cabce3"
+        }
+      ],
+      "at": "2026-12-14T10:47:45.4466537+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit() drops the \u0060-- \u003Cpaths\u003E\u0060 pathspec only when repo_info.merge_in_progress, so a resolved conflict commits as one merge commit; ordinary commits still limit to the selected paths (REV-1 fixed).",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "02ea4cdcd6b9b6cabce3"
+        }
+      ],
+      "at": "2026-12-14T10:48:36.673578+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit() validates each path with require_change_path, refuses a leading \u0027:\u0027 (pathspec magic) and calls resolve_inside before git add/commit, unlike before SEC-1.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "960fecc6cfc900d7c0f8"
+        }
+      ],
+      "at": "2026-12-14T10:55:08.0174034+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit() (git.rs:735) now checks require_change_path, a leading \u0027:\u0027 and resolve_inside per path, but sets no GIT_LITERAL_PATHSPECS/--literal-pathspecs, so a caller path \u0027*\u0027 still expands to every file (SEC-1 open).",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "960fecc6cfc900d7c0f8"
+        }
+      ],
+      "at": "2026-12-14T11:04:11.5189539+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "merge()/checkout_commit() validate target/commit (valid_start_point, 4-40 hex) and commands pass them as argv, not through a shell.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "960fecc6cfc900d7c0f8"
+        }
+      ],
+      "at": "2026-12-14T11:04:11.5362465+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit() (git.rs:735) validates each path with require_change_path \u002B leading-\u0027:\u0027 refusal \u002B resolve_inside, but never runs git with literal pathspecs, so a caller path of \u0027*\u0027 passes and git expands it - git add -A -- \u0027*\u0027 stages the whole tree (confirmed in scratch).",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "960fecc6cfc900d7c0f8"
+        }
+      ],
+      "at": "2026-12-14T11:08:26.9642774+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit() rejects \u0027:\u0027-prefixed and junction-escaped paths (git.rs:750-758) but never sets GIT_LITERAL_PATHSPECS and passes paths to git add -A --/git commit -F - -- (git.rs:760-775), so a plain \u0027*\u0027 path still glob-expands; run() sets only GIT_TERMINAL_PROMPT/GIT_EDITOR (git.rs:91-92).",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "960fecc6cfc900d7c0f8"
+        }
+      ],
+      "at": "2026-12-14T11:13:12.933215+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "stage_file (847), unstage_file (866) and discard_file (887) run require_change_path\u002Bresolve_inside but no \u0027:\u0027 check and no literal pathspecs, so \u0027:(glob)*\u0027 / \u0027*\u0027 are still expanded by git for stage/unstage.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "960fecc6cfc900d7c0f8"
+        }
+      ],
+      "at": "2026-12-14T11:13:12.9478945+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "merge() validates target with valid_start_point (branch name or 4-40 hex) before git merge --no-edit (git.rs:540-567); checkout_commit() requires valid_commit_id hex (git.rs:600-616).",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "960fecc6cfc900d7c0f8"
+        }
+      ],
+      "at": "2026-12-14T11:13:12.9685082+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit() runs git --literal-pathspecs add -A -- and git --literal-pathspecs commit -F - -- so a selected path is an exact file name and a bare \u0027*\u0027 glob cannot expand to the whole tree (SEC-1).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "8994973dc1a6b2ecd069"
+        }
+      ],
+      "at": "2026-12-14T11:20:22.1518342+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit() now uses git --literal-pathspecs (762,772) and refuses a plain \u0027*\u0027 (verified: fatal pathspec did not match), but stage_file (856) and unstage_file (875) still run git add/restore without literal pathspecs, so a caller path \u0027*\u0027 stages/unstages the whole tree (SEC-1 still open).",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "8994973dc1a6b2ecd069"
+        }
+      ],
+      "at": "2026-12-14T11:32:45.9441176+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "stage_file and unstage_file also run git with --literal-pathspecs (add / restore --staged), so a caller path \u0027*\u0027 cannot stage or unstage the whole tree (SEC-1).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "844f3b5e59db3a28d286"
+        }
+      ],
+      "at": "2026-12-14T11:53:47.3482859+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "commit() validates every path (require_change_path \u002B leading-\u0027:\u0027 refusal \u002B resolve_inside) and runs add/commit with --literal-pathspecs; stage_file/unstage_file also use --literal-pathspecs (SEC-1 closed).",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "844f3b5e59db3a28d286"
+        }
+      ],
+      "at": "2026-12-14T12:05:42.9554086+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "while merge_in_progress commit() omits the pathspec and commits the index (finishing the merge); paths still validated first.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "844f3b5e59db3a28d286"
+        }
+      ],
+      "at": "2026-12-14T12:05:42.9807578+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "merge() rejects invalid targets via valid_start_point (rejects \u0027-\u0027, \u0027..\u0027, control chars), refuses when already merging, and refuses target == checked-out branch.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "844f3b5e59db3a28d286"
+        }
+      ],
+      "at": "2026-12-14T12:05:43.0085137+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "checkout_commit() only accepts 4-40 hex chars and runs git switch --detach.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/git.rs",
+          "hash": "844f3b5e59db3a28d286"
+        }
+      ],
+      "at": "2026-12-14T12:05:43.023593+00:00",
+      "runs": [
+        "20261214-080036"
+      ]
+    },
+    {
+      "text": "conflicted paths come from git.changes rows (result.conflict) and render as escaped React text; no HTML injection.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/GitDrawer.tsx",
+          "hash": "29991ab6a6a9fea6d46b"
+        }
+      ],
+      "at": "2026-12-14T12:05:43.0458473+00:00",
+      "runs": [
+        "20261214-080036"
       ]
     }
   ]

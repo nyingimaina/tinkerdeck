@@ -1,0 +1,13 @@
+{
+  "summary": "R9-R12 are otherwise consistent with the rules and existing code, but the design's only new behaviour change (A2, the commit-refusal wording) reaches into the old src/state area with no requirement forcing it and no technical reason.",
+  "conflicts": [
+    {
+      "requirement": "R9",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design and its A2 addition edit src/state/git.ts (plus the old src/state tests useGit.test.tsx and homeGit.test.ts) only to reword the conflict commit-refusal message. No requirement of this revision needs that edit: R9 acceptance requires only that conflicted files 'cannot be committed while unresolved', which the current refusal already enforces, and R7's in-app resolution was built in revision 2 so pointing the old message at it is convenience, not a requirement that cannot be met otherwise. src/state is outside src/features, src/shared and src/api, i.e. an old area, and the design gives no technical reason why new code plus an adapter in the new place cannot meet the requirement (there is nothing to meet), and no characterization of the old canCommit behaviour is planned. The architect can drop A2 and still satisfy every requirement.",
+      "evidence": "Design impact.touches: \"src/state/git.ts (the conflict commit-refusal reason points at Ask Hakiri or resolving by hand instead of only the Console tab)\" and scope lists \"src/state/git.ts\", \"src/state/useGit.test.tsx\", \"src/state/homeGit.test.ts\"; A2: 'Point the conflict commit-refusal at the in-app resolution ... the refusal still tells the developer to go to the Console'. Compatibility section: \"Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).\" R9 acceptance already holds via the existing check: canCommit() blocks a selected conflict with a 'Resolve it in the Console tab first' message, so 'Conflicted files are marked and cannot be committed while unresolved' is already true."
+    }
+  ]
+}

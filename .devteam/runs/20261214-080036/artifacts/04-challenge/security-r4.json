@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "open",
+      "evidence": "Only partially fixed. commit() (src-tauri/src/git.rs:735) now runs require_change_path() (line 751), refuses a path starting with ':' (line 752), and resolve_inside() (line 757) for every selected path, which does block the junction escape and the literal ':(glob)*' case (the two new tests pass). But it still hands the paths to `git add -A -- <paths>` (git.rs:760-762) and `git commit -F - -- <paths>` (git.rs:770-773) without literal-pathspec mode (no GIT_LITERAL_PATHSPECS, no --literal-pathspecs; run() at git.rs:80-100 sets only GIT_TERMINAL_PROMPT/GIT_EDITOR). Git also expands ordinary glob wildcards, which '--' and a leading-':' check do not stop. A caller-supplied path of '*' passes every check: valid_change_path('*') is true (require_change_path at git.rs:751), path does not start with ':', and resolve_inside(top,'*') (git.rs:757,820-838) only canonicalizes the existing parent (the top level) because the literal '*' does not exist, so it returns Ok. Reproduced in a scratch repo with the exact argv commit() builds: after `git add a.txt && git commit -m init`, writing secret.env and other.txt then running `git add -A -- '*'` staged both files and `git commit -F - -- '*'` committed both (HEAD contains other.txt and secret.env), i.e. a window caller (commands.rs:401-409) or local IPC/MCP caller (engine.rs:822-832) can still commit content the developer never selected, including secrets. Fix properly by running these git commands with literal pathspecs (e.g. GIT_LITERAL_PATHSPECS=1 or --literal-pathspecs) or by rejecting any path component containing glob metacharacters (* ? [), in commit(), stage_file(), unstage_file() and discard_file()."
+    }
+  ]
+}

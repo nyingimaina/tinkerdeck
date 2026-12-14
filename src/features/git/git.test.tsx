@@ -96,6 +96,13 @@ describe("GitBar", () => {
     for (const n of [/Pull/, /Push/, /Sync/]) expect(screen.getByRole("button", { name: n })).toBeDisabled();
   });
 
+  it("R12: after a commit checkout the panel shows the detached state", () => {
+    bar(controller({ info: info({ branch: null, detached: true, head: "abc1234" }) }));
+    expect(screen.getByRole("button", { name: /Switch branch/ })).toHaveTextContent(
+      "detached @ abc1234",
+    );
+  });
+
   it("buttons call the controller", async () => {
     const git = controller();
     bar(git);
@@ -288,6 +295,21 @@ describe("BranchMenu", () => {
     const current = await screen.findByRole("menu");
     expect(within(current).queryByRole("menuitem", { name: "Merge into current branch" })).toBeNull();
   });
+
+  it("R11: the checked-out branch has no Merge action here either, so it cannot merge into itself", async () => {
+    render(<BranchMenu branches={branches} onPick={vi.fn()} onClose={vi.fn()} onMerge={vi.fn()} />);
+
+    fireEvent.contextMenu(menu().getByRole("button", { name: /✓ main/ }), { clientX: 10, clientY: 10 });
+    const menuItems = await screen.findByRole("menu");
+    expect(within(menuItems).queryByRole("menuitem", { name: "Merge into current branch" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    // The other branch still offers it, so the gating is about the current branch only.
+    fireEvent.contextMenu(menu().getByRole("button", { name: "feature/login" }), { clientX: 10, clientY: 10 });
+    const other = await screen.findByRole("menu");
+    expect(within(other).getByRole("menuitem", { name: "Merge into current branch" })).toBeInTheDocument();
+  });
 });
 
 describe("ChangesView", () => {
@@ -342,6 +364,34 @@ describe("ChangesView", () => {
     await userEvent.click(screen.getByLabelText("c.txt"));
     expect(screen.getByText(/conflict/i, { selector: "p" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Commit 4 files/ })).toBeDisabled();
+  });
+
+  it("R9: a conflicted file is marked, starts unselected and cannot be committed while unresolved", async () => {
+    const withConflict: FileChange[] = [
+      { path: "c.txt", status: "U", staged: false, conflict: true },
+      { path: "src/a.ts", status: "M", staged: false, conflict: false },
+    ];
+    render(<ChangesView files={withConflict} busy={false} onCommit={vi.fn()} />);
+
+    expect(screen.getByTitle("conflict")).toHaveTextContent("U");
+    expect(screen.getByText("1 of 2 selected")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Commit message"), "m");
+    await userEvent.click(screen.getByLabelText("c.txt"));
+    expect(
+      screen.getByText("A selected file has a conflict. Resolve it with Ask Hakiri or by hand before committing."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Commit 2 files/ })).toBeDisabled();
+  });
+
+  it("R9: once the conflict is resolved and staged the file can be committed explicitly", async () => {
+    const resolved: FileChange[] = [{ path: "c.txt", status: "M", staged: true, conflict: false }];
+    const onCommit = vi.fn(async () => true);
+    render(<ChangesView files={resolved} busy={false} onCommit={onCommit} />);
+
+    await userEvent.type(screen.getByLabelText("Commit message"), "finish the merge");
+    await userEvent.click(screen.getByRole("button", { name: /Commit 1 file/ }));
+
+    expect(onCommit).toHaveBeenCalledWith(["c.txt"], "finish the merge");
   });
 
   it("is disabled while another git operation runs", async () => {
@@ -738,6 +788,38 @@ describe("HistoryView", () => {
     expect(within(current).queryByRole("menuitem", { name: "Merge into current branch" })).toBeNull();
   });
 
+  it("R11: the checked-out branch never offers Merge, so no History path merges it into itself", async () => {
+    render(
+      <HistoryView
+        commits={[c("abc1234", [], "init", ["main"])]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+      />,
+    );
+
+    const menu = await openOn(screen.getByRole("button", { name: "main" }));
+    expect(within(menu).queryByRole("menuitem", { name: "Merge into current branch" })).toBeNull();
+  });
+
+  it("R12: the focused commit's keyboard menu offers Check out this commit", async () => {
+    const onCommitAction = vi.fn();
+    render(
+      <HistoryView
+        commits={[c("abc1234", [], "init")]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+        onCommitAction={onCommitAction}
+      />,
+    );
+
+    const row = screen.getByRole("button", { name: /init/ });
+    row.focus();
+    fireEvent.keyDown(row, { key: "F10", shiftKey: true });
+    const menu = await screen.findByRole("menu");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Check out this commit" }));
+    expect(onCommitAction).toHaveBeenCalledWith("checkout", "abc1234");
+  });
+
   it("R1: right-clicking text or empty space where no action applies shows no menu", async () => {
     render(
       <HistoryView commits={[c("abc1234", [], "init")]} loadFiles={vi.fn(async () => [])} branches={branches} />,
@@ -960,6 +1042,101 @@ describe("GitDrawer", () => {
       <GitDrawer git={controller({ info: info({ mergeInProgress: false }), commits: [] })} tab="history" onTab={vi.fn()} onClose={vi.fn()} />,
     );
     expect(screen.queryByText(/a merge is in progress/i)).toBeNull();
+  });
+
+  it("R10: lists the conflicted files inside the merge notice on both tabs", () => {
+    const changes: FileChange[] = [
+      { path: "a.txt", status: "U", staged: false, conflict: true },
+      { path: "src/b.ts", status: "U", staged: false, conflict: true },
+      { path: "c.txt", status: "M", staged: false, conflict: false },
+    ];
+    const git = controller({ info: info({ mergeInProgress: true }), changes });
+    const { rerender } = render(<GitDrawer git={git} tab="changes" onTab={vi.fn()} onClose={vi.fn()} />);
+
+    const list = screen.getByRole("list", { name: "Conflicted files" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["a.txt", "src/b.ts"]);
+    expect(screen.queryByText(/all conflicts are resolved/i)).toBeNull();
+
+    rerender(<GitDrawer git={git} tab="history" onTab={vi.fn()} onClose={vi.fn()} />);
+    const again = screen.getByRole("list", { name: "Conflicted files" });
+    expect(within(again).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["a.txt", "src/b.ts"]);
+  });
+
+  it("R10: opening History during a merge reads the changed files once so the conflicts can be listed", async () => {
+    const git = controller({ info: info({ mergeInProgress: true }), commits: [], changes: null });
+    const { rerender } = render(
+      <GitDrawer git={git} tab="history" active={false} onTab={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(git.loadChanges).not.toHaveBeenCalled();
+
+    rerender(<GitDrawer git={git} tab="history" active onTab={vi.fn()} onClose={vi.fn()} />);
+    await waitFor(() => expect(git.loadChanges).toHaveBeenCalledTimes(1));
+  });
+
+  it("R10: opening History without a merge does not read the changed files", async () => {
+    const git = controller({ info: info({ mergeInProgress: false }), commits: [] });
+    render(<GitDrawer git={git} tab="history" onTab={vi.fn()} onClose={vi.fn()} />);
+    await waitFor(() => expect(git.loadHistory).toHaveBeenCalled());
+    expect(git.loadChanges).not.toHaveBeenCalled();
+  });
+
+  it("R10: all conflicts resolved but still merging keeps the merge in progress and says so", () => {
+    render(
+      <GitDrawer
+        git={controller({ info: info({ mergeInProgress: true }), changes: [] })}
+        tab="changes"
+        onTab={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/a merge is in progress/i)).toBeInTheDocument();
+    expect(screen.getByText(/all conflicts are resolved/i)).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Conflicted files" })).toBeNull();
+  });
+
+  it("R10: a folder that is not a repository keeps the empty History state and shows no merge notice", () => {
+    render(<GitDrawer git={controller({ info: null, commits: [] })} tab="history" onTab={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.queryByText(/a merge is in progress/i)).toBeNull();
+    expect(screen.getByText("No commits yet.")).toBeInTheDocument();
+  });
+
+  it("R12: checking out a commit warns before leaving the branch, and cancelling changes nothing", async () => {
+    const git = controller();
+    const onClose = vi.fn();
+    render(
+      <GitDialogs git={git} request={{ kind: "checkout-commit", commit: "abc1234" }} onClose={onClose} />,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Check out abc1234?" });
+    expect(dialog).toHaveTextContent(/leaves the current branch/i);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(git.checkoutCommit).not.toHaveBeenCalled();
+  });
+
+  it("R12: confirming the checkout detaches at that commit and only then closes", async () => {
+    const git = controller();
+    const onClose = vi.fn();
+    render(
+      <GitDialogs git={git} request={{ kind: "checkout-commit", commit: "abc1234" }} onClose={onClose} />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Check out commit" }));
+    await waitFor(() => expect(git.checkoutCommit).toHaveBeenCalledWith("abc1234"));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("R12: a refused checkout keeps the confirmation open so git's message is not lost", async () => {
+    const git = controller({ checkoutCommit: vi.fn(async () => false) });
+    const onClose = vi.fn();
+    render(
+      <GitDialogs git={git} request={{ kind: "checkout-commit", commit: "abc1234" }} onClose={onClose} />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Check out commit" }));
+    await waitFor(() => expect(git.checkoutCommit).toHaveBeenCalled());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Check out abc1234?" })).toBeInTheDocument();
   });
 });
 

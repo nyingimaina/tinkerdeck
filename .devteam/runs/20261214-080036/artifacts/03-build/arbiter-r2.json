@@ -1,0 +1,6 @@
+{
+  "ruling": "allow",
+  "reason": "git.rs serves R9 directly: acceptance 4 requires that after conflicts are resolved the developer can commit the result explicitly, and that cannot happen today. git::commit (src-tauri/src/git.rs:735) always path-limits the commit with `git commit -F - -- <paths>` (git.rs:754-756), and git refuses any path-limited commit while MERGE_HEAD exists ('fatal: cannot do a partial commit during a merge'), so the panel can never finish a merge. git.rs is the Git feature's own core module that this design already builds on (git::merge, MergeOutcome, checkout_commit, repo_info), the needed change is narrowly confined to omitting the pathspec while RepoInfo.merge_in_progress is true, and no house rule forbids it: USR-004 only requires characterization tests of the shipped commit/merge behaviour first, which is a procedural prerequisite satisfiable in the in-scope test files. Dropping the pathspec during a merge is also the conservative git behaviour, since git still refuses to commit until every conflict is resolved.",
+  "whyNotAutomatic": "",
+  "recommended": "allow"
+}

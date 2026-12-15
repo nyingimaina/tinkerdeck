@@ -58,8 +58,57 @@ export function selectedWorkspaceTab({
   selectedTerminalId,
 }: WorkspaceTabSelection): string | null {
   if (editorId && editorIds.includes(editorId)) return editorId;
-  if (consoleTabId && selectedTerminalId && isConsoleId(selectedTerminalId)) return consoleTabId;
+  if (selectedTerminalId && isConsoleId(selectedTerminalId)) return consoleTabId ?? null;
   return selectedTerminalId ?? null;
+}
+
+export interface WorkspaceTabOrderParts {
+  terminalIds: readonly string[];
+  consoleTabId?: string;
+  editorIds: readonly string[];
+  browserTabId?: string;
+}
+
+/** The workspace strip's tabs in display order: terminals, Console, editors, Browser (R1, R3). */
+export function workspaceTabOrder({
+  terminalIds,
+  consoleTabId,
+  editorIds,
+  browserTabId,
+}: WorkspaceTabOrderParts): string[] {
+  return [
+    ...terminalIds,
+    ...(consoleTabId ? [consoleTabId] : []),
+    ...editorIds,
+    ...(browserTabId ? [browserTabId] : []),
+  ];
+}
+
+/**
+ * Which tab the strip selects after closing tabs: the selected tab stays unless it closed, then the
+ * nearest remaining tab to its right, then to its left, else none (R1, R3, A2).
+ */
+export function selectionAfterClose(
+  tabIds: readonly string[],
+  selectedId: string | null,
+  closedIds: readonly string[],
+): string | null {
+  if (selectedId === null) return null;
+  const closed = new Set(closedIds);
+  if (!closed.has(selectedId)) return selectedId;
+  const remaining = tabIds.filter((id) => !closed.has(id));
+  if (remaining.length === 0) return null;
+  const at = tabIds.indexOf(selectedId);
+  if (at === -1) return remaining[0] ?? null;
+  for (let i = at + 1; i < tabIds.length; i++) {
+    const id = tabIds[i];
+    if (id !== undefined && !closed.has(id)) return id;
+  }
+  for (let i = at - 1; i >= 0; i--) {
+    const id = tabIds[i];
+    if (id !== undefined && !closed.has(id)) return id;
+  }
+  return null;
 }
 
 /**

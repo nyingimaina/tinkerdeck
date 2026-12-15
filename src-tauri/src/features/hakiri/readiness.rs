@@ -48,10 +48,17 @@ pub fn blocker(setup: &Value, hello: &Value, tool: Option<&str>) -> Option<Block
             if flag(setup, "ready") {
                 return None;
             }
-            let message = ["summary", "message", "details", "detail", "reason", "readiness"]
-                .iter()
-                .find_map(|name| text(setup, name))
-                .unwrap_or_else(|| "Hakiri is not ready.".to_string());
+            let message = [
+                "summary",
+                "message",
+                "details",
+                "detail",
+                "reason",
+                "readiness",
+            ]
+            .iter()
+            .find_map(|name| text(setup, name))
+            .unwrap_or_else(|| "Hakiri is not ready.".to_string());
             (message, steps(setup))
         }
     };

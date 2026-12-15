@@ -22,7 +22,10 @@ import { explorerRoot, homeRowRoot } from "./features/explorer/root";
 import { relativePath } from "./features/explorer/relative";
 import { TabStrip } from "./features/terminals/TabStrip";
 import { TerminalHost } from "./features/terminals/TerminalHost";
-import { browserTabId, isBrowserTabId } from "./features/browser/browserTab";
+import { TabContextMenu } from "./features/terminals/TabContextMenu";
+import { tabMenuItems, type TabEditorInfo, type TabMenuContext, type TabMenuTarget } from "./features/terminals/tabMenu";
+import { copyText } from "./features/explorer/clipboard";
+import { browserTabId, isBrowserTabId, BROWSER_TAB_LABEL } from "./features/browser/browserTab";
 import { useBrowserSessions } from "./features/browser/useBrowserSessions";
 import { consoleExitAction, consoleId, consoleTitle, isConsoleId } from "./state/console";
 import {
@@ -42,7 +45,14 @@ import { useEditor, type OpenedFile } from "./state/useEditor";
 import { useGit } from "./state/useGit";
 import { ownerOf } from "./state/editorGroups";
 import { isBinaryPreview, previewKind } from "./state/previews";
-import { editorsOf, globalActiveTab, partitionTabs, selectedWorkspaceTab } from "./state/workspaceTabs";
+import {
+  editorsOf,
+  globalActiveTab,
+  partitionTabs,
+  selectedWorkspaceTab,
+  selectionAfterClose,
+  workspaceTabOrder,
+} from "./state/workspaceTabs";
 import { useThemeFinder } from "./themes/useThemeFinder";
 import { useThemes } from "./themes/useThemes";
 import { useLauncher } from "./state/useLauncher";
@@ -406,7 +416,7 @@ export function App() {
       : selectedWorkspaceTab({
           editorId: editorSelection[app.id] ?? null,
           editorIds: workspaceEditors.map((t) => t.id),
-          consoleTabId: consoleId(app.id),
+          consoleTabId: L.consoleRemoved[app.id] ? undefined : consoleId(app.id),
           selectedTerminalId: L.selectedTerminalId,
         })
     : null;
@@ -628,6 +638,160 @@ export function App() {
   const consoleAgg: TermState = appConsoles.some((c) => isUp(L.stateOf(c.id))) ? { kind: "running" } : { kind: "stopped" };
   const shellChoices = shells.map((s) => ({ id: s.id, name: s.name }));
 
+  const hiddenIdsForApp = app ? (L.hiddenTerminalIds[app.id] ?? []) : [];
+  const hiddenSetForApp = new Set(hiddenIdsForApp);
+  const visibleTerminalIds = app
+    ? app.terminals.filter((t) => !hiddenSetForApp.has(t.id)).map((t) => t.id)
+    : [];
+  const consoleOpen = !!app && !L.consoleRemoved[app.id];
+  const consoleTabIdNow = app && consoleOpen ? consoleId(app.id) : undefined;
+  // A workspace that still has terminals but no open terminal, Console or editor tab shows the
+  // 'No tabs open' note with Reopen Console (R1/R7); the zero-terminal state below wins first.
+  const noTabsOpen =
+    !!app &&
+    app.terminals.length > 0 &&
+    visibleTerminalIds.length === 0 &&
+    !consoleTabIdNow &&
+    workspaceEditors.length === 0;
+  const closableTabOrder = app
+    ? workspaceTabOrder({
+        terminalIds: visibleTerminalIds,
+        consoleTabId: consoleTabIdNow,
+        editorIds: workspaceEditors.map((t) => t.id),
+        browserTabId: browserTabId(app.id),
+      })
+    : [];
+
+  const tabKindForId = (id: string): string => {
+    if (isConsoleId(id)) return "console";
+    if (isBrowserTabId(id)) return "browser";
+    if (workspaceEditors.some((t) => t.id === id)) return "editor";
+    return "terminal";
+  };
+  const menuTargetFor = (id: string): TabMenuTarget => ({ kind: tabKindForId(id), id });
+
+  const selectWorkspaceTab = (tabId: string | null) => {
+    if (!app) return;
+    if (!tabId) {
+      browserSessions.clearBrowserTab(app.id);
+      clearEditorSelection(app.id);
+      L.selectTerminal(app.id, "");
+      return;
+    }
+    if (isBrowserTabId(tabId)) {
+      browserSessions.selectBrowserTab(app.id);
+      return;
+    }
+    browserSessions.clearBrowserTab(app.id);
+    if (workspaceEditors.some((t) => t.id === tabId)) {
+      setEditorSelection((m) => ({ ...m, [app.id]: tabId }));
+      editor.select(tabId);
+    } else {
+      clearEditorSelection(app.id);
+      if (tabId === consoleId(app.id)) L.openConsoleTab(app.id);
+      else L.selectTerminal(app.id, tabId);
+    }
+  };
+
+  const reopenConsole = () => {
+    if (!app) return;
+    browserSessions.clearBrowserTab(app.id);
+    clearEditorSelection(app.id);
+    L.reopenConsoleTab(app.id);
+  };
+
+  const closeWorkspaceTabs = (targets: readonly TabMenuTarget[]) => {
+    if (!app) return;
+    const workspaceId = app.id;
+    const closingIds = targets.map((t) => t.id);
+    const selectedClosed = workspaceTabId !== null && closingIds.includes(workspaceTabId);
+    const nextSelection = selectedClosed
+      ? selectionAfterClose(closableTabOrder, workspaceTabId, closingIds)
+      : undefined;
+    for (const target of targets) {
+      const kind = target.kind || tabKindForId(target.id);
+      if (kind === "terminal") L.hideTerminalTab(workspaceId, target.id);
+      else if (kind === "console") L.removeConsoleTab(workspaceId);
+      else if (kind === "editor") {
+        if (editorSelection[workspaceId] === target.id) clearEditorSelection(workspaceId);
+        void editor.close(target.id);
+      } else if (kind === "browser") browserSessions.clearBrowserTab(workspaceId);
+    }
+    if (nextSelection !== undefined && nextSelection !== workspaceTabId) selectWorkspaceTab(nextSelection);
+  };
+
+  const tabNameFor = (target: TabMenuTarget): string => {
+    if (target.kind === "console") return ">_ Console";
+    if (target.kind === "browser") return BROWSER_TAB_LABEL;
+    if (target.kind === "editor")
+      return (
+        editor.tabs.find((t) => t.id === target.id)?.title ??
+        workspaceEditors.find((t) => t.id === target.id)?.title ??
+        ""
+      );
+    return app?.terminals.find((t) => t.id === target.id)?.name ?? "";
+  };
+
+  const editorInfoFor = (id: string): TabEditorInfo | null => {
+    const tab = editor.tabs.find((t) => t.id === id);
+    if (!tab) return null;
+    const binary = isBinaryPreview(tab.title);
+    return {
+      title: tab.title,
+      path: tab.path,
+      dirty: tab.dirty,
+      binary,
+      previewable: previewKind(tab.title) !== null && !binary,
+      mode: editorModes[id] ?? "raw",
+    };
+  };
+
+  const menuContext: TabMenuContext = {
+    tabs: closableTabOrder,
+    consolePresent: consoleOpen,
+    nameOf: (target) => tabNameFor(target),
+    terminalState: (id) => L.stateOf(id),
+    editorInfo: (id) => editorInfoFor(id),
+    actions: {
+      copyTabName: (target) => void copyText(tabNameFor(target)),
+      closeTab: (target) => closeWorkspaceTabs([target]),
+      closeOthers: (target) =>
+        closeWorkspaceTabs(closableTabOrder.filter((id) => id !== target.id).map(menuTargetFor)),
+      closeAll: () => closeWorkspaceTabs(closableTabOrder.map(menuTargetFor)),
+      closeToLeft: (target) => {
+        const at = closableTabOrder.indexOf(target.id);
+        if (at <= 0) return;
+        closeWorkspaceTabs(closableTabOrder.slice(0, at).map(menuTargetFor));
+      },
+      closeToRight: (target) => {
+        const at = closableTabOrder.indexOf(target.id);
+        if (at < 0) return;
+        closeWorkspaceTabs(closableTabOrder.slice(at + 1).map(menuTargetFor));
+      },
+      reopenConsole,
+      startTerminal: (id) => app && L.actions.start(app.id, id),
+      stopTerminal: (id) => app && L.actions.stop(app.id, id),
+      restartTerminal: (id) => app && L.actions.restart(app.id, id),
+      newConsole: () => {
+        if (app) L.addConsole(app.id, null);
+      },
+      saveEditor: (id) => void editor.save(id),
+      saveAsEditor: (id) => void editor.saveAs(id),
+      setEditorMode: (id, mode) => {
+        setEditorMode(id, mode);
+        selectWorkspaceTab(id);
+      },
+      copyPath: (path) => void copyText(path),
+      copyRelativePath: (path) => {
+        if (!app) return;
+        void copyText(relativePath(path, app.root) ?? path);
+      },
+      revealPath: (path) => {
+        void explorerApi.reveal(path).catch(() => {});
+      },
+    },
+  };
+
   const openAdd = () => setEditing({ app: newApp(), isNew: true });
   const openEdit = (a: AppDef) => setEditing({ app: a, isNew: false });
   /** Show the drawer on a tab and remember it, so hiding keeps its contents mounted (R8). */
@@ -683,14 +847,16 @@ export function App() {
       clearEditorSelection(id);
     }
     const target = list.find((a) => a.id === id);
-    L.selectTerminal(id, target?.terminals[0]?.id ?? "");
+    const hidden = new Set(L.hiddenTerminalIds[id] ?? []);
+    const first = target?.terminals.find((t) => !hidden.has(t.id));
+    L.selectTerminal(id, first?.id ?? "");
     setView("app");
   };
   const openConsole = () => {
     if (!app) return;
     browserSessions.clearBrowserTab(app.id);
     clearEditorSelection(app.id);
-    L.openConsoleTab(app.id);
+    L.reopenConsoleTab(app.id);
     hideGitTab();
     setView("app");
   };
@@ -812,7 +978,8 @@ export function App() {
   const hideConsole = () => {
     if (!app) return;
     browserSessions.clearBrowserTab(app.id);
-    const first = app.terminals[0];
+    const hidden = new Set(L.hiddenTerminalIds[app.id] ?? []);
+    const first = app.terminals.find((t) => !hidden.has(t.id));
     if (first) L.selectTerminal(app.id, first.id);
   };
 
@@ -1076,44 +1243,37 @@ export function App() {
                   buttonLabel="Add a terminal"
                   onClick={() => setEditing({ app: { ...app, terminals: [newTerminal()] }, isNew: false })}
                 />
+              ) : noTabsOpen ? (
+                <EmptyState title="No tabs open" buttonLabel="Reopen Console" onClick={reopenConsole} />
               ) : null}
-              <TabStrip
-                workspace={app}
-                selectedTerminalId={L.selectedTerminalId}
-                stateOf={L.stateOf}
-                consoleTabId={consoleId(app.id)}
-                consoleState={consoleAgg}
-                editors={workspaceEditors}
-                activeTabId={workspaceTabId}
-                browserTabId={browserTabId(app.id)}
-                onCloseEditor={(id) => {
-                  if (editorSelection[app.id] === id) clearEditorSelection(app.id);
-                  void editor.close(id);
-                }}
-                onSelect={(tabId) => {
-                  if (isBrowserTabId(tabId)) {
-                    // The Browser tab wins the workspace's one selected tab (R1).
-                    browserSessions.selectBrowserTab(app.id);
-                    return;
-                  }
-                  browserSessions.clearBrowserTab(app.id);
-                  if (workspaceEditors.some((t) => t.id === tabId)) {
-                    // Selecting an editor tab clears the terminal/Console selection in this
-                    // workspace by taking priority over it (R1).
-                    setEditorSelection((m) => ({ ...m, [app.id]: tabId }));
-                    editor.select(tabId);
-                  } else {
-                    // Selecting a terminal or Console clears the editor selection (R1).
-                    clearEditorSelection(app.id);
-                    if (tabId === consoleId(app.id)) L.openConsoleTab(app.id);
-                    else L.selectTerminal(app.id, tabId);
-                  }
-                }}
-                onStart={() => L.selectedTerminalId && L.actions.start(app.id, L.selectedTerminalId)}
-                onStop={() => L.selectedTerminalId && L.actions.stop(app.id, L.selectedTerminalId)}
-                onRestart={() => L.selectedTerminalId && L.actions.restart(app.id, L.selectedTerminalId)}
-                editorActions={editorActions}
-              />
+              <TabContextMenu
+                label="Tab actions"
+                resolveTarget={menuTargetFor}
+                itemsFor={(target) => tabMenuItems(target, menuContext)}
+              >
+                <TabStrip
+                  workspace={app}
+                  selectedTerminalId={L.selectedTerminalId}
+                  stateOf={L.stateOf}
+                  consoleTabId={consoleTabIdNow}
+                  consoleState={consoleAgg}
+                  editors={workspaceEditors}
+                  activeTabId={workspaceTabId}
+                  browserTabId={browserTabId(app.id)}
+                  hiddenTerminalIds={hiddenIdsForApp}
+                  onCloseEditor={(id) => {
+                    if (editorSelection[app.id] === id) clearEditorSelection(app.id);
+                    void editor.close(id);
+                  }}
+                  onCloseTerminal={(id) => closeWorkspaceTabs([{ kind: "terminal", id }])}
+                  onCloseConsole={() => closeWorkspaceTabs([{ kind: "console", id: consoleId(app.id) }])}
+                  onSelect={selectWorkspaceTab}
+                  onStart={() => L.selectedTerminalId && L.actions.start(app.id, L.selectedTerminalId)}
+                  onStop={() => L.selectedTerminalId && L.actions.stop(app.id, L.selectedTerminalId)}
+                  onRestart={() => L.selectedTerminalId && L.actions.restart(app.id, L.selectedTerminalId)}
+                  editorActions={editorActions}
+                />
+              </TabContextMenu>
               {browserTabActive && (
                 <Suspense fallback={null}>
                   <WorkspaceBrowser key={app.id} workspaceId={app.id} active obscured={browserObscured} />

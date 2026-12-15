@@ -1,0 +1,676 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useRef } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ConfigView } from "./state/model";
+
+const h = vi.hoisted(() => ({
+  view: null as unknown as ConfigView,
+  states: [] as Array<{ terminalId: string; state: unknown }>,
+  stateCb: null as null | ((p: { terminalId: string; state: unknown }) => void),
+  seq: 0,
+  api: {} as Record<string, ReturnType<typeof vi.fn>>,
+  ed: {} as Record<string, ReturnType<typeof vi.fn>>,
+  ex: {} as Record<string, ReturnType<typeof vi.fn>>,
+  clip: { copyText: vi.fn(async () => true) },
+}));
+
+vi.mock("./api/tauri", () => {
+  const names = [
+    "saveWorkspaces", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
+    "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchWorkspace", "setFavourite", "checkUpdate",
+    "downloadUpdate", "applyUpdate", "setUpdateSettings",
+  ];
+  for (const n of names) h.api[n] = vi.fn(async () => undefined);
+  for (const n of ["detectWorkspace", "suggestCommands", "listSubfolders", "dockerContainers"]) h.api[n] = vi.fn(async () => []);
+  h.api.getConfig = vi.fn(async () => h.view);
+  h.api.terminalStates = vi.fn(async () => h.states);
+  h.api.pathsExist = vi.fn(async (paths: string[]) => paths.map(() => true));
+  h.api.gitInfo = vi.fn(async () => null);
+  h.api.listShells = vi.fn(async () => [{ id: "powershell.exe", name: "Windows PowerShell", path: "a" }]);
+  return {
+    api: h.api,
+    attachTerminal: vi.fn(async () => undefined),
+    onUpdateProgress: vi.fn(async () => () => {}),
+    onTerminalState: vi.fn(async (cb: (p: { terminalId: string; state: unknown }) => void) => {
+      h.stateCb = cb;
+      return () => {};
+    }),
+    onCloseRequested: vi.fn(async () => () => {}),
+    pickFolder: vi.fn(async () => null),
+    errorText: (e: unknown) => (e instanceof Error ? e.message : String(e)),
+  };
+});
+
+vi.mock("./features/terminals/TerminalHost", () => ({
+  TerminalHost: ({ terminalId, visible }: { terminalId: string; visible: boolean }) => {
+    const instance = useRef(++h.seq);
+    return <div data-testid={`host-${terminalId}`} data-visible={String(visible)} data-instance={instance.current} />;
+  },
+}));
+
+vi.mock("./api/editor", () => {
+  for (const n of [
+    "list", "open", "newDoc", "load", "snapshot", "save", "close", "restore", "discard", "takePending", "touch",
+    "pickOpenPaths", "pickSavePath", "readBytes",
+  ])
+    h.ed[n] = vi.fn();
+  h.ed.onOpen = vi.fn(async () => () => {});
+  return { editorApi: h.ed };
+});
+
+vi.mock("./api/explorer", () => {
+  for (const n of ["list", "drives", "home", "reveal", "create", "rename", "move", "remove", "files", "find", "cancel"])
+    h.ex[n] = vi.fn();
+  h.ex.list.mockImplementation(async (path: string) => ({ path, entries: [], total: 0, truncated: false, locked: false }));
+  h.ex.drives.mockResolvedValue([]);
+  h.ex.home.mockResolvedValue(null);
+  h.ex.reveal.mockResolvedValue(undefined);
+  return { explorerApi: h.ex };
+});
+
+vi.mock("./api/browser", () => {
+  const browser = {
+    open: vi.fn(async (workspaceId: string) => ({ workspaceId, url: "", canBack: false, canForward: false, live: true, loading: false })),
+    navigate: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+    reload: vi.fn(),
+    setBounds: vi.fn(async () => undefined),
+    setVisible: vi.fn(async () => undefined),
+    offload: vi.fn(async (workspaceId: string) => ({ workspaceId, url: "", canBack: false, canForward: false, live: false, loading: false })),
+    forget: vi.fn(async () => undefined),
+    state: vi.fn(),
+    onState: vi.fn(async () => () => {}),
+  };
+  return { browserApi: browser };
+});
+
+vi.mock("./features/explorer/clipboard", () => ({ copyText: h.clip.copyText }));
+vi.mock("./features/editor/CodeSurface", () => ({
+  default: ({ value }: { value: string }) => <div data-testid="surface">{value}</div>,
+}));
+
+import { App } from "./App";
+
+const T = (id: string, name: string) => ({ id, name, cwd: ".", command: "", env: {} });
+const baseView = (over: Partial<ConfigView["config"]> = {}): ConfigView => ({
+  config: {
+    version: 1,
+    theme: "dark",
+    shell: "powershell.exe",
+    lastRunning: [],
+    apps: [{ id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api"), T("t2", "worker")] }],
+    ...over,
+  },
+  status: { locked: false, permanent: false, message: null, path: "C:\\cfg.json" },
+  jobWarning: null,
+});
+
+const entry = (id: string, path: string, title = id, dirty = false) => ({
+  id,
+  path,
+  title,
+  dirty,
+  eol: "lf",
+  encoding: "utf-8",
+});
+const doc = (id: string, path: string, title = id, content = "text", dirty = false) => ({
+  id,
+  path,
+  title,
+  content,
+  dirty,
+  eol: "lf",
+  encoding: "utf-8",
+});
+
+async function openWorkspace(name = "Qonsol") {
+  const buttons = await screen.findAllByRole("button", { name: `Open ${name}` });
+  await userEvent.click(buttons[0]);
+  await screen.findByRole("heading", { name, level: 2 });
+}
+
+const tab = (name: string | RegExp) => screen.getByRole("tab", { name });
+const tabNode = (value: string) =>
+  document.querySelector<HTMLElement>(`[role="tab"][data-value="${value}"]`);
+const menu = () => screen.getByRole("menu", { name: "Tab actions" });
+const menuItem = (name: string | RegExp) => within(menu()).getByRole("menuitem", { name });
+
+async function openTabMenu(el: Element) {
+  fireEvent.contextMenu(el, { clientX: 12, clientY: 12 });
+  return screen.findByRole("menu", { name: "Tab actions" });
+}
+
+beforeEach(() => {
+  h.view = baseView();
+  h.states = [];
+  h.stateCb = null;
+  h.seq = 0;
+  for (const fn of Object.values(h.api)) fn.mockClear();
+  for (const fn of Object.values(h.ed)) fn.mockReset();
+  for (const fn of Object.values(h.ex)) fn.mockReset();
+  h.ex.list.mockImplementation(async (path: string) => ({ path, entries: [], total: 0, truncated: false, locked: false }));
+  h.ex.drives.mockResolvedValue([]);
+  h.ex.home.mockResolvedValue(null);
+  h.ex.reveal.mockResolvedValue(undefined);
+  h.clip.copyText.mockClear();
+  h.ed.list.mockResolvedValue({ open: [], bin: [] });
+  h.ed.takePending.mockResolvedValue([]);
+  h.ed.onOpen.mockImplementation(async () => () => {});
+  h.ed.touch.mockResolvedValue(undefined);
+  h.ed.load.mockImplementation(async (id: string) => doc(id, `E:\\q\\${id}.txt`));
+  h.ed.save.mockImplementation(async (id: string, content: string, path: string | null) => {
+    const known: Record<string, [string, string]> = {
+      e1: ["E:\\q\\a.txt", "a.txt"],
+      e2: ["E:\\q\\b.md", "b.md"],
+      e3: ["E:\\q\\c.txt", "c.txt"],
+    };
+    const [fallbackPath, title] = known[id] ?? [`E:\\q\\${id}.txt`, id];
+    return doc(id, path ?? fallbackPath, title, content, false);
+  });
+  h.ed.close.mockResolvedValue(undefined);
+  h.ed.pickSavePath.mockResolvedValue(null);
+  h.api.getConfig.mockImplementation(async () => h.view);
+  h.api.terminalStates.mockImplementation(async () => h.states);
+  localStorage.clear();
+  document.documentElement.dataset.theme = "";
+});
+
+describe("Console group tab close and session marks (R1, R2, A1, A2)", () => {
+  it("R1/A1: choosing x removes the Console tab without stopping or prompting, keeps its host and reopens with Reopen Console", async () => {
+    render(<App />);
+    await openWorkspace();
+    await userEvent.click(tab(/Console/));
+    await waitFor(() => expect(h.api.startTerminal).toHaveBeenCalledWith("a1", "console-a1:1"));
+    act(() => h.stateCb?.({ terminalId: "console-a1:1", state: { kind: "running" } }));
+    const host = await screen.findByTestId("host-console-a1:1");
+    const instance = host.dataset.instance;
+    expect(host).toHaveAttribute("data-visible", "true");
+
+    await userEvent.click(screen.getByRole("button", { name: "Close Console" }));
+
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    expect(host).toBe(screen.getByTestId("host-console-a1:1"));
+    expect(host.dataset.instance).toBe(instance);
+    expect(host).toHaveAttribute("data-visible", "false");
+    expect(h.api.startTerminal).toHaveBeenCalledTimes(1);
+
+    h.api.startTerminal.mockClear();
+    await openTabMenu(tab(/api/));
+    expect(menuItem("Reopen Console")).not.toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(menuItem("Reopen Console"));
+
+    expect(tab(/Console/)).toHaveAttribute("aria-selected", "true");
+    expect(host).toBe(screen.getByTestId("host-console-a1:1"));
+    expect(host.dataset.instance).toBe(instance);
+    expect(host).toHaveAttribute("data-visible", "true");
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+  });
+
+  it("R1: removing the Console tab in a workspace with no consoles removes it and shows the no-terminals empty state", async () => {
+    h.view = baseView({
+      apps: [{ id: "a1", name: "Empty", root: "E:\\e", terminals: [] }],
+    });
+    render(<App />);
+    await openWorkspace("Empty");
+    expect(screen.getByText("This workspace has no terminals.")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Close Console" }));
+
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    expect(screen.getByText("This workspace has no terminals.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add a terminal" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { selected: true })).toBeNull();
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(screen.queryByTestId(/host-console/)).toBeNull();
+  });
+
+  it("R1: choosing x when the Console tab is the only open tab shows the No tabs open note with Reopen Console", async () => {
+    h.view = baseView({
+      apps: [{ id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api")] }],
+    });
+    render(<App />);
+    await openWorkspace();
+
+    await userEvent.click(screen.getByRole("button", { name: "Close api" }));
+    expect(tab(/Console/)).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(h.api.startTerminal).toHaveBeenCalledWith("a1", "console-a1:1"));
+    act(() => h.stateCb?.({ terminalId: "console-a1:1", state: { kind: "running" } }));
+    const host = await screen.findByTestId("host-console-a1:1");
+    const instance = host.dataset.instance;
+
+    await userEvent.click(screen.getByRole("button", { name: "Close Console" }));
+
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    expect(screen.getByText("No tabs open")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reopen Console" })).toBeInTheDocument();
+    expect(screen.queryByText("This workspace has no terminals.")).toBeNull();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+
+    h.api.startTerminal.mockClear();
+    await userEvent.click(screen.getByRole("button", { name: "Reopen Console" }));
+
+    expect(tab(/Console/)).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText("No tabs open")).toBeNull();
+    expect(host).toBe(screen.getByTestId("host-console-a1:1"));
+    expect(host.dataset.instance).toBe(instance);
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+  });
+
+  it("A2: reopening a workspace after hiding its selected terminal tab selects a visible terminal, not the hidden one", async () => {
+    h.view = baseView({
+      apps: [
+        { id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api"), T("t2", "worker")] },
+        { id: "a2", name: "Other", root: "E:\\o", terminals: [T("t9", "run")] },
+      ],
+    });
+    render(<App />);
+    await openWorkspace("Qonsol");
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+
+    await userEvent.click(screen.getByRole("button", { name: "Close api" }));
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    expect(tab(/worker/)).toHaveAttribute("aria-selected", "true");
+
+    await userEvent.click(screen.getByTitle("E:\\o"));
+    await screen.findByRole("heading", { name: "Other", level: 2 });
+    expect(tab(/run/)).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(screen.getByTitle("E:\\q"));
+    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    expect(tab(/worker/)).toHaveAttribute("aria-selected", "true");
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+  });
+
+  it("R1: the ConsoleNav Hide console button stays a panel-only hide and leaves the Console tab in the strip", async () => {
+    render(<App />);
+    await openWorkspace();
+    await userEvent.click(tab(/Console/));
+    expect(await screen.findByRole("complementary", { name: "Consoles" })).toBeInTheDocument();
+    const host = screen.getByTestId("host-console-a1:1");
+
+    await userEvent.click(screen.getByRole("button", { name: "Hide console" }));
+
+    expect(screen.queryByRole("complementary", { name: "Consoles" })).toBeNull();
+    expect(tab(/Console/)).toBeInTheDocument();
+    expect(screen.getByTestId("host-console-a1:1")).toBe(host);
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+  });
+
+  it("R1/A2: Close all on the Console menu removes the group tab, hides terminals and closes editors without stopping any shell", async () => {
+    h.ed.list.mockResolvedValue({ open: [entry("e1", "E:\\q\\a.txt", "a.txt")], bin: [] });
+    h.ed.load.mockImplementation(async () => doc("e1", "E:\\q\\a.txt", "a.txt"));
+    render(<App />);
+    await openWorkspace();
+    await userEvent.click(tab(/Console/));
+    await waitFor(() => expect(h.api.startTerminal).toHaveBeenCalledWith("a1", "console-a1:1"));
+    const host = await screen.findByTestId("host-console-a1:1");
+    expect(await screen.findByRole("tab", { name: /a\.txt/ })).toBeInTheDocument();
+
+    await openTabMenu(screen.getByRole("tab", { name: /Console/ }));
+    expect(menuItem("Reopen Console")).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(menuItem("Close all"));
+
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
+    await waitFor(() => expect(h.ed.close).toHaveBeenCalledWith("e1"));
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    expect(screen.getByTestId("host-console-a1:1")).toBe(host);
+  });
+});
+
+describe("shared tab close control (R2)", () => {
+  it("R2: editor, terminal and Console tabs all use the drawn close control; closing hides/closes without selecting or stopping", async () => {
+    h.ed.list.mockResolvedValue({ open: [entry("e1", "E:\\q\\a.txt", "a.txt", true)], bin: [] });
+    h.ed.load.mockImplementation(async () => doc("e1", "E:\\q\\a.txt", "a.txt", "text", true));
+    render(<App />);
+    await openWorkspace();
+    expect(await screen.findByRole("tab", { name: /a\.txt/ })).toBeInTheDocument();
+
+    for (const name of ["Close api", "Close worker", "Close Console", "Close a.txt"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button.querySelector("svg path")).not.toBeNull();
+      expect(button).not.toHaveTextContent("×");
+    }
+
+    await userEvent.click(screen.getByRole("button", { name: "Close worker" }));
+    expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Close a.txt" }));
+    await waitFor(() => expect(h.ed.close).toHaveBeenCalledWith("e1"));
+    expect(screen.queryByRole("tab", { name: /a\.txt/ })).toBeNull();
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+  });
+});
+
+describe("tab context menus (R3, R4, A1, A3)", () => {
+  it("R3/R4: right-click opens the right menu for each kind without changing selection; kind overrides stay isolated", async () => {
+    h.ed.list.mockResolvedValue({ open: [entry("e1", "E:\\q\\notes.md", "notes.md", false)], bin: [] });
+    h.ed.load.mockImplementation(async () => doc("e1", "E:\\q\\notes.md", "notes.md"));
+    render(<App />);
+    await openWorkspace();
+    expect(await screen.findByRole("tab", { name: /notes\.md/ })).toBeInTheDocument();
+
+    const terminalMenu = await openTabMenu(tab(/worker/));
+    expect(within(terminalMenu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Copy tab name",
+      "Close",
+      "Close others",
+      "Close all",
+      "Close to the left",
+      "Close to the right",
+      "Reopen Console",
+      "Start",
+      "Stop",
+      "Restart",
+    ]);
+    expect(within(terminalMenu).getByRole("menuitem", { name: "Reopen Console" })).not.toHaveAttribute("aria-disabled", "true");
+    expect(tabNode("t1")).toHaveAttribute("aria-selected", "true");
+    expect(tabNode("t2")).toHaveAttribute("aria-selected", "false");
+    await userEvent.keyboard("{Escape}");
+
+    const consoleMenu = await openTabMenu(tab(/Console/));
+    expect(within(consoleMenu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Copy tab name",
+      "Hide console",
+      "Close others",
+      "Close all",
+      "Close to the left",
+      "Close to the right",
+      "Reopen Console",
+      "New console",
+    ]);
+    expect(within(consoleMenu).getByRole("menuitem", { name: "Reopen Console" })).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Escape}");
+
+    const editorMenu = await openTabMenu(tab(/notes\.md/));
+    expect(within(editorMenu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Copy tab name",
+      "Close",
+      "Close others",
+      "Close all",
+      "Close to the left",
+      "Close to the right",
+      "Reopen Console",
+      "Save",
+      "Save as...",
+      "Show preview",
+      "Copy path",
+      "Copy relative path",
+      "Reveal in File Explorer",
+    ]);
+    expect(within(editorMenu).getByRole("menuitem", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(editorMenu).getByRole("menuitem", { name: "Close" })).toBeInTheDocument();
+    expect(within(editorMenu).getByRole("menuitem", { name: "Reopen Console" })).not.toHaveAttribute("aria-disabled", "true");
+    expect(tabNode("t1")).toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("{Escape}");
+
+    const browserMenu = await openTabMenu(tab("Browser"));
+    expect(within(browserMenu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Copy tab name",
+      "Close",
+      "Close others",
+      "Close all",
+      "Close to the left",
+      "Close to the right",
+      "Reopen Console",
+    ]);
+    await userEvent.keyboard("{Escape}");
+  });
+
+  it("R3: Console menu New console adds a console and Hide console (shared Close) removes the group tab without stopping shells", async () => {
+    render(<App />);
+    await openWorkspace();
+    await userEvent.click(tab(/Console/));
+    await waitFor(() => expect(h.api.startTerminal).toHaveBeenCalledWith("a1", "console-a1:1"));
+    const firstHost = await screen.findByTestId("host-console-a1:1");
+
+    await openTabMenu(tab(/Console/));
+    await userEvent.click(menuItem("New console"));
+    await waitFor(() => expect(screen.getByTestId("host-console-a1:2")).toBeInTheDocument());
+    await waitFor(() => expect(h.api.startTerminal).toHaveBeenCalledWith("a1", "console-a1:2"));
+
+    h.api.stopTerminal.mockClear();
+    await openTabMenu(tab(/Console/));
+    await userEvent.click(menuItem("Hide console"));
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(screen.getByTestId("host-console-a1:1")).toBe(firstHost);
+    expect(screen.getByTestId("host-console-a1:2")).toBeInTheDocument();
+  });
+
+  it("R3: terminal Start/Stop/Restart reflect that tab's state and act on the right-clicked tab, not the selected one", async () => {
+    h.view = baseView({
+      apps: [
+        {
+          id: "a1",
+          name: "Qonsol",
+          root: "E:\\q",
+          terminals: [T("t1", "api"), T("t2", "worker"), T("t3", "starting")],
+        },
+      ],
+    });
+    h.states = [
+      { terminalId: "t2", state: { kind: "running" } },
+      { terminalId: "t3", state: { kind: "starting" } },
+    ];
+    render(<App />);
+    await openWorkspace();
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+
+    await openTabMenu(tab(/worker/));
+    expect(menuItem("Start")).toHaveAttribute("aria-disabled", "true");
+    expect(menuItem("Stop")).not.toHaveAttribute("aria-disabled", "true");
+    expect(menuItem("Restart")).not.toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(menuItem("Stop"));
+    expect(h.api.stopTerminal).toHaveBeenCalledWith("a1", "t2");
+    expect(h.api.stopTerminal).not.toHaveBeenCalledWith("a1", "t1");
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+
+    await openTabMenu(tab(/starting/));
+    expect(menuItem("Start")).toHaveAttribute("aria-disabled", "true");
+    expect(menuItem("Stop")).toHaveAttribute("aria-disabled", "true");
+    expect(within(menu()).queryByRole("menuitem", { name: "Restart" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+
+    await openTabMenu(tab(/api/));
+    await userEvent.click(menuItem("Start"));
+    expect(h.api.startTerminal).toHaveBeenCalledWith("a1", "t1");
+  });
+
+  it("R3: editor menu items act on the right-clicked editor, gate Save by dirty, and show copy/reveal actions", async () => {
+    h.ed.list.mockResolvedValue({
+      open: [
+        entry("e1", "E:\\q\\a.txt", "a.txt", true),
+        entry("e2", "E:\\q\\b.md", "b.md", false),
+        entry("e3", "E:\\q\\c.txt", "c.txt", false),
+      ],
+      bin: [],
+    });
+    const docs: Record<string, ReturnType<typeof doc>> = {
+      e1: doc("e1", "E:\\q\\a.txt", "a.txt", "dirty text", true),
+      e2: doc("e2", "E:\\q\\b.md", "b.md", "# markdown", false),
+      e3: doc("e3", "E:\\q\\c.txt", "c.txt", "plain", false),
+    };
+    h.ed.load.mockImplementation(async (id: string) => docs[id]!);
+    render(<App />);
+    await openWorkspace();
+    await screen.findByRole("tab", { name: /a\.txt/ });
+
+    await userEvent.click(tab(/a\.txt/));
+    await waitFor(() => expect(h.ed.load).toHaveBeenCalledWith("e1"));
+    await waitFor(() => expect(screen.getByTestId("surface")).toHaveTextContent("dirty text"));
+    await userEvent.click(tab(/b\.md/));
+    await waitFor(() => expect(h.ed.load).toHaveBeenCalledWith("e2"));
+    await waitFor(() => expect(screen.getByTestId("surface")).toHaveTextContent("# markdown"));
+    expect(tab(/b\.md/)).toHaveAttribute("aria-selected", "true");
+
+    await openTabMenu(tab(/a\.txt/));
+    expect(menuItem("Save")).not.toHaveAttribute("aria-disabled", "true");
+    expect(menuItem("Save as...")).not.toHaveAttribute("aria-disabled", "true");
+    expect(within(menu()).queryByRole("menuitem", { name: /Show preview|Show raw/ })).toBeNull();
+    await userEvent.click(menuItem("Save"));
+    await waitFor(() => expect(h.ed.save).toHaveBeenCalledWith("e1", "dirty text", null));
+    expect(tab(/b\.md/)).toHaveAttribute("aria-selected", "true");
+
+    await openTabMenu(tab(/c\.txt/));
+    expect(menuItem("Save")).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Escape}");
+
+    await openTabMenu(tab(/a\.txt/));
+    await userEvent.click(menuItem("Copy path"));
+    expect(h.clip.copyText).toHaveBeenCalledWith("E:\\q\\a.txt");
+
+    await openTabMenu(tab(/a\.txt/));
+    await userEvent.click(menuItem("Copy relative path"));
+    expect(h.clip.copyText).toHaveBeenLastCalledWith("a.txt");
+
+    await openTabMenu(tab(/a\.txt/));
+    await userEvent.click(menuItem("Reveal in File Explorer"));
+    expect(h.ex.reveal).toHaveBeenCalledWith("E:\\q\\a.txt");
+
+    await openTabMenu(tab(/b\.md/));
+    expect(menuItem("Show preview")).toBeInTheDocument();
+    await userEvent.click(menuItem("Show preview"));
+    expect(tab(/b\.md/)).toHaveAttribute("aria-selected", "true");
+
+    h.ed.pickSavePath.mockResolvedValueOnce(null);
+    await openTabMenu(tab(/a\.txt/));
+    await userEvent.click(menuItem("Save as..."));
+    await waitFor(() => expect(h.ed.pickSavePath).toHaveBeenCalledWith("a.txt"));
+  }, 20_000);
+
+  it("R3/A2: Close to the right, Close to the left and Close others follow each tab kind's close meaning and move selection", async () => {
+    h.ed.list.mockResolvedValue({ open: [entry("e1", "E:\\q\\a.txt", "a.txt")], bin: [] });
+    h.ed.load.mockImplementation(async () => doc("e1", "E:\\q\\a.txt", "a.txt"));
+    render(<App />);
+    await openWorkspace();
+    expect(await screen.findByRole("tab", { name: /a\.txt/ })).toBeInTheDocument();
+
+    await openTabMenu(tab(/api/));
+    await userEvent.click(menuItem("Close to the right"));
+
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    await waitFor(() => expect(h.ed.close).toHaveBeenCalledWith("e1"));
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+  });
+
+  it("R3/A2: Close others hides closed terminals and removes the Console group while selection moves to the right-clicked tab", async () => {
+    h.ed.list.mockResolvedValue({ open: [entry("e1", "E:\\q\\a.txt", "a.txt")], bin: [] });
+    h.ed.load.mockImplementation(async () => doc("e1", "E:\\q\\a.txt", "a.txt"));
+    render(<App />);
+    await openWorkspace();
+    expect(await screen.findByRole("tab", { name: /a\.txt/ })).toBeInTheDocument();
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+
+    await openTabMenu(tab(/worker/));
+    await userEvent.click(menuItem("Close others"));
+
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    expect(tab(/worker/)).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(h.ed.close).toHaveBeenCalledWith("e1"));
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+  });
+
+  it("R3/A2: Close to the left on an editor closes terminals and removes the Console group, leaving the editor selected", async () => {
+    h.ed.list.mockResolvedValue({ open: [entry("e1", "E:\\q\\a.txt", "a.txt")], bin: [] });
+    h.ed.load.mockImplementation(async () => doc("e1", "E:\\q\\a.txt", "a.txt"));
+    render(<App />);
+    await openWorkspace();
+    expect(await screen.findByRole("tab", { name: /a\.txt/ })).toBeInTheDocument();
+
+    await openTabMenu(tab(/a\.txt/));
+    await userEvent.click(menuItem("Close to the left"));
+
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    expect(tab(/a\.txt/)).toHaveAttribute("aria-selected", "true");
+    expect(h.ed.close).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+  });
+
+  it("REV-1/QA-1: the Browser tab is in the strip order for Close to the left, Close all and selection", async () => {
+    await import("./features/browser/WorkspaceBrowser");
+    render(<App />);
+    await openWorkspace();
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+
+    await openTabMenu(tab("Browser"));
+    expect(menuItem("Close to the left")).not.toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(menuItem("Close to the left"));
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    expect(tab("Browser")).toHaveAttribute("aria-selected", "true");
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+
+    await openTabMenu(tab("Browser"));
+    await userEvent.click(menuItem("Close all"));
+    expect(tab("Browser")).toHaveAttribute("aria-selected", "false");
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+  });
+
+  it("REV-1/QA-1: closing the selected terminal selects the Browser tab when it is the remaining neighbour", async () => {
+    await import("./features/browser/WorkspaceBrowser");
+    h.view = baseView({
+      apps: [{ id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api")] }],
+    });
+    render(<App />);
+    await openWorkspace();
+    await userEvent.click(screen.getByRole("button", { name: "Close Console" }));
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+
+    await userEvent.click(screen.getByRole("button", { name: "Close api" }));
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    expect(tab("Browser")).toHaveAttribute("aria-selected", "true");
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+  });
+
+  it("A3: keyboard opens the focused tab's menu and closing returns focus to it", async () => {
+    render(<App />);
+    await openWorkspace();
+    const apiTab = tab(/api/);
+    apiTab.focus();
+    fireEvent.keyDown(apiTab, { key: "F10", shiftKey: true });
+    expect(await screen.findByRole("menu", { name: "Tab actions" })).toBeInTheDocument();
+    expect(menuItem("Start")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Tab actions" })).toBeNull());
+    expect(apiTab).toHaveFocus();
+
+    apiTab.focus();
+    fireEvent.keyDown(apiTab, { key: "ContextMenu" });
+    expect(await screen.findByRole("menu", { name: "Tab actions" })).toBeInTheDocument();
+    await userEvent.click(menuItem("Copy tab name"));
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Tab actions" })).toBeNull());
+    expect(apiTab).toHaveFocus();
+    expect(h.clip.copyText).toHaveBeenCalledWith("api");
+  });
+});

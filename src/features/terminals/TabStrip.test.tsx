@@ -98,6 +98,47 @@ describe("TabStrip: tab items today (A6)", () => {
   });
 });
 
+describe("TabStrip: session-close controls and hidden tabs (R1, R2, R5, A1)", () => {
+  it("R2: terminal, Console and editor tabs share the same drawn close control without selecting the tab", async () => {
+    const onSelect = vi.fn();
+    const onCloseTerminal = vi.fn();
+    const onCloseConsole = vi.fn();
+    const onCloseEditor = vi.fn();
+    render(
+      base({
+        consoleTabId: "console:a1",
+        editors: [{ id: "e1", title: "a.ts", dirty: false }],
+        activeTabId: "t1",
+        onSelect,
+        onCloseTerminal,
+        onCloseConsole,
+        onCloseEditor,
+      }),
+    );
+
+    for (const name of ["Close api", "Close Console", "Close a.ts"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button.querySelector("svg path")).not.toBeNull();
+      expect(button).not.toHaveTextContent("×");
+      expect(button).toHaveClass(/close/);
+    }
+
+    await userEvent.click(screen.getByRole("button", { name: "Close api" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close Console" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close a.ts" }));
+    expect(onCloseTerminal).toHaveBeenCalledWith("t1");
+    expect(onCloseConsole).toHaveBeenCalledTimes(1);
+    expect(onCloseEditor).toHaveBeenCalledWith("e1");
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("R1/A1: hidden terminal ids are filtered from the strip and an omitted Console id removes the Console tab", () => {
+    render(base({ hiddenTerminalIds: ["t1"], consoleTabId: undefined }));
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+  });
+});
+
 describe("TabStrip: the workspace Browser tab (R1, R5)", () => {
   it("R1: a workspace with no terminals still shows its Browser tab", () => {
     const empty: AppDef = { id: "a2", name: "Empty", root: "E:\\e", terminals: [] };

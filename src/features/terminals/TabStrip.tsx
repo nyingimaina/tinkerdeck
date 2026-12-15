@@ -4,6 +4,7 @@ import { canStart, canStop, type AppDef, type TermState } from "../../state/mode
 import { isConsoleId } from "../../state/console";
 import { BROWSER_TAB_LABEL } from "../browser/browserTab";
 import { StatusDot } from "./StatusDot";
+import { TabCloseButton } from "./TabCloseButton";
 import styles from "./TabStrip.module.css";
 
 /** The bit of an open editor the strip needs: its id, readable label and unsaved mark (R1, R4). */
@@ -37,6 +38,12 @@ interface Props {
   browserTabId?: string;
   /** Close an editor tab from the strip without selecting it first (R1, R4). */
   onCloseEditor?: (id: string) => void;
+  /** Hide a terminal tab from the strip for the session; the shell keeps running (R1, R2, R5). */
+  onCloseTerminal?: (id: string) => void;
+  /** Remove the Console group tab from the strip; every console keeps running (R1, R2). */
+  onCloseConsole?: () => void;
+  /** Terminal tabs hidden for this session, filtered out of the strip (R1, R5). */
+  hiddenTerminalIds?: readonly string[];
   /**
    * What the action slot offers while an editor tab is the selected tab: Save, Save as and
    * Raw/Preview (R11). When omitted the terminal actions stay in place, so a strip with editor
@@ -64,23 +71,30 @@ export function TabStrip({
   activeTabId,
   browserTabId,
   onCloseEditor,
+  onCloseTerminal,
+  onCloseConsole,
+  hiddenTerminalIds = [],
   editorActions,
 }: Props) {
+  const hidden = new Set(hiddenTerminalIds);
   const editorActive = !!activeTabId && editors.some((e) => e.id === activeTabId);
   const browserActive = !!browserTabId && activeTabId === browserTabId;
   const showEditorActions = editorActive && editorActions !== undefined;
   const current = !editorActive && !browserActive && selectedTerminalId ? stateOf(selectedTerminalId) : null;
   const onConsole = !editorActive && !browserActive && !!selectedTerminalId && isConsoleId(selectedTerminalId);
   const items = [
-    ...workspace.terminals.map((t) => ({
-      value: t.id,
-      label: (
-        <span className={styles.label}>
-          <StatusDot state={stateOf(t.id)} />
-          <span>{t.name}</span>
-        </span>
-      ),
-    })),
+    ...workspace.terminals
+      .filter((t) => !hidden.has(t.id))
+      .map((t) => ({
+        value: t.id,
+        label: (
+          <span className={styles.label}>
+            <StatusDot state={stateOf(t.id)} />
+            <span>{t.name}</span>
+            <TabCloseButton label={`Close ${t.name}`} onClick={() => onCloseTerminal?.(t.id)} />
+          </span>
+        ),
+      })),
     ...(consoleTabId
       ? [
           {
@@ -89,6 +103,7 @@ export function TabStrip({
               <span className={`${styles.label} ${styles.consoleLabel}`} title="Shells for git and anything else">
                 <StatusDot state={consoleState ?? { kind: "stopped" }} />
                 <span>&gt;_ Console</span>
+                <TabCloseButton label="Close Console" onClick={() => onCloseConsole?.()} />
               </span>
             ),
           },
@@ -100,16 +115,7 @@ export function TabStrip({
         <span className={`${styles.label} ${styles.editorLabel}`} title={e.title}>
           <span className={styles.editorName}>{e.title}</span>
           {e.dirty && <span className={styles.dirty} role="img" aria-label="unsaved changes kept">●</span>}
-          <button
-            className={styles.close}
-            aria-label={`Close ${e.title}`}
-            onClick={(ev) => {
-              ev.stopPropagation();
-              onCloseEditor?.(e.id);
-            }}
-          >
-            ×
-          </button>
+          <TabCloseButton label={`Close ${e.title}`} onClick={() => onCloseEditor?.(e.id)} />
         </span>
       ),
     })),

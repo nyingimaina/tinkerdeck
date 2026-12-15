@@ -1,0 +1,34 @@
+{
+  "findings": [
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/terminals/TabContextMenu.test.tsx",
+      "line": 113,
+      "evidence": "The 'near the edge of the strip' test right-clicks with clientX/clientY at window.innerWidth/innerHeight but only asserts the menuitem labels; it never checks the menu's bounding rect stays inside the viewport. Removing collisionPadding or breaking Radix positioning would still pass the test.",
+      "description": "R3 edge case 'Right-clicking a tab near the edge of the strip keeps the whole menu on screen' is named by a test that cannot fail if the menu is rendered off-screen. Assert the menu element's getBoundingClientRect lies within the window after opening near an edge."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src/App.tsx:648-654 closableTabOrder now passes browserTabId: browserTabId(app.id) to workspaceTabOrder, so the Browser tab is in the order used by Close others/Close all/Close to the left/Close to the right and selectionAfterClose. src/App.tabs.test.tsx:555-591 adds tests for Close to the left on the Browser tab, Close all deselecting it, and closing the selected terminal selecting the Browser neighbour."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "No 'No tabs open' note or Reopen Console button exists anywhere in src (grep for 'No tabs open' finds nothing). src/App.tsx:1232-1238 still renders only the zero-terminal EmptyState, so when the Console tab is the only remaining open tab and its x is chosen the strip and selection are empty but no note with Reopen Console appears. No test covers this even though R1 acceptance bullet 6 requires it."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "src/App.tsx:841-844 openApp still skips hidden terminal ids, but no test reopens a workspace after hiding its selected terminal. src/state/useLauncher.test.tsx:69-96 exercises hideTerminalTab/showTerminalTab inside one hook instance, and src/App.tabs.test.tsx never switches away from and back to a workspace after closing a terminal tab; reverting the openApp filter to terminals[0] would still pass every test."
+    },
+    {
+      "id": "QA-4",
+      "status": "open",
+      "evidence": "hiddenTerminalIds and consoleRemoved remain React useState only (src/state/useLauncher.ts:83-84). Tests only assert api.saveWorkspaces is not called (src/state/useLauncher.test.tsx:80,113; src/App.tabs.test.tsx:197,270); no test unmounts/remounts the app or hook to confirm every terminal tab and the Console tab return, and none checks localStorage is untouched, so persisting the marks would pass all tests while breaking A1's restart acceptance."
+    }
+  ]
+}

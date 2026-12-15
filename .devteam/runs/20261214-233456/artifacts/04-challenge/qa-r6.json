@@ -1,0 +1,20 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src/App.tsx:648-655 computes noTabsOpen (workspace has terminals, no visible terminal tab, Console tab removed, no workspace editors) and src/App.tsx:1246-1247 renders <EmptyState title=\"No tabs open\" buttonLabel=\"Reopen Console\" onClick={reopenConsole} />, with reopenConsole restoring and selecting the Console without touching shells (src/App.tsx:696-701). src/App.tabs.test.tsx:234-268 hides the only terminal, closes the Console tab, asserts 'No tabs open' and the Reopen Console button appear with no stop/start/restart/save, then reopens and asserts the same console host instance is restored and selected. Ran npx vitest run src/App.tabs.test.tsx: 16 tests passed."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "src/App.tsx:850-852 still skips hidden terminal ids in openApp (const hidden = new Set(L.hiddenTerminalIds[id] ?? []); target?.terminals.find(t => !hidden.has(t.id))), but no test exercises reopening a workspace after hiding its selected terminal. src/App.tabs.test.tsx only opens each workspace once per test and never switches away and back; src/state/useLauncher.test.tsx:74-83 hides/shows inside a single hook instance and never calls selectApp twice to reopen."
+    },
+    {
+      "id": "QA-4",
+      "status": "open",
+      "evidence": "hiddenTerminalIds and consoleRemoved remain React useState only in src/state/useLauncher.ts:83-84 with no localStorage/window-pref persistence, and tests only assert api.saveWorkspaces is not called (src/state/useLauncher.test.tsx:80,113; src/App.tabs.test.tsx:197,257,283,306). No test unmounts/remounts App or a fresh useLauncher hook (or asserts nothing is written to localStorage/sessionStorage) to prove a restart shows every terminal tab and the Console tab again."
+    }
+  ]
+}

@@ -1,0 +1,363 @@
+{
+  "summary": "Fixed REV-1 and QA-1: closableTabOrder in src/App.tsx now passes browserTabId: browserTabId(app.id) to workspaceTabOrder, so the Browser tab is included in the strip order used by the shared context-menu batch actions (Close all, Close others, Close to the left, Close to the right) and by selection-after-close. Added two tests in src/App.tabs.test.tsx: one verifies Close to the left on the Browser tab closes all tabs to its left and selects the Browser tab, and Close all then deselects the Browser tab without stopping any shell; the other verifies closing the selected terminal selects the Browser tab when it is the remaining neighbour. Typecheck and the targeted test file pass.",
+  "tests": [
+    {
+      "name": "R2: renders a real button with a drawn X, not a font glyph",
+      "file": "src/features/terminals/TabCloseButton.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: stops the click from bubbling to the tab and invokes its handler once",
+      "file": "src/features/terminals/TabCloseButton.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: the control is a fixed flex-centred box with a soft warm pill at rest",
+      "file": "src/features/terminals/TabStrip.styles.test.ts",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: hover warms the pill, turns the drawn X red with --red and plays one short pop",
+      "file": "src/features/terminals/TabStrip.styles.test.ts",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: resting state has no animation, no red and only the soft warm pill; reduced motion keeps colour but drops motion",
+      "file": "src/features/terminals/TabStrip.styles.test.ts",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: the side-list X keeps its own styling untouched",
+      "file": "src/features/terminals/TabStrip.styles.test.ts",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R4: every tab kind inherits the same shared items in the same order, followed by its own",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R3",
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: a newly added tab kind with no specific items still gets only the shared items",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R3",
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: the registry is a pure function of target and state, returning the same list each call",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: overriding Close's label for the Console kind leaves it unchanged on every other kind",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R3",
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: disabling Reopen Console for the Console kind leaves it enabled on terminal and editor kinds",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R3",
+        "R4"
+      ]
+    },
+    {
+      "name": "R3: terminal adds Start, Stop and Restart, gated by that tab's own state",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: Restart is shown only when Start or Stop can apply (not while starting or stopping)",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: Console adds New console and its own Close is labelled Hide console",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: editor adds Save, Save as..., preview toggle, path copies and Reveal with correct gating",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: every action carries the right-clicked target rather than another selected tab",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: batch close items are disabled when they cannot apply to that tab",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: right-clicking a tab opens its menu without selecting it, and choosing acts on that tab",
+      "file": "src/features/terminals/TabContextMenu.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: Escape and clicking outside close the menu and put focus back on the tab",
+      "file": "src/features/terminals/TabContextMenu.test.tsx",
+      "requirements": [
+        "R3",
+        "A3"
+      ]
+    },
+    {
+      "name": "R3: right-clicking a tab near the edge of the strip still shows the whole menu",
+      "file": "src/features/terminals/TabContextMenu.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: a disabled item is shown disabled and choosing it does nothing",
+      "file": "src/features/terminals/TabContextMenu.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "A3: the Menu key and Shift+F10 open the focused tab's menu, and closing returns focus to it",
+      "file": "src/features/terminals/TabContextMenu.test.tsx",
+      "requirements": [
+        "A3"
+      ]
+    },
+    {
+      "name": "R3: right-clicking outside a tab opens no empty menu",
+      "file": "src/features/terminals/TabContextMenu.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R1/A1: hiding a terminal tab is session state only, stops nothing and skips it when selecting",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": [
+        "R1",
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "name": "A2: hiding every terminal tab leaves no terminal selected",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": [
+        "A2"
+      ]
+    },
+    {
+      "name": "R1/A1/A2: removing the Console tab keeps consoles running and never selects a console while removed",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": [
+        "R1",
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "name": "A2: a removed Console never leaves a console instance selected",
+      "file": "src/state/workspaceTabs.test.ts",
+      "requirements": [
+        "A2"
+      ]
+    },
+    {
+      "name": "R1/R3: tabs are ordered terminals, Console, editors, then Browser",
+      "file": "src/state/workspaceTabs.test.ts",
+      "requirements": [
+        "R1",
+        "R3"
+      ]
+    },
+    {
+      "name": "R1/A2: closing the selected tab moves to the right neighbour, then left, or clears",
+      "file": "src/state/workspaceTabs.test.ts",
+      "requirements": [
+        "R1",
+        "A2"
+      ]
+    },
+    {
+      "name": "R3: closing a batch around the selected tab picks the nearest remaining tab",
+      "file": "src/state/workspaceTabs.test.ts",
+      "requirements": [
+        "R3",
+        "A2"
+      ]
+    },
+    {
+      "name": "R2: terminal, Console and editor tabs share the same drawn close control without selecting the tab",
+      "file": "src/features/terminals/TabStrip.test.tsx",
+      "requirements": [
+        "R1",
+        "R2",
+        "R5",
+        "A1"
+      ]
+    },
+    {
+      "name": "R1/A1: hidden terminal ids are filtered from the strip and an omitted Console id removes the Console tab",
+      "file": "src/features/terminals/TabStrip.test.tsx",
+      "requirements": [
+        "R1",
+        "A1"
+      ]
+    },
+    {
+      "name": "R1/A1: choosing x removes the Console tab without stopping or prompting, keeps its host and reopens with Reopen Console",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R1",
+        "R2",
+        "A1"
+      ]
+    },
+    {
+      "name": "R1: removing the Console tab in a workspace with no consoles removes it and shows the no-terminals empty state",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: the ConsoleNav Hide console button stays a panel-only hide and leaves the Console tab in the strip",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1/A2: Close all on the Console menu removes the group tab, hides terminals and closes editors without stopping any shell",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R1",
+        "R3",
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "name": "R2: editor, terminal and Console tabs all use the drawn close control; closing hides/closes without selecting or stopping",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R3/R4: right-click opens the right menu for each kind without changing selection; kind overrides stay isolated",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R3",
+        "R4"
+      ]
+    },
+    {
+      "name": "R3: Console menu New console adds a console and Hide console (shared Close) removes the group tab without stopping shells",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: terminal Start/Stop/Restart reflect that tab's state and act on the right-clicked tab, not the selected one",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: editor menu items act on the right-clicked editor, gate Save by dirty, and show copy/reveal actions",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3/A2: Close to the right, Close to the left and Close others follow each tab kind's close meaning and move selection",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R3",
+        "A2"
+      ]
+    },
+    {
+      "name": "R3/A2: Close others hides closed terminals and removes the Console group while selection moves to the right-clicked tab",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R3",
+        "A2"
+      ]
+    },
+    {
+      "name": "R3/A2: Close to the left on an editor closes terminals and removes the Console group, leaving the editor selected",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R3",
+        "A2"
+      ]
+    },
+    {
+      "name": "REV-1/QA-1: the Browser tab is in the strip order for Close to the left, Close all and selection",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R3",
+        "A2"
+      ]
+    },
+    {
+      "name": "REV-1/QA-1: closing the selected terminal selects the Browser tab when it is the remaining neighbour",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R3",
+        "A2"
+      ]
+    },
+    {
+      "name": "A3: keyboard opens the focused tab's menu and closing returns focus to it",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "A3",
+        "R3"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

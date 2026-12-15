@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { editorsOf, globalActiveTab, partitionTabs, selectedWorkspaceTab } from "./workspaceTabs";
+import {
+  editorsOf,
+  globalActiveTab,
+  partitionTabs,
+  selectedWorkspaceTab,
+  selectionAfterClose,
+  workspaceTabOrder,
+} from "./workspaceTabs";
 
 const app = (id: string, name: string, root: string) => ({ id, name, root });
 const apps = [app("q", "Qonsol", "E:\\work\\Qonsol"), app("api", "Qonsol API", "E:\\work\\Qonsol\\api"), app("l", "Lite", "D:/lite")];
@@ -156,6 +163,48 @@ describe("selectedWorkspaceTab: one selected tab per workspace (R1)", () => {
 
   it("has no selection when nothing is selected and no editor is open", () => {
     expect(selectedWorkspaceTab({ editorId: null, editorIds: [], selectedTerminalId: null })).toBeNull();
+  });
+
+  it("A2: a removed Console never leaves a console instance selected", () => {
+    expect(
+      selectedWorkspaceTab({ editorId: null, editorIds: [], selectedTerminalId: "console-q:1" }),
+    ).toBeNull();
+    expect(
+      selectedWorkspaceTab({
+        editorId: null,
+        editorIds: [],
+        consoleTabId: "console-q",
+        selectedTerminalId: "console-q:1",
+      }),
+    ).toBe("console-q");
+  });
+});
+
+describe("workspace strip order and close selection (R1, R3, A2)", () => {
+  it("R1/R3: tabs are ordered terminals, Console, editors, then Browser", () => {
+    expect(
+      workspaceTabOrder({
+        terminalIds: ["t1", "t2"],
+        consoleTabId: "console-q",
+        editorIds: ["e1"],
+        browserTabId: "browser-q",
+      }),
+    ).toEqual(["t1", "t2", "console-q", "e1", "browser-q"]);
+    expect(workspaceTabOrder({ terminalIds: [], editorIds: [] })).toEqual([]);
+  });
+
+  it("R1/A2: closing the selected tab moves to the right neighbour, then left, or clears", () => {
+    const tabs = ["t1", "t2", "console-q", "e1"];
+    expect(selectionAfterClose(tabs, "t2", ["t2"])).toBe("console-q");
+    expect(selectionAfterClose(tabs, "e1", ["e1"])).toBe("console-q");
+    expect(selectionAfterClose(tabs, "t1", ["t1", "t2", "console-q", "e1"])).toBeNull();
+    expect(selectionAfterClose(tabs, "t1", ["t2"])).toBe("t1");
+  });
+
+  it("R3: closing a batch around the selected tab picks the nearest remaining tab", () => {
+    const tabs = ["t1", "t2", "console-q", "e1"];
+    expect(selectionAfterClose(tabs, "t2", ["t1", "t2"])).toBe("console-q");
+    expect(selectionAfterClose(tabs, "console-q", ["t1", "t2", "console-q"])).toBe("e1");
   });
 });
 

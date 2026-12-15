@@ -121,3 +121,86 @@ describe("session-only workspace tab marks (R1, A1, A2)", () => {
     expect(h.api.startTerminal).not.toHaveBeenCalled();
   });
 });
+
+describe("session-only tab marks and Reopen Console (R5, R6, R7, R8)", () => {
+  it("R5: hiding the same terminal tab twice is idempotent and never stops, restarts or saves", async () => {
+    const { result } = renderHook(() => useLauncher());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    act(() => {
+      result.current.hideTerminalTab("a1", "t1");
+      result.current.hideTerminalTab("a1", "t1");
+    });
+
+    expect(result.current.hiddenTerminalIds.a1).toEqual(["t1"]);
+    expect(result.current.stateOf("t1")).toEqual({ kind: "stopped" });
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+  });
+
+  it("R5/R6: closed terminal marks and a removed Console tab reset on a fresh mount and are never saved", async () => {
+    localStorage.clear();
+    const first = renderHook(() => useLauncher());
+    await waitFor(() => expect(first.result.current.loaded).toBe(true));
+    act(() => {
+      first.result.current.hideTerminalTab("a1", "t1");
+      first.result.current.removeConsoleTab("a1");
+    });
+    expect(first.result.current.hiddenTerminalIds.a1).toEqual(["t1"]);
+    expect(first.result.current.consoleRemoved.a1).toBe(true);
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(localStorage.length).toBe(0);
+    first.unmount();
+
+    const second = renderHook(() => useLauncher());
+    await waitFor(() => expect(second.result.current.loaded).toBe(true));
+    expect(second.result.current.hiddenTerminalIds).toEqual({});
+    expect(second.result.current.consoleRemoved).toEqual({});
+    expect(second.result.current.selectedTerminalId).toBe("t1");
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+  });
+
+  it("R6: the launcher's terminals[0] fallback skips closed ids rather than reselecting a hidden terminal", async () => {
+    const { result } = renderHook(() => useLauncher());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.selectedTerminalId).toBe("t1");
+
+    act(() => result.current.hideTerminalTab("a1", "t1"));
+    expect(result.current.selectedTerminalId).toBe("t2");
+    act(() => result.current.hideTerminalTab("a1", "t2"));
+    expect(result.current.selectedTerminalId).toBeNull();
+    act(() => result.current.showTerminalTab("a1", "t1"));
+    expect(result.current.selectedTerminalId).toBe("t1");
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+  });
+
+  it("R7/R8: reopening the Console with no instances creates one without starting any terminal and repeating adds no second", async () => {
+    const { result } = renderHook(() => useLauncher());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    act(() => result.current.removeConsoleTab("a1"));
+    let id = "";
+    act(() => {
+      id = result.current.reopenConsoleTab("a1");
+    });
+    expect(result.current.consoleRemoved.a1).toBeUndefined();
+    expect(result.current.consoles.a1.map((c) => c.id)).toEqual([id]);
+    expect(result.current.selectedTerminalId).toBe(id);
+
+    act(() => {
+      id = result.current.reopenConsoleTab("a1");
+    });
+    expect(result.current.consoles.a1).toHaveLength(1);
+    expect(result.current.selectedTerminalId).toBe(id);
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+  });
+});

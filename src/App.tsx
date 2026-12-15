@@ -1164,6 +1164,7 @@ export function App() {
           onSelectTerminal={(a, t) => {
             browserSessions.clearBrowserTab(a);
             clearEditorSelection(a);
+            L.showTerminalTab(a, t);
             L.selectTerminal(a, t);
             L.touchWorkspace(a);
             setView("app");

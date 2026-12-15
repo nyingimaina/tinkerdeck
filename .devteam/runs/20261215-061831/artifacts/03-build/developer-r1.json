@@ -1,0 +1,106 @@
+{
+  "summary": "Implemented R5-R8 in the window layer: selecting a terminal in the sidebar workspace tree now clears its session closed-tab mark before selecting it (src/App.tsx), so its strip tab reopens without starting, restarting or stopping the shell. Added characterization and acceptance regression tests in src/App.tabs.test.tsx and src/state/useLauncher.test.tsx covering terminal tab hiding (no stop/restart/prompt/save, host stays mounted, live tree dots), tree reopening and fallback skipping, session-only marks resetting on remount, the No tabs open state with keyboard Reopen Console, stopped/running console reopening with scrollback preserved, zero-terminal empty state priority, and the shared Reopen Console menu item states and repeat behavior. npm run lint and npm run build pass; changed test files pass (33 App.tabs tests, 7 useLauncher tests). Full npm test has one unrelated pre-existing failure in src/App.version.test.tsx (expects version 2.6.0 while package.json is 3.3.0).",
+  "tests": [
+    {
+      "name": "characterization: the workspace tree lists every terminal with its live dot and selecting a visible terminal selects it without touching shells or saving",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: choosing a closed terminal in the sidebar tree reopens its tab without starting, restarting or stopping the shell",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R5/R6: closing a terminal tab hides it without stopping, restarting, prompting or saving, keeps the host mounted and updates its tree dot while hidden",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R5", "R6"]
+    },
+    {
+      "name": "R5: closing the selected terminal tab moves selection to a neighbour without reopening it, and closing the last tab shows No tabs open with Reopen Console",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R6: with every terminal tab closed the tree still lists every terminal with its running, starting, stopping, stopped and failed live dots",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: reopening a closed stopped terminal shows it stopped in the tree and strip without starting it",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: switching workspaces and back keeps closed terminal tabs and the removed Console tab for the session",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: reopening a workspace skips closed terminal ids in openApp's calm-start fallback",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R7: with every terminal and editor tab closed and the Console tab removed, No tabs open shows and Reopen Console restores the Console with its scrollback without touching shells",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "R7/R8: reopening the Console when every console is stopped shows the console group with each console stopped, not started",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R7", "R8"]
+    },
+    {
+      "name": "R7: a zero-terminal workspace keeps This workspace has no terminals instead of No tabs open",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "R8: Reopen Console from a non-selected terminal or editor tab restores and selects the Console, leaves that tab in the strip, and repeated use adds no second Console tab",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R8"]
+    },
+    {
+      "name": "R8: on the Console tab's own menu Reopen Console is disabled and choosing it does nothing",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R8"]
+    },
+    {
+      "name": "R8: Reopen Console in a workspace with no console instances creates the first console group without starting any unrelated terminal",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R8"]
+    },
+    {
+      "name": "R7/R8: the No tabs open Reopen Console button is keyboard actionable and a disabled Reopen Console menu item reports disabled",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R7", "R8"]
+    },
+    {
+      "name": "R5/R7/R8: repeated closes, Close all and Reopen Console leave running and stopped shells unchanged and preserve every host",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R5", "R7", "R8"]
+    },
+    {
+      "name": "R5: hiding the same terminal tab twice is idempotent and never stops, restarts or saves",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5/R6: closed terminal marks and a removed Console tab reset on a fresh mount and are never saved",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": ["R5", "R6"]
+    },
+    {
+      "name": "R6: the launcher's terminals[0] fallback skips closed ids rather than reselecting a hidden terminal",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R7/R8: reopening the Console with no instances creates one without starting any terminal and repeating adds no second",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": ["R7", "R8"]
+    }
+  ],
+  "kickbacks": []
+}

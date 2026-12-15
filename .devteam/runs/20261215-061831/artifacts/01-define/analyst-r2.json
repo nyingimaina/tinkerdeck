@@ -1,0 +1,343 @@
+{
+  "summary": "This is revision 2 of 2 of a larger feature (R5 to R8) for the workspace tab strip in Tinkerdeck, an existing local Windows desktop app. It lets a terminal tab be hidden for the current session without stopping its shell, keeps the sidebar tree showing every terminal and its live state, reopens a hidden terminal tab when its tree row is chosen, removes the >_ Console group tab for the session without stopping any console, shows a 'No tabs open' note with Reopen Console when a workspace has no open tabs (unless it has zero terminals), and offers Reopen Console as a shared item on every workspace tab's right-click menu. Everything is in the window half (React/TypeScript UI); no Rust core change, new Tauri permission, new file location or new dependency is required. Closed terminal tabs and the removed-Console mark are session-only per workspace: they are kept in memory for the current app run, never saved into the workspace configuration, and are not restored after an app restart.",
+  "requirements": [
+    {
+      "id": "R5",
+      "text": "A terminal tab in a workspace strip carries a close control (x). Choosing it hides that terminal's tab for the current session without stopping or restarting the shell, without a prompt, and without changing the saved workspace configuration. A running shell keeps running and keeps producing output while its tab is hidden; a stopped shell stays stopped. Which terminal tabs are closed is kept for the current session only, per workspace: it lasts for the current app run, is never saved into the workspace configuration, and all terminal tabs appear again after the app is restarted.",
+      "acceptance": [
+        "After choosing x on a terminal tab, that tab is no longer shown in the workspace strip.",
+        "A terminal that was running when its tab was closed is still running afterwards.",
+        "After choosing x, the terminal is not stopped, restarted or otherwise changed.",
+        "Choosing x on a terminal tab never shows a close or stop confirmation, even when the shell is running.",
+        "Closing a terminal tab does not change the saved workspace configuration.",
+        "A terminal whose tab is closed still appears in the sidebar tree.",
+        "A running terminal keeps producing output while its tab is hidden.",
+        "Restarting the app shows every terminal tab again, because the closed set lasted only for the session."
+      ],
+      "rationale": "Window half only. The developer asked why terminal tabs could not be closed and said they should behave like the console tab's close: close without stopping a running shell, so the tree keeps the terminal and its true state. Session-only storage matches consoles, which are in-memory session state.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A shell that is mid-command when its terminal tab is closed keeps running and keeps producing output while hidden.",
+        "Starting or stopping a terminal while its tab is closed updates that terminal's state in the tree.",
+        "A stopped terminal whose tab is closed stays stopped in the tree, not removed.",
+        "Closing the same terminal tab a second time does nothing more.",
+        "Closing the last open tab in a workspace leaves the strip showing the 'No tabs open' note with Reopen Console, unless the workspace has zero terminals, in which case the existing zero-terminal empty state applies.",
+        "The close action on a terminal tab must not trigger the tab-strip selection handler and reopen the tab that was just hidden."
+      ],
+      "pitfalls": [
+        "Reusing the Edit workspace removal path would stop the shell and drop it from the tree; the tab x must hide instead.",
+        "Closing a terminal tab must not prompt, even when the shell is running.",
+        "Closing a terminal tab must not write the closed state into the saved workspace, which the developer says must not change.",
+        "Hiding a tab must not unmount its terminal host or restart its shell, or its output and running state would be lost.",
+        "Persisting the closed set in localStorage or the workspace configuration would make closed tabs survive an app restart, which session-only means they must not."
+      ],
+      "rules": [
+        "USR-001",
+        "USR-003",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "terminal tab close",
+          "attribute": "shell action",
+          "op": "must-not",
+          "value": "stop, restart, close or prompt for the terminal shell",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "terminal tab close",
+          "attribute": "saved workspace configuration",
+          "op": "must-not",
+          "value": "change",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "closed terminal tabs",
+          "attribute": "persistence",
+          "op": "equals",
+          "value": "session-only per workspace",
+          "unit": "",
+          "scope": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "The sidebar workspace tree keeps showing every terminal whether or not its strip tab is closed, with the same live state it already shows: green while running, orange while starting or stopping, grey when stopped, and red for failed or exited-with-error. Choosing a terminal in the tree reopens its strip tab without starting, restarting or otherwise changing the shell. Which terminal tabs are closed is kept for the current session only, per workspace: it lasts for the current app run, is never saved into the workspace configuration, and all terminal tabs appear again after the app is restarted.",
+      "acceptance": [
+        "A terminal whose strip tab is closed still appears in the tree.",
+        "The tree's state dot for a terminal whose tab is closed matches the shell's actual state (green running, orange starting/stopping, grey stopped, red failed).",
+        "Choosing a terminal whose tab is closed reopens its tab without starting or restarting the shell.",
+        "Reopening a hidden running terminal shows its existing output rather than a fresh shell.",
+        "Closing a terminal tab does not remove the terminal from the tree or from the saved workspace.",
+        "Restarting the app shows every terminal tab again, because the closed set lasted only for the session."
+      ],
+      "rationale": "Window half only. The developer explicitly wanted the tree to keep showing the correct state after a terminal tab is closed - grey for stopped, green for running and orange for stopping - so the terminal and its condition must remain visible and reachable, and the closed set must match session-only consoles.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A running terminal with a closed tab keeps updating its green/orange dot as it starts and stops.",
+        "Reopening a closed stopped terminal shows it stopped, not started.",
+        "With every terminal tab closed, the tree still lists every terminal.",
+        "A failed terminal with a closed tab shows its red state in the tree.",
+        "Switching to another workspace and back within the same session preserves that workspace's closed marks and removed-Console mark.",
+        "Two existing fallbacks must skip closed terminal ids rather than reselecting a hidden tab: the launcher's terminals[0] fallback and openApp's calm start that selects terminals[0]."
+      ],
+      "pitfalls": [
+        "Treating a closed tab as a deleted terminal would remove it from the tree or stop it.",
+        "Persisting the closed set into the saved workspace would change the configuration the developer says must not change.",
+        "Persisting the closed set in localStorage or another store would make closed tabs survive an app restart, which session-only means they must not.",
+        "Reopening a terminal from the tree must clear its closed flag so its tab actually reappears.",
+        "A fallback that picks terminals[0] without skipping closed ids would reselect a hidden tab and leave the strip in an inconsistent state."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "closed terminal tabs",
+          "attribute": "persistence",
+          "op": "equals",
+          "value": "session-only per workspace",
+          "unit": "",
+          "scope": "workspace"
+        },
+        {
+          "subject": "workspace tree terminal selection",
+          "attribute": "shell action",
+          "op": "must-not",
+          "value": "start, restart or stop the terminal shell",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "When a workspace's tab strip has no open tabs, it shows a 'No tabs open' note with a Reopen Console button. Choosing Reopen Console brings the >_ Console tab back into the strip and shows the console group without starting, restarting or stopping any shell; running consoles keep running and every console keeps its scrollback. The same restore is also available from every workspace tab's context menu (R8). A workspace with zero terminals keeps the existing 'This workspace has no terminals.' state with its Add a terminal button instead of the 'No tabs open' note.",
+      "acceptance": [
+        "Closing the last open tab in a workspace leaves the strip showing a 'No tabs open' note with a Reopen Console button.",
+        "Choosing Reopen Console brings the >_ Console tab back into the strip and shows the console group.",
+        "Reopen Console does not start, restart or stop any shell; a running console is still running afterwards and a stopped console stays stopped.",
+        "Consoles that were running keep their previous scrollback after Reopen Console.",
+        "A workspace with zero terminals shows the existing 'This workspace has no terminals.' state with Add a terminal instead of the 'No tabs open' note."
+      ],
+      "rationale": "Window half only. The developer answered what the main area shows after the last tab is closed: a 'No tabs open' note with a Reopen Console button, so the workspace is never a blank void and the console can be brought back, while existing zero-terminal behaviour must remain.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "With every terminal and editor tab closed and the console tab removed, the 'No tabs open' note shows and Reopen Console is the way back to the console from the strip.",
+        "After Reopen Console, the >_ Console tab is the only open tab and the console group is shown.",
+        "Reopening the console when all consoles are stopped shows the console group with each console stopped, not started.",
+        "Closing the last tab in a zero-terminal workspace shows the existing 'This workspace has no terminals.' state, not the 'No tabs open' note.",
+        "A workspace that has consoles but no terminals still shows the 'No tabs open' note when no tabs are open, with Reopen Console available."
+      ],
+      "pitfalls": [
+        "Reopen Console must not start or restart shells; it only brings the console group tab back and shows it.",
+        "The 'No tabs open' note must not replace the existing zero-terminal empty state, which has its own Add a terminal action.",
+        "Removing the console tab must keep the xterms mounted and running, or reopening would lose scrollback.",
+        "Reopen Console must clear the session's removed-Console mark and clear the editor selection before selecting the console, or it would appear to do nothing."
+      ],
+      "rules": [
+        "USR-001",
+        "USR-003",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "no open tabs note",
+          "attribute": "title",
+          "op": "equals",
+          "value": "No tabs open",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "no open tabs note",
+          "attribute": "button label",
+          "op": "equals",
+          "value": "Reopen Console",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "zero-terminal workspace",
+          "attribute": "empty state",
+          "op": "equals",
+          "value": "existing 'This workspace has no terminals.' state with Add a terminal button; takes priority over 'No tabs open'",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Reopen Console is a shared item on every workspace tab's right-click menu. Choosing it on any tab brings the >_ Console tab back into the strip and shows the console group, exactly as the 'No tabs open' Reopen Console button does: no shell is started, restarted or stopped, running consoles keep running, and each console keeps its scrollback. While the >_ Console tab is already in the strip the item is shown disabled and does nothing. Choosing it from another tab restores the tab and selects the Console.",
+      "acceptance": [
+        "Right-clicking a terminal tab, an editor tab or the >_ Console tab shows a Reopen Console item.",
+        "Choosing Reopen Console when the >_ Console tab is absent brings it back into the strip and shows the console group.",
+        "Choosing Reopen Console does not start, restart or stop any shell; running consoles keep running and stopped consoles stay stopped.",
+        "Consoles that were running keep their previous scrollback after Reopen Console.",
+        "While the >_ Console tab is already in the strip, Reopen Console is disabled and does nothing.",
+        "Choosing Reopen Console from another tab restores the tab and selects the Console.",
+        "Reopen Console is enabled on the other tabs' menus even when another tab is selected."
+      ],
+      "rationale": "Window half only. The developer asked to add Reopen Console to every tab's right-click menu, so a workspace that still has another tab open is not stuck without a way back to the console after the >_ Console tab has been removed.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Choosing Reopen Console from an editor tab or a terminal tab leaves that tab in the strip and only moves the selection to the Console group.",
+        "On the >_ Console tab's own menu, Reopen Console is shown disabled because the tab is already in the strip.",
+        "With every console stopped, Reopen Console shows the console group with each console stopped, not started.",
+        "In a workspace with no console instances, Reopen Console creates/shows the first console group as defined by the existing openConsoleTab behaviour without starting any unrelated terminal.",
+        "Choosing Reopen Console twice in a row does not add a second >_ Console tab.",
+        "Reopen Console is enabled on a terminal or editor tab's menu even when that tab is not selected."
+      ],
+      "pitfalls": [
+        "Reusing the start or close path could stop or start a shell; Reopen Console must only restore the tab and select the console group.",
+        "Leaving the session's removed-console mark set would make Reopen Console appear to do nothing; it must clear that mark.",
+        "Disabling Reopen Console whenever any tab is open would strand the console again; it is disabled only while the >_ Console tab itself is present.",
+        "Reopen Console must work on the right-clicked workspace's console, even when the menu was opened on a non-selected tab."
+      ],
+      "rules": [
+        "USR-001",
+        "USR-003",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "Reopen Console menu item",
+          "attribute": "enabled state",
+          "op": "equals",
+          "value": "disabled while the >_ Console tab is present in the strip; enabled on other tabs' menus",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Reopen Console",
+          "attribute": "shell action",
+          "op": "must-not",
+          "value": "start, restart or stop any shell",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Reopen Console chosen from another tab",
+          "attribute": "selection",
+          "op": "equals",
+          "value": "the >_ Console tab is restored and the Console group is selected",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "roles": [
+    "Person using the Tinkerdeck desktop app on their own machine: can close/hide terminal tabs, remove and reopen the >_ Console tab, and use the workspace tab context menu. The app has no sign-in or per-user permissions, so every user has the same access."
+  ],
+  "outOfScope": [
+    "Changing how individual console instances are closed from the console side list; the side-list x keeps its current look and keeps asking before stopping a running console.",
+    "Stopping or closing any shell from the >_ Console tab; its close control only removes the group tab from the strip.",
+    "Stopping or deleting a terminal when its strip tab is closed; the terminal stays in the tree and in the saved workspace.",
+    "Making closed terminal tabs or the removed-Console mark survive an app restart; both are session-only.",
+    "Turning ConsoleNav's Hide console button into an action that removes the >_ Console tab from the strip; it remains a panel-only hide that leaves the tab in place.",
+    "Restyling the rest of the tab body or tab strip beyond the close control.",
+    "Wiring the same context menu into the separate global editor tab strip or adding Reopen Console to its unowned tabs, which have no workspace console to reopen."
+  ],
+  "nonFunctional": [
+    {
+      "area": "accessibility",
+      "statement": "The Reopen Console button in the 'No tabs open' note and the Reopen Console context-menu item can be reached and used from the keyboard, and a disabled Reopen Console menu item is reported as disabled.",
+      "acceptance": "In a workspace showing the 'No tabs open' note, Tab reaches Reopen Console and Enter activates it; in a tab context menu where the >_ Console tab is already present, Reopen Console is reported disabled and choosing it does nothing."
+    },
+    {
+      "area": "reliability",
+      "statement": "Closing or hiding tabs and reopening the console never starts, stops or restarts a shell, even when repeated or performed quickly on several tabs.",
+      "acceptance": "Choosing x on terminal tabs, choosing Close all, and choosing Reopen Console repeatedly leaves every running shell running and every stopped shell stopped, with terminal output and scrollback preserved."
+    }
+  ],
+  "risks": [
+    "The developer said closed terminal tabs are session-only, but did not name the storage; the design implements in-memory per-workspace session state, not persisted and not restored after restart.",
+    "Reopening a hidden terminal relies on the sidebar tree row clearing the closed mark; a missing call there would leave the tab hidden.",
+    "Hiding a terminal tab must keep its mounted terminal output alive; unmounting it would lose output and break the promise that the shell keeps running unchanged.",
+    "Session-only marking must be asserted so that a future change does not persist closed tabs in localStorage or workspace config and make them survive a restart."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Workspace strip: the row of tabs at the top of a workspace, shared by the >_ Console tab, terminal tabs and editor tabs.",
+    "Terminal tab: a tab in the workspace strip that represents a terminal defined by the workspace configuration and has a Start/Stop/Restart lifecycle.",
+    "Closed terminal tab: a terminal whose strip tab has been hidden for the current session; the terminal stays in the tree, keeps running if it was running, and reopens when chosen in the tree.",
+    ">_ Console tab: the tab in a workspace strip that opens/focuses the console group; it is display state, not a shell, and is removable for the session.",
+    "No tabs open note: the note shown when a workspace with terminals has no open tabs, carrying a Reopen Console button.",
+    "Reopen Console: the action that brings the >_ Console tab back into the strip and shows the console group without starting, stopping or restarting any shell; available from the 'No tabs open' note and as a shared context-menu item on every workspace tab, disabled while the >_ Console tab is present.",
+    "Hide console: the ConsoleNav action that hides the console panel while leaving the >_ Console tab in the strip; distinct from removing the tab.",
+    "Empty-workspace state: the existing 'This workspace has no terminals.' message with an Add a terminal button, shown when a workspace has zero terminals and takes priority over the 'No tabs open' note.",
+    "Session-only per workspace: state kept in memory for the current app run and one workspace only; never written to the saved workspace configuration and gone after an app restart."
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "Every person using the desktop app has the same access; no sign-in or roles exist in the app."
+    },
+    {
+      "topic": "data",
+      "status": "assumed",
+      "note": "The only new state is an in-memory per-workspace set of closed terminal tab ids plus the existing session-only removed-Console mark; neither is persisted to the workspace or anywhere else."
+    },
+    {
+      "topic": "permissions",
+      "status": "assumed",
+      "note": "Local single-user desktop app; anyone using the window can use tab close, Reopen Console and the tab context menu."
+    },
+    {
+      "topic": "validation",
+      "status": "not-applicable",
+      "note": "The close control and Reopen Console take no typed input; nothing to validate."
+    },
+    {
+      "topic": "states",
+      "status": "assumed",
+      "note": "Agreed: 'No tabs open' with Reopen Console when a workspace with terminals has no open tabs; the existing zero-terminal state with Add a terminal wins when terminals.length is 0; disabled Reopen Console while the >_ Console tab is present; running/stopped/failed states keep their tree dots while tabs are hidden."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "Hiding a tab or choosing Reopen Console creates no record; closing an already-closed tab does nothing more and choosing Reopen Console twice does not add a second >_ Console tab."
+    },
+    {
+      "topic": "volume",
+      "status": "not-applicable",
+      "note": "The change acts on the tabs a workspace already has and adds no list, search, sort or paging feature."
+    },
+    {
+      "topic": "deletion",
+      "status": "answered",
+      "note": "Closing a terminal tab only hides it for the session (no stop, no prompt, no config change) and it stays in the tree; removing the >_ Console tab only takes the tab out of the strip for the session while shells keep running; Reopen Console brings the console tab back."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "The change only toggles visibility of existing tabs and copies file paths to the clipboard from existing menu items; it adds no storage, copying or sharing of console output."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "Accessibility defaults: Reopen Console is keyboard reachable and reports its disabled state; reliability: closing/hiding/reopening never starts, stops or restarts a shell; session-only state must not persist across an app restart."
+    }
+  ],
+  "assumptions": [
+    "Closed terminal tabs and the removed-Console mark are kept only in memory for the current app session, per workspace; they are not saved into the workspace configuration and all tabs return after an app restart.",
+    "Choosing a terminal in the sidebar tree reopens (clears the closed mark for) that terminal's tab without starting or restarting it.",
+    "The >_ Console tab's close control and its Close / Close all menu items remove the group tab from the strip without stopping any console; ConsoleNav's Hide console remains a panel-only hide.",
+    "Reopen Console is disabled while the >_ Console tab is already in the strip, enabled on other tabs' menus, and selects the Console when chosen from another tab.",
+    "Right-clicking a tab does not change which tab is selected; menu actions act on the right-clicked tab.",
+    "A workspace with zero terminals keeps the existing 'This workspace has no terminals.' state with Add a terminal instead of the 'No tabs open' note.",
+    "No new Rust core code, Tauri permission, file location or dependency is needed; all work is in the React window layer using existing session state and UI components."
+  ]
+}

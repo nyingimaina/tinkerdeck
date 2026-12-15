@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src/App.tabs.test.tsx",
+      "line": 881,
+      "evidence": "R6 edge case: 'Two existing fallbacks must skip closed terminal ids rather than reselecting a hidden tab: the launcher's terminals[0] fallback and openApp's calm start that selects terminals[0].' The test 'R6: reopening a workspace skips closed terminal ids in openApp's calm-start fallback' (src/App.tabs.test.tsx:881-908) still passes if src/App.tsx:850-852 is reverted to `L.selectTerminal(id, target?.terminals[0]?.id ?? \"\")`: selectedTerminalId in src/state/useLauncher.ts:142-150 independently filters hidden ids and returns the first non-hidden terminal (or null when all are hidden), which is exactly what the test asserts (no selected tab for all-hidden case). The A2 reopen test at src/App.tabs.test.tsx:273-298 is masked the same way (worker is still selected via the launcher fallback). No test would fail if openApp stopped skipping closed terminal ids.",
+      "description": "The openApp calm-start fallback requirement has no test that can fail when the fallback is broken; the visible selection asserted comes from the launcher's selectedTerminalId filter, not from openApp choosing a visible terminal. Prove openApp's chosen id directly (for example by extracting/testing the first-visible-terminal choice or observing the selection openApp passes) so reverting the App.tsx hidden-id filter fails the test."
+    }
+  ],
+  "verifications": []
+}

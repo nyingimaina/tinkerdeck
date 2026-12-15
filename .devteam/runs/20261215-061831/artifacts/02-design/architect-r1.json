@@ -1,0 +1,82 @@
+{
+  "summary": "Revision 2 (R5-R8) stays entirely in the window half and builds on revision 1's session-tab plumbing. Most of the R5-R8 machinery already exists from revision 1: useLauncher keeps per-workspace hidden terminal ids and the removed-Console mark in memory (never saved), exposes hideTerminalTab/showTerminalTab/reopenConsoleTab, and skips hidden ids in selectedTerminalId/openApp/hideConsole; TabStrip renders the terminal x and filters hidden tabs; TerminalHost keeps every opened terminal mounted so hidden shells keep running and producing output; SidebarWorkspaces already lists every terminal with its live StatusDot; tabMenu/TabContextMenu already expose Reopen Console as a shared item with the Console-kind disabled override; EmptyState already renders the No tabs open note. The one production gap to fix is that App's sidebar tree selection handler calls L.selectTerminal without clearing the hidden mark first, so clicking a closed terminal in the tree does not reopen its tab (useLauncher then ignores the hidden id and selects a visible terminal). The developer wires L.showTerminalTab(a, t) before L.selectTerminal in that handler, keeps the existing zero-terminal-priority noTabsOpen branch, and adds regression tests that pin R5-R8 acceptance: terminal tab close keeps the shell/host/config, the tree keeps the terminal with its live dot and reopens it on click, hidden marks reset on remount, the No tabs open note's Reopen Console restores the Console without touching shells/scrollback, and the shared Reopen Console menu item is disabled only on the Console tab and selects the Console from another tab. No Rust code, Tauri command, permission, CSP, dependency, persisted storage or new file is needed.",
+  "impact": {
+    "touches": [
+      "src/App.tsx (sidebar tree terminal selection wiring; existing close/reopen/no-tabs orchestration)",
+      "src/App.tabs.test.tsx (R5-R8 acceptance regression tests)",
+      "src/state/useLauncher.test.tsx (session-only and reopen/no-shell regression tests)",
+      "src/features/terminals/TabStrip.test.tsx (terminal close/hidden filtering verification if needed)"
+    ],
+    "reuses": [
+      "src/state/useLauncher.ts: hiddenTerminalIds, consoleRemoved, hideTerminalTab, showTerminalTab, reopenConsoleTab, selectedTerminalId hidden/removed filtering",
+      "src/features/terminals/TabStrip.tsx + TabCloseButton.tsx/.module.css: terminal/Console/editor close controls and hidden-tab filtering",
+      "src/features/apps/SidebarWorkspaces.tsx + src/features/terminals/StatusDot.tsx: every terminal in the tree with live state",
+      "src/features/terminals/TerminalHost.tsx: openedTerminalIds keeps hidden terminal hosts mounted and streaming",
+      "src/features/terminals/tabMenu.ts + TabContextMenu.tsx: shared Reopen Console item, per-kind Console override",
+      "src/features/apps/EmptyState.tsx: 'No tabs open' / 'This workspace has no terminals.' notes",
+      "src/App.tsx: closeWorkspaceTabs, reopenConsole, openApp, selectWorkspaceTab, noTabsOpen"
+    ],
+    "adds": [
+      "R5-R8 acceptance regression tests in existing test files (no new production source files, commands, permissions, dependencies, CSS tokens or persisted data)"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App.tabs.test.tsx",
+    "src/state/useLauncher.ts",
+    "src/state/useLauncher.test.tsx",
+    "src/features/terminals/TabStrip.tsx",
+    "src/features/terminals/TabStrip.test.tsx",
+    "src/features/terminals/tabMenu.ts",
+    "src/features/terminals/TabContextMenu.tsx",
+    "src/features/apps/SidebarWorkspaces.tsx"
+  ],
+  "components": [
+    {
+      "name": "WorkspaceTabOrchestration",
+      "path": "src/App.tsx",
+      "requirements": ["R5", "R6", "R7", "R8"]
+    },
+    {
+      "name": "SessionTabMarks",
+      "path": "src/state/useLauncher.ts",
+      "requirements": ["R5", "R6", "R7", "R8"]
+    },
+    {
+      "name": "WorkspaceTerminalStrip",
+      "path": "src/features/terminals/TabStrip.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "WorkspaceTerminalTree",
+      "path": "src/features/apps/SidebarWorkspaces.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "SharedTabMenu",
+      "path": "src/features/terminals/tabMenu.ts",
+      "requirements": ["R8"]
+    },
+    {
+      "name": "TabContextMenu",
+      "path": "src/features/terminals/TabContextMenu.tsx",
+      "requirements": ["R8"]
+    },
+    {
+      "name": "AppTabsAcceptanceTests",
+      "path": "src/App.tabs.test.tsx",
+      "requirements": ["R5", "R6", "R7", "R8"]
+    },
+    {
+      "name": "LauncherSessionTests",
+      "path": "src/state/useLauncher.test.tsx",
+      "requirements": ["R5", "R6", "R7", "R8"]
+    },
+    {
+      "name": "StripSessionTests",
+      "path": "src/features/terminals/TabStrip.test.tsx",
+      "requirements": ["R5"]
+    }
+  ],
+  "additions": []
+}

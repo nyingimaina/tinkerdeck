@@ -1,0 +1,21 @@
+{
+  "summary": "The design touches old-area files without the required technical justification, and R1's no-console-instances empty state contradicts R1's own other-tab rule and R7.",
+  "conflicts": [
+    {
+      "requirement": "R1",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design's scope and impact include old-area files (src/App.tsx, src/state/useLauncher.ts, src/state/workspaceTabs.ts) but give no technical reason why new code plus an adapter in the new places cannot meet the requirement, and no characterization tests run first to freeze their behaviour; the compatibility layer forbids this.",
+      "evidence": "Compatibility section: 'Everything in `src` outside `features/`, `shared/` and `api/` that is not already in the standard's shape' is old; 'Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).' Design scope: \"src/App.tsx\", \"src/state/useLauncher.ts\", \"src/state/workspaceTabs.ts\"; impact.touches lists the same. The design gives no technical reason or adapter analysis; its summary only says session marks are 'added to useLauncher' and the App component is 'AppWorkspaceTabs ... src/App.tsx'."
+    },
+    {
+      "requirement": "R1",
+      "against": "R7",
+      "kind": "requirement",
+      "owner": "requirements",
+      "why": "R1 says removing the Console tab in a workspace with no console instances shows the zero-terminal 'This workspace has no terminals.' empty state, even though R1 also says another open tab stays showing and R7 says that zero-terminal empty state applies only to a workspace with zero terminals while a workspace with no open tabs shows 'No tabs open'. A workspace with terminal tabs and no console instances cannot satisfy both.",
+      "evidence": "R1: 'In a workspace with no console instances it still removes the console tab and shows the existing \"This workspace has no terminals.\" empty state.' and R1 acceptance: 'Choosing the x on the >_ Console tab removes that tab from the strip and leaves another workspace tab showing, when another tab is open.' R7: 'When a workspace\\'s tab strip has no open tabs, it shows a \"No tabs open\" note with a Reopen Console button.' and 'A workspace with zero terminals keeps the existing \"This workspace has no terminals.\" state with its Add a terminal button instead of the \"No tabs open\" note.'"
+    }
+  ]
+}

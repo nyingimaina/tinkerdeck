@@ -1,0 +1,45 @@
+{
+  "findings": [
+    {
+      "cites": "R3",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 648,
+      "evidence": "closableTabOrder calls workspaceTabOrder({ terminalIds: visibleTerminalIds, consoleTabId: consoleTabIdNow, editorIds: workspaceEditors.map(t => t.id) }) and omits browserTabId even though workspaceTabOrder accepts it (src/state/workspaceTabs.ts:73-84), TabStrip always renders the Browser tab (src/App.tsx:1251), tabKindForId/closeWorkspaceTabs already have a browser branch (src/App.tsx:658,709), and tabMenu.ts:105-118 indexes ctx.tabs (which comes from closableTabOrder) for Close to the left/right. App.tabs.test.tsx:366-376 only checks the Browser menu's labels and never invokes Close all/Close others/Close to the left on it.",
+      "description": "The Browser workspace tab is left out of the closable tab order, so R3's shared batch actions do not act on every tab in the strip: Close all from any tab leaves the Browser tab open, Close others leaves the Browser tab open, Close to the left on the Browser tab is shown disabled (indexOf === -1) and does nothing, and closing the selected terminal/Console/editor while the Browser tab remains picks no selection instead of selecting the Browser tab (also violating A2). Add the Browser tab to the order and cover these actions on the Browser tab and with the Browser tab present."
+    },
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 1231,
+      "evidence": "No 'No tabs open' text, component, or test exists in src (grep finds none). The only workspace EmptyState is rendered when app.terminals.length === 0 && !onConsole && !onWorkspaceEditor && !browserTabActive (src/App.tsx:1231-1237); in a workspace with terminals, once the Console tab is the only remaining open tab and its x is chosen, strip and selection become empty but no 'No tabs open' note with Reopen Console is shown. R1's edge case 'Choosing x when the >_ Console tab is the only open tab leaves no tabs open, so the No tabs open note with Reopen Console appears (R7)' and acceptance bullet 6 have no test.",
+      "description": "Removing the Console tab when it is the only open tab leaves a blank workspace rather than the required 'No tabs open' note with a Reopen Console button; no test covers this edge case. Note the requirement tags the note as (R7), but it is explicitly in R1's acceptance and edge-case list for this step."
+    },
+    {
+      "cites": "A2",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 841,
+      "evidence": "openApp skips hidden terminal ids: const hidden = new Set(L.hiddenTerminalIds[id] ?? []); const first = target?.terminals.find(t => !hidden.has(t.id)); L.selectTerminal(id, first?.id ?? \"\"). No test reopens a workspace after hiding its selected terminal: hideTerminalTab is only exercised in src/state/useLauncher.test.tsx:74,86,91-92, and src/App.tabs.test.tsx never switches away and back after closing a terminal tab.",
+      "description": "A2 acceptance bullet 'Reopening a workspace does not select a terminal whose tab is hidden' has no test. Reverting the openApp filter to terminals[0] would still pass every test, so a regression in the reopen path would go unnoticed."
+    },
+    {
+      "cites": "A1",
+      "severity": "blocking",
+      "file": "src/state/useLauncher.ts",
+      "line": 83,
+      "evidence": "hiddenTerminalIds and consoleRemoved are React useState only (src/state/useLauncher.ts:83-84). Tests assert api.saveWorkspaces is not called after hiding/removing (src/state/useLauncher.test.tsx:80,113; src/App.tabs.test.tsx:197,270), but no test unmounts/remounts or starts a fresh hook/app to assert the marks clear, and no test asserts nothing is written to localStorage.",
+      "description": "A1 acceptance bullet 'Restarting the app shows every terminal tab and the Console tab again' has no test. The existing assertions only guard the config-save path; persisting the marks in localStorage or another store would pass all tests while breaking restart behaviour."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/terminals/TabContextMenu.test.tsx",
+      "line": 113,
+      "evidence": "The test 'R3: right-clicking a tab near the edge of the strip still shows the whole menu' only asserts the menuitem texts inside the menu; it never checks the menu's bounding rect against the viewport or that collisionPadding/positioning is applied.",
+      "description": "The near-edge test would still pass if the menu were rendered off-screen; it checks item presence rather than that the whole menu stays on screen. Strengthening it with a geometry/viewport assertion would make the edge-case proof real."
+    }
+  ],
+  "verifications": []
+}

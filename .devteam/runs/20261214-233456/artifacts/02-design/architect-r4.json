@@ -1,0 +1,129 @@
+{
+  "summary": "Window-only change for revision 1 (R1-R4) that extends the existing workspace tab strip without new frameworks, dependencies, Rust commands, Tauri permissions or CSP changes. A new TabCloseButton (inline, geometrically drawn X in a fixed flex-centred 20px box, soft warm pill using existing --amber/--panel-2/--hover tokens, red --red on hover, one 140ms transform/opacity pop with a prefers-reduced-motion guard) replaces the glyph close control and is shared by terminal, Console and editor tabs in TabStrip; it stops click propagation before invoking its handler so ZestTabs never selects/reopens the closed tab. Session-only marks are added to useLauncher: per-workspace hidden terminal tab ids and a per-workspace console-removed flag, neither persisted. TabStrip hides closed terminal tabs and, when consoleTabId is omitted (console removed), the Console tab is absent; all console and terminal TerminalHost instances stay mounted, so hiding/removing never stops a shell and preserves scrollback. Removing the selected Console tab or closing a selected terminal tab moves selection to the neighbouring remaining strip tab (or clears it) through a pure workspaceTabs helper; Reopen Console clears the removed mark, clears editor/browser selection and reuses the existing openConsoleTab path, restoring and selecting the Console without stopping or restarting shells. Terminal hiding through the menu/x only adds the session mark (no stop, prompt or config save). The context menu is built from a pure tabMenu.ts registry: shared items (Copy tab name, Close, Close others, Close all, Close to the left, Close to the right, Reopen Console) are defined once and inherited by all kinds, per-kind definitions add only their own items (terminal Start/Stop/Restart gated by that tab's canStart/canStop; Console New console; editor Save/Save as.../Show preview or Show raw for previewable non-binary files/Copy path/Copy relative path/Reveal in File Explorer) and may override a shared label (Console Close -> Hide console) or disabled state (Console Reopen Console disabled while its tab is present) without affecting other kinds. All actions target the right-clicked tab id: launcher start/stop/restart already take an id, editor save/saveAs/close already take an id, copy reuses explorer copyText, reveal reuses explorerApi.reveal through src/api, and batch editor close uses existing editor.close (flush + bin). A generic TabContextMenu follows the existing Git/Explorer Radix pattern: one Root around TabStrip, one capture-phase lookup of role=tab[data-value], Portal, focus restore, and a ContextMenu/Shift+F10 keyboard path; Escape, item selection and outside click close it. All work is O(tabs in the open workspace) with memoized closed-id sets/order, one listener rather than one per tab, no polling or timers, and no extra storage; the strip already scrolls horizontally so it remains usable with many tabs.",
+  "impact": {
+    "touches": [
+      "src/App.tsx",
+      "src/state/useLauncher.ts",
+      "src/state/workspaceTabs.ts",
+      "src/features/terminals/TabStrip.tsx",
+      "src/features/terminals/TabStrip.module.css",
+      "src/features/terminals/TabStrip.test.tsx",
+      "src/features/apps/components.test.tsx"
+    ],
+    "reuses": [
+      "src/state/useLauncher.ts (consoles, selectedTerminalId, openConsoleTab, addConsole, start/stop/restart taking a terminal id, session-only state)",
+      "src/state/workspaceTabs.ts (selectedWorkspaceTab and editor ownership partition)",
+      "src/state/useEditor.ts (close/save/saveAs taking a tab id; close flushes and bins unsaved text)",
+      "src/state/model.ts (canStart, canStop, TermState)",
+      "src/state/console.ts (consoleId, isConsoleId, parseConsoleId)",
+      "src/state/previews.ts (previewKind, isBinaryPreview)",
+      "src/features/explorer/clipboard.ts (copyText for Copy tab name/Copy path/Copy relative path)",
+      "src/features/explorer/relative.ts (relativePath)",
+      "src/api/explorer.ts (explorerApi.reveal for Reveal in File Explorer; via the typed api only)",
+      "src/features/git/GitContextMenu.tsx and src/features/explorer/ExplorerContextMenu.tsx (Radix context-menu pattern, target lookup, Portal, focus restore, keyboard dispatch)",
+      "src/features/editor/EditorStage.tsx/App editorModes (existing editor tab id, dirty, title, path and raw/preview state)",
+      "src/styles/global.css tokens --amber, --red, --panel-2, --hover, --muted, --accent",
+      "existing dependencies @radix-ui/react-context-menu, jattac.libs.web.zest-tabs, react"
+    ],
+    "adds": [
+      "src/features/terminals/TabCloseButton.tsx",
+      "src/features/terminals/TabCloseButton.module.css",
+      "src/features/terminals/TabCloseButton.test.tsx",
+      "src/features/terminals/tabMenu.ts",
+      "src/features/terminals/tabMenu.test.ts",
+      "src/features/terminals/TabContextMenu.tsx",
+      "src/features/terminals/TabContextMenu.module.css",
+      "src/features/terminals/TabContextMenu.test.tsx",
+      "src/features/terminals/TabStrip.styles.test.ts",
+      "src/state/useLauncher.test.tsx (session mark tests)",
+      "src/App.tabs.test.tsx (or additions under src/App*.test.tsx)"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App*.test.tsx",
+    "src/state/useLauncher.ts",
+    "src/state/useLauncher.test.tsx",
+    "src/state/workspaceTabs.ts",
+    "src/state/workspaceTabs.test.ts",
+    "src/features/terminals/**",
+    "src/features/apps/components.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "TabCloseButton",
+      "path": "src/features/terminals/TabCloseButton.tsx",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "TabStrip",
+      "path": "src/features/terminals/TabStrip.tsx",
+      "requirements": ["R1", "R2", "R3", "A1"]
+    },
+    {
+      "name": "TabMenuRegistry",
+      "path": "src/features/terminals/tabMenu.ts",
+      "requirements": ["R3", "R4"]
+    },
+    {
+      "name": "TabContextMenu",
+      "path": "src/features/terminals/TabContextMenu.tsx",
+      "requirements": ["R3", "R4", "A3"]
+    },
+    {
+      "name": "WorkspaceTabSessions",
+      "path": "src/state/useLauncher.ts",
+      "requirements": ["R1", "R2", "R3", "A1", "A2"]
+    },
+    {
+      "name": "WorkspaceTabSelectionOrder",
+      "path": "src/state/workspaceTabs.ts",
+      "requirements": ["R1", "R3", "A2"]
+    },
+    {
+      "name": "AppWorkspaceTabs",
+      "path": "src/App.tsx",
+      "requirements": ["R1", "R2", "R3", "R4", "A1", "A2", "A3"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Keep hidden terminal tabs and the removed Console tab as session-only marks",
+      "why": "Hiding a terminal tab or removing the Console tab is only for the current session and must never change the saved workspace or stop any shell.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["data", "ui"],
+      "acceptance": [
+        "Closing a terminal tab or removing the Console tab changes only in-memory window state; the saved workspace configuration is unchanged.",
+        "Restarting the app shows every terminal tab and the Console tab again.",
+        "Choosing Reopen Console clears the removed mark and every console keeps its running state and scrollback."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Skip hidden terminal ids and a removed Console when choosing the selected tab",
+      "why": "Closing the selected terminal tab or removing the Console tab must move selection away instead of silently falling back to a hidden tab.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": ["ui"],
+      "acceptance": [
+        "Closing the selected terminal tab leaves another open tab selected, or no tab when none remain; a hidden terminal id is never selected.",
+        "Removing the selected Console tab never leaves a console instance selected while the Console tab is removed.",
+        "Reopening a workspace does not select a terminal whose tab is hidden."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Open the tab context menu from the keyboard and restore focus to the tab",
+      "why": "A keyboard user gets the same tab menu as right-clicking, and closing the menu puts focus back on the tab it belonged to.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "With a tab focused, the ContextMenu key or Shift+F10 opens that tab's context menu.",
+        "Pressing Escape, choosing an item or clicking outside closes the menu and returns focus to the tab."
+      ]
+    }
+  ]
+}

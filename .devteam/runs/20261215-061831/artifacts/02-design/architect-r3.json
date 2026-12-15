@@ -1,0 +1,45 @@
+{
+  "summary": "Revision 2 (R5-R8) reuses the session-tab plumbing already committed in revision 1 and changes one old production file. The audit confirms that useLauncher already keeps per-workspace hiddenTerminalIds and consoleRemoved in memory (never persisted), filters hidden terminals and a removed Console out of selectedTerminalId/openApp/hideConsole, and exposes hideTerminalTab/showTerminalTab/removeConsoleTab/reopenConsoleTab; TabStrip filters hidden terminal ids and renders the shared close control; TerminalHost keeps ever-opened terminals mounted so hidden shells keep running; SidebarWorkspaces lists every terminal with its live StatusDot; tabMenu/TabContextMenu already expose Reopen Console as a shared item with the Console-kind disabled override; and App already renders the 'No tabs open' note (after the zero-terminal state) and handles batch closes. The only production gap is in the old src/App.tsx sidebar tree selection callback, which calls L.selectTerminal without clearing the target terminal's hidden mark, so selecting a closed terminal in the tree cannot reopen its tab. New code plus an adapter cannot meet R6 without editing old App.tsx: SidebarWorkspaces is a presentational memoized list that only invokes its onSelectTerminal prop, and App.tsx owns the sole callback that combines that tree signal with the useLauncher controller; any new wrapper would still have to be called from that callback. Clearing hidden marks inside useLauncher.selectTerminal instead would also affect non-tree selection paths and change existing behaviour. Therefore, after characterization tests in App.tabs.test.tsx freeze today's tree/list/live-dot/no-start-no-stop/no-save and visible-terminal selection behaviour, a failing R6 tree-reopen test is added and the existing App.tsx callback gets one minimal in-place call to L.showTerminalTab(a, t) before L.selectTerminal(a, t), in the old file's own style. No production change is needed in src/state/useLauncher.ts because showTerminalTab already exists there, so it is removed from scope. Remaining R5-R8 acceptance (session-only reset on remount, live tree dots, Reopen Console restoring without touching shells/scrollback, shared menu item state) is verified by tests only. No Rust code, Tauri command, permission, CSP, dependency or persisted storage changes.",
+  "impact": {
+    "touches": [
+      "src/App.tsx (old sidebar workspace tree terminal selection callback: clear the hidden mark before selecting; existing close/reopen/no-tabs orchestration is reused unchanged)",
+      "src/App.tabs.test.tsx (characterization tests first, then R5-R8 acceptance regression tests for terminal hide/keep-running, tree live state and tree reopen, session-only marks, No tabs open/Reopen Console, shared menu states)",
+      "src/state/useLauncher.test.tsx (session-only hidden/removed marks reset on a fresh mount; hide/reopen never start/stop/restart/save)"
+    ],
+    "reuses": [
+      "src/state/useLauncher.ts: hiddenTerminalIds, consoleRemoved, hideTerminalTab, showTerminalTab, removeConsoleTab, reopenConsoleTab, selectedTerminalId filtering, openConsoleTab (no production change)",
+      "src/features/terminals/TabStrip.tsx + TabCloseButton.tsx/.module.css: close controls on terminal, Console and editor tabs and hidden terminal filtering",
+      "src/features/apps/SidebarWorkspaces.tsx + src/features/terminals/StatusDot.tsx: workspace tree listing every terminal with live state dot",
+      "src/features/terminals/TerminalHost.tsx: openedTerminalIds keeps hidden terminal hosts mounted and streaming",
+      "src/features/terminals/tabMenu.ts + TabContextMenu.tsx: shared tab menu items including Reopen Console with the Console-kind disabled override",
+      "src/features/apps/EmptyState.tsx + src/features/apps/SidebarWorkspaces.tsx: 'No tabs open' / 'This workspace has no terminals.' empty states",
+      "src/App.tsx: closeWorkspaceTabs, reopenConsole, openApp, selectWorkspaceTab, noTabsOpen, menuContext"
+    ],
+    "adds": [
+      "R5-R8 characterization and acceptance regression tests in existing test files (no new production source files, commands, permissions, dependencies, CSS tokens or persisted data)"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App.tabs.test.tsx",
+    "src/state/useLauncher.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "WorkspaceTabOrchestration",
+      "path": "src/App.tsx",
+      "requirements": ["R5", "R6", "R7", "R8"]
+    },
+    {
+      "name": "AppTabsAcceptanceTests",
+      "path": "src/App.tabs.test.tsx",
+      "requirements": ["R5", "R6", "R7", "R8"]
+    },
+    {
+      "name": "LauncherSessionTests",
+      "path": "src/state/useLauncher.test.tsx",
+      "requirements": ["R5", "R6", "R7", "R8"]
+    }
+  ],
+  "additions": []
+}

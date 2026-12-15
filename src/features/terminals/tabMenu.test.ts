@@ -1,0 +1,216 @@
+import { describe, expect, it, vi } from "vitest";
+import type { TermState } from "../../state/model";
+import {
+  SHARED_TAB_MENU_ITEMS,
+  tabMenuItems,
+  type TabEditorInfo,
+  type TabMenuActions,
+  type TabMenuContext,
+  type TabMenuTarget,
+} from "./tabMenu";
+
+const stopped: TermState = { kind: "stopped" };
+const running: TermState = { kind: "running" };
+
+const actions = (): TabMenuActions => ({
+  copyTabName: vi.fn(),
+  closeTab: vi.fn(),
+  closeOthers: vi.fn(),
+  closeAll: vi.fn(),
+  closeToLeft: vi.fn(),
+  closeToRight: vi.fn(),
+  reopenConsole: vi.fn(),
+  startTerminal: vi.fn(),
+  stopTerminal: vi.fn(),
+  restartTerminal: vi.fn(),
+  newConsole: vi.fn(),
+  saveEditor: vi.fn(),
+  saveAsEditor: vi.fn(),
+  setEditorMode: vi.fn(),
+  copyPath: vi.fn(),
+  copyRelativePath: vi.fn(),
+  revealPath: vi.fn(),
+});
+
+const editorInfo = (over: Partial<TabEditorInfo> = {}): TabEditorInfo => ({
+  title: "a.txt",
+  path: "E:\\q\\a.txt",
+  dirty: false,
+  binary: false,
+  previewable: false,
+  mode: "raw",
+  ...over,
+});
+
+const ctx = (over: Partial<TabMenuContext> = {}): TabMenuContext => ({
+  tabs: ["t1", "t2", "console-a", "e1"],
+  consolePresent: true,
+  nameOf: (target) => target.id,
+  terminalState: () => stopped,
+  editorInfo: () => editorInfo(),
+  actions: actions(),
+  ...over,
+});
+
+const target = (kind: string, id: string): TabMenuTarget => ({ kind, id });
+const sharedLabels = ["Copy tab name", "Close", "Close others", "Close all", "Close to the left", "Close to the right", "Reopen Console"];
+
+describe("tabMenuItems shared set (R3, R4)", () => {
+  it("R4: every tab kind inherits the same shared items in the same order, followed by its own", () => {
+    for (const kind of ["terminal", "console", "editor", "browser", "brand-new-kind"]) {
+      const id = kind === "console" ? "console-a" : kind === "terminal" ? "t1" : "e1";
+      const items = tabMenuItems(target(kind, id), ctx());
+      expect(items.slice(0, sharedLabels.length).map((i) => i.id)).toEqual(
+        SHARED_TAB_MENU_ITEMS.map((i) => i.id),
+      );
+      expect(items.slice(0, sharedLabels.length).map((i) => i.label)).toEqual(
+        kind === "console" ? sharedLabels.map((l) => (l === "Close" ? "Hide console" : l)) : sharedLabels,
+      );
+    }
+  });
+
+  it("R4: a newly added tab kind with no specific items still gets only the shared items", () => {
+    const items = tabMenuItems(target("widget", "w1"), ctx());
+    expect(items.map((i) => i.label)).toEqual(sharedLabels);
+    expect(items.map((i) => i.id)).toEqual(SHARED_TAB_MENU_ITEMS.map((i) => i.id));
+  });
+
+  it("R4: the registry is a pure function of target and state, returning the same list each call", () => {
+    const context = ctx();
+    const a = tabMenuItems(target("terminal", "t1"), context);
+    const b = tabMenuItems(target("terminal", "t1"), context);
+    expect(a.map(({ id, label, disabled }) => ({ id, label, disabled }))).toEqual(
+      b.map(({ id, label, disabled }) => ({ id, label, disabled })),
+    );
+  });
+
+  it("R4: overriding Close's label for the Console kind leaves it unchanged on every other kind", () => {
+    const consoleItems = tabMenuItems(target("console", "console-a"), ctx());
+    const terminalItems = tabMenuItems(target("terminal", "t1"), ctx());
+    const editorItems = tabMenuItems(target("editor", "e1"), ctx());
+    expect(consoleItems.find((i) => i.id === "close")?.label).toBe("Hide console");
+    expect(terminalItems.find((i) => i.id === "close")?.label).toBe("Close");
+    expect(editorItems.find((i) => i.id === "close")?.label).toBe("Close");
+  });
+
+  it("R4: disabling Reopen Console for the Console kind leaves it enabled on terminal and editor kinds", () => {
+    const consoleItems = tabMenuItems(target("console", "console-a"), ctx({ consolePresent: true }));
+    const terminalItems = tabMenuItems(target("terminal", "t1"), ctx({ consolePresent: true }));
+    const editorItems = tabMenuItems(target("editor", "e1"), ctx({ consolePresent: true }));
+    expect(consoleItems.find((i) => i.id === "reopenConsole")?.disabled).toBe(true);
+    expect(terminalItems.find((i) => i.id === "reopenConsole")?.disabled).toBe(false);
+    expect(editorItems.find((i) => i.id === "reopenConsole")?.disabled).toBe(false);
+  });
+});
+
+describe("tabMenuItems kind-specific items (R3)", () => {
+  it("R3: terminal adds Start, Stop and Restart, gated by that tab's own state", () => {
+    const labels = tabMenuItems(target("terminal", "t1"), ctx()).map((i) => i.label);
+    expect(labels.slice(sharedLabels.length)).toEqual(["Start", "Stop", "Restart"]);
+
+    const stoppedItems = tabMenuItems(target("terminal", "t1"), ctx({ terminalState: () => stopped }));
+    expect(stoppedItems.find((i) => i.id === "start")?.disabled).toBe(false);
+    expect(stoppedItems.find((i) => i.id === "stop")?.disabled).toBe(true);
+    expect(stoppedItems.find((i) => i.id === "restart")?.disabled).toBe(false);
+
+    const runningItems = tabMenuItems(target("terminal", "t1"), ctx({ terminalState: () => running }));
+    expect(runningItems.find((i) => i.id === "start")?.disabled).toBe(true);
+    expect(runningItems.find((i) => i.id === "stop")?.disabled).toBe(false);
+    expect(runningItems.find((i) => i.id === "restart")?.disabled).toBe(false);
+  });
+
+  it("R3: Restart is shown only when Start or Stop can apply (not while starting or stopping)", () => {
+    for (const state of [{ kind: "starting" }, { kind: "stopping" }] as TermState[]) {
+      const items = tabMenuItems(target("terminal", "t1"), ctx({ terminalState: () => state }));
+      expect(items.find((i) => i.id === "start")?.disabled).toBe(true);
+      expect(items.find((i) => i.id === "stop")?.disabled).toBe(true);
+      expect(items.find((i) => i.id === "restart")).toBeUndefined();
+    }
+  });
+
+  it("R3: Console adds New console and its own Close is labelled Hide console", () => {
+    const items = tabMenuItems(target("console", "console-a"), ctx());
+    expect(items.map((i) => i.label).slice(sharedLabels.length)).toEqual(["New console"]);
+    expect(items.find((i) => i.id === "close")?.label).toBe("Hide console");
+  });
+
+  it("R3: editor adds Save, Save as..., preview toggle, path copies and Reveal with correct gating", () => {
+    const base = tabMenuItems(target("editor", "e1"), ctx({ editorInfo: () => editorInfo() }));
+    expect(base.map((i) => i.label).slice(sharedLabels.length)).toEqual([
+      "Save",
+      "Save as...",
+      "Copy path",
+      "Copy relative path",
+      "Reveal in File Explorer",
+    ]);
+    expect(base.find((i) => i.id === "save")?.disabled).toBe(true);
+    expect(base.find((i) => i.id === "saveAs")?.disabled).toBe(false);
+
+    const dirty = tabMenuItems(target("editor", "e1"), ctx({ editorInfo: () => editorInfo({ dirty: true }) }));
+    expect(dirty.find((i) => i.id === "save")?.disabled).toBe(false);
+
+    const editorActions = actions();
+    const previewable = tabMenuItems(
+      target("editor", "e1"),
+      ctx({
+        actions: editorActions,
+        editorInfo: () => editorInfo({ title: "a.md", previewable: true, mode: "raw" }),
+      }),
+    );
+    expect(previewable.find((i) => i.id === "rawPreview")?.label).toBe("Show preview");
+    previewable.find((i) => i.id === "rawPreview")?.onSelect();
+    expect(editorActions.setEditorMode).toHaveBeenCalledWith("e1", "preview");
+
+    const previewMode = tabMenuItems(
+      target("editor", "e1"),
+      ctx({ editorInfo: () => editorInfo({ title: "a.md", previewable: true, mode: "preview" }) }),
+    );
+    expect(previewMode.find((i) => i.id === "rawPreview")?.label).toBe("Show raw");
+
+    const binary = tabMenuItems(
+      target("editor", "e1"),
+      ctx({ editorInfo: () => editorInfo({ title: "a.png", binary: true, previewable: false }) }),
+    );
+    expect(binary.find((i) => i.id === "rawPreview")).toBeUndefined();
+    expect(binary.find((i) => i.id === "save")?.disabled).toBe(true);
+
+    const unsaved = tabMenuItems(
+      target("editor", "e1"),
+      ctx({ editorInfo: () => editorInfo({ path: null }) }),
+    );
+    for (const id of ["copyPath", "copyRelativePath", "reveal"]) {
+      expect(unsaved.find((i) => i.id === id)?.disabled).toBe(true);
+    }
+  });
+
+  it("R3: every action carries the right-clicked target rather than another selected tab", () => {
+    const context = ctx({ actions: actions() });
+    const items = tabMenuItems(target("terminal", "t2"), context);
+    items.find((i) => i.id === "start")?.onSelect();
+    items.find((i) => i.id === "close")?.onSelect();
+    items.find((i) => i.id === "copyTabName")?.onSelect();
+    expect(context.actions.startTerminal).toHaveBeenCalledWith("t2");
+    expect(context.actions.closeTab).toHaveBeenCalledWith({ kind: "terminal", id: "t2" });
+    expect(context.actions.copyTabName).toHaveBeenCalledWith({ kind: "terminal", id: "t2" });
+
+    const editorActions = actions();
+    const editorItems = tabMenuItems(target("editor", "e2"), ctx({ actions: editorActions }));
+    editorItems.find((i) => i.id === "save")?.onSelect();
+    editorItems.find((i) => i.id === "saveAs")?.onSelect();
+    expect(editorActions.saveEditor).toHaveBeenCalledWith("e2");
+    expect(editorActions.saveAsEditor).toHaveBeenCalledWith("e2");
+  });
+
+  it("R3: batch close items are disabled when they cannot apply to that tab", () => {
+    const only = ctx({ tabs: ["t1"] });
+    const items = tabMenuItems(target("terminal", "t1"), only);
+    expect(items.find((i) => i.id === "closeOthers")?.disabled).toBe(true);
+    expect(items.find((i) => i.id === "closeToLeft")?.disabled).toBe(true);
+    expect(items.find((i) => i.id === "closeToRight")?.disabled).toBe(true);
+
+    const middle = tabMenuItems(target("terminal", "t2"), ctx());
+    expect(middle.find((i) => i.id === "closeOthers")?.disabled).toBe(false);
+    expect(middle.find((i) => i.id === "closeToLeft")?.disabled).toBe(false);
+    expect(middle.find((i) => i.id === "closeToRight")?.disabled).toBe(false);
+  });
+});

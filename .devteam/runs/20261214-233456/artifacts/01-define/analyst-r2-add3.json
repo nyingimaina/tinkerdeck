@@ -1,0 +1,309 @@
+{
+  "summary": "This is revision 1 of 2 of a larger feature (R1 to R4). This feature improves the workspace tab strip in Tinkerdeck, an existing local Windows desktop app. It introduces a restyled, symmetric icon-button close control; lets terminal tabs be hidden for the session without stopping their shells; makes the \u003E_ Console group tab removable for the session without stopping any console; adds a \u0027No tabs open\u0027 note with Reopen Console; adds Reopen Console to every workspace tab\u0027s flow; and adds a shared, extensible right-click context menu for workspace-strip tabs with shared and per-kind items. All requirements are in the window half (React/TypeScript UI). No Rust core change, new Tauri permission, new file location or new dependency is required: the work uses the existing workspace session state, existing shell/editor/console actions, ZestTabs, Radix ContextMenu and existing CSS tokens. Closed terminal tabs and the removed-Console mark live only for the current session and are never saved into the workspace configuration.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The \u003E_ Console tab in a workspace strip carries a close control (x), like the editor tabs in the same strip. Choosing it removes the console group tab from the strip for the session without closing, stopping or prompting; every console keeps running and keeps its scrollback, and the tab can be brought back with Reopen Console (R7). Removing the tab moves the selection off it the same way closing a tab does, so if it was the only open tab the \u0027No tabs open\u0027 note with Reopen Console appears. In a workspace with no console instances it still removes the console tab and shows the existing \u0027This workspace has no terminals.\u0027 empty state.",
+      "acceptance": [
+        "Choosing the x on the \u003E_ Console tab removes that tab from the strip and leaves another workspace tab showing, when another tab is open.",
+        "After choosing x, every console that was listed is still running.",
+        "After choosing x, each console still shows its previous scrollback when it is shown again.",
+        "Choosing x never shows a close or stop confirmation, even when a shell is running.",
+        "In a workspace with no console instances, choosing x removes the console tab and shows the existing \u0027This workspace has no terminals.\u0027 empty state.",
+        "Removing the \u003E_ Console tab moves the selection off it, so when it was the only open tab the \u0027No tabs open\u0027 note with Reopen Console appears (R7).",
+        "After choosing x, the \u003E_ Console tab can be brought back with Reopen Console (R7) with every console still running and its scrollback intact."
+      ],
+      "rationale": "Window half only. The developer asked to make the \u003E_ Console tab removable from the strip without killing running shells, and to have Reopen Console bring it back. The tab must never act as a stop control, and removing it must work even when no console has been created yet.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A shell that is mid-command when the console tab is removed keeps running and keeps producing output while the tab is gone.",
+        "Showing the console again restores each shell\u0027s previous scrollback rather than starting a new shell.",
+        "In a workspace with no consoles, choosing x reveals the empty state without creating or starting any console.",
+        "Removing the \u003E_ Console tab does not stop any console instance listed in the side list.",
+        "Choosing x when the \u003E_ Console tab is the only open tab leaves no tabs open, so the \u0027No tabs open\u0027 note with Reopen Console appears (R7).",
+        "The ConsoleNav \u0027Hide console\u0027 button remains a panel-only hide that leaves the \u003E_ Console tab in the strip; it does not remove the tab."
+      ],
+      "pitfalls": [
+        "Do not reuse the close/stop path, which would kill a running shell; the tab x must never stop a console.",
+        "In a workspace with no consoles, choosing x must still remove the console tab rather than silently doing nothing.",
+        "Removing the console tab from the strip must keep the xterms mounted and running, or reopening would lose scrollback.",
+        "Removing the console tab must move the selection off it; leaving it selected would keep the console group shown and defeat the removal.",
+        "Do not write the removed-Console mark into the saved workspace configuration."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-003",
+        "USR-004",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "console tab close",
+          "attribute": "shell action",
+          "op": "must-not",
+          "value": "stop, restart, close or prompt for any console shell",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "removed console tab mark",
+          "attribute": "persistence",
+          "op": "equals",
+          "value": "session-only per workspace",
+          "unit": "",
+          "scope": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "The x shown on workspace tabs is a real icon button rather than a font glyph: a drawn x geometrically centred inside a fixed flex-centred box, resting on a soft warm pill. On hover the pill warms a little, the x turns red (the same red the console side-list x uses), and it plays one short pop. With the system reduced-motion setting on it still changes colour on hover but does not animate. The same control is used on editor tabs, terminal tabs and the \u003E_ Console tab, while remaining unmistakably a close control.",
+      "acceptance": [
+        "The x is a drawn shape, not a font glyph, and is visually centred in its control with even space above, below, left and right.",
+        "At rest the x sits on a soft warm pill.",
+        "Hovering the x warms the pill, turns the x red using the same red as the console side-list x, and plays one short pop.",
+        "Moving the pointer off the x returns it cleanly to its resting look without leaving a stuck hover state.",
+        "With the system reduced-motion setting on, hovering the x warms the pill and turns the x red but plays no animation.",
+        "The x still reads immediately as a close control and does not look like decoration or an unrelated icon.",
+        "Every tab in the workspace strip that shows a close control uses the same restyled x, and its behaviour is unchanged: editor tabs close, terminal tabs hide without stopping their shell, and the \u003E_ Console tab x removes the console tab from the strip without stopping shells."
+      ],
+      "rationale": "Window half only. The developer finds the current x ugly, asymmetric and boring; they asked for a warm pill, a gentle pop and red on hover because the x is used constantly and should feel polished, delightful and warm while staying professional.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A resting x that is not hovered shows no pop and no red, only the soft warm pill.",
+        "The x stays visually centred when the tab strip is shown at different zoom levels or font sizes.",
+        "With the system\u0027s reduced-motion setting on, the x still gives its warm/red colour response but does not animate.",
+        "The pop does not move the x so far that it leaves its own hit area or overlaps neighbouring tab controls.",
+        "Closing a terminal tab with the restyled x hides it without stopping its shell, just as defined in R5."
+      ],
+      "pitfalls": [
+        "Leaving the x as a raw glyph centred only by line-height makes it depend on the font and can look asymmetric; the control must be visually centred regardless of the font.",
+        "Making the x too playful can stop it reading as a close action; it must remain clear and professional.",
+        "The restyle must not change what the x does: editor tabs still close, terminal tabs still hide without stopping, and the \u003E_ Console tab x still removes the console tab without stopping shells.",
+        "Applying the new look must not restyle or resize the side-list x, which stays as it is.",
+        "A mouse click on the x must not bubble to the tab\u0027s own selection handler and reopen the tab it just closed or hid."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-003",
+        "USR-004",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "tab close control",
+          "attribute": "hover glyph colour",
+          "op": "equals",
+          "value": "#ef4444 (the same red as the console side-list x)",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tab close control",
+          "attribute": "hover animation when system reduced motion is on",
+          "op": "must-not",
+          "value": "animate",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tab close control",
+          "attribute": "hover animation",
+          "op": "equals",
+          "value": "one short pop of about 140ms using scale/fade",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Right-clicking any tab in a workspace\u0027s tab strip opens a context menu for that tab. Every menu contains the items shared by every tab followed by the items specific to that tab\u0027s kind - terminal tab, \u003E_ Console group, or editor tab. The shared items are Copy tab name, Close, Close others, Close all, Close to the left, Close to the right and Reopen Console, and their labels can be overridden per kind (the \u003E_ Console menu says Hide console instead of Close). On the \u003E_ Console tab, Close and Close all remove the console group tab from the strip while every console keeps running, and Reopen Console is disabled while that tab is present. Kind-specific items are: terminal tab - Start, Stop, Restart; \u003E_ Console - New console; editor - Save, Save as..., Raw/Preview, Copy path, Copy relative path and Reveal in File Explorer. Choosing an item performs its action on the tab that was right-clicked, even when a different tab is selected. Items that cannot currently apply to that tab are shown disabled, and the menu closes on Escape, on choosing an item, or on clicking outside it.",
+      "acceptance": [
+        "Right-clicking a terminal tab, the \u003E_ Console tab, and an editor tab each opens a context menu.",
+        "Every menu contains Copy tab name, Close, Close others, Close all, Close to the left, Close to the right and Reopen Console.",
+        "The terminal tab menu additionally contains Start, Stop and Restart; the \u003E_ Console menu additionally contains New console; the editor menu additionally contains Save, Save as..., Raw/Preview, Copy path, Copy relative path and Reveal in File Explorer.",
+        "The \u003E_ Console menu labels its shared Close item as Hide console.",
+        "Close and Close all chosen on the \u003E_ Console tab remove the console group tab from the strip while every console keeps running.",
+        "Reopen Console is disabled on the \u003E_ Console tab while that tab is in the strip, and enabled on the other tabs\u0027 menus.",
+        "Choosing an item acts on the tab that was right-clicked even when another tab is selected.",
+        "An item that cannot apply to the tab\u0027s current state is shown disabled and does nothing when chosen.",
+        "Escape, choosing an item, or clicking outside the menu closes it."
+      ],
+      "rationale": "Window half only. The developer asked for tab context menus, wanted each tab type to offer its relevant actions while sharing a common set, then asked for Close others, Close all, Copy path, Copy relative path, Reveal in File Explorer, Close to the left and Close to the right, and confirmed that the \u003E_ Console tab\u0027s Close and Close all remove the group tab while Reopen Console brings it back.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Right-clicking a tab does not change which tab is selected, yet the menu still targets the right-clicked tab.",
+        "A tab whose kind has no specific items still shows the shared items.",
+        "Opening the menu on a tab whose shell is starting or stopping reflects that tab\u0027s current enabled or disabled state, so Start and Stop are only available when they apply.",
+        "Restart is shown for a terminal tab only when Start or Stop can apply to that tab.",
+        "Right-clicking a tab near the edge of the strip keeps the whole menu on screen.",
+        "Opening the menu from the keyboard on a focused tab works the same as right-clicking, and focus returns to that tab when the menu closes.",
+        "Close others, Close all, Close to the left and Close to the right act on tabs relative to the right-clicked tab, and each affected tab follows its kind\u0027s close meaning: terminal tab hides, \u003E_ Console tab is removed, editor tab closes.",
+        "The \u003E_ Console tab\u0027s own menu disables Reopen Console because that tab is already open, while the same item is enabled on the other tabs\u0027 menus.",
+        "Save and Save as... on an editor tab act on the right-clicked editor tab, not the selected one; Save is disabled when the tab has no unsaved changes.",
+        "Raw/Preview is shown only for a previewable non-binary file; Copy path, Copy relative path and Reveal in File Explorer are available for editor tabs with a file path."
+      ],
+      "pitfalls": [
+        "Reusing the strip\u0027s existing actions, which only act on the selected terminal, would perform the action on the wrong tab; every menu action must carry the right-clicked tab\u0027s identity.",
+        "A per-kind menu that duplicates the shared items would drift; shared items must come from one place.",
+        "Offering an action that a tab cannot perform as if it were available would mislead; such an item must be disabled or omitted.",
+        "Batch close actions must not stop running terminal shells or the console group; for those kinds \u0027close\u0027 hides the terminal tab and removes the Console group tab, while it closes editor tabs.",
+        "Reopen Console must only restore and select the Console tab; it must not start, restart or stop any shell.",
+        "The shared Close label on the \u003E_ Console tab must read \u0027Hide console\u0027 as specified, even though the underlying action removes the group tab."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-003",
+        "USR-004",
+        "USR-006",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "context menu shared items",
+          "attribute": "items",
+          "op": "equals",
+          "value": "Copy tab name, Close, Close others, Close all, Close to the left, Close to the right, Reopen Console",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Console tab Close menu label",
+          "attribute": "label",
+          "op": "equals",
+          "value": "Hide console",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Reopen Console menu item",
+          "attribute": "enabled state",
+          "op": "equals",
+          "value": "disabled while the \u003E_ Console tab is present in the strip; enabled on other tabs\u0027 menus",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "right-click on tab",
+          "attribute": "selection effect",
+          "op": "must-not",
+          "value": "change which tab is selected",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The context menu is assembled from one shared item set that every tab inherits and a separate item set per tab kind. The shared item set is Copy tab name, Close, Close others, Close all, Close to the left, Close to the right and Reopen Console. Adding a shared item makes it available on every tab\u0027s menu; adding a new tab kind or changing one kind\u0027s items touches only that kind\u0027s definition and no other tab\u0027s menu code. A kind can override a shared item\u0027s label (the \u003E_ Console menu labels Close as Hide console) or disable an item that does not apply (the \u003E_ Console menu disables Reopen Console while its tab is present), without affecting the other kinds.",
+      "acceptance": [
+        "A shared item appears on the menus of all tab kinds without adding it to each kind separately.",
+        "A kind\u0027s own items are defined in one place for that kind.",
+        "Adding a new tab kind does not require editing the definitions of the existing kinds.",
+        "The menu for a tab kind with no specific items shows only the shared items.",
+        "Overriding one shared item\u0027s label or enabled state for one kind leaves that item unchanged on the other kinds.",
+        "Reopen Console appears on every tab kind and is disabled only on the \u003E_ Console tab while that tab is present."
+      ],
+      "rationale": "Window half only. The developer explicitly asked for an extensible framework where shared items are inherited and per-kind items are isolated, so future tab kinds do not require duplicating menu code and Reopen Console can be one shared item available on every tab.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A newly added tab kind with no specific items still gets the shared items.",
+        "Removing or renaming a shared item removes it from every tab\u0027s menu consistently.",
+        "A shared item that does not apply to a particular kind can be disabled for that kind without breaking the other kinds.",
+        "A shared item whose label is overridden for one kind keeps its default label on the other kinds.",
+        "Disabling Reopen Console for the \u003E_ Console kind leaves it enabled on the terminal and editor kinds.",
+        "The registry is a pure function of the tab target and current context: calling it twice with the same target and state returns the same item list and ordering."
+      ],
+      "pitfalls": [
+        "Copying the shared items into each kind\u0027s definition makes them drift; shared items must have a single source.",
+        "Hard-coding one full menu per tab kind makes adding a kind a multi-file change; the per-kind difference must be isolated.",
+        "Overriding a shared item for one kind must not mutate the shared definition used by the other kinds."
+      ],
+      "rules": [
+        "USR-001",
+        "USR-003",
+        "USR-004",
+        "USR-005",
+        "USR-006",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "context menu shared items",
+          "attribute": "source",
+          "op": "equals",
+          "value": "one shared item set inherited by every workspace tab kind",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "context menu items",
+          "attribute": "order",
+          "op": "equals",
+          "value": "shared items followed by the right-clicked tab kind\u0027s specific items",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "text": "Keep hidden terminal tabs and the removed Console tab as session-only marks. Hiding a terminal tab or removing the Console tab is only for the current session and must never change the saved workspace or stop any shell.",
+      "acceptance": [
+        "Closing a terminal tab or removing the Console tab changes only in-memory window state; the saved workspace configuration is unchanged.",
+        "Restarting the app shows every terminal tab and the Console tab again.",
+        "Choosing Reopen Console clears the removed mark and every console keeps its running state and scrollback."
+      ],
+      "rationale": "Hiding a terminal tab or removing the Console tab is only for the current session and must never change the saved workspace or stop any shell.",
+      "derivedFrom": "R1",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Skip hidden terminal ids and a removed Console when choosing the selected tab. Closing the selected terminal tab or removing the Console tab must move selection away instead of silently falling back to a hidden tab.",
+      "acceptance": [
+        "Closing the selected terminal tab leaves another open tab selected, or no tab when none remain; a hidden terminal id is never selected.",
+        "Removing the selected Console tab never leaves a console instance selected while the Console tab is removed.",
+        "Reopening a workspace does not select a terminal whose tab is hidden."
+      ],
+      "rationale": "Closing the selected terminal tab or removing the Console tab must move selection away instead of silently falling back to a hidden tab.",
+      "derivedFrom": "R3",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "Open the tab context menu from the keyboard and restore focus to the tab. A keyboard user gets the same tab menu as right-clicking, and closing the menu puts focus back on the tab it belonged to.",
+      "acceptance": [
+        "With a tab focused, the ContextMenu key or Shift\u002BF10 opens that tab\u0027s context menu.",
+        "Pressing Escape, choosing an item or clicking outside closes the menu and returns focus to the tab."
+      ],
+      "rationale": "A keyboard user gets the same tab menu as right-clicking, and closing the menu puts focus back on the tab it belonged to.",
+      "derivedFrom": "R3",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

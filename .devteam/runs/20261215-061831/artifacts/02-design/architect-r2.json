@@ -1,0 +1,82 @@
+{
+  "summary": "Revision 2 (R5-R8) of the workspace tab strip stays in the React window layer and builds on the session-tab plumbing already committed in revision 1. An audit of the current code shows almost all of R5-R8 is already in place: useLauncher keeps per-workspace hiddenTerminalIds and consoleRemoved in in-memory hook state (never saved, reset when the app mounts again), filters hidden terminals and a removed Console out of selectedTerminalId/openApp/hideConsole, exposes hideTerminalTab/showTerminalTab/removeConsoleTab/reopenConsoleTab; TabStrip filters hidden terminal tabs and renders the shared TabCloseButton on terminal, Console and editor tabs; TerminalHost keeps every ever-opened terminal mounted so hidden shells keep running and producing output; SidebarWorkspaces lists every terminal from workspace.terminals with its live StatusDot regardless of hidden marks; tabMenu/TabContextMenu expose Reopen Console as a shared item with the Console-kind disabled override; App renders the 'No tabs open' EmptyState with Reopen Console keeping the zero-terminal state priority. The one production gap is in App's sidebar tree terminal selection handler: it calls L.selectTerminal without first clearing the terminal's hidden mark, so selecting a closed terminal in the tree does not reopen its tab (the selectedTerminalId memo skips hidden ids and falls back to another visible terminal). The revision wires L.showTerminalTab(a, t) before L.selectTerminal in that handler (and in the zen taskbar's equivalent terminal selection for consistency) and adds regression tests that pin the revised R5-R8 acceptance, including session-only reset on remount/restart, the tree row keeping the live StatusDot, closing a terminal tab keeping its host/shell/config untouched, Reopen Console restoring the Console without touching shells or scrollback, and the shared Reopen Console menu item being disabled only on the Console-kind tab and enabled on other tabs. No Rust code, Tauri command, permission, CSP change, dependency, persisted storage, CSS, or new production file is needed.",
+  "impact": {
+    "touches": [
+      "src/App.tsx (sidebar workspace tree terminal selection clears the hidden mark before selecting; zen taskbar selection does the same)",
+      "src/App.tabs.test.tsx (R5-R8 acceptance regression tests: terminal hide/keep-running/tree row live dot/tree reopen, no-tabs note and Reopen Console, shared menu item states)",
+      "src/state/useLauncher.test.tsx (session-only hidden/removed marks reset on a fresh mount; hide/reopen never start/stop/restart/save)",
+      "src/features/terminals/TabStrip.test.tsx (terminal close control and hidden-tab filtering verification if needed)"
+    ],
+    "reuses": [
+      "src/state/useLauncher.ts: hiddenTerminalIds, consoleRemoved, hideTerminalTab, showTerminalTab, removeConsoleTab, reopenConsoleTab, selectedTerminalId filtering, openConsoleTab",
+      "src/features/terminals/TabStrip.tsx + TabCloseButton.tsx/.module.css: close controls on terminal, Console and editor tabs and hidden terminal filtering",
+      "src/features/apps/SidebarWorkspaces.tsx + src/features/terminals/StatusDot.tsx: workspace tree listing every terminal with live state dot",
+      "src/features/terminals/TerminalHost.tsx: openedTerminalIds keeps hidden terminal hosts mounted and streaming",
+      "src/features/terminals/tabMenu.ts + TabContextMenu.tsx: shared tab menu items including Reopen Console with the Console-kind disabled override",
+      "src/features/apps/EmptyState.tsx + src/features/apps/SidebarWorkspaces.tsx: 'No tabs open' / 'This workspace has no terminals.' empty states",
+      "src/App.tsx: closeWorkspaceTabs, reopenConsole, openApp, selectWorkspaceTab, noTabsOpen, menuContext"
+    ],
+    "adds": [
+      "R5-R8 acceptance regression tests in existing test files (no new production source files, commands, permissions, dependencies, CSS tokens or persisted data)"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App.tabs.test.tsx",
+    "src/state/useLauncher.ts",
+    "src/state/useLauncher.test.tsx",
+    "src/features/terminals/TabStrip.tsx",
+    "src/features/terminals/TabStrip.test.tsx",
+    "src/features/terminals/tabMenu.ts",
+    "src/features/terminals/TabContextMenu.tsx",
+    "src/features/apps/SidebarWorkspaces.tsx"
+  ],
+  "components": [
+    {
+      "name": "WorkspaceTabOrchestration",
+      "path": "src/App.tsx",
+      "requirements": ["R5", "R6", "R7", "R8"]
+    },
+    {
+      "name": "SessionTabMarks",
+      "path": "src/state/useLauncher.ts",
+      "requirements": ["R5", "R6", "R7", "R8"]
+    },
+    {
+      "name": "WorkspaceTerminalStrip",
+      "path": "src/features/terminals/TabStrip.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "WorkspaceTerminalTree",
+      "path": "src/features/apps/SidebarWorkspaces.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "SharedTabMenu",
+      "path": "src/features/terminals/tabMenu.ts",
+      "requirements": ["R8"]
+    },
+    {
+      "name": "TabContextMenu",
+      "path": "src/features/terminals/TabContextMenu.tsx",
+      "requirements": ["R8"]
+    },
+    {
+      "name": "AppTabsAcceptanceTests",
+      "path": "src/App.tabs.test.tsx",
+      "requirements": ["R5", "R6", "R7", "R8"]
+    },
+    {
+      "name": "LauncherSessionTests",
+      "path": "src/state/useLauncher.test.tsx",
+      "requirements": ["R5", "R6", "R7", "R8"]
+    },
+    {
+      "name": "StripSessionTests",
+      "path": "src/features/terminals/TabStrip.test.tsx",
+      "requirements": ["R5"]
+    }
+  ],
+  "additions": []
+}

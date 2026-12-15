@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R3",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 648,
+      "evidence": "The strip renders the Browser tab (TabStrip browserTabId={browserTabId(app.id)} at src/App.tsx:1251) and resolves right-clicks on it to kind 'browser' (tabKindForId at src/App.tsx:657-662), but closableTabOrder is built with workspaceTabOrder({ terminalIds, consoleTabId, editorIds }) and omits browserTabId (src/App.tsx:648-654), even though workspaceTabOrder accepts browserTabId (src/state/workspaceTabs.ts:67-84). That order drives every shared batch item and post-close selection: closeAll (src/App.tsx:751), closeOthers (750), closeToLeft/Right (752-761) and selectionAfterClose (700). Right-clicking the Browser tab and choosing Close all therefore leaves the Browser tab open, Close to the left is shown disabled on the Browser tab even when tabs exist to its left, and closing the selected tab when the Browser tab is its neighbour selects nothing instead of the Browser tab.",
+      "description": "The Browser tab is missing from the workspace strip order used by the shared context-menu actions, so Close all / Close to the left / Close to the right and close-neighbour selection ignore it."
+    }
+  ],
+  "verifications": []
+}

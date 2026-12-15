@@ -31,9 +31,15 @@ fn hello(version: &str) -> Value {
 #[test]
 fn a_saved_opencode_model_without_a_tool_still_goes_to_opencode() {
     for model in ["opencode-go/deepseek-v4.1-flash", "opencode/big-pickle"] {
-        assert_eq!(effective_tool(None, Some(model)).as_deref(), Some("opencode"));
+        assert_eq!(
+            effective_tool(None, Some(model)).as_deref(),
+            Some("opencode")
+        );
     }
-    assert_eq!(effective_tool(Some("codex"), Some("opencode/x")).as_deref(), Some("codex"));
+    assert_eq!(
+        effective_tool(Some("codex"), Some("opencode/x")).as_deref(),
+        Some("codex")
+    );
     assert_eq!(effective_tool(None, Some("sonnet")), None);
     assert_eq!(effective_tool(Some("  "), None), None);
 }
@@ -46,7 +52,10 @@ fn a_ready_chosen_tool_is_not_blocked_by_another_tools_sign_in() {
 #[test]
 fn a_chosen_tool_that_is_not_ready_is_named_with_its_own_steps() {
     let signed_out = blocker(&setup(true), &hello("0.3.2"), Some("claude-code")).unwrap();
-    assert_eq!(signed_out.message, "Claude Code needs setup before Hakiri can use it.");
+    assert_eq!(
+        signed_out.message,
+        "Claude Code needs setup before Hakiri can use it."
+    );
 
     let missing = blocker(&setup(true), &hello("0.3.2"), Some("codex")).unwrap();
     assert_eq!(missing.message, "Codex was not found by Hakiri.");
@@ -60,7 +69,9 @@ fn a_chosen_tool_that_is_not_ready_is_named_with_its_own_steps() {
 fn with_no_chosen_tool_the_summary_and_readable_steps_are_shown() {
     let blocked = blocker(&setup(false), &hello("0.3.2"), None).unwrap();
 
-    assert!(blocked.message.starts_with("Claude Code is installed but needs a sign-in."));
+    assert!(blocked
+        .message
+        .starts_with("Claude Code is installed but needs a sign-in."));
     let steps = blocked.next_steps.unwrap();
     assert_eq!(
         steps,

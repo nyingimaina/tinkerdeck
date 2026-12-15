@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src/App.tabs.test.tsx:94-108 now wraps the real useLauncher to record the terminalId passed to selectTerminal, and both openApp fallback tests assert it directly: the A2 reopen test (lines 290-318) asserts selectCalls contains {appId:'a1', terminalId:'t2'} and not 't1' when t1 is hidden, and the R6 calms-start test (lines 901-931) hides both terminals and asserts selectCalls contains {appId:'a1', terminalId:''} and never selects t1 or t2. Reverting src/App.tsx:850-852 to terminals[0] would record t1 and fail these assertions. Ran `npx vitest run src/App.tabs.test.tsx src/state/useLauncher.test.tsx` (40 passed) and `npm run lint` (passed)."
+    }
+  ]
+}

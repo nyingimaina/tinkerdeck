@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectKind } from "./fileKinds";
+import { KNOWN_EXTENSIONS, detectKind } from "./fileKinds";
 
 describe("detectKind: language and icon from the file", () => {
   it("knows common languages by extension, ignoring case", () => {
@@ -56,5 +56,24 @@ describe("detectKind: language and icon from the file", () => {
     expect(detectKind("App.tsx").filename).toBe("App.tsx");
     expect(detectKind("new 1", "#!/usr/bin/env python3").filename).toBe("untitled.py");
     expect(detectKind("Dockerfile").filename).toBe("Dockerfile");
+  });
+});
+
+describe("known extension catalog (R10, A1)", () => {
+  it("A1: exports the extensions from the existing fileKinds table once, with no duplicates", () => {
+    expect(KNOWN_EXTENSIONS.length).toBeGreaterThan(30);
+    expect(new Set(KNOWN_EXTENSIONS).size).toBe(KNOWN_EXTENSIONS.length);
+    expect(KNOWN_EXTENSIONS).toEqual(expect.arrayContaining(["md", "txt", "ts", "tsx", "json", "py", "rs", "html", "css"]));
+    for (const ext of KNOWN_EXTENSIONS) {
+      const kind = detectKind(`file.${ext}`);
+      expect(kind.filename, ext).toBe(`file.${ext}`);
+      if (ext !== "txt" && ext !== "text") expect(kind.id, ext).not.toBe("text");
+    }
+  });
+
+  it("R10: the catalog offers every known extension the prompt can show", () => {
+    expect(KNOWN_EXTENSIONS).toContain("md");
+    expect(KNOWN_EXTENSIONS).toContain("txt");
+    expect(KNOWN_EXTENSIONS.every((e) => /^[a-z0-9]+$/.test(e))).toBe(true);
   });
 });

@@ -1,0 +1,85 @@
+{
+  "summary": "This change fixes the Git tree context menus being hidden behind the shared side pane, reclaims vertical workspace space by moving the workspace bar and tab-strip action controls into the top bar (using the workspace name there), and turns Git into a wide workspace tab opened from a top-bar Git button with the current branch shown as a clickable footer link. The workspace tab strip also gains per-tab and blank-area context menus whose close actions cover every tab kind including Browser and Git, a single recency order across all tab kinds, and a new-tab chooser opened by double-clicking blank strip space or Ctrl\u002BT that can open a Terminal (after asking which installed shell, saved in the workspace), an Editor (a persistent unsaved text file that prompts for an extension on first save and is included in a combined save/don\u0027t-save exit prompt), Console, Browser or Git. It is for the single local developer using Tinkerdeck on their own Windows PC.",
+  "requirements": [
+    {
+      "id": "R9",
+      "text": "Choosing Terminal in the new-tab chooser asks the user which kind of terminal to open from the installed shells detected by the core, then opens a new terminal tab of that kind running in the workspace root folder; the new terminal is saved in the workspace\u0027s terminal list so it is remembered and restored after an app restart. Window and core.",
+      "acceptance": [
+        "Choosing Terminal in the chooser opens a shell picker listing the installed shells detected by the core (Windows PowerShell, PowerShell 7, Command Prompt, Git Bash, WSL, as available), and no terminal opens until one is chosen.",
+        "After the user picks an installed shell, a new terminal tab of that kind opens as a new selected tab (leftmost by R6), even when other terminals are already open, and starts in the workspace\u0027s root folder.",
+        "The new terminal is added to the workspace\u0027s saved terminal list so after restarting the app the terminal tab exists again with the same name and shell and starts in the workspace root.",
+        "Cancelling or dismissing the shell picker opens no terminal tab and leaves selection unchanged.",
+        "If no installed shell is available, the picker says so and no terminal opens."
+      ],
+      "rationale": "The developer wants a new terminal from the chooser to run in the workspace without pre-configuring it, and decided that the terminal is remembered in the workspace rather than lasting only for the session.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Choosing the same shell twice opens two separate terminal tabs with distinct names/identities.",
+        "A newly created terminal has the same start/stop/restart/edit lifecycle as terminals saved through the workspace editor, including appearing in the workspace configuration.",
+        "The working directory is always the workspace root folder, not the app\u0027s launch directory or another terminal\u0027s folder.",
+        "When only one shell is installed it is still presented as the choice rather than opening a terminal without asking."
+      ],
+      "pitfalls": [
+        "Do not make the terminal session-only: the builder decided it must be saved in the workspace configuration and restored after restart.",
+        "Do not silently pick a default shell and skip the terminal-kind choice.",
+        "Do not start the terminal in the app\u0027s current directory or in a subfolder instead of the workspace root."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-002",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "terminal opened from new-tab chooser",
+          "attribute": "working directory",
+          "op": "equals",
+          "value": "workspace root folder",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "terminal opened from new-tab chooser",
+          "attribute": "persistence",
+          "op": "equals",
+          "value": "saved in the workspace terminal list and restored after app restart",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "terminal kind picker",
+          "attribute": "choices",
+          "op": "must",
+          "value": "list only the installed shells detected by the core",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "A3",
+      "text": "Unique valid workspace terminal generated for the chooser. The terminal created from the chooser must pass existing workspace validation and be restored with the same name and shell after restart.",
+      "acceptance": [
+        "A terminal created for a chosen shell has a non-empty unique name of at most 40 characters, cwd \u0027.\u0027, empty command, the chosen shell id and executable true.",
+        "The updated workspace list passes existing core validation and is saved through the existing save_workspaces command before the new terminal is started.",
+        "The saved terminal keeps the chosen shell and workspace-root cwd when the workspace is reloaded."
+      ],
+      "rationale": "The terminal created from the chooser must pass existing workspace validation and be restored with the same name and shell after restart.",
+      "derivedFrom": "R9",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

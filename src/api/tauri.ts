@@ -210,8 +210,14 @@ export const onTerminalState = (cb: (p: StatePayload) => void): Promise<Unlisten
 export const onUpdateProgress = (cb: (p: { done: number; total: number }) => void): Promise<UnlistenFn> =>
   listen<{ done: number; total: number }>("update-progress", (e) => cb(e.payload));
 
-export const onCloseRequested = (cb: (running: number) => void): Promise<UnlistenFn> =>
-  listen<{ running: number }>("close-requested", (e) => cb(e.payload.running));
+/** What the core reports when the window is asked to close (R10, A2). */
+export interface CloseRequestedPayload {
+  running: number;
+  unsaved: number;
+}
+
+export const onCloseRequested = (cb: (payload: CloseRequestedPayload) => void): Promise<UnlistenFn> =>
+  listen<CloseRequestedPayload>("close-requested", (e) => cb(e.payload));
 
 export async function pickFolder(defaultPath?: string): Promise<string | null> {
   const r = await open({ directory: true, multiple: false, defaultPath });

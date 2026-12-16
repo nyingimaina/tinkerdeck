@@ -18,6 +18,11 @@ interface Props {
   resolveTarget?: (id: string) => TabMenuTarget;
   /** The items for the tab under the pointer or keyboard focus. */
   itemsFor: (target: TabMenuTarget) => TabMenuItem[];
+  /**
+   * The items for right-clicking blank strip space (R7): Close all and Reopen Console. Omitted
+   * keeps the old suppression of right-clicks outside a tab.
+   */
+  blankItems?: TabMenuItem[];
   /** The strip body; right-clicking a tab inside it opens the one menu. */
   children: ReactElement;
 }
@@ -35,26 +40,38 @@ export function TabContextMenu({
   label,
   resolveTarget = (id) => ({ kind: "", id }),
   itemsFor,
+  blankItems,
   children,
 }: Props) {
   const [target, setTarget] = useState<TabMenuTarget | null>(null);
+  const [blank, setBlank] = useState(false);
   const last = useRef<HTMLElement | null>(null);
 
   const capture = useCallback(
     (e: ReactMouseEvent) => {
       const node = e.target instanceof Element ? tabOf(e.target) : null;
-      last.current = node;
       if (!node) {
-        // Right-clicking outside a tab shows no empty menu and does not select anything.
+        setTarget(null);
+        if (blankItems && blankItems.length > 0) {
+          // Blank strip space opens the strip menu at the pointer; no tab is selected (R7). A
+          // focused tab keeps focus when the menu closes.
+          const focused = document.activeElement instanceof Element ? tabOf(document.activeElement) : null;
+          if (focused) last.current = focused;
+          setBlank(true);
+          return;
+        }
+        // Without a blank menu, right-clicking outside a tab shows nothing and selects nothing.
         e.preventDefault();
         e.stopPropagation();
-        setTarget(null);
+        setBlank(false);
         return;
       }
+      last.current = node;
+      setBlank(false);
       const id = node.dataset.value ?? "";
       setTarget(id ? resolveTarget(id) : null);
     },
-    [resolveTarget],
+    [resolveTarget, blankItems],
   );
 
   const captureKey = useCallback((e: ReactKeyboardEvent) => {
@@ -79,14 +96,15 @@ export function TabContextMenu({
     if (node?.isConnected) node.focus();
   }, []);
 
-  const items = target ? itemsFor(target) : [];
+  const items = target ? itemsFor(target) : blank ? (blankItems ?? []) : [];
+  const open = !!target || blank;
 
   return (
     <ContextMenu.Root>
       <ContextMenu.Trigger asChild onContextMenuCapture={capture} onKeyDownCapture={captureKey}>
         <div className={styles.trigger}>{children}</div>
       </ContextMenu.Trigger>
-      {target && items.length > 0 && (
+      {open && items.length > 0 && (
         <ContextMenu.Portal>
           <ContextMenu.Content
             className={styles.menu}

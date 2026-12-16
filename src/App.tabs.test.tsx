@@ -144,7 +144,7 @@ const doc = (id: string, path: string, title = id, content = "text", dirty = fal
 async function openWorkspace(name = "Qonsol") {
   const buttons = await screen.findAllByRole("button", { name: `Open ${name}` });
   await userEvent.click(buttons[0]);
-  await screen.findByRole("heading", { name, level: 2 });
+  await screen.findByRole("button", { name: `Edit ${name}` });
 }
 
 const tab = (name: string | RegExp) => screen.getByRole("tab", { name });
@@ -303,11 +303,11 @@ describe("Console group tab close and session marks (R1, R2, A1, A2)", () => {
     expect(tab(/worker/)).toHaveAttribute("aria-selected", "true");
 
     await userEvent.click(screen.getByTitle("E:\\o"));
-    await screen.findByRole("heading", { name: "Other", level: 2 });
+    await screen.findByRole("button", { name: "Edit Other" });
     expect(tab(/run/)).toHaveAttribute("aria-selected", "true");
     h.selectCalls = [];
     await userEvent.click(screen.getByTitle("E:\\q"));
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
 
     expect(h.selectCalls).toContainEqual({ appId: "a1", terminalId: "t2" });
     expect(h.selectCalls).not.toContainEqual({ appId: "a1", terminalId: "t1" });
@@ -655,7 +655,8 @@ describe("tab context menus (R3, R4, A1, A3)", () => {
 
     await openTabMenu(tab("Browser"));
     await userEvent.click(menuItem("Close all"));
-    expect(tab("Browser")).toHaveAttribute("aria-selected", "false");
+    expect(screen.queryByRole("tab", { name: "Browser" })).toBeNull();
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
   });
 
@@ -886,10 +887,10 @@ describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
     expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
 
     await userEvent.click(screen.getByTitle("E:\\o"));
-    await screen.findByRole("heading", { name: "Other", level: 2 });
+    await screen.findByRole("button", { name: "Edit Other" });
     expect(tab(/run/)).toHaveAttribute("aria-selected", "true");
     await userEvent.click(screen.getByTitle("E:\\q"));
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
 
     expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
     expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
@@ -913,11 +914,11 @@ describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
     expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
 
     await userEvent.click(screen.getByTitle("E:\\o"));
-    await screen.findByRole("heading", { name: "Other", level: 2 });
+    await screen.findByRole("button", { name: "Edit Other" });
     h.api.startTerminal.mockClear();
     h.selectCalls = [];
     await userEvent.click(screen.getByTitle("E:\\q"));
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
 
     expect(h.selectCalls).toContainEqual({ appId: "a1", terminalId: "" });
     expect(h.selectCalls.some((c) => c.appId === "a1" && (c.terminalId === "t1" || c.terminalId === "t2"))).toBe(false);

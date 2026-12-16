@@ -4,6 +4,7 @@ export type AppShortcutId =
   | "commandPalette"
   | "toggleTheme"
   | "toggleZen"
+  | "newTab"
   | "quickOpen"
   | "workspaceSearch";
 
@@ -21,6 +22,7 @@ export const APP_SHORTCUTS: readonly AppShortcut[] = [
   { id: "commandPalette", label: "Open command palette", keys: "Ctrl+Shift+P" },
   { id: "toggleTheme", label: "Switch light/dark theme", keys: "Ctrl+Alt+T" },
   { id: "toggleZen", label: "Enter/Exit zen mode", keys: "Ctrl+Alt+Z" },
+  { id: "newTab", label: "New tab", keys: "Ctrl+T" },
   { id: "quickOpen", label: "Quick open file", keys: "Ctrl+P" },
   { id: "workspaceSearch", label: "Search workspace text", keys: "Ctrl+Shift+F" },
 ];
@@ -41,12 +43,13 @@ export interface KeyEventLike {
 /**
  * Which app shortcut, if any, a key event means. Ctrl+B toggles the sidebar, every F5 variant
  * is the app's Start all / Stop all toggle (F5 never refreshes), Ctrl+Shift+P opens the palette,
- * Ctrl+Alt+T switches the theme, Ctrl+Alt+Z toggles zen mode, Ctrl+P opens quick open and
- * Ctrl+Shift+F searches the workspace. The editor's own Ctrl+S/N/O/W/F are deliberately not
- * matched (R4).
+ * Ctrl+Alt+T switches the theme, Ctrl+Alt+Z toggles zen mode, Ctrl+T opens the new-tab chooser,
+ * Ctrl+P opens quick open and Ctrl+Shift+F searches the workspace. The editor's own Ctrl+S/N/O/W/F
+ * are deliberately not matched (R4, R8).
  */
 export function matchShortcut(e: KeyEventLike): AppShortcutId | null {
   const k = e.key.toLowerCase();
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && k === "t") return "newTab";
   if (e.ctrlKey && !e.shiftKey && !e.altKey && k === "b") return "toggleSidebar";
   if (e.ctrlKey && !e.shiftKey && !e.altKey && k === "p") return "quickOpen";
   if (e.ctrlKey && e.shiftKey && !e.altKey && k === "f") return "workspaceSearch";

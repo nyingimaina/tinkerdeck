@@ -1,0 +1,77 @@
+{
+  "findings": [
+    {
+      "cites": "R8",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 523,
+      "evidence": "browserObscured includes chooserOpen, but no test asserts browserApi.setVisible(workspace, false) while the new-tab chooser is open or that the browser is shown/unchanged again after it closes. App.browser.test.tsx only covers zen (line 242); App.revision2.test.tsx mocks browserApi.setVisible but never asserts on it. Removing chooserOpen from browserObscured passes the whole suite.",
+      "description": "R8 acceptance requires the native browser view to be hidden while the chooser is open and to return unchanged once it closes; that behaviour is unproven by any test."
+    },
+    {
+      "cites": "R8",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 1009,
+      "evidence": "chooseNewTab implements the console, browser and git branches at App.tsx:1009-1022, but NewTabChooser.test.tsx:42 only asserts that onChoose receives the kind. No window test (App.revision2.test.tsx or App.tabs/revision1) clicks Console, Browser or Git in the chooser to verify the existing tab is opened or selected. Breaking those three branches would not fail any test.",
+      "description": "R8 acceptance requires choosing Console or Browser from the chooser to open/select its existing workspace tab and choosing Git to open/select the Git tab; none of those choices is tested in the window, only the callbacks from the pure component."
+    },
+    {
+      "cites": "R8",
+      "severity": "blocking",
+      "file": "src/App.revision2.test.tsx",
+      "line": 423,
+      "evidence": "The only Ctrl+T test checks Home (no chooser) and a workspace view (chooser opens). Every App test that opens the chooser has tabs already on the strip (openChooser at line 123 is always used after openWorkspace), so double-clicking blank strip space when zero tabs are open is untested. No test opens the chooser twice (two dblClicks or dblClick then Ctrl+T) to assert a single chooser, and no test presses Ctrl+T in the global editor view (view === 'editor' with no workspace).",
+      "description": "R8 edge cases for an empty strip, opening the chooser when it is already open, and Ctrl+T in the global editor view have no tests; each regression would pass the suite."
+    },
+    {
+      "cites": "R7",
+      "severity": "blocking",
+      "file": "src/App.revision2.test.tsx",
+      "line": 368,
+      "evidence": "The R7 blank-strip test uses baseView whose gitInfo resolves null and never opens a Git tab, so its Close all covers Browser but not Git. App.revision1.test.tsx:507 opens a Git tab and chooses Close all from the Git tab's own menu, not the blank-strip menu. No test opens Browser and Git tabs then chooses Close all from the blank-strip menu.",
+      "description": "R7 edge case 'Choosing Close all from this menu with a Browser and a Git tab open closes both and all other tabs' is untested for the blank-strip menu."
+    },
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src/App.revision2.test.tsx",
+      "line": 351,
+      "evidence": "The only R6 window-order test clicks a non-selected terminal then right-clicks Browser. There is no test (1) clicking the already-selected tab to prove no reorder/reload/state change, (2) reopening a closed Git or Console tab and asserting it sits leftmost, (3) a zero- or one-tab strip, (4) hidden session tabs (TabStrip.test.tsx:77 checks filtering but not order; line 207 order test uses no hidden ids), and no test performs Close left/right/all or selection-after-close after tabs have been reordered by recency to prove the remaining relative order is unchanged.",
+      "description": "R6's listed edge cases and the recency-order close semantics are not covered by tests that would fail if touchRecency, pruning or hidden-tab filtering were broken."
+    },
+    {
+      "cites": "R10",
+      "severity": "blocking",
+      "file": "src/state/useEditor.characterization.test.tsx",
+      "line": 115,
+      "evidence": "The close-dirty-then-restore test uses a named entry (id 'a', path C:/x/a.txt) and useEditor.test.tsx:225 restores a generic binned entry; neither uses an untitled path:null 'new N' document. The Rust test editor_unsaved.rs:118 reloads an still-open untitled draft (relaunch), not a closed-tab snapshot restored from the bin, and does not assert homeWorkspaceId survives. No test closes a new untitled document's tab and restores it with its typed text.",
+      "description": "R10 acceptance says a new document's typed text persists after closing and reopening its tab; only generic named-file close/restore and open-store relaunch are tested, so an untitled close/reopen regression would pass."
+    },
+    {
+      "cites": "R10",
+      "severity": "blocking",
+      "file": "src/App.quit.test.tsx",
+      "line": 281,
+      "evidence": "The Cancel test calls closeRequested(0, 1) with no running terminal (h.states is empty) and asserts the tab/unsaved state survives; the combined-prompt test at line 225 merely asserts a Cancel button exists and never clicks it. No test clicks Cancel when the payload has running > 0 and checks the running terminals and counts are unchanged.",
+      "description": "R10 edge case 'Cancelling the exit prompt keeps the app open with the unsaved files and running terminals unchanged' is only tested for the no-running-terminal case."
+    },
+    {
+      "cites": "A2",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 514,
+      "evidence": "The quit effect awaits editor.flushPending() before L.answerClose, but App.quit.test.tsx:334 only asserts quitApp(false) and no dialog after closeRequested(0,0); the test never creates pending typing and never asserts editorApi.snapshot or flushPending was called. Removing the await editor.flushPending() call would leave every test passing.",
+      "description": "A2 acceptance requires the window to flush pending snapshots before exiting when neither terminals nor unsaved editors block the close; that flush is unproven by a test."
+    },
+    {
+      "cites": "R7",
+      "severity": "blocking",
+      "file": "src/features/terminals/TabContextMenu.tsx",
+      "line": 104,
+      "evidence": "No test fires contextMenu on blank strip space and asserts event.defaultPrevented/cancelled or otherwise proves the native browser context menu is suppressed while the blank-strip Radix menu opens; grep for defaultPrevented shows only keydown/F5 assertions in App.shortcuts.test.tsx.",
+      "description": "R7 acceptance line 'The system browser's native context menu does not replace this menu on the blank strip' has no test; removing native-menu suppression on the blank strip would not fail any test."
+    }
+  ],
+  "verifications": []
+}

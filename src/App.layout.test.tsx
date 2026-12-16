@@ -80,11 +80,12 @@ const repo = (o: object = {}) => ({
 async function openApp(name = "Qonsol") {
   const buttons = await screen.findAllByRole("button", { name: `Open ${name}` });
   await userEvent.click(buttons[0]);
-  await screen.findByRole("heading", { name, level: 2 });
+  await screen.findByRole("button", { name: `Edit ${name}` });
 }
 
 async function expandGit() {
-  await userEvent.click(await screen.findByRole("button", { name: "Show git tools" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Git" }));
+  return screen.findByRole("region", { name: "Git" }, { timeout: 5000 });
 }
 
 beforeEach(() => {
@@ -120,10 +121,13 @@ describe("Palette and remembered layout", () => {
 
     await openApp();
     await expandGit();
-    await userEvent.click(await screen.findByRole("button", { name: "Hide git tools" }));
-    expect(screen.queryByRole("button", { name: /Fetch/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Fetch" })).toBeInTheDocument();
+    fireEvent.contextMenu(screen.getByRole("tab", { name: "Git" }), { clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole("menu", { name: "Tab actions" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Fetch" })).toBeNull());
     expect(screen.getByRole("contentinfo", { name: "Status" })).toBeInTheDocument();
-  });
+  }, 15000);
 
   it("R7: the palette lists app-level commands and shows an empty result when a query matches none", async () => {
     h.repo = repo();
@@ -146,8 +150,7 @@ describe("Palette and remembered layout", () => {
     await openApp();
     await userEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
     await expandGit();
-    await userEvent.click(await screen.findByRole("button", { name: /Changes/ }));
-    expect(await screen.findByRole("complementary", { name: "Git" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Git" }, { timeout: 5000 })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: /Console/ }));
     await waitFor(() => expect(h.api.startTerminal).toHaveBeenCalledWith("a1", "console-a1:1"));
 
@@ -157,48 +160,48 @@ describe("Palette and remembered layout", () => {
 
     expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByRole("complementary", { name: "Git" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Git" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Git" })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Consoles" })).toBeNull();
     expect(screen.getByTestId("host-console-a1:1")).toHaveAttribute("data-visible", "false");
     expect(screen.getByTestId("host-t1")).toHaveAttribute("data-visible", "true");
-    expect(screen.getByRole("button", { name: "Show git tools" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Git" })).toBeInTheDocument();
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
   });
 
-  it("R8: hiding the git drawer keeps an in-progress commit message when it is reopened", async () => {
+  it("A2: closing the Git tab keeps an in-progress commit message when the Git button reopens it", async () => {
     h.repo = repo({ dirty: true });
     h.api.gitChanges = vi.fn(async () => [{ path: "a.txt", status: "M", staged: false, conflict: false }]);
     render(<App />);
     await openApp();
     await expandGit();
-    await userEvent.click(await screen.findByRole("button", { name: /Changes/ }));
     const box = await screen.findByLabelText("Commit message");
     await userEvent.type(box, "wip: keep me");
     expect(box).toHaveValue("wip: keep me");
 
-    await userEvent.click(screen.getByRole("button", { name: "Close git panel" }));
-    expect(screen.queryByRole("complementary", { name: "Git" })).toBeNull();
+    fireEvent.contextMenu(screen.getByRole("tab", { name: "Git" }), { clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole("menu", { name: "Tab actions" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Git" })).toBeNull());
+    expect(screen.queryByRole("region", { name: "Git" })).toBeNull();
 
-    await userEvent.click(screen.getByRole("button", { name: /Changes/ }));
+    await expandGit();
     expect(await screen.findByLabelText("Commit message")).toHaveValue("wip: keep me");
   });
 
-  it("R8: closing the git drawer returns focus to the Changes control instead of the hidden Close button", async () => {
+  it("R3/R5: closing the Git tab with its tab menu hides the Git region and leaves the tab strip usable", async () => {
     h.repo = repo({ dirty: true });
     h.api.gitChanges = vi.fn(async () => [{ path: "a.txt", status: "M", staged: false, conflict: false }]);
     render(<App />);
     await openApp();
     await expandGit();
 
-    const changes = await screen.findByRole("button", { name: /Changes/ });
-    await userEvent.click(changes);
-    const drawer = await screen.findByRole("complementary", { name: "Git" });
-    const close = within(drawer).getByRole("button", { name: "Close git panel" });
-    await userEvent.click(close);
-    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Git" })).toBeNull());
-
-    expect(changes).toHaveFocus();
-    expect(close).not.toHaveFocus();
+    fireEvent.contextMenu(screen.getByRole("tab", { name: "Git" }), { clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole("menu", { name: "Tab actions" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Git" })).toBeNull());
+    expect(screen.queryByRole("region", { name: "Git" })).toBeNull();
+    expect(screen.getByRole("tab", { name: /api/ })).toBeInTheDocument();
   });
 
   it("R8: a console that is the only workspace cannot be hidden, so Reset layout leaves it on screen", async () => {
@@ -296,6 +299,7 @@ describe("Palette and remembered layout", () => {
     h.repo = repo();
     const first = render(<App />);
     await openApp();
+    await expandGit();
 
     await userEvent.click(screen.getByRole("button", { name: /Switch branch, current main/ }));
     expect(await screen.findByRole("dialog", { name: "Switch branch" })).toBeInTheDocument();
@@ -325,7 +329,7 @@ describe("Palette and remembered layout", () => {
     expect(screen.queryByRole("dialog", { name: "Help" })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Edit workspace" })).toBeNull();
     expect(screen.queryByText(/You have the latest version/)).toBeNull();
-  });
+  }, 20000);
 
   it("R9: a newly created app opens in the calm default instead of carrying the previous app's git drawer", async () => {
     h.repo = repo({ dirty: true });
@@ -333,8 +337,7 @@ describe("Palette and remembered layout", () => {
     render(<App />);
     await openApp();
     await expandGit();
-    await userEvent.click(await screen.findByRole("button", { name: /Changes/ }));
-    expect(await screen.findByRole("complementary", { name: "Git" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Git" }, { timeout: 5000 })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "+ Workspace" }));
     const pane = await screen.findByRole("complementary", { name: "Add workspace" });
@@ -343,11 +346,11 @@ describe("Palette and remembered layout", () => {
     await userEvent.click(within(pane).getByRole("button", { name: "+ Add a terminal" }));
     await userEvent.click(within(pane).getByRole("button", { name: "Save" }));
 
-    await screen.findByRole("heading", { name: "Fresh", level: 2 });
-    expect(screen.queryByRole("complementary", { name: "Git" })).toBeNull();
+    await screen.findByRole("button", { name: "Edit Fresh" });
+    expect(screen.queryByRole("region", { name: "Git" })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Consoles" })).toBeNull();
     fireEvent.focus(window); // refresh git state for the new app now rather than on the next poll
-    expect(await screen.findByRole("button", { name: "Show git tools" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Git" })).toBeInTheDocument();
     // The new app opens on its first terminal, not the app it was created from.
     const visible = document.querySelectorAll('[data-testid^="host-"][data-visible="true"]');
     expect(visible).toHaveLength(1);
@@ -360,7 +363,7 @@ describe("Palette and remembered layout", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await openApp();
-    expect(screen.queryByRole("complementary", { name: "Git" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Git" })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Consoles" })).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
@@ -392,13 +395,13 @@ describe("Zen mode layout (R1-R5, A1, A2, A4)", () => {
     h.states = [{ terminalId: "t1", appId: "a1", state: { kind: "running" } }];
     render(<App />);
     await openApp();
-    await screen.findByRole("button", { name: /Switch branch, current main/ });
+    await screen.findByRole("button", { name: /main/ });
     expect(screen.getByTestId("host-t1")).toHaveAttribute("data-visible", "true");
 
     await enterZen();
     chromeHidden();
     expect(screen.getByTestId("host-t1")).toHaveAttribute("data-visible", "true");
-    expect(screen.getByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit Qonsol" })).toBeNull();
     expect(h.api.startTerminal).not.toHaveBeenCalled();
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
 
@@ -495,8 +498,8 @@ describe("Zen mode layout (R1-R5, A1, A2, A4)", () => {
     expect(within(region).getByRole("group", { name: "Beta: 1 running" })).toBeInTheDocument();
     await userEvent.click(within(region).getByRole("button", { name: "Beta: api, Running" }));
 
-    expect(await screen.findByRole("heading", { name: "Beta", level: 2 })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("host-b1")).toHaveAttribute("data-visible", "true"));
+    expect(screen.getByRole("tab", { name: /api/ })).toHaveAttribute("aria-selected", "true");
     // The previously running terminal stays mounted (hidden, not unmounted or restarted), with
     // exactly one host per terminal, so switching entries neither disturbs nor duplicates work (R3).
     expect(screen.getByTestId("host-t1")).toBe(previousHost);

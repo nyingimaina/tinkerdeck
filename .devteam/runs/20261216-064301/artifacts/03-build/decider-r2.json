@@ -1,0 +1,13 @@
+{
+  "option": "extra-round",
+  "reason": "The failing Core: test is an old Rust test (src-tauri/tests/browser.rs:640) that expects app version 3.0.1 while the repo has been on 3.3.2 since commit dd8cfa5, and this frontend-only revision may not edit src-tauri files. One more round is the only available choice; the developer must be told explicitly that the failure is this pre-existing stale version assertion, not something the frontend change broke.",
+  "reversible": true,
+  "undo": "No app files are changed by this decision; if the extra round makes no progress, stop it and reopen CHK-tauri-rust-tests for a person to update the stale version assertion in src-tauri/tests/browser.rs:640.",
+  "evidence": [
+    "cargo test --test browser shows the sole failure: a5_the_application_version_is_not_bumped panics at src-tauri/tests/browser.rs:640 with 'Cargo.toml keeps the 3.0.1 version: version = \"3.3.2\"'",
+    "git status shows no modified or deleted files under src-tauri/; the baseline hashes of src-tauri/tests/browser.rs and src-tauri/Cargo.toml match the working tree at HEAD (commit dd8cfa5 'Tinkerdeck 3.3.2')",
+    "git log shows src-tauri/tests/browser.rs and src-tauri/Cargo.toml last changed together in dd8cfa5, which bumped the version to 3.3.2 without updating the stale 3.0.1 assertion at browser.rs:640",
+    "architect-r3.json scope lists only src/ and .devteam files and states no Rust, Cargo or Tauri files change in revision 1",
+    "decider-r1.json in this run already settled the same CHK-tauri-rust-tests check as caused by untouched Rust tests outside this frontend-only revision's allowed files"
+  ]
+}

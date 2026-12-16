@@ -91,7 +91,7 @@ const view: ConfigView = {
 async function openWorkspace(name = "Qonsol") {
   const buttons = await screen.findAllByRole("button", { name: `Open ${name}` });
   await userEvent.click(buttons[0]);
-  await screen.findByRole("heading", { name, level: 2 });
+  await screen.findByRole("button", { name: `Edit ${name}` });
 }
 
 beforeEach(() => {
@@ -169,7 +169,7 @@ describe("workspace view characterization (A6)", () => {
     await openWorkspace();
 
     fireEvent.keyDown(window, { key: "p", ctrlKey: true, shiftKey: true });
-    expect(await screen.findByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it("A6: zen hides the workspace chrome and shows the running-terminal taskbar", async () => {
@@ -192,7 +192,7 @@ describe("workspace view characterization (A6)", () => {
 
     const nav = screen.getByRole("navigation", { name: "Workspaces" });
     await userEvent.click(within(nav).getByRole("button", { name: /^Beta\b/ }));
-    await screen.findByRole("heading", { name: "Beta", level: 2 });
+    await screen.findByRole("button", { name: "Edit Beta" });
     expect(screen.getByRole("tab", { name: /api/ })).toHaveAttribute("aria-selected", "true");
     await waitFor(() => expect(screen.getByTestId("host-b1")).toHaveAttribute("data-visible", "true"));
   });

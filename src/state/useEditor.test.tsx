@@ -165,9 +165,25 @@ describe("useEditor", () => {
     await mount();
     await act(async () => ctl.current.newDoc());
     act(() => ctl.current.setContent("n", "hi"));
-    await act(async () => ctl.current.save("n"));
+
+    let pending: Promise<boolean> = Promise.resolve(true);
+    act(() => {
+      pending = ctl.current.save("n");
+    });
+    await act(async () => ctl.current.answerExtension("md"));
+    await act(async () => {
+      await pending;
+    });
+    expect(m.pickSavePath).toHaveBeenCalledWith("new 1.md");
     expect(m.save).not.toHaveBeenCalled();
-    await act(async () => ctl.current.save("n"));
+
+    act(() => {
+      pending = ctl.current.save("n");
+    });
+    await act(async () => ctl.current.answerExtension("md"));
+    await act(async () => {
+      await pending;
+    });
     expect(m.save).toHaveBeenCalledWith("n", "hi", "C:/x/notes.md");
     expect(ctl.current.tabs[0].title).toBe("notes.md");
   });
@@ -423,8 +439,16 @@ describe("a new document's home workspace (R13, A2, A1)", () => {
       await ctl.current.newDoc("shop");
     });
     act(() => ctl.current.setContent("n", "not saved yet"));
-    await act(async () => ctl.current.save("n"));
+    let pending: Promise<boolean> = Promise.resolve(true);
+    act(() => {
+      pending = ctl.current.save("n");
+    });
+    await act(async () => ctl.current.answerExtension("md"));
+    await act(async () => {
+      await pending;
+    });
 
+    expect(m.pickSavePath).toHaveBeenCalledWith("new 1.md");
     expect(m.save).not.toHaveBeenCalled();
     expect(ctl.current.tabs[0]).toMatchObject({ id: "n", path: null, homeWorkspaceId: "shop", dirty: true });
     expect(ctl.current.active?.content).toBe("not saved yet");
@@ -586,6 +610,124 @@ describe("opening a search hit at its line (R2, A3)", () => {
 });
 
 const realEditorApi = () => vi.importActual<typeof import("../api/editor")>("../api/editor");
+
+describe("first-save extension prompt for untitled documents (R10, A1)", () => {
+  function startUntitledSave(id: string) {
+    let pending: Promise<boolean> = Promise.resolve(true);
+    act(() => {
+      pending = ctl.current.save(id);
+    });
+    return pending;
+  }
+
+  it("R10/A1: waits for the extension before opening the save dialog and puts it on the default name", async () => {
+    m.newDoc.mockResolvedValue(doc("n", "", { path: null, title: "new 1" }));
+    m.pickSavePath.mockResolvedValue("C:/x/new 1.md");
+    m.save.mockResolvedValue(doc("n", "hi", { path: "C:/x/new 1.md", title: "new 1.md" }));
+    await mount();
+    await act(async () => ctl.current.newDoc());
+    act(() => ctl.current.setContent("n", "hi"));
+
+    const pending = startUntitledSave("n");
+    expect(ctl.current.extensionPrompt).toEqual({ id: "n", title: "new 1" });
+    expect(m.pickSavePath).not.toHaveBeenCalled();
+    expect(m.save).not.toHaveBeenCalled();
+
+    await act(async () => ctl.current.answerExtension("md"));
+    await act(async () => {
+      await pending;
+    });
+
+    expect(ctl.current.extensionPrompt).toBeNull();
+    expect(m.pickSavePath).toHaveBeenCalledTimes(1);
+    expect(m.pickSavePath).toHaveBeenCalledWith("new 1.md");
+    expect(m.save).toHaveBeenCalledWith("n", "hi", "C:/x/new 1.md");
+    expect(ctl.current.tabs[0]).toMatchObject({ path: "C:/x/new 1.md", title: "new 1.md", dirty: false });
+  });
+
+  it("R10: later saves of the now-named document do not ask for an extension again", async () => {
+    m.newDoc.mockResolvedValue(doc("n", "", { path: null, title: "new 1" }));
+    m.pickSavePath.mockResolvedValue("C:/x/new 1.txt");
+    m.save.mockResolvedValue(doc("n", "hi", { path: "C:/x/new 1.txt", title: "new 1.txt" }));
+    await mount();
+    await act(async () => ctl.current.newDoc());
+    act(() => ctl.current.setContent("n", "hi"));
+    const first = startUntitledSave("n");
+    await act(async () => ctl.current.answerExtension("txt"));
+    await act(async () => {
+      await first;
+    });
+    m.pickSavePath.mockClear();
+    m.save.mockClear();
+
+    act(() => ctl.current.setContent("n", "hi again"));
+    await act(async () => {
+      await ctl.current.save("n");
+    });
+
+    expect(ctl.current.extensionPrompt).toBeNull();
+    expect(m.pickSavePath).not.toHaveBeenCalled();
+    expect(m.save).toHaveBeenCalledWith("n", "hi again", null);
+  });
+
+  it("R10: Save as on an untitled document asks for the extension too and uses it in the default name", async () => {
+    m.newDoc.mockResolvedValue(doc("n", "", { path: null, title: "new 2" }));
+    m.pickSavePath.mockResolvedValue(null);
+    await mount();
+    await act(async () => ctl.current.newDoc());
+    act(() => ctl.current.setContent("n", "text"));
+
+    let pending: Promise<boolean> = Promise.resolve(true);
+    act(() => {
+      pending = ctl.current.saveAs("n");
+    });
+    expect(ctl.current.extensionPrompt).toEqual({ id: "n", title: "new 2" });
+    expect(m.pickSavePath).not.toHaveBeenCalled();
+
+    await act(async () => ctl.current.answerExtension("rs"));
+    await act(async () => {
+      await pending;
+    });
+    expect(m.pickSavePath).toHaveBeenCalledWith("new 2.rs");
+  });
+
+  it("A1: cancelling the prompt leaves the untitled document unsaved and keeps its typed text", async () => {
+    m.newDoc.mockResolvedValue(doc("n", "", { path: null, title: "new 1" }));
+    await mount();
+    await act(async () => ctl.current.newDoc());
+    act(() => ctl.current.setContent("n", "not saved yet"));
+
+    const pending = startUntitledSave("n");
+    await act(async () => ctl.current.answerExtension(null));
+    await act(async () => {
+      await pending;
+    });
+
+    expect(ctl.current.extensionPrompt).toBeNull();
+    expect(m.pickSavePath).not.toHaveBeenCalled();
+    expect(m.save).not.toHaveBeenCalled();
+    expect(ctl.current.tabs[0]).toMatchObject({ id: "n", path: null, title: "new 1", dirty: true });
+    expect(ctl.current.active?.content).toBe("not saved yet");
+  });
+
+  it("A1: a malformed extension never reaches the OS save dialog and the document stays unsaved", async () => {
+    m.newDoc.mockResolvedValue(doc("n", "", { path: null, title: "new 1" }));
+    await mount();
+    await act(async () => ctl.current.newDoc());
+    act(() => ctl.current.setContent("n", "draft"));
+
+    const pending = startUntitledSave("n");
+    await act(async () => ctl.current.answerExtension("bad ext"));
+    await act(async () => {
+      await pending;
+    });
+
+    expect(m.pickSavePath).not.toHaveBeenCalled();
+    expect(m.save).not.toHaveBeenCalled();
+    expect(ctl.current.tabs[0]).toMatchObject({ path: null, dirty: true });
+    expect(ctl.current.active?.content).toBe("draft");
+  });
+});
 
 describe("the editor api boundary (A2, QA-1)", () => {
   it("A2: newDoc calls editor_new_in with the home workspace id and returns the created document", async () => {

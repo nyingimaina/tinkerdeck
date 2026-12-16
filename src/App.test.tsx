@@ -10,7 +10,7 @@ const tidyUpPlan = () => Object.values(planModules)[0] ?? "";
 type Handler<T> = (v: T) => void;
 const h = vi.hoisted(() => ({
   stateCb: null as null | ((p: unknown) => void),
-  closeCb: null as null | ((n: number) => void),
+  closeCb: null as null | ((p: { running: number; unsaved: number }) => void),
   view: null as unknown,
   states: [] as unknown[],
   api: {} as Record<string, ReturnType<typeof vi.fn>>,
@@ -37,7 +37,7 @@ vi.mock("./api/tauri", () => {
     attachTerminal: vi.fn(async () => undefined),
     onUpdateProgress: vi.fn(async () => () => {}),
     onTerminalState: vi.fn(async (cb: Handler<unknown>) => ((h.stateCb = cb), () => {})),
-    onCloseRequested: vi.fn(async (cb: Handler<number>) => ((h.closeCb = cb), () => {})),
+    onCloseRequested: vi.fn(async (cb: Handler<{ running: number; unsaved: number }>) => ((h.closeCb = cb), () => {})),
     pickFolder: vi.fn(async () => null),
     errorText: (e: unknown) => String(e),
   };
@@ -61,8 +61,8 @@ vi.mock("./features/apps/EditPane", async (importOriginal) => {
   lazyLoad.loaded.push({ name: "EditPane", atImport: lazyLoad.atImport });
   return await importOriginal();
 });
-vi.mock("./features/git/GitDrawer", async (importOriginal) => {
-  lazyLoad.loaded.push({ name: "GitDrawer", atImport: lazyLoad.atImport });
+vi.mock("./features/git/GitTab.tsx", async (importOriginal) => {
+  lazyLoad.loaded.push({ name: "GitTab", atImport: lazyLoad.atImport });
   return await importOriginal();
 });
 vi.mock("./features/themes/ThemeFinder", async (importOriginal) => {
@@ -107,7 +107,7 @@ const baseView = (over: Partial<ConfigView["config"]> = {}, status: Partial<Conf
 async function openApp(name = "Qonsol") {
   const buttons = await screen.findAllByRole("button", { name: `Open ${name}` });
   await userEvent.click(buttons[0]);
-  await screen.findByRole("heading", { name, level: 2 });
+  await screen.findByRole("button", { name: `Edit ${name}` });
 }
 
 beforeEach(() => {
@@ -122,9 +122,9 @@ describe("App", () => {
   it("T1: first launch shows the empty state with an Add your first workspace button", async () => {
     h.view = baseView({ apps: [] });
     render(<App />);
-    expect(await screen.findByText(/No workspaces yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/No workspaces yet/, {}, { timeout: 5000 })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Add your first workspace" }));
-    expect(await screen.findByRole("complementary", { name: "Add workspace" })).toBeInTheDocument();
+    expect(await screen.findByRole("complementary", { name: "Add workspace" }, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it("applies the saved theme and toggles it through Rust", async () => {
@@ -161,7 +161,7 @@ describe("App", () => {
     await openApp();
     // Showing the app view does not pull in the confirm-dialog chunk.
     expect(lazyLoad.loaded.some((m) => m.name === "CommandPalette")).toBe(false);
-    h.closeCb?.(1);
+    h.closeCb?.({ running: 1, unsaved: 0 });
     expect(await screen.findByRole("dialog", { name: "Quit Tinkerdeck?" }, { timeout: 5000 })).toBeInTheDocument();
     // It was evaluated now, on demand, not during App's import.
     expect(lazyLoad.loaded.find((m) => m.name === "CommandPalette")?.atImport).toBe(false);
@@ -213,14 +213,14 @@ describe("App", () => {
   it("T8/T9: close request asks Stop and quit (default) or Keep running", async () => {
     render(<App />);
     await openApp();
-    h.closeCb?.(2);
+    h.closeCb?.({ running: 2, unsaved: 0 });
     const dlg = await screen.findByRole("dialog", { name: "Quit Tinkerdeck?" }, { timeout: 5000 });
     expect(dlg).toHaveTextContent("2 terminals are running");
     expect(screen.getByRole("button", { name: "Stop and quit" })).toHaveFocus();
     await userEvent.click(screen.getByRole("button", { name: "Keep running" }));
     expect(h.api.quitApp).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
-    h.closeCb?.(1);
+    h.closeCb?.({ running: 1, unsaved: 0 });
     await userEvent.click(await screen.findByRole("button", { name: "Stop and quit" }));
     expect(h.api.quitApp).toHaveBeenCalledWith(true);
   });

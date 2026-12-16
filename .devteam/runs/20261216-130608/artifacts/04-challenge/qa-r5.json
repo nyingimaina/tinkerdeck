@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-4",
+      "status": "open",
+      "evidence": "The R7 blank-strip test shown does not open a Git tab. It renders App, calls `await openWorkspace();`, then right-clicks `strip()` and chooses `Close all`: `await userEvent.click(within(menu).getByRole(\"menuitem\", { name: \"Close all\" }));` and only asserts `expect(workspaceTabs()).toHaveLength(0);`. Earlier in the same file the tab set after openWorkspace is `expect(workspaceTabs()).toEqual([\"t1\", \"t2\", \"console-a1\", \"browser:a1\"]);` — Browser, but no Git tab. The only mention of a Git/close-all flow in the excerpt is QA-4's own note that App.revision1.test.tsx:507 opens a Git tab and uses the Git tab's own menu, which is not shown changing to the blank-strip menu. So the edge case 'Choosing Close all from this menu with a Browser and a Git tab open closes both and all other tabs' still has no visible test from the blank-strip menu."
+    }
+  ]
+}

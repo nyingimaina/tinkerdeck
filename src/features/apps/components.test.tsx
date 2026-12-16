@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from "vitest";
 import { themeVars } from "../../themes/apply";
 import { BUILTIN_THEMES } from "../../themes/builtin";
 import { contrast } from "../../themes/colors";
-import { WorkspaceHeader } from "./WorkspaceHeader";
 import { Banner } from "./Banner";
 import { Dialog } from "./Dialog";
 import { EditPane } from "./EditPane";
@@ -45,37 +44,6 @@ describe("StatusDot", () => {
     const dot = screen.getByRole("img");
     expect(dot).toHaveAttribute("aria-label", "Workspace status: green");
     expect(dot.getAttribute("aria-label")).not.toMatch(/App status|Project status/);
-  });
-});
-
-describe("WorkspaceHeader", () => {
-  const base = { workspace: app, onStartAll: vi.fn(), onStopAll: vi.fn(), onEdit: vi.fn() };
-
-  it("shows Start all when nothing is up and calls the handler", async () => {
-    const onStartAll = vi.fn();
-    render(<WorkspaceHeader {...base} onStartAll={onStartAll} states={[st("stopped"), st("exited", { code: 0 })]} />);
-    await userEvent.click(screen.getByRole("button", { name: /Start all/ }));
-    expect(onStartAll).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("button", { name: /Stop all/ })).toBeNull();
-  });
-
-  it("shows Stop all when at least one terminal is up (including detached)", async () => {
-    const onStopAll = vi.fn();
-    render(<WorkspaceHeader {...base} onStopAll={onStopAll} states={[st("detached"), st("stopped")]} />);
-    await userEvent.click(screen.getByRole("button", { name: /Stop all/ }));
-    expect(onStopAll).toHaveBeenCalledOnce();
-  });
-
-  it("disables Start all when the workspace has no terminals", () => {
-    render(<WorkspaceHeader {...base} workspace={{ ...app, terminals: [] }} states={[]} />);
-    expect(screen.getByRole("button", { name: /Start all/ })).toBeDisabled();
-  });
-
-  it("R7: the header shows the workspace name unchanged and edits it as a workspace", () => {
-    render(<WorkspaceHeader {...base} workspace={{ ...app, name: "Shop App Project" }} states={[st("stopped")]} />);
-    expect(screen.getByRole("heading", { name: "Shop App Project", level: 2 })).toBeInTheDocument();
-    const edit = screen.getByRole("button", { name: "Edit Shop App Project" });
-    expect(edit).toHaveAttribute("title", "Edit this workspace");
   });
 });
 
@@ -131,9 +99,6 @@ describe("TabStrip", () => {
     selectedTerminalId: "t1",
     stateOf: () => state,
     onSelect: vi.fn(),
-    onStart: vi.fn(),
-    onStop: vi.fn(),
-    onRestart: vi.fn(),
   });
 
   it("only shows the app's terminals as tabs and marks the selected one", () => {
@@ -143,26 +108,10 @@ describe("TabStrip", () => {
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
   });
 
-  it.each([
-    ["stopped", { start: true, stop: false, restart: true }],
-    ["running", { start: false, stop: true, restart: true }],
-    ["detached", { start: false, stop: true, restart: true }],
-    ["stopping", { start: false, stop: false, restart: false }],
-    ["exited", { start: true, stop: false, restart: true }],
-  ])("enables only allowed actions in %s and never hides a button", (kind, want) => {
-    render(<TabStrip {...props(st(kind as TermState["kind"], kind === "exited" ? { code: 0 } : {}))} />);
-    expect(screen.getByRole("button", { name: /Start/ }).hasAttribute("disabled")).toBe(!want.start);
-    expect(screen.getByRole("button", { name: /Stop/ }).hasAttribute("disabled")).toBe(!want.stop);
-    expect(screen.getByRole("button", { name: /Restart/ }).hasAttribute("disabled")).toBe(!want.restart);
-  });
-
-  it("R11: a terminal marked non-executable keeps its own start, stop and restart controls", () => {
-    const mixed: AppDef = { ...app, terminals: [{ ...T("t1", "db"), executable: false }, T("t2", "api")] };
-    render(<TabStrip {...props(st("stopped"))} workspace={mixed} />);
-    expect(screen.getByRole("tab", { name: /db/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("button", { name: /Start/ })).toBeEnabled();
-    expect(screen.getByRole("button", { name: /Stop/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Restart/ })).toBeEnabled();
+  it("R2: the strip renders tabs only and keeps no action buttons of its own", () => {
+    render(<TabStrip {...props(st("stopped"))} />);
+    expect(screen.queryByRole("toolbar", { name: "Editor actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Start|Stop|Restart/ })).toBeNull();
   });
 });
 
@@ -180,9 +129,6 @@ describe("TabStrip: editor tabs live in the one workspace strip (R1, R4, R5)", (
         selectedTerminalId="t1"
         stateOf={() => st("stopped")}
         onSelect={onSelect}
-        onStart={vi.fn()}
-        onStop={vi.fn()}
-        onRestart={vi.fn()}
         onCloseEditor={onCloseEditor}
         {...over}
       />,
@@ -207,11 +153,10 @@ describe("TabStrip: editor tabs live in the one workspace strip (R1, R4, R5)", (
     expect(onSelect).toHaveBeenCalledTimes(1); // closing a tab did not also select it
   });
 
-  it("R1: the terminal actions are disabled while an editor tab is selected", () => {
+  it("R2: the strip itself renders no action buttons; the top bar owns the selected tab's actions", () => {
     setup({ editors, activeTabId: "e1" });
-    expect(screen.getByRole("button", { name: /Start/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Stop/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Restart/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Start|Stop|Restart/ })).toBeNull();
+    expect(screen.queryByRole("toolbar", { name: "Editor actions" })).toBeNull();
   });
 
   it("R5: the strip has no vertical owner pane and no group headings", () => {

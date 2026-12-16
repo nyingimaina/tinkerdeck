@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "src-tauri/src/lib.rs:211-226 now always calls api.prevent_close() and emits close-requested with features::window_close::close_requested(running, unsaved) instead of allowing the close when counts are zero, so the window always combines the payload with its live dirty tabs; src/App.quit.test.tsx 'typing just before a close still opens the prompt when the core reports no unsaved editors yet' and cargo test --test editor_unsaved (8 passed) confirm the prompt appears and the close goes through quit_app(false) only after the user answers."
+    },
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "src/App.tsx:1709-1722 now passes quit=null to ConfirmDialogs while editor.extensionPrompt !== null (quitShow && quitRequest && editor.extensionPrompt === null), unmounting the exit dialog underneath FileExtensionPrompt so the extension SidePane is topmost and Escape dismisses it; the new App.quit.test.tsx test 'R10/A1: Escape cancels the first-save extension prompt opened from the exit prompt without saving or exiting' passes, as do FileExtensionPrompt.test.tsx and App.revision2.test.tsx (41 tests passed)."
+    }
+  ]
+}

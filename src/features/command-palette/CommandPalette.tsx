@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Command } from "cmdk";
+import ZestButton from "jattac.libs.web.zest-button";
 import type { UpdatePhase } from "../../state/useUpdates";
 import { Dialog } from "../apps/Dialog";
 import { UpdateSettingsBlock } from "../updates/UpdateUI";
@@ -132,6 +133,26 @@ export function CommandPalette({ actions, onClose }: Props) {
   );
 }
 
+/** One unsaved editor file listed in the combined exit prompt (R10, A2). */
+export interface QuitUnsavedFile {
+  id: string;
+  title: string;
+}
+
+export interface QuitDialogState {
+  runningCount: number;
+  unsaved: readonly QuitUnsavedFile[];
+  onSave: (id: string) => void;
+  onDontSave: (id: string) => void;
+  onCancel: () => void;
+  onQuit: () => void;
+  onKeep: () => void;
+  /** The file whose save is in flight, so its row never asks twice. */
+  savingId?: string | null;
+  /** The last failed save, shown inside the exit prompt next to its file. */
+  saveError?: { id: string; message: string } | null;
+}
+
 export interface ConfirmDialogsProps {
   save: { count: number; onConfirm: () => void; onCancel: () => void } | null;
   deleteWorkspace: { name: string; onConfirm: () => void; onCancel: () => void } | null;
@@ -144,7 +165,7 @@ export interface ConfirmDialogsProps {
     onCancel: () => void;
   } | null;
   restore: { names: string; onStart: () => void; onDismiss: () => void } | null;
-  quit: { runningCount: number; onQuit: () => void; onKeep: () => void } | null;
+  quit: QuitDialogState | null;
 }
 
 /**
@@ -224,19 +245,68 @@ export function ConfirmDialogs({ save, deleteWorkspace, closeConsole, switchBran
         </Dialog>
       )}
 
-      {quit && (
-        <Dialog
-          card
-          title="Quit Tinkerdeck?"
-          actions={[
-            { label: "Stop and quit", kind: "primary", onClick: quit.onQuit },
-            { label: "Keep running", kind: "plain", onClick: quit.onKeep },
-          ]}
-        >
-          {quit.runningCount} terminal{quit.runningCount === 1 ? " is" : "s are"} running. Stop{" "}
-          {quit.runningCount === 1 ? "it" : "them"} and quit?
-        </Dialog>
-      )}
+      {quit &&
+        (quit.unsaved.length === 0 ? (
+          <Dialog
+            card
+            title="Quit Tinkerdeck?"
+            actions={[
+              { label: "Stop and quit", kind: "primary", onClick: quit.onQuit },
+              { label: "Keep running", kind: "plain", onClick: quit.onKeep },
+            ]}
+          >
+            {quit.runningCount} terminal{quit.runningCount === 1 ? " is" : "s are"} running. Stop{" "}
+            {quit.runningCount === 1 ? "it" : "them"} and quit?
+          </Dialog>
+        ) : (
+          <Dialog
+            card
+            title="Quit Tinkerdeck?"
+            actions={[{ label: "Cancel", kind: "plain", onClick: quit.onCancel }]}
+          >
+            <div className={styles.quit}>
+              {quit.runningCount > 0 && (
+                <p className={styles.quitRunning}>
+                  {quit.runningCount} terminal{quit.runningCount === 1 ? " is" : "s are"} running.{" "}
+                  {quit.runningCount === 1 ? "It" : "They"} will be stopped when you quit.
+                </p>
+              )}
+              <p className={styles.quitNote}>These files have unsaved changes:</p>
+              <ul className={styles.quitFiles} aria-label="Unsaved files">
+                {quit.unsaved.map((file) => (
+                  <li key={file.id} className={styles.quitFile} aria-label={file.title}>
+                    <span className={styles.quitName}>{file.title}</span>
+                    <span className={styles.quitChoices}>
+                      <ZestButton
+                        type="button"
+                        className={styles.quitChoice}
+                        disabled={quit.savingId === file.id}
+                        zest={{ buttonStyle: "outline", visualOptions: { size: "sm" }, semanticType: "save" }}
+                        onClick={() => quit.onSave(file.id)}
+                      >
+                        Save
+                      </ZestButton>
+                      <ZestButton
+                        type="button"
+                        className={styles.quitChoice}
+                        disabled={quit.savingId === file.id}
+                        zest={{ buttonStyle: "text", visualOptions: { size: "sm" }, semanticType: "cancel" }}
+                        onClick={() => quit.onDontSave(file.id)}
+                      >
+                        Don't save
+                      </ZestButton>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {quit.saveError && quit.unsaved.some((file) => file.id === quit.saveError?.id) && (
+                <p className={styles.quitError} role="alert">
+                  {quit.saveError.message}
+                </p>
+              )}
+            </div>
+          </Dialog>
+        ))}
     </>
   );
 }

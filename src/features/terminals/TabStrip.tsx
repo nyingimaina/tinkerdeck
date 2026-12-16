@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
 import ZestTabs from "jattac.libs.web.zest-tabs";
-import { canStart, canStop, type AppDef, type TermState } from "../../state/model";
-import { isConsoleId } from "../../state/console";
+import type { MouseEvent as ReactMouseEvent } from "react";
+import type { AppDef, TermState } from "../../state/model";
 import { BROWSER_TAB_LABEL } from "../browser/browserTab";
+import { GIT_TAB_LABEL } from "../git/gitTab";
 import { StatusDot } from "./StatusDot";
 import { TabCloseButton } from "./TabCloseButton";
 import styles from "./TabStrip.module.css";
@@ -20,9 +20,6 @@ interface Props {
   stateOf: (terminalId: string) => TermState;
   /** Called with a terminal id, `consoleTabId` for the Console, or an editor id (the parent decides). */
   onSelect: (tabId: string) => void;
-  onStart: () => void;
-  onStop: () => void;
-  onRestart: () => void;
   /** The Console tab group of this workspace. Omit to hide the Console tab. */
   consoleTabId?: string;
   /** State shown by the Console tab: the worst/most-alive of its instances. */
@@ -36,6 +33,11 @@ interface Props {
    * had, so every existing caller keeps its behaviour.
    */
   browserTabId?: string;
+  /**
+   * The workspace's one open Git tab id (R3). Omit it when the Git tab is closed, so a closed Git
+   * tab is not shown in the strip.
+   */
+  gitTabId?: string;
   /** Close an editor tab from the strip without selecting it first (R1, R4). */
   onCloseEditor?: (id: string) => void;
   /** Hide a terminal tab from the strip for the session; the shell keeps running (R1, R2, R5). */
@@ -45,11 +47,12 @@ interface Props {
   /** Terminal tabs hidden for this session, filtered out of the strip (R1, R5). */
   hiddenTerminalIds?: readonly string[];
   /**
-   * What the action slot offers while an editor tab is the selected tab: Save, Save as and
-   * Raw/Preview (R11). When omitted the terminal actions stay in place, so a strip with editor
-   * tabs still behaves as it always has.
+   * The workspace's visible tab order, e.g. by recency (R6). Ids not present are ignored and any
+   * tab missing from the list keeps its kind-grouped place, so existing callers keep their order.
    */
-  editorActions?: ReactNode;
+  order?: readonly string[];
+  /** Double-clicking blank strip space asks for the new-tab chooser (R8). */
+  onNewTab?: () => void;
 }
 
 /**
@@ -62,9 +65,6 @@ export function TabStrip({
   selectedTerminalId,
   stateOf,
   onSelect,
-  onStart,
-  onStop,
-  onRestart,
   consoleTabId,
   consoleState,
   editors = [],
@@ -74,14 +74,11 @@ export function TabStrip({
   onCloseTerminal,
   onCloseConsole,
   hiddenTerminalIds = [],
-  editorActions,
+  gitTabId,
+  order,
+  onNewTab,
 }: Props) {
   const hidden = new Set(hiddenTerminalIds);
-  const editorActive = !!activeTabId && editors.some((e) => e.id === activeTabId);
-  const browserActive = !!browserTabId && activeTabId === browserTabId;
-  const showEditorActions = editorActive && editorActions !== undefined;
-  const current = !editorActive && !browserActive && selectedTerminalId ? stateOf(selectedTerminalId) : null;
-  const onConsole = !editorActive && !browserActive && !!selectedTerminalId && isConsoleId(selectedTerminalId);
   const items = [
     ...workspace.terminals
       .filter((t) => !hidden.has(t.id))
@@ -134,32 +131,61 @@ export function TabStrip({
           },
         ]
       : []),
+    ...(gitTabId
+      ? [
+          {
+            value: gitTabId,
+            label: (
+              <span className={`${styles.label} ${styles.gitLabel}`} title="Git tools for this workspace">
+                <span className={styles.gitIcon} aria-hidden="true">
+                  ⎇
+                </span>
+                <span>{GIT_TAB_LABEL}</span>
+              </span>
+            ),
+          },
+        ]
+      : []),
   ];
-  const active = activeTabId ?? (onConsole && consoleTabId ? consoleTabId : (selectedTerminalId ?? ""));
+  const active = activeTabId ?? (selectedTerminalId ?? "");
+
+  const ordered = (() => {
+    if (!order) return items;
+    const byId = new Map(items.map((item) => [item.value, item]));
+    const seen = new Set<string>();
+    const out: typeof items = [];
+    for (const id of order) {
+      const item = byId.get(id);
+      if (item && !seen.has(id)) {
+        seen.add(id);
+        out.push(item);
+      }
+    }
+    for (const item of items) {
+      if (!seen.has(item.value)) {
+        seen.add(item.value);
+        out.push(item);
+      }
+    }
+    return out;
+  })();
+
+  const onDoubleClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (!onNewTab) return;
+    const target = e.target;
+    if (
+      target instanceof Element &&
+      target.closest('[role="tab"], button, input, select, textarea, a, [role="button"]')
+    ) {
+      return;
+    }
+    onNewTab();
+  };
 
   return (
-    <div className={styles.strip}>
+    <div className={styles.strip} onDoubleClick={onDoubleClick}>
       <div className={styles.tabs}>
-        {items.length > 0 && <ZestTabs id={`tabs-${workspace.id}`} items={items} activeValue={active} onChange={onSelect} />}
-      </div>
-      <div className={styles.actions}>
-        {showEditorActions ? (
-          <div className={styles.editorActions} role="toolbar" aria-label="Editor actions">
-            {editorActions}
-          </div>
-        ) : (
-          <>
-            <button onClick={onStart} disabled={!current || !canStart(current)}>
-              ▶ Start
-            </button>
-            <button onClick={onStop} disabled={!current || !canStop(current)}>
-              ■ Stop
-            </button>
-            <button onClick={onRestart} disabled={!current || !(canStart(current) || canStop(current))}>
-              ↻ Restart
-            </button>
-          </>
-        )}
+        {ordered.length > 0 && <ZestTabs id={`tabs-${workspace.id}`} items={ordered} activeValue={active} onChange={onSelect} />}
       </div>
     </div>
   );

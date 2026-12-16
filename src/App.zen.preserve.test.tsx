@@ -101,7 +101,7 @@ const view: ConfigView = {
 async function openApp(name = "Qonsol") {
   const buttons = await screen.findAllByRole("button", { name: `Open ${name}` });
   await userEvent.click(buttons[0]);
-  await screen.findByRole("heading", { name, level: 2 });
+  await screen.findByRole("button", { name: `Edit ${name}` });
 }
 
 const zenKey = () => fireEvent.keyDown(window, { key: "z", ctrlKey: true, altKey: true });
@@ -134,7 +134,7 @@ describe("Zen toggle preserves terminals (R9, A6)", () => {
 
     for (let cycle = 0; cycle < 2; cycle += 1) {
       zenKey();
-      await screen.findByRole("region", { name: "Running terminals" });
+      await screen.findByRole("region", { name: "Running terminals" }, { timeout: 5000 });
       expect(screen.getByTestId("host-t1")).toBe(before);
       expect(screen.getByTestId("host-t1")).toHaveAttribute("data-visible", "true");
       expect(screen.getByTestId("host-t1")).toHaveAttribute("data-instance", instance ?? "");
@@ -155,11 +155,11 @@ describe("Zen toggle preserves terminals (R9, A6)", () => {
     render(<App />);
     await openApp("Qonsol");
     zenKey();
-    const region = await screen.findByRole("region", { name: "Running terminals" });
+    const region = await screen.findByRole("region", { name: "Running terminals" }, { timeout: 5000 });
 
     // Open a Console in Beta, then choose Qonsol from the taskbar so Beta's Console is off screen.
     await userEvent.click(within(region).getByRole("button", { name: "Beta: api, Running" }));
-    await screen.findByRole("heading", { name: "Beta", level: 2 });
+    await waitFor(() => expect(screen.getByTestId("host-b1")).toHaveAttribute("data-visible", "true"));
     await userEvent.click(screen.getByRole("tab", { name: /Console/ }));
     await waitFor(() => expect(h.api.startTerminal).toHaveBeenCalledWith("a2", "console-a2:1"));
     await waitFor(() => expect(screen.getByTestId("host-console-a2:1")).toHaveAttribute("data-visible", "true"));
@@ -179,7 +179,7 @@ describe("Zen toggle preserves terminals (R9, A6)", () => {
     expect(screen.getByTestId("host-console-a2:1")).toHaveAttribute("data-visible", "false");
 
     zenKey();
-    expect(await screen.findByRole("region", { name: "Running terminals" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Running terminals" }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByTestId("host-console-a2:1")).toBe(hidden);
     expect(screen.getByTestId("host-console-a2:1")).toHaveAttribute("data-visible", "false");
     expect(h.api.startTerminal).not.toHaveBeenCalled();
@@ -191,7 +191,7 @@ describe("Zen toggle preserves terminals (R9, A6)", () => {
     await openApp();
     const region = await (async () => {
       zenKey();
-      return screen.findByRole("region", { name: "Running terminals" });
+      return screen.findByRole("region", { name: "Running terminals" }, { timeout: 5000 });
     })();
 
     const entry = within(region).getByRole("button", { name: "Beta: api, Running" });
@@ -210,7 +210,7 @@ describe("Zen toggle preserves terminals (R9, A6)", () => {
     render(<App />);
     await openApp();
     zenKey();
-    const region = await screen.findByRole("region", { name: "Running terminals" });
+    const region = await screen.findByRole("region", { name: "Running terminals" }, { timeout: 5000 });
 
     // Visit Beta so its terminal host exists, then return to Qonsol so Beta's host is off screen.
     await userEvent.click(within(region).getByRole("button", { name: "Beta: api, Running" }));

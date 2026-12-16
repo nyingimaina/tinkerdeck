@@ -122,13 +122,13 @@ const emit = (next: BrowserState) =>
 async function openWorkspace(name: string, user = userEvent.setup()) {
   const buttons = await screen.findAllByRole("button", { name: `Open ${name}` });
   await user.click(buttons[0]);
-  await screen.findByRole("heading", { name, level: 2 });
+  await screen.findByRole("button", { name: `Edit ${name}` });
 }
 
 async function switchWorkspace(name: string) {
   const nav = screen.getByRole("navigation", { name: "Workspaces" });
   await userEvent.click(within(nav).getByRole("button", { name: new RegExp(`^${name}\\b`) }));
-  await screen.findByRole("heading", { name, level: 2 });
+  await screen.findByRole("button", { name: `Edit ${name}` });
 }
 
 async function openBrowserTab() {
@@ -256,6 +256,34 @@ describe("workspace browser wiring", () => {
     expect(h.browser.open).toHaveBeenCalledTimes(1);
   });
 
+  it("R8: the new-tab chooser hides the native pane while open and shows it unchanged when closed", async () => {
+    render(<App />);
+    await openWorkspace("Qonsol");
+    await openBrowserTab();
+    emit(stateOf("a1", { url: "https://example.com/", live: true }));
+    await waitFor(() => expect(h.browser.setVisible).toHaveBeenCalledWith("a1", true));
+    h.browser.setVisible.mockClear();
+
+    const strip = document.querySelector<HTMLElement>('[class*="_strip_"]');
+    if (!strip) throw new Error("tab strip not found");
+    fireEvent.dblClick(strip);
+    await screen.findByRole("button", { name: "Close new tab" });
+    await waitFor(() => expect(h.browser.setVisible).toHaveBeenCalledWith("a1", false));
+    expect(h.browser.offload).not.toHaveBeenCalled();
+    expect(h.browser.navigate).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Address bar")).toHaveValue("https://example.com/");
+
+    h.browser.setVisible.mockClear();
+    await userEvent.click(screen.getByRole("button", { name: "Close new tab" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Close new tab" })).toBeNull());
+    await waitFor(() => expect(h.browser.setVisible).toHaveBeenCalledWith("a1", true));
+    expect(h.browser.setVisible).not.toHaveBeenCalledWith("a1", false);
+    expect(h.browser.offload).not.toHaveBeenCalled();
+    expect(h.browser.open).toHaveBeenCalledTimes(1);
+    expect(h.browser.navigate).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Address bar")).toHaveValue("https://example.com/");
+  });
+
   it("R2: leaving a workspace starts the grace delay instead of tearing the page down at once", async () => {
     render(<App />);
     await openWorkspace("Qonsol");
@@ -295,7 +323,7 @@ describe("workspace browser wiring", () => {
       expect(alertSpy).not.toHaveBeenCalled();
       expect(confirmSpy).not.toHaveBeenCalled();
       // The workspace the developer moved to is untouched and usable.
-      expect(screen.getByRole("heading", { name: "Beta", level: 2 })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Edit Beta" })).toBeInTheDocument();
     } finally {
       alertSpy.mockRestore();
       confirmSpy.mockRestore();
@@ -326,7 +354,7 @@ describe("workspace browser wiring", () => {
     expect(h.api.stopAll).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
     // B's terminals stay live and its workspace stays usable.
-    expect(screen.getByRole("heading", { name: "Beta", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Beta" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("host-b1")).toHaveAttribute("data-visible", "true"));
   });
 

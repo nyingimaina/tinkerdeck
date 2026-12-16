@@ -62,28 +62,6 @@ export function selectedWorkspaceTab({
   return selectedTerminalId ?? null;
 }
 
-export interface WorkspaceTabOrderParts {
-  terminalIds: readonly string[];
-  consoleTabId?: string;
-  editorIds: readonly string[];
-  browserTabId?: string;
-}
-
-/** The workspace strip's tabs in display order: terminals, Console, editors, Browser (R1, R3). */
-export function workspaceTabOrder({
-  terminalIds,
-  consoleTabId,
-  editorIds,
-  browserTabId,
-}: WorkspaceTabOrderParts): string[] {
-  return [
-    ...terminalIds,
-    ...(consoleTabId ? [consoleTabId] : []),
-    ...editorIds,
-    ...(browserTabId ? [browserTabId] : []),
-  ];
-}
-
 /**
  * Which tab the strip selects after closing tabs: the selected tab stays unless it closed, then the
  * nearest remaining tab to its right, then to its left, else none (R1, R3, A2).

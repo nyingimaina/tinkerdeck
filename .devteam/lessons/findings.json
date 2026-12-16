@@ -58,14 +58,15 @@
     },
     {
       "rule": "A2",
-      "count": 4,
+      "count": 6,
       "runs": [
         "20261127-102350",
         "20261128-090131",
         "20261130-155840",
-        "20261208-124426"
+        "20261208-124426",
+        "20261216-130608"
       ],
-      "lastDescription": "A2 acceptance 2 (deleting a workspace through the existing delete flow removes its browser record and destroys a live webview) has no test: removing the forgetWorkspace call from handleDelete would leave every test green and leak the hidden",
+      "lastDescription": "A2 acceptance requires the window to flush pending snapshots before exiting when neither terminals nor unsaved editors block the close; that flush is unproven by a test.",
       "lastFile": "src/App.tsx"
     },
     {
@@ -127,18 +128,19 @@
     },
     {
       "rule": "USR-001",
-      "count": 2,
+      "count": 3,
       "runs": [
-        "20261208-124426"
+        "20261208-124426",
+        "20261216-103445"
       ],
-      "lastDescription": "A7 / USR-001 is still unproven: the chrome test accepts native input/button elements, and no test asserts the Zest textbox and button packages are declared. A7 acceptance 1 (no native input or button) and acceptance 2 (package.json/package-",
-      "lastFile": "src/features/browser/WorkspaceBrowser.test.tsx"
+      "lastDescription": "New frontend controls bypass the mandated jattac component packages even though zest-button and zest-textbox are installed and already used for new UI in this app.",
+      "lastFile": "src/features/terminals/NewTabChooser.tsx"
     }
   ],
   "files": [
     {
       "path": "src/App.tsx",
-      "count": 19,
+      "count": 23,
       "runs": [
         "20261125-153618",
         "20261125-202512",
@@ -148,9 +150,10 @@
         "20261202-043047",
         "20261208-124426",
         "20261214-120610",
-        "20261214-233456"
+        "20261214-233456",
+        "20261216-130608"
       ],
-      "lastDescription": "Removing the Console tab when it is the only open tab leaves a blank workspace rather than the required \u0027No tabs open\u0027 note with a Reopen Console button; no test covers this edge case. Note the requirement tags the note as (R7), but it is e",
+      "lastDescription": "A2 acceptance requires the window to flush pending snapshots before exiting when neither terminals nor unsaved editors block the close; that flush is unproven by a test.",
       "lastRule": "A2"
     },
     {
@@ -655,12 +658,13 @@
     },
     {
       "path": "src-tauri/src/lib.rs",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261203-120656"
+        "20261203-120656",
+        "20261216-130608"
       ],
-      "lastDescription": "R12 background/not-delayed finish is untested, and the toast is attempted before the state event is forwarded.",
-      "lastRule": ""
+      "lastDescription": "Closing the window within 800ms of typing in an editor while no terminal is running bypasses the quit decision: the core reads a stale Store dirty flag and allows the close instead of preventing it and emitting close-requested, so the unsav",
+      "lastRule": "A2"
     },
     {
       "path": "src/features/terminals/TerminalHost.tsx",
@@ -818,6 +822,60 @@
       ],
       "lastDescription": "The openApp calm-start fallback requirement has no test that can fail when the fallback is broken; the visible selection asserted comes from the launcher\u0027s selectedTerminalId filter, not from openApp choosing a visible terminal. Prove openA",
       "lastRule": ""
+    },
+    {
+      "path": "src/features/terminals/TabStrip.test.tsx",
+      "count": 1,
+      "runs": [
+        "20261216-064301"
+      ],
+      "lastDescription": "R2 acceptance 4 and the edge case \u0027Removing the workspace header and Git bar rows must free their full height including spacing; a leftover wrapper row or margin fails the space requirement\u0027 have no test proving the tab-strip action row is ",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/terminals/NewTabChooser.tsx",
+      "count": 1,
+      "runs": [
+        "20261216-103445"
+      ],
+      "lastDescription": "New frontend controls bypass the mandated jattac component packages even though zest-button and zest-textbox are installed and already used for new UI in this app.",
+      "lastRule": "USR-001"
+    },
+    {
+      "path": "src/App.revision2.test.tsx",
+      "count": 3,
+      "runs": [
+        "20261216-130608"
+      ],
+      "lastDescription": "R6\u0027s listed edge cases and the recency-order close semantics are not covered by tests that would fail if touchRecency, pruning or hidden-tab filtering were broken.",
+      "lastRule": ""
+    },
+    {
+      "path": "src/state/useEditor.characterization.test.tsx",
+      "count": 1,
+      "runs": [
+        "20261216-130608"
+      ],
+      "lastDescription": "R10 acceptance says a new document\u0027s typed text persists after closing and reopening its tab; only generic named-file close/restore and open-store relaunch are tested, so an untitled close/reopen regression would pass.",
+      "lastRule": ""
+    },
+    {
+      "path": "src/App.quit.test.tsx",
+      "count": 1,
+      "runs": [
+        "20261216-130608"
+      ],
+      "lastDescription": "R10 edge case \u0027Cancelling the exit prompt keeps the app open with the unsaved files and running terminals unchanged\u0027 is only tested for the no-running-terminal case.",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/terminals/TabContextMenu.tsx",
+      "count": 1,
+      "runs": [
+        "20261216-130608"
+      ],
+      "lastDescription": "R7 acceptance line \u0027The system browser\u0027s native context menu does not replace this menu on the blank strip\u0027 has no test; removing native-menu suppression on the blank strip would not fail any test.",
+      "lastRule": ""
     }
   ],
   "absorbed": [
@@ -861,7 +919,11 @@
     "20261214-080036",
     "20261214-120610",
     "20261214-233456",
-    "20261215-061831"
+    "20261215-061831",
+    "20261215-074555",
+    "20261216-064301",
+    "20261216-103445",
+    "20261216-130608"
   ],
   "promotionAsked": {}
 }

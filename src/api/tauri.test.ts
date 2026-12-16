@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invoke, open } = vi.hoisted(() => ({ invoke: vi.fn(), open: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+const { invoke, open, listen } = vi.hoisted(() => ({ invoke: vi.fn(), open: vi.fn(), listen: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class {} }));
+vi.mock("@tauri-apps/api/event", () => ({ listen }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open }));
 
-import { api, pickExecutable } from "./tauri";
+import { api, onCloseRequested, pickExecutable } from "./tauri";
 
 beforeEach(() => {
   invoke.mockReset();
   open.mockReset();
+  listen.mockReset();
 });
 
 describe("Hakiri executable wrappers (R7)", () => {  it("R7 saves a chosen location through set_hakiri_executable with its path", async () => {
@@ -144,5 +146,26 @@ describe("Conflict proposal wrappers (R7)", () => {
       force: false,
     });
     expect(answer.status).toBe("applied");
+  });
+});
+
+describe("Close request payload wrapper (R10, A2)", () => {
+  it("R10/A2: onCloseRequested listens for close-requested and forwards both running and unsaved counts", async () => {
+    const captured: { cb: ((e: { payload: { running: number; unsaved: number } }) => void) | null } = { cb: null };
+    const off = vi.fn();
+    listen.mockImplementation(async (event: string, cb: (e: { payload: { running: number; unsaved: number } }) => void) => {
+      expect(event).toBe("close-requested");
+      captured.cb = cb;
+      return off;
+    });
+    const seen: Array<{ running: number; unsaved: number }> = [];
+
+    const unlisten = await onCloseRequested((p) => seen.push(p));
+    captured.cb?.({ payload: { running: 2, unsaved: 3 } });
+
+    expect(seen).toEqual([{ running: 2, unsaved: 3 }]);
+    expect(off).not.toHaveBeenCalled();
+    unlisten();
+    expect(off).toHaveBeenCalledTimes(1);
   });
 });

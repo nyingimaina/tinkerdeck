@@ -1,0 +1,6 @@
+{
+  "ruling": "escalate",
+  "reason": "Both requested files are shared build/test configuration that every feature and test in the app depends on, not files belonging to the workspace top-bar/Git-tab feature the design covers, so the scope rule forbids me from allowing them myself. They also change how the whole suite is collected and timed, which is a project-wide decision rather than a feature-level one.",
+  "whyNotAutomatic": "The app's test command picks up an old leftover copy of the test suite inside the project's internal records folder (.devteam), and that stale copy expects an older version number, so it fails no matter what the feature code does. One requested change makes the test runner ignore that internal folder, which is a safe and sensible fix; the other makes the shared test setup wait longer for slow screens to appear, which affects every test in the app and could hide genuinely slow or broken tests. Because these are shared settings used by the whole app and not by this feature alone, I can't approve them myself. I recommend allowing only the test-runner exclusion of the internal .devteam folder; the developer has already fixed the specific flaky tests that needed more time, so the global timeout increase is not needed.",
+  "recommended": "allow"
+}

@@ -1,0 +1,292 @@
+{
+  "summary": "This is revision 2 of 2 of a larger feature (R6 to R10). This change fixes the Git tree context menus being hidden behind the shared side pane, reclaims vertical workspace space by moving the workspace bar and tab-strip action controls into the top bar (using the workspace name there), and turns Git into a wide workspace tab opened from a top-bar Git button with the current branch shown as a clickable footer link. The workspace tab strip also gains per-tab and blank-area context menus whose close actions cover every tab kind including Browser and Git, a single recency order across all tab kinds, and a new-tab chooser opened by double-clicking blank strip space or Ctrl\u002BT that can open a Terminal (after asking which installed shell, saved in the workspace), an Editor (a persistent unsaved text file that prompts for an extension on first save and is included in a combined save/don\u0027t-save exit prompt), Console, Browser or Git. It is for the single local developer using Tinkerdeck on their own Windows PC.",
+  "requirements": [
+    {
+      "id": "R6",
+      "text": "The workspace tab strip keeps all tabs of every kind in one order by most recent activation, with the most recently opened or selected tab at the leftmost position. Window.",
+      "acceptance": [
+        "Opening a new tab of any kind (terminal, Console, editor, Browser or Git) places it at the leftmost position in the strip.",
+        "Clicking/selecting a tab moves that tab to the leftmost position in the strip.",
+        "One ordering spans terminal, Console, editor, Browser and Git tabs rather than grouping tabs by kind.",
+        "Close to the left, Close to the right, Close all and the tab selected after a close follow the visible recency order; closing a tab leaves the relative order of the remaining tabs unchanged.",
+        "The order is kept per workspace so switching workspaces shows that workspace\u0027s own order."
+      ],
+      "rationale": "The developer wants tabs ordered by recency of opening or clicking so the tab being worked with is always at the left of the strip, instead of being forced into kind groups.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Selecting the tab that is already selected does not reorder anything, reload it or change its running state.",
+        "Reopening a closed Git or Console tab treats it as a newly opened tab and places it leftmost.",
+        "With zero or one tab open there is nothing to reorder and the strip behaves normally.",
+        "Tabs hidden for the session are not shown in the strip order and do not affect the visible ordering of the remaining tabs."
+      ],
+      "pitfalls": [
+        "Keeping the existing kind-grouped ordering (terminals, Console, editors, Browser) contradicts the single recency order.",
+        "Existing tests that pin the kind-grouped tab order or the old close/selection order must be updated to the recency order rather than left unable to detect regressions.",
+        "Moving a tab when clicked must not reopen it, change its identity, or move it to another workspace."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "workspace tab order",
+          "attribute": "sort",
+          "op": "equals",
+          "value": "most recently activated first (leftmost), across all tab kinds",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Right-clicking blank space in the workspace tab strip opens a tab-strip context menu with only Close all and Reopen Console; right-clicking blank space does not select a tab or change the current selection. Window.",
+      "acceptance": [
+        "Right-clicking blank space in the tab strip shows a context menu with Close all and Reopen Console and no per-tab items (no Copy tab name, Close, Close others, Close to the left or Close to the right).",
+        "Close all from this menu closes every open tab, including Browser and Git tabs, leaving the strip empty; it is disabled when there are no tabs.",
+        "Reopen Console from this menu opens or restores the Console tab.",
+        "Right-clicking blank space does not change which tab is selected, and the menu opens even when the strip has no tabs.",
+        "The system browser\u0027s native context menu does not replace this menu on the blank strip."
+      ],
+      "rationale": "Right-clicking the empty part of the strip previously did nothing; the developer asked for a strip menu there with only the actions that make sense without a clicked tab.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "With no tabs open, right-clicking blank space still opens the menu, Close all is disabled and Reopen Console works.",
+        "With tabs open and one selected, right-clicking blank space closes nothing and keeps the selection until an item is chosen.",
+        "Choosing Close all from this menu with a Browser and a Git tab open closes both and all other tabs."
+      ],
+      "pitfalls": [
+        "Continuing to suppress right-clicks that do not land on a tab would leave blank-space right-click doing nothing.",
+        "Showing the full per-tab menu when no tab was clicked would offer actions with no target.",
+        "Close all from this menu must use the same all-tab logic as R5 so Browser and Git tabs are not left behind."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "blank tab strip context menu",
+          "attribute": "items",
+          "op": "equals",
+          "value": "Close all and Reopen Console",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Double-clicking the blank part of the workspace tab strip, or pressing Ctrl\u002BT while in a workspace view, opens a non-blocking side-pane new-tab chooser listing the tab types that can be opened\u2014Terminal, Editor, Console, Browser and Git\u2014and choosing one opens or selects that tab. Window and core shortcut registry.",
+      "acceptance": [
+        "Double-clicking blank space in the tab strip opens a non-blocking side-pane chooser listing Terminal, Editor, Console, Browser and Git.",
+        "Double-clicking a tab, a tab close button, or any control in the strip does not open the chooser.",
+        "Pressing Ctrl\u002BT in a workspace view opens the same chooser; Ctrl\u002BT is registered in the shared app shortcut list and is handed back by a focused terminal shell so it opens the chooser instead of reaching the shell.",
+        "Clicking Console or Browser opens/selects its existing workspace tab; clicking Git opens/selects the Git tab; Terminal and Editor behave as R9 and R10 describe.",
+        "The chooser closes with its Close control and Escape like other side-pane panels, and while it is open the native browser view is hidden and returns unchanged once the chooser closes.",
+        "Ctrl\u002BT does not conflict with the editor\u0027s existing Ctrl\u002BS, Ctrl\u002BN, Ctrl\u002BO or Ctrl\u002BW shortcuts."
+      ],
+      "rationale": "The developer asked for a direct way to create a tab by picking its type from the empty tab strip or Ctrl\u002BT, alongside the existing per-kind open paths.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "With no tabs open, double-clicking the blank strip still opens the chooser.",
+        "Opening the chooser while a tab is selected does not change the selection until an option is chosen; dismissing it leaves the selection unchanged.",
+        "Opening the chooser while it is already open does not open a second one.",
+        "On Home or the global editor view (no workspace), Ctrl\u002BT does nothing and no chooser opens."
+      ],
+      "pitfalls": [
+        "Treating a double-click on a tab or control as a blank-strip double-click would open the chooser unexpectedly.",
+        "Forgetting to include the chooser in the native browser-obscured calculation lets the browser view paint over the chooser.",
+        "Adding Ctrl\u002BT must not remove the existing shortcuts or break terminal pass-through for other keys; tests pinning the shortcut list, its length and terminal shortcut behaviour must be updated."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-002",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "new-tab chooser",
+          "attribute": "tab types offered",
+          "op": "equals",
+          "value": "Terminal, Editor, Console, Browser and Git",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "new-tab chooser",
+          "attribute": "shortcut",
+          "op": "equals",
+          "value": "Ctrl\u002BT in a workspace view",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Choosing Terminal in the new-tab chooser asks the user which kind of terminal to open from the installed shells detected by the core, then opens a new terminal tab of that kind running in the workspace root folder; the new terminal is saved in the workspace\u0027s terminal list so it is remembered and restored after an app restart. Window and core.",
+      "acceptance": [
+        "Choosing Terminal in the chooser opens a shell picker listing the installed shells detected by the core (Windows PowerShell, PowerShell 7, Command Prompt, Git Bash, WSL, as available), and no terminal opens until one is chosen.",
+        "After the user picks an installed shell, a new terminal tab of that kind opens as a new selected tab (leftmost by R6), even when other terminals are already open, and starts in the workspace\u0027s root folder.",
+        "The new terminal is added to the workspace\u0027s saved terminal list so after restarting the app the terminal tab exists again with the same name and shell and starts in the workspace root.",
+        "Cancelling or dismissing the shell picker opens no terminal tab and leaves selection unchanged.",
+        "If no installed shell is available, the picker says so and no terminal opens."
+      ],
+      "rationale": "The developer wants a new terminal from the chooser to run in the workspace without pre-configuring it, and decided that the terminal is remembered in the workspace rather than lasting only for the session.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Choosing the same shell twice opens two separate terminal tabs with distinct names/identities.",
+        "A newly created terminal has the same start/stop/restart/edit lifecycle as terminals saved through the workspace editor, including appearing in the workspace configuration.",
+        "The working directory is always the workspace root folder, not the app\u0027s launch directory or another terminal\u0027s folder.",
+        "When only one shell is installed it is still presented as the choice rather than opening a terminal without asking."
+      ],
+      "pitfalls": [
+        "Do not make the terminal session-only: the builder decided it must be saved in the workspace configuration and restored after restart.",
+        "Do not silently pick a default shell and skip the terminal-kind choice.",
+        "Do not start the terminal in the app\u0027s current directory or in a subfolder instead of the workspace root."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-002",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "terminal opened from new-tab chooser",
+          "attribute": "working directory",
+          "op": "equals",
+          "value": "workspace root folder",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "terminal opened from new-tab chooser",
+          "attribute": "persistence",
+          "op": "equals",
+          "value": "saved in the workspace terminal list and restored after app restart",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "terminal kind picker",
+          "attribute": "choices",
+          "op": "must",
+          "value": "list only the installed shells detected by the core",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Choosing Editor in the new-tab chooser opens a new unsaved (\u0027new N\u0027) text document in an editor tab and selects it; the document persists across closing and reopening its tab and across app restarts until saved or discarded, asks for a file extension on its first save, and is included in one combined exit prompt listing each unsaved file with Save or Don\u0027t save. Window and core.",
+      "acceptance": [
+        "Choosing Editor creates a new untitled text document using the existing \u0027new N\u0027 document flow, opens it in a new editor tab and selects it, with no saved location on disk yet.",
+        "Text typed into the new document is retained after closing its tab and reopening it, and after quitting and restarting the app while it is still unsaved.",
+        "On the first save of the untitled document, the app asks for the file extension before opening the OS save dialog, offering the known extensions from the fileKinds table and allowing a custom extension; the chosen extension becomes part of the default file name in the save dialog (for example \u0027new 1.md\u0027).",
+        "A blank or malformed extension blocks Save and shows an inline message; dismissing the extension prompt cancels the save without opening the save dialog and without losing the document.",
+        "After an untitled document has been saved once, later saves of that named file do not ask for an extension.",
+        "When quitting with unsaved files, one combined exit prompt lists each unsaved file with Save or Don\u0027t save (alongside the running-terminals warning if any) and a Cancel choice; choosing Don\u0027t save leaves the persisted snapshot recoverable on the next launch and the app still exits; choosing Save saves that file (asking for an extension on a first save); Cancel leaves the app open with everything unchanged."
+      ],
+      "rationale": "The developer described the Editor choice as creating a persistent unsaved text file that prompts for an extension on first save and asks to be saved on exit while still letting the user leave it unsaved.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Two new documents created in a row get distinct names (\u0027new 1\u0027, \u0027new 2\u0027) and each appears separately in the combined exit prompt with its own Save or Don\u0027t save choice.",
+        "Leaving an unsaved file unsaved on exit and relaunching brings it back with its typed content.",
+        "Cancelling the exit prompt keeps the app open with the unsaved files and running terminals unchanged.",
+        "A failed save shows an error, keeps the document unsaved with its content intact, and does not mark it saved.",
+        "Multiple unsaved files plus running terminals are handled in one prompt rather than one prompt per file."
+      ],
+      "pitfalls": [
+        "Introducing a separate unsaved-document store instead of reusing the existing newDoc/snapshot/bin persistence would duplicate or lose state.",
+        "The first-save extension prompt must appear before the OS save dialog, and the save dialog\u0027s default name must carry the chosen extension rather than the extensionless title.",
+        "The current close flow only counts running terminals; unsaved editor documents must be included in the close decision so they are not closed silently.",
+        "A blank or malformed extension must not silently fall through to saving without an extension."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "untitled editor document",
+          "attribute": "first-save extension prompt",
+          "op": "must",
+          "value": "ask before the OS save dialog, accepting a known fileKinds extension or a custom one",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "exit prompt with unsaved files",
+          "attribute": "choices per unsaved file",
+          "op": "equals",
+          "value": "Save or Don\u0027t save",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "text": "File extension validation and known-extension catalog. The first-save prompt must reject blank or malformed extensions before the OS save dialog and offer the extensions the editor already knows.",
+      "acceptance": [
+        "A blank extension, a bare dot, spaces, dots or path separators are rejected with an inline message and no OS save dialog opens.",
+        "A known extension from the fileKinds table or a valid custom extension is accepted and becomes the default save name new 1.\u003Cext\u003E.",
+        "The offered known extensions are exported from the existing fileKinds table rather than a second list."
+      ],
+      "rationale": "The first-save prompt must reject blank or malformed extensions before the OS save dialog and offer the extensions the editor already knows.",
+      "derivedFrom": "R10",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Unsaved-editor count in the close decision and close-requested payload. The quit prompt must appear even when no terminal is running but an editor document has unsaved text.",
+      "acceptance": [
+        "The new Rust editor feature adapter reports how many open editor entries are dirty from the existing Store snapshot without changing them or the file store.",
+        "Closing the window while terminals or unsaved editors exist prevents the close and emits close-requested carrying both running and unsaved counts.",
+        "The window combines that payload with its live dirty editor tabs and, when neither exists, flushes pending snapshots and exits without a prompt."
+      ],
+      "rationale": "The quit prompt must appear even when no terminal is running but an editor document has unsaved text.",
+      "derivedFrom": "R10",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "Unique valid workspace terminal generated for the chooser. The terminal created from the chooser must pass existing workspace validation and be restored with the same name and shell after restart.",
+      "acceptance": [
+        "A terminal created for a chosen shell has a non-empty unique name of at most 40 characters, cwd \u0027.\u0027, empty command, the chosen shell id and executable true.",
+        "The updated workspace list passes existing core validation and is saved through the existing save_workspaces command before the new terminal is started.",
+        "The saved terminal keeps the chosen shell and workspace-root cwd when the workspace is reloaded."
+      ],
+      "rationale": "The terminal created from the chooser must pass existing workspace validation and be restored with the same name and shell after restart.",
+      "derivedFrom": "R9",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

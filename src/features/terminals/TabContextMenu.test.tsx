@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -177,5 +177,112 @@ describe("TabContextMenu (R3, A3)", () => {
       clientY: 1,
     });
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+function BlankHarness({
+  onSelectTab,
+  blankItems,
+}: {
+  onSelectTab?: (id: string) => void;
+  blankItems?: TabMenuItem[];
+}) {
+  const [selected, setSelected] = useState("t1");
+  return (
+    <TabContextMenu
+      label="Tab actions"
+      resolveTarget={(id) => ({ kind: "terminal", id })}
+      itemsFor={(t) => [{ id: "close", label: `Close ${t.id}`, disabled: false, onSelect: vi.fn() }]}
+      blankItems={blankItems}
+    >
+      <div className="strip-body">
+        <div
+          role="tab"
+          data-value="t1"
+          aria-selected={selected === "t1"}
+          tabIndex={selected === "t1" ? 0 : -1}
+          onClick={() => {
+            setSelected("t1");
+            onSelectTab?.("t1");
+          }}
+        >
+          api
+        </div>
+        <div
+          role="tab"
+          data-value="t2"
+          aria-selected={selected === "t2"}
+          tabIndex={selected === "t2" ? 0 : -1}
+          onClick={() => {
+            setSelected("t2");
+            onSelectTab?.("t2");
+          }}
+        >
+          worker
+        </div>
+        <div data-testid="blank-strip" />
+      </div>
+    </TabContextMenu>
+  );
+}
+
+describe("TabContextMenu blank strip menu (R7)", () => {
+  it("R7: right-clicking blank space shows only the supplied blank items without selecting a tab", async () => {
+    const onSelectTab = vi.fn();
+    const closeAll = vi.fn();
+    const reopen = vi.fn();
+    render(
+      <BlankHarness
+        onSelectTab={onSelectTab}
+        blankItems={[
+          { id: "closeAll", label: "Close all", disabled: false, onSelect: closeAll },
+          { id: "reopenConsole", label: "Reopen Console", disabled: false, onSelect: reopen },
+        ]}
+      />,
+    );
+    const t1 = screen.getByRole("tab", { name: "api" });
+    fireEvent.contextMenu(screen.getByTestId("blank-strip"), { clientX: 24, clientY: 24 });
+
+    const menu = await screen.findByRole("menu", { name: "Tab actions" });
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Close all",
+      "Reopen Console",
+    ]);
+    expect(t1).toHaveAttribute("aria-selected", "true");
+    expect(onSelectTab).not.toHaveBeenCalled();
+
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Close all" }));
+    expect(closeAll).toHaveBeenCalledTimes(1);
+    expect(reopen).not.toHaveBeenCalled();
+  });
+
+  it("R7: right-clicking blank strip space suppresses the native context menu and opens the blank menu", async () => {
+    render(
+      <BlankHarness
+        blankItems={[{ id: "closeAll", label: "Close all", disabled: false, onSelect: vi.fn() }]}
+      />,
+    );
+    const blank = screen.getByTestId("blank-strip");
+    const event = createEvent.contextMenu(blank, { clientX: 24, clientY: 24 });
+    expect(event.defaultPrevented).toBe(false);
+    fireEvent(blank, event);
+    expect(event.defaultPrevented).toBe(true);
+    const menu = await screen.findByRole("menu", { name: "Tab actions" });
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Close all"]);
+  });
+
+  it("R7: Escape dismisses the blank menu and leaves focus on the previously focused tab", async () => {
+    render(
+      <BlankHarness
+        blankItems={[{ id: "closeAll", label: "Close all", disabled: true, onSelect: vi.fn() }]}
+      />,
+    );
+    const t1 = screen.getByRole("tab", { name: "api" });
+    t1.focus();
+    fireEvent.contextMenu(screen.getByTestId("blank-strip"), { clientX: 24, clientY: 24 });
+    expect(await screen.findByRole("menu", { name: "Tab actions" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(t1).toHaveFocus();
   });
 });

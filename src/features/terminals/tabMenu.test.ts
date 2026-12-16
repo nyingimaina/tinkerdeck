@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { TermState } from "../../state/model";
 import {
   SHARED_TAB_MENU_ITEMS,
+  blankTabMenuItems,
   tabMenuItems,
   type TabEditorInfo,
   type TabMenuActions,
@@ -212,5 +213,33 @@ describe("tabMenuItems kind-specific items (R3)", () => {
     expect(middle.find((i) => i.id === "closeOthers")?.disabled).toBe(false);
     expect(middle.find((i) => i.id === "closeToLeft")?.disabled).toBe(false);
     expect(middle.find((i) => i.id === "closeToRight")?.disabled).toBe(false);
+  });
+});
+
+describe("blankTabMenuItems: the blank-strip menu (R7)", () => {
+  it("R7: offers only Close all and Reopen Console, with no per-tab items", () => {
+    const items = blankTabMenuItems(ctx({ tabs: ["t1", "t2"] }));
+    expect(items.map((i) => i.label)).toEqual(["Close all", "Reopen Console"]);
+    expect(items.map((i) => i.id)).toEqual(["closeAll", "reopenConsole"]);
+    expect(items.every((i) => !i.disabled)).toBe(true);
+    expect(items.every((i) => i.separator !== true)).toBe(true);
+  });
+
+  it("R7: Close all is disabled when the strip is empty and the actions call the existing hooks", () => {
+    const empty = blankTabMenuItems(ctx({ tabs: [] }));
+    expect(empty.find((i) => i.id === "closeAll")?.disabled).toBe(true);
+    expect(empty.find((i) => i.id === "reopenConsole")?.disabled).toBe(false);
+
+    const acts = actions();
+    const items = blankTabMenuItems(ctx({ tabs: ["t1"], actions: acts }));
+    items.find((i) => i.id === "closeAll")?.onSelect();
+    items.find((i) => i.id === "reopenConsole")?.onSelect();
+    expect(acts.closeAll).toHaveBeenCalledTimes(1);
+    expect(acts.reopenConsole).toHaveBeenCalledTimes(1);
+  });
+
+  it("R7: the blank menu ignores a console present, so Reopen Console still selects the Console", () => {
+    const items = blankTabMenuItems(ctx({ consolePresent: true }));
+    expect(items.find((i) => i.id === "reopenConsole")?.disabled).toBe(false);
   });
 });

@@ -1,0 +1,161 @@
+{
+  "summary": "Finished the R10/A2 close-flow slice: added the Rust unsaved-editor count over the existing editor Store snapshot, the pure window close decision and CloseRequested payload, and wired the lib.rs CloseRequested handler to emit both running and unsaved counts (FeaturesRegistry registers editor and window_close). Added editor and close-request characterization tests plus the unsaved-count/close-decision tests. Verified the window side already carries the payload through src/api/tauri.ts and useLauncher, saves through useEditor return success, and the combined exit prompt lists each unsaved file with Save/Don't save plus running-terminal warning and Cancel. Ran npm run lint, npm run build, npm test (1663 tests, 128 files), the targeted Rust integration tests, cargo fmt --check and cargo clippy --all-targets -D warnings; all passed.",
+  "tests": [
+    {
+      "name": "r10_a2_an_empty_or_clean_editor_store_has_no_unsaved_editors",
+      "file": "src-tauri/tests/editor_unsaved.rs",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "r10_a2_counts_only_open_dirty_editors_and_ignores_the_bin",
+      "file": "src-tauri/tests/editor_unsaved.rs",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "r10_a2_an_untitled_dirty_document_is_counted_with_no_terminal_running",
+      "file": "src-tauri/tests/editor_unsaved.rs",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "r10_leaving_a_draft_unsaved_keeps_its_text_for_the_next_launch",
+      "file": "src-tauri/tests/editor_unsaved.rs",
+      "requirements": ["R10"]
+    },
+    {
+      "name": "r10_a2_with_nothing_running_and_nothing_unsaved_the_window_closes_normally",
+      "file": "src-tauri/tests/editor_unsaved.rs",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "r10_a2_running_terminals_or_unsaved_editors_prevent_the_close_with_both_counts",
+      "file": "src-tauri/tests/editor_unsaved.rs",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "r10_a2_the_payload_serializes_running_and_unsaved_counts_for_the_window",
+      "file": "src-tauri/tests/editor_unsaved.rs",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "r10_snapshot_entries_reports_an_open_dirty_editor_without_touching_the_store_or_file",
+      "file": "src-tauri/tests/editor_characterization.rs",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "r10_snapshot_entries_shows_clean_open_and_binned_dirty_entries_as_they_are",
+      "file": "src-tauri/tests/editor_characterization.rs",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "r10_an_unused_runtime_has_no_running_terminals",
+      "file": "src-tauri/tests/close_request_characterization.rs",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "r10_clearing_last_running_saves_an_empty_list_for_the_next_start",
+      "file": "src-tauri/tests/close_request_characterization.rs",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "R10: lists each unsaved file separately with Save and Don't save, and leaving them unsaved exits without discarding their snapshots",
+      "file": "src/App.quit.test.tsx",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "R10: one combined prompt covers several unsaved files and running terminals, and stops the terminals when all files are resolved",
+      "file": "src/App.quit.test.tsx",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "R10: Save in the prompt saves the file content; a failed save shows an error, keeps it unsaved and does not exit, and a later save exits",
+      "file": "src/App.quit.test.tsx",
+      "requirements": ["R10"]
+    },
+    {
+      "name": "R10/A2: the prompt appears with no terminal running when only an unsaved editor exists; Cancel leaves everything open and unchanged",
+      "file": "src/App.quit.test.tsx",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "R10/A1: Save on an untitled file in the exit prompt asks for its extension before the save dialog and then exits",
+      "file": "src/App.quit.test.tsx",
+      "requirements": ["R10", "A1"]
+    },
+    {
+      "name": "R10/A2: a close request with no terminals running and no unsaved editors exits through quit_app without showing a prompt",
+      "file": "src/App.quit.test.tsx",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "R10/A2: keeps both running and unsaved counts from the core close request and clears them on cancel",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "R10/A2: answering the close request exits through quit_app with whether to stop terminals",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "R10: loads the saved workspace and selects its first terminal",
+      "file": "src/state/useLauncher.characterization.test.tsx",
+      "requirements": ["R10"]
+    },
+    {
+      "name": "R10/A2: registers one close-requested subscription, holds the pending close and releases it on unmount",
+      "file": "src/state/useLauncher.characterization.test.tsx",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "A2: answering the core's close request goes through quit_app with the chosen stop flag",
+      "file": "src/state/useLauncher.characterization.test.tsx",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "R10/A2: onCloseRequested listens for close-requested and forwards both running and unsaved counts",
+      "file": "src/api/tauri.test.ts",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "R10/A1: waits for the extension before opening the save dialog and puts it on the default name",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": ["R10", "A1"]
+    },
+    {
+      "name": "R10: later saves of the now-named document do not ask for an extension again",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": ["R10"]
+    },
+    {
+      "name": "R10: Save as on an untitled document asks for the extension too and uses it in the default name",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": ["R10"]
+    },
+    {
+      "name": "R10: an already named document saves in place without asking for a path",
+      "file": "src/state/useEditor.characterization.test.tsx",
+      "requirements": ["R10"]
+    },
+    {
+      "name": "R10: Save as on an already named document picks a new path and saves to it",
+      "file": "src/state/useEditor.characterization.test.tsx",
+      "requirements": ["R10"]
+    },
+    {
+      "name": "R10: closing a dirty document snapshots its latest text before closing",
+      "file": "src/state/useEditor.characterization.test.tsx",
+      "requirements": ["R10"]
+    },
+    {
+      "name": "R10: newDoc creates an untitled document with an empty content and editable text",
+      "file": "src/state/useEditor.characterization.test.tsx",
+      "requirements": ["R10"]
+    },
+    {
+      "name": "R10/A1: saving an untitled editor asks for the extension before opening the save dialog",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": ["R10", "A1"]
+    }
+  ],
+  "kickbacks": []
+}

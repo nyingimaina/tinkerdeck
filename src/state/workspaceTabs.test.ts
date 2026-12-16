@@ -5,7 +5,6 @@ import {
   partitionTabs,
   selectedWorkspaceTab,
   selectionAfterClose,
-  workspaceTabOrder,
 } from "./workspaceTabs";
 
 const app = (id: string, name: string, root: string) => ({ id, name, root });
@@ -180,19 +179,7 @@ describe("selectedWorkspaceTab: one selected tab per workspace (R1)", () => {
   });
 });
 
-describe("workspace strip order and close selection (R1, R3, A2)", () => {
-  it("R1/R3: tabs are ordered terminals, Console, editors, then Browser", () => {
-    expect(
-      workspaceTabOrder({
-        terminalIds: ["t1", "t2"],
-        consoleTabId: "console-q",
-        editorIds: ["e1"],
-        browserTabId: "browser-q",
-      }),
-    ).toEqual(["t1", "t2", "console-q", "e1", "browser-q"]);
-    expect(workspaceTabOrder({ terminalIds: [], editorIds: [] })).toEqual([]);
-  });
-
+describe("close selection follows the supplied visible order (R1, R3, A2)", () => {
   it("R1/A2: closing the selected tab moves to the right neighbour, then left, or clears", () => {
     const tabs = ["t1", "t2", "console-q", "e1"];
     expect(selectionAfterClose(tabs, "t2", ["t2"])).toBe("console-q");

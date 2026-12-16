@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "A2",
+      "severity": "blocking",
+      "file": "src-tauri/src/lib.rs",
+      "line": 222,
+      "evidence": "lib.rs:213-225 reads the unsaved count from EditorState's persisted Store snapshot (src-tauri/src/features/editor/mod.rs:17-19 counts entries with dirty && binned_at none) and calls close_decision(running, unsaved); on (0,0) the Allow branch lets the window close directly with no api.prevent_close() and no close-requested emit. But useEditor.setContent (src/state/useEditor.ts:444-452) only marks the tab dirty in memory and schedules the first api.snapshot after QUIET_MS=800ms (useEditor.ts:9), and new_untitled_in/open_path persist entries with dirty:false (src-tauri/src/editor.rs:321, 289). Typing into any editor and closing the window within 800ms with no terminal running therefore computes (0,0): the window closes without emitting close-requested, the frontend never gets the payload to combine with its live dirty tab, no quit prompt is shown, and the last typed text can be lost. The App.quit test for (0,0) (src/App.quit.test.tsx:334-341) feeds a payload the real core never emits because Allow skips the emit.",
+      "description": "Closing the window within 800ms of typing in an editor while no terminal is running bypasses the quit decision: the core reads a stale Store dirty flag and allows the close instead of preventing it and emitting close-requested, so the unsaved-editor quit prompt never appears and unsaved text can be lost."
+    },
+    {
+      "cites": "R10",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 487,
+      "evidence": "App.tsx:480-495 saveQuitFile calls editor.save(id); for an untitled document useEditor.doSave awaits askExtension (src/state/useEditor.ts:466), which opens FileExtensionPrompt while quitShow stays true so the quit Dialog stays mounted (App.tsx:1637-1724) underneath FileExtensionPrompt (App.tsx:1777-1784). SidePane.surfaceIsOpenAbove (src/features/apps/SidePane.tsx:21-28) returns true for any [role=dialog][aria-modal=true] outside the top pane's own content, so the top FileExtensionPrompt pane's Escape handler returns early (SidePane.tsx:95-98) and the quit pane is not last in openPanes; pressing Escape does nothing. FileExtensionPrompt.test.tsx:73-84 pins Escape dismissing the prompt and cancelling the save (R10).",
+      "description": "In the new combined exit prompt, choosing Save on an untitled file opens FileExtensionPrompt on top of the still-mounted quit dialog; Escape no longer dismisses the extension prompt because SidePane treats the quit dialog underneath as a surface above the top pane, so keyboard users cannot cancel the save as R10 requires."
+    }
+  ],
+  "verifications": []
+}

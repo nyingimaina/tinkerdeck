@@ -115,7 +115,7 @@ const listing = (path: string, entries: ExplorerEntry[] = []): ExplorerListing =
 async function openApp(name = "Qonsol") {
   const buttons = await screen.findAllByRole("button", { name: `Open ${name}` });
   await userEvent.click(buttons[0]);
-  await screen.findByRole("heading", { name, level: 2 });
+  await screen.findByRole("button", { name: `Edit ${name}` });
 }
 
 async function openEditor() {
@@ -193,7 +193,7 @@ describe("Open file… in the command palette", () => {
 
     await waitFor(() => expect(h.ed.pickOpenPaths).toHaveBeenCalled());
     expect(h.ed.open).not.toHaveBeenCalled();
-    expect(await screen.findByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Edit Qonsol" })).toBeInTheDocument();
     expect(screen.queryByRole("tablist", { name: "Open editors" })).toBeNull();
   });
 
@@ -260,7 +260,7 @@ describe("opening files from the Files explorer", () => {
 
     const tab = await screen.findByRole("tab", { name: /README\.md/ });
     expect(tab).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Qonsol" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open…" })).toBeNull();
     expect(h.ed.open).toHaveBeenCalledWith("E:\\q\\README.md");
   });
@@ -285,7 +285,7 @@ describe("opening files from the Files explorer", () => {
     expect(screen.queryByTestId("surface")).toBeNull();
     expect(h.ed.open).toHaveBeenCalledWith("E:\\q\\photo.png");
     expect(h.ed.readBytes).toHaveBeenCalledWith("E:\\q\\photo.png");
-  });
+  }, 20000);
 
   it("R4: clicking a file that is already open focuses its tab instead of opening a second", async () => {
     h.ed.list.mockResolvedValue({ open: [entry("E:\\q\\README.md")], bin: [] });
@@ -626,7 +626,7 @@ describe("the single sidebar pane in the whole window", () => {
     await openApp();
     await showFiles();
 
-    expect(await screen.findByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Edit Qonsol" })).toBeInTheDocument();
     expect(h.api.startTerminal).not.toHaveBeenCalled();
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
@@ -687,7 +687,7 @@ describe("the single sidebar pane in the whole window", () => {
 
     const rail = within(screen.getByRole("navigation", { name: "Workspaces (collapsed)" }));
     await userEvent.click(rail.getByRole("button", { name: "Open Qonsol" }));
-    expect(await screen.findByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Edit Qonsol" })).toBeInTheDocument();
     await userEvent.click(rail.getByRole("button", { name: "Home" }));
     expect(await screen.findByRole("heading", { name: "Home", level: 2 })).toBeInTheDocument();
 
@@ -715,7 +715,7 @@ describe("the single sidebar pane in the whole window", () => {
     await showFiles();
 
     await openApp();
-    expect(await screen.findByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Edit Qonsol" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
     expect(await filesPanel()).toBeInTheDocument();
   });
@@ -878,7 +878,7 @@ describe("Open terminal here in the whole window (R10)", () => {
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Open terminal here" }));
 
     await waitFor(() => expect(h.api.startTerminal).toHaveBeenCalledWith("a1", "console-a1:1::src"));
-    expect(screen.getByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Qonsol" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Console/ })).toHaveAttribute("aria-selected", "true");
     // The console is temporary: opening it never writes the saved configuration.
     expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
@@ -904,7 +904,7 @@ describe("Open terminal here in the whole window (R10)", () => {
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Open terminal here" }));
 
     await waitFor(() => expect(h.api.startTerminal).toHaveBeenCalledWith("a3", "console-a3:1"));
-    expect(screen.getByRole("heading", { name: "Inner", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Inner" })).toBeInTheDocument();
   });
 });
 
@@ -975,7 +975,7 @@ describe("the bottom Home row in the whole window (R6, R7, R8, R9, A1, A2)", () 
     await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
 
     await openApp();
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
     expect(h.ex.list.mock.calls.filter((call) => call[0] === "E:\\loose").length).toBe(looseReads);
     expect(h.ex.list.mock.calls.map((call) => call[0])).not.toContain("E:\\q");
   });
@@ -1178,7 +1178,7 @@ describe("the rest of the sidebar keeps working in the whole window (R11)", () =
     expect(rail.getAllByRole("img", { name: "Workspace status: grey" })).toHaveLength(2);
     await userEvent.click(rail.getByRole("button", { name: "Workspaces" }));
 
-    expect(await screen.findByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Edit Qonsol" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
   });
 });

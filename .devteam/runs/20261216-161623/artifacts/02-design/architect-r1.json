@@ -1,0 +1,74 @@
+{
+  "summary": "Verification-only request: no application file is touched. The design is a read-only verification pass over the existing Tinkerdeck 3.3.2 project: snapshot every tracked and untracked project file before running anything, run the project's own existing checks unchanged for both halves (window: npm test vitest run, npm run lint tsc --noEmit, npm run build tsc + vite build; core: cargo test --manifest-path src-tauri/Cargo.toml), capture each command's real exit status and output, and write the per-check passed/failed report with failure output to the run's verification artifact. After the checks, compare the project tree against the snapshot; any file the tools generated inside the project that did not exist before (for example dist/ or coverage output) is removed, while pre-existing uncommitted user work is left untouched. Any failing check is reported as failed and never fixed. No source, config, test, dependency, script, installer, version, capability permission, CSP, Tauri command or dependency changes; no new code is added to the app. Cost is bounded and low: a fixed small number of commands run once per pass, output is streamed to files rather than held in memory, and no polling, caching across runs, or extra dependencies are introduced. Scale is not applicable because the verification observes one fixed local project, not growing data.",
+  "impact": {
+    "touches": [
+      "No application files changed. Only verification records are written under the run's artifacts and scratch folders (.devteam/runs/20261216-161623/...), which are outside the tracked app and ignored by checks."
+    ],
+    "reuses": [
+      "package.json scripts: test (vitest run), lint (tsc --noEmit), build (tsc + vite build)",
+      "src-tauri/Cargo.toml cargo test suite (unit tests plus src-tauri/tests/*)",
+      "Existing .gitignore and git status/diff for the before/after project file comparison",
+      "DevTeam's existing report artifact layout under .devteam/runs/20261216-161623/artifacts/"
+    ],
+    "adds": [
+      "A verification baseline snapshot of project files taken in scratch before running checks",
+      "Per-check result records from actually running the window and core checks in this pass",
+      "A verification report artifact listing each check's passed/failed outcome and captured failure output",
+      "A post-check comparison that confirms no tracked project file changed and removes only tool-generated leftovers that did not exist before"
+    ]
+  },
+  "scope": [
+    ".devteam/runs/20261216-161623/artifacts/04-verify/**",
+    ".devteam/runs/20261216-161623/scratch/verify/**"
+  ],
+  "components": [
+    {
+      "name": "VerificationBaseline",
+      "path": ".devteam/runs/20261216-161623/scratch/verify/before.json",
+      "requirements": ["R1", "A1"]
+    },
+    {
+      "name": "WindowCheckRunner",
+      "path": ".devteam/runs/20261216-161623/scratch/verify/window-checks.json",
+      "requirements": ["R2", "A2"]
+    },
+    {
+      "name": "CoreCheckRunner",
+      "path": ".devteam/runs/20261216-161623/scratch/verify/core-checks.json",
+      "requirements": ["R2", "A2"]
+    },
+    {
+      "name": "VerificationReport",
+      "path": ".devteam/runs/20261216-161623/artifacts/04-verify/report.json",
+      "requirements": ["R1", "R2", "A1", "A2"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Snapshot project files before checks and compare afterwards",
+      "why": "So the maintainer can see that verification changed nothing in the project and that tool output left inside the project was cleaned up without touching existing local work.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["none"],
+      "acceptance": [
+        "Before any check runs, the verification records the state of the project's tracked files (git status and content hashes) and the list of pre-existing untracked files, writing this snapshot only to the run's scratch folder.",
+        "After all checks finish, comparing the project against the snapshot shows every tracked application file is unchanged, including any uncommitted user work that was present before verification started.",
+        "Any file created inside the project by a check or build tool (for example dist/ or coverage output) that was not in the pre-check snapshot is removed, and files present in the pre-check snapshot are never deleted or modified."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Record every check's real outcome including crashes and timeouts",
+      "why": "So a check that fails, crashes, times out or cannot run is never mistaken for a pass or silently skipped.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["none"],
+      "acceptance": [
+        "Each existing check (window test, window type check, window build, core tests) is executed in this verification pass against the current unmodified code, with no result reused from an earlier run.",
+        "Every check records passed or failed from its actual exit status and keeps its captured output when it fails or cannot start.",
+        "A check that crashes, cannot be started, or exceeds a bounded timeout is recorded as failed or not passed with its captured error output, never as passed; an accepted known failure is still reported as failed."
+      ]
+    }
+  ]
+}

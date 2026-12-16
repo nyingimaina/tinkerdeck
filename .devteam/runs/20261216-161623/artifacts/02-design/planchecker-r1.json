@@ -1,0 +1,21 @@
+{
+  "summary": "The verification-only design is read-only and consistent with R1/R2, but it cannot satisfy TEST-001 without violating R1, and its cleanup step changes files outside its declared scope.",
+  "conflicts": [
+    {
+      "requirement": "R1",
+      "against": "TEST-001",
+      "kind": "rule",
+      "owner": "requirements",
+      "why": "TEST-001 requires a test that names each requirement, but this design writes no test and adds no code (tests included) to the project; creating such a test would violate R1's absolute no-file-added rule.",
+      "evidence": "TEST-001: 'Every requirement is proven by at least one test that names it.' R1: 'Verification leaves every application file exactly as it was: no source, configuration, test, dependency, script or installer file is edited, added, removed or reverted during the run.' Design: 'no new code is added to the app' and scope lists only .devteam artifact/scratch paths."
+    },
+    {
+      "requirement": "R1",
+      "against": "SCOPE-001",
+      "kind": "rule",
+      "owner": "design",
+      "why": "The design says it will remove tool-generated leftovers anywhere inside the project (e.g. dist/ or coverage), but its declared scope contains only .devteam run folders, so deleting those leftovers is a change outside the declared scope; either the scope or the cleanup wording conflicts.",
+      "evidence": "SCOPE-001: 'Only files inside the design's declared scope may change.' Design: 'any file the tools generated inside the project that did not exist before (for example dist/ or coverage output) is removed' while scope is ['.devteam/runs/20261216-161623/artifacts/04-verify/**', '.devteam/runs/20261216-161623/scratch/verify/**']."
+    }
+  ]
+}

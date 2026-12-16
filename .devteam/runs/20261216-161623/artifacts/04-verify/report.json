@@ -1,0 +1,107 @@
+{
+  "report": "VerificationReport",
+  "generatedAt": "2026-12-16T19:40:12.4092132+03:00",
+  "requirements": [
+    "R1",
+    "R2",
+    "A1",
+    "A2"
+  ],
+  "request": "Verification of the app as it stands, with no application file changed",
+  "baseline": {
+    "beforeFile": "D:\\work\\nyingi\\code\\systems\\lite-commander\\.devteam\\runs\\20261216-161623\\scratch\\verify\\before.json",
+    "afterFile": "D:\\work\\nyingi\\code\\systems\\lite-commander\\.devteam\\runs\\20261216-161623\\scratch\\verify\\after.json",
+    "head": "eaa6f98074fe3c05e3fad5dad56c6cde3a519dfb",
+    "appFileCount": 655,
+    "trackedApplicationFilesUnchanged": true,
+    "addedFiles": [],
+    "removedFiles": [],
+    "modifiedFiles": [],
+    "changedFiles": [],
+    "preExistingUncommittedWorkPreserved": true,
+    "preExistingUntrackedFiles": [
+      "?? .claude/settings.local.json",
+      "?? .devteam/runs/20261216-161623/artifacts/02-design/architect-r1.json",
+      "?? .devteam/runs/20261216-161623/artifacts/02-design/planchecker-r1.json",
+      "?? .devteam/runs/20261216-161623/design-fingerprint.txt"
+    ],
+    "preExistingBuildOutputDistPresent": true,
+    "leftoverFilesRemoved": [],
+    "cleanupNote": "No new files were created inside the project by the checks; nothing needed removal. Pre-existing dist/ output was present before the run and its files were byte-identical afterwards (0 modified), so nothing was deleted or altered.",
+    "cannotVerifyEarlierRunCache": "No cached results from any earlier run were read or reused; every check ran fresh in this pass against HEAD eaa6f98074fe3c05e3fad5dad56c6cde3a519dfb. This report applies only to the code at that revision."
+  },
+  "checks": [
+    {
+      "name": "window-tests",
+      "command": "npm.cmd test",
+      "startedAt": "2026-12-16T19:34:56.0531915+03:00",
+      "durationMs": 113501,
+      "timeoutSec": 900,
+      "timedOut": false,
+      "exitCode": 0,
+      "status": "passed",
+      "passed": true,
+      "logFile": ".devteam\\runs\\20261216-161623\\scratch\\verify\\window-tests.log"
+    },
+    {
+      "name": "window-lint",
+      "command": "npm.cmd run lint",
+      "startedAt": "2026-12-16T19:34:36.6876098+03:00",
+      "durationMs": 15130,
+      "timeoutSec": 600,
+      "timedOut": false,
+      "exitCode": 0,
+      "status": "passed",
+      "passed": true,
+      "logFile": ".devteam\\runs\\20261216-161623\\scratch\\verify\\window-lint.log"
+    },
+    {
+      "name": "window-build",
+      "command": "npm.cmd run build",
+      "startedAt": "2026-12-16T19:36:53.9614026+03:00",
+      "durationMs": 31809,
+      "timeoutSec": 600,
+      "timedOut": false,
+      "exitCode": 0,
+      "status": "passed",
+      "passed": true,
+      "logFile": ".devteam\\runs\\20261216-161623\\scratch\\verify\\window-build.log"
+    },
+    {
+      "name": "core-tests",
+      "command": "cargo.exe test --manifest-path src-tauri/Cargo.toml",
+      "startedAt": "2026-12-16T19:37:30.4842716+03:00",
+      "durationMs": 33527,
+      "timeoutSec": 1500,
+      "timedOut": false,
+      "exitCode": 101,
+      "status": "failed",
+      "passed": false,
+      "logFile": ".devteam\\runs\\20261216-161623\\scratch\\verify\\core-tests.log",
+      "failureOutput": "--- stderr ---\r\n   Compiling tinkerdeck v3.3.2 (D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri)\nmemory allocation of 364560 bytes failed\nstack backtrace:\nmemory allocation of 2097152 bytes failed\nstack backtrace:\nerror[E0786]: found invalid metadata files for crate `tinkerdeck_lib`\n  --> tests\\editor_repath.rs:10:5\n   |\n10 | use tinkerdeck_lib::editor::Store;\n   |     ^^^^^^^^^^^^^^\n   |\n   = note: failed to mmap file '\\\\?\\D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri\\target\\debug\\build\\tinkerdeck\\73caa9e02785b7f0\\out\\libtinkerdeck_lib-73caa9e02785b7f0.rlib': The paging file is too small for this operation to complete. (os error 1455)\n\nerror[E0786]: found invalid metadata files for crate `tinkerdeck_lib`\n  --> tests\\explorer.rs:11:5\n   |\n11 | use tinkerdeck_lib::features::explorer::{\n   |     ^^^^^^^^^^^^^^\n   |\n   = note: failed to mmap file '\\\\?\\D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri\\target\\debug\\build\\tinkerdeck\\73caa9e02785b7f0\\out\\libtinkerdeck_lib-73caa9e02785b7f0.rlib': The paging file is too small for this operation to complete. (os error 1455)\n\nFor more information about this error, try `rustc --explain E0786`.\nerror: could not compile `tinkerdeck` (test \"editor_repath\") due to 1 previous error\nwarning: build failed, waiting for other jobs to finish...\nerror: could not compile `tinkerdeck` (test \"explorer\") due to 1 previous error\nerror[E0463]: can't find crate for `tinkerdeck_lib`\n --> tests\\hakiri_readiness.rs:4:5\n  |\n4 | use tinkerdeck_lib::features::hakiri::readiness::{blocker, effective_tool};\n  |     ^^^^^^^^^^^^^^ can't find crate\n\nerror[E0786]: found invalid metadata files for crate `test`\n   --> tests\\shell_integration.rs:156:1\n    |\n155 |   #[test]\n    |   ------- in this attribute macro expansion\n156 | / fn r6_git_bash_ps0_emits_marks_without_showing_a_printf_command() {\n157 | |     let Some(program) = shells::resolve(shells::GITBASH) else {\n158 | |         return;\n159 | |     };\n...   |\n177 | |     );\n178 | | }\n    | |_^\n    |\n    = note: failed to mmap rmeta metadata: 'C:\\Users\\nying\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\lib\\rustlib\\x86_64-pc-windows-msvc\\lib\\libtest-2a7587c2bdf1cec9.rmeta'\n    = note: failed to mmap file 'C:\\Users\\nying\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\lib\\rustlib\\x86_64-pc-windows-msvc\\lib\\libtest-2a7587c2bdf1cec9.rlib': The paging file is too small for this operation to complete. (os error 1455)\n\nerror[E0786]: found invalid metadata files for crate `test`\n   --> tests\\editor_home.rs:108:1\n    |\n107 |   #[test]\n    |   ------- in this attribute macro expansion\n108 | / fn r13_several_never_saved_documents_each_return_to_their_own_workspace() {\n109 | |     let (dir, mut store) = store();\n110 | |     let shop = store\n111 | |         .new_untitled_in(T0, Some(\"shop\"))\n...   |\n146 | |     );\n147 | | }\n    | |_^\n    |\n    = note: failed to mmap rmeta metadata: 'C:\\Users\\nying\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\lib\\rustlib\\x86_64-pc-windows-msvc\\lib\\libtest-2a7587c2bdf1cec9.rmeta'\n    = note: failed to mmap file 'C:\\Users\\nying\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\lib\\rustlib\\x86_64-pc-windows-msvc\\lib\\libtest-2a7587c2bdf1cec9.rlib': The paging file is too small for this operation to complete. (os error 1455)\n\nFor more information about this error, try `rustc --explain E0463`.\nerror[E0786]: found invalid metadata files for crate `test`\n   --> tests\\hakiri_settings.rs:220:1\n    |\n219 |   #[test]\n    |   ------- in this attribute macro expansion\n220 | / fn a1_saving_a_location_does_not_change_the_saved_commit_message_model() {\n221 | |     let d = tempdir().expect(\"dir\");\n222 | |     let mut config = ConfigStore::load(d.path());\n223 | |     config\n...   |\n238 | |     );\n239 | | }\n    | |_^\n    |\n    = note: failed to mmap rmeta metadata: 'C:\\Users\\nying\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\lib\\rustlib\\x86_64-pc-windows-msvc\\lib\\libtest-2a7587c2bdf1cec9.rmeta'\n    = note: failed to mmap file 'C:\\Users\\nying\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\lib\\rustlib\\x86_64-pc-windows-msvc\\lib\\libtest-2a7587c2bdf1cec9.rlib': The paging file is too small for this operation to complete. (os error 1455)\n\nerror[E0463]: can't find crate for `tinkerdeck_lib`\n --> tests\\browser.rs:7:5\n  |\n7 | use tinkerdeck_lib::features::browser::controller::{BrowserController, FlushScheduler};\n  |     ^^^^^^^^^^^^^^ can't find crate\n\nerror: could not compile `tinkerdeck` (test \"editor_home\") due to 1 previous error\nerror: could not compile `tinkerdeck` (test \"shell_integration\") due to 1 previous error\nerror: could not compile `tinkerdeck` (test \"hakiri_settings\") due to 1 previous error\nerror: could not compile `tinkerdeck` (test \"hakiri_readiness\") due to 1 previous error\nerror: could not compile `tinkerdeck` (test \"browser\") due to 1 previous error\nerror: crate `typenum` required to be available in rlib format, but was not found in this form\n\nerror: crate `portable_pty` required to be available in rlib format, but was not found in this form\n\nerror: could not compile `tinkerdeck` (test \"console_folder\") due to 2 previous errors\nerror: only metadata stub found for `rlib` dependency `test` please provide path to the corresponding .rmeta file with full metadata\n   --> tests\\hakiri.rs:481:1\n    |\n480 |   #[test]\n    |   ------- in this attribute macro expansion\n481 | / fn r5_an_unreasonably_large_selection_is_rejected_before_any_work() {\n482 | |     let selected: Vec<String> = (0..=10_000).map(|i| format!(\"file-{i}.txt\")).collect();\n483 | |     let error = collect_diff(Path::new(\"does-not-exist\"), &selected)\n484 | |         .expect_err(\"an oversized selection must be refused\");\n485 | |     assert!(error.contains(\"Too many files\"), \"{error}\");\n486 | | }\n    | |_^\n\nerror[E0463]: can't find crate for `tinkerdeck_lib`\n --> tests\\notifications.rs:8:5\n  |\n8 | use tinkerdeck_lib::features::notifications::{\n  |     ^^^^^^^^^^^^^^ can't find crate\n\nerror: could not compile `tinkerdeck` (test \"notifications\") due to 1 previous error\n   0:     0x7ffcafbdcbb9 - std::backtrace_rs::backtrace::win64::trace\n                               at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/std\\src\\..\\..\\backtrace\\src\\backtrace\\win64.rs:85\n   1:     0x7ffcafbdcbb9 - std::backtrace_rs::backtrace::trace_unsynchronized\n                               at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/std\\src\\..\\..\\backtrace\\src\\backtrace\\mod.rs:66\n   2:     0x7ffcafbdcbb9 - std::sys::backtrace::_print_fmt\n                               at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/std\\src\\sys\\backtrace.rs:74\n   3:     0x7ffcafbdcbb9 - std::sys::backtrace::impl$0::print::impl$0::fmt\n                               at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/std\\src\\sys\\backtrace.rs:44\n   4:     0x7ffcafc0648e - core::fmt::write\n                               at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/core\\src\\fmt\\mod.rs:0\n   5:     0x7ffcafbed064 - core::io::write::default_write_fmt\n                               at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/core\\src\\io\\write.rs:402\n   6:     0x7ffcafbed064 - core::io::write::Write::write_fmt<std::sys::stdio::windows::Stderr>\n                               at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/core\\src\\io\\write.rs:335\n   7:     0x7ffcafbcdaf2 - std::sys::backtrace::BacktraceLock::print\n                               at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/std\\src\\sys\\backtrace.rs:47\n   8:     0x7ffcafbcdaf2 - std::alloc::default_alloc_error_hook\n                               at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/std\\src\\alloc.rs:417\n   9:     0x7ffcafbb10ac - std::alloc::rust_oom::closure$0\n                               at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/std\\src\\alloc.rs:448\n  10:     0x7ffcafbae77f - std::sys::backtrace::__rust_end_short_backtrace<std::alloc::rust_oom:",
+      "failureOutputTruncated": true,
+      "fullOutputFile": ".devteam\\runs\\20261216-161623\\scratch\\verify\\core-tests.log"
+    }
+  ],
+  "windowChecksPassed": true,
+  "coreChecksPassed": false,
+  "allChecksPassed": false,
+  "failedChecks": [
+    "core-tests"
+  ],
+  "acceptedKnownFailures": [
+    {
+      "check": "core-tests",
+      "engineCheck": "CHK-tauri-rust-tests",
+      "status": "failed",
+      "passed": false,
+      "accepted": true,
+      "note": "The maintainer accepted this known failure, but it is still reported as failed with its captured error output, not as a pass."
+    }
+  ],
+  "checkArtifacts": {
+    "windowChecks": "D:\\work\\nyingi\\code\\systems\\lite-commander\\.devteam\\runs\\20261216-161623\\scratch\\verify\\window-checks.json",
+    "coreChecks": "D:\\work\\nyingi\\code\\systems\\lite-commander\\.devteam\\runs\\20261216-161623\\scratch\\verify\\core-checks.json"
+  },
+  "determinismNote": "All deterministic checks were run once in this pass on unchanged code; the before/after snapshots are identical, so repeating verification on unchanged code observes the same project state."
+}

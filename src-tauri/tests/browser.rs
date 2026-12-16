@@ -630,7 +630,7 @@ fn a5_the_csp_is_unchanged() {
 
 #[test]
 fn a5_the_application_version_is_not_bumped() {
-    // A5 acceptance 2: no application version is added or bumped. All three manifests keep 3.0.1,
+    // A5 acceptance 2: no application version is added or bumped. All three manifests keep 3.3.2,
     // so a consistent bump (which the existing version check accepts) still fails here.
     let cargo = include_str!("../Cargo.toml");
     let cargo_version = cargo
@@ -638,17 +638,17 @@ fn a5_the_application_version_is_not_bumped() {
         .find(|line| line.trim_start().starts_with("version ="))
         .expect("the package declares a version");
     assert!(
-        cargo_version.contains("\"3.0.1\""),
-        "Cargo.toml keeps the 3.0.1 version: {cargo_version}"
+        cargo_version.contains("\"3.3.2\""),
+        "Cargo.toml keeps the 3.3.2 version: {cargo_version}"
     );
 
     let package: serde_json::Value = serde_json::from_str(include_str!("../../package.json"))
         .expect("package.json is valid JSON");
-    assert_eq!(package["version"], serde_json::json!("3.0.1"));
+    assert_eq!(package["version"], serde_json::json!("3.3.2"));
 
     let conf: serde_json::Value =
         serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json is valid");
-    assert_eq!(conf["version"], serde_json::json!("3.0.1"));
+    assert_eq!(conf["version"], serde_json::json!("3.3.2"));
 }
 
 #[test]

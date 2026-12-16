@@ -1,0 +1,45 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/features/terminals/TabStrip.test.tsx",
+      "line": 132,
+      "evidence": "The build report lists 'R2: without legacy action callbacks the strip renders only tabs, leaving the action slot to the top bar' in this file, but no such test exists: the file ends at line 169 and only contains tab, Browser, hidden-tab and Git-tab tests. No test asserts TabStrip renders no action slot/row or that no leftover wrapper/padding remains; App.revision1.test.tsx:186-206 only checks the top-bar actions exist and that only one banner is present, so restoring the old TabStrip action row or adding leftover spacing would pass every test.",
+      "description": "R2 acceptance 4 and the edge case 'Removing the workspace header and Git bar rows must free their full height including spacing; a leftover wrapper row or margin fails the space requirement' have no test proving the tab-strip action row is gone and its vertical height is reclaimed."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/git/git.test.tsx",
+      "line": 997,
+      "evidence": "The near-edge test only asserts the Radix popper wrapper has position fixed; it never asserts collisionPadding=8 or any viewport bounds, so removing collisionPadding from GitContextMenu.tsx or mispositioning the menu would still pass (jsdom performs no layout).",
+      "description": "The right/bottom-edge edge case is named but its proof is weak; a static assertion on collisionPadding/CSS bounds or an explicit viewport-bounded check would make it fail on regression."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/App.revision1.test.tsx",
+      "line": 324,
+      "evidence": "The 'full-width flex column' test only checks flex: 1 1 auto, min-width/min-height: 0, overflow and the [hidden] rule; it never asserts a width/max-width or compares against the old SidePane drawer width, so adding a narrow max-width would still pass.",
+      "description": "The acceptance line 'The Git tree inside the Git tab is wider than it was in the side-pane drawer' is only structurally asserted; a width regression narrower than the drawer would not be caught."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/apps/AppFooter.test.tsx",
+      "line": 50,
+      "evidence": "The branch test only queries the branch button and never checks that Tinkerdeck, the sidebar toggle or the version remain rendered alongside it; the long-branch test (line 79) reads CSS strings only, so a regression that hides the toggle/version when a branch exists would not fail any test.",
+      "description": "The acceptance line 'The footer's existing content (app name, sidebar toggle, version) remains visible and usable alongside the branch name at the 900px minimum width' has CSS-only support and no rendered assertion for the sibling content with a branch present."
+    },
+    {
+      "cites": "A1",
+      "severity": "advisory",
+      "file": "src/App.shortcuts.test.tsx",
+      "line": 443,
+      "evidence": "This test has no explicit timeout and timed out at the default 5000ms during the full run of the changed suites; it then passed in 2284ms when run with --testTimeout=30000.",
+      "description": "The A1 proof is flaky under load; add an explicit timeout like the other long App interaction tests so it does not fail spuriously."
+    }
+  ],
+  "verifications": []
+}

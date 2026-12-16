@@ -1,0 +1,519 @@
+{
+  "summary": "This change fixes the Git tree context menus being hidden behind the shared side pane, reclaims vertical workspace space by moving the workspace bar and tab-strip action controls into the top bar (using the workspace name there), and turns Git into a wide workspace tab opened from a top-bar Git button with the current branch shown as a clickable footer link. The workspace tab strip also gains per-tab and blank-area context menus whose close actions cover every tab kind including Browser and Git, a single recency order across all tab kinds, and a new-tab chooser opened by double-clicking blank strip space or Ctrl+T that can open a Terminal (after asking which installed shell, saved in the workspace), an Editor (a persistent unsaved text file that prompts for an extension on first save and is included in a combined save/don't-save exit prompt), Console, Browser or Git. It is for the single local developer using Tinkerdeck on their own Windows PC.",
+  "roles": [
+    "Local developer using Tinkerdeck on their own Windows PC: right-clicks items in the Git pane, uses the workspace top bar and footer, manages tabs via the tab strip and its context menus, opens new tabs from the chooser, and edits unsaved text files."
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Right-clicking a commit in the History commit tree, a file in the Changes file list, or an entry in the branch pane opens its context menu visibly above the Git pane, with the same options, sizing and behaviour as before. Window.",
+      "rationale": "The developer reported that right-clicking the Git tree appears to do nothing because the context menu renders behind the shared side pane; the menu's existing actions must become usable again without redesigning them.",
+      "acceptance": [
+        "Right-clicking an item in the History commit tree shows a context menu that is visibly layered above the Git pane, not hidden behind it.",
+        "Right-clicking a file in the Changes file list shows a context menu that is visibly layered above the Git pane.",
+        "Opening the branch pane's context menu shows it visibly layered above the Git pane.",
+        "The context menu is sized as a normal floating menu, not stretched to the width of the Git pane, and its options remain clickable and behave as before."
+      ],
+      "edgeCases": [
+        "A menu that exists in the page but is visually covered by the shared side pane must still be treated as failing.",
+        "Raising the menu above the Git pane must not change the layering of other side panes, dialogs, the browser view or the command palette relative to each other.",
+        "Right-clicking near the right or bottom edge of the window keeps the whole menu within view."
+      ],
+      "pitfalls": [
+        "A test that only checks the menu element exists in the DOM will pass while the menu is invisibly covered; visual stacking must be verified.",
+        "Changing the shared side pane's layering affects other panes, so the menu must be raised above the pane without breaking other overlays."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-002",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "Git context menu",
+          "attribute": "stacking",
+          "op": "must",
+          "value": "appear above the Git pane in the History commit tree, the Changes file list and the branch pane"
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "In a workspace app view, the top bar shows the workspace name instead of the static 'Tinkerdeck' text, holds the workspace controls (Start all / Stop all, Edit) and the selected tab's action buttons (Start/Stop/Restart for a terminal tab; Save/Save as/Raw/Preview for an editor tab), and the separate workspace header row and Git bar row are removed so the work area gains their vertical space. Window.",
+      "rationale": "The workspace bar and tab-strip actions each occupy a row above the work, wasting vertical space; consolidating them into the existing top bar frees height for the main work area.",
+      "acceptance": [
+        "In a workspace view the top bar shows the workspace name where 'Tinkerdeck' was previously shown.",
+        "The workspace controls Start all or Stop all (whichever applies) and Edit appear in the top bar with their existing actions and enabled/disabled states; the separate workspace header row is gone.",
+        "The tab action buttons (Start, Stop, Restart for a terminal tab; Save, Save as and, when previewable and editable, Raw/Preview for an editor tab) appear in the top bar while the matching tab is selected, with their existing actions and enabled states; the tabs themselves remain in the tab strip.",
+        "The separate Git bar row is gone, and the main work area occupies the vertical space previously taken by the workspace header row, Git bar row and tab-strip action row, with no leftover blank row or padding.",
+        "The existing top-bar controls (sidebar toggle, logo, Shell, Theme, light/dark toggle, + Workspace, Utilities) remain present and working.",
+        "On Home and the editor view, where there is no workspace, the top bar retains 'Tinkerdeck' and shows none of the workspace-only controls.",
+        "At the 900px minimum window width, if all top-bar controls do not fit on one row the bar wraps onto a second row only when needed, keeping every control visible and reachable; when they fit, no second row appears."
+      ],
+      "edgeCases": [
+        "Selecting different tab kinds (terminal, Console, Browser, editor) updates the top-bar action area to what applies for that tab, while Console and Browser show no terminal or editor action buttons.",
+        "A workspace with no terminals disables Start all rather than hiding the workspace controls; a binary editor tab disables Save and Save as as before.",
+        "Removing the workspace header and Git bar rows must free their full height including spacing; a leftover wrapper row or margin fails the space requirement.",
+        "Resizing the window wider after wrapping returns the top bar to a single row when everything fits."
+      ],
+      "pitfalls": [
+        "Deleting the WorkspaceHeader and GitBar components while leaving their containing rows or padding behind would not free vertical space.",
+        "Do not change what the moved controls do or when they are enabled.",
+        "Tests that pin the top bar's exact contents or expect 'Tinkerdeck' in every view must be updated to the workspace-specific behaviour rather than deleted."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-002",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "top bar",
+          "attribute": "wrap at 900px minimum width",
+          "op": "must",
+          "value": "wrap onto a second row only when its controls do not fit"
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A Git button in the top bar opens the current workspace's single Git tab in the tab strip; the Git tab contains all existing Git tooling—Changes and History views, the Git tree, the branch menu, refresh, Fetch/Pull/Push/Sync, and the Changes/History/Console actions plus status and message display—and replaces both the Git side-pane drawer and the Git bar row. Window and core wiring.",
+      "rationale": "The narrow side-pane Git drawer squeezes the Git tree and leaves little room for its components; a full tab gives the tree more width and keeps Git reachable like other workspace tools.",
+      "acceptance": [
+        "Clicking the top-bar Git button opens the workspace's Git tab and selects it; if the Git tab is already open, the button selects that same tab instead of opening a second one.",
+        "The Git tab's body contains the Changes and History views, the Git tree, the branch menu (BranchMenu, including switch, create, rename, delete and merge entry points), refresh, Fetch/Pull/Push/Sync, the Changes/History/Console actions and the existing busy/status/message display.",
+        "The Git tree inside the Git tab is wider than it was in the side-pane drawer.",
+        "The Git tools are no longer rendered in a side-pane drawer or in a separate Git bar row.",
+        "The Git tab participates in workspace tab management like the singleton Console and Browser tabs: it is selected, can be closed, and clicking the Git button or the footer branch redirects opens/selects it again after closing."
+      ],
+      "edgeCases": [
+        "Using the Git button when the Git tab is closed reopens the single Git tab, never a duplicate.",
+        "Closing the Git tab while it is selected leaves the workspace selection on a remaining tab per the visible order (R6); an in-progress Git operation and its status/message remain visible when the tab is reopened.",
+        "In a workspace with no Git repository the Git button still opens the Git tab, which shows the existing repository-free/empty state.",
+        "Switching to a different workspace shows that workspace's Git tab state rather than the previous workspace's."
+      ],
+      "pitfalls": [
+        "Leaving the old GitDrawer mounted and hidden alongside the Git tab would duplicate Git UI or keep stale Git polling alive.",
+        "Removing GitBar must not remove BranchMenu or leave branch switching/creation unreachable inside the Git tab.",
+        "The Git tab layout must not clip the tree or force horizontal scrolling at the 900px minimum width."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-001",
+        "USR-002",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "Git tab",
+          "attribute": "count per workspace",
+          "op": "equals",
+          "value": "1"
+        },
+        {
+          "subject": "Git button",
+          "attribute": "behaviour when the Git tab is already open",
+          "op": "must",
+          "value": "select the existing Git tab instead of opening another"
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The persistent footer/status bar shows the current workspace's Git branch name as a clickable control when that workspace has a Git repository with a current branch, and clicking it opens the Git tab or selects it if already open; the branch is no longer shown in the top bar. Window.",
+      "rationale": "Removing the old Git bar removes the branch display from the top of the workspace; moving it to the footer keeps it visible without taking horizontal space from the top bar and gives a direct way into the Git tab.",
+      "acceptance": [
+        "In a workspace with a Git repository and a current branch, the footer shows the current branch name.",
+        "The branch name is no longer displayed in the top bar.",
+        "Clicking the branch name in the footer opens the Git tab if closed, or focuses/selects it if already open.",
+        "When the workspace has no Git repository or no current branch, the footer shows no branch name; Home and the editor view also show no branch name.",
+        "The footer's existing content (app name, sidebar toggle, version) remains visible and usable alongside the branch name at the 900px minimum width."
+      ],
+      "edgeCases": [
+        "A workspace with a repository but no commits yet (no current branch) shows no branch name in the footer.",
+        "A very long branch name is truncated so it does not push the sidebar toggle or version out of reach at 900px width.",
+        "Switching branches with running terminals, then confirming or cancelling, updates the footer branch to the new current branch when the switch happens.",
+        "The footer is shared by Home, workspace and editor views, so on views without a workspace branch no empty clickable placeholder is shown."
+      ],
+      "pitfalls": [
+        "The footer component is shared, so the branch information must be optional and omitted where irrelevant rather than showing a fallback label.",
+        "Removing the branch pill from its old location must not remove the branch picker itself; BranchMenu stays available inside the Git tab.",
+        "Clicking the branch name must only open the Git tab, not start a Git operation."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-002",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "footer branch name",
+          "attribute": "visibility",
+          "op": "must",
+          "value": "shown only when the current workspace has a Git repository with a current branch"
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Right-clicking a tab in the workspace tab strip opens its per-tab context menu, and the close actions Close, Close others, Close to the left, Close to the right and Close all count and close Browser and Git tabs as well as terminal, Console and editor tabs. Window.",
+      "rationale": "The developer asked for the tab context menu's close actions to cover every tab kind, so Browser and Git tabs can be managed the same way as the others.",
+      "acceptance": [
+        "Right-clicking a tab shows the tab context menu with its existing items, including Close, Close others, Close to the left, Close to the right and Close all.",
+        "Right-clicking a tab does not select it; the selected tab changes only when an action is chosen.",
+        "Close closes only the right-clicked tab; Close others keeps only the right-clicked tab; Close to the left closes only tabs to its left; Close to the right closes only tabs to its right; Close all closes every tab.",
+        "Close, Close others, Close to the left, Close to the right and Close all include Browser and Git tabs when counting and closing tabs, and each action closes exactly the tabs it describes.",
+        "When a close action closes the selected tab, the tab selected afterwards comes from the remaining tabs in the visible order (R6) and is never a tab closed in the same action."
+      ],
+      "edgeCases": [
+        "Close others on a Git or Browser tab closes every other tab and leaves that tab open.",
+        "Close all with a Browser tab and a Git tab open closes both, along with all other tabs, leaving the strip empty.",
+        "Close to the left on the leftmost tab closes nothing and leaves all other tabs open; the same holds for Close to the right on the rightmost tab.",
+        "After the Git tab is closed by any close action, the Git button or the footer branch reopens it.",
+        "Closing a terminal tab keeps the existing behaviour of hiding it for the session without stopping its shell, and closing an editor tab keeps its unsaved snapshot recoverable."
+      ],
+      "pitfalls": [
+        "Counting only terminal, Console and editor tabs when computing Close to the left/right/all would silently leave Browser or Git tabs open.",
+        "The next selected tab must not be a tab that was also closed in the same action.",
+        "The blank-space strip menu (R7) must not offer per-tab items, while a right-click on a tab must keep offering them."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "close actions",
+          "attribute": "tab kinds closed",
+          "op": "must",
+          "value": "include Browser and Git tabs as well as terminal, Console and editor tabs"
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "The workspace tab strip keeps all tabs of every kind in one order by most recent activation, with the most recently opened or selected tab at the leftmost position. Window.",
+      "rationale": "The developer wants tabs ordered by recency of opening or clicking so the tab being worked with is always at the left of the strip, instead of being forced into kind groups.",
+      "acceptance": [
+        "Opening a new tab of any kind (terminal, Console, editor, Browser or Git) places it at the leftmost position in the strip.",
+        "Clicking/selecting a tab moves that tab to the leftmost position in the strip.",
+        "One ordering spans terminal, Console, editor, Browser and Git tabs rather than grouping tabs by kind.",
+        "Close to the left, Close to the right, Close all and the tab selected after a close follow the visible recency order; closing a tab leaves the relative order of the remaining tabs unchanged.",
+        "The order is kept per workspace so switching workspaces shows that workspace's own order."
+      ],
+      "edgeCases": [
+        "Selecting the tab that is already selected does not reorder anything, reload it or change its running state.",
+        "Reopening a closed Git or Console tab treats it as a newly opened tab and places it leftmost.",
+        "With zero or one tab open there is nothing to reorder and the strip behaves normally.",
+        "Tabs hidden for the session are not shown in the strip order and do not affect the visible ordering of the remaining tabs."
+      ],
+      "pitfalls": [
+        "Keeping the existing kind-grouped ordering (terminals, Console, editors, Browser) contradicts the single recency order.",
+        "Existing tests that pin the kind-grouped tab order or the old close/selection order must be updated to the recency order rather than left unable to detect regressions.",
+        "Moving a tab when clicked must not reopen it, change its identity, or move it to another workspace."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "workspace tab order",
+          "attribute": "sort",
+          "op": "equals",
+          "value": "most recently activated first (leftmost), across all tab kinds"
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Right-clicking blank space in the workspace tab strip opens a tab-strip context menu with only Close all and Reopen Console; right-clicking blank space does not select a tab or change the current selection. Window.",
+      "rationale": "Right-clicking the empty part of the strip previously did nothing; the developer asked for a strip menu there with only the actions that make sense without a clicked tab.",
+      "acceptance": [
+        "Right-clicking blank space in the tab strip shows a context menu with Close all and Reopen Console and no per-tab items (no Copy tab name, Close, Close others, Close to the left or Close to the right).",
+        "Close all from this menu closes every open tab, including Browser and Git tabs, leaving the strip empty; it is disabled when there are no tabs.",
+        "Reopen Console from this menu opens or restores the Console tab.",
+        "Right-clicking blank space does not change which tab is selected, and the menu opens even when the strip has no tabs.",
+        "The system browser's native context menu does not replace this menu on the blank strip."
+      ],
+      "edgeCases": [
+        "With no tabs open, right-clicking blank space still opens the menu, Close all is disabled and Reopen Console works.",
+        "With tabs open and one selected, right-clicking blank space closes nothing and keeps the selection until an item is chosen.",
+        "Choosing Close all from this menu with a Browser and a Git tab open closes both and all other tabs."
+      ],
+      "pitfalls": [
+        "Continuing to suppress right-clicks that do not land on a tab would leave blank-space right-click doing nothing.",
+        "Showing the full per-tab menu when no tab was clicked would offer actions with no target.",
+        "Close all from this menu must use the same all-tab logic as R5 so Browser and Git tabs are not left behind."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "blank tab strip context menu",
+          "attribute": "items",
+          "op": "equals",
+          "value": "Close all and Reopen Console"
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Double-clicking the blank part of the workspace tab strip, or pressing Ctrl+T while in a workspace view, opens a non-blocking side-pane new-tab chooser listing the tab types that can be opened—Terminal, Editor, Console, Browser and Git—and choosing one opens or selects that tab. Window and core shortcut registry.",
+      "rationale": "The developer asked for a direct way to create a tab by picking its type from the empty tab strip or Ctrl+T, alongside the existing per-kind open paths.",
+      "acceptance": [
+        "Double-clicking blank space in the tab strip opens a non-blocking side-pane chooser listing Terminal, Editor, Console, Browser and Git.",
+        "Double-clicking a tab, a tab close button, or any control in the strip does not open the chooser.",
+        "Pressing Ctrl+T in a workspace view opens the same chooser; Ctrl+T is registered in the shared app shortcut list and is handed back by a focused terminal shell so it opens the chooser instead of reaching the shell.",
+        "Clicking Console or Browser opens/selects its existing workspace tab; clicking Git opens/selects the Git tab; Terminal and Editor behave as R9 and R10 describe.",
+        "The chooser closes with its Close control and Escape like other side-pane panels, and while it is open the native browser view is hidden and returns unchanged once the chooser closes.",
+        "Ctrl+T does not conflict with the editor's existing Ctrl+S, Ctrl+N, Ctrl+O or Ctrl+W shortcuts."
+      ],
+      "edgeCases": [
+        "With no tabs open, double-clicking the blank strip still opens the chooser.",
+        "Opening the chooser while a tab is selected does not change the selection until an option is chosen; dismissing it leaves the selection unchanged.",
+        "Opening the chooser while it is already open does not open a second one.",
+        "On Home or the global editor view (no workspace), Ctrl+T does nothing and no chooser opens."
+      ],
+      "pitfalls": [
+        "Treating a double-click on a tab or control as a blank-strip double-click would open the chooser unexpectedly.",
+        "Forgetting to include the chooser in the native browser-obscured calculation lets the browser view paint over the chooser.",
+        "Adding Ctrl+T must not remove the existing shortcuts or break terminal pass-through for other keys; tests pinning the shortcut list, its length and terminal shortcut behaviour must be updated."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-002",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "new-tab chooser",
+          "attribute": "tab types offered",
+          "op": "equals",
+          "value": "Terminal, Editor, Console, Browser and Git"
+        },
+        {
+          "subject": "new-tab chooser",
+          "attribute": "shortcut",
+          "op": "equals",
+          "value": "Ctrl+T in a workspace view"
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Choosing Terminal in the new-tab chooser asks the user which kind of terminal to open from the installed shells detected by the core, then opens a new terminal tab of that kind running in the workspace root folder; the new terminal is saved in the workspace's terminal list so it is remembered and restored after an app restart. Window and core.",
+      "rationale": "The developer wants a new terminal from the chooser to run in the workspace without pre-configuring it, and decided that the terminal is remembered in the workspace rather than lasting only for the session.",
+      "acceptance": [
+        "Choosing Terminal in the chooser opens a shell picker listing the installed shells detected by the core (Windows PowerShell, PowerShell 7, Command Prompt, Git Bash, WSL, as available), and no terminal opens until one is chosen.",
+        "After the user picks an installed shell, a new terminal tab of that kind opens as a new selected tab (leftmost by R6), even when other terminals are already open, and starts in the workspace's root folder.",
+        "The new terminal is added to the workspace's saved terminal list so after restarting the app the terminal tab exists again with the same name and shell and starts in the workspace root.",
+        "Cancelling or dismissing the shell picker opens no terminal tab and leaves selection unchanged.",
+        "If no installed shell is available, the picker says so and no terminal opens."
+      ],
+      "edgeCases": [
+        "Choosing the same shell twice opens two separate terminal tabs with distinct names/identities.",
+        "A newly created terminal has the same start/stop/restart/edit lifecycle as terminals saved through the workspace editor, including appearing in the workspace configuration.",
+        "The working directory is always the workspace root folder, not the app's launch directory or another terminal's folder.",
+        "When only one shell is installed it is still presented as the choice rather than opening a terminal without asking."
+      ],
+      "pitfalls": [
+        "Do not make the terminal session-only: the builder decided it must be saved in the workspace configuration and restored after restart.",
+        "Do not silently pick a default shell and skip the terminal-kind choice.",
+        "Do not start the terminal in the app's current directory or in a subfolder instead of the workspace root."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-002",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "terminal opened from new-tab chooser",
+          "attribute": "working directory",
+          "op": "equals",
+          "value": "workspace root folder"
+        },
+        {
+          "subject": "terminal opened from new-tab chooser",
+          "attribute": "persistence",
+          "op": "equals",
+          "value": "saved in the workspace terminal list and restored after app restart"
+        },
+        {
+          "subject": "terminal kind picker",
+          "attribute": "choices",
+          "op": "must",
+          "value": "list only the installed shells detected by the core"
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Choosing Editor in the new-tab chooser opens a new unsaved ('new N') text document in an editor tab and selects it; the document persists across closing and reopening its tab and across app restarts until saved or discarded, asks for a file extension on its first save, and is included in one combined exit prompt listing each unsaved file with Save or Don't save. Window and core.",
+      "rationale": "The developer described the Editor choice as creating a persistent unsaved text file that prompts for an extension on first save and asks to be saved on exit while still letting the user leave it unsaved.",
+      "acceptance": [
+        "Choosing Editor creates a new untitled text document using the existing 'new N' document flow, opens it in a new editor tab and selects it, with no saved location on disk yet.",
+        "Text typed into the new document is retained after closing its tab and reopening it, and after quitting and restarting the app while it is still unsaved.",
+        "On the first save of the untitled document, the app asks for the file extension before opening the OS save dialog, offering the known extensions from the fileKinds table and allowing a custom extension; the chosen extension becomes part of the default file name in the save dialog (for example 'new 1.md').",
+        "A blank or malformed extension blocks Save and shows an inline message; dismissing the extension prompt cancels the save without opening the save dialog and without losing the document.",
+        "After an untitled document has been saved once, later saves of that named file do not ask for an extension.",
+        "When quitting with unsaved files, one combined exit prompt lists each unsaved file with Save or Don't save (alongside the running-terminals warning if any) and a Cancel choice; choosing Don't save leaves the persisted snapshot recoverable on the next launch and the app still exits; choosing Save saves that file (asking for an extension on a first save); Cancel leaves the app open with everything unchanged."
+      ],
+      "edgeCases": [
+        "Two new documents created in a row get distinct names ('new 1', 'new 2') and each appears separately in the combined exit prompt with its own Save or Don't save choice.",
+        "Leaving an unsaved file unsaved on exit and relaunching brings it back with its typed content.",
+        "Cancelling the exit prompt keeps the app open with the unsaved files and running terminals unchanged.",
+        "A failed save shows an error, keeps the document unsaved with its content intact, and does not mark it saved.",
+        "Multiple unsaved files plus running terminals are handled in one prompt rather than one prompt per file."
+      ],
+      "pitfalls": [
+        "Introducing a separate unsaved-document store instead of reusing the existing newDoc/snapshot/bin persistence would duplicate or lose state.",
+        "The first-save extension prompt must appear before the OS save dialog, and the save dialog's default name must carry the chosen extension rather than the extensionless title.",
+        "The current close flow only counts running terminals; unsaved editor documents must be included in the close decision so they are not closed silently.",
+        "A blank or malformed extension must not silently fall through to saving without an extension."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "untitled editor document",
+          "attribute": "first-save extension prompt",
+          "op": "must",
+          "value": "ask before the OS save dialog, accepting a known fileKinds extension or a custom one"
+        },
+        {
+          "subject": "exit prompt with unsaved files",
+          "attribute": "choices per unsaved file",
+          "op": "equals",
+          "value": "Save or Don't save"
+        }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Redesigning Git operations or the Changes/History data behaviour beyond relocating the existing tooling into the Git tab.",
+    "Changing the existing per-tab context-menu items or making right-click select a tab.",
+    "Redesigning the shared side pane or other overlay layers beyond what the Git context-menu fix requires.",
+    "Changing what the moved workspace, Git or tab controls do.",
+    "Adding new Git or workspace operations.",
+    "Replacing the editor's snapshot/bin persistence architecture; the existing mechanism is reused for unsaved documents."
+  ],
+  "nonFunctional": [
+    {
+      "area": "accessibility",
+      "statement": "Every moved and new control (top-bar workspace and tab actions, Git button, footer branch link, tab and blank-strip context menus, new-tab chooser, shell picker, extension prompt and combined exit prompt) has a visible label or accessible name, is reachable and operable by keyboard with visible focus, follows the existing menu/dialog keyboard patterns (arrow keys, Escape, focus return), and does not use colour alone to signal state.",
+      "acceptance": "A keyboard-only walkthrough using screen reader announcements can reach the top-bar controls and Git tab, open each context menu from the keyboard, open the chooser with Ctrl+T, pick a shell, save an untitled file and quit with unsaved files, with every control named and every state (busy, error, empty, dirty) announced."
+    },
+    {
+      "area": "performance",
+      "statement": "Reordering tabs on selection and computing close actions stay immediate for a strip of 50 open tabs, and opening or closing the Git tab does not add extra polling or repeat existing Git reads; loading is only done when the Git tab is active.",
+      "acceptance": "With 50 tabs open, clicking tabs and opening the tab menus shows no visible delay; Git loading runs only while the Git tab is active, and no new timer or repeated read is introduced beyond the existing behaviour."
+    },
+    {
+      "area": "reliability",
+      "statement": "Saved-in-workspace terminals created from the chooser and unsaved new text files survive tab closes and app restarts; a failed save, failed terminal creation or dismissed prompt leaves existing state and content intact and shows an error where applicable.",
+      "acceptance": "Automated tests cover reopening/restarting with a chooser-created terminal and an unsaved text file, failed saves keeping the document dirty with content intact, and cancelling each prompt leaving the app state unchanged."
+    },
+    {
+      "area": "layout",
+      "statement": "At the 900x560 minimum window size all top-bar controls remain visible and clickable by wrapping only when needed, the footer's existing contents stay visible alongside the branch name, and the Git tab gives the Git tree more width than the old side-pane drawer.",
+      "acceptance": "At a 900px window width every top-bar control is reachable (single row when it fits, wrapped rows only as needed), the footer shows app name, sidebar toggle, branch (if any) and version without overlap, and the Git tree's measured width in the Git tab exceeds its measured width in the old side pane."
+    }
+  ],
+  "risks": [
+    "The shared side pane is used by other drawers and overlays, so raising the Git context menu above it must not regress other panes' layering.",
+    "Packing the workspace, tab-action and Git controls into the top bar can push it to a second row at the 900px minimum width, reducing the vertical space the move was meant to free.",
+    "Replacing the persistent Git drawer with a tab changes when Git status and operations are shown, so busy indicators and messages must not be lost while another tab is selected.",
+    "Reordering tabs on every selection moves tabs under the pointer, which can surprise users and tests expecting fixed positions.",
+    "Taking Ctrl+T as an app shortcut removes it from a focused terminal shell; this must be verified as acceptable and not break other terminal keys.",
+    "Unsaved new text files depend on the snapshot mechanism and the close handler; failing to include them in the quit decision would silently lose typed content on exit.",
+    "The combined exit prompt must handle multiple unsaved files, including first-save extension prompts, without partially saving or quitting when the user cancels."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Git tab: the single workspace tab, opened from the top-bar Git button or the footer branch name, that holds all Git tooling in place of the side-pane drawer and Git bar.",
+    "Tab context menu: the right-click menu on a tab in the strip, offering Copy tab name, Close, Close others, Close to the left, Close to the right, Close all and Reopen Console.",
+    "Blank tab strip context menu: the right-click menu on empty strip space, offering only Close all and Reopen Console.",
+    "New-tab chooser: the non-blocking side pane opened by double-clicking blank strip space or pressing Ctrl+T, listing the tab types that can be opened.",
+    "Recency order: the strip order in which the most recently opened or selected tab sits leftmost, across all tab kinds.",
+    "Top bar: the full-width bar at the top of the app, holding the sidebar toggle, logo, workspace name (workspace view) or 'Tinkerdeck' (Home/editor view), workspace and tab action controls, Git button, Shell, Theme, light/dark toggle, + Workspace and Utilities.",
+    "Footer/status bar: the persistent bottom bar showing the app name, sidebar toggle, version and, in a workspace with a Git branch, the clickable current branch name."
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "Tinkerdeck is a local desktop app used by one developer at a time on their own Windows machine; no sign-in or roles."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "The builder chose to remember a terminal opened from the new-tab chooser in the workspace terminal list (restored after restart). Unsaved new editor documents persist via the existing newDoc/snapshot/bin mechanism."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "No record ownership, sharing or access control is involved."
+    },
+    {
+      "topic": "validation",
+      "status": "answered",
+      "note": "On first save of an untitled document the extension prompt offers the known fileKinds extensions or a typed custom extension; blank or malformed entries block Save with an inline message. The terminal picker lists only installed shells."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "The builder chose one combined exit prompt that lists each unsaved file with Save or Don't save (plus Cancel) alongside the running-terminals warning. Empty tab strip, no-repository Git tab, loading and error states reuse existing Git drawer behaviour (assumed)."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "The Git tab is a singleton per workspace and each confirmed terminal choice opens a new terminal instance; no submissions or concurrent edits are involved."
+    },
+    {
+      "topic": "volume",
+      "status": "not-applicable",
+      "note": "No change to list sizes, searching or paging; the tab strip sorts by recency instead of grouping by kind."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "Closing tabs is the existing close behaviour extended to Browser and Git tabs; unsaved new text files survive closing, and no stored records are deleted."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "No personal or sensitive data handling is involved."
+    },
+    {
+      "topic": "quality",
+      "status": "answered",
+      "note": "The builder chose that the top bar wraps onto a second row only when controls do not fit at the 900px minimum width. Accessibility, performance and reliability expectations follow the house rules and the non-functional requirements."
+    }
+  ],
+  "assumptions": [
+    "Tinkerdeck is a local single-user desktop app: no sign-in, roles or permissions.",
+    "The new-tab chooser and Ctrl+T operate only in a workspace view, where a workspace tab strip exists; on Home or the global editor view Ctrl+T does nothing and no chooser opens.",
+    "The recency tab order is kept per workspace for the current session; restarting the app restores tabs in their existing saved order.",
+    "In a workspace with no Git repository the Git button still opens the Git tab showing the existing repository-free/empty state, and the footer shows no branch name.",
+    "BranchMenu remains available inside the Git tab next to the branch/status controls; its exact placement is a layout detail for the design.",
+    "Saving an untitled file chosen from the combined exit prompt uses the same first-save extension prompt; dismissing that extension prompt cancels the exit and leaves the app open.",
+    "Closing the Git tab does not cancel an in-progress Git operation or discard its message; reopening the tab shows the current state."
+  ]
+}

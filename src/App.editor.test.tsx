@@ -170,7 +170,7 @@ describe("workspace-owned files open in their workspace strip (R1, R2, R4, R5, A
 
     const tab = await screen.findByRole("tab", { name: /a\.ts/ });
     expect(tab).toHaveAttribute("aria-selected", "true");
-    expect(await screen.findByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Edit Qonsol" })).toBeInTheDocument();
     // The workspace strip is the only tab list; the old grouped "Open editors" pane is gone (R5).
     expect(screen.queryByRole("tablist", { name: "Open editors" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open…" })).toBeNull();
@@ -205,7 +205,7 @@ describe("workspace-owned files open in their workspace strip (R1, R2, R4, R5, A
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
 
     await openFromPalette();
     const surface = await screen.findByTestId("surface");
@@ -222,7 +222,7 @@ describe("workspace-owned files open in their workspace strip (R1, R2, R4, R5, A
     await toggleEditor();
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
     await userEvent.click(await screen.findByRole("tab", { name: /a\.ts/ }));
     await waitFor(() => expect(screen.getByTestId("surface").textContent).toBe("alpha"));
     expect(screen.getByTestId("surface")).toBe(surface);
@@ -265,14 +265,14 @@ describe("workspace-owned files open in their workspace strip (R1, R2, R4, R5, A
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
 
     await openFromPalette();
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("This file is too large to edit here (limit 5 MB).");
     // The workspace view stays on screen and no editor tab was created for the unreadable file (R1).
-    expect(screen.getByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Qonsol" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /huge\.log/ })).toBeNull();
 
     await userEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
@@ -286,7 +286,7 @@ describe("workspace-owned files open in their workspace strip (R1, R2, R4, R5, A
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
 
     await waitFor(() => expect(h.ed.list).toHaveBeenCalled());
     expect(screen.queryByRole("alert")).toBeNull();
@@ -309,7 +309,7 @@ describe("workspace-owned files open in their workspace strip (R1, R2, R4, R5, A
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
 
     // The unreadable file belongs to Bees, so Qonsol must not claim its error (REV-3).
     await openFromPalette();
@@ -344,7 +344,7 @@ describe("workspace-owned files open in their workspace strip (R1, R2, R4, R5, A
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
     await userEvent.click(await screen.findByRole("tab", { name: /a\.ts/ }));
     expect(await screen.findByRole("toolbar", { name: "Editor actions" })).toBeInTheDocument();
 
@@ -366,7 +366,7 @@ describe("workspace-owned files open in their workspace strip (R1, R2, R4, R5, A
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
 
     await openFromPalette();
 
@@ -384,7 +384,7 @@ describe("workspace-owned files open in their workspace strip (R1, R2, R4, R5, A
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
 
     // Opening a workspace-owned file remembers its tab for that workspace (R1, R4).
     await openFromPalette();
@@ -434,7 +434,7 @@ describe("a file opened before the saved workspaces load (A3)", () => {
 
     const tab = await screen.findByRole("tab", { name: /a\.ts/ });
     expect(tab).toHaveAttribute("aria-selected", "true");
-    expect(await screen.findByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Edit Qonsol" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open…" })).toBeNull();
   });
 
@@ -469,7 +469,7 @@ describe("the workspace strip's actions follow the tab in front (R11)", () => {
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await toggleEditor();
     await openFromPalette();
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
   };
 
   it("R11: a previewable file tab shows Save/Save as/Raw/Preview and the status bar instead of Start/Stop/Restart", async () => {
@@ -563,7 +563,7 @@ describe("the workspace strip's actions follow the tab in front (R11)", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
     await userEvent.click(await screen.findByRole("tab", { name: /a\.ts/ }));
 
     const strip = screen.getByRole("toolbar", { name: "Editor actions" });
@@ -586,7 +586,7 @@ describe("a new document's home and a tab that changes owner (R13, R14)", () => 
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await toggleEditor();
     await openFromPalette();
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
   };
 
   it("R13: Ctrl+N with a workspace editor tab visible creates the document in that workspace and selects it", async () => {
@@ -608,7 +608,7 @@ describe("a new document's home and a tab that changes owner (R13, R14)", () => 
     await waitFor(() => expect(h.ed.newDoc).toHaveBeenCalledWith("a1"));
     const created = await screen.findByRole("tab", { name: /new 1/ });
     await waitFor(() => expect(created).toHaveAttribute("aria-selected", "true"));
-    expect(screen.getByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Qonsol" })).toBeInTheDocument();
   });
 
   it("R13: Ctrl+N with a terminal tab selected creates no editor document and reaches the terminal", async () => {
@@ -655,7 +655,7 @@ describe("a new document's home and a tab that changes owner (R13, R14)", () => 
 
     // The new owner's strip has the same tab, selected, showing the same text.
     await userEvent.click(screen.getByRole("button", { name: /^Shop/ }));
-    await screen.findByRole("heading", { name: "Shop", level: 2 });
+    await screen.findByRole("button", { name: "Edit Shop" });
     const moved = await screen.findByRole("tab", { name: /a\.ts/ });
     await waitFor(() => expect(moved).toHaveAttribute("aria-selected", "true"));
     await waitFor(() => expect(screen.getByTestId("surface").textContent).toBe("alpha"));
@@ -679,7 +679,7 @@ describe("a new document's home and a tab that changes owner (R13, R14)", () => 
     await waitFor(() => expect(h.ed.save).toHaveBeenCalledWith("a", "a draft", "C:/loose/a.ts"));
     // No copy is left in the workspace strip.
     await waitFor(() => expect(screen.queryByRole("tab", { name: /a\.ts/ })).toBeNull());
-    expect(screen.queryByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit Qonsol" })).toBeInTheDocument();
 
     // The global strip now holds that one tab, selected, with its content.
     await toggleEditor();
@@ -708,7 +708,7 @@ describe("a new document's home and a tab that changes owner (R13, R14)", () => 
     // Show the workspace, then widen its root so all three tabs change owner in one update.
     await userEvent.click(screen.getByRole("button", { name: /Home/ }));
     await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
     await userEvent.click(screen.getByRole("button", { name: "Edit Qonsol" }));
     const pane = await screen.findByRole("complementary", { name: "Edit workspace" });
     fireEvent.change(within(pane).getByLabelText("Root folder"), { target: { value: "C:/loose" } });
@@ -774,7 +774,7 @@ describe("the ten-tab window and tab order in the window (R13)", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await userEvent.click((await screen.findAllByRole("button", { name: "Open Qonsol" }))[0]);
-    await screen.findByRole("heading", { name: "Qonsol", level: 2 });
+    await screen.findByRole("button", { name: "Edit Qonsol" });
     await openFromPalette();
 
     await waitFor(() => expect(h.ed.close).toHaveBeenCalledTimes(1));

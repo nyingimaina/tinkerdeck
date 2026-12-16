@@ -1,0 +1,151 @@
+{
+  "summary": "Revision 1 (R1-R5) fits the existing Tauri/React window with no Rust, src/api, capability, CSP, dependency or persisted-data change and no version bump. R1 gives the existing Radix portal menu rendered by GitContextMenu its own gitMenu class in Git.module.css (z-index 60 above the shared SidePane host's 50, auto/min-max width rather than width:100%, bounded height, collision padding), while BranchMenu's inline .menu panel stays unchanged; HistoryView, ChangesView and BranchMenu already all render this one GitContextMenu component. R2 moves the existing workspace controls (same appButton Start all/Stop all/Edit actions and disabled logic) and a new WorkspaceTabActions component (the same Start/Stop/Restart or editor Save/Save as/Raw/Preview markup and enabled states moved out of TabStrip) into TopBar, plus a Git button; the top bar keeps its existing flex-wrap layout so it wraps only when controls do not fit at the 900px minimum, and App stops rendering WorkspaceHeader and GitBar while TabStrip keeps only the tabs. R3 replaces the lazy GitDrawer and GitBar with a lazy full-width GitTab reusing the existing useGit controller, useGitOperations, BranchMenu, ChangesView, HistoryView, GitDialogs and SyncOffer, preserving all Git actions, status/message display and post-commit Sync offer; a session-only per-workspace useWorkspaceGitTab hook with a stable git:<workspaceId> id manages one open/selected Git tab, the Git button and footer branch call the same open/select path, and GitTab stays mounted hidden after first open so a typed commit message and busy/status/message survive tab switches and close/reopen while active gating and useGit watch flags stop loads and polls when hidden. App owns the necessary old-file edits because it composes the rows, tab selection/close order, useGit watch flags and footer props; characterization tests run first and the edits stay in the old file's style, with workspaceTabs.ts, useGit.ts and useLauncher.ts unchanged. R4 adds optional branch and onOpenGit props to AppFooter, rendered only when App supplies a workspace repository branch, and removes the branch display with GitBar. R5 extends App's close and selection handling so the visible tab order includes Browser and the single Git tab for Close, Close others, Close to the left, Close to the right and Close all, reusing the existing tab context menu. The blank-strip menu, chooser and Ctrl+T (R7/R8) and the runtime terminal/unsaved-editor flows (R9/R10) are later revisions and are not built here.",
+  "impact": {
+    "touches": [
+      "src/App.tsx (old app shell: remove WorkspaceHeader, GitBar and GitDrawer rows/states; pass workspace, tab actions and Git opener to TopBar and branch to AppFooter; own per-workspace Git tab selection, close orchestration, useGit watch gating, sidebar/editor/console/Zen selection clearing, reset-layout close and palette redirection; characterization tests first)",
+      "src/features/apps/TopBar.tsx and TopBar.module.css (workspace name instead of Tinkerdeck in workspace view, workspace controls, Git button, Tab actions group; existing groups and flex-wrap preserved)",
+      "src/features/apps/AppFooter.tsx and AppFooter.module.css (optional truncated clickable branch control with optional callback; no branch when prop omitted)",
+      "src/features/apps/WorkspaceHeader.tsx and WorkspaceHeader.module.css (removed; its controls move into TopBar with the same handlers/states)",
+      "src/features/terminals/TabStrip.tsx and TabStrip.module.css (tabs only; action slot removed; optional Git tab item rendered when open; existing ZestTabs and close controls reused)",
+      "src/features/terminals/WorkspaceTabActions.tsx and WorkspaceTabActions.module.css (new shared action slot for the top bar: Start/Stop/Restart for terminal/Console contexts and editor actions wrapper with pressed-state styling)",
+      "src/features/git/GitContextMenu.tsx and Git.module.css (own gitMenu portal class with z-index 60, floating sizing and collision padding; full-width gitTab layout styles; inline .menu left for BranchMenu)",
+      "src/features/git/GitTab.tsx, gitTab.ts and useWorkspaceGitTab.ts (new full-width workspace Git tab, stable workspace-namespaced id/label helpers, and session-only per-workspace open/selected/view/mounted state)",
+      "src/features/git/GitDrawer.tsx and GitBar.tsx (removed; old drawer/bar rows no longer rendered anywhere)",
+      "src/features/git/git.test.tsx, GitBar.collapse.test.tsx, src/features/apps/TopBar.test.tsx, AppFooter.test.tsx, components.test.tsx, TabStrip tests and src/App*.test.tsx (update old pinned rows/heading/drawer/action tests and add R1-R5 acceptance/characterization coverage)"
+    ],
+    "reuses": [
+      "src/features/apps/SidePane.tsx and SidePane.module.css: z-index 50 host and open-pane/Escape handling unchanged; only GitContextMenu renders above it and BranchMenu keeps using it",
+      "src/state/useGit.ts and src/features/git/useGitOperations.ts: existing GitController, one-operation gate, status/message, refresh and changes/history watch flags reused with no production change",
+      "src/features/git/BranchMenu.tsx, ChangesView.tsx, HistoryView.tsx, GitDialogs.tsx and SyncOffer.tsx: existing Git controls, views, branch/tag dialogs, menus and commit/sync flow moved into GitTab unchanged",
+      "src/features/apps/WorkspaceHeader.tsx controls: appButton, executable-state filtering, Start all/Stop all disabled rules and Edit action reused verbatim inside TopBar",
+      "src/features/terminals/TabStrip.tsx action slot and editorActions: exact Start/Stop/Restart gating and Save/Save as/Raw/Preview markup moved into WorkspaceTabActions; ZestTabs remains the tab renderer",
+      "src/features/browser/browserTab.ts and useBrowserSessions.ts: stable workspace-namespaced singleton tab id pattern mirrored by gitTab.ts, and Browser's existing clear/close handling left intact",
+      "src/features/terminals/TabContextMenu.tsx and tabMenu.ts: existing single Radix tab menu, target resolution, close items and Reopen Console reused; a Git kind gets the shared items through the existing unknown-kind path without changing actions",
+      "src/state/workspaceTabs.ts: existing workspaceTabOrder and selectionAfterClose reused unchanged; App appends the Git tab id to the visible order for batch closes and neighbour selection",
+      "src/state/model.ts: appButton, canStart and canStop reused for workspace and tab-action enabled states",
+      "src/features/apps/TopBar.module.css: existing flex-wrap top-bar flow and button/group styling reused for the 900px-only wrap and moved controls",
+      "src/features/apps/AppFooter.tsx: existing optional-prop pattern reused for branch and onOpenGit so Home/editor views pass nothing"
+    ],
+    "adds": [
+      "src/features/git/GitTab.tsx — lazy-loaded full-width Git tab body replacing both the SidePane GitDrawer and GitBar row, keeping all existing Git tooling and status and message display",
+      "src/features/git/gitTab.ts — stable workspace-namespaced Git tab id, prefix and label helpers plus guards",
+      "src/features/git/useWorkspaceGitTab.ts — session-only per-workspace Git tab open, selected, view and mounted state with close, clear and forget operations, never persisted to workspace config",
+      "src/features/terminals/WorkspaceTabActions.tsx — shared top-bar tab-action slot used by TopBar",
+      "src/features/terminals/WorkspaceTabActions.module.css — styles for the shared workspace tab-action slot",
+      "src/features/git/Git.module.css .gitMenu floating portal class and .gitTab full-width flex layout with explicit hidden display rule",
+      "React tests for the R1-R5 behavior and helpers; no Rust files, Tauri commands, API wrappers, permissions, CSP changes, packages or persisted data"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App*.test.tsx",
+    "src/features/apps/TopBar.tsx",
+    "src/features/apps/TopBar.module.css",
+    "src/features/apps/TopBar.test.tsx",
+    "src/features/apps/AppFooter.tsx",
+    "src/features/apps/AppFooter.module.css",
+    "src/features/apps/AppFooter.test.tsx",
+    "src/features/apps/WorkspaceHeader.tsx",
+    "src/features/apps/WorkspaceHeader.module.css",
+    "src/features/apps/components.test.tsx",
+    "src/features/terminals/TabStrip.tsx",
+    "src/features/terminals/TabStrip.module.css",
+    "src/features/terminals/TabStrip.test.tsx",
+    "src/features/terminals/TabStrip.styles.test.ts",
+    "src/features/terminals/WorkspaceTabActions.tsx",
+    "src/features/terminals/WorkspaceTabActions.module.css",
+    "src/features/terminals/WorkspaceTabActions.test.tsx",
+    "src/features/git/GitContextMenu.tsx",
+    "src/features/git/Git.module.css",
+    "src/features/git/GitTab.tsx",
+    "src/features/git/GitTab.test.tsx",
+    "src/features/git/gitTab.ts",
+    "src/features/git/gitTab.test.ts",
+    "src/features/git/useWorkspaceGitTab.ts",
+    "src/features/git/useWorkspaceGitTab.test.tsx",
+    "src/features/git/GitDrawer.tsx",
+    "src/features/git/GitBar.tsx",
+    "src/features/git/GitBar.collapse.test.tsx",
+    "src/features/git/git.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "GitContextMenu",
+      "path": "src/features/git/GitContextMenu.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "GitMenuAndTabStyles",
+      "path": "src/features/git/Git.module.css",
+      "requirements": ["R1", "R3"]
+    },
+    {
+      "name": "WorkspaceGitTabState",
+      "path": "src/features/git/useWorkspaceGitTab.ts",
+      "requirements": ["R3", "R4", "R5", "A2"]
+    },
+    {
+      "name": "GitTabIdentity",
+      "path": "src/features/git/gitTab.ts",
+      "requirements": ["R3", "R5"]
+    },
+    {
+      "name": "GitTab",
+      "path": "src/features/git/GitTab.tsx",
+      "requirements": ["R3", "A2"]
+    },
+    {
+      "name": "TopBar",
+      "path": "src/features/apps/TopBar.tsx",
+      "requirements": ["R2", "R3"]
+    },
+    {
+      "name": "WorkspaceTabActions",
+      "path": "src/features/terminals/WorkspaceTabActions.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "TabStrip",
+      "path": "src/features/terminals/TabStrip.tsx",
+      "requirements": ["R2", "R3", "R5"]
+    },
+    {
+      "name": "AppFooter",
+      "path": "src/features/apps/AppFooter.tsx",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "AppIntegration",
+      "path": "src/App.tsx",
+      "requirements": ["R2", "R3", "R4", "R5", "A1", "A2"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Retire and redirect Git commands left over from the removed Git bar and drawer",
+      "why": "The command palette would otherwise keep offering Show git tools and Hide git tools commands whose bar no longer exists, or stop opening Git after the old drawer is removed.",
+      "parent": "R3",
+      "kind": "behaviour",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "The command palette no longer shows Show git tools or Hide git tools after the Git bar is removed.",
+        "Git: show changes and Git: show history open and select the current workspace's Git tab on the matching view.",
+        "The palette's close-Git command closes the current workspace's Git tab when it is open and is not offered when it is closed."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Keep the hidden Git tab's in-progress input and operation state without background polling",
+      "why": "Moving Git into a closable and switchable tab must not lose a typed commit message or an in-progress operation when the user visits another tab or closes and reopens the Git tab, and the hidden tab must not keep doing work.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "Typing a commit message, selecting another workspace tab, and returning to the Git tab shows the same message.",
+        "Closing the selected Git tab and reopening it from the Git button or footer branch restores its last Changes/History view and any busy/status/message state without rendering a second Git UI.",
+        "While the Git tab is hidden or closed it starts no Changes or History loads or polls, and no new Git UI is mounted."
+      ]
+    }
+  ]
+}

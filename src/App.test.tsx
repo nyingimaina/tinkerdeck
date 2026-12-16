@@ -61,8 +61,8 @@ vi.mock("./features/apps/EditPane", async (importOriginal) => {
   lazyLoad.loaded.push({ name: "EditPane", atImport: lazyLoad.atImport });
   return await importOriginal();
 });
-vi.mock("./features/git/GitDrawer", async (importOriginal) => {
-  lazyLoad.loaded.push({ name: "GitDrawer", atImport: lazyLoad.atImport });
+vi.mock("./features/git/GitTab.tsx", async (importOriginal) => {
+  lazyLoad.loaded.push({ name: "GitTab", atImport: lazyLoad.atImport });
   return await importOriginal();
 });
 vi.mock("./features/themes/ThemeFinder", async (importOriginal) => {
@@ -107,7 +107,7 @@ const baseView = (over: Partial<ConfigView["config"]> = {}, status: Partial<Conf
 async function openApp(name = "Qonsol") {
   const buttons = await screen.findAllByRole("button", { name: `Open ${name}` });
   await userEvent.click(buttons[0]);
-  await screen.findByRole("heading", { name, level: 2 });
+  await screen.findByRole("button", { name: `Edit ${name}` });
 }
 
 beforeEach(() => {
@@ -122,9 +122,9 @@ describe("App", () => {
   it("T1: first launch shows the empty state with an Add your first workspace button", async () => {
     h.view = baseView({ apps: [] });
     render(<App />);
-    expect(await screen.findByText(/No workspaces yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/No workspaces yet/, {}, { timeout: 5000 })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Add your first workspace" }));
-    expect(await screen.findByRole("complementary", { name: "Add workspace" })).toBeInTheDocument();
+    expect(await screen.findByRole("complementary", { name: "Add workspace" }, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it("applies the saved theme and toggles it through Rust", async () => {

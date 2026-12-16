@@ -107,7 +107,12 @@ export function GitContextMenu({ label, itemsFor, children }: Props) {
       </ContextMenu.Trigger>
       {items.length > 0 && (
         <ContextMenu.Portal>
-          <ContextMenu.Content className={styles.menu} aria-label={label} onCloseAutoFocus={restore}>
+          <ContextMenu.Content
+            className={styles.gitMenu}
+            aria-label={label}
+            collisionPadding={8}
+            onCloseAutoFocus={restore}
+          >
             {items.map((item) => (
               <ContextMenu.Item
                 key={item.id}

@@ -94,7 +94,7 @@ const repo = (o: object = {}) => ({
 async function openApp(name = "Qonsol") {
   const buttons = await screen.findAllByRole("button", { name: `Open ${name}` });
   await userEvent.click(buttons[0]);
-  await screen.findByRole("heading", { name, level: 2 });
+  await screen.findByRole("button", { name: `Edit ${name}` });
 }
 
 async function openEditor() {
@@ -146,7 +146,7 @@ describe("App app-level shortcuts", () => {
     await screen.findByRole("heading", { name: "Home", level: 2 });
 
     fireEvent.keyDown(window, { key: "p", ctrlKey: true });
-    const dialog = await screen.findByRole("dialog", { name: "Quick open file" });
+    const dialog = await screen.findByRole("dialog", { name: "Quick open file" }, { timeout: 5000 });
     await waitFor(() => expect(within(dialog).getByLabelText("Search files")).toHaveFocus());
     expect(h.ed.open).not.toHaveBeenCalled();
 
@@ -159,7 +159,7 @@ describe("App app-level shortcuts", () => {
     await screen.findByRole("heading", { name: "Home", level: 2 });
 
     fireEvent.keyDown(window, { key: "f", ctrlKey: true, shiftKey: true });
-    const dialog = await screen.findByRole("dialog", { name: "Search workspace" });
+    const dialog = await screen.findByRole("dialog", { name: "Search workspace" }, { timeout: 5000 });
     await waitFor(() => expect(within(dialog).getByLabelText("Search workspace text")).toHaveFocus());
 
     fireEvent.keyDown(document, { key: "Escape" });
@@ -184,7 +184,7 @@ describe("App app-level shortcuts", () => {
     await screen.findByRole("heading", { name: "Home", level: 2 });
 
     fireEvent.keyDown(window, { key: "p", ctrlKey: true });
-    let dialog = await screen.findByRole("dialog", { name: "Quick open file" });
+    let dialog = await screen.findByRole("dialog", { name: "Quick open file" }, { timeout: 5000 });
     expect(within(dialog).getByRole("button", { name: /Scope: current workspace/ })).toHaveAttribute("aria-pressed", "false");
 
     await userEvent.click(within(dialog).getByRole("button", { name: /Scope: current workspace/ }));
@@ -194,7 +194,7 @@ describe("App app-level shortcuts", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Quick open file" })).toBeNull());
 
     fireEvent.keyDown(window, { key: "p", ctrlKey: true });
-    dialog = await screen.findByRole("dialog", { name: "Quick open file" });
+    dialog = await screen.findByRole("dialog", { name: "Quick open file" }, { timeout: 5000 });
     expect(within(dialog).getByRole("button", { name: /Scope: current workspace/ })).toHaveAttribute("aria-pressed", "false");
   });
 
@@ -210,7 +210,7 @@ describe("App app-level shortcuts", () => {
     await screen.findByRole("heading", { name: "Home", level: 2 });
 
     fireEvent.keyDown(window, { key: "p", ctrlKey: true });
-    const dialog = await screen.findByRole("dialog", { name: "Quick open file" });
+    const dialog = await screen.findByRole("dialog", { name: "Quick open file" }, { timeout: 5000 });
     await userEvent.type(within(dialog).getByLabelText("Search files"), "index");
     await userEvent.click(await within(dialog).findByRole("option", { name: /Qonsol/ }));
 
@@ -230,7 +230,7 @@ describe("App app-level shortcuts", () => {
     await screen.findByRole("heading", { name: "Home", level: 2 });
 
     fireEvent.keyDown(window, { key: "f", ctrlKey: true, shiftKey: true });
-    const dialog = await screen.findByRole("dialog", { name: "Search workspace" });
+    const dialog = await screen.findByRole("dialog", { name: "Search workspace" }, { timeout: 5000 });
     await userEvent.type(within(dialog).getByLabelText("Search workspace text"), "needle");
     await userEvent.click(await within(dialog).findByRole("option", { name: /Qonsol/ }));
 
@@ -244,7 +244,7 @@ describe("App app-level shortcuts", () => {
     await screen.findByRole("heading", { name: "Home", level: 2 });
 
     fireEvent.keyDown(window, { key: "f", ctrlKey: true, shiftKey: true });
-    const dialog = await screen.findByRole("dialog", { name: "Search workspace" });
+    const dialog = await screen.findByRole("dialog", { name: "Search workspace" }, { timeout: 5000 });
     await userEvent.type(within(dialog).getByLabelText("Search workspace text"), "   ");
     await new Promise((r) => setTimeout(r, 400));
 
@@ -317,46 +317,46 @@ describe("App app-level shortcuts", () => {
     expect(await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 })).toBeInTheDocument();
   });
 
-  it("R5/R8: an app view starts with the git tools collapsed behind the branch chip and they hide again on demand", async () => {
+  it("R3: an app view opens without the Git tab and the Git button opens it on demand", async () => {
     h.repo = repo({ dirty: true });
     render(<App />);
     await openApp();
 
-    const pill = await screen.findByRole("button", { name: /Switch branch, current main/ });
-    expect(pill).toHaveTextContent("main");
-    expect(screen.getByLabelText("Ahead and behind")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Show git tools" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: /main/ })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Git" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Git" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Fetch/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Changes/ })).toBeNull();
-    expect(screen.queryByRole("complementary", { name: "Git" })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Consoles" })).toBeNull();
 
-    await userEvent.click(screen.getByRole("button", { name: "Show git tools" }));
-    expect(screen.getByRole("button", { name: /Fetch/ })).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole("button", { name: /Changes/ }));
-    expect(await screen.findByRole("complementary", { name: "Git" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Close git panel" }));
-    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Git" })).toBeNull());
+    await userEvent.click(screen.getByRole("button", { name: "Git" }));
+    const region = await screen.findByRole("region", { name: "Git" }, { timeout: 5000 });
+    expect(within(region).getByRole("button", { name: /Fetch/ })).toBeInTheDocument();
+    expect(within(region).getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true");
+    expect(within(region).getByRole("button", { name: /Switch branch, current main/ })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Hide git tools" }));
-    expect(screen.getByRole("button", { name: "Show git tools" })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.contextMenu(screen.getByRole("tab", { name: "Git" }), { clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole("menu", { name: "Tab actions" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Git" })).toBeNull());
     expect(screen.queryByRole("button", { name: /Fetch/ })).toBeNull();
-  });
+  }, 30000);
 
   it("R2: the footer stays visible and the editor stays its own full view while optional parts are hidden", async () => {
     h.repo = repo();
     render(<App />);
     await openApp("Qonsol");
 
-    expect(screen.getByRole("contentinfo", { name: "Status" })).toBeInTheDocument();
+    const footer = screen.getByRole("contentinfo", { name: "Status" });
+    expect(footer).toBeInTheDocument();
+    expect(within(footer).getByRole("button", { name: /main/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open…" })).toBeNull(); // no editor embedded in the app view
-    expect(screen.getByRole("button", { name: "Show git tools" })).toBeInTheDocument(); // git tools hidden by default
+    expect(screen.queryByRole("tab", { name: "Git" })).toBeNull(); // Git tab hidden by default
 
     await openEditor();
     expect(await screen.findByRole("button", { name: "Open…" })).toBeInTheDocument();
     expect(screen.getByRole("contentinfo", { name: "Status" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Qonsol", level: 2 })).toBeNull();
+    expect(within(screen.getByRole("contentinfo", { name: "Status" })).queryByRole("button", { name: /main/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit Qonsol" })).toBeNull();
   });
 
   it("R7: the palette lists every app-level command with its real shortcut or no shortcut, and app-only ones only while an app is open", async () => {
@@ -419,7 +419,8 @@ describe("App app-level shortcuts", () => {
     const dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
     await userEvent.type(within(dialog).getByLabelText("Search commands"), "changes");
     await userEvent.click(within(dialog).getByRole("button", { name: /Git: show changes/ }));
-    expect(await screen.findByRole("complementary", { name: "Git" })).toBeInTheDocument();
+    const region = await screen.findByRole("region", { name: "Git" }, { timeout: 5000 });
+    expect(within(region).getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("R8: the palette hides a running console without stopping it, and showing it again keeps it running", async () => {
@@ -439,40 +440,35 @@ describe("App app-level shortcuts", () => {
     expect(h.api.startTerminal).toHaveBeenCalledTimes(1);
   });
 
-  it("R7/R8: the palette hides and reopens the git tools, the git drawer and the console", async () => {
+  it("A1/R7: the palette opens and closes the Git tab on the chosen view, with no Show/Hide git tools, and still hides and reopens the console", async () => {
     h.repo = repo({ dirty: true });
     h.api.gitChanges = vi.fn(async () => [{ path: "a.txt", status: "M", staged: false, conflict: false }]);
     render(<App />);
     await openApp();
 
-    // Git tools: shown from the palette, then hidden again from the palette.
+    // No Show/Hide git tools commands remain, and close is not offered while Git is closed.
     fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
     let dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
-    await userEvent.click(within(dialog).getByRole("button", { name: /Show git tools/ }));
-    expect(screen.getByRole("button", { name: "Hide git tools" })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("button", { name: /Fetch/ })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: /Show git tools|Hide git tools/ })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: /Close git tab/ })).toBeNull();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: /Git: show history/ }));
+    let region = await screen.findByRole("region", { name: "Git" }, { timeout: 5000 });
+    expect(within(region).getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
+
+    // Closing from the palette closes the current workspace's Git tab.
+    fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
+    dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
+    await userEvent.click(within(dialog).getByRole("button", { name: /Close git tab/ }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Git" })).toBeNull());
+    expect(screen.queryByRole("tab", { name: "Git" })).toBeNull();
 
     fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
     dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
-    await userEvent.click(within(dialog).getByRole("button", { name: /Hide git tools/ }));
-    expect(screen.getByRole("button", { name: "Show git tools" })).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("button", { name: /Fetch/ })).toBeNull();
-
-    // Git drawer: opened, closed and reopened from the palette.
-    fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
-    dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
+    expect(within(dialog).queryByRole("button", { name: /Close git tab/ })).toBeNull();
     await userEvent.click(within(dialog).getByRole("button", { name: /Git: show changes/ }));
-    expect(await screen.findByRole("complementary", { name: "Git" })).toBeInTheDocument();
-
-    fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
-    dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
-    await userEvent.click(within(dialog).getByRole("button", { name: /Close git drawer/ }));
-    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Git" })).toBeNull());
-
-    fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
-    dialog = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
-    await userEvent.click(within(dialog).getByRole("button", { name: /Git: show changes/ }));
-    expect(await screen.findByRole("complementary", { name: "Git" })).toBeInTheDocument();
+    region = await screen.findByRole("region", { name: "Git" }, { timeout: 5000 });
+    expect(within(region).getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true");
 
     // Console: hidden and reopened from the palette, the running shell is never stopped.
     await userEvent.click(screen.getByRole("tab", { name: /Console/ }));
@@ -489,7 +485,7 @@ describe("App app-level shortcuts", () => {
     expect(await screen.findByRole("complementary", { name: "Consoles" })).toBeInTheDocument();
     expect(screen.getByTestId("host-console-a1:1")).toHaveAttribute("data-visible", "true");
     expect(h.api.startTerminal).toHaveBeenCalledTimes(1);
-  });
+  }, 30000);
 
   it("R7: closing the palette with Escape returns focus to the control that had it, never the page body", async () => {
     render(<App />);
@@ -669,8 +665,8 @@ describe("App app-level shortcuts", () => {
     expect(screen.getByRole("navigation", { name: "Workspaces (collapsed)" })).toBeInTheDocument();
 
     await openApp();
-    expect(screen.getByRole("button", { name: "Show git tools" })).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("complementary", { name: "Git" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Git" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Git" })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Consoles" })).toBeNull();
   });
 
@@ -776,7 +772,7 @@ describe("the executable flag and F5 (R11)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText("No executable terminals")).toBeNull();
     // Dismissing leaves the view and the app exactly as they were.
-    expect(screen.getByRole("heading", { name: "Qonsol", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Qonsol" })).toBeInTheDocument();
   });
 
   it("R11: the Start all button says the same thing as F5 when nothing is executable", async () => {

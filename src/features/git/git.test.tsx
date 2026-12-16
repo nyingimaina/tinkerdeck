@@ -1,14 +1,13 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+// @ts-expect-error -- Node's fs is available to the test runner; the window build ships no Node types.
+import { readFileSync } from "node:fs";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BranchMenu } from "./BranchMenu";
 import { ChangesView } from "./ChangesView";
-import { GitBar } from "./GitBar";
 import { GitDialogs, type GitDialogRequest } from "./GitDialogs";
-import { GitDrawer } from "./GitDrawer";
 import { HistoryView } from "./HistoryView";
-import { resetOperationGates } from "./operationGate";
 import type { CommitInfo, FileChange, RepoInfo } from "../../state/git";
 import type { GitController } from "../../state/useGit";
 
@@ -62,122 +61,6 @@ const controller = (o: Partial<GitController> = {}): GitController => ({
   acceptProposal: vi.fn(async () => null),
   dismiss: vi.fn(),
   ...o,
-});
-
-const bar = (git: GitController) => {
-  const h = { onSwitch: vi.fn(), onOpenChanges: vi.fn(), onOpenHistory: vi.fn(), onOpenConsole: vi.fn() };
-  render(<GitBar git={git} {...h} />);
-  return h;
-};
-
-describe("GitBar", () => {
-  it("renders nothing outside a repository and while loading", () => {
-    const { container, rerender } = render(<GitBar git={controller({ info: null })} onSwitch={vi.fn()} onOpenChanges={vi.fn()} onOpenHistory={vi.fn()} onOpenConsole={vi.fn()} />);
-    expect(container).toBeEmptyDOMElement();
-    rerender(<GitBar git={controller({ info: undefined })} onSwitch={vi.fn()} onOpenChanges={vi.fn()} onOpenHistory={vi.fn()} onOpenConsole={vi.fn()} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("shows branch, dirty marker and ahead/behind", () => {
-    bar(controller({ info: info({ dirty: true }) }));
-    expect(screen.getByRole("button", { name: /Switch branch, current main/ })).toHaveTextContent("main ●");
-    expect(screen.getByLabelText("Ahead and behind")).toHaveTextContent("↑1 ↓2");
-  });
-
-  it("says when there is no upstream and disables Pull (push still works: it sets the upstream)", () => {
-    bar(controller({ info: info({ hasUpstream: false }) }));
-    expect(screen.getByLabelText("Ahead and behind")).toHaveTextContent("no upstream");
-    expect(screen.getByRole("button", { name: /Pull/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Push/ })).toBeEnabled();
-  });
-
-  it("on a detached HEAD shows the hash and disables pull, push and sync", () => {
-    bar(controller({ info: info({ branch: null, detached: true }) }));
-    expect(screen.getByRole("button", { name: /Switch branch/ })).toHaveTextContent("detached @ abc1234");
-    for (const n of [/Pull/, /Push/, /Sync/]) expect(screen.getByRole("button", { name: n })).toBeDisabled();
-  });
-
-  it("R12: after a commit checkout the panel shows the detached state", () => {
-    bar(controller({ info: info({ branch: null, detached: true, head: "abc1234" }) }));
-    expect(screen.getByRole("button", { name: /Switch branch/ })).toHaveTextContent(
-      "detached @ abc1234",
-    );
-  });
-
-  it("buttons call the controller", async () => {
-    const git = controller();
-    bar(git);
-    await userEvent.click(screen.getByRole("button", { name: "Fetch" }));
-    await userEvent.click(screen.getByRole("button", { name: /Pull/ }));
-    await userEvent.click(screen.getByRole("button", { name: /Push/ }));
-    await userEvent.click(screen.getByRole("button", { name: /Sync/ }));
-    expect([git.fetch, git.pull, git.push, git.sync].map((f) => (f as ReturnType<typeof vi.fn>).mock.calls.length)).toEqual([1, 1, 1, 1]);
-  });
-
-  it("R6: the refresh control no longer tells the user F5 refreshes", () => {
-    render(
-      <GitBar
-        git={controller()}
-        onSwitch={vi.fn()}
-        onOpenChanges={vi.fn()}
-        onOpenHistory={vi.fn()}
-        onOpenConsole={vi.fn()}
-        onRefresh={vi.fn()}
-      />,
-    );
-    const refresh = screen.getByRole("button", { name: "Refresh" });
-    expect(refresh).toHaveAttribute("title", "Refresh now");
-    expect(refresh.getAttribute("title")).not.toContain("F5");
-  });
-
-  it("disables everything while an operation runs and shows its name", () => {
-    bar(controller({ busy: "Pull" }));
-    for (const n of [/Fetch/, /Pull/, /Push/, /Sync/, /Switch branch/]) expect(screen.getByRole("button", { name: n })).toBeDisabled();
-    expect(screen.getByRole("status")).toHaveTextContent("Pull…");
-  });
-
-  it("shows errors verbatim as an alert and can dismiss them", async () => {
-    const git = controller({ message: { kind: "error", text: "error: Your local changes would be overwritten by checkout" } });
-    bar(git);
-    expect(screen.getByRole("alert")).toHaveTextContent("Your local changes would be overwritten by checkout");
-    await userEvent.click(screen.getByRole("button", { name: "Dismiss message" }));
-    expect(git.dismiss).toHaveBeenCalled();
-  });
-
-  it("opens the branch menu (loading branches) and reports the chosen branch to the parent", async () => {
-    const git = controller();
-    const h = bar(git);
-    await userEvent.click(screen.getByRole("button", { name: /Switch branch/ }));
-    expect(git.loadBranches).toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "feature/login" }));
-    expect(h.onSwitch).toHaveBeenCalledWith("feature/login");
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("links to changes, history and the console", async () => {
-    const h = bar(controller({ info: info({ dirty: true }) }));
-    await userEvent.click(screen.getByRole("button", { name: /Changes/ }));
-    await userEvent.click(screen.getByRole("button", { name: "History" }));
-    await userEvent.click(screen.getByRole("button", { name: /Console/ }));
-    expect([h.onOpenChanges, h.onOpenHistory, h.onOpenConsole].every((f) => f.mock.calls.length === 1)).toBe(true);
-  });
-
-  it("R15: a repeated Sync starts only one operation and the busy line names it", async () => {
-    resetOperationGates();
-    let finish!: () => void;
-    const sync = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
-    bar(controller({ sync }));
-
-    const button = screen.getByRole("button", { name: /Sync/ });
-    await userEvent.click(button);
-    await userEvent.click(button);
-
-    expect(sync).toHaveBeenCalledTimes(1);
-    expect(button).toBeDisabled();
-    expect(screen.getByRole("status")).toHaveTextContent("Sync…");
-
-    await act(async () => finish());
-  });
 });
 
 describe("BranchMenu", () => {
@@ -975,343 +858,6 @@ describe("HistoryView", () => {
   });
 });
 
-describe("GitDrawer", () => {
-  it("loads the data of the selected tab and switches tabs", async () => {
-    const git = controller({ changes: [], commits: [] });
-    const onTab = vi.fn();
-    const { rerender } = render(<GitDrawer git={git} tab="changes" onTab={onTab} onClose={vi.fn()} />);
-    await waitFor(() => expect(git.loadChanges).toHaveBeenCalled());
-    expect(git.loadHistory).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("tab", { name: "History" }));
-    expect(onTab).toHaveBeenCalledWith("history");
-    rerender(<GitDrawer git={git} tab="history" onTab={onTab} onClose={vi.fn()} />);
-    await waitFor(() => expect(git.loadHistory).toHaveBeenCalled());
-    expect(screen.getByText("No commits yet.")).toBeInTheDocument();
-  });
-
-  it("closes", async () => {
-    const onClose = vi.fn();
-    render(<GitDrawer git={controller({ changes: [] })} tab="changes" onTab={vi.fn()} onClose={onClose} />);
-    await userEvent.click(screen.getByRole("button", { name: "Close git panel" }));
-    expect(onClose).toHaveBeenCalled();
-  });
-
-  it("R8/A6: Escape closes the migrated git drawer pane", async () => {
-    const onClose = vi.fn();
-    render(<GitDrawer git={controller({ changes: [] })} tab="changes" onTab={vi.fn()} onClose={onClose} />);
-    await userEvent.keyboard("{Escape}");
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("R7: Escape with a History context menu open closes only the menu and leaves the drawer open", async () => {
-    const commit: CommitInfo = {
-      hash: "abc1234",
-      short: "abc1234",
-      parents: [],
-      subject: "init",
-      author: "Nyingi",
-      date: Math.floor(Date.now() / 1000),
-      refs: ["main"],
-    };
-    const onClose = vi.fn();
-    render(
-      <GitDrawer
-        git={controller({ commits: [commit], branches: { current: "main", local: ["main"], remote: [] } })}
-        tab="history"
-        onTab={vi.fn()}
-        onClose={onClose}
-        onRequest={vi.fn()}
-      />,
-    );
-
-    const row = await screen.findByRole("button", { name: /init/ });
-    fireEvent.contextMenu(row, { clientX: 10, clientY: 10 });
-    expect(await screen.findByRole("menu")).toBeInTheDocument();
-
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByRole("complementary", { name: "Git" })).toBeInTheDocument();
-  });
-
-  it("A4: opening History reads the branch list once, without starting the branch poll", async () => {
-    const git = controller({ changes: [], commits: [], branches: { current: "main", local: ["main", "feature"], remote: ["release"] } });
-    const { rerender } = render(
-      <GitDrawer git={git} tab="history" active={false} onTab={vi.fn()} onClose={vi.fn()} />,
-    );
-    expect(git.loadBranches).not.toHaveBeenCalled();
-
-    rerender(<GitDrawer git={git} tab="history" active onTab={vi.fn()} onClose={vi.fn()} />);
-    await waitFor(() => expect(git.loadBranches).toHaveBeenCalledTimes(1));
-
-    rerender(<GitDrawer git={git} tab="history" active onTab={vi.fn()} onClose={vi.fn()} />);
-    expect(git.loadBranches).toHaveBeenCalledTimes(1);
-    // The branch poll belongs to the branch pane; History never starts it.
-    expect(git.watchBranches).not.toHaveBeenCalled();
-  });
-
-  it("R8/A5: the git drawer is the shared non-blocking side pane, so the app behind stays usable", async () => {
-    render(<GitDrawer git={controller({ changes: [] })} tab="changes" onTab={vi.fn()} onClose={vi.fn()} />);
-
-    expect(document.querySelector('[class*="ZestResponsiveLayout-module_sidePane"]')).not.toBeNull();
-    expect(document.querySelector('[class*="ZestResponsiveLayout-module_detailOverlayVisible"]')).toBeNull();
-    expect(document.querySelector('[class*="ZestResponsiveLayout-module_detailPane"]')).not.toHaveAttribute("inert");
-  });
-
-  it("R6/R7: a tag label's menu routes Push tag, Delete tag and Delete tag on remote to the dialog host", async () => {
-    const commit: CommitInfo = {
-      hash: "abc1234",
-      short: "abc1234",
-      parents: [],
-      subject: "init",
-      author: "Nyingi",
-      date: Math.floor(Date.now() / 1000),
-      refs: ["main", "tag: v1"],
-    };
-    const onRequest = vi.fn();
-    render(
-      <GitDrawer
-        git={controller({ commits: [commit], branches: { current: "main", local: ["main"], remote: [] } })}
-        tab="history"
-        onTab={vi.fn()}
-        onClose={vi.fn()}
-        onRequest={onRequest}
-      />,
-    );
-
-    const label = await screen.findByRole("button", { name: "tag: v1" });
-    fireEvent.contextMenu(label, { clientX: 10, clientY: 10 });
-    const menu = await screen.findByRole("menu");
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "Push tag" }));
-    expect(onRequest).toHaveBeenCalledWith({ kind: "push-tag", name: "v1" });
-
-    fireEvent.contextMenu(label, { clientX: 10, clientY: 10 });
-    const again = await screen.findByRole("menu");
-    await userEvent.click(within(again).getByRole("menuitem", { name: "Delete tag" }));
-    expect(onRequest).toHaveBeenCalledWith({ kind: "delete-tag", name: "v1" });
-  });
-
-  it("R2/R7: in detached HEAD, New branch here asks for a create that switches to the new branch", async () => {
-    const commit: CommitInfo = {
-      hash: "abc1234ffff",
-      short: "abc1234",
-      parents: [],
-      subject: "init",
-      author: "Nyingi",
-      date: Math.floor(Date.now() / 1000),
-      refs: [],
-    };
-    const onRequest = vi.fn();
-    render(
-      <GitDrawer
-        git={controller({
-          info: info({ branch: null, detached: true, head: "abc1234" }),
-          commits: [commit],
-          branches: { current: null, local: [], remote: [] },
-        })}
-        tab="history"
-        onTab={vi.fn()}
-        onClose={vi.fn()}
-        onRequest={onRequest}
-      />,
-    );
-
-    const row = await screen.findByRole("button", { name: /init/ });
-    fireEvent.contextMenu(row, { clientX: 10, clientY: 10 });
-    const menu = await screen.findByRole("menu");
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "New branch here" }));
-    expect(onRequest).toHaveBeenCalledWith({
-      kind: "create-branch",
-      startPoint: "abc1234ffff",
-      label: "New branch here",
-      switchTo: true,
-    });
-  });
-
-  it("R1: Check out asks the dialog host, and Merge runs the controller for the right commit", async () => {
-    const commit: CommitInfo = {
-      hash: "abc1234",
-      short: "abc1234",
-      parents: [],
-      subject: "init",
-      author: "Nyingi",
-      date: Math.floor(Date.now() / 1000),
-      refs: [],
-    };
-    const onRequest = vi.fn();
-    const git = controller({ commits: [commit], branches: { current: "main", local: ["main"], remote: [] } });
-    render(<GitDrawer git={git} tab="history" onTab={vi.fn()} onClose={vi.fn()} onRequest={onRequest} />);
-
-    const row = await screen.findByRole("button", { name: /init/ });
-    fireEvent.contextMenu(row, { clientX: 10, clientY: 10 });
-    let menu = await screen.findByRole("menu");
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "Check out this commit" }));
-    expect(onRequest).toHaveBeenCalledWith({ kind: "checkout-commit", commit: "abc1234" });
-
-    fireEvent.contextMenu(row, { clientX: 10, clientY: 10 });
-    menu = await screen.findByRole("menu");
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "Merge into current branch" }));
-    expect(git.merge).toHaveBeenCalledWith("abc1234");
-  });
-
-  it("R1: a branch label's Merge runs the merge into the checked-out branch", async () => {
-    const commit: CommitInfo = {
-      hash: "abc1234",
-      short: "abc1234",
-      parents: [],
-      subject: "init",
-      author: "Nyingi",
-      date: Math.floor(Date.now() / 1000),
-      refs: ["main", "feature"],
-    };
-    const git = controller({ commits: [commit], branches: { current: "main", local: ["main", "feature"], remote: [] } });
-    render(<GitDrawer git={git} tab="history" onTab={vi.fn()} onClose={vi.fn()} onRequest={vi.fn()} />);
-
-    fireEvent.contextMenu(await screen.findByRole("button", { name: "feature" }), { clientX: 10, clientY: 10 });
-    const menu = await screen.findByRole("menu");
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "Merge into current branch" }));
-    expect(git.merge).toHaveBeenCalledWith("feature");
-  });
-
-  it("A1: shows a merge-in-progress notice on both tabs, and none once the merge is finished", async () => {
-    const { rerender } = render(
-      <GitDrawer git={controller({ info: info({ mergeInProgress: true }), changes: [] })} tab="changes" onTab={vi.fn()} onClose={vi.fn()} />,
-    );
-    expect(screen.getByText(/a merge is in progress/i)).toBeInTheDocument();
-
-    rerender(
-      <GitDrawer git={controller({ info: info({ mergeInProgress: true }), commits: [] })} tab="history" onTab={vi.fn()} onClose={vi.fn()} />,
-    );
-    expect(screen.getByText(/a merge is in progress/i)).toBeInTheDocument();
-
-    rerender(
-      <GitDrawer git={controller({ info: info({ mergeInProgress: false }), commits: [] })} tab="history" onTab={vi.fn()} onClose={vi.fn()} />,
-    );
-    expect(screen.queryByText(/a merge is in progress/i)).toBeNull();
-  });
-
-  it("R10: lists the conflicted files inside the merge notice on both tabs", () => {
-    const changes: FileChange[] = [
-      { path: "a.txt", status: "U", staged: false, conflict: true },
-      { path: "src/b.ts", status: "U", staged: false, conflict: true },
-      { path: "c.txt", status: "M", staged: false, conflict: false },
-    ];
-    const git = controller({ info: info({ mergeInProgress: true }), changes });
-    const { rerender } = render(<GitDrawer git={git} tab="changes" onTab={vi.fn()} onClose={vi.fn()} />);
-
-    const list = screen.getByRole("list", { name: "Conflicted files" });
-    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["a.txt", "src/b.ts"]);
-    expect(screen.queryByText(/all conflicts are resolved/i)).toBeNull();
-
-    rerender(<GitDrawer git={git} tab="history" onTab={vi.fn()} onClose={vi.fn()} />);
-    const again = screen.getByRole("list", { name: "Conflicted files" });
-    expect(within(again).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["a.txt", "src/b.ts"]);
-  });
-
-  it("R10: opening History during a merge reads the changed files once so the conflicts can be listed", async () => {
-    const git = controller({ info: info({ mergeInProgress: true }), commits: [], changes: null });
-    const { rerender } = render(
-      <GitDrawer git={git} tab="history" active={false} onTab={vi.fn()} onClose={vi.fn()} />,
-    );
-    expect(git.loadChanges).not.toHaveBeenCalled();
-
-    rerender(<GitDrawer git={git} tab="history" active onTab={vi.fn()} onClose={vi.fn()} />);
-    await waitFor(() => expect(git.loadChanges).toHaveBeenCalledTimes(1));
-  });
-
-  it("R10: opening History without a merge does not read the changed files", async () => {
-    const git = controller({ info: info({ mergeInProgress: false }), commits: [] });
-    render(<GitDrawer git={git} tab="history" onTab={vi.fn()} onClose={vi.fn()} />);
-    await waitFor(() => expect(git.loadHistory).toHaveBeenCalled());
-    expect(git.loadChanges).not.toHaveBeenCalled();
-  });
-
-  it("R10: all conflicts resolved but still merging keeps the merge in progress and says so", () => {
-    render(
-      <GitDrawer
-        git={controller({ info: info({ mergeInProgress: true }), changes: [] })}
-        tab="changes"
-        onTab={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
-    expect(screen.getByText(/a merge is in progress/i)).toBeInTheDocument();
-    expect(screen.getByText(/all conflicts are resolved/i)).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Conflicted files" })).toBeNull();
-  });
-
-  it("R10: a folder that is not a repository keeps the empty History state and shows no merge notice", () => {
-    render(<GitDrawer git={controller({ info: null, commits: [] })} tab="history" onTab={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.queryByText(/a merge is in progress/i)).toBeNull();
-    expect(screen.getByText("No commits yet.")).toBeInTheDocument();
-  });
-
-  it("R12: checking out a commit warns before leaving the branch, and cancelling changes nothing", async () => {
-    const git = controller();
-    const onClose = vi.fn();
-    render(
-      <GitDialogs git={git} request={{ kind: "checkout-commit", commit: "abc1234" }} onClose={onClose} />,
-    );
-
-    const dialog = screen.getByRole("dialog", { name: "Check out abc1234?" });
-    expect(dialog).toHaveTextContent(/leaves the current branch/i);
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(git.checkoutCommit).not.toHaveBeenCalled();
-  });
-
-  it("R12: confirming the checkout detaches at that commit and only then closes", async () => {
-    const git = controller();
-    const onClose = vi.fn();
-    render(
-      <GitDialogs git={git} request={{ kind: "checkout-commit", commit: "abc1234" }} onClose={onClose} />,
-    );
-
-    await userEvent.click(screen.getByRole("button", { name: "Check out commit" }));
-    await waitFor(() => expect(git.checkoutCommit).toHaveBeenCalledWith("abc1234"));
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-  });
-
-  it("R12: a refused checkout keeps the confirmation open so git's message is not lost", async () => {
-    const git = controller({ checkoutCommit: vi.fn(async () => false) });
-    const onClose = vi.fn();
-    render(
-      <GitDialogs git={git} request={{ kind: "checkout-commit", commit: "abc1234" }} onClose={onClose} />,
-    );
-
-    await userEvent.click(screen.getByRole("button", { name: "Check out commit" }));
-    await waitFor(() => expect(git.checkoutCommit).toHaveBeenCalled());
-    expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog", { name: "Check out abc1234?" })).toBeInTheDocument();
-  });
-
-  it("R14: the checkbox commit still commits exactly the selected files through the gated controller", async () => {
-    resetOperationGates();
-    const files: FileChange[] = [{ path: "a.txt", status: "M", staged: false, conflict: false }];
-    const git = controller({ changes: files });
-    render(<GitDrawer git={git} tab="changes" onTab={vi.fn()} onClose={vi.fn()} />);
-
-    await userEvent.type(screen.getByLabelText("Commit message"), "message");
-    await userEvent.click(screen.getByRole("button", { name: "Commit 1 file" }));
-
-    await waitFor(() => expect(git.commit).toHaveBeenCalledWith(["a.txt"], "message"));
-  });
-
-  it("R15: while a Git operation runs the drawer is aria-busy and says what is running", () => {
-    render(
-      <GitDrawer
-        git={controller({ changes: [], busy: "Merge" })}
-        tab="changes"
-        onTab={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByRole("complementary", { name: "Git" })).toHaveAttribute("aria-busy", "true");
-    expect(screen.getByRole("status")).toHaveTextContent("Merge…");
-  });
-});
-
 // The controller and screen suites mock src/api/tauri, so a mistyped command or argument name would
 // pass them and only fail at runtime. These assert the real wrappers against the command names and
 // argument names registered in src-tauri/src/commands.rs and src-tauri/src/lib.rs.
@@ -1355,5 +901,115 @@ describe("src/api boundary for the new Git commands (R1, R4)", () => {
     const { api } = await realApi();
     await api.gitDiscard("ws-1", "src/app.ts");
     expect(invokeBoundary).toHaveBeenCalledWith("git_discard", { workspaceId: "ws-1", path: "src/app.ts" });
+  });
+});
+
+// The floating context menu must be stacked ABOVE the shared side pane's fixed host, so it is
+// checked in the real stylesheet rather than only as a DOM node (R1).
+const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+const readCss = (path: string) => readFileSync(`${cwd}/${path}`, "utf8");
+const escapeSelector = (selector: string) => selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const cssRule = (source: string, selector: string): string =>
+  new RegExp(`${escapeSelector(selector)}\\s*\\{([^}]*)\\}`).exec(source)?.[1] ?? "";
+const declarationStart = "(?:^|;|\\*/)\\s*";
+const declaration = (block: string, property: string): string =>
+  new RegExp(`${declarationStart}${property}\\s*:\\s*([^;]+);`).exec(block)?.[1]?.trim() ?? "";
+
+describe("Git context menu layering (R1)", () => {
+  it("R1: the floating Git menu has its own class above the shared side pane, with content sizing and bounded height", () => {
+    const gitCss = readCss("src/features/git/Git.module.css");
+    const gitMenu = cssRule(gitCss, ".gitMenu");
+    const paneZ = Number(declaration(cssRule(readCss("src/features/apps/SidePane.module.css"), ".overlay"), "z-index"));
+    expect(paneZ).toBe(50);
+    expect(Number(declaration(gitMenu, "z-index"))).toBeGreaterThan(paneZ);
+    expect(declaration(gitMenu, "width")).toBe("auto");
+    expect(declaration(gitMenu, "width")).not.toBe("100%");
+    expect(declaration(gitMenu, "max-width")).toContain("100vw");
+    expect(declaration(gitMenu, "max-height")).toContain("100vh");
+    expect(declaration(gitMenu, "overflow-y")).toBe("auto");
+
+    // The inline branch panel keeps its full-width size, and the other overlays keep their layers.
+    expect(declaration(cssRule(gitCss, ".menu"), "width")).toBe("100%");
+    expect(declaration(cssRule(readCss("src/features/terminals/TabContextMenu.module.css"), ".menu"), "z-index")).toBe("40");
+    expect(declaration(cssRule(readCss("src/features/explorer/ExplorerPanel.module.css"), ".menu"), "z-index")).toBe("40");
+    expect(
+      declaration(cssRule(readCss("src/features/command-palette/CommandPalette.module.css"), ".backdrop"), "z-index"),
+    ).toBe("60");
+  });
+
+  it("R1: right-clicking a commit in the History tree opens the floating gitMenu and runs its action", async () => {
+    const onCommitAction = vi.fn();
+    render(
+      <HistoryView
+        commits={[{ hash: "abc1234", short: "abc1234", parents: [], subject: "init", author: "Nyingi", date: 1, refs: [] }]}
+        loadFiles={vi.fn(async () => [])}
+        branches={{ current: "main", local: ["main"], remote: [] }}
+        onCommitAction={onCommitAction}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByRole("button", { name: /init/ }), { clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole("menu", { name: "Git actions" });
+    expect(menu.className).toContain("gitMenu");
+    expect(menu.className).not.toBe("menu");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "New branch from this commit" }));
+    expect(onCommitAction).toHaveBeenCalledWith("branch", "abc1234");
+  });
+
+  it("R1: right-clicking a file in the Changes list opens the floating gitMenu and runs its action", async () => {
+    const onStage = vi.fn();
+    render(
+      <ChangesView
+        files={[{ path: "src/a.ts", status: "M", staged: false, conflict: false }]}
+        busy={false}
+        onCommit={vi.fn()}
+        onStage={onStage}
+        onRequest={vi.fn()}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByLabelText("src/a.ts"), { clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole("menu", { name: "Changed file actions" });
+    expect(menu.className).toContain("gitMenu");
+    expect(menu.className).not.toBe("menu");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Stage" }));
+    expect(onStage).toHaveBeenCalledWith("src/a.ts");
+  });
+
+  it("R1: right-clicking an entry in the branch pane opens the floating gitMenu and runs its action", async () => {
+    const onRename = vi.fn();
+    render(
+      <BranchMenu
+        branches={{ current: "main", local: ["main", "feature/login"], remote: [] }}
+        onPick={vi.fn()}
+        onClose={vi.fn()}
+        onCreate={vi.fn()}
+        onRename={onRename}
+        onDelete={vi.fn()}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByRole("button", { name: "feature/login" }), { clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole("menu", { name: "Branch actions" });
+    expect(menu.className).toContain("gitMenu");
+    expect(menu.className).not.toBe("menu");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Rename" }));
+    expect(onRename).toHaveBeenCalledWith("feature/login");
+  });
+
+  it("R1: right-clicking near the right or bottom edge keeps the menu in its fixed, bounded popper", async () => {
+    render(
+      <ChangesView
+        files={[{ path: "src/a.ts", status: "M", staged: false, conflict: false }]}
+        busy={false}
+        onCommit={vi.fn()}
+        onStage={vi.fn()}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByLabelText("src/a.ts"), {
+      clientX: (window.innerWidth || 1024) - 1,
+      clientY: (window.innerHeight || 768) - 1,
+    });
+    const menu = await screen.findByRole("menu", { name: "Changed file actions" });
+    const wrapper = menu.closest("[data-radix-popper-content-wrapper]") as HTMLElement | null;
+    expect(wrapper).not.toBeNull();
+    expect(wrapper?.style.position).toBe("fixed");
   });
 });

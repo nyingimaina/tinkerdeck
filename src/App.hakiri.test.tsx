@@ -74,9 +74,9 @@ const repo = () => ({
 async function openAppAndChanges() {
   const buttons = await screen.findAllByRole("button", { name: "Open Qonsol" });
   await userEvent.click(buttons[0]);
-  await screen.findByRole("heading", { name: "Qonsol", level: 2 });
-  await userEvent.click(await screen.findByRole("button", { name: "Show git tools" }));
-  await userEvent.click(await screen.findByRole("button", { name: /Changes/ }));
+  await screen.findByRole("button", { name: "Edit Qonsol" });
+  await userEvent.click(await screen.findByRole("button", { name: "Git" }));
+  await screen.findByRole("region", { name: "Git" }, { timeout: 5000 });
   return screen.findByLabelText("Commit message");
 }
 
@@ -116,7 +116,7 @@ describe("Hakiri settings entry points (R3)", () => {
     expect(await screen.findByRole("dialog", { name: "Hakiri settings" }, { timeout: 5000 })).toBeInTheDocument();
   });
 
-  it("R3 saving the model from the settings screen keeps an in-progress commit message in the Git drawer", async () => {
+  it("R3/A2 saving the model from the settings screen keeps an in-progress commit message in the Git tab", async () => {
     render(<App />);
     const box = await openAppAndChanges();
     await userEvent.type(box, "wip: keep me");

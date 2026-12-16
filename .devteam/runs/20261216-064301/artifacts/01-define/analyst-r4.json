@@ -1,0 +1,82 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "When the user quits while a workspace has both running terminals and unsaved new text files (for example two terminals running and two unsaved files), what should the exit prompt offer?",
+    "why": "It decides whether the exit flow asks once or file by file, and how saving everything, leaving everything unsaved, or cancelling works alongside the existing running-terminals warning.",
+    "topic": "states",
+    "options": [
+      {
+        "label": "One combined prompt: Save all and quit / Leave unsaved and quit / Cancel",
+        "consequence": "A single dialog says how many terminals are running and how many files are unsaved. Save all and quit saves each file (asking for an extension on any first save) and then quits; Leave unsaved and quit keeps the saved snapshots recoverable and quits; Cancel stays open with everything unchanged.",
+        "recommended": true
+      },
+      {
+        "label": "One combined prompt that lists each unsaved file with Save or Don't save",
+        "consequence": "The same dialog appears once and lets the user choose per file before quitting, with Cancel leaving the app open.",
+        "recommended": false
+      },
+      {
+        "label": "Ask about terminals first, then each unsaved file one by one",
+        "consequence": "The existing running-terminals prompt stays as it is; after it is accepted, each unsaved file gets its own Save / Don't save / Cancel prompt in turn.",
+        "recommended": false
+      }
+    ]
+  },
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "Tinkerdeck is a local desktop app used by one developer at a time on their own machine; no sign-in or roles."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "The builder chose to remember a terminal opened from the new-tab chooser in the workspace, so it is saved in the workspace's terminal list and reopened after a restart."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "No record ownership, sharing or access control is involved."
+    },
+    {
+      "topic": "validation",
+      "status": "answered",
+      "note": "The builder chose that the first-save extension prompt lets the user pick a known extension or type a custom one; a blank or malformed entry blocks Save and shows an inline message."
+    },
+    {
+      "topic": "states",
+      "status": "open",
+      "note": "How the exit prompt combines multiple unsaved files with running terminals is still to be confirmed; the Git tab's no-repository and loading states will reuse the existing Git drawer behaviour."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "The Git tab is a single tab and each confirmed terminal choice opens a new terminal; no submissions or concurrent edits are involved."
+    },
+    {
+      "topic": "volume",
+      "status": "not-applicable",
+      "note": "No change to list sizes, searching or paging; the tab strip now sorts by recency instead of grouping by kind."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "Closing tabs is the existing close behaviour extended to Browser and Git tabs; unsaved new text files survive closing, and no stored records are deleted."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "No personal or sensitive data handling is involved."
+    },
+    {
+      "topic": "quality",
+      "status": "answered",
+      "note": "The builder chose that the top bar wraps onto a second row only when the workspace, tab-action and Git controls do not fit beside the existing controls at the 900px minimum width."
+    }
+  ],
+  "assumptions": [
+    "Tinkerdeck is a local single-user desktop app: no sign-in, roles or permissions."
+  ]
+}

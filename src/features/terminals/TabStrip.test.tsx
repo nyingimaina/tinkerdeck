@@ -1,8 +1,11 @@
+// @ts-expect-error -- Node's fs is available to the test runner; the window build ships no Node types.
+import { readFileSync } from "node:fs";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { AppDef, TermState } from "../../state/model";
 import { BROWSER_TAB_LABEL, browserTabId } from "../browser/browserTab";
+import { GIT_TAB_LABEL, gitTabId } from "../git/gitTab";
 import { TabStrip } from "./TabStrip";
 
 const T = (id: string, name: string) => ({ id, name, cwd: ".", command: "", env: {} });
@@ -15,70 +18,9 @@ const base = (over: Partial<React.ComponentProps<typeof TabStrip>> = {}) => (
     selectedTerminalId="t1"
     stateOf={() => stopped}
     onSelect={vi.fn()}
-    onStart={vi.fn()}
-    onStop={vi.fn()}
-    onRestart={vi.fn()}
     {...over}
   />
 );
-
-const editorActions = (
-  <>
-    <button>Save</button>
-    <button>Save as…</button>
-    <button>Raw</button>
-    <button>Preview</button>
-  </>
-);
-
-describe("TabStrip: the action slot follows the tab in front (R11)", () => {
-  it("R11: an editor tab shows the editor actions and no Start/Stop/Restart", () => {
-    render(base({ editors: [{ id: "e1", title: "a.ts", dirty: false }], activeTabId: "e1", editorActions }));
-
-    const actions = screen.getByRole("toolbar", { name: "Editor actions" });
-    expect(actions).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save as…" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Raw" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Preview" })).toBeInTheDocument();
-
-    expect(screen.queryByRole("button", { name: /Start/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Stop/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Restart/ })).toBeNull();
-  });
-
-  it("R11: a terminal tab keeps Start/Stop/Restart and shows no editor actions", () => {
-    render(
-      base({
-        editors: [{ id: "e1", title: "a.ts", dirty: false }],
-        activeTabId: "t1",
-        selectedTerminalId: "t1",
-        editorActions,
-      }),
-    );
-
-    expect(screen.getByRole("button", { name: /Start/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Stop/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Restart/ })).toBeInTheDocument();
-    expect(screen.queryByRole("toolbar", { name: "Editor actions" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Save as…" })).toBeNull();
-  });
-
-  it("R11: switching back to the terminal tab restores its controls", () => {
-    const editors = [{ id: "e1", title: "a.ts", dirty: false }];
-    const { rerender } = render(base({ editors, activeTabId: "e1", editorActions }));
-    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
-
-    rerender(base({ editors, activeTabId: "t1", editorActions }));
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(screen.getByRole("button", { name: /Start/ })).toBeInTheDocument();
-
-    rerender(base({ editors, activeTabId: "e1", editorActions }));
-    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Start/ })).toBeNull();
-  });
-});
 
 describe("TabStrip: tab items today (A6)", () => {
   it("A6: a workspace's tabs stay terminals, then Console, then editors, in that order", () => {
@@ -148,9 +90,6 @@ describe("TabStrip: the workspace Browser tab (R1, R5)", () => {
         selectedTerminalId={null}
         stateOf={() => stopped}
         onSelect={vi.fn()}
-        onStart={vi.fn()}
-        onStop={vi.fn()}
-        onRestart={vi.fn()}
         browserTabId={browserTabId("a2")}
         activeTabId={browserTabId("a2")}
       />,
@@ -189,19 +128,77 @@ describe("TabStrip: the workspace Browser tab (R1, R5)", () => {
     render(base({ activeTabId: "t1" }));
     expect(screen.queryByRole("tab", { name: BROWSER_TAB_LABEL })).toBeNull();
     expect(screen.getAllByRole("tab")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: /Start/ })).toBeEnabled();
   });
+});
 
-  it("R1: while the Browser tab is in front the terminal actions are disabled", () => {
-    const running = { kind: "running" } as TermState;
-    render(
+describe("TabStrip: no leftover action row (R2)", () => {
+  it("R2: the strip renders only tabs, with no action slot or wrapper row below them", () => {
+    const { container } = render(
       base({
-        stateOf: () => running,
-        browserTabId: browserTabId("a1"),
-        activeTabId: browserTabId("a1"),
+        consoleTabId: "console:a1",
+        editors: [{ id: "e1", title: "a.ts", dirty: false }],
+        activeTabId: "t1",
       }),
     );
-    expect(screen.getByRole("button", { name: /Stop/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Restart/ })).toBeDisabled();
+
+    const strip = container.firstElementChild as HTMLElement;
+    expect(strip.children).toHaveLength(1);
+    expect(strip.firstElementChild?.className).toMatch(/tabs/);
+    expect(screen.queryByRole("toolbar", { name: "Editor actions" })).toBeNull();
+    for (const name of [/Start/, /Stop/, /Restart/, /Save/, /Raw/, /Preview/]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
   });
+
+  it("R2: the strip stylesheet keeps no action row or extra vertical spacing, so its height is only the tabs row", () => {
+    const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+    const css = readFileSync(`${cwd}/src/features/terminals/TabStrip.module.css`, "utf8");
+    expect(css).not.toMatch(/\.actions\b/);
+    expect(css).not.toMatch(/\.editorActions\b/);
+    const strip = /\.strip\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(strip).not.toMatch(/flex-wrap/);
+    expect(strip).not.toMatch(/padding-bottom/);
+    expect(strip).toMatch(/padding:\s*8px 12px 0\s*;/);
+    const tabs = /\.tabs\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(tabs).not.toMatch(/padding|margin-top|margin-bottom/);
+  });
+});
+
+describe("TabStrip: the workspace Git tab (R2, R3)", () => {
+  it("R3: shows the workspace's single Git tab when open, selects it by its stable id, and hides it when closed", async () => {
+    const id = gitTabId("a1");
+    const onSelect = vi.fn();
+    const { rerender } = render(base({ gitTabId: id, activeTabId: id, onSelect }));
+
+    const git = screen.getByRole("tab", { name: GIT_TAB_LABEL });
+    expect(git).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("tab", { name: GIT_TAB_LABEL })).toHaveLength(1);
+
+    await userEvent.click(git);
+    expect(onSelect).toHaveBeenCalledWith(id);
+
+    rerender(base({ gitTabId: undefined, activeTabId: "t1" }));
+    expect(screen.queryByRole("tab", { name: GIT_TAB_LABEL })).toBeNull();
+  });
+
+  it("R3: the Git tab sits beside terminals, Console, editors and Browser when all are open", () => {
+    render(
+      base({
+        consoleTabId: "console:a1",
+        editors: [{ id: "e1", title: "a.ts", dirty: false }],
+        browserTabId: browserTabId("a1"),
+        gitTabId: gitTabId("a1"),
+        activeTabId: "t1",
+      }),
+    );
+    const names = screen.getAllByRole("tab").map((tab) => tab.textContent ?? "");
+    expect(names).toHaveLength(5);
+    expect(names[0]).toContain("api");
+    expect(names[1]).toContain("Console");
+    expect(names[2]).toContain("a.ts");
+    expect(names[3]).toContain(BROWSER_TAB_LABEL);
+    expect(names[4]).toContain(GIT_TAB_LABEL);
+  });
+
+
 });

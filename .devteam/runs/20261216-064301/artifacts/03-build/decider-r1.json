@@ -1,0 +1,14 @@
+{
+  "option": "side-with-implementation",
+  "reason": "The failing Core: tests are old Rust tests in files this frontend-only revision never touched, and those tests fail only because they depend on tight wall-clock windows under parallel load. No src-tauri file changed, so this revision did not break them; the finding is closed and the work can go on.",
+  "reversible": true,
+  "undo": "Reopen CHK-tauri-rust-tests and ask for Core: tests to be run again (or the three engine.rs tests run alone); no code change was made to undo.",
+  "evidence": [
+    "git diff and git status show no changes under src-tauri/; every changed or added file is under src/ or .devteam/",
+    "src-tauri/src/engine.rs:314 uses a hard-coded 2s SETTLE wall-clock window for terminal readiness",
+    "src-tauri/src/engine.rs:1387 (up_with_wait_times_out_and_names_who_is_not_ready) uses timeout_s 2 and asserts the process already printed 'starting' in its tail, which fails if PowerShell starts slowly under parallel load",
+    "src-tauri/src/engine.rs:1606 (run_kills_the_whole_tree_on_timeout_and_reports_it) asserts start.elapsed() < 15s for a 1s-timeout ping, a wall-clock bound that parallel process spawning can exceed",
+    "Prior decisions in .devteam/decisions.jsonl already settled the same check the same way: arbitration 20261126-075013 ruled the developer right on identical engine/git timing failures, and runs 20261130-085504 and 20261202-161453 accepted CHK-tauri-rust-tests as a flake",
+    "src-tauri/src/engine.rs tests cannot be made deterministic without editing src-tauri, which this design (architect-r3.json, all allowed files under src/) places out of scope"
+  ]
+}

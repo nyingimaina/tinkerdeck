@@ -2,16 +2,14 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { api, errorText, pickFolder, type ShellInfo } from "./api/tauri";
 import { explorerApi } from "./api/explorer";
 import { AppFooter } from "./features/apps/AppFooter";
-import { WorkspaceHeader } from "./features/apps/WorkspaceHeader";
 import { Banner } from "./features/apps/Banner";
 import { Dialog } from "./features/apps/Dialog";
 import { EmptyState } from "./features/apps/EmptyState";
 import { Sidebar } from "./features/apps/Sidebar";
 import { TopBar } from "./features/apps/TopBar";
-import { GitBar } from "./features/git/GitBar";
-import type { GitTab } from "./features/git/GitDrawer";
 import { GitDialogs, useGitDialogs } from "./features/git/GitDialogs";
-import { SyncOffer } from "./features/git/SyncOffer";
+import { GIT_TAB_LABEL, isGitTabId, type GitTabView } from "./features/git/gitTab";
+import { useWorkspaceGitTab } from "./features/git/useWorkspaceGitTab";
 import { useGitOperations } from "./features/git/useGitOperations";
 import { HomeScreen } from "./features/home/HomeScreen";
 import { FallbackAlert } from "./features/notifications/FallbackAlert";
@@ -23,6 +21,7 @@ import { relativePath } from "./features/explorer/relative";
 import { TabStrip } from "./features/terminals/TabStrip";
 import { TerminalHost } from "./features/terminals/TerminalHost";
 import { TabContextMenu } from "./features/terminals/TabContextMenu";
+import { WorkspaceTabActions, type WorkspaceTabActionKind } from "./features/terminals/WorkspaceTabActions";
 import { tabMenuItems, type TabEditorInfo, type TabMenuContext, type TabMenuTarget } from "./features/terminals/tabMenu";
 import { copyText } from "./features/explorer/clipboard";
 import { browserTabId, isBrowserTabId, BROWSER_TAB_LABEL } from "./features/browser/browserTab";
@@ -68,7 +67,7 @@ const WorkspaceBrowser = lazy(() =>
 );
 const ConsoleNav = lazy(() => import("./features/terminals/ConsoleNav").then((m) => ({ default: m.ConsoleNav })));
 const EditPane = lazy(() => import("./features/apps/EditPane").then((m) => ({ default: m.EditPane })));
-const GitDrawer = lazy(() => import("./features/git/GitDrawer").then((m) => ({ default: m.GitDrawer })));
+const GitTab = lazy(() => import("./features/git/GitTab.tsx").then((m) => ({ default: m.GitTab })));
 const ThemeFinder = lazy(() => import("./features/themes/ThemeFinder").then((m) => ({ default: m.ThemeFinder })));
 const CommandPalette = lazy(() => import("./features/command-palette/CommandPalette").then((m) => ({ default: m.CommandPalette })));
 // The zen taskbar only appears after zen is switched on, so its body is loaded on demand (R1).
@@ -119,14 +118,8 @@ export function App() {
   const [pendingDelete, setPendingDelete] = useState<AppDef | null>(null);
   const [pendingSwitch, setPendingSwitch] = useState<{ branch: string; running: string[] } | null>(null);
   const [pendingCloseConsole, setPendingCloseConsole] = useState<{ appId: string; id: string; title: string } | null>(null);
-  const [gitTab, setGitTab] = useState<GitTab | null>(null);
-  // The last tab shown keeps the drawer mounted while it is hidden, so a typed commit
-  // message survives the drawer being closed and reopened in the same visit (R8).
-  const [gitTabKept, setGitTabKept] = useState<GitTab | null>(null);
-  // The workspace whose last successful commit is offering Sync, or null. It lives outside the
-  // drawer so closing the sidebar cannot hide it, and is cleared when the developer moves on (R3).
-  const [syncOfferApp, setSyncOfferApp] = useState<string | null>(null);
-  const [gitToolsOpen, setGitToolsOpen] = useState(false);
+  // Browser tabs closed by a tab close action for the session; absent means the tab is open (R5).
+  const [browserClosedIds, setBrowserClosedIds] = useState<Record<string, boolean>>({});
   const [paletteOpen, setPaletteOpen] = useState(false);
   // Zen mode is session-only: it starts off and nothing about it is saved (A2).
   const [zen, setZen] = useState(false);
@@ -154,9 +147,6 @@ export function App() {
   // F5 mirrors the on-screen Start all / Stop all button. The key listener is registered once,
   // so it calls this ref, which is refreshed every render and reads the live view and app (R6).
   const toggleAppNow = useRef<() => void>(() => {});
-  // The control that opened the git drawer, so closing it hands focus back instead of leaving
-  // it on the now-hidden Close button (R8).
-  const gitReturnFocus = useRef<HTMLElement | null>(null);
   // The Home row needs the core's home folder once; later renders and view switches reuse it (A1).
   // The request itself is memoised so StrictMode's double setup shares one call and still applies
   // the result (the cancelled first run must not discard it).
@@ -170,11 +160,19 @@ export function App() {
     activeWorkspaceId: view === "app" ? (app?.id ?? null) : null,
   });
   const showHome = view === "home" && (apps?.length ?? 0) > 0;
+  const browserTabOpen = !!app && !browserClosedIds[app.id];
+  // The workspace's one Git tab (R3, A2), selected and open only while the workspace tab is visible.
+  const gitTabs = useWorkspaceGitTab();
+  const gitTabState = gitTabs.stateOf(app?.id);
+  const gitTabOpen = !!app && gitTabState.open;
+  const gitTabSelected = !!app && gitTabState.selected;
+  const gitTabActive = view === "app" && gitTabSelected;
   // The workspace the git controller (and any branch or tag dialog it opens) belongs to.
   const gitAppId = view === "app" ? (app?.id ?? null) : null;
+  // Only the selected Git tab's view polls or loads changes/history (A2).
   const git = useGit(gitAppId, {
-    changes: gitTab === "changes",
-    history: gitTab === "history",
+    changes: gitTabActive && gitTabState.view === "changes",
+    history: gitTabActive && gitTabState.view === "history",
     refreshKey,
   });
   // App-level Git actions share the panel's one-operation gate for this repository (R15).
@@ -183,15 +181,6 @@ export function App() {
   // It is pinned to the workspace it was opened for, so a pending action cannot follow a workspace
   // switch onto another repository (SEC-1).
   const gitDialogs = useGitDialogs(gitAppId);
-  // A commit's success can arrive after the developer has moved to another workspace, so the latest
-  // workspace is read from a ref and a late answer never closes/offers on the wrong workspace (R2, R3).
-  const gitAppIdNow = useRef<string | null>(gitAppId);
-  gitAppIdNow.current = gitAppId;
-  // The offer belongs to one workspace: leaving it (including to Home) drops the offer, and coming
-  // back later does not restore it (R3).
-  useEffect(() => {
-    if (syncOfferApp && syncOfferApp !== gitAppId) setSyncOfferApp(null);
-  }, [gitAppId, syncOfferApp]);
   const resync = L.resync;
   const U = useUpdates({
     autoCheck: L.loaded && (L.config?.update?.autoCheck ?? true), // never before the saved choice is known
@@ -235,6 +224,7 @@ export function App() {
       // A workspace-owned file goes to its workspace's strip; the main area never shows the
       // global editor view for it (R1). The workspace's remembered selection points at it (R4).
       browserSessions.clearBrowserTab(owner.id);
+      gitTabs.clear(owner.id);
       setEditorSelection((m) => ({ ...m, [owner.id]: opened.id }));
       L.selectApp(owner.id);
       L.touchWorkspace(owner.id);
@@ -406,19 +396,21 @@ export function App() {
   // global view reads unowned, so an editor can only ever appear in one strip (R3, R4, A2).
   const ownership = useMemo(() => partitionTabs(editor.tabs, apps ?? []), [editor.tabs, apps]);
   const workspaceEditors = app ? editorsOf(ownership, app.id) : [];
-  // The workspace's Browser tab is in front when it is that workspace's selected tab (R1).
-  const browserTabActive = view === "app" && !!app && browserSessions.isBrowserTab(app.id);
+  // The workspace's Browser tab is in front when it is open and that workspace's selected tab (R1, R5).
+  const browserTabActive = view === "app" && !!app && browserTabOpen && browserSessions.isBrowserTab(app.id);
   // The one selected tab of the workspace on screen (R1): the Browser tab, else a still-open editor
   // tab, else the Console group when a Console instance is selected, else the selected terminal.
   const workspaceTabId = app
-    ? browserTabActive
-      ? browserTabId(app.id)
-      : selectedWorkspaceTab({
-          editorId: editorSelection[app.id] ?? null,
-          editorIds: workspaceEditors.map((t) => t.id),
-          consoleTabId: L.consoleRemoved[app.id] ? undefined : consoleId(app.id),
-          selectedTerminalId: L.selectedTerminalId,
-        })
+    ? gitTabSelected
+      ? gitTabs.tabId(app.id)
+      : browserTabActive
+        ? browserTabId(app.id)
+        : selectedWorkspaceTab({
+            editorId: editorSelection[app.id] ?? null,
+            editorIds: workspaceEditors.map((t) => t.id),
+            consoleTabId: L.consoleRemoved[app.id] ? undefined : consoleId(app.id),
+            selectedTerminalId: L.selectedTerminalId,
+          })
     : null;
   const onWorkspaceEditor = !!workspaceTabId && workspaceEditors.some((t) => t.id === workspaceTabId);
   // A native child webview paints above the HTML, so any app overlay must hide it while it is up:
@@ -428,7 +420,7 @@ export function App() {
     paletteOpen ||
     finderSurface !== null ||
     finderOpen ||
-    gitTab !== null ||
+    gitTabActive ||
     zen ||
     editing !== null ||
     help ||
@@ -652,32 +644,49 @@ export function App() {
     app.terminals.length > 0 &&
     visibleTerminalIds.length === 0 &&
     !consoleTabIdNow &&
-    workspaceEditors.length === 0;
-  const closableTabOrder = app
+    workspaceEditors.length === 0 &&
+    !gitTabOpen;
+  const workspaceOrder = app
     ? workspaceTabOrder({
         terminalIds: visibleTerminalIds,
         consoleTabId: consoleTabIdNow,
         editorIds: workspaceEditors.map((t) => t.id),
-        browserTabId: browserTabId(app.id),
+        browserTabId: browserTabOpen ? browserTabId(app.id) : undefined,
       })
     : [];
+  const closableTabOrder =
+    app && gitTabOpen ? [...workspaceOrder, gitTabs.tabId(app.id)] : workspaceOrder;
 
-  const tabKindForId = (id: string): string => {
+  const tabKindForId = (id: string): WorkspaceTabActionKind => {
     if (isConsoleId(id)) return "console";
     if (isBrowserTabId(id)) return "browser";
+    if (isGitTabId(id)) return "git";
     if (workspaceEditors.some((t) => t.id === id)) return "editor";
     return "terminal";
   };
-  const menuTargetFor = (id: string): TabMenuTarget => ({ kind: tabKindForId(id), id });
+  const menuTargetFor = (id: string): TabMenuTarget => ({ kind: tabKindForId(id) ?? "", id });
+
+  const selectGitTabNow = (workspaceId: string, tabView?: GitTabView) => {
+    browserSessions.clearBrowserTab(workspaceId);
+    clearEditorSelection(workspaceId);
+    L.selectTerminal(workspaceId, "");
+    gitTabs.open(workspaceId, tabView);
+  };
 
   const selectWorkspaceTab = (tabId: string | null) => {
     if (!app) return;
     if (!tabId) {
+      gitTabs.clear(app.id);
       browserSessions.clearBrowserTab(app.id);
       clearEditorSelection(app.id);
       L.selectTerminal(app.id, "");
       return;
     }
+    if (isGitTabId(tabId)) {
+      selectGitTabNow(app.id);
+      return;
+    }
+    gitTabs.clear(app.id);
     if (isBrowserTabId(tabId)) {
       browserSessions.selectBrowserTab(app.id);
       return;
@@ -695,6 +704,7 @@ export function App() {
 
   const reopenConsole = () => {
     if (!app) return;
+    gitTabs.clear(app.id);
     browserSessions.clearBrowserTab(app.id);
     clearEditorSelection(app.id);
     L.reopenConsoleTab(app.id);
@@ -715,7 +725,10 @@ export function App() {
       else if (kind === "editor") {
         if (editorSelection[workspaceId] === target.id) clearEditorSelection(workspaceId);
         void editor.close(target.id);
-      } else if (kind === "browser") browserSessions.clearBrowserTab(workspaceId);
+      }       else if (kind === "browser") {
+        browserSessions.clearBrowserTab(workspaceId);
+        setBrowserClosedIds((m) => (m[workspaceId] ? m : { ...m, [workspaceId]: true }));
+      } else if (kind === "git") gitTabs.close(workspaceId);
     }
     if (nextSelection !== undefined && nextSelection !== workspaceTabId) selectWorkspaceTab(nextSelection);
   };
@@ -723,6 +736,7 @@ export function App() {
   const tabNameFor = (target: TabMenuTarget): string => {
     if (target.kind === "console") return ">_ Console";
     if (target.kind === "browser") return BROWSER_TAB_LABEL;
+    if (target.kind === "git") return GIT_TAB_LABEL;
     if (target.kind === "editor")
       return (
         editor.tabs.find((t) => t.id === target.id)?.title ??
@@ -794,47 +808,15 @@ export function App() {
 
   const openAdd = () => setEditing({ app: newApp(), isNew: true });
   const openEdit = (a: AppDef) => setEditing({ app: a, isNew: false });
-  /** Show the drawer on a tab and remember it, so hiding keeps its contents mounted (R8). */
-  const showGitTab = (tab: GitTab) => {
-    setGitTab(tab);
-    setGitTabKept(tab);
-  };
-  const openGitTab = (tab: GitTab) => {
-    const active = document.activeElement;
-    gitReturnFocus.current = active instanceof HTMLElement && active !== document.body ? active : null;
-    showGitTab(tab);
-  };
-  const closeGitTab = () => {
-    setGitTab(null);
-    const target = gitReturnFocus.current;
-    gitReturnFocus.current = null;
-    if (target?.isConnected && target.closest("[hidden]") === null) target.focus();
-    else
-      document
-        .querySelector<HTMLElement>('button[aria-label="Show git tools"], button[aria-label="Hide git tools"]')
-        ?.focus();
-  };
-  const hideGitTab = () => {
-    setGitTab(null);
-    gitReturnFocus.current = null;
-  };
-  /** A commit really succeeded: close the drawer and offer Sync in that same workspace (R2, R3). */
-  const handleCommitted = (workspaceId: string | null) => {
-    if (!workspaceId || workspaceId !== gitAppIdNow.current) return;
-    setSyncOfferApp(workspaceId);
-    closeGitTab();
-  };
-  /** The offered Sync runs the existing pull-then-push sync; the offer is not shown again (R3). */
-  const runOfferedSync = () => {
-    setSyncOfferApp(null);
-    void ops.git.sync();
+  // The top-bar Git button and the footer branch both open or select the workspace's one Git tab.
+  const openGitForApp = (workspaceId: string, tabView?: GitTabView) => {
+    selectGitTabNow(workspaceId, tabView);
+    setView("app");
   };
   const openApp = (id: string, list: AppDef[] = apps ?? []) => {
     L.selectApp(id);
     L.touchWorkspace(id);
-    hideGitTab();
-    setGitTabKept(null);
-    setGitToolsOpen(false);
+    gitTabs.clear(id);
     // A calm start (R9): open on the app's first terminal, or no tab at all when it has no
     // terminals, so a console or drawer left open on an earlier visit is not reopened. A tab that
     // has just moved into this workspace keeps its carried selection instead (R14).
@@ -854,10 +836,10 @@ export function App() {
   };
   const openConsole = () => {
     if (!app) return;
+    gitTabs.clear(app.id);
     browserSessions.clearBrowserTab(app.id);
     clearEditorSelection(app.id);
     L.reopenConsoleTab(app.id);
-    hideGitTab();
     setView("app");
   };
   // "Open terminal here" (R10): the menu names the folder's owning workspace, so the console is
@@ -868,8 +850,8 @@ export function App() {
     const relative = relativePath(folder, owning.root);
     if (relative === null) return;
     openApp(workspaceId);
+    gitTabs.clear(workspaceId);
     browserSessions.clearBrowserTab(workspaceId);
-    hideGitTab();
     L.addConsole(workspaceId, null, relative || null);
   };
   openTerminalHereRef.current = openTerminalHere;
@@ -916,6 +898,13 @@ export function App() {
     setPendingDelete(null);
     // Deleting a workspace must not leave its browser record or a live page behind (A2).
     browserSessions.forgetWorkspace(a.id);
+    setBrowserClosedIds((m) => {
+      if (!(a.id in m)) return m;
+      const next = { ...m };
+      delete next[a.id];
+      return next;
+    });
+    gitTabs.forget(a.id);
     await commit(apps.filter((x) => x.id !== a.id));
     setView("home");
   };
@@ -977,6 +966,7 @@ export function App() {
   /** Hide the console by selecting a terminal in the same app; the shell keeps running (R8). */
   const hideConsole = () => {
     if (!app) return;
+    gitTabs.clear(app.id);
     browserSessions.clearBrowserTab(app.id);
     const hidden = new Set(L.hiddenTerminalIds[app.id] ?? []);
     const first = app.terminals.find((t) => !hidden.has(t.id));
@@ -991,8 +981,7 @@ export function App() {
     } catch {
       /* per-viewer convenience only */
     }
-    hideGitTab();
-    setGitToolsOpen(false);
+    if (app) gitTabs.close(app.id);
     if (onConsole) hideConsole();
   };
 
@@ -1041,15 +1030,18 @@ export function App() {
         { id: "gitPull", label: "Git pull", disabled: ops.busy, disabledReason: gitBusyReason, run: () => void ops.git.pull() },
         { id: "gitPush", label: "Git push", disabled: ops.busy, disabledReason: gitBusyReason, run: () => void ops.git.push() },
         { id: "gitSync", label: "Git sync", disabled: ops.busy, disabledReason: gitBusyReason, run: () => void ops.git.sync() },
-        { id: "gitChanges", label: "Git: show changes", run: () => openGitTab("changes") },
-        { id: "gitHistory", label: "Git: show history", run: () => openGitTab("history") },
-        {
-          id: "gitTools",
-          label: gitToolsOpen ? "Hide git tools" : "Show git tools",
-          run: () => setGitToolsOpen((v) => !v),
-        },
       );
-      if (gitTab) paletteActions.push({ id: "gitClose", label: "Close git drawer", run: closeGitTab });
+    }
+    paletteActions.push(
+      { id: "gitChanges", label: "Git: show changes", run: () => openGitForApp(app.id, "changes") },
+      { id: "gitHistory", label: "Git: show history", run: () => openGitForApp(app.id, "history") },
+    );
+    if (gitTabOpen) {
+      paletteActions.push({
+        id: "gitClose",
+        label: "Close git tab",
+        run: () => closeWorkspaceTabs([{ kind: "git", id: gitTabs.tabId(app.id) }]),
+      });
     }
     paletteActions.push(
       { id: "openConsole", label: "Open console", run: openConsole },
@@ -1067,10 +1059,32 @@ export function App() {
     }
   }
 
+  const selectedTabKind: WorkspaceTabActionKind =
+    view === "app" && app && workspaceTabId ? tabKindForId(workspaceTabId) : null;
+  const workingApp = view === "app" ? app : null;
+
   return (
     <div className={styles.shell}>
       <div className={styles.chrome} hidden={zen}>
         <TopBar
+        workspace={workingApp}
+        workspaceStates={app ? app.terminals.filter(isExecutable).map((t) => L.stateOf(t.id)) : []}
+        onStartAll={() => app && startAll(app.id)}
+        onStopAll={() => app && L.actions.stopAll(app.id)}
+        onEdit={() => app && openEdit(app)}
+        onGit={workingApp ? () => openGitForApp(workingApp.id) : undefined}
+        tabActions={
+          workingApp ? (
+            <WorkspaceTabActions
+              kind={selectedTabKind}
+              terminalState={selectedTid ? L.stateOf(selectedTid) : null}
+              onStart={() => app && selectedTid && L.actions.start(app.id, selectedTid)}
+              onStop={() => app && selectedTid && L.actions.stop(app.id, selectedTid)}
+              onRestart={() => app && selectedTid && L.actions.restart(app.id, selectedTid)}
+              editorActions={editorActions}
+            />
+          ) : null
+        }
         sidebarCollapsed={paneCollapsed}
         onToggleSidebar={toggleSidebar}
         shell={config.shell}
@@ -1162,6 +1176,7 @@ export function App() {
           homeActive={showHome}
           onSelectApp={openApp}
           onSelectTerminal={(a, t) => {
+            gitTabs.clear(a);
             browserSessions.clearBrowserTab(a);
             clearEditorSelection(a);
             L.showTerminalTab(a, t);
@@ -1198,30 +1213,6 @@ export function App() {
             />
           ) : app ? (
             <>
-              <WorkspaceHeader
-                workspace={app}
-                states={app.terminals.filter(isExecutable).map((t) => L.stateOf(t.id))}
-                onStartAll={() => startAll(app.id)}
-                onStopAll={() => L.actions.stopAll(app.id)}
-                onEdit={() => openEdit(app)}
-              />
-              <div className={styles.chrome} hidden={zen}>
-              <GitBar
-                git={git}
-                onSwitch={requestSwitch}
-                onRequest={gitDialogs.request}
-                onOpenChanges={() => openGitTab("changes")}
-                onOpenHistory={() => openGitTab("history")}
-                onOpenConsole={openConsole}
-                onRefresh={refreshAll}
-                collapsible
-                open={gitToolsOpen}
-                onOpenChange={setGitToolsOpen}
-              />
-              </div>
-              {syncOfferApp && syncOfferApp === gitAppId && (
-                <SyncOffer onSync={runOfferedSync} busy={ops.busy} />
-              )}
               {workspaceError && (
                 // A workspace-owned file that cannot be read (too large, not found, unreadable) has
                 // no tab to sit in, so its existing message is shown here, in the workspace (R1).
@@ -1238,7 +1229,7 @@ export function App() {
                   </button>
                 </div>
               )}
-              {app.terminals.length === 0 && !onConsole && !onWorkspaceEditor && !browserTabActive ? (
+              {app.terminals.length === 0 && !onConsole && !onWorkspaceEditor && !browserTabActive && !gitTabActive ? (
                 <EmptyState
                   title="This workspace has no terminals."
                   buttonLabel="Add a terminal"
@@ -1260,7 +1251,8 @@ export function App() {
                   consoleState={consoleAgg}
                   editors={workspaceEditors}
                   activeTabId={workspaceTabId}
-                  browserTabId={browserTabId(app.id)}
+                  browserTabId={browserTabOpen ? browserTabId(app.id) : undefined}
+                  gitTabId={gitTabOpen ? gitTabs.tabId(app.id) : undefined}
                   hiddenTerminalIds={hiddenIdsForApp}
                   onCloseEditor={(id) => {
                     if (editorSelection[app.id] === id) clearEditorSelection(app.id);
@@ -1269,12 +1261,23 @@ export function App() {
                   onCloseTerminal={(id) => closeWorkspaceTabs([{ kind: "terminal", id }])}
                   onCloseConsole={() => closeWorkspaceTabs([{ kind: "console", id: consoleId(app.id) }])}
                   onSelect={selectWorkspaceTab}
-                  onStart={() => L.selectedTerminalId && L.actions.start(app.id, L.selectedTerminalId)}
-                  onStop={() => L.selectedTerminalId && L.actions.stop(app.id, L.selectedTerminalId)}
-                  onRestart={() => L.selectedTerminalId && L.actions.restart(app.id, L.selectedTerminalId)}
-                  editorActions={editorActions}
                 />
               </TabContextMenu>
+              {view === "app" && app && gitTabState.mounted && (
+                <Suspense fallback={null}>
+                  <GitTab
+                    key={app.id}
+                    git={git}
+                    tab={gitTabState.view}
+                    active={gitTabActive}
+                    onTab={(tab) => gitTabs.setView(app.id, tab)}
+                    onSwitch={requestSwitch}
+                    onOpenConsole={openConsole}
+                    onRequest={gitDialogs.request}
+                    onRefresh={refreshAll}
+                  />
+                </Suspense>
+              )}
               {browserTabActive && (
                 <Suspense fallback={null}>
                   <WorkspaceBrowser key={app.id} workspaceId={app.id} active obscured={browserObscured} />
@@ -1282,7 +1285,7 @@ export function App() {
               )}
               <div
                 className={styles.termWrap}
-                style={onWorkspaceEditor || browserTabActive ? { display: "none" } : undefined}
+                style={onWorkspaceEditor || browserTabActive || gitTabActive ? { display: "none" } : undefined}
               >
                 <div className={styles.termArea}>
                   {apps.flatMap((a) => [
@@ -1357,26 +1360,12 @@ export function App() {
             newDocHome={view === "app" && app ? app.id : null}
             onNewDoc={(id) => {
               // A new document started in a workspace is shown and selected in that workspace (R13).
-              if (view === "app" && app) setEditorSelection((m) => ({ ...m, [app.id]: id }));
+              if (view === "app" && app) {
+                gitTabs.clear(app.id);
+                setEditorSelection((m) => ({ ...m, [app.id]: id }));
+              }
             }}
           />
-
-          {view === "app" && app && gitTabKept && (
-            <div hidden={gitTab === null}>
-              <Suspense fallback={null}>
-                <GitDrawer
-                  git={git}
-                  tab={gitTabKept}
-                  active={gitTab !== null}
-                  onTab={showGitTab}
-                  onClose={closeGitTab}
-                  onSwitch={requestSwitch}
-                  onRequest={gitDialogs.request}
-                  onCommitted={() => handleCommitted(gitAppId)}
-                />
-              </Suspense>
-            </div>
-          )}
 
           {editing && (
             <Suspense fallback={<div className={styles.lazy}>Loading…</div>}>
@@ -1400,6 +1389,7 @@ export function App() {
             apps={apps}
             stateOf={L.stateOf}
             onSelectTerminal={(appId, terminalId) => {
+              gitTabs.clear(appId);
               browserSessions.clearBrowserTab(appId);
               clearEditorSelection(appId);
               L.selectTerminal(appId, terminalId);
@@ -1416,6 +1406,8 @@ export function App() {
           version={typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : ""}
           sidebarCollapsed={paneCollapsed}
           onToggleSidebar={toggleSidebar}
+          branch={view === "app" && app ? (git.info?.branch ?? null) : null}
+          onOpenGit={workingApp ? () => openGitForApp(workingApp.id) : undefined}
         />
       </div>
 

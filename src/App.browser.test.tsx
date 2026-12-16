@@ -122,13 +122,13 @@ const emit = (next: BrowserState) =>
 async function openWorkspace(name: string, user = userEvent.setup()) {
   const buttons = await screen.findAllByRole("button", { name: `Open ${name}` });
   await user.click(buttons[0]);
-  await screen.findByRole("heading", { name, level: 2 });
+  await screen.findByRole("button", { name: `Edit ${name}` });
 }
 
 async function switchWorkspace(name: string) {
   const nav = screen.getByRole("navigation", { name: "Workspaces" });
   await userEvent.click(within(nav).getByRole("button", { name: new RegExp(`^${name}\\b`) }));
-  await screen.findByRole("heading", { name, level: 2 });
+  await screen.findByRole("button", { name: `Edit ${name}` });
 }
 
 async function openBrowserTab() {
@@ -295,7 +295,7 @@ describe("workspace browser wiring", () => {
       expect(alertSpy).not.toHaveBeenCalled();
       expect(confirmSpy).not.toHaveBeenCalled();
       // The workspace the developer moved to is untouched and usable.
-      expect(screen.getByRole("heading", { name: "Beta", level: 2 })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Edit Beta" })).toBeInTheDocument();
     } finally {
       alertSpy.mockRestore();
       confirmSpy.mockRestore();
@@ -326,7 +326,7 @@ describe("workspace browser wiring", () => {
     expect(h.api.stopAll).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
     // B's terminals stay live and its workspace stays usable.
-    expect(screen.getByRole("heading", { name: "Beta", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Beta" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("host-b1")).toHaveAttribute("data-visible", "true"));
   });
 

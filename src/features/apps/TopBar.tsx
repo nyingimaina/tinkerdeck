@@ -1,10 +1,23 @@
+import type { ReactNode } from "react";
 import type { ShellInfo } from "../../api/tauri";
+import { appButton, type AppDef, type TermState } from "../../state/model";
 import type { Theme } from "../../themes/types";
 import { ThemePicker } from "../themes/ThemePicker";
 import { UtilitiesMenu } from "./UtilitiesMenu";
 import styles from "./TopBar.module.css";
 
 interface Props {
+  /** The workspace on screen in an app view; null/omitted on Home and the editor view. */
+  workspace?: AppDef | null;
+  /** States of the workspace's executable terminals, for Start all / Stop all. */
+  workspaceStates?: TermState[];
+  onStartAll?: () => void;
+  onStopAll?: () => void;
+  onEdit?: () => void;
+  /** The selected workspace tab's action slot (WorkspaceTabActions), rendered beside the controls. */
+  tabActions?: ReactNode;
+  /** Opens the current workspace's single Git tab. Omitted where there is no workspace. */
+  onGit?: () => void;
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
   shell: string;
@@ -37,6 +50,13 @@ interface Props {
  * (the advanced Editor, Updates, Refresh and Help commands behind one menu).
  */
 export function TopBar({
+  workspace,
+  workspaceStates = [],
+  onStartAll,
+  onStopAll,
+  onEdit,
+  tabActions,
+  onGit,
   sidebarCollapsed,
   onToggleSidebar,
   shell,
@@ -62,6 +82,8 @@ export function TopBar({
   onHelp,
 }: Props) {
   const shellKnown = shells.length === 0 || shells.some((s) => s.id === shell);
+  const workspaceMode = workspace ? appButton(workspaceStates) : "start";
+  const workspaceDisabled = !!workspace && workspace.terminals.length === 0;
 
   return (
     <header className={styles.top}>
@@ -75,8 +97,42 @@ export function TopBar({
           ☰
         </button>
         <img src="/icon.svg" alt="" width="24" height="24" />
-        <span className={styles.brand}>Tinkerdeck</span>
+        {workspace ? (
+          <span className={styles.brand} title={workspace.root}>
+            {workspace.name}
+          </span>
+        ) : (
+          <span className={styles.brand}>Tinkerdeck</span>
+        )}
       </div>
+
+      {workspace && (
+        <div className={styles.group} role="group" aria-label="Workspace">
+          {workspaceMode === "start" ? (
+            <button className={styles.startAll} onClick={onStartAll} disabled={workspaceDisabled}>
+              ▶ Start all
+            </button>
+          ) : (
+            <button className={styles.stopAll} onClick={onStopAll}>
+              ■ Stop all
+            </button>
+          )}
+          <button onClick={onEdit} aria-label={`Edit ${workspace.name}`} title="Edit this workspace">
+            ⚙
+          </button>
+          {onGit && (
+            <button onClick={onGit} title="Open Git tab">
+              Git
+            </button>
+          )}
+        </div>
+      )}
+
+      {workspace && (
+        <div className={styles.group} role="group" aria-label="Tab actions">
+          {tabActions}
+        </div>
+      )}
 
       <span className={styles.spacer} />
 

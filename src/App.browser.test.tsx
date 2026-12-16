@@ -256,6 +256,34 @@ describe("workspace browser wiring", () => {
     expect(h.browser.open).toHaveBeenCalledTimes(1);
   });
 
+  it("R8: the new-tab chooser hides the native pane while open and shows it unchanged when closed", async () => {
+    render(<App />);
+    await openWorkspace("Qonsol");
+    await openBrowserTab();
+    emit(stateOf("a1", { url: "https://example.com/", live: true }));
+    await waitFor(() => expect(h.browser.setVisible).toHaveBeenCalledWith("a1", true));
+    h.browser.setVisible.mockClear();
+
+    const strip = document.querySelector<HTMLElement>('[class*="_strip_"]');
+    if (!strip) throw new Error("tab strip not found");
+    fireEvent.dblClick(strip);
+    await screen.findByRole("button", { name: "Close new tab" });
+    await waitFor(() => expect(h.browser.setVisible).toHaveBeenCalledWith("a1", false));
+    expect(h.browser.offload).not.toHaveBeenCalled();
+    expect(h.browser.navigate).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Address bar")).toHaveValue("https://example.com/");
+
+    h.browser.setVisible.mockClear();
+    await userEvent.click(screen.getByRole("button", { name: "Close new tab" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Close new tab" })).toBeNull());
+    await waitFor(() => expect(h.browser.setVisible).toHaveBeenCalledWith("a1", true));
+    expect(h.browser.setVisible).not.toHaveBeenCalledWith("a1", false);
+    expect(h.browser.offload).not.toHaveBeenCalled();
+    expect(h.browser.open).toHaveBeenCalledTimes(1);
+    expect(h.browser.navigate).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Address bar")).toHaveValue("https://example.com/");
+  });
+
   it("R2: leaving a workspace starts the grace delay instead of tearing the page down at once", async () => {
     render(<App />);
     await openWorkspace("Qonsol");

@@ -1,0 +1,50 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "App.browser.test.tsx:259 adds 'R8: the new-tab chooser hides the native pane while open and shows it unchanged when closed': after opening the workspace Browser tab and emitting live state it expects browserApi.setVisible('a1', true), double-clicks blank strip space, expects setVisible('a1', false) while the chooser is open with no offload/navigate and the address bar unchanged, then closes the chooser and expects setVisible('a1', true) again with no offload, no second open, no navigate and the same address bar."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "No test was added for the Console, Browser or Git chooser branches (App.tsx:1009-1022). App.revision2.test.tsx only clicks Terminal (lines 178, 231, 250, 265, 273, 286, 293, 326) and Editor (line 461) inside the chooser; NewTabChooser.test.tsx:42 only asserts the onChoose callback receives the kind. Breaking chooseNewTab's console/browser/git branches still passes the whole suite."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "No tests were added. App.revision2.test.tsx:423-433 is still the only Ctrl+T test (Home: no chooser; workspace after openWorkspace: chooser opens). openChooser (lines 123-126) is only ever called after openWorkspace so the strip is never empty when the chooser opens; no test double-opens the chooser to assert a single one, and no test presses Ctrl+T in the global editor view with no workspace."
+    },
+    {
+      "id": "QA-4",
+      "status": "open",
+      "evidence": "No test was added. App.revision2.test.tsx:368-389 (R7 blank-strip Close all) uses baseView with gitInfo null and never opens a Git tab, so only Browser is exercised. App.revision1.test.tsx:507 opens Browser and Git but chooses Close all from the Git tab's own menu (openTabMenu(tab('Git'))), not from blank strip space. No test opens Browser and Git then chooses Close all from the blank-strip menu."
+    },
+    {
+      "id": "QA-5",
+      "status": "open",
+      "evidence": "No tests were added. App.revision2.test.tsx:351-366 is still the only R6 window-order test and clicks only unselected worker/Console tabs. No test clicks the already-selected tab, reopens a closed Git or Console tab asserting it sits leftmost, renders a zero/one-tab strip for reorder, tests hidden session tabs with visible order for the remainder (TabStrip.test.tsx:77 checks filtering only; :207 order test passes no hidden ids), or performs Close left/right/all or selection-after-close on a recency-reordered strip."
+    },
+    {
+      "id": "QA-6",
+      "status": "open",
+      "evidence": "No test was added. useEditor.characterization.test.tsx:115-128 and useEditor.test.tsx:191-202 close a named entry (path C:/x/a.txt), useEditor.test.tsx:225-239 restores a generic named binned entry, and editor_unsaved.rs:118-144 only reloads a still-open untitled draft on relaunch. No test closes an untitled path:null 'new N' document's tab and restores it from the bin with its typed text and home workspace."
+    },
+    {
+      "id": "QA-7",
+      "status": "open",
+      "evidence": "No test was added. App.quit.test.tsx:281-299 tests Cancel only with closeRequested(0, 1) and no running terminal; the combined prompt test at lines 225-252 only asserts a Cancel button exists (line 239) and never clicks it. No test clicks Cancel when the payload has running > 0 and verifies the running terminals and counts stay unchanged."
+    },
+    {
+      "id": "QA-8",
+      "status": "open",
+      "evidence": "No test was added. App.quit.test.tsx:334-341 renders without creating pending typing and only asserts quitApp(false) and no dialog; it never asserts editorApi.snapshot or flushPending was called. No App test types into a document and then sends closeRequested(0, 0) to prove the flush before exit. Removing await editor.flushPending() at App.tsx:514 would still pass every test."
+    },
+    {
+      "id": "QA-9",
+      "status": "open",
+      "evidence": "No test was added. TabContextMenu.test.tsx:244 and :267 fire contextMenu on blank strip space and assert the menu and focus, but never assert the contextmenu event was defaultPrevented; grep for defaultPrevented in tests finds only keydown assertions in App.shortcuts.test.tsx. Removing native context-menu suppression on the blank strip would not fail any test."
+    }
+  ]
+}

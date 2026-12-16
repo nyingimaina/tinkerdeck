@@ -457,6 +457,64 @@ export function App() {
           })
     : null;
   const onWorkspaceEditor = !!workspaceTabId && workspaceEditors.some((t) => t.id === workspaceTabId);
+  // The combined exit prompt: the core's close counts plus the live unsaved editor tabs
+  // (R10, A2). Once every unsaved file is saved or left unsaved, exit through quit_app.
+  const [quitLeaveIds, setQuitLeaveIds] = useState<string[]>([]);
+  const [quitDealt, setQuitDealt] = useState(false);
+  const [quitSavingId, setQuitSavingId] = useState<string | null>(null);
+  const quitExiting = useRef(false);
+  const quitSaving = useRef(false);
+  const quitRequest = L.closeRequest;
+  const quitDirtyTabs = editor.tabs.filter((t) => t.dirty);
+  const quitPending = quitDirtyTabs.filter((t) => !quitLeaveIds.includes(t.id));
+  const quitCombined =
+    quitRequest !== null && (quitRequest.unsaved > 0 || quitDirtyTabs.length > 0 || quitLeaveIds.length > 0);
+  const quitPromptOpen =
+    quitRequest !== null && editor.ready && (quitRequest.running > 0 || quitRequest.unsaved > 0 || quitDirtyTabs.length > 0);
+  const quitAutoExit =
+    quitRequest !== null &&
+    editor.ready &&
+    ((!quitDealt && quitRequest.running === 0 && quitRequest.unsaved === 0 && quitDirtyTabs.length === 0) ||
+      (quitPending.length === 0 && (quitCombined || quitDealt)));
+  const quitShow = quitPromptOpen && !quitAutoExit;
+  const saveQuitFile = (id: string) => {
+    if (quitSaving.current) return;
+    quitSaving.current = true;
+    setQuitSavingId(id);
+    void (async () => {
+      let ok = false;
+      try {
+        ok = await editor.save(id);
+      } catch {
+        ok = false;
+      } finally {
+        quitSaving.current = false;
+        setQuitSavingId(null);
+      }
+      if (ok) setQuitDealt(true);
+    })();
+  };
+  const leaveQuitFile = (id: string) => {
+    setQuitLeaveIds((ids) => (ids.includes(id) ? ids : [...ids, id]));
+    setQuitDealt(true);
+  };
+  useEffect(() => {
+    if (L.closeRequest === null) {
+      quitExiting.current = false;
+      quitSaving.current = false;
+      setQuitLeaveIds((ids) => (ids.length === 0 ? ids : []));
+      setQuitDealt((v) => (v ? false : v));
+      setQuitSavingId((v) => (v === null ? v : null));
+      return;
+    }
+    if (!editor.ready || quitExiting.current || !quitAutoExit) return;
+    quitExiting.current = true;
+    const running = L.closeRequest.running;
+    void (async () => {
+      await editor.flushPending();
+      await L.answerClose(running > 0);
+    })();
+  }, [L.closeRequest, L.answerClose, editor.ready, editor.flushPending, quitAutoExit]);
   // A native child webview paints above the HTML, so any app overlay must hide it while it is up:
   // a dialog, the palette, a finder, the git drawer, zen or a confirmation (A4). Hiding is not an
   // offload; the live page keeps running underneath and reappears unchanged when the overlay closes.
@@ -478,7 +536,7 @@ export function App() {
     pendingCloseConsole !== null ||
     pendingSwitch !== null ||
     L.restoreAppIds.length > 0 ||
-    L.closeRunning !== null;
+    L.closeRequest !== null;
   // The editor actions the workspace strip shows instead of Start/Stop/Restart while a file tab is
   // in front (R11): Save and Save as always, Raw/Preview only for a previewable, editable file.
   const activeEditorTab = onWorkspaceEditor ? (workspaceEditors.find((t) => t.id === workspaceTabId) ?? null) : null;
@@ -1581,7 +1639,7 @@ export function App() {
         pendingCloseConsole ||
         pendingSwitch ||
         (L.restoreAppIds.length > 0 && !L.status?.locked) ||
-        L.closeRunning !== null) && (
+        quitShow) && (
         <Suspense fallback={null}>
           <ConfirmDialogs
             save={
@@ -1649,11 +1707,17 @@ export function App() {
                 : null
             }
             quit={
-              L.closeRunning !== null
+              quitShow && quitRequest && editor.extensionPrompt === null
                 ? {
-                    runningCount: L.closeRunning,
+                    runningCount: quitRequest.running,
+                    unsaved: quitPending.map((t) => ({ id: t.id, title: t.title })),
+                    onSave: saveQuitFile,
+                    onDontSave: leaveQuitFile,
+                    onCancel: L.cancelClose,
                     onQuit: () => void L.answerClose(true),
                     onKeep: L.cancelClose,
+                    savingId: quitSavingId,
+                    saveError: editor.saveError,
                   }
                 : null
             }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, errorText, onCloseRequested, onTerminalState } from "../api/tauri";
+import { api, errorText, onCloseRequested, onTerminalState, type CloseRequestedPayload } from "../api/tauri";
 import { consoleInstanceId, nextConsoleNumber, parseConsoleId, type ConsoleEntry } from "./console";
 import {
   canStop,
@@ -22,7 +22,8 @@ export interface Launcher {
   selectedTerminalId: string | null;
   openedTerminalIds: string[];
   error: string | null;
-  closeRunning: number | null;
+  /** The core's close counts when the window asked to close, or null when it is not asking (R10, A2). */
+  closeRequest: CloseRequestedPayload | null;
   restoreAppIds: string[];
   stateOf: (terminalId: string) => TermState;
   selectApp: (id: string) => void;
@@ -84,7 +85,7 @@ export function useLauncher(): Launcher {
   const [consoleRemoved, setConsoleRemoved] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [closeRunning, setCloseRunning] = useState<number | null>(null);
+  const [closeRequest, setCloseRequest] = useState<CloseRequestedPayload | null>(null);
   const [restoreAppIds, setRestoreAppIds] = useState<string[]>([]);
   const statesRef = useRef(states);
   statesRef.current = states;
@@ -122,7 +123,7 @@ export function useLauncher(): Launcher {
         setLoaded(true);
       }
       const u1 = await onTerminalState((p) => setStates((prev) => ({ ...prev, [p.terminalId]: p.state })));
-      const u2 = await onCloseRequested((n) => setCloseRunning(n));
+      const u2 = await onCloseRequested((payload) => setCloseRequest(payload));
       if (cancelled) {
         u1();
         u2();
@@ -276,7 +277,7 @@ export function useLauncher(): Launcher {
     selectedTerminalId,
     openedTerminalIds: opened,
     error,
-    closeRunning,
+    closeRequest,
     restoreAppIds,
     stateOf,
     selectApp: setSelectedAppId,
@@ -350,7 +351,7 @@ export function useLauncher(): Launcher {
     answerClose: async (stop) => {
       await guard(api.quitApp(stop));
     },
-    cancelClose: () => setCloseRunning(null),
+    cancelClose: () => setCloseRequest(null),
     answerRestore: async (start) => {
       const ids = restoreAppIds;
       setRestoreAppIds([]);

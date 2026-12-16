@@ -1,0 +1,45 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "New window test at src/App.revision2.test.tsx:423 chooses Console, Browser and Git from the chooser: with tabs closed it opens each tab selected, and when already open it selects the existing tab, moves it leftmost without duplication, and keeps one tab of each kind (lines 432-471). This covers the App.tsx chooseNewTab Console/Browser/Git branches."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "The new test at src/App.revision2.test.tsx:423 now covers double-clicking an empty strip (Close all then openChooser at lines 427-432), but two R8 edge cases remain untested: no test opens the chooser while it is already open (no double dblClick or dblClick followed by Ctrl+T; openChooser at line 123 is only fired on a closed chooser), and no test presses Ctrl+T in the global editor view (App.revision2.test.tsx:473-483 only tests Home and a workspace view). Additionally no test opens the chooser with a tab selected and dismisses it without choosing to assert selection is unchanged."
+    },
+    {
+      "id": "QA-4",
+      "status": "open",
+      "evidence": "No blank-strip Close all test opens a Git tab first. src/App.revision2.test.tsx:368 and :423 both use baseView with gitInfo mocked to null and click Close all on the blank-strip menu before any Git tab is opened (in :423 Git is opened only at line 445 after Close all). src/App.revision1.test.tsx:507 opens Git but chooses Close all from the Git tab's own menu, not the blank-strip menu."
+    },
+    {
+      "id": "QA-5",
+      "status": "open",
+      "evidence": "src/App.revision2.test.tsx:351 is still the only R6 window order test (clicks worker then Console; right-clicks Browser). No test clicks the already-selected tab to prove no reorder/reload/state change; reopening a closed Console/Git test (src/App.tabs.test.tsx:1034-1090, :987-1017 and src/App.revision2.test.tsx:387) asserts existence/selection but never leftmost position; no test covers a zero/one-tab R6 order; TabStrip.test.tsx:77 filters hidden ids without checking visible order; Close left/right/all tests (App.revision1.test.tsx:525, :549) do not assert that the remaining tabs keep their recency relative order after closing."
+    },
+    {
+      "id": "QA-6",
+      "status": "open",
+      "evidence": "Still no test closes an untitled path:null 'new N' document's tab and restores it with its typed text. src/state/useEditor.characterization.test.tsx:115 closes named entry 'a' (path C:/x/a.txt) and :130 only tests newDoc; src/state/useEditor.test.tsx:225 restores a generic named binned entry; src-tauri/tests/editor_unsaved.rs:118 reloads a still-open untitled draft across Store::load rather than restoring a closed-tab bin snapshot. New App.revision2.test.tsx:485 tests first-save, not close/reopen."
+    },
+    {
+      "id": "QA-7",
+      "status": "open",
+      "evidence": "src/App.quit.test.tsx:281 clicks Cancel only after closeRequested(0, 1) with h.states empty (no running terminal); the combined running+unsaved test at :225 sets running 2 but merely asserts the Cancel button exists (line 239) and never clicks it. No test clicks Cancel with running > 0 and asserts the running terminals/counts are unchanged."
+    },
+    {
+      "id": "QA-8",
+      "status": "open",
+      "evidence": "src/App.quit.test.tsx:334 for closeRequested(0, 0) only asserts quitApp(false) and no dialog; it never types into an editor or asserts editorApi.snapshot / flushPending was awaited before answerClose. The await editor.flushPending() at src/App.tsx:514 could be removed without failing any test."
+    },
+    {
+      "id": "QA-9",
+      "status": "open",
+      "evidence": "No test fires contextmenu on blank strip space and asserts defaultPrevented/cancelled or otherwise proves the native browser context menu is suppressed while the blank-strip Radix menu opens. Grep for defaultPrevented shows only keydown/F5 assertions in App.shortcuts.test.tsx; blank-strip tests (TabContextMenu.test.tsx:230-272, App.revision2.test.tsx:368-389) ignore the event's prevented state."
+    }
+  ]
+}

@@ -3,7 +3,9 @@
 
 pub mod browser;
 pub mod console;
+pub mod editor;
 pub mod explorer;
 pub mod hakiri;
 pub mod notifications;
 pub mod shell_integration;
+pub mod window_close;

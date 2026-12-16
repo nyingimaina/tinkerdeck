@@ -125,6 +125,11 @@ async function openChooser() {
   return screen.findByRole("button", { name: "Close new tab" });
 }
 
+async function openTabMenu(name: string | RegExp) {
+  fireEvent.contextMenu(screen.getByRole("tab", { name }), { clientX: 10, clientY: 10 });
+  return screen.findByRole("menu", { name: "Tab actions" });
+}
+
 const savedCalls = () => h.api.saveWorkspaces.mock.calls.map((c) => c[0] as AppDef[]);
 const shellsGroup = () => screen.getByRole("group", { name: "Installed shells" });
 
@@ -365,6 +370,220 @@ describe("Recency order, blank strip menu and restored chooser terminal in the w
     expect(workspaceTabs()).toEqual(["console-a1", "t2", "t1", "browser:a1"]);
   });
 
+  it("R6: clicking the already-selected tab keeps its order, mounted terminal and running state unchanged", async () => {
+    h.states = [{ terminalId: "t1", state: { kind: "running" } }];
+    render(<App />);
+    await openWorkspace();
+    expect(workspaceTabs()).toEqual(["t1", "t2", "console-a1", "browser:a1"]);
+    const host = await screen.findByTestId("host-t1");
+    const instance = host.getAttribute("data-instance");
+    expect(host).toHaveAttribute("data-visible", "true");
+    h.api.startTerminal.mockClear();
+    h.api.stopTerminal.mockClear();
+    h.api.restartTerminal.mockClear();
+
+    await userEvent.click(screen.getByRole("tab", { name: /api/ }));
+
+    expect(workspaceTabs()).toEqual(["t1", "t2", "console-a1", "browser:a1"]);
+    expect(screen.getByRole("tab", { name: /api/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("host-t1")).toBe(host);
+    expect(screen.getByTestId("host-t1")).toHaveAttribute("data-instance", instance);
+    expect(screen.getByTestId("host-t1")).toHaveAttribute("data-visible", "true");
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+  });
+
+  it("R6: reopening a closed Console tab places it leftmost and selects it", async () => {
+    render(<App />);
+    await openWorkspace();
+    await userEvent.click(screen.getByRole("button", { name: "Close Console" }));
+    await waitFor(() => expect(workspaceTabs()).toEqual(["t1", "t2", "browser:a1"]));
+
+    fireEvent.contextMenu(strip(), { clientX: 12, clientY: 12 });
+    const menu = await screen.findByRole("menu", { name: "Tab actions" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Reopen Console" }));
+
+    await waitFor(() =>
+      expect(workspaceTabs()).toEqual(["console-a1", "t1", "t2", "browser:a1"]),
+    );
+    expect(document.querySelector('[role="tab"][data-value="console-a1"]')).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+  });
+
+  it("R6: reopening a closed Git tab places it leftmost and selects it", async () => {
+    h.api.gitInfo = vi.fn(async () => ({
+      toplevel: "E:\\q",
+      branch: "main",
+      detached: false,
+      head: "abc1234",
+      dirty: false,
+      hasUpstream: true,
+      ahead: 0,
+      behind: 0,
+    }));
+    h.api.gitChanges = vi.fn(async () => []);
+    h.api.gitLog = vi.fn(async () => []);
+    h.api.gitBranches = vi.fn(async () => ({ current: "main", local: ["main"], remote: [] }));
+    render(<App />);
+    await openWorkspace();
+
+    await openChooser();
+    await userEvent.click(
+      within(screen.getByRole("group", { name: "New tab options" })).getByRole("button", { name: "Git" }),
+    );
+    await waitFor(() =>
+      expect(workspaceTabs()).toEqual(["git:a1", "t1", "t2", "console-a1", "browser:a1"]),
+    );
+    expect(document.querySelector('[role="tab"][data-value="git:a1"]')).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    const menu = await openTabMenu("Git");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Close" }));
+    await waitFor(() =>
+      expect(workspaceTabs()).toEqual(["t1", "t2", "console-a1", "browser:a1"]),
+    );
+    expect(screen.queryByRole("tab", { name: "Git" })).toBeNull();
+
+    await openChooser();
+    await userEvent.click(
+      within(screen.getByRole("group", { name: "New tab options" })).getByRole("button", { name: "Git" }),
+    );
+    await waitFor(() =>
+      expect(workspaceTabs()).toEqual(["git:a1", "t1", "t2", "console-a1", "browser:a1"]),
+    );
+    expect(document.querySelector('[role="tab"][data-value="git:a1"]')).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getAllByRole("tab", { name: "Git" })).toHaveLength(1);
+  });
+
+  it("R6: with zero or one tab open the strip stays usable and does not reorder", async () => {
+    render(<App />);
+    await openWorkspace();
+    fireEvent.contextMenu(strip(), { clientX: 12, clientY: 12 });
+    const menu = await screen.findByRole("menu", { name: "Tab actions" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Close all" }));
+    expect(workspaceTabs()).toEqual([]);
+    expect(screen.getByText("No tabs open")).toBeInTheDocument();
+
+    fireEvent.contextMenu(strip(), { clientX: 12, clientY: 12 });
+    const emptyMenu = await screen.findByRole("menu", { name: "Tab actions" });
+    await userEvent.click(within(emptyMenu).getByRole("menuitem", { name: "Reopen Console" }));
+    await waitFor(() => expect(workspaceTabs()).toEqual(["console-a1"]));
+    expect(screen.getAllByRole("tab", { name: /Console/ })).toHaveLength(1);
+    expect(document.querySelector('[role="tab"][data-value="console-a1"]')).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    await userEvent.click(screen.getByRole("tab", { name: /Console/ }));
+    expect(workspaceTabs()).toEqual(["console-a1"]);
+    expect(screen.getAllByRole("tab", { name: /Console/ })).toHaveLength(1);
+    expect(document.querySelector('[role="tab"][data-value="console-a1"]')).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("R6: hidden session terminal tabs are absent and do not change the visible recency order", async () => {
+    render(<App />);
+    await openWorkspace();
+    await userEvent.click(screen.getByRole("tab", { name: /worker/ }));
+    expect(workspaceTabs()).toEqual(["t2", "t1", "console-a1", "browser:a1"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Close worker" }));
+    await waitFor(() => expect(workspaceTabs()).toEqual(["t1", "console-a1", "browser:a1"]));
+    expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
+    expect(document.querySelector('[role="tab"][data-value="t1"]')).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("tab", { name: /Console/ }));
+    expect(workspaceTabs()).toEqual(["console-a1", "t1", "browser:a1"]);
+    expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
+
+    await userEvent.click(screen.getByRole("tab", { name: /api/ }));
+    expect(workspaceTabs()).toEqual(["t1", "console-a1", "browser:a1"]);
+    expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
+  });
+
+  it("R6: Close to the left and Close to the right follow the recency order and keep the remaining tabs' relative order", async () => {
+    render(<App />);
+    await openWorkspace();
+    await userEvent.click(screen.getByRole("tab", { name: /worker/ }));
+    await userEvent.click(screen.getByRole("tab", { name: "Browser" }));
+    await userEvent.click(screen.getByRole("tab", { name: /Console/ }));
+    expect(workspaceTabs()).toEqual(["console-a1", "browser:a1", "t2", "t1"]);
+    expect(document.querySelector('[role="tab"][data-value="console-a1"]')).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    const menu = await openTabMenu(/worker/);
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Close to the left" }));
+    await waitFor(() => expect(workspaceTabs()).toEqual(["t2", "t1"]));
+    expect(document.querySelector('[role="tab"][data-value="t2"]')).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(document.querySelector('[role="tab"][data-value="t1"]')).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+    expect(screen.queryByRole("tab", { name: "Browser" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+
+    const rightMenu = await openTabMenu(/worker/);
+    await userEvent.click(within(rightMenu).getByRole("menuitem", { name: "Close to the right" }));
+    await waitFor(() => expect(workspaceTabs()).toEqual(["t2"]));
+    expect(document.querySelector('[role="tab"][data-value="t2"]')).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+  });
+
+  it("R6: closing the selected tab selects the next tab in recency order and Close all clears the strip", async () => {
+    render(<App />);
+    await openWorkspace();
+    await userEvent.click(screen.getByRole("tab", { name: /worker/ }));
+    await userEvent.click(screen.getByRole("tab", { name: "Browser" }));
+    await userEvent.click(screen.getByRole("tab", { name: /Console/ }));
+    expect(workspaceTabs()).toEqual(["console-a1", "browser:a1", "t2", "t1"]);
+
+    const menu = await openTabMenu(/Console/);
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Hide console" }));
+    await waitFor(() => expect(workspaceTabs()).toEqual(["browser:a1", "t2", "t1"]));
+    expect(document.querySelector('[role="tab"][data-value="browser:a1"]')).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(document.querySelector('[role="tab"][data-value="t1"]')).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+
+    fireEvent.contextMenu(strip(), { clientX: 12, clientY: 12 });
+    const blankMenu = await screen.findByRole("menu", { name: "Tab actions" });
+    await userEvent.click(within(blankMenu).getByRole("menuitem", { name: "Close all" }));
+    expect(workspaceTabs()).toEqual([]);
+    expect(screen.getByText("No tabs open")).toBeInTheDocument();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+  });
+
   it("R7: right-clicking blank strip space offers only Close all and Reopen Console, closes every tab and keeps selection", async () => {
     render(<App />);
     await openWorkspace();
@@ -386,6 +605,48 @@ describe("Recency order, blank strip menu and restored chooser terminal in the w
     expect(within(emptyMenu).getByRole("menuitem", { name: "Close all" })).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(within(emptyMenu).getByRole("menuitem", { name: "Reopen Console" }));
     expect(screen.getAllByRole("tab", { name: /Console/ })).toHaveLength(1);
+  });
+
+  it("R7: Close all from the blank-strip menu closes Browser and Git tabs along with every other tab", async () => {
+    h.api.gitInfo = vi.fn(async () => ({
+      toplevel: "E:\\q",
+      branch: "main",
+      detached: false,
+      head: "abc1234",
+      dirty: false,
+      hasUpstream: true,
+      ahead: 0,
+      behind: 0,
+    }));
+    h.api.gitChanges = vi.fn(async () => []);
+    h.api.gitLog = vi.fn(async () => []);
+    h.api.gitBranches = vi.fn(async () => ({ current: "main", local: ["main"], remote: [] }));
+    render(<App />);
+    await openWorkspace();
+    expect(screen.getByRole("tab", { name: "Browser" })).toBeInTheDocument();
+
+    await openChooser();
+    await userEvent.click(within(screen.getByRole("group", { name: "New tab options" })).getByRole("button", { name: "Git" }));
+    await waitFor(() => expect(workspaceTabs()[0]).toBe("git:a1"));
+    expect(screen.getByRole("tab", { name: "Git" })).toBeInTheDocument();
+    expect(workspaceTabs()).toEqual(["git:a1", "t1", "t2", "console-a1", "browser:a1"]);
+
+    fireEvent.contextMenu(strip(), { clientX: 12, clientY: 12 });
+    const menu = await screen.findByRole("menu", { name: "Tab actions" });
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Close all",
+      "Reopen Console",
+    ]);
+    expect(document.querySelector('[role="tab"][data-value="git:a1"]')).toHaveAttribute("aria-selected", "true");
+
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Close all" }));
+    expect(workspaceTabs()).toEqual([]);
+    expect(screen.queryByRole("tab", { name: "Browser" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Git" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    expect(screen.getByText("No tabs open")).toBeInTheDocument();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
   });
 
   it("R9: a saved chooser terminal is restored as a tab with the same name after relaunch", async () => {
@@ -420,6 +681,56 @@ describe("Recency order, blank strip menu and restored chooser terminal in the w
 });
 
 describe("Ctrl+T chooser shortcut and first-save prompt in the window (R8, R10, A1)", () => {
+  it("R8: choosing Console, Browser or Git from the chooser opens the workspace tab when closed and selects the existing tab without duplicating it when open", async () => {
+    render(<App />);
+    await openWorkspace();
+
+    fireEvent.contextMenu(strip(), { clientX: 12, clientY: 12 });
+    const menu = await screen.findByRole("menu", { name: "Tab actions" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Close all" }));
+    expect(workspaceTabs()).toEqual([]);
+
+    await openChooser();
+    await userEvent.click(within(screen.getByRole("group", { name: "New tab options" })).getByRole("button", { name: "Console" }));
+    await waitFor(() => expect(workspaceTabs()).toEqual(["console-a1"]));
+    expect(document.querySelector('[role="tab"][data-value="console-a1"]')).toHaveAttribute("aria-selected", "true");
+
+    await openChooser();
+    await userEvent.click(within(screen.getByRole("group", { name: "New tab options" })).getByRole("button", { name: "Browser" }));
+    await waitFor(() => expect(workspaceTabs()).toEqual(["browser:a1", "console-a1"]));
+    expect(screen.getAllByRole("tab", { name: "Browser" })).toHaveLength(1);
+    expect(document.querySelector('[role="tab"][data-value="browser:a1"]')).toHaveAttribute("aria-selected", "true");
+    expect(document.querySelector('[role="tab"][data-value="console-a1"]')).toHaveAttribute("aria-selected", "false");
+
+    await openChooser();
+    await userEvent.click(within(screen.getByRole("group", { name: "New tab options" })).getByRole("button", { name: "Git" }));
+    await waitFor(() => expect(workspaceTabs()[0]).toBe("git:a1"));
+    expect(screen.getAllByRole("tab", { name: "Git" })).toHaveLength(1);
+    expect(screen.getByRole("tab", { name: "Git" })).toHaveAttribute("aria-selected", "true");
+    expect(workspaceTabs()).toHaveLength(3);
+
+    await openChooser();
+    await userEvent.click(within(screen.getByRole("group", { name: "New tab options" })).getByRole("button", { name: "Console" }));
+    await waitFor(() => expect(workspaceTabs()[0]).toBe("console-a1"));
+    expect(screen.getAllByRole("tab", { name: /Console/ })).toHaveLength(1);
+    expect(document.querySelector('[role="tab"][data-value="console-a1"]')).toHaveAttribute("aria-selected", "true");
+    expect(workspaceTabs()).toHaveLength(3);
+
+    await openChooser();
+    await userEvent.click(within(screen.getByRole("group", { name: "New tab options" })).getByRole("button", { name: "Browser" }));
+    await waitFor(() => expect(workspaceTabs()[0]).toBe("browser:a1"));
+    expect(screen.getAllByRole("tab", { name: "Browser" })).toHaveLength(1);
+    expect(document.querySelector('[role="tab"][data-value="browser:a1"]')).toHaveAttribute("aria-selected", "true");
+    expect(workspaceTabs()).toHaveLength(3);
+
+    await openChooser();
+    await userEvent.click(within(screen.getByRole("group", { name: "New tab options" })).getByRole("button", { name: "Git" }));
+    await waitFor(() => expect(workspaceTabs()[0]).toBe("git:a1"));
+    expect(screen.getAllByRole("tab", { name: "Git" })).toHaveLength(1);
+    expect(screen.getByRole("tab", { name: "Git" })).toHaveAttribute("aria-selected", "true");
+    expect(workspaceTabs()).toHaveLength(3);
+  });
+
   it("R8: Ctrl+T opens the chooser in a workspace view and does nothing on Home", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
@@ -430,6 +741,84 @@ describe("Ctrl+T chooser shortcut and first-save prompt in the window (R8, R10, 
     fireEvent.keyDown(window, { key: "t", ctrlKey: true });
     expect(await screen.findByRole("button", { name: "Close new tab" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "New tab options" })).toBeInTheDocument();
+  });
+
+  it("R8: with no tabs open, double-clicking blank strip space still opens the chooser", async () => {
+    render(<App />);
+    await openWorkspace();
+    fireEvent.contextMenu(strip(), { clientX: 12, clientY: 12 });
+    const menu = await screen.findByRole("menu", { name: "Tab actions" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Close all" }));
+    expect(workspaceTabs()).toEqual([]);
+    expect(screen.getByText("No tabs open")).toBeInTheDocument();
+
+    fireEvent.dblClick(strip());
+    expect(await screen.findByRole("button", { name: "Close new tab" })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: "New tab options" }))
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Terminal", "Editor", "Console", "Browser", "Git"]);
+  });
+
+  it("R8: opening the chooser while a tab is selected keeps its selection until dismissed, and dismissing changes nothing", async () => {
+    render(<App />);
+    await openWorkspace();
+    expect(workspaceTabs()).toEqual(["t1", "t2", "console-a1", "browser:a1"]);
+    expect(document.querySelector('[role="tab"][data-value="t1"]')).toHaveAttribute("aria-selected", "true");
+
+    await openChooser();
+    expect(document.querySelector('[role="tab"][data-value="t1"]')).toHaveAttribute("aria-selected", "true");
+    expect(workspaceTabs()).toEqual(["t1", "t2", "console-a1", "browser:a1"]);
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Close new tab" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Close new tab" })).toBeNull());
+    expect(document.querySelector('[role="tab"][data-value="t1"]')).toHaveAttribute("aria-selected", "true");
+    expect(workspaceTabs()).toEqual(["t1", "t2", "console-a1", "browser:a1"]);
+
+    await openChooser();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Close new tab" })).toBeNull());
+    expect(document.querySelector('[role="tab"][data-value="t1"]')).toHaveAttribute("aria-selected", "true");
+    expect(workspaceTabs()).toEqual(["t1", "t2", "console-a1", "browser:a1"]);
+  });
+
+  it("R8: opening the chooser while it is already open does not open a second one", async () => {
+    render(<App />);
+    await openWorkspace();
+    await openChooser();
+
+    fireEvent.dblClick(strip());
+    fireEvent.keyDown(window, { key: "t", ctrlKey: true });
+
+    expect(screen.getAllByRole("button", { name: "Close new tab" })).toHaveLength(1);
+    expect(screen.getAllByRole("group", { name: "New tab options" })).toHaveLength(1);
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+
+    await userEvent.click(
+      within(screen.getByRole("group", { name: "New tab options" })).getByRole("button", { name: "Console" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Close new tab" })).toBeNull());
+    expect(document.querySelector('[role="tab"][data-value="console-a1"]')).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("tab", { name: /Console/ })).toHaveLength(1);
+  });
+
+  it("R8: Ctrl+T in the global editor view opens no chooser and leaves the editor view alone", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await userEvent.click(screen.getByRole("button", { name: "Utilities" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Editor" }));
+    expect(await screen.findByRole("button", { name: "Open\u2026" })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "t", ctrlKey: true });
+
+    expect(screen.queryByRole("button", { name: "Close new tab" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "New tab options" })).toBeNull();
+    expect(h.ed.newDoc).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Open\u2026" })).toBeInTheDocument();
   });
 
   it("R10/A1: saving an untitled editor asks for the extension before opening the save dialog", async () => {

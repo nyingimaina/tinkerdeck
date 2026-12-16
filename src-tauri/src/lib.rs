@@ -36,11 +36,6 @@ use std::time::Instant;
 use tauri::{Emitter, Manager, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
 
-#[derive(Clone, serde::Serialize)]
-struct CloseRequested {
-    running: usize,
-}
-
 /// Raises the long-task finish toast through the Tauri notification plugin (R8, A3). A blocked or
 /// missing permission returns an error that the feature logs; the task has already finished.
 struct TauriNotifier {
@@ -216,12 +211,19 @@ pub fn run() {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let Some(state) = window.app_handle().try_state::<Arc<AppState>>() else { return };
                 let running = state.rt.any_up();
-                if running == 0 {
-                    let _ = state.config.lock().set_last_running(vec![]);
-                    return; // nothing running: close normally
-                }
+                let unsaved = window
+                    .app_handle()
+                    .try_state::<Arc<editor_cmds::EditorState>>()
+                    .map(|editor| {
+                        let store = editor.store.lock();
+                        features::editor::unsaved_open(&store)
+                    })
+                    .unwrap_or(0);
+                // Always ask the window: its live dirty editor tabs can be ahead of the store
+                // snapshot, so the core cannot let the close through on these counts alone (REV-1).
+                let payload = features::window_close::close_requested(running, unsaved);
                 api.prevent_close();
-                let _ = window.emit("close-requested", CloseRequested { running });
+                let _ = window.emit("close-requested", payload);
             }
         })
         .invoke_handler(gate_app_commands(tauri::generate_handler![

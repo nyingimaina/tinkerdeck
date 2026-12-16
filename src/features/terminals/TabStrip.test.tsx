@@ -224,6 +224,35 @@ describe("TabStrip: supplied recency order and blank double-click (R6, R8)", () 
     ]);
   });
 
+  it("R6: hidden terminal ids are dropped from a supplied recency order without disturbing the remaining tabs", () => {
+    const ws: AppDef = {
+      id: "a1",
+      name: "Qonsol",
+      root: "E:\\q",
+      terminals: [T("t1", "api"), T("t2", "worker"), T("t3", "db")],
+    };
+    render(
+      <TabStrip
+        workspace={ws}
+        selectedTerminalId="t3"
+        stateOf={() => stopped}
+        onSelect={vi.fn()}
+        consoleTabId="console:a1"
+        browserTabId={browserTabId("a1")}
+        hiddenTerminalIds={["t2"]}
+        order={["t2", "browser:a1", "t3", "console:a1", "t1"]}
+        activeTabId="t3"
+      />,
+    );
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent ?? "")).toEqual([
+      expect.stringContaining(BROWSER_TAB_LABEL),
+      expect.stringContaining("db"),
+      expect.stringContaining("Console"),
+      expect.stringContaining("api"),
+    ]);
+    expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
+  });
+
   it("R8: double-clicking blank strip space asks for the new-tab chooser, while tabs and buttons are ignored", async () => {
     const onNewTab = vi.fn();
     const { container } = render(

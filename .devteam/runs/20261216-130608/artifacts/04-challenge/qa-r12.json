@@ -1,0 +1,40 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-3",
+      "status": "fixed",
+      "evidence": "src/App.revision2.test.tsx now has all three missing R8 edge-case tests: 'R8: with no tabs open, double-clicking blank strip space still opens the chooser' (closes all, asserts 'No tabs open', dblClicks strip, asserts chooser buttons Terminal/Editor/Console/Browser/Git), 'R8: opening the chooser while it is already open does not open a second one' (after openChooser does another dblClick and Ctrl+T, asserts exactly one 'Close new tab' and one 'New tab options' group), and 'R8: Ctrl+T in the global editor view opens no chooser and leaves the editor view alone' (opens global Editor, fires Ctrl+T, asserts no chooser, no newDoc, editor still present). All pass in the run."
+    },
+    {
+      "id": "QA-4",
+      "status": "fixed",
+      "evidence": "src/App.revision2.test.tsx adds 'R7: Close all from the blank-strip menu closes Browser and Git tabs along with every other tab'. It mocks gitInfo/gitChanges/gitLog/gitBranches, opens the workspace (Browser present), opens a Git tab from the chooser, confirms both tabs are present, right-clicks the blank strip, asserts the menu items are only Close all and Reopen Console, clicks Close all, and asserts git:a1, Browser, terminals and Console are all gone with 'No tabs open' shown and stopTerminal uncalled. Passes in the run."
+    },
+    {
+      "id": "QA-5",
+      "status": "fixed",
+      "evidence": "src/App.revision2.test.tsx now covers every R6 edge case and close/selection path: 'R6: clicking the already-selected tab keeps its order, mounted terminal and running state unchanged' (same host element/instance, visible, no start/stop/restart/save), 'R6: reopening a closed Console tab places it leftmost and selects it', 'R6: reopening a closed Git tab places it leftmost and selects it', 'R6: with zero or one tab open the strip stays usable and does not reorder', 'R6: hidden session terminal tabs are absent and do not change the visible recency order', 'R6: Close to the left and Close to the right follow the recency order and keep the remaining tabs' relative order', and 'R6: closing the selected tab selects the next tab in recency order and Close all clears the strip'. src/features/terminals/TabStrip.test.tsx also has 'R6: hidden terminal ids are dropped from a supplied recency order without disturbing the remaining tabs'. All pass."
+    },
+    {
+      "id": "QA-6",
+      "status": "fixed",
+      "evidence": "src/state/useEditor.characterization.test.tsx adds 'R10: closing an untitled document keeps its typed text and home in the bin, and restoring it brings the text back' using newDoc with path null / title 'new 1' / homeWorkspaceId 'shop', typing 'draft notes', closing, asserting snapshot/close and bin entry {id:'n', path:null, title:'new 1', dirty:true, homeWorkspaceId:'shop'}, then restore and asserting active content 'draft notes'. src-tauri/tests/editor_unsaved.rs adds r10_a_closed_untitled_document_restores_its_text_and_home_after_relaunch, which snapshots typed text, closes an untitled draft to the bin, reloads the store and asserts restored content, title 'new 1', path None, dirty and home workspace. Both pass (vitest and cargo test --test editor_unsaved 8/8)."
+    },
+    {
+      "id": "QA-7",
+      "status": "fixed",
+      "evidence": "src/App.quit.test.tsx adds 'R10/A2: cancelling the combined prompt with running terminals keeps them running and the unsaved files unchanged'. With a running terminal and a dirty named editor it triggers closeRequested(2, 1), clicks Cancel, asserts quitApp/stopAll/stopTerminal/save/discard/close are not called, the 'Stop all' button, editor tab and typed surface text remain, and a second close request still shows the prompt. Passes."
+    },
+    {
+      "id": "QA-8",
+      "status": "fixed",
+      "evidence": "src/App.quit.test.tsx adds 'R10/A2: exiting waits for pending typing to be snapshotted before quit_app is called'. It types into an open editor with snapshot mocked to a deferred promise, resolves the exit prompt via Don't save, asserts snapshot is called with the pending text while quitApp has not yet been called, then releases the promise and asserts quitApp(false) is called. Removing the await editor.flushPending() in src/App.tsx:514 would call quitApp immediately and fail the not-called assertion. Passes."
+    },
+    {
+      "id": "QA-9",
+      "status": "fixed",
+      "evidence": "src/features/terminals/TabContextMenu.test.tsx adds 'R7: right-clicking blank strip space suppresses the native context menu and opens the blank menu'. It builds a cancelable contextMenu event, asserts defaultPrevented is false beforehand, fires it on the blank-strip element, asserts defaultPrevented is true and that the Radix 'Tab actions' menu opens with the blank items. Passes."
+    }
+  ]
+}

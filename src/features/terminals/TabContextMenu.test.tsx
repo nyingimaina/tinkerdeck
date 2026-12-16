@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -254,6 +254,21 @@ describe("TabContextMenu blank strip menu (R7)", () => {
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Close all" }));
     expect(closeAll).toHaveBeenCalledTimes(1);
     expect(reopen).not.toHaveBeenCalled();
+  });
+
+  it("R7: right-clicking blank strip space suppresses the native context menu and opens the blank menu", async () => {
+    render(
+      <BlankHarness
+        blankItems={[{ id: "closeAll", label: "Close all", disabled: false, onSelect: vi.fn() }]}
+      />,
+    );
+    const blank = screen.getByTestId("blank-strip");
+    const event = createEvent.contextMenu(blank, { clientX: 24, clientY: 24 });
+    expect(event.defaultPrevented).toBe(false);
+    fireEvent(blank, event);
+    expect(event.defaultPrevented).toBe(true);
+    const menu = await screen.findByRole("menu", { name: "Tab actions" });
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Close all"]);
   });
 
   it("R7: Escape dismisses the blank menu and leaves focus on the previously focused tab", async () => {

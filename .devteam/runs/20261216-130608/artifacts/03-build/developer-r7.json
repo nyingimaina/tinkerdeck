@@ -1,0 +1,554 @@
+{
+  "summary": "Fixed QA-6 (R10): added a window test that closes a new untitled 'new 1' document, checks its typed text and home workspace survive in the bin, and restores it with its text, and a Rust test that closes an untitled dirty document to the bin, reloads the store as on relaunch, and restores its content, title, path, dirty flag and homeWorkspaceId. No production code changed. npm run lint, the targeted vitest file and cargo test --test editor_unsaved pass.",
+  "tests": [
+    {
+      "name": "R10: lists each unsaved file separately with Save and Don't save, and leaving them unsaved exits without discarding their snapshots",
+      "file": "src/App.quit.test.tsx",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "R10: one combined prompt covers several unsaved files and running terminals, and stops the terminals when all files are resolved",
+      "file": "src/App.quit.test.tsx",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "R10: Save in the prompt saves the file content; a failed save shows an error, keeps it unsaved and does not exit, and a later save exits",
+      "file": "src/App.quit.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R10/A2: the prompt appears with no terminal running when only an unsaved editor exists; Cancel leaves everything open and unchanged",
+      "file": "src/App.quit.test.tsx",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "R10/A1: Save on an untitled file in the exit prompt asks for its extension before the save dialog and then exits",
+      "file": "src/App.quit.test.tsx",
+      "requirements": [
+        "R10",
+        "A1"
+      ]
+    },
+    {
+      "name": "R10/A2: a close request with no terminals running and no unsaved editors exits through quit_app without showing a prompt",
+      "file": "src/App.quit.test.tsx",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "R10/A2: keeps both running and unsaved counts from the core close request and clears them on cancel",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "R10/A2: answering the close request exits through quit_app with whether to stop terminals",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "R10: loads the saved workspace and selects its first terminal",
+      "file": "src/state/useLauncher.characterization.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R10/A2: registers one close-requested subscription, holds the pending close and releases it on unmount",
+      "file": "src/state/useLauncher.characterization.test.tsx",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "A2: answering the core's close request goes through quit_app with the chosen stop flag",
+      "file": "src/state/useLauncher.characterization.test.tsx",
+      "requirements": [
+        "A2"
+      ]
+    },
+    {
+      "name": "R10/A2: onCloseRequested listens for close-requested and forwards both running and unsaved counts",
+      "file": "src/api/tauri.test.ts",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "r10_a2_an_empty_or_clean_editor_store_has_no_unsaved_editors",
+      "file": "src-tauri/tests/editor_unsaved.rs",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "r10_a2_counts_only_open_dirty_editors_and_ignores_the_bin",
+      "file": "src-tauri/tests/editor_unsaved.rs",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "r10_a2_an_untitled_dirty_document_is_counted_with_no_terminal_running",
+      "file": "src-tauri/tests/editor_unsaved.rs",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "r10_leaving_a_draft_unsaved_keeps_its_text_for_the_next_launch",
+      "file": "src-tauri/tests/editor_unsaved.rs",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "r10_a2_with_nothing_running_and_nothing_unsaved_the_window_closes_normally",
+      "file": "src-tauri/tests/editor_unsaved.rs",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "r10_a2_running_terminals_or_unsaved_editors_prevent_the_close_with_both_counts",
+      "file": "src-tauri/tests/editor_unsaved.rs",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "r10_a2_the_payload_serializes_running_and_unsaved_counts_for_the_window",
+      "file": "src-tauri/tests/editor_unsaved.rs",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "r10_snapshot_entries_reports_an_open_dirty_editor_without_touching_the_store_or_file",
+      "file": "src-tauri/tests/editor_characterization.rs",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "r10_snapshot_entries_shows_clean_open_and_binned_dirty_entries_as_they_are",
+      "file": "src-tauri/tests/editor_characterization.rs",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "r10_an_unused_runtime_has_no_running_terminals",
+      "file": "src-tauri/tests/close_request_characterization.rs",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "r10_clearing_last_running_saves_an_empty_list_for_the_next_start",
+      "file": "src-tauri/tests/close_request_characterization.rs",
+      "requirements": [
+        "R10",
+        "A2"
+      ]
+    },
+    {
+      "name": "R6: activating a tab moves it to the front without duplicating it",
+      "file": "src/features/terminals/tabRecency.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: orders open tabs by recency first, then keeps untouched open tabs in their supplied order",
+      "file": "src/features/terminals/tabRecency.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: ignores recency ids that are no longer open and never duplicates an open id",
+      "file": "src/features/terminals/tabRecency.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: pruning removes closed tabs, drops empty workspaces and keeps the same object when unchanged",
+      "file": "src/features/terminals/tabRecency.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: renders every tab kind in the supplied order, ignoring stale ids and keeping unlisted tabs",
+      "file": "src/features/terminals/TabStrip.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: clicking a tab moves it leftmost and right-clicking does not change the order",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R7: right-clicking blank space shows only the supplied blank items without selecting a tab",
+      "file": "src/features/terminals/TabContextMenu.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: Escape dismisses the blank menu and leaves focus on the previously focused tab",
+      "file": "src/features/terminals/TabContextMenu.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: offers only Close all and Reopen Console, with no per-tab items",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: Close all is disabled when the strip is empty and the actions call the existing hooks",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: the blank menu ignores a console present, so Reopen Console still selects the Console",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: right-clicking blank strip space offers only Close all and Reopen Console, closes every tab and keeps selection",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R8: the non-blocking chooser lists Terminal, Editor, Console, Browser and Git in a side pane",
+      "file": "src/features/terminals/NewTabChooser.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: registers Ctrl+T as the new-tab chooser and leaves near misses and the editor keys alone",
+      "file": "src/shared/shortcuts.test.ts",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: hands Ctrl+T to the window so the new-tab chooser opens while the terminal has focus",
+      "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: double-clicking blank strip space asks for the new-tab chooser, while tabs and buttons are ignored",
+      "file": "src/features/terminals/TabStrip.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: Ctrl+T opens the chooser in a workspace view and does nothing on Home",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: with no tabs open, double-clicking blank strip space still opens the chooser",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: opening the chooser while a tab is selected keeps its selection until dismissed, and dismissing changes nothing",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: opening the chooser while it is already open does not open a second one",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: Ctrl+T in the global editor view opens no chooser and leaves the editor view alone",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "A1: accepts a known extension and a custom one, normalised for the save name",
+      "file": "src/features/editor/fileExtension.test.ts",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: rejects a blank extension, a bare dot, spaces, dots and path separators",
+      "file": "src/features/editor/fileExtension.test.ts",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: rejects an extension that starts with punctuation or is too long",
+      "file": "src/features/editor/fileExtension.test.ts",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: offers every known extension from the fileKinds table and saves with a picked one",
+      "file": "src/features/editor/FileExtensionPrompt.test.tsx",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: accepts a valid custom extension typed by the user and normalises it",
+      "file": "src/features/editor/FileExtensionPrompt.test.tsx",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: refuses a blank extension with an inline message and saves nothing",
+      "file": "src/features/editor/FileExtensionPrompt.test.tsx",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: refuses a bare dot, spaces, dots and path separators before any save dialog",
+      "file": "src/features/editor/FileExtensionPrompt.test.tsx",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: exports the extensions from the existing fileKinds table once, with no duplicates",
+      "file": "src/state/fileKinds.test.ts",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: falls back to plain text for an unknown extension and keeps the given name",
+      "file": "src/state/fileKinds.characterization.test.ts",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "R10/A1: waits for the extension before opening the save dialog and puts it on the default name",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": [
+        "R10",
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: cancelling the prompt leaves the untitled document unsaved and keeps its typed text",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": [
+        "R10",
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: a malformed extension never reaches the OS save dialog and the document stays unsaved",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": [
+        "R10",
+        "A1"
+      ]
+    },
+    {
+      "name": "R10/A1: saving an untitled editor asks for the extension before opening the save dialog",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R10",
+        "A1"
+      ]
+    },
+    {
+      "name": "R10: later saves of the now-named document do not ask for an extension again",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R10: Save as on an untitled document asks for the extension too and uses it in the default name",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R10: an already named document saves in place without asking for a path",
+      "file": "src/state/useEditor.characterization.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R10: Save as on an already named document picks a new path and saves to it",
+      "file": "src/state/useEditor.characterization.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R10: closing a dirty document snapshots its latest text before closing",
+      "file": "src/state/useEditor.characterization.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R10: newDoc creates an untitled document with an empty content and editable text",
+      "file": "src/state/useEditor.characterization.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R8: the new-tab chooser hides the native pane while open and shows it unchanged when closed",
+      "file": "src/App.browser.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R7: Close all from the blank-strip menu closes Browser and Git tabs along with every other tab",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R6: clicking the already-selected tab keeps its order, mounted terminal and running state unchanged",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: reopening a closed Console tab places it leftmost and selects it",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: reopening a closed Git tab places it leftmost and selects it",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: with zero or one tab open the strip stays usable and does not reorder",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: hidden session terminal tabs are absent and do not change the visible recency order",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: Close to the left and Close to the right follow the recency order and keep the remaining tabs' relative order",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: closing the selected tab selects the next tab in recency order and Close all clears the strip",
+      "file": "src/App.revision2.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: hidden terminal ids are dropped from a supplied recency order without disturbing the remaining tabs",
+      "file": "src/features/terminals/TabStrip.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R10: closing an untitled document keeps its typed text and home in the bin, and restoring it brings the text back",
+      "file": "src/state/useEditor.characterization.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "r10_a_closed_untitled_document_restores_its_text_and_home_after_relaunch",
+      "file": "src-tauri/tests/editor_unsaved.rs",
+      "requirements": [
+        "R10"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

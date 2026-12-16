@@ -5,6 +5,7 @@ import type { ConfigView } from "./model";
 const h = vi.hoisted(() => ({
   view: null as unknown as ConfigView,
   api: {} as Record<string, ReturnType<typeof vi.fn>>,
+  closeCb: null as null | ((payload: { running: number; unsaved: number }) => void),
 }));
 
 vi.mock("../api/tauri", () => {
@@ -19,6 +20,7 @@ vi.mock("../api/tauri", () => {
     "restartTerminal",
     "startAll",
     "stopAll",
+    "quitApp",
     "touchWorkspace",
     "setFavourite",
     "setUpdateSettings",
@@ -30,7 +32,9 @@ vi.mock("../api/tauri", () => {
     api: h.api,
     errorText: (e: unknown) => (e instanceof Error ? e.message : String(e)),
     onTerminalState: vi.fn(async () => () => {}),
-    onCloseRequested: vi.fn(async () => () => {}),
+    onCloseRequested: vi.fn(
+      async (cb: (payload: { running: number; unsaved: number }) => void) => ((h.closeCb = cb), () => {}),
+    ),
   };
 });
 
@@ -60,6 +64,7 @@ const view = (): ConfigView => ({
 
 beforeEach(() => {
   h.view = view();
+  h.closeCb = null;
   for (const fn of Object.values(h.api)) fn.mockClear();
   h.api.getConfig.mockImplementation(async () => h.view);
   h.api.terminalStates.mockResolvedValue([]);
@@ -202,5 +207,38 @@ describe("session-only tab marks and Reopen Console (R5, R6, R7, R8)", () => {
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
     expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+  });
+});
+
+describe("close-requested payload and exit actions (R10, A2)", () => {
+  it("R10/A2: keeps both running and unsaved counts from the core close request and clears them on cancel", async () => {
+    const { result } = renderHook(() => useLauncher());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    await waitFor(() => expect(h.closeCb).not.toBeNull());
+
+    act(() => h.closeCb?.({ running: 2, unsaved: 3 }));
+    expect(result.current.closeRequest).toEqual({ running: 2, unsaved: 3 });
+
+    act(() => result.current.cancelClose());
+    expect(result.current.closeRequest).toBeNull();
+    expect(h.api.quitApp).not.toHaveBeenCalled();
+  });
+
+  it("R10/A2: answering the close request exits through quit_app with whether to stop terminals", async () => {
+    const { result } = renderHook(() => useLauncher());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    await waitFor(() => expect(h.closeCb).not.toBeNull());
+
+    act(() => h.closeCb?.({ running: 0, unsaved: 2 }));
+    await act(async () => {
+      await result.current.answerClose(false);
+    });
+    expect(h.api.quitApp).toHaveBeenLastCalledWith(false);
+
+    act(() => h.closeCb?.({ running: 1, unsaved: 1 }));
+    await act(async () => {
+      await result.current.answerClose(true);
+    });
+    expect(h.api.quitApp).toHaveBeenLastCalledWith(true);
   });
 });

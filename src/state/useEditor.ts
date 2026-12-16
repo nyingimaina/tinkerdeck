@@ -59,8 +59,10 @@ export interface EditorController {
   extensionPrompt: ExtensionPrompt | null;
   /** Answer the extension prompt with a normalised extension, or null to cancel the save. */
   answerExtension: (extension: string | null) => void;
-  save: (id: string) => Promise<void>;
-  saveAs: (id: string) => Promise<void>;
+  /** Save in place (false when cancelled or failed, leaving the document unsaved). */
+  save: (id: string) => Promise<boolean>;
+  /** Save the document to a newly picked path. */
+  saveAs: (id: string) => Promise<boolean>;
   close: (id: string) => Promise<void>;
   restore: (id: string) => Promise<void>;
   discard: (id: string) => Promise<void>;
@@ -451,26 +453,26 @@ export function useEditor({
   }, []);
 
   const doSave = useCallback(
-    async (id: string, forcePick: boolean) => {
+    async (id: string, forcePick: boolean): Promise<boolean> => {
       const d = docsRef.current[id];
-      if (!d) return;
+      if (!d) return false;
       const text = latest.current[id] ?? d.content;
-      if (text === undefined) return;
+      if (text === undefined) return false;
       let target: string | null = null;
       if (forcePick || !d.path) {
         let defaultName = d.title;
         if (!d.path) {
           // A first save asks for an extension before the OS save dialog (R10, A1).
           const raw = await askExtension(id, d.title);
-          if (raw === null) return;
+          if (raw === null) return false;
           const checked = validateExtension(raw);
-          if (!checked.ok) return;
+          if (!checked.ok) return false;
           defaultName = withExtension(d.title, checked.extension);
         }
-        if (!docsRef.current[id]) return;
+        if (!docsRef.current[id]) return false;
         target = await api.pickSavePath(defaultName);
-        if (!target) return;
-        if (!docsRef.current[id]) return;
+        if (!target) return false;
+        if (!docsRef.current[id]) return false;
       }
       const t = timers.current[id];
       if (t !== undefined) {
@@ -481,9 +483,11 @@ export function useEditor({
         const r = await api.save(id, text, target);
         setDocs((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], ...tabOf(r), dirty: false } } : prev));
         setSaveError((cur) => (cur?.id === id ? null : cur));
+        return true;
       } catch (e) {
         fail(e);
         setSaveError({ id, message: errorText(e) });
+        return false;
       }
     },
     [askExtension],

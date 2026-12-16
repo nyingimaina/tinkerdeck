@@ -127,6 +127,52 @@ describe("editor state characterization (R10, A1)", () => {
     expect(m.close).toHaveBeenCalledWith("a");
   });
 
+  it("R10: closing an untitled document keeps its typed text and home in the bin, and restoring it brings the text back", async () => {
+    m.newDoc.mockResolvedValue(doc("n", "", { path: null, title: "new 1", homeWorkspaceId: "shop" }));
+    await mount();
+    await act(async () => {
+      await ctl.current.newDoc("shop");
+    });
+    act(() => ctl.current.setContent("n", "draft notes"));
+    m.list.mockResolvedValue({
+      open: [],
+      bin: [entry("n", { path: null, title: "new 1", dirty: true, binnedAt: 2, homeWorkspaceId: "shop" })],
+    });
+
+    await act(async () => {
+      await ctl.current.close("n");
+    });
+
+    expect(m.snapshot).toHaveBeenCalledWith("n", "draft notes");
+    expect(m.close).toHaveBeenCalledWith("n");
+    expect(ctl.current.tabs).toEqual([]);
+    expect(ctl.current.bin[0]).toMatchObject({
+      id: "n",
+      path: null,
+      title: "new 1",
+      dirty: true,
+      homeWorkspaceId: "shop",
+    });
+
+    m.restore.mockResolvedValue(
+      doc("n", "draft notes", { path: null, title: "new 1", dirty: true, homeWorkspaceId: "shop" }),
+    );
+    m.list.mockResolvedValue({ open: [], bin: [] });
+    await act(async () => {
+      await ctl.current.restore("n");
+    });
+
+    expect(ctl.current.tabs[0]).toMatchObject({
+      id: "n",
+      path: null,
+      title: "new 1",
+      dirty: true,
+      homeWorkspaceId: "shop",
+    });
+    expect(ctl.current.activeId).toBe("n");
+    expect(ctl.current.active?.content).toBe("draft notes");
+  });
+
   it("R10: newDoc creates an untitled document with an empty content and editable text", async () => {
     m.newDoc.mockResolvedValue(doc("n", "", { path: null, title: "new 1" }));
     await mount();

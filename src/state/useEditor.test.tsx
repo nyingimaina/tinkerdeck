@@ -166,7 +166,7 @@ describe("useEditor", () => {
     await act(async () => ctl.current.newDoc());
     act(() => ctl.current.setContent("n", "hi"));
 
-    let pending = Promise.resolve();
+    let pending: Promise<boolean> = Promise.resolve(true);
     act(() => {
       pending = ctl.current.save("n");
     });
@@ -439,7 +439,7 @@ describe("a new document's home workspace (R13, A2, A1)", () => {
       await ctl.current.newDoc("shop");
     });
     act(() => ctl.current.setContent("n", "not saved yet"));
-    let pending = Promise.resolve();
+    let pending: Promise<boolean> = Promise.resolve(true);
     act(() => {
       pending = ctl.current.save("n");
     });
@@ -613,7 +613,7 @@ const realEditorApi = () => vi.importActual<typeof import("../api/editor")>("../
 
 describe("first-save extension prompt for untitled documents (R10, A1)", () => {
   function startUntitledSave(id: string) {
-    let pending = Promise.resolve();
+    let pending: Promise<boolean> = Promise.resolve(true);
     act(() => {
       pending = ctl.current.save(id);
     });
@@ -677,7 +677,7 @@ describe("first-save extension prompt for untitled documents (R10, A1)", () => {
     await act(async () => ctl.current.newDoc());
     act(() => ctl.current.setContent("n", "text"));
 
-    let pending = Promise.resolve();
+    let pending: Promise<boolean> = Promise.resolve(true);
     act(() => {
       pending = ctl.current.saveAs("n");
     });

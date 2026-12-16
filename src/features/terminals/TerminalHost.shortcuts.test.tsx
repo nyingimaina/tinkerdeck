@@ -105,6 +105,21 @@ describe("TerminalHost app shortcuts", () => {
     expect(handler(key({ key: "f", ctrlKey: true }))).toBe(true);
   });
 
+  it("R8: hands Ctrl+T to the window so the new-tab chooser opens while the terminal has focus", async () => {
+    const handler = await show();
+    expect(handler(key({ key: "t", ctrlKey: true }))).toBe(false);
+    expect(handler(key({ key: "T", ctrlKey: true }))).toBe(false);
+    // Ctrl+Alt+T stays the theme shortcut; other modifiers and the editor keys stay with the shell.
+    expect(handler(key({ key: "t", ctrlKey: true, altKey: true }))).toBe(false);
+    expect(handler(key({ key: "t" }))).toBe(true);
+    expect(handler(key({ key: "t", ctrlKey: true, shiftKey: true }))).toBe(true);
+    expect(handler(key({ key: "t", ctrlKey: true, altKey: true, shiftKey: true }))).toBe(true);
+    expect(handler(key({ key: "s", ctrlKey: true }))).toBe(true);
+    expect(handler(key({ key: "n", ctrlKey: true }))).toBe(true);
+    expect(handler(key({ key: "o", ctrlKey: true }))).toBe(true);
+    expect(handler(key({ key: "w", ctrlKey: true }))).toBe(true);
+  });
+
   it("R5: Ctrl+Shift+E is no longer an app shortcut, so the shell keeps it", async () => {
     const handler = await show();
     expect(handler(key({ key: "e", ctrlKey: true, shiftKey: true }))).toBe(true);

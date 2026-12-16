@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { editorApi as api } from "../api/editor";
 import { errorText } from "../api/tauri";
 import { touchedTab, trimRestoredTabs } from "../features/editor/editorOrder";
+import { validateExtension, withExtension } from "../features/editor/fileExtension";
 import type { EditorReveal } from "../features/editor/reveal";
 import type { EditorDoc, EditorEntry } from "./editor";
 
@@ -28,6 +29,11 @@ export interface OpenedFile {
   id: string;
   path: string | null;
 }
+/** An untitled document whose first save is waiting for the user to choose a file extension (R10, A1). */
+export interface ExtensionPrompt {
+  id: string;
+  title: string;
+}
 export interface EditorController {
   ready: boolean;
   tabs: EditorTab[];
@@ -49,6 +55,10 @@ export interface EditorController {
   openDialog: () => Promise<void>;
   /** A new unsaved document, remembering the workspace on screen as its home until first save (R13). */
   newDoc: (home?: string | null) => Promise<string | null>;
+  /** The untitled document waiting for a first-save file extension, if any (R10, A1). */
+  extensionPrompt: ExtensionPrompt | null;
+  /** Answer the extension prompt with a normalised extension, or null to cancel the save. */
+  answerExtension: (extension: string | null) => void;
   save: (id: string) => Promise<void>;
   saveAs: (id: string) => Promise<void>;
   close: (id: string) => Promise<void>;
@@ -114,7 +124,38 @@ export function useEditor({
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<{ id: string; message: string } | null>(null);
   const [reveal, setReveal] = useState<EditorReveal | null>(null);
+  const [extensionPrompt, setExtensionPrompt] = useState<ExtensionPrompt | null>(null);
+  const extensionAsk = useRef<{ id: string; resolve: (extension: string | null) => void } | null>(null);
   const revealNonce = useRef(0);
+
+  const askExtension = useCallback((id: string, title: string) => {
+    return new Promise<string | null>((resolve) => {
+      const previous = extensionAsk.current;
+      if (previous) {
+        extensionAsk.current = null;
+        previous.resolve(null);
+      }
+      extensionAsk.current = { id, resolve };
+      setExtensionPrompt({ id, title });
+    });
+  }, []);
+
+  const answerExtension = useCallback((extension: string | null) => {
+    const pending = extensionAsk.current;
+    extensionAsk.current = null;
+    setExtensionPrompt(null);
+    pending?.resolve(extension);
+  }, []);
+
+  // Never leave a first-save request pending when the editor goes away.
+  useEffect(
+    () => () => {
+      const pending = extensionAsk.current;
+      extensionAsk.current = null;
+      pending?.resolve(null);
+    },
+    [],
+  );
 
   const docsRef = useRef(docs);
   docsRef.current = docs;
@@ -417,8 +458,19 @@ export function useEditor({
       if (text === undefined) return;
       let target: string | null = null;
       if (forcePick || !d.path) {
-        target = await api.pickSavePath(d.title);
+        let defaultName = d.title;
+        if (!d.path) {
+          // A first save asks for an extension before the OS save dialog (R10, A1).
+          const raw = await askExtension(id, d.title);
+          if (raw === null) return;
+          const checked = validateExtension(raw);
+          if (!checked.ok) return;
+          defaultName = withExtension(d.title, checked.extension);
+        }
+        if (!docsRef.current[id]) return;
+        target = await api.pickSavePath(defaultName);
         if (!target) return;
+        if (!docsRef.current[id]) return;
       }
       const t = timers.current[id];
       if (t !== undefined) {
@@ -434,7 +486,7 @@ export function useEditor({
         setSaveError({ id, message: errorText(e) });
       }
     },
-    [],
+    [askExtension],
   );
 
   const select = useCallback((id: string) => {
@@ -508,6 +560,8 @@ export function useEditor({
     clearReveal,
     openDialog,
     newDoc,
+    extensionPrompt,
+    answerExtension,
     save: (id) => doSave(id, false),
     saveAs: (id) => doSave(id, true),
     close,

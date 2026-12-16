@@ -99,6 +99,7 @@ export const SHARED_TAB_MENU_ITEMS: readonly TabMenuItemDefinition[] = [
   {
     id: "closeAll",
     label: "Close all",
+    disabled: (_target, ctx) => ctx.tabs.length === 0,
     onSelect: (_target, ctx) => ctx.actions.closeAll(),
   },
   {
@@ -271,4 +272,15 @@ export function tabMenuItems(target: TabMenuTarget, ctx: TabMenuContext): TabMen
     .map((def) => resolveItem(def, target, ctx))
     .filter((item): item is TabMenuItem => item !== null);
   return [...shared, ...own];
+}
+
+/**
+ * The menu for right-clicking blank tab-strip space: only Close all and Reopen Console, with no
+ * per-tab items because no tab was clicked (R7). Close all disables when the strip is empty.
+ */
+export function blankTabMenuItems(ctx: TabMenuContext): TabMenuItem[] {
+  const target: TabMenuTarget = { kind: "", id: "" };
+  return SHARED_TAB_MENU_ITEMS.filter((def) => def.id === "closeAll" || def.id === "reopenConsole")
+    .map((def) => resolveItem(def, target, ctx))
+    .filter((item): item is TabMenuItem => item !== null);
 }

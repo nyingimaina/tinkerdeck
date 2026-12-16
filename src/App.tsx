@@ -15,6 +15,7 @@ import { HomeScreen } from "./features/home/HomeScreen";
 import { FallbackAlert } from "./features/notifications/FallbackAlert";
 import { GlobalEditorView } from "./features/editor/EditorView";
 import { EditorStage } from "./features/editor/EditorStage";
+import { FileExtensionPrompt } from "./features/editor/FileExtensionPrompt";
 import { ExplorerPanel } from "./features/explorer/ExplorerPanel";
 import { explorerRoot, homeRowRoot } from "./features/explorer/root";
 import { relativePath } from "./features/explorer/relative";
@@ -22,7 +23,15 @@ import { TabStrip } from "./features/terminals/TabStrip";
 import { TerminalHost } from "./features/terminals/TerminalHost";
 import { TabContextMenu } from "./features/terminals/TabContextMenu";
 import { WorkspaceTabActions, type WorkspaceTabActionKind } from "./features/terminals/WorkspaceTabActions";
-import { tabMenuItems, type TabEditorInfo, type TabMenuContext, type TabMenuTarget } from "./features/terminals/tabMenu";
+import {
+  blankTabMenuItems,
+  tabMenuItems,
+  type TabEditorInfo,
+  type TabMenuContext,
+  type TabMenuTarget,
+} from "./features/terminals/tabMenu";
+import { orderTabs, pruneRecencies, touchRecency, type WorkspaceTabRecency } from "./features/terminals/tabRecency";
+import { NewTabChooser, chooserTerminal, type NewTabKind } from "./features/terminals/NewTabChooser";
 import { copyText } from "./features/explorer/clipboard";
 import { browserTabId, isBrowserTabId, BROWSER_TAB_LABEL } from "./features/browser/browserTab";
 import { useBrowserSessions } from "./features/browser/useBrowserSessions";
@@ -50,7 +59,6 @@ import {
   partitionTabs,
   selectedWorkspaceTab,
   selectionAfterClose,
-  workspaceTabOrder,
 } from "./state/workspaceTabs";
 import { useThemeFinder } from "./themes/useThemeFinder";
 import { useThemes } from "./themes/useThemes";
@@ -121,6 +129,9 @@ export function App() {
   // Browser tabs closed by a tab close action for the session; absent means the tab is open (R5).
   const [browserClosedIds, setBrowserClosedIds] = useState<Record<string, boolean>>({});
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [chooserOpen, setChooserOpen] = useState(false);
+  // One session recency list per workspace across every tab kind, newest first (R6).
+  const [tabRecency, setTabRecency] = useState<WorkspaceTabRecency>({});
   // Zen mode is session-only: it starts off and nothing about it is saved (A2).
   const [zen, setZen] = useState(false);
   // One finder surface at a time, with one shared scope that starts on the current workspace (R3).
@@ -147,6 +158,8 @@ export function App() {
   // F5 mirrors the on-screen Start all / Stop all button. The key listener is registered once,
   // so it calls this ref, which is refreshed every render and reads the live view and app (R6).
   const toggleAppNow = useRef<() => void>(() => {});
+  // Ctrl+T opens the chooser only in a workspace view; the key listener is registered once (R8).
+  const openChooserNow = useRef<() => void>(() => {});
   // The Home row needs the core's home folder once; later renders and view switches reuse it (A1).
   // The request itself is memoised so StrictMode's double setup shares one call and still applies
   // the result (the cancelled first run must not discard it).
@@ -154,6 +167,9 @@ export function App() {
 
   const apps = L.config?.apps;
   const app = apps?.find((a) => a.id === L.selectedAppId) ?? null;
+  openChooserNow.current = () => {
+    if (view === "app" && app) setChooserOpen(true);
+  };
   // One Browser tab per workspace and the grace-delay offload lifecycle for each (R1, R2, A2).
   // It is fed the workspace actually on screen, so an overlay never looks like leaving the tab.
   const browserSessions = useBrowserSessions({
@@ -205,6 +221,14 @@ export function App() {
       delete next[appId];
       return next;
     });
+  const touchTab = useCallback((workspaceId: string, tabId: string) => {
+    setTabRecency((prev) => {
+      const list = prev[workspaceId] ?? [];
+      const next = touchRecency(list, tabId);
+      if (list.length === next.length && list.every((id, i) => id === next[i])) return prev;
+      return { ...prev, [workspaceId]: next };
+    });
+  }, []);
 
   // the text editor (BRS 7.14): files sent from Explorer's "Edit with Tinkerdeck" land here
   const editor = useEditor({
@@ -226,6 +250,7 @@ export function App() {
       browserSessions.clearBrowserTab(owner.id);
       gitTabs.clear(owner.id);
       setEditorSelection((m) => ({ ...m, [owner.id]: opened.id }));
+      touchTab(owner.id, opened.id);
       L.selectApp(owner.id);
       L.touchWorkspace(owner.id);
       setView("app");
@@ -314,6 +339,7 @@ export function App() {
       else if (id === "commandPalette") setPaletteOpen(true);
       else if (id === "toggleTheme") void T.toggleKind();
       else if (id === "toggleZen") setZen((z) => !z);
+      else if (id === "newTab") openChooserNow.current();
       else if (id === "quickOpen") {
         setFinderAll(false);
         setFinderSurface("quickOpen");
@@ -395,6 +421,24 @@ export function App() {
   // Split the open editors by owner once per change: the workspace strips read byWorkspace and the
   // global view reads unowned, so an editor can only ever appear in one strip (R3, R4, A2).
   const ownership = useMemo(() => partitionTabs(editor.tabs, apps ?? []), [editor.tabs, apps]);
+  // The ids of every open tab per workspace, so the session recency lists keep only open tabs
+  // and drop workspaces that no longer exist (R6).
+  const openByWorkspace = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    for (const a of apps ?? []) {
+      const hidden = new Set(L.hiddenTerminalIds[a.id] ?? []);
+      const ids = a.terminals.filter((t) => !hidden.has(t.id)).map((t) => t.id);
+      if (!L.consoleRemoved[a.id]) ids.push(consoleId(a.id));
+      for (const t of ownership.byWorkspace[a.id] ?? []) ids.push(t.id);
+      if (!browserClosedIds[a.id]) ids.push(browserTabId(a.id));
+      if (gitTabs.stateOf(a.id).open) ids.push(gitTabs.tabId(a.id));
+      map[a.id] = ids;
+    }
+    return map;
+  }, [apps, L.hiddenTerminalIds, L.consoleRemoved, ownership, browserClosedIds, gitTabs]);
+  useEffect(() => {
+    setTabRecency((prev) => pruneRecencies(prev, openByWorkspace));
+  }, [openByWorkspace]);
   const workspaceEditors = app ? editorsOf(ownership, app.id) : [];
   // The workspace's Browser tab is in front when it is open and that workspace's selected tab (R1, R5).
   const browserTabActive = view === "app" && !!app && browserTabOpen && browserSessions.isBrowserTab(app.id);
@@ -418,6 +462,8 @@ export function App() {
   // offload; the live page keeps running underneath and reappears unchanged when the overlay closes.
   const browserObscured =
     paletteOpen ||
+    chooserOpen ||
+    editor.extensionPrompt !== null ||
     finderSurface !== null ||
     finderOpen ||
     gitTabActive ||
@@ -646,16 +692,17 @@ export function App() {
     !consoleTabIdNow &&
     workspaceEditors.length === 0 &&
     !gitTabOpen;
-  const workspaceOrder = app
-    ? workspaceTabOrder({
-        terminalIds: visibleTerminalIds,
-        consoleTabId: consoleTabIdNow,
-        editorIds: workspaceEditors.map((t) => t.id),
-        browserTabId: browserTabOpen ? browserTabId(app.id) : undefined,
-      })
+  const openTabIds = app
+    ? [
+        ...visibleTerminalIds,
+        ...(consoleTabIdNow ? [consoleTabIdNow] : []),
+        ...workspaceEditors.map((t) => t.id),
+        ...(browserTabOpen ? [browserTabId(app.id)] : []),
+        ...(gitTabOpen ? [gitTabs.tabId(app.id)] : []),
+      ]
     : [];
-  const closableTabOrder =
-    app && gitTabOpen ? [...workspaceOrder, gitTabs.tabId(app.id)] : workspaceOrder;
+  const workspaceOrder = app ? orderTabs(openTabIds, tabRecency[app.id] ?? []) : [];
+  const closableTabOrder = workspaceOrder;
 
   const tabKindForId = (id: string): WorkspaceTabActionKind => {
     if (isConsoleId(id)) return "console";
@@ -671,9 +718,10 @@ export function App() {
     clearEditorSelection(workspaceId);
     L.selectTerminal(workspaceId, "");
     gitTabs.open(workspaceId, tabView);
+    touchTab(workspaceId, gitTabs.tabId(workspaceId));
   };
 
-  const selectWorkspaceTab = (tabId: string | null) => {
+  const selectWorkspaceTab = (tabId: string | null, touch = true) => {
     if (!app) return;
     if (!tabId) {
       gitTabs.clear(app.id);
@@ -686,6 +734,7 @@ export function App() {
       selectGitTabNow(app.id);
       return;
     }
+    if (touch) touchTab(app.id, tabId);
     gitTabs.clear(app.id);
     if (isBrowserTabId(tabId)) {
       browserSessions.selectBrowserTab(app.id);
@@ -708,6 +757,7 @@ export function App() {
     browserSessions.clearBrowserTab(app.id);
     clearEditorSelection(app.id);
     L.reopenConsoleTab(app.id);
+    touchTab(app.id, consoleId(app.id));
   };
 
   const closeWorkspaceTabs = (targets: readonly TabMenuTarget[]) => {
@@ -730,7 +780,7 @@ export function App() {
         setBrowserClosedIds((m) => (m[workspaceId] ? m : { ...m, [workspaceId]: true }));
       } else if (kind === "git") gitTabs.close(workspaceId);
     }
-    if (nextSelection !== undefined && nextSelection !== workspaceTabId) selectWorkspaceTab(nextSelection);
+    if (nextSelection !== undefined && nextSelection !== workspaceTabId) selectWorkspaceTab(nextSelection, false);
   };
 
   const tabNameFor = (target: TabMenuTarget): string => {
@@ -840,6 +890,7 @@ export function App() {
     browserSessions.clearBrowserTab(app.id);
     clearEditorSelection(app.id);
     L.reopenConsoleTab(app.id);
+    touchTab(app.id, consoleId(app.id));
     setView("app");
   };
   // "Open terminal here" (R10): the menu names the folder's owning workspace, so the console is
@@ -853,8 +904,65 @@ export function App() {
     gitTabs.clear(workspaceId);
     browserSessions.clearBrowserTab(workspaceId);
     L.addConsole(workspaceId, null, relative || null);
+    touchTab(workspaceId, consoleId(workspaceId));
   };
   openTerminalHereRef.current = openTerminalHere;
+
+  /** Save a valid terminal generated from the chooser, then select and start it (R9, A3). */
+  const createChooserTerminal = async (workspaceId: string, shellId: string) => {
+    const workspace = apps?.find((a) => a.id === workspaceId);
+    const shell = shells.find((s) => s.id === shellId);
+    if (!workspace || !shell) return;
+    const created = chooserTerminal(shell, workspace.terminals);
+    const next = (apps ?? []).map((a) =>
+      a.id === workspaceId ? { ...a, terminals: [...a.terminals, created] } : a,
+    );
+    // The saved workspace must pass core validation before the new terminal is started (A3).
+    if (!(await L.saveWorkspaces(next))) return;
+    gitTabs.clear(workspaceId);
+    browserSessions.clearBrowserTab(workspaceId);
+    clearEditorSelection(workspaceId);
+    L.showTerminalTab(workspaceId, created.id);
+    L.selectApp(workspaceId);
+    L.selectTerminal(workspaceId, created.id);
+    touchTab(workspaceId, created.id);
+    setView("app");
+    L.actions.start(workspaceId, created.id);
+  };
+
+  /** Act on one choice from the new-tab chooser (R8, R9). */
+  const chooseNewTab = (kind: NewTabKind, shellId?: string) => {
+    setChooserOpen(false);
+    if (!app) return;
+    const workspaceId = app.id;
+    if (kind === "terminal") {
+      if (shellId) void createChooserTerminal(workspaceId, shellId);
+    } else if (kind === "editor") {
+      void editor.newDoc(workspaceId).then((id) => {
+        if (!id) return;
+        gitTabs.clear(workspaceId);
+        browserSessions.clearBrowserTab(workspaceId);
+        L.selectTerminal(workspaceId, "");
+        setEditorSelection((m) => ({ ...m, [workspaceId]: id }));
+        editor.select(id);
+        touchTab(workspaceId, id);
+        setView("app");
+      });
+    } else if (kind === "console") {
+      openConsole();
+    } else if (kind === "browser") {
+      setBrowserClosedIds((m) => {
+        if (!(workspaceId in m)) return m;
+        const next = { ...m };
+        delete next[workspaceId];
+        return next;
+      });
+      selectWorkspaceTab(browserTabId(workspaceId));
+      setView("app");
+    } else if (kind === "git") {
+      openGitForApp(workspaceId);
+    }
+  };
 
   const commit = async (next: AppDef[]) => {
     if (await L.saveWorkspaces(next)) setEditing(null);
@@ -1010,6 +1118,7 @@ export function App() {
   if (!(L.status?.locked && L.status.permanent)) paletteActions.push({ id: "addWorkspace", label: "Add workspace", run: openAdd });
   if (view === "app" && app) {
     paletteActions.push(
+      { id: "newTab", label: "New tab", shortcut: shortcutKeys("newTab"), run: () => openChooserNow.current() },
       { id: "editWorkspace", label: "Edit workspace", run: () => openEdit(app) },
       // Start all / Stop all is what F5 does, so the palette shows the real key hint (R6, R12).
       { id: "startAll", label: "Start all", shortcut: shortcutKeys("toggleApp"), run: () => startAll(app.id) },
@@ -1181,6 +1290,7 @@ export function App() {
             clearEditorSelection(a);
             L.showTerminalTab(a, t);
             L.selectTerminal(a, t);
+            touchTab(a, t);
             L.touchWorkspace(a);
             setView("app");
           }}
@@ -1242,6 +1352,7 @@ export function App() {
                 label="Tab actions"
                 resolveTarget={menuTargetFor}
                 itemsFor={(target) => tabMenuItems(target, menuContext)}
+                blankItems={blankTabMenuItems(menuContext)}
               >
                 <TabStrip
                   workspace={app}
@@ -1254,6 +1365,8 @@ export function App() {
                   browserTabId={browserTabOpen ? browserTabId(app.id) : undefined}
                   gitTabId={gitTabOpen ? gitTabs.tabId(app.id) : undefined}
                   hiddenTerminalIds={hiddenIdsForApp}
+                  order={workspaceOrder}
+                  onNewTab={() => setChooserOpen(true)}
                   onCloseEditor={(id) => {
                     if (editorSelection[app.id] === id) clearEditorSelection(app.id);
                     void editor.close(id);
@@ -1363,6 +1476,7 @@ export function App() {
               if (view === "app" && app) {
                 gitTabs.clear(app.id);
                 setEditorSelection((m) => ({ ...m, [app.id]: id }));
+                touchTab(app.id, id);
               }
             }}
           />
@@ -1393,6 +1507,7 @@ export function App() {
               browserSessions.clearBrowserTab(appId);
               clearEditorSelection(appId);
               L.selectTerminal(appId, terminalId);
+              touchTab(appId, terminalId);
               L.touchWorkspace(appId);
               setView("app");
             }}
@@ -1585,6 +1700,23 @@ export function App() {
         <Suspense fallback={null}>
           <HakiriSettings onClose={() => setHakiriOpen(false)} />
         </Suspense>
+      )}
+
+      {chooserOpen && view === "app" && app && (
+        <NewTabChooser
+          shells={shells}
+          onChoose={chooseNewTab}
+          onClose={() => setChooserOpen(false)}
+        />
+      )}
+
+      {editor.extensionPrompt && (
+        <FileExtensionPrompt
+          key={editor.extensionPrompt.id}
+          title={editor.extensionPrompt.title}
+          onConfirm={(extension) => editor.answerExtension(extension)}
+          onCancel={() => editor.answerExtension(null)}
+        />
       )}
     </div>
   );

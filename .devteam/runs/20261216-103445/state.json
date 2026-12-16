@@ -7,34 +7,529 @@
     "referenceFolders": [],
     "grantedFolders": []
   },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "6D7EBF6C23F7D63D84C8CE008550C3F401C661DE43916B6933941AAB8E35DA52",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
   "isVerification": false,
-  "stageSeconds": {},
+  "stageSeconds": {
+    "define": 0.0098965,
+    "design": 1319.9550861,
+    "build": 6244.9512844,
+    "challenge": 1499.7406419000001
+  },
   "timeCapExtensions": {},
-  "stageClockStart": {},
+  "stageClockStart": {
+    "design": 0,
+    "build": 5749.818362,
+    "challenge": 1208.0110311,
+    "prove": 0
+  },
   "featureRequest": "This is revision 2 of 2 of a larger feature. Build only this revision.\r\n\r\nThe whole feature, as the person asked for it:\r\n# Git context menu is hidden behind the Git side panel (and 12 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nThe Git context menus open behind the Git side panel and need a proper floating z-index and width. Separately, the developer wants to reclaim vertical workspace space by moving the workspace, tab and Git controls into the top bar, turning Git into a full workspace tab, and showing the current branch in the footer. The tab strip should also gain a blank-area context menu, an empty-strip new-tab chooser (double-click or Ctrl\u002BT) with Terminal and Editor choices, recency-based ordering across all tab kinds, and Close left/right/all handling that includes Browser and the new Git tab.\r\n\r\n## What to build or fix\r\n\r\n### 1. Git context menu is hidden behind the Git side panel (suspected)\r\nGive the Radix context menu rendered by GitContextMenu its own class instead of the shared \u0060.menu\u0060 class used by the inline branch panel. The portal menu needs a z-index above the shared SidePane host\u0027s z-index 50 and normal floating-menu sizing rather than the inherited \u0060width: 100%\u0060. Ensure the History commit tree, Changes file list and branch pane all use the fixed menu styling. Do not change the menu\u0027s actions.\r\n\r\nEvidence:\r\n- src/features/git/GitContextMenu.tsx:110\r\n- src/features/git/Git.module.css:77-87\r\n- src/features/git/BranchMenu.tsx:66\r\n- src/features/apps/SidePane.tsx:47-51\r\n- src/features/apps/SidePane.module.css:6-12\r\n- src/features/explorer/ExplorerPanel.module.css:209-219\r\n- src/features/terminals/TabContextMenu.module.css:5-15\r\n\r\n### 2. Reclaim vertical space by moving controls into the top bar (confirmed)\r\nIn a workspace app view, replace the static \u0027Tinkerdeck\u0027 text in the top bar with the workspace name. Move the workspace controls (Start all, Stop all, Edit) and the tab action controls (Start/Stop/Restart for terminal tabs, or Save/Save as/Raw/Preview for an editor tab) into the top bar, preserving their existing actions and enabled states. The tabs themselves remain in the tab strip. Remove the separate WorkspaceHeader row and the GitBar row so the work area gains their vertical height. Keep the top bar\u0027s existing sidebar toggle, logo, Shell, Theme, light/dark toggle, \u002B Workspace and Utilities controls. On Home and the editor view, where there is no workspace, retain \u0027Tinkerdeck\u0027 and omit workspace-only controls.\r\n\r\nEvidence:\r\n- src/App.tsx:1200-1220\r\n- src/App.tsx:1255-1276\r\n- src/features/apps/TopBar.tsx:66-124\r\n- src/features/apps/TopBar.module.css:1-10\r\n- src/features/apps/WorkspaceHeader.tsx:12-34\r\n- src/features/apps/WorkspaceHeader.module.css:1-25\r\n- src/features/git/GitBar.tsx:47-174\r\n- src/features/git/Git.module.css:1-5\r\n- src/features/terminals/TabStrip.tsx:140-165\r\n- src/features/apps/TopBar.test.tsx:36-50\r\n- src/App.layout.test.tsx:80-84\r\n\r\n### 3. Git becomes a workspace tab opened from a top-bar Git button (confirmed)\r\nAdd a workspace-scoped Git tab, with its own tab id and label, that contains all Git tooling in its body: Changes and History views, branch controls, refresh, Fetch/Pull/Push/Sync, and any attendant status/message display. The tab body should be wide enough to give the file and commit trees substantially more horizontal room. Add a Git button to the top bar; clicking it opens and selects the workspace\u0027s single Git tab, creating or revealing it if absent. Replace the current SidePane Git drawer and the separate GitBar row with this tab. The existing BranchMenu must remain available from within the Git tab. Include the Git tab in workspace tab management so it behaves like the other singleton Console and Browser tabs.\r\n\r\nEvidence:\r\n- src/features/git/GitDrawer.tsx:60-140\r\n- src/App.tsx:1364-1379\r\n- src/features/git/GitBar.tsx:47-174\r\n- src/features/git/BranchMenu.tsx:65-144\r\n- src/features/terminals/TabStrip.tsx:85-137\r\n- src/features/terminals/TabStrip.tsx:122-136\r\n- src/state/workspaceTabs.ts:65-85\r\n\r\n### 4. Show the current branch in the footer as a way into the Git tab (confirmed)\r\nAdd the current branch name to the persistent footer/status bar when the current workspace has a Git repository. Make the branch name clickable; clicking it opens and selects the Git tab. The footer is currently shared by Home, workspace and editor views, so App should pass the branch information as an optional prop only when relevant. This replaces the branch display removed with GitBar.\r\n\r\nEvidence:\r\n- src/features/apps/AppFooter.tsx:16-39\r\n- src/App.tsx:1414-1420\r\n- src/features/git/GitBar.tsx:51-112\r\n- src/features/git/GitDrawer.tsx:60-62\r\n\r\n### 5. Close left/right/all includes Browser and Git tabs (confirmed)\r\nEnsure Close to the left, Close to the right and Close all operate on the visible tab order including the Browser tab and the new workspace Git tab. Browser is already part of the closable tab order and its close path clears the Browser tab; extend the same handling to the Git tab so none of these batch closes skip it. Tabs must remain in the recency order described separately.\r\n\r\nEvidence:\r\n- src/App.tsx:656-663\r\n- src/App.tsx:703-721\r\n- src/App.tabs.test.tsx:641-660\r\n- src/state/workspaceTabs.ts:65-111\r\n- src/features/git/GitDrawer.tsx:60-62\r\n\r\n### 6. Order workspace tabs by most recent activation (confirmed)\r\nReplace the fixed grouping by tab kind (terminals, Console, editors, Browser) with one per-workspace most-recently-activated ordering across every tab kind. Opening or selecting a tab moves it to the front (leftmost). Close to the left/right/all and the choice of which tab becomes active after a close must follow this visible order. Update the tests that currently pin the kind-grouped order. The existing editor-only MRU ordering is not sufficient across the whole strip.\r\n\r\nEvidence:\r\n- src/state/workspaceTabs.ts:72-85\r\n- src/features/terminals/TabStrip.tsx:85-137\r\n- src/features/editor/editorOrder.ts:14-23\r\n- src/state/useEditor.ts:440-446\r\n- src/features/terminals/TabStrip.test.tsx:83-98\r\n- src/features/terminals/TabStrip.test.tsx:162-178\r\n\r\n### 7. Right-clicking empty tab-strip space opens the strip menu (confirmed)\r\nRemove the current suppression for right-clicks that do not land on a tab. Right-clicking the blank part of the tab strip should open the same Radix menu with only two items: Close all and Reopen Console. Do not show Copy tab name, Close, Close others, Close to the left or Close to the right because no tab was clicked. Close all uses the existing target-independent closeAll action and is disabled when there are no tabs. Reopen Console uses the existing reopenConsole action. Right-clicking blank space must not select a tab or change the current selection. Update the test pinning the old suppressed behaviour.\r\n\r\nEvidence:\r\n- src/features/terminals/TabContextMenu.tsx:43-58\r\n- src/features/terminals/tabMenu.ts:82-124\r\n- src/features/terminals/tabMenu.ts:160-188\r\n- src/features/terminals/TabContextMenu.test.tsx:173-180\r\n\r\n### 8. New-tab chooser from blank-strip double-click (confirmed)\r\nDouble-clicking the blank area of the workspace tab strip opens a non-blocking SidePane chooser listing the tab types that can be opened: Terminal, Editor, Console, Browser and Git. Ignore double-clicks whose target is a tab or any button/control in the strip. The chooser closes with Close/Escape like other SidePane panels, and must be added to the browserObscured calculation so the native browser view is hidden while it is open. Selecting Console or Browser reopens/selects its existing workspace tab; selecting Git opens/selects the new Git tab. Terminal and Editor behave as described in their separate items.\r\n\r\nEvidence:\r\n- src/features/terminals/TabStrip.tsx:141-164\r\n- src/features/terminals/TabStrip.tsx:85-145\r\n- src/features/apps/SidePane.tsx:89-147\r\n- src/App.tsx:427-443\r\n- src/App.tsx:681-701\r\n- src/features/git/GitDrawer.tsx:62\r\n\r\n### 9. Ctrl\u002BT opens the new-tab chooser (confirmed)\r\nRegister Ctrl\u002BT in the shared app shortcut registry so it opens the new-tab chooser. Because the terminal only lets registered app shortcuts through, this moves Ctrl\u002BT away from the focused shell; verify that is acceptable as part of the shortcut change. Update the tests that pin the shortcut list, its length and app shortcut behaviour. Avoid conflicting with the editor\u0027s existing Ctrl\u002BS/N/O/W bindings.\r\n\r\nEvidence:\r\n- src/shared/shortcuts.ts:18-26\r\n- src/shared/shortcuts.ts:48-58\r\n- src/features/terminals/TerminalHost.tsx:97-99\r\n- src/features/editor/EditorStage.tsx:30-38\r\n- src/shared/shortcuts.test.ts:20-31\r\n- src/shared/shortcuts.test.ts:54-66\r\n- src/App.shortcuts.test.tsx:620-646\r\n\r\n### 10. Terminal choice asks for terminal kind and opens it in the workspace root (confirmed)\r\nChoosing Terminal in the new-tab chooser asks which kind of terminal to open, then opens a new terminal tab running that choice with the workspace root as its working directory. The app already detects installed shells through the backend: Windows PowerShell, PowerShell 7, Command Prompt, Git Bash and WSL. The picker should be driven by the available installed shells. Workspace terminal tabs are currently saved config entries rather than ad-hoc sessions, so the implementation needs to support creating this terminal at runtime.\r\n\r\nEvidence:\r\n- src-tauri/src/shells.rs:7-27\r\n- src/api/tauri.ts:101\r\n- src/App.tsx:873\r\n- src/state/useLauncher.ts:142-173\r\n- src/state/model.ts:12-37\r\n- src/features/terminals/ConsoleNav.tsx:30-60\r\n\r\n### 11. Editor choice creates a persistent unsaved text file (confirmed)\r\nChoosing Editor creates a new untitled workspace-owned text document (the existing \u0027new N\u0027 document flow), opens it in a new editor tab and selects that tab. The document is not saved to a chosen location yet, but its contents persist across closing and reopening the tab and across app restarts until the user saves or explicitly discards it. Reuse the existing newDoc(home)/editor_new_in snapshot mechanism and dirty-document close/bin behaviour rather than introducing a separate unsaved-document store.\r\n\r\nEvidence:\r\n- src/state/useEditor.ts:483-492\r\n- src/state/useEditor.ts:365-371\r\n- src-tauri/src/editor.rs:3\r\n- src-tauri/src/editor.rs:306-332\r\n- src-tauri/src/editor.rs:402-412\r\n- src/features/editor/EditorView.tsx:40\r\n- src/features/editor/EditorView.tsx:66\r\n\r\n### 12. Ask for an extension on the first save of an untitled editor document (confirmed)\r\nWhen an untitled persistent editor document is saved for the first time, ask the user for a file extension before opening the OS save dialog, using the known extensions from the fileKinds table. Put the chosen extension on the default file name so the save dialog defaults to something like \u0027new 1.md\u0027 instead of the current extensionless title. Do not require an extension prompt on later saves of an already named file.\r\n\r\nEvidence:\r\n- src/state/useEditor.ts:419-421\r\n- src/api/editor.ts:25\r\n- src-tauri/src/editor.rs:308-321\r\n- src/state/fileKinds.ts:14-54\r\n\r\n### 13. Ask about unsaved editors when exiting the app (confirmed)\r\nExtend the exit flow so that, in addition to the existing running-terminals warning, the app asks the user to save any unsaved editor documents before quitting. The user must be able to choose to save them, leave them unsaved, or cancel the exit. Leaving them unsaved must keep the persisted snapshots so the documents remain recoverable on the next launch. The current Rust close handler only counts running terminals and the UI only shows \u0027Quit Tinkerdeck?\u0027 with Stop and quit / Keep running; the new editor state must be included in that close decision.\r\n\r\nEvidence:\r\n- src-tauri/src/lib.rs:215-225\r\n- src/state/useLauncher.ts:125\r\n- src/App.tsx:1544-1551\r\n- src/features/command-palette/CommandPalette.tsx:230-233\r\n- src-tauri/src/editor.rs:402-412\r\n\r\n## Not part of this\r\n- Redesigning Git operations or the Changes/History data behaviour beyond relocating the existing tooling into a tab.\r\n- Changing the existing per-tab context-menu items or making right-click select a tab.\r\n- Replacing the editor\u0027s snapshot/bin persistence architecture; the existing snapshot system is reused for unsaved documents.\r\n- General UI tidy-up or top-bar styling unrelated to moving the specified workspace, tab and Git controls.\r\n\r\n## Not settled yet (do not treat as fact)\r\n- For the Terminal chooser option, confirm that \u0027what kind of terminal\u0027 means picking an installed shell (Windows PowerShell, PowerShell 7, Command Prompt, Git Bash, WSL) and that the new terminal is a session-only tab at the workspace root, not saved into the workspace config. If it should be remembered in the workspace definition, that needs a separate persistence design.\r\n- The exact top-bar grouping and overflow behaviour are not settled; at the 900px minimum width the combined workspace, tab-action, Git button and existing controls may still need a wrapping or overflow design.\r\n- Once GitBar is removed, confirm where branch switching and creation live inside the Git tab (for example, whether BranchMenu moves into the tab header) and what the Git button/footer branch should do when the workspace has no Git repository.\r\n- Whether Ctrl\u002BT and the new-tab chooser are active only in the workspace app view or also on Home/editor views, where there is no workspace tab strip or workspace root.\r\n- The first-save extension prompt\u0027s exact UI and validation rules are unspecified: whether the user picks only from fileKinds extensions or may enter a custom extension, and what happens if no extension is chosen.\r\n- The exit prompt for multiple unsaved editor documents is unspecified: whether each file is handled individually or one prompt offers saving all / leaving all unsaved, and how that combines with the running-terminals prompt.\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: Right-clicking an item in the Git tree opens its context menu visibly above the Git pane, so the user can see and use the menu options.\r\n  - Done when: Right-clicking an item in the History commit tree shows a context menu that is visibly layered above the Git pane\r\n  - Done when: Right-clicking an item in the Changes file list shows a context menu that is visibly layered above the Git pane\r\n  - Done when: Opening the branch pane\u0027s context menu shows it visibly layered above the Git pane\r\n  - Done when: The context menu options remain clickable and behave as before once visible\r\n- **R2**: Move the workspace bar\u0027s controls and the tab strip\u0027s action buttons into the top bar, replace the top bar\u0027s static \u0022Tinkerdeck\u0022 name with the workspace name, and give the vertical space freed by those rows and buttons to the main work area.\r\n  - Done when: The top bar shows the workspace name where \u0022Tinkerdeck\u0022 was previously shown\r\n  - Done when: The workspace bar\u0027s controls (workspace name, Start all, Stop all, Edit) are in the top bar and the separate workspace bar row is gone\r\n  - Done when: The tab strip\u0027s action buttons (Start/Stop/Restart on terminal tabs; Save/Save as/Raw/Preview on an editor tab) are in the top bar, while the tabs themselves remain in the tab strip\r\n  - Done when: The vertical space previously occupied by the workspace bar and the tab-strip buttons is available to the main work area\r\n- **R3**: A Git button in the app opens a Git tab in the tab strip that holds all of the Git tools, giving the Git tree more width for readability and more room to lay out its attendant components in a logical, rational way.\r\n  - Done when: Clicking the Git button places a Git tab in the tab strip alongside the other open tabs (terminal, editor, browser)\r\n  - Done when: The Git tab contains all Git tools: the Changes and History views, the Git tree, the branch menu, refresh, and the Fetch/Pull/Push/Sync/Changes/History/Console actions\r\n  - Done when: The Git tree is wider inside the Git tab than it was in the side pane\r\n  - Done when: The Git tools are no longer shown in a separate Git side-pane drawer or a separate git bar row\r\n- **R4**: Show the current branch name in the footer/status bar instead of the top bar, and make it clickable to launch the Git tab.\r\n  - Done when: In a workspace with a Git repository, the footer/status bar shows the current branch name\r\n  - Done when: The current branch name is no longer displayed in the top bar\r\n  - Done when: Clicking the branch name in the footer opens the Git tab, or focuses it if it is already open\r\n- **R5**: Right-clicking a tab in the tab strip opens its tab context menu, and the close actions (Close, Close others, Close to the left, Close to the right, Close all) close Browser and Git tabs as well as terminal, Console, and editor tabs.\r\n  - Done when: Right-clicking a tab in the tab strip shows the tab context menu with Close, Close others, Close to the left, Close to the right, and Close all\r\n  - Done when: Close, Close others, Close to the left, Close to the right, and Close all include Browser tabs when counting and closing tabs\r\n  - Done when: Close, Close others, Close to the left, Close to the right, and Close all include the Git tab when counting and closing tabs\r\n  - Done when: Right-clicking a tab does not select it unless an action is chosen, and each close action only closes the tabs it describes\r\n- **R6**: Tabs in the tab strip are ordered by recency of click or open: the more recently a tab was opened or clicked, the further left it sits.\r\n  - Done when: Opening a new tab (terminal, Console, editor, Browser, or Git) places it at the leftmost position in the tab strip\r\n  - Done when: Clicking a tab to select it moves that tab to the leftmost position in the tab strip\r\n  - Done when: The order spans all tab kinds in one list rather than being grouped by kind\r\n  - Done when: Close to the left, Close to the right, Close all, and the tab selected after a close follow the visible recency order\r\n- **R7**: Right-clicking the empty part of the tab strip opens a tab strip context menu offering only Close all and Reopen Console.\r\n  - Done when: Right-clicking blank space in the tab strip shows a context menu with Close all and Reopen Console and no per-tab items (no Copy tab name, Close, Close others, Close to the left, or Close to the right)\r\n  - Done when: Close all from this menu closes every open tab, including Browser and Git tabs, leaving the strip empty\r\n  - Done when: Reopen Console from this menu opens the Console tab\r\n  - Done when: Right-clicking blank space in the strip does not change which tab is selected\r\n- **R8**: Double-clicking an empty section of the tab strip or pressing Ctrl\u002BT opens a side pane listing the tab types the user can open, and clicking one of the options opens it as a new tab.\r\n  - Done when: Double-clicking an empty section of the tab strip opens a side pane with options for the tab types the user can open\r\n  - Done when: Pressing Ctrl\u002BT opens the same side pane with options for the tab types the user can open\r\n  - Done when: Clicking one of the options in the side pane opens that tab type as a new tab in the tab strip\r\n  - Done when: The side pane offers Terminal and Editor among the tab types the user can open\r\n- **R9**: Choosing Terminal in the new-tab chooser asks the user what kind of terminal to open, then opens a new instance of that kind of terminal in the workspace\u0027s working directory.\r\n  - Done when: Choosing Terminal from the chooser side pane asks the user to pick the kind of terminal\r\n  - Done when: After the user picks a kind of terminal, a new terminal instance of that kind opens as a new tab in the tab strip\r\n  - Done when: The new terminal instance starts in the workspace\u0027s working directory\r\n- **R10**: Choosing Editor in the new-tab chooser opens a new unsaved text file that persists across closes and re-opens, asks for a file extension on first save, and asks to be saved when exiting while letting the user decide to leave it unsaved.\r\n  - Done when: Choosing Editor from the chooser opens a new text file tab that has not been saved to disk\r\n  - Done when: The unsaved new text file persists across closing and re-opening it, retaining its content\r\n  - Done when: On the first save of the new text file, the app asks for the file extension\r\n  - Done when: When exiting with an unsaved new text file, the app asks whether to save it, and the user can choose to leave it unsaved and still exit\r\n\r\nNot part of this: Changing the existing context menu actions or adding new git operations; Redesigning the shared side pane or other overlay layers beyond what this fix requires; Changing what the moved workspace, git, or tab controls do; Adding new git or workspace operations\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiRml4IHRoZSBHaXQgdHJlZSBzbyByaWdodC1jbGlja2luZyBhbiBpdGVtIHNob3dzIGl0cyBjb250ZXh0IG1lbnUgYWJvdmUgdGhlIEdpdCBwYW5lIGluc3RlYWQgb2YgYXBwZWFyaW5nIHRvIGRvIG5vdGhpbmcsIGFuZCByZWNsYWltIHdhc3RlZCB2ZXJ0aWNhbCBzcGFjZSBieSBtb3ZpbmcgdGhlIHdvcmtzcGFjZSBiYXIgYW5kIHRhYi1zdHJpcCBhY3Rpb24gY29udHJvbHMgaW50byB0aGUgdG9wIGJhciAocmVwbGFjaW5nIHRoZSBzdGF0aWMgXHUwMDIyVGlua2VyZGVja1x1MDAyMiBuYW1lIHdpdGggdGhlIHdvcmtzcGFjZSBuYW1lKSBzbyB0aGUgZnJlZWQgaGVpZ2h0IGdvZXMgdG8gdGhlIG1haW4gd29yayBhcmVhLiBJbnN0ZWFkIG9mIHB1dHRpbmcgR2l0IGNvbnRyb2xzIGluIHRoZSB0b3AgYmFyLCBhIEdpdCBidXR0b24gb3BlbnMgYSBHaXQgdGFiIGluIHRoZSB0YWIgc3RyaXAgaG9sZGluZyBhbGwgR2l0IHRvb2xzLCBnaXZpbmcgdGhlIEdpdCB0cmVlIG1vcmUgd2lkdGg7IHRoZSBjdXJyZW50IGJyYW5jaCBuYW1lIG1vdmVzIHRvIHRoZSBmb290ZXIvc3RhdHVzIGJhciBhbmQgbGF1bmNoZXMgdGhhdCB0YWIgd2hlbiBjbGlja2VkLiBUaGUgdGFiIHN0cmlwIGFsc28gZ2V0cyByaWdodC1jbGljayBjb250ZXh0IG1lbnVzIHdob3NlIENsb3NlLCBDbG9zZSBvdGhlcnMsIENsb3NlIHRvIHRoZSBsZWZ0LCBDbG9zZSB0byB0aGUgcmlnaHQsIGFuZCBDbG9zZSBhbGwgYWN0aW9ucyBpbmNsdWRlIEJyb3dzZXIgYW5kIEdpdCB0YWJzLCBhbmQgdGFicyBpbiB0aGUgc3RyaXAgYXJlIG9yZGVyZWQgYnkgcmVjZW5jeSBvZiBvcGVuaW5nIG9yIGNsaWNraW5nLCBtb3N0IHJlY2VudCBsZWZ0bW9zdC4gUmlnaHQtY2xpY2tpbmcgdGhlIGJsYW5rIHBhcnQgb2YgdGhlIHRhYiBzdHJpcCBvcGVucyBhIG1lbnUgd2l0aCBvbmx5IENsb3NlIGFsbCBhbmQgUmVvcGVuIENvbnNvbGUuIERvdWJsZS1jbGlja2luZyB0aGUgZW1wdHkgcGFydCBvZiB0aGUgdGFiIHN0cmlwIG9yIHByZXNzaW5nIEN0cmxcdTAwMkJUIG9wZW5zIGEgc2lkZSBwYW5lIGxpc3RpbmcgdGhlIHRhYiB0eXBlcyB0aGUgdXNlciBjYW4gb3BlbiwgYW5kIGNsaWNraW5nIG9uZSBvcGVucyBpdCBhcyBhIG5ldyB0YWI6IGNob29zaW5nIFRlcm1pbmFsIGFza3Mgd2hhdCBraW5kIG9mIHRlcm1pbmFsIGFuZCBvcGVucyBhIG5ldyBpbnN0YW5jZSBvZiBpdCBpbiB0aGUgd29ya3NwYWNlXHUwMDI3cyB3b3JraW5nIGRpcmVjdG9yeSwgYW5kIGNob29zaW5nIEVkaXRvciBvcGVucyBhIG5ldyB1bnNhdmVkIHRleHQgZmlsZSB0aGF0IHBlcnNpc3RzIGFjcm9zcyBjbG9zZXMgYW5kIHJlLW9wZW5zLCBhc2tzIGZvciBhIGZpbGUgZXh0ZW5zaW9uIG9uIGZpcnN0IHNhdmUsIGFuZCBhc2tzIHRvIGJlIHNhdmVkIHdoZW4gZXhpdGluZyB3aGlsZSBsZXR0aW5nIHRoZSB1c2VyIGNob29zZSB0byBsZWF2ZSBpdCB1bnNhdmVkLiIsInJlcXVpcmVtZW50cyI6W3siaWQiOiJSMSIsInRleHQiOiJSaWdodC1jbGlja2luZyBhbiBpdGVtIGluIHRoZSBHaXQgdHJlZSBvcGVucyBpdHMgY29udGV4dCBtZW51IHZpc2libHkgYWJvdmUgdGhlIEdpdCBwYW5lLCBzbyB0aGUgdXNlciBjYW4gc2VlIGFuZCB1c2UgdGhlIG1lbnUgb3B0aW9ucy4iLCJhY2NlcHRhbmNlIjpbIlJpZ2h0LWNsaWNraW5nIGFuIGl0ZW0gaW4gdGhlIEhpc3RvcnkgY29tbWl0IHRyZWUgc2hvd3MgYSBjb250ZXh0IG1lbnUgdGhhdCBpcyB2aXNpYmx5IGxheWVyZWQgYWJvdmUgdGhlIEdpdCBwYW5lIiwiUmlnaHQtY2xpY2tpbmcgYW4gaXRlbSBpbiB0aGUgQ2hhbmdlcyBmaWxlIGxpc3Qgc2hvd3MgYSBjb250ZXh0IG1lbnUgdGhhdCBpcyB2aXNpYmx5IGxheWVyZWQgYWJvdmUgdGhlIEdpdCBwYW5lIiwiT3BlbmluZyB0aGUgYnJhbmNoIHBhbmVcdTAwMjdzIGNvbnRleHQgbWVudSBzaG93cyBpdCB2aXNpYmx5IGxheWVyZWQgYWJvdmUgdGhlIEdpdCBwYW5lIiwiVGhlIGNvbnRleHQgbWVudSBvcHRpb25zIHJlbWFpbiBjbGlja2FibGUgYW5kIGJlaGF2ZSBhcyBiZWZvcmUgb25jZSB2aXNpYmxlIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgcmVwb3J0ZWQgdGhhdCByaWdodC1jbGlja2luZyB0aGUgR2l0IHRyZWUgYXBwZWFycyB0byBkbyBub3RoaW5nIGFuZCB0aGUgY29udGV4dCBtZW51IGRvZXMgbm90IHNob3csIHdoaWNoIGJsb2NrcyB1c2luZyB0aGUgdHJlZVx1MDAyN3MgY29udGV4dCBhY3Rpb25zLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIlRoZSBtZW51IGlzIHByZXNlbnQgaW4gdGhlIHBhZ2UgYnV0IGl0cyBzdGFja2luZyBvcmRlciBwbGFjZXMgaXQgYmVoaW5kIHRoZSBzaGFyZWQgc2lkZSBwYW5lOyBpdCBtdXN0IHN0aWxsIGFwcGVhciBvbiB0b3AiLCJUaGUgY29udGV4dCBtZW51XHUwMDI3cyB3aWR0aCBhbmQgcG9zaXRpb24gbXVzdCBmaXQgYSBmbG9hdGluZyBtZW51IHJhdGhlciB0aGFuIGJlaW5nIGNvbnN0cmFpbmVkIHRvIHRoZSB3aWR0aCBvZiB0aGUgR2l0IHBhbmUiLCJUaGUgZml4IGFwcGxpZXMgY29uc2lzdGVudGx5IHRvIGFsbCB0aHJlZSBwbGFjZXMgdGhhdCB1c2UgdGhlIEdpdCBjb250ZXh0IG1lbnU6IEhpc3RvcnkgY29tbWl0IHRyZWUsIENoYW5nZXMgZmlsZSBsaXN0LCBhbmQgYnJhbmNoIHBhbmUiXSwicGl0ZmFsbHMiOlsiQSBmaXggdGhhdCBjaGFuZ2VzIHRoZSBzaGFyZWQgc2lkZSBwYW5lXHUwMDI3cyBzdGFja2luZyBvcmRlciBjb3VsZCBhZmZlY3Qgb3RoZXIgcGFuZXMsIHNvIHRoZSBjb250ZXh0IG1lbnUgbXVzdCBiZSBicm91Z2h0IGFib3ZlIHRoZSBwYW5lIHdpdGhvdXQgYnJlYWtpbmcgb3RoZXIgb3ZlcmxheXMiLCJUZXN0cyB0aGF0IG9ubHkgY2hlY2sgdGhhdCBhIG1lbnUgZWxlbWVudCBleGlzdHMgaW4gdGhlIERPTSB3aWxsIHBhc3MgZXZlbiB3aGlsZSB0aGUgbWVudSBpcyB2aXNpYmx5IGNvdmVyZWQsIHNvIHZpc3VhbCBzdGFja2luZyBtdXN0IGJlIHZlcmlmaWVkIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjIiLCJ0ZXh0IjoiTW92ZSB0aGUgd29ya3NwYWNlIGJhclx1MDAyN3MgY29udHJvbHMgYW5kIHRoZSB0YWIgc3RyaXBcdTAwMjdzIGFjdGlvbiBidXR0b25zIGludG8gdGhlIHRvcCBiYXIsIHJlcGxhY2UgdGhlIHRvcCBiYXJcdTAwMjdzIHN0YXRpYyBcdTAwMjJUaW5rZXJkZWNrXHUwMDIyIG5hbWUgd2l0aCB0aGUgd29ya3NwYWNlIG5hbWUsIGFuZCBnaXZlIHRoZSB2ZXJ0aWNhbCBzcGFjZSBmcmVlZCBieSB0aG9zZSByb3dzIGFuZCBidXR0b25zIHRvIHRoZSBtYWluIHdvcmsgYXJlYS4iLCJhY2NlcHRhbmNlIjpbIlRoZSB0b3AgYmFyIHNob3dzIHRoZSB3b3Jrc3BhY2UgbmFtZSB3aGVyZSBcdTAwMjJUaW5rZXJkZWNrXHUwMDIyIHdhcyBwcmV2aW91c2x5IHNob3duIiwiVGhlIHdvcmtzcGFjZSBiYXJcdTAwMjdzIGNvbnRyb2xzICh3b3Jrc3BhY2UgbmFtZSwgU3RhcnQgYWxsLCBTdG9wIGFsbCwgRWRpdCkgYXJlIGluIHRoZSB0b3AgYmFyIGFuZCB0aGUgc2VwYXJhdGUgd29ya3NwYWNlIGJhciByb3cgaXMgZ29uZSIsIlRoZSB0YWIgc3RyaXBcdTAwMjdzIGFjdGlvbiBidXR0b25zIChTdGFydC9TdG9wL1Jlc3RhcnQgb24gdGVybWluYWwgdGFiczsgU2F2ZS9TYXZlIGFzL1Jhdy9QcmV2aWV3IG9uIGFuIGVkaXRvciB0YWIpIGFyZSBpbiB0aGUgdG9wIGJhciwgd2hpbGUgdGhlIHRhYnMgdGhlbXNlbHZlcyByZW1haW4gaW4gdGhlIHRhYiBzdHJpcCIsIlRoZSB2ZXJ0aWNhbCBzcGFjZSBwcmV2aW91c2x5IG9jY3VwaWVkIGJ5IHRoZSB3b3Jrc3BhY2UgYmFyIGFuZCB0aGUgdGFiLXN0cmlwIGJ1dHRvbnMgaXMgYXZhaWxhYmxlIHRvIHRoZSBtYWluIHdvcmsgYXJlYSJdLCJyYXRpb25hbGUiOiJUaGUgd29ya3NwYWNlIGJhciBhbmQgdGhlIHRhYiBzdHJpcFx1MDAyN3MgYWN0aW9uIGJ1dHRvbnMgZWFjaCB0YWtlIHVwIGEgcm93IGFib3ZlIHRoZSB3b3JrLCB3YXN0aW5nIHZlcnRpY2FsIHNwYWNlOyBjb25zb2xpZGF0aW5nIHRoZW0gaW50byB0aGUgZXhpc3RpbmcgdG9wIGJhciBmcmVlcyB0aGF0IHNwYWNlIGZvciB0aGUgbWFpbiB3b3JrLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIlRoZSBtb3ZlZCBjb250cm9scyBrZWVwIHdvcmtpbmcgYXMgYmVmb3JlOiBTdGFydCBhbGwvU3RvcCBhbGwgc3RpbGwgYWZmZWN0IHRoZSB3b3Jrc3BhY2UsIGFuZCBSZXNldCBsYXlvdXQgc3RpbGwgY29sbGFwc2VzIHRoZSB0b29scyIsIldoZW4gbm8gd29ya3NwYWNlIGlzIG9wZW4gKEhvbWUpLCB0aGUgdG9wIGJhciBzaG93cyBcdTAwMjJUaW5rZXJkZWNrXHUwMDIyIGFnYWluIGFuZCBub25lIG9mIHRoZSB3b3Jrc3BhY2Utb25seSBjb250cm9scyBhcmUgc2hvd24iLCJUaGUgZXhpc3RpbmcgdG9wIGJhciBjb250cm9scyAoc2lkZWJhciB0b2dnbGUsIGxvZ28sIFNoZWxsLCBUaGVtZSwgbGlnaHQvZGFyayB0b2dnbGUsIFx1MDAyQiBXb3Jrc3BhY2UsIFV0aWxpdGllcykgYW5kIHRoZSBtb3ZlZCBjb250cm9scyBhbGwgcmVtYWluIHJlYWNoYWJsZSBhdCB0aGUgOTAwcHggbWluaW11bSB3aW5kb3cgd2lkdGgiXSwicGl0ZmFsbHMiOlsiUmVtb3ZpbmcgdGhlIHdvcmtzcGFjZSBiYXIgYW5kIHRhYi1zdHJpcCBidXR0b25zIG11c3QgYWxzbyByZW1vdmUgdGhlIHJvd3MgYW5kIHBhZGRpbmcgdGhhdCBoZWxkIHRoZW0sIG9yIHRoZSB2ZXJ0aWNhbCBzcGFjZSBpcyBub3QgYWN0dWFsbHkgZnJlZWQiLCJFeGlzdGluZyB0ZXN0cyBwaW4gdGhlIHRvcCBiYXJcdTAwMjdzIGdyb3VwIG9yZGVyLCB0aGUgd29ya3NwYWNlIG5hbWUgYXMgYSBsZXZlbC0yIGhlYWRpbmcsIGFuZCBjb250cm9scyBpbiB0aGVpciBwcmV2aW91cyBsb2NhdGlvbnMsIHNvIHRoZXkgbXVzdCBiZSB1cGRhdGVkIHdpdGggdGhlIG1vdmUiLCJQYWNraW5nIHRoZSBtb3ZlZCBjb250cm9scyBpbnRvIHRoZSB0b3AgYmFyIGNhbiBwdXNoIGl0IG9udG8gYSBzZWNvbmQgcm93IGF0IG5hcnJvdyB3aWR0aHMsIHJlZHVjaW5nIHRoZSBzcGFjZSBnYWluZWQiXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSMyIsInRleHQiOiJBIEdpdCBidXR0b24gaW4gdGhlIGFwcCBvcGVucyBhIEdpdCB0YWIgaW4gdGhlIHRhYiBzdHJpcCB0aGF0IGhvbGRzIGFsbCBvZiB0aGUgR2l0IHRvb2xzLCBnaXZpbmcgdGhlIEdpdCB0cmVlIG1vcmUgd2lkdGggZm9yIHJlYWRhYmlsaXR5IGFuZCBtb3JlIHJvb20gdG8gbGF5IG91dCBpdHMgYXR0ZW5kYW50IGNvbXBvbmVudHMgaW4gYSBsb2dpY2FsLCByYXRpb25hbCB3YXkuIiwiYWNjZXB0YW5jZSI6WyJDbGlja2luZyB0aGUgR2l0IGJ1dHRvbiBwbGFjZXMgYSBHaXQgdGFiIGluIHRoZSB0YWIgc3RyaXAgYWxvbmdzaWRlIHRoZSBvdGhlciBvcGVuIHRhYnMgKHRlcm1pbmFsLCBlZGl0b3IsIGJyb3dzZXIpIiwiVGhlIEdpdCB0YWIgY29udGFpbnMgYWxsIEdpdCB0b29sczogdGhlIENoYW5nZXMgYW5kIEhpc3Rvcnkgdmlld3MsIHRoZSBHaXQgdHJlZSwgdGhlIGJyYW5jaCBtZW51LCByZWZyZXNoLCBhbmQgdGhlIEZldGNoL1B1bGwvUHVzaC9TeW5jL0NoYW5nZXMvSGlzdG9yeS9Db25zb2xlIGFjdGlvbnMiLCJUaGUgR2l0IHRyZWUgaXMgd2lkZXIgaW5zaWRlIHRoZSBHaXQgdGFiIHRoYW4gaXQgd2FzIGluIHRoZSBzaWRlIHBhbmUiLCJUaGUgR2l0IHRvb2xzIGFyZSBubyBsb25nZXIgc2hvd24gaW4gYSBzZXBhcmF0ZSBHaXQgc2lkZS1wYW5lIGRyYXdlciBvciBhIHNlcGFyYXRlIGdpdCBiYXIgcm93Il0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgcHJvcG9zZWQgcmVwbGFjaW5nIHRoZSBuYXJyb3cgc2lkZS1wYW5lIEdpdCBkcmF3ZXIgYW5kIHRoZSBnaXQgYmFyIHJvdyB3aXRoIGEgR2l0IHRhYiBzbyB0aGUgR2l0IHRyZWUgaGFzIG1vcmUgd2lkdGggYW5kIGl0cyBjb21wb25lbnRzIGhhdmUgcm9vbSB0byBiZSBhcnJhbmdlZCB3ZWxsLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIldoZW4gdGhlIEdpdCB0YWIgaXMgYWxyZWFkeSBvcGVuLCB1c2luZyB0aGUgR2l0IGJ1dHRvbiBmb2N1c2VzIHRoZSBleGlzdGluZyBHaXQgdGFiIHJhdGhlciB0aGFuIG9wZW5pbmcgYSBzZWNvbmQgb25lIiwiVGhlIEdpdCB0YWJcdTAwMjdzIGNvbnRleHQgbWVudXMgc3RpbGwgYXBwZWFyIGFib3ZlIGl0cyBjb250ZW50IChSMSkiLCJHaXQgYWN0aW9ucywgYnVzeSBzdGF0ZSwgYW5kIG1lc3NhZ2VzIHRoYXQgd2VyZSBvbiB0aGUgZ2l0IGJhciByZW1haW4gYXZhaWxhYmxlIGluc2lkZSB0aGUgR2l0IHRhYiIsIlRoZSBHaXQgdGFiIGNhbiBiZSBjbG9zZWQgYnkgdGhlIHRhYiBzdHJpcFx1MDAyN3MgY29udGV4dC1tZW51IGNsb3NlIGFjdGlvbnMgKFI1KSJdLCJwaXRmYWxscyI6WyJSZW1vdmluZyB0aGUgZ2l0IGJhciBtdXN0IGFsc28gcmVtb3ZlIHRoZSByb3dzIGFuZCBwYWRkaW5nIHRoYXQgaGVsZCBpdCwgb3IgdGhlIHZlcnRpY2FsIHNwYWNlIGlzIG5vdCBmcmVlZCIsIktlZXBpbmcgdGhlIEdpdCBkcmF3ZXIgbW91bnRlZCB3aGlsZSBoaWRkZW4gYWxvbmdzaWRlIHRoZSBuZXcgR2l0IHRhYiB3b3VsZCBzaG93IHN0YWxlIG9yIGR1cGxpY2F0ZSBHaXQgVUkiXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNCIsInRleHQiOiJTaG93IHRoZSBjdXJyZW50IGJyYW5jaCBuYW1lIGluIHRoZSBmb290ZXIvc3RhdHVzIGJhciBpbnN0ZWFkIG9mIHRoZSB0b3AgYmFyLCBhbmQgbWFrZSBpdCBjbGlja2FibGUgdG8gbGF1bmNoIHRoZSBHaXQgdGFiLiIsImFjY2VwdGFuY2UiOlsiSW4gYSB3b3Jrc3BhY2Ugd2l0aCBhIEdpdCByZXBvc2l0b3J5LCB0aGUgZm9vdGVyL3N0YXR1cyBiYXIgc2hvd3MgdGhlIGN1cnJlbnQgYnJhbmNoIG5hbWUiLCJUaGUgY3VycmVudCBicmFuY2ggbmFtZSBpcyBubyBsb25nZXIgZGlzcGxheWVkIGluIHRoZSB0b3AgYmFyIiwiQ2xpY2tpbmcgdGhlIGJyYW5jaCBuYW1lIGluIHRoZSBmb290ZXIgb3BlbnMgdGhlIEdpdCB0YWIsIG9yIGZvY3VzZXMgaXQgaWYgaXQgaXMgYWxyZWFkeSBvcGVuIl0sInJhdGlvbmFsZSI6Ik1vdmluZyB0aGUgYnJhbmNoIG5hbWUgb3V0IG9mIHRoZSB0b3AgYmFyIHJlbW92ZXMgdGhlIGhvcml6b250YWwgc3BhY2UgaXQgd291bGQgY29uc3VtZSB0aGVyZSwgYW5kIG1ha2luZyBpdCBjbGlja2FibGUgZ2l2ZXMgYSBkaXJlY3Qgd2F5IHRvIHJlYWNoIHRoZSBHaXQgdGFiLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIldoZW4gdGhlIHdvcmtzcGFjZSBoYXMgbm8gR2l0IHJlcG9zaXRvcnkgb3Igbm8gYnJhbmNoLCB0aGUgZm9vdGVyIHNob3dzIG5vIGJyYW5jaCBuYW1lIiwiT24gSG9tZSBhbmQgaW4gdGhlIGVkaXRvciB2aWV3IHRoZSBmb290ZXIgc2hvd3Mgbm8gYnJhbmNoIG5hbWUiLCJUaGUgYnJhbmNoIG5hbWUgcmVtYWlucyByZWFkYWJsZSBhbG9uZ3NpZGUgdGhlIGV4aXN0aW5nIGZvb3RlciBjb250ZW50cyAoYXBwIG5hbWUsIHNpZGViYXIgdG9nZ2xlLCB2ZXJzaW9uKSBhdCB0aGUgOTAwcHggbWluaW11bSB3aW5kb3cgd2lkdGgiXSwicGl0ZmFsbHMiOlsiVGhlIGZvb3RlciBpcyBzaGFyZWQgYnkgdGhlIEhvbWUsIGFwcCwgYW5kIGVkaXRvciB2aWV3cywgc28gdGhlIGJyYW5jaCBuYW1lIG11c3Qgb25seSBhcHBlYXIgd2hlcmUgdGhlcmUgaXMgYSB3b3Jrc3BhY2Ugd2l0aCBhIHJlcG9zaXRvcnkiLCJSZW1vdmluZyB0aGUgYnJhbmNoIHBpbGwgZnJvbSBpdHMgb2xkIGxvY2F0aW9uIG11c3Qgbm90IHJlbW92ZSB0aGUgQnJhbmNoTWVudSBpdHNlbGYsIHdoaWNoIGJlbG9uZ3MgaW4gdGhlIEdpdCB0YWIiXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNSIsInRleHQiOiJSaWdodC1jbGlja2luZyBhIHRhYiBpbiB0aGUgdGFiIHN0cmlwIG9wZW5zIGl0cyB0YWIgY29udGV4dCBtZW51LCBhbmQgdGhlIGNsb3NlIGFjdGlvbnMgKENsb3NlLCBDbG9zZSBvdGhlcnMsIENsb3NlIHRvIHRoZSBsZWZ0LCBDbG9zZSB0byB0aGUgcmlnaHQsIENsb3NlIGFsbCkgY2xvc2UgQnJvd3NlciBhbmQgR2l0IHRhYnMgYXMgd2VsbCBhcyB0ZXJtaW5hbCwgQ29uc29sZSwgYW5kIGVkaXRvciB0YWJzLiIsImFjY2VwdGFuY2UiOlsiUmlnaHQtY2xpY2tpbmcgYSB0YWIgaW4gdGhlIHRhYiBzdHJpcCBzaG93cyB0aGUgdGFiIGNvbnRleHQgbWVudSB3aXRoIENsb3NlLCBDbG9zZSBvdGhlcnMsIENsb3NlIHRvIHRoZSBsZWZ0LCBDbG9zZSB0byB0aGUgcmlnaHQsIGFuZCBDbG9zZSBhbGwiLCJDbG9zZSwgQ2xvc2Ugb3RoZXJzLCBDbG9zZSB0byB0aGUgbGVmdCwgQ2xvc2UgdG8gdGhlIHJpZ2h0LCBhbmQgQ2xvc2UgYWxsIGluY2x1ZGUgQnJvd3NlciB0YWJzIHdoZW4gY291bnRpbmcgYW5kIGNsb3NpbmcgdGFicyIsIkNsb3NlLCBDbG9zZSBvdGhlcnMsIENsb3NlIHRvIHRoZSBsZWZ0LCBDbG9zZSB0byB0aGUgcmlnaHQsIGFuZCBDbG9zZSBhbGwgaW5jbHVkZSB0aGUgR2l0IHRhYiB3aGVuIGNvdW50aW5nIGFuZCBjbG9zaW5nIHRhYnMiLCJSaWdodC1jbGlja2luZyBhIHRhYiBkb2VzIG5vdCBzZWxlY3QgaXQgdW5sZXNzIGFuIGFjdGlvbiBpcyBjaG9zZW4sIGFuZCBlYWNoIGNsb3NlIGFjdGlvbiBvbmx5IGNsb3NlcyB0aGUgdGFicyBpdCBkZXNjcmliZXMiXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBhc2tlZCBmb3IgcmlnaHQtY2xpY2sgYWN0aW9ucyBvbiB0aGUgdGFiIHN0cmlwLCB3aXRoIGNsb3NlLXRvLWxlZnQsIGNsb3NlLXRvLXJpZ2h0LCBhbmQgY2xvc2UtYWxsIGFsc28gY2xvc2luZyBCcm93c2VyIGFuZCBHaXQgdGFicyBzbyBldmVyeSB0YWIga2luZCBjYW4gYmUgbWFuYWdlZCB0aGUgc2FtZSB3YXkuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQ2xvc2UgdG8gdGhlIGxlZnQgb3IgcmlnaHQgd2l0aCBubyB0YWJzIG9uIHRoYXQgc2lkZSBsZWF2ZXMgdGhlIG90aGVyIHRhYnMgb3BlbiIsIkNsb3NlIG90aGVycyBvbiB0aGUgR2l0IG9yIEJyb3dzZXIgdGFiIGNsb3NlcyBhbGwgb3RoZXIgdGFicyBhbmQga2VlcHMgdGhlIHJpZ2h0LWNsaWNrZWQgdGFiIG9wZW4iLCJDbG9zZSBhbGwgd2l0aCBhIEJyb3dzZXIgdGFiIGFuZCBhIEdpdCB0YWIgb3BlbiBjbG9zZXMgYm90aCBhbmQgc2hvd3MgYW4gZW1wdHkgc3RyaXAiLCJXaGVuIHRoZSBHaXQgdGFiIGlzIGNsb3NlZCBieSBhIGNsb3NlIGFjdGlvbiwgdGhlIEdpdCBidXR0b24gb3IgZm9vdGVyIGJyYW5jaCBuYW1lIG9wZW5zIGl0IGFnYWluIl0sInBpdGZhbGxzIjpbIkNvdW50aW5nIG9ubHkgdGVybWluYWwsIENvbnNvbGUsIGFuZCBlZGl0b3IgdGFicyB3aGVuIGNvbXB1dGluZyBsZWZ0L3JpZ2h0L2FsbCB3b3VsZCBsZWF2ZSBCcm93c2VyIG9yIEdpdCB0YWJzIG9wZW4gdW5leHBlY3RlZGx5IiwiQ2xvc2luZyB0aGUgYWN0aXZlIHRhYiBtdXN0IHNlbGVjdCBhIHJlbWFpbmluZyB0YWIgaW4gdGhlIG5ldyB2aXNpYmxlIG9yZGVyIHdpdGhvdXQgbGFuZGluZyBvbiBhIHRhYiB0aGF0IHdhcyBhbHNvIGNsb3NlZCJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI2IiwidGV4dCI6IlRhYnMgaW4gdGhlIHRhYiBzdHJpcCBhcmUgb3JkZXJlZCBieSByZWNlbmN5IG9mIGNsaWNrIG9yIG9wZW46IHRoZSBtb3JlIHJlY2VudGx5IGEgdGFiIHdhcyBvcGVuZWQgb3IgY2xpY2tlZCwgdGhlIGZ1cnRoZXIgbGVmdCBpdCBzaXRzLiIsImFjY2VwdGFuY2UiOlsiT3BlbmluZyBhIG5ldyB0YWIgKHRlcm1pbmFsLCBDb25zb2xlLCBlZGl0b3IsIEJyb3dzZXIsIG9yIEdpdCkgcGxhY2VzIGl0IGF0IHRoZSBsZWZ0bW9zdCBwb3NpdGlvbiBpbiB0aGUgdGFiIHN0cmlwIiwiQ2xpY2tpbmcgYSB0YWIgdG8gc2VsZWN0IGl0IG1vdmVzIHRoYXQgdGFiIHRvIHRoZSBsZWZ0bW9zdCBwb3NpdGlvbiBpbiB0aGUgdGFiIHN0cmlwIiwiVGhlIG9yZGVyIHNwYW5zIGFsbCB0YWIga2luZHMgaW4gb25lIGxpc3QgcmF0aGVyIHRoYW4gYmVpbmcgZ3JvdXBlZCBieSBraW5kIiwiQ2xvc2UgdG8gdGhlIGxlZnQsIENsb3NlIHRvIHRoZSByaWdodCwgQ2xvc2UgYWxsLCBhbmQgdGhlIHRhYiBzZWxlY3RlZCBhZnRlciBhIGNsb3NlIGZvbGxvdyB0aGUgdmlzaWJsZSByZWNlbmN5IG9yZGVyIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgd2FudHMgdGhlIHRhYnMgb3JkZXJlZCBieSByZWNlbmN5IG9mIGNsaWNrIG9yIG9wZW4sIHdpdGggdGhlIG1vc3QgcmVjZW50IGxlZnRtb3N0LCBzbyB0aGUgdGFicyBiZWluZyB3b3JrZWQgd2l0aCBhcmUgYWx3YXlzIGF0IHRoZSBsZWZ0IG9mIHRoZSBzdHJpcC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJTZWxlY3RpbmcgdGhlIHRhYiB0aGF0IGlzIGFscmVhZHkgc2VsZWN0ZWQgZG9lcyBub3QgY2hhbmdlIGl0cyBwb3NpdGlvbiBiZXlvbmQga2VlcGluZyBvciBtb3ZpbmcgaXQgdG8gdGhlIGxlZnRtb3N0IHNsb3QiLCJUaGUgcmVjZW5jeSBvcmRlciBpcyBrZXB0IHNlcGFyYXRlbHkgcGVyIHdvcmtzcGFjZSBzbyBzd2l0Y2hpbmcgd29ya3NwYWNlcyBkb2VzIG5vdCBtaXggdGhlaXIgdGFiIG9yZGVycyIsIkNsb3NpbmcgYSB0YWIgbGVhdmVzIHRoZSByZWNlbmN5IG9yZGVyIG9mIHRoZSByZW1haW5pbmcgdGFicyB1bmNoYW5nZWQiLCJBIHRhYiBtb3ZlZCB0byB0aGUgbGVmdG1vc3Qgc2xvdCBhZnRlciBhIGNsaWNrIGRvZXMgbm90IGdldCByZS1vcGVuZWQgb3IgbG9zZSBpdHMgY29udGVudCBvciBydW5uaW5nIHN0YXRlIl0sInBpdGZhbGxzIjpbIktlZXBpbmcgdGhlIGV4aXN0aW5nIGtpbmQgZ3JvdXBpbmcgKHRlcm1pbmFscywgQ29uc29sZSwgZWRpdG9ycywgQnJvd3Nlcikgd291bGQgaGlkZSB0aGUgcmVjZW5jeSBvcmRlciBhY3Jvc3Mga2luZHMiLCJFeGlzdGluZyB0ZXN0cyB0aGF0IHBpbiB0aGUga2luZC1ncm91cGVkIHRhYiBvcmRlciBhbmQgdGhlIG9sZCBjbG9zZS9zZWxlY3Rpb24gb3JkZXIgbXVzdCBiZSB1cGRhdGVkIHRvIHRoZSByZWNlbmN5IG9yZGVyIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjciLCJ0ZXh0IjoiUmlnaHQtY2xpY2tpbmcgdGhlIGVtcHR5IHBhcnQgb2YgdGhlIHRhYiBzdHJpcCBvcGVucyBhIHRhYiBzdHJpcCBjb250ZXh0IG1lbnUgb2ZmZXJpbmcgb25seSBDbG9zZSBhbGwgYW5kIFJlb3BlbiBDb25zb2xlLiIsImFjY2VwdGFuY2UiOlsiUmlnaHQtY2xpY2tpbmcgYmxhbmsgc3BhY2UgaW4gdGhlIHRhYiBzdHJpcCBzaG93cyBhIGNvbnRleHQgbWVudSB3aXRoIENsb3NlIGFsbCBhbmQgUmVvcGVuIENvbnNvbGUgYW5kIG5vIHBlci10YWIgaXRlbXMgKG5vIENvcHkgdGFiIG5hbWUsIENsb3NlLCBDbG9zZSBvdGhlcnMsIENsb3NlIHRvIHRoZSBsZWZ0LCBvciBDbG9zZSB0byB0aGUgcmlnaHQpIiwiQ2xvc2UgYWxsIGZyb20gdGhpcyBtZW51IGNsb3NlcyBldmVyeSBvcGVuIHRhYiwgaW5jbHVkaW5nIEJyb3dzZXIgYW5kIEdpdCB0YWJzLCBsZWF2aW5nIHRoZSBzdHJpcCBlbXB0eSIsIlJlb3BlbiBDb25zb2xlIGZyb20gdGhpcyBtZW51IG9wZW5zIHRoZSBDb25zb2xlIHRhYiIsIlJpZ2h0LWNsaWNraW5nIGJsYW5rIHNwYWNlIGluIHRoZSBzdHJpcCBkb2VzIG5vdCBjaGFuZ2Ugd2hpY2ggdGFiIGlzIHNlbGVjdGVkIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgY29uZmlybWVkIHRoYXQgcmlnaHQtY2xpY2tpbmcgYW4gZW1wdHkgc3RyaXAgc2hvdWxkIG9wZW4gYSBtZW51IHdpdGggdGhlIGFjdGlvbnMgdGhhdCBtYWtlIHNlbnNlIHdpdGhvdXQgYSBjbGlja2VkIHRhYiwgaW5zdGVhZCBvZiBzaG93aW5nIG5vdGhpbmcgb3IgdGhlIGJyb3dzZXJcdTAwMjdzIG5hdGl2ZSBtZW51LiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIldoZW4gdGhlIHN0cmlwIGhhcyBubyB0YWJzIG9wZW4sIHJpZ2h0LWNsaWNraW5nIHRoZSBzdHJpcCBzdGlsbCBvcGVucyB0aGlzIG1lbnUgYW5kIFJlb3BlbiBDb25zb2xlIHdvcmtzIGZyb20gdGhlcmUiLCJUaGUgbWVudSBhcHBlYXJzIHRoZSBzYW1lIHdheSB3aGV0aGVyIG90aGVyIHRhYnMgYXJlIG9wZW4gb3IgdGhlIHN0cmlwIGlzIGVtcHR5IiwiVGhlIGJyb3dzZXJcdTAwMjdzIG5hdGl2ZSBjb250ZXh0IG1lbnUgZG9lcyBub3QgYXBwZWFyIG9uIHRoZSBibGFuayBzdHJpcCJdLCJwaXRmYWxscyI6WyJTaG93aW5nIHRoZSBmdWxsIHRhYiBtZW51IHdoZW4gbm8gdGFiIHdhcyBjbGlja2VkIHdvdWxkIG9mZmVyIHBlci10YWIgYWN0aW9ucyB0aGF0IGhhdmUgbm8gdGFyZ2V0IHRhYiIsIkNsb3NlIGFsbCBtdXN0IGZvbGxvdyB0aGUgc2FtZSBhbGwtdGFiLWtpbmQgbG9naWMgYXMgUjUgc28gbm8gQnJvd3NlciBvciBHaXQgdGFiIGlzIGxlZnQgYmVoaW5kIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjgiLCJ0ZXh0IjoiRG91YmxlLWNsaWNraW5nIGFuIGVtcHR5IHNlY3Rpb24gb2YgdGhlIHRhYiBzdHJpcCBvciBwcmVzc2luZyBDdHJsXHUwMDJCVCBvcGVucyBhIHNpZGUgcGFuZSBsaXN0aW5nIHRoZSB0YWIgdHlwZXMgdGhlIHVzZXIgY2FuIG9wZW4sIGFuZCBjbGlja2luZyBvbmUgb2YgdGhlIG9wdGlvbnMgb3BlbnMgaXQgYXMgYSBuZXcgdGFiLiIsImFjY2VwdGFuY2UiOlsiRG91YmxlLWNsaWNraW5nIGFuIGVtcHR5IHNlY3Rpb24gb2YgdGhlIHRhYiBzdHJpcCBvcGVucyBhIHNpZGUgcGFuZSB3aXRoIG9wdGlvbnMgZm9yIHRoZSB0YWIgdHlwZXMgdGhlIHVzZXIgY2FuIG9wZW4iLCJQcmVzc2luZyBDdHJsXHUwMDJCVCBvcGVucyB0aGUgc2FtZSBzaWRlIHBhbmUgd2l0aCBvcHRpb25zIGZvciB0aGUgdGFiIHR5cGVzIHRoZSB1c2VyIGNhbiBvcGVuIiwiQ2xpY2tpbmcgb25lIG9mIHRoZSBvcHRpb25zIGluIHRoZSBzaWRlIHBhbmUgb3BlbnMgdGhhdCB0YWIgdHlwZSBhcyBhIG5ldyB0YWIgaW4gdGhlIHRhYiBzdHJpcCIsIlRoZSBzaWRlIHBhbmUgb2ZmZXJzIFRlcm1pbmFsIGFuZCBFZGl0b3IgYW1vbmcgdGhlIHRhYiB0eXBlcyB0aGUgdXNlciBjYW4gb3BlbiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIGFza2VkIGZvciBhIGRpcmVjdCB3YXkgdG8gb3BlbiBhIG5ldyB0YWIgYnkgY2hvb3NpbmcgZnJvbSB0aGUgYXZhaWxhYmxlIHRhYiB0eXBlcywgdmlhIGVpdGhlciBhIGRvdWJsZS1jbGljayBvbiB0aGUgZW1wdHkgdGFiIHN0cmlwIG9yIHRoZSBDdHJsXHUwMDJCVCBzaG9ydGN1dC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJEb3VibGUtY2xpY2tpbmcgYW4gZXhpc3RpbmcgdGFiIG9yIHRoZSB0YWIgc3RyaXBcdTAwMjdzIGFjdGlvbiBidXR0b25zIGlzIG5vdCB0aGUgZW1wdHkgc2VjdGlvbiBhbmQgZG9lcyBub3Qgb3BlbiB0aGUgY2hvb3NlciBzaWRlIHBhbmUiLCJXaGVuIG5vIHRhYnMgYXJlIG9wZW4sIGRvdWJsZS1jbGlja2luZyB0aGUgZW1wdHkgdGFiIHN0cmlwIHN0aWxsIG9wZW5zIHRoZSBjaG9vc2VyIHNpZGUgcGFuZSIsIkN0cmxcdTAwMkJUIG9wZW5zIHRoZSBjaG9vc2VyIHNpZGUgcGFuZSByYXRoZXIgdGhhbiBiZWluZyBoYW5kbGVkIGJ5IHdoaWNoZXZlciB0YWIgb3IgdGVybWluYWwgY3VycmVudGx5IGhhcyBmb2N1cyJdLCJwaXRmYWxscyI6WyJDdHJsXHUwMDJCVCBpcyBjdXJyZW50bHkgY29uc3VtZWQgYnkgYSBmb2N1c2VkIHRlcm1pbmFsIHNoZWxsLCBzbyB0aGUgc2hvcnRjdXQgZG9lcyBub3Qgb3BlbiB0aGUgY2hvb3NlciB1bmxlc3MgaXQgaXMgaGFuZGxlZCBhcyBhbiBhcHAgYWN0aW9uIHdoaWxlIGEgdGFiIGhhcyBmb2N1cyIsIlRoZSBjaG9vc2VyIG11c3Qgb2ZmZXIgdGFiIHR5cGVzIHRoYXQgY2FuIGFjdHVhbGx5IGJlIG9wZW5lZCwgYW5kIGNob29zaW5nIGFuIG9wdGlvbiBtdXN0IG9wZW4gYSBuZXcgdGFiIHJhdGhlciB0aGFuIG9ubHkgZm9jdXNpbmcgYW4gZXhpc3RpbmcgdGFiIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjkiLCJ0ZXh0IjoiQ2hvb3NpbmcgVGVybWluYWwgaW4gdGhlIG5ldy10YWIgY2hvb3NlciBhc2tzIHRoZSB1c2VyIHdoYXQga2luZCBvZiB0ZXJtaW5hbCB0byBvcGVuLCB0aGVuIG9wZW5zIGEgbmV3IGluc3RhbmNlIG9mIHRoYXQga2luZCBvZiB0ZXJtaW5hbCBpbiB0aGUgd29ya3NwYWNlXHUwMDI3cyB3b3JraW5nIGRpcmVjdG9yeS4iLCJhY2NlcHRhbmNlIjpbIkNob29zaW5nIFRlcm1pbmFsIGZyb20gdGhlIGNob29zZXIgc2lkZSBwYW5lIGFza3MgdGhlIHVzZXIgdG8gcGljayB0aGUga2luZCBvZiB0ZXJtaW5hbCIsIkFmdGVyIHRoZSB1c2VyIHBpY2tzIGEga2luZCBvZiB0ZXJtaW5hbCwgYSBuZXcgdGVybWluYWwgaW5zdGFuY2Ugb2YgdGhhdCBraW5kIG9wZW5zIGFzIGEgbmV3IHRhYiBpbiB0aGUgdGFiIHN0cmlwIiwiVGhlIG5ldyB0ZXJtaW5hbCBpbnN0YW5jZSBzdGFydHMgaW4gdGhlIHdvcmtzcGFjZVx1MDAyN3Mgd29ya2luZyBkaXJlY3RvcnkiXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBzYWlkIGNob29zaW5nIHRlcm1pbmFsIHNob3VsZCBmaXJzdCBhc2sgd2hhdCBraW5kIG9mIHRlcm1pbmFsIGFuZCB0aGVuIG9wZW4gYSBuZXcgaW5zdGFuY2Ugb2YgaXQgaW4gdGhlIHdvcmtzcGFjZVx1MDAyN3Mgd29ya2luZyBkaXJlY3RvcnksIHNvIGEgbmV3IHRlcm1pbmFsIGNhbiBiZSBzdGFydGVkIHdpdGhvdXQgcHJlLWNvbmZpZ3VyaW5nIGl0IGluIHRoZSB3b3Jrc3BhY2UuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQ2FuY2VsbGluZyBvciBkaXNtaXNzaW5nIHRoZSB0ZXJtaW5hbCBraW5kIGNob2ljZSBvcGVucyBubyBuZXcgdGVybWluYWwgdGFiIiwiQ29uZmlybWluZyBhIHRlcm1pbmFsIGtpbmQgb3BlbnMgYSBuZXcgdGVybWluYWwgaW5zdGFuY2UgZXZlbiB3aGVuIHRlcm1pbmFscyBhcmUgYWxyZWFkeSBvcGVuIiwiV2hlbiBubyB0YWJzIGFyZSBvcGVuLCBjaG9vc2luZyBUZXJtaW5hbCBhbmQgYSBraW5kIHN0aWxsIG9wZW5zIHRoZSBuZXcgdGVybWluYWwgdGFiIGluIHRoZSBzdHJpcCJdLCJwaXRmYWxscyI6WyJUaGUgd29ya3NwYWNlIHdvcmtpbmcgZGlyZWN0b3J5IG11c3QgYmUgdGhlIHdvcmtzcGFjZSByb290IHJhdGhlciB0aGFuIHRoZSBhcHBcdTAwMjdzIG93biBsYXVuY2ggZGlyZWN0b3J5IiwiQXNraW5nIGZvciB0aGUgdGVybWluYWwga2luZCBtdXN0IG5vdCBzaWxlbnRseSBwaWNrIGEgZGVmYXVsdCBhbmQgc2tpcCB0aGUgY2hvaWNlIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjEwIiwidGV4dCI6IkNob29zaW5nIEVkaXRvciBpbiB0aGUgbmV3LXRhYiBjaG9vc2VyIG9wZW5zIGEgbmV3IHVuc2F2ZWQgdGV4dCBmaWxlIHRoYXQgcGVyc2lzdHMgYWNyb3NzIGNsb3NlcyBhbmQgcmUtb3BlbnMsIGFza3MgZm9yIGEgZmlsZSBleHRlbnNpb24gb24gZmlyc3Qgc2F2ZSwgYW5kIGFza3MgdG8gYmUgc2F2ZWQgd2hlbiBleGl0aW5nIHdoaWxlIGxldHRpbmcgdGhlIHVzZXIgZGVjaWRlIHRvIGxlYXZlIGl0IHVuc2F2ZWQuIiwiYWNjZXB0YW5jZSI6WyJDaG9vc2luZyBFZGl0b3IgZnJvbSB0aGUgY2hvb3NlciBvcGVucyBhIG5ldyB0ZXh0IGZpbGUgdGFiIHRoYXQgaGFzIG5vdCBiZWVuIHNhdmVkIHRvIGRpc2siLCJUaGUgdW5zYXZlZCBuZXcgdGV4dCBmaWxlIHBlcnNpc3RzIGFjcm9zcyBjbG9zaW5nIGFuZCByZS1vcGVuaW5nIGl0LCByZXRhaW5pbmcgaXRzIGNvbnRlbnQiLCJPbiB0aGUgZmlyc3Qgc2F2ZSBvZiB0aGUgbmV3IHRleHQgZmlsZSwgdGhlIGFwcCBhc2tzIGZvciB0aGUgZmlsZSBleHRlbnNpb24iLCJXaGVuIGV4aXRpbmcgd2l0aCBhbiB1bnNhdmVkIG5ldyB0ZXh0IGZpbGUsIHRoZSBhcHAgYXNrcyB3aGV0aGVyIHRvIHNhdmUgaXQsIGFuZCB0aGUgdXNlciBjYW4gY2hvb3NlIHRvIGxlYXZlIGl0IHVuc2F2ZWQgYW5kIHN0aWxsIGV4aXQiXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBkZXNjcmliZWQgdGhlIEVkaXRvciBvcHRpb24gYXMgY3JlYXRpbmcgYW4gdW5zYXZlZCBidXQgcGVyc2lzdGVudCBuZXcgdGV4dCBmaWxlLCBwcm9tcHRpbmcgZm9yIGFuIGV4dGVuc2lvbiB3aGVuIGl0IGlzIGZpcnN0IHNhdmVkLCBhbmQgd2FybmluZyBvbiBleGl0IHdoaWxlIHJlc3BlY3RpbmcgYSBkZWNpc2lvbiB0byBsZWF2ZSBpdCB1bnNhdmVkLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkNsb3NpbmcgdGhlIHRhYiBvZiBhbiB1bnNhdmVkIG5ldyB0ZXh0IGZpbGUgYW5kIHJlLW9wZW5pbmcgaXQgYnJpbmdzIHRoZSBmaWxlIGJhY2sgd2l0aCBpdHMgdHlwZWQgY29udGVudCBpbnRhY3QiLCJSZXN0YXJ0aW5nIHRoZSBhcHAgYWZ0ZXIgbGVhdmluZyBhbiB1bnNhdmVkIG5ldyB0ZXh0IGZpbGUgdW5zYXZlZCBzdGlsbCBicmluZ3MgdGhhdCBmaWxlIGJhY2sgd2l0aCBpdHMgY29udGVudCIsIkNob29zaW5nIHRvIGxlYXZlIHRoZSBmaWxlIHVuc2F2ZWQgb24gZXhpdCBjb21wbGV0ZXMgdGhlIGV4aXQgd2l0aG91dCBmb3JjaW5nIGEgc2F2ZTsgY2FuY2VsbGluZyB0aGUgZXhpdCBwcm9tcHQga2VlcHMgdGhlIGFwcCBvcGVuIHdpdGggdGhlIGZpbGUgc3RpbGwgdGhlcmUiLCJDaG9vc2luZyBhbiBleHRlbnNpb24gb24gZmlyc3Qgc2F2ZSBzYXZlcyB0aGUgZmlsZSB3aXRoIHRoYXQgZXh0ZW5zaW9uOyBkaXNtaXNzaW5nIHRoZSBleHRlbnNpb24gcHJvbXB0IHdpdGhvdXQgY2hvb3NpbmcgZG9lcyBub3Qgc2F2ZSB0aGUgZmlsZSIsIk11bHRpcGxlIHVuc2F2ZWQgbmV3IHRleHQgZmlsZXMgYXJlIGVhY2ggY292ZXJlZCBieSB0aGUgZXhpdCBwcm9tcHQgYW5kIHRoZSBsZWF2ZS11bnNhdmVkIGNob2ljZSBhcHBsaWVzIHRvIHRoZW0iXSwicGl0ZmFsbHMiOlsiVGhlIGN1cnJlbnQgZXhpdCBwcm9tcHQgb25seSBjb3ZlcnMgcnVubmluZyB0ZXJtaW5hbHMsIHNvIHVuc2F2ZWQgbmV3IHRleHQgZmlsZXMgYXJlIGxvc3Qgb24gZXhpdCB1bmxlc3MgdGhleSBhcmUgaW5jbHVkZWQgaW4gaXQiLCJBIGZpcnN0IHNhdmUgdGhhdCBvcGVucyB0aGUgc2F2ZSBkaWFsb2cgd2l0aG91dCBmaXJzdCBhc2tpbmcgZm9yIHRoZSBleHRlbnNpb24gbWlzc2VzIHRoZSBkZXZlbG9wZXJcdTAwMjdzIHJlcXVpcmVtZW50IiwiQW4gZXhpdCBwcm9tcHQgdGhhdCBvbmx5IG9mZmVycyBTYXZlIG9yIENhbmNlbCB3b3VsZCBkZW55IHRoZSB1c2VyIHRoZSBjaG9pY2UgdG8gbGVhdmUgdGhlIGZpbGUgdW5zYXZlZCJdLCJydWxlcyI6W10sImZhY3RzIjpbXX1dLCJxdWVzdGlvbnMiOltdLCJjb3ZlcmFnZSI6W3sidG9waWMiOiJ1c2VycyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiT25seSB0aGUgZGV2ZWxvcGVyXHUwMDI3cyB1c2Ugb2YgdGhlIEdpdCB0cmVlLCB3b3Jrc3BhY2UsIHRhYiBzdHJpcCwgY2hvb3NlciwgbmV3IHRlcm1pbmFscywgYW5kIG5ldyB0ZXh0IGZpbGVzIHdhcyBtZW50aW9uZWQ7IG5vIHJvbGVzIG9yIHBlcm1pc3Npb25zIHdlcmUgZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJkYXRhIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJUYWJzLCByZWNlbmN5IG9yZGVyLCBhbmQgdGhlIHRhYiBjaG9vc2VyIG5lZWQgbm8gbmV3IHN0b3JlZCBkYXRhLiBUaGUgdW5zYXZlZCBuZXcgdGV4dCBmaWxlIG11c3QgcGVyc2lzdCBhY3Jvc3MgY2xvc2VzIGFuZCByZS1vcGVucyAoaXRzIHR5cGVkIGNvbnRlbnQga2VwdCBldmVuIHdoaWxlIHVuc2F2ZWQpLCBhbmQgaXRzIGZpbGUgZXh0ZW5zaW9uIGlzIGNob3NlbiBvbiBmaXJzdCBzYXZlOyB0aGUgZXh0ZW5zaW9uIGxpc3QgYW5kIHN0b3JhZ2UgZm9ybWF0IHdlcmUgbm90IHNwZWNpZmllZC4ifSx7InRvcGljIjoicGVybWlzc2lvbnMiLCJzdGF0dXMiOiJub3QtYXBwbGljYWJsZSIsIm5vdGUiOiJObyByZWNvcmQgb3duZXJzaGlwIG9yIHNoYXJpbmcgaXMgaW52b2x2ZWQuIn0seyJ0b3BpYyI6InZhbGlkYXRpb24iLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IlRoZSBuZXcgdGV4dCBmaWxlIGFza3MgZm9yIGFuIGV4dGVuc2lvbiBvbiBmaXJzdCBzYXZlLCBidXQgd2hhdCBjb3VudHMgYXMgYSB2YWxpZCBleHRlbnNpb24sIHdoZXRoZXIgYSBsaXN0IGlzIG9mZmVyZWQsIGFuZCB3aGF0IGhhcHBlbnMgb24gYW4gaW52YWxpZCBvciBlbXB0eSBjaG9pY2Ugd2VyZSBub3Qgc3BlY2lmaWVkLiJ9LHsidG9waWMiOiJzdGF0ZXMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IlRoZSBHaXQgdHJlZSBhbmQgR2l0IHRhYlx1MDAyN3MgZW1wdHksIGxvYWRpbmcsIGFuZCBlcnJvciBzdGF0ZXMgd2VyZSBub3QgZGlzY3Vzc2VkOyB0aGUgdmlldyBkaWZmZXJlbmNlcyBtZW50aW9uZWQgYXJlIEhvbWUgKG5vIHdvcmtzcGFjZSkgdmVyc3VzIGFuIGFwcCB2aWV3IHdpdGggYSB3b3Jrc3BhY2UsIGEgd29ya3NwYWNlIHdpdGggb3Igd2l0aG91dCBhIHJlcG9zaXRvcnkgZm9yIHRoZSBmb290ZXIgYnJhbmNoIG5hbWUsIGFuZCBhbiBlbXB0eSB0YWIgc3RyaXAgYWZ0ZXIgQ2xvc2UgYWxsICh3aGljaCBzdGlsbCBvZmZlcnMgdGhlIENsb3NlIGFsbCAvIFJlb3BlbiBDb25zb2xlIG1lbnUgb24gcmlnaHQtY2xpY2sgYW5kIHN0aWxsIG9wZW5zIHRoZSBjaG9vc2VyIG9uIGRvdWJsZS1jbGljayBvciBDdHJsXHUwMDJCVCkuIEZvciB0aGUgY2hvb3NlcjogY2hvb3NpbmcgVGVybWluYWwgYXNrcyBmb3IgdGhlIHRlcm1pbmFsIGtpbmQgKGNhbmNlbGxpbmcgb3BlbnMgbm90aGluZykgYW5kIG9wZW5zIGEgbmV3IGluc3RhbmNlIGluIHRoZSB3b3Jrc3BhY2Ugd29ya2luZyBkaXJlY3Rvcnk7IGNob29zaW5nIEVkaXRvciBvcGVucyBhbiB1bnNhdmVkIHRleHQgZmlsZSB0aGF0IHBlcnNpc3RzIGFjcm9zcyBjbG9zZXMgYW5kIHJlLW9wZW5zLCBhc2tzIGZvciBhbiBleHRlbnNpb24gb24gZmlyc3Qgc2F2ZSwgYW5kIGlzIGNvdmVyZWQgYnkgYW4gZXhpdCBwcm9tcHQgd2hlcmUgdGhlIHVzZXIgY2FuIGNob29zZSB0byBsZWF2ZSBpdCB1bnNhdmVkLiJ9LHsidG9waWMiOiJkdXBsaWNhdGVzIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiTm8gc3VibWlzc2lvbnMgb3IgY29uY3VycmVudCBlZGl0cyBhcmUgaW52b2x2ZWQ7IHRoZSBHaXQgYnV0dG9uIG9wZW5pbmcgb3IgZm9jdXNpbmcgYSBzaW5nbGUgR2l0IHRhYiBpcyBjb3ZlcmVkIGluIFIzLCBhbmQgZWFjaCBjb25maXJtZWQgdGVybWluYWwgY2hvaWNlIG9wZW5zIGEgbmV3IHRlcm1pbmFsIGluc3RhbmNlIChSOSkuIn0seyJ0b3BpYyI6InZvbHVtZSIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6Ik5vIGNoYW5nZSB0byBsaXN0IHNpemVzLCBzZWFyY2hpbmcsIG9yIHBhZ2luZyB3YXMgcmVxdWVzdGVkOyB0YWJzIGFyZSBub3cgc29ydGVkIGJ5IHJlY2VuY3kgcmF0aGVyIHRoYW4gZ3JvdXBlZCBieSBraW5kLiJ9LHsidG9waWMiOiJkZWxldGlvbiIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6IkNsb3NpbmcgdGFicyBpcyB0aGUgZXhpc3RpbmcgY2xvc2UgYmVoYXZpb3VyIGV4dGVuZGVkIHRvIEJyb3dzZXIgYW5kIEdpdCB0YWJzOyB1bnNhdmVkIG5ldyB0ZXh0IGZpbGVzIHN1cnZpdmUgY2xvc2luZyBhbmQgcmUtb3BlbmluZywgYW5kIG5vIHN0b3JlZCByZWNvcmRzIGFyZSBkZWxldGVkLiJ9LHsidG9waWMiOiJwcml2YWN5Iiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiTm8gcGVyc29uYWwgb3Igc2Vuc2l0aXZlIGRhdGEgaGFuZGxpbmcgaXMgaW52b2x2ZWQuIn0seyJ0b3BpYyI6InF1YWxpdHkiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IkNvbnRleHQtbWVudSB2aXN1YWwgbGF5ZXJpbmcgaXMgdGhlIHJlcG9ydGVkIGJ1ZzsgbW92aW5nIHRoZSBicmFuY2ggbmFtZSB0byB0aGUgZm9vdGVyIGFkZHJlc3NlcyB0b3AgYmFyIGNyb3dkaW5nLCBidXQgdG9wIGJhciB3cmFwcGluZyBhdCB0aGUgOTAwcHggbWluaW11bSB3aWR0aCwgaG93IHRoZSBHaXQgdGFiIGxheXMgb3V0IGl0cyBjb21wb25lbnRzLCB3aGljaCB0ZXJtaW5hbCBraW5kcyB0aGUgY2hvb3NlciBvZmZlcnMgYW5kIHdoZXRoZXIgdGhhdCBuZXcgdGVybWluYWwgaXMgc2Vzc2lvbi1vbmx5IG9yIHNhdmVkIGludG8gdGhlIHdvcmtzcGFjZSBjb25maWcsIGhvdyB0aGUgdGVybWluYWwta2luZCBwcm9tcHQgYW5kIGV4dGVuc2lvbiBwcm9tcHQgYXJlIHByZXNlbnRlZCwgYW5kIGhvdyB0aGUgY2hvb3NlciBzaWRlIHBhbmUgaXMgc3R5bGVkIGFuZCBkaXNtaXNzZWQgYXJlIHN0aWxsIHVuZGVjaWRlZDsgYWNjZXNzaWJpbGl0eSBhbmQgYnJvYWRlciByZWxpYWJpbGl0eSBleHBlY3RhdGlvbnMgd2VyZSBub3QgZGlzY3Vzc2VkLiJ9XSwiYXNzdW1wdGlvbnMiOlsiVGhlIGNvbnRleHQtbWVudSBmaXggYXBwbGllcyB0byBldmVyeSBwbGFjZSB0aGF0IHVzZXMgdGhlIEdpdCBjb250ZXh0IG1lbnU6IHRoZSBIaXN0b3J5IGNvbW1pdCB0cmVlLCB0aGUgQ2hhbmdlcyBmaWxlIGxpc3QsIGFuZCB0aGUgYnJhbmNoIHBhbmUsIGluY2x1ZGluZyBpbnNpZGUgdGhlIG5ldyBHaXQgdGFiLiIsIkV4aXN0aW5nIGNvbnRleHQgbWVudSBhY3Rpb25zIGFuZCBiZWhhdmlvdXIgc2hvdWxkIHJlbWFpbiB1bmNoYW5nZWQgb25jZSB0aGUgbWVudSBpcyB2aXNpYmxlLiIsIlRoZSB0YWJzIHRoZW1zZWx2ZXMgc3RheSBpbiB0aGUgdGFiIHN0cmlwOyBvbmx5IHRoZSB0YWItc3RyaXAgYWN0aW9uIGJ1dHRvbnMgbW92ZSB0byB0aGUgdG9wIGJhci4iLCJPbiB2aWV3cyB3aXRob3V0IGEgd29ya3NwYWNlIChIb21lKSwgdGhlIHRvcCBiYXIgY29udGludWVzIHRvIHNob3cgXHUwMDIyVGlua2VyZGVja1x1MDAyMiBhbmQgb21pdHMgd29ya3NwYWNlLW9ubHkgY29udHJvbHMuIiwiRXhpc3RpbmcgdG9wIGJhciBjb250cm9scyBzdGF5IHdoZXJlIHRoZXkgYXJlLCBhbG9uZ3NpZGUgdGhlIG1vdmVkIHdvcmtzcGFjZSBhbmQgdGFiIGNvbnRyb2xzLiIsIlRoZSBtb3ZlZCB3b3Jrc3BhY2UgYW5kIHRhYiBjb250cm9scyBrZWVwIHRoZWlyIGN1cnJlbnQgYWN0aW9ucyBhbmQgYmVoYXZpb3VyLCBhbmQgR2l0IGFjdGlvbnMga2VlcCB3b3JraW5nIGFzIGJlZm9yZSBmcm9tIGluc2lkZSB0aGUgR2l0IHRhYi4iLCJBY3RpdmF0aW5nIHRoZSBHaXQgYnV0dG9uIG9yIHRoZSBmb290ZXIgYnJhbmNoIG5hbWUgd2hlbiB0aGUgR2l0IHRhYiBpcyBhbHJlYWR5IG9wZW4gZm9jdXNlcyB0aGUgZXhpc3RpbmcgR2l0IHRhYiBpbnN0ZWFkIG9mIG9wZW5pbmcgYSBzZWNvbmQgb25lLiIsIlRoZSBmb290ZXIgYnJhbmNoIG5hbWUgYXBwZWFycyBvbmx5IGluIGEgd29ya3NwYWNlIHRoYXQgaGFzIGEgR2l0IHJlcG9zaXRvcnkgd2l0aCBhIGN1cnJlbnQgYnJhbmNoLiIsIlRoZSBleGlzdGluZyB0YWIgY29udGV4dCBtZW51IChDb3B5IHRhYiBuYW1lLCBDbG9zZSwgQ2xvc2Ugb3RoZXJzLCBDbG9zZSBhbGwsIENsb3NlIHRvIHRoZSBsZWZ0LCBDbG9zZSB0byB0aGUgcmlnaHQsIFJlb3BlbiBDb25zb2xlKSBpcyB0aGUgcGVyLXRhYiByaWdodC1jbGljayBtZW51LCBhbmQgdGhlIGNsb3NlIGFjdGlvbnMgbm93IGluY2x1ZGUgQnJvd3NlciBhbmQgR2l0IHRhYnM7IHJpZ2h0LWNsaWNraW5nIHRoZSBibGFuayBzdHJpcCBvcGVucyB0aGUgc2FtZSBtZW51IHN0eWxlIHdpdGggb25seSBDbG9zZSBhbGwgYW5kIFJlb3BlbiBDb25zb2xlLiIsIlRoZSByZWNlbmN5IG9yZGVyIGlzIG9uZSBwZXItd29ya3NwYWNlIGxpc3QgY292ZXJpbmcgZXZlcnkgdGFiIGtpbmQsIHdpdGggb3BlbmluZyBvciBzZWxlY3RpbmcgYSB0YWIgbW92aW5nIGl0IHRvIHRoZSBsZWZ0bW9zdCBwb3NpdGlvbiwgYW5kIHRoZSBzdHJpcFx1MDAyN3MgY2xvc2UgYW5kIHNlbGVjdGlvbiBsb2dpYyBmb2xsb3dpbmcgdGhhdCB2aXNpYmxlIG9yZGVyLiIsIlRoZSBuZXctdGFiIGNob29zZXIgaXMgYSBzaWRlIHBhbmUgdGhhdCBvcGVucyBvbiBkb3VibGUtY2xpY2tpbmcgdGhlIGVtcHR5IHBhcnQgb2YgdGhlIHRhYiBzdHJpcCBvciBwcmVzc2luZyBDdHJsXHUwMDJCVCBhbmQgbGlzdHMgdGhlIHRhYiB0eXBlcyB0aGUgdXNlciBjYW4gb3BlbiBpbiB0aGUgd29ya3NwYWNlOyBUZXJtaW5hbCBhbmQgRWRpdG9yIGFyZSBhbW9uZyB0aGVtLCBhbmQgdGhlIGNvbXBsZXRlIGxpc3Qgb2YgdGFiIHR5cGVzIHdhcyBub3Qgc3BlY2lmaWVkLiIsIlRoZSB3b3Jrc3BhY2VcdTAwMjdzIHdvcmtpbmcgZGlyZWN0b3J5IGZvciBhIG5ldyB0ZXJtaW5hbCBmcm9tIHRoZSBjaG9vc2VyIGlzIHRoZSB3b3Jrc3BhY2Ugcm9vdC4iXSwicm9sZXMiOlsiVXNlciBvZiB0aGUgR2l0IHBhbmUsIHdvcmtzcGFjZSwgYW5kIHRhYiBzdHJpcDogcmlnaHQtY2xpY2tzIGNvbW1pdHMsIGZpbGVzLCBhbmQgYnJhbmNoZXMgZm9yIHRoZSBjb250ZXh0IG1lbnUsIG9wZW5zIHRoZSBHaXQgdGFiIHRvIHdvcmsgd2l0aCBhIHdpZGVyIEdpdCB0cmVlLCB1c2VzIHRoZSB3b3Jrc3BhY2UsIHRhYiwgYW5kIGZvb3RlciBicmFuY2ggY29udHJvbHMgbm93IGNvbnNvbGlkYXRlZCBlbHNld2hlcmUsIHJpZ2h0LWNsaWNrcyB0YWJzIG9yIHRoZSBlbXB0eSBzdHJpcCB0byBjbG9zZSB0YWJzIGxlZnQsIHJpZ2h0LCBvciBhbGwgd2hpbGUgdGFicyByZW9yZGVyIGJ5IHJlY2VuY3kgb2YgdXNlLCBkb3VibGUtY2xpY2tzIHRoZSBlbXB0eSBzdHJpcCBvciBwcmVzc2VzIEN0cmxcdTAwMkJUIHRvIHBpY2sgYSB0YWIgdHlwZSB0byBvcGVuLCBwaWNrcyBhIHRlcm1pbmFsIGtpbmQgdG8gb3BlbiBhIG5ldyB0ZXJtaW5hbCBpbiB0aGUgd29ya3NwYWNlIGRpcmVjdG9yeSwgYW5kIG9wZW5zIGEgbmV3IHVuc2F2ZWQgdGV4dCBmaWxlIHRoYXQgcGVyc2lzdHMgYWNyb3NzIGNsb3NlcyBhbmQgcmUtb3BlbnMsIGFza3MgZm9yIGFuIGV4dGVuc2lvbiBvbiBmaXJzdCBzYXZlLCBhbmQgY2FuIGJlIGxlZnQgdW5zYXZlZCBvbiBleGl0Il0sIm91dE9mU2NvcGUiOlsiQ2hhbmdpbmcgdGhlIGV4aXN0aW5nIGNvbnRleHQgbWVudSBhY3Rpb25zIG9yIGFkZGluZyBuZXcgZ2l0IG9wZXJhdGlvbnMiLCJSZWRlc2lnbmluZyB0aGUgc2hhcmVkIHNpZGUgcGFuZSBvciBvdGhlciBvdmVybGF5IGxheWVycyBiZXlvbmQgd2hhdCB0aGlzIGZpeCByZXF1aXJlcyIsIkNoYW5naW5nIHdoYXQgdGhlIG1vdmVkIHdvcmtzcGFjZSwgZ2l0LCBvciB0YWIgY29udHJvbHMgZG8iLCJBZGRpbmcgbmV3IGdpdCBvciB3b3Jrc3BhY2Ugb3BlcmF0aW9ucyJdLCJub25GdW5jdGlvbmFsIjpbXSwicmlza3MiOlsiVGhlIHNoYXJlZCBzaWRlIHBhbmUgaXMgdXNlZCBieSBvdGhlciBkcmF3ZXJzLCBzbyByYWlzaW5nIHRoZSBjb250ZXh0IG1lbnUgYWJvdmUgaXQgbXVzdCBub3QgY2F1c2UgcmVncmVzc2lvbnMgaW4gb3RoZXIgcGFuZXMgb3Igb3ZlcmxheXMuIiwiV2l0aCB0aGUgd29ya3NwYWNlIGFuZCB0YWItc3RyaXAgY29udHJvbHMgYWRkZWQgYWxvbmdzaWRlIHRoZSBleGlzdGluZyB0b3AgYmFyIGNvbnRyb2xzLCB0aGUgYmFyIG1heSB3cmFwIG9udG8gYSBzZWNvbmQgcm93IGF0IHRoZSA5MDBweCBtaW5pbXVtIHdpZHRoIGFuZCBlYXQgaW50byB0aGUgc3BhY2UgdGhlIGNoYW5nZSBpcyBtZWFudCB0byBzYXZlLiIsIlJlcGxhY2luZyB0aGUgcGVyc2lzdGVudCBHaXQgZHJhd2VyIHdpdGggYSBHaXQgdGFiIGNoYW5nZXMgaG93IEdpdCBzdGF0ZSBpcyBzaG93biB3aGVuIHN3aXRjaGluZyB0YWJzLCBzbyB1bnNhdmVkIEdpdCBtZXNzYWdlcyBvciBidXN5IGluZGljYXRvcnMgbXVzdCBub3QgYmUgbG9zdCB3aGVuIHRoZSBHaXQgdGFiIGlzIG5vdCBmb2N1c2VkLiIsIlJlb3JkZXJpbmcgdGFicyBvbiBldmVyeSBjbGljayBtb3ZlcyB0YWJzIHVuZGVyIHRoZSBwb2ludGVyLCBzbyB1c2VycyBhbmQgdGVzdHMgdGhhdCBleHBlY3QgYSBmaXhlZCB0YWIgcG9zaXRpb24gbWF5IGJlIHN1cnByaXNlZC4iLCJBZGRpbmcgQ3RybFx1MDAyQlQgYXMgYW4gYXBwIHNob3J0Y3V0IHRha2VzIGl0IGF3YXkgZnJvbSBhIGZvY3VzZWQgdGVybWluYWwgc2hlbGwsIHdoaWNoIGN1cnJlbnRseSByZWNlaXZlcyBDdHJsXHUwMDJCVC4iLCJVbnNhdmVkIG5ldyB0ZXh0IGZpbGVzIGFyZSBrZXB0IGFjcm9zcyBjbG9zZXMgYW5kIHJlLW9wZW5zLCBzbyBsb3NpbmcgdGhlaXIgaW4tbWVtb3J5IHN0YXRlIG9yIGZhaWxpbmcgdG8gaW5jbHVkZSB0aGVtIGluIHRoZSBleGl0IHByb21wdCB3b3VsZCBzaWxlbnRseSBsb3NlIHR5cGVkIGNvbnRlbnQuIiwiRXh0ZW5kaW5nIHRoZSBleGl0IHByb21wdCB0byB1bnNhdmVkIG5ldyB0ZXh0IGZpbGVzIG11c3Qgc3RpbGwgbGV0IHRoZSB1c2VyIGxlYXZlIHRoZW0gdW5zYXZlZCBhbmQgZXhpdCwgcmF0aGVyIHRoYW4gYmxvY2tpbmcgZXhpdCB1bnRpbCBlYWNoIG9uZSBpcyBzYXZlZC4iXSwidGVuc2lvbnMiOltdLCJnbG9zc2FyeSI6WyJHaXQgdHJlZTogdGhlIEdpdCB2aWV3IGxpc3RpbmcgY29tbWl0cywgY2hhbmdlZCBmaWxlcywgYnJhbmNoZXMsIGFuZCBvdGhlciBHaXQgY29udHJvbHMgd2hlcmUgdXNlcnMgcmlnaHQtY2xpY2sgZm9yIGEgY29udGV4dCBtZW51LiIsIkdpdCB0YWI6IGEgdGFiIGluIHRoZSB0YWIgc3RyaXAsIG9wZW5lZCBmcm9tIHRoZSBHaXQgYnV0dG9uIG9yIHRoZSBmb290ZXIgYnJhbmNoIG5hbWUsIHRoYXQgY29udGFpbnMgYWxsIEdpdCB0b29scyBpbiBwbGFjZSBvZiB0aGUgc2lkZS1wYW5lIGRyYXdlciBhbmQgZ2l0IGJhci4iLCJDb250ZXh0IG1lbnU6IHRoZSBmbG9hdGluZyBtZW51IG9mIGFjdGlvbnMgdGhhdCBhcHBlYXJzIG9uIHJpZ2h0LWNsaWNrLiIsIlRhYiBjb250ZXh0IG1lbnU6IHRoZSByaWdodC1jbGljayBtZW51IG9uIGEgdGFiIGluIHRoZSB0YWIgc3RyaXAsIG9mZmVyaW5nIENvcHkgdGFiIG5hbWUsIENsb3NlLCBDbG9zZSBvdGhlcnMsIENsb3NlIGFsbCwgQ2xvc2UgdG8gdGhlIGxlZnQsIENsb3NlIHRvIHRoZSByaWdodCwgYW5kIFJlb3BlbiBDb25zb2xlLiIsIkVtcHR5LXN0cmlwIG1lbnU6IHRoZSByaWdodC1jbGljayBtZW51IG9uIHRoZSBibGFuayBwYXJ0IG9mIHRoZSB0YWIgc3RyaXAsIG9mZmVyaW5nIG9ubHkgQ2xvc2UgYWxsIGFuZCBSZW9wZW4gQ29uc29sZS4iLCJOZXctdGFiIGNob29zZXI6IHRoZSBzaWRlIHBhbmUgb3BlbmVkIGJ5IGRvdWJsZS1jbGlja2luZyB0aGUgZW1wdHkgcGFydCBvZiB0aGUgdGFiIHN0cmlwIG9yIHByZXNzaW5nIEN0cmxcdTAwMkJULCBsaXN0aW5nIHRoZSB0YWIgdHlwZXMgdGhlIHVzZXIgY2FuIG9wZW4gYW5kIG9wZW5pbmcgdGhlIGNob3NlbiBvbmUgYXMgYSBuZXcgdGFiOyBUZXJtaW5hbCBhc2tzIGZvciB0aGUgdGVybWluYWwga2luZCBhbmQgb3BlbnMgYSBuZXcgaW5zdGFuY2UgaW4gdGhlIHdvcmtzcGFjZSB3b3JraW5nIGRpcmVjdG9yeSwgYW5kIEVkaXRvciBvcGVucyBhIG5ldyB1bnNhdmVkIHRleHQgZmlsZS4iLCJSZWNlbmN5IG9yZGVyOiB0aGUgdGFiIHN0cmlwIG9yZGVyIGluIHdoaWNoIHRoZSBtb3N0IHJlY2VudGx5IG9wZW5lZCBvciBjbGlja2VkIHRhYiBzaXRzIGxlZnRtb3N0LCBhY3Jvc3MgYWxsIHRhYiBraW5kcy4iLCJUb3AgYmFyOiB0aGUgZnVsbC13aWR0aCBiYXIgYXQgdGhlIHRvcCBvZiB0aGUgYXBwLCBjdXJyZW50bHkgaG9sZGluZyB0aGUgc2lkZWJhciB0b2dnbGUsIGxvZ28sIFx1MDAyMlRpbmtlcmRlY2tcdTAwMjIgbmFtZSwgU2hlbGwsIFRoZW1lLCBsaWdodC9kYXJrIHRvZ2dsZSwgXHUwMDJCIFdvcmtzcGFjZSwgYW5kIFV0aWxpdGllcywgbm93IGFsc28gaG9sZGluZyB0aGUgbW92ZWQgd29ya3NwYWNlIGFuZCB0YWIgYWN0aW9uIGNvbnRyb2xzLiIsIldvcmtzcGFjZSBiYXI6IHRoZSByb3cgc2hvd2luZyB0aGUgd29ya3NwYWNlIG5hbWUgd2l0aCBTdGFydCBhbGwsIFN0b3AgYWxsLCBhbmQgRWRpdCwgY3VycmVudGx5IGFib3ZlIHRoZSBnaXQgYmFyIGluIGFuIGFwcCB2aWV3LiIsIkdpdCBiYXI6IHRoZSByb3cgdGhhdCB1c2VkIHRvIGhvbGQgdGhlIGJyYW5jaCBwaWxsLCBhaGVhZC9iZWhpbmQgaW5kaWNhdG9yLCByZWZyZXNoLCBnaXQgdG9vbHMgc2hvdy9oaWRlIHRvZ2dsZSwgYW5kIEZldGNoL1B1bGwvUHVzaC9TeW5jL0NoYW5nZXMvSGlzdG9yeS9Db25zb2xlLCBub3cgcmVwbGFjZWQgYnkgdGhlIEdpdCB0YWIuIiwiRm9vdGVyL3N0YXR1cyBiYXI6IHRoZSBwZXJzaXN0ZW50IGJvdHRvbSBiYXIgc2hvd2luZyB0aGUgYXBwIG5hbWUsIHNpZGViYXIgdG9nZ2xlLCBhbmQgdmVyc2lvbiwgbm93IGFsc28gc2hvd2luZyB0aGUgY2xpY2thYmxlIGN1cnJlbnQgYnJhbmNoIG5hbWUgaW4gYSB3b3Jrc3BhY2Ugd2l0aCBhIHJlcG9zaXRvcnkuIiwiVGFiIHN0cmlwOiB0aGUgcm93IG9mIG9wZW4gdGFicyB3aXRoIGl0cyBhY3Rpb24gYnV0dG9ucyAoU3RhcnQvU3RvcC9SZXN0YXJ0IGZvciB0ZXJtaW5hbCB0YWJzOyBTYXZlL1NhdmUgYXMvUmF3L1ByZXZpZXcgZm9yIGFuIGVkaXRvciB0YWIpLiJdfQ==--\u003E\r\n\r\nThese parts are already built and committed on this branch (use them, do not rebuild them):\r\n- Revision 1: R1 to R5 (commit bb1e978)\r\n\r\nThis revision builds exactly these requirements (R6 to R10):\r\n- R6: The workspace tab strip keeps all tabs of every kind in one order by most recent activation, with the most recently opened or selected tab at the leftmost position. Window.\r\n- R7: Right-clicking blank space in the workspace tab strip opens a tab-strip context menu with only Close all and Reopen Console; right-clicking blank space does not select a tab or change the current selection. Window.\r\n- R8: Double-clicking the blank part of the workspace tab strip, or pressing Ctrl\u002BT while in a workspace view, opens a non-blocking side-pane new-tab chooser listing the tab types that can be opened\u2014Terminal, Editor, Console, Browser and Git\u2014and choosing one opens or selects that tab. Window and core shortcut registry.\r\n- R9: Choosing Terminal in the new-tab chooser asks the user which kind of terminal to open from the installed shells detected by the core, then opens a new terminal tab of that kind running in the workspace root folder; the new terminal is saved in the workspace\u0027s terminal list so it is remembered and restored after an app restart. Window and core.\r\n- R10: Choosing Editor in the new-tab chooser opens a new unsaved (\u0027new N\u0027) text document in an editor tab and selects it; the document persists across closing and reopening its tab and across app restarts until saved or discarded, asks for a file extension on its first save, and is included in one combined exit prompt listing each unsaved file with Save or Don\u0027t save. Window and core.",
   "packId": "tauri-desktop-app",
   "status": "running",
-  "currentStage": "define",
+  "currentStage": "prove",
   "stages": {
-    "define": "pending",
-    "design": "pending",
-    "build": "pending",
-    "challenge": "pending",
-    "prove": "pending"
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "running"
   },
   "defineRound": 1,
-  "designRound": 1,
-  "buildRound": 1,
-  "slicesDone": 0,
-  "sliceReports": [],
-  "revisionsUsed": 0,
+  "designRound": 2,
+  "buildRound": 2,
+  "sliceHash": "3E7A5B4C8A0A9123",
+  "slicesDone": 2,
+  "sliceReports": [
+    {
+      "summary": "Slice 1 build for R9/A3: the new-tab chooser side pane asks which installed core-detected shell to open when Terminal is chosen (presenting even a single shell, and a message when none are installed), builds a unique valid workspace TerminalDef (\u003C=40-char unique name, cwd \u0027.\u0027, empty command, chosen shell, executable true), saves the updated workspace through saveWorkspaces before starting it, selects and starts the new terminal in the workspace root, and restores saved chooser terminals as tabs after relaunch. The supporting tab recency ordering, workspace tab legacy order removal, TabStrip ordering/double-click, blank-strip context menu and chooser menu definitions are in place; the full window test suite passes.",
+      "tests": [
+        {
+          "name": "R9: choosing Terminal asks which installed shell to open and opens nothing until one is picked",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: when only one shell is installed it is still presented as the choice rather than opening silently",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: cancelling the shell picker opens no terminal and leaves selection unchanged",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: dismissing the shell picker with Escape or Close opens no terminal",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: with no installed shells the picker says so and offers no terminal to open",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "A3: a terminal for a chosen shell has a valid unique name, workspace-root cwd, empty command and that shell",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "A3: a long shell name is cut to the 40-character limit and repeats stay unique without exceeding it",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "A3: an unnamed shell falls back to a valid non-empty unique name",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "A3: the saved terminal keeps the chosen shell and workspace-root cwd through a JSON reload",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "R9/A3: double-clicking blank strip space opens the chooser, picking Terminal asks for a shell, and the chosen shell is saved before the new terminal starts in the workspace root",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "R9",
+            "A3"
+          ]
+        },
+        {
+          "name": "R9: a single installed shell is still presented as the choice rather than opening without asking",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: with no installed shells the picker says so, opens no terminal and leaves selection unchanged",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: cancelling or dismissing the shell picker opens no terminal, saves nothing and leaves selection unchanged",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9/A3: choosing the same shell twice opens two separate terminals with distinct names and ids, both saved and started",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "R9",
+            "A3"
+          ]
+        },
+        {
+          "name": "A3: the chooser terminal joins the same workspace lifecycle as saved terminals (menu actions and edit form)",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "R9: a saved chooser terminal is restored as a tab with the same name after relaunch",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Built the remaining slice-2 parts for revision 2.0: registered Ctrl\u002BT as the shared newTab shortcut and wired it to open the workspace new-tab chooser (workspace view only, also in the palette); exported the known-extension catalog from the existing fileKinds table; added pure file-extension validation/default-name rules and the FileExtensionPrompt dialog; extended useEditor to await the first-save extension prompt before the OS save dialog and pass the extension in the default name, with cancel/dismiss/malformed handling; mounted the prompt in App and hid the native browser while it is open. Added characterization tests for the old fileKinds and useEditor behaviour before changing them, plus tests for R8, R10 and A1, and retained the R9/A3 chooser tests.",
+      "tests": [
+        {
+          "name": "R9: choosing Terminal asks which installed shell to open and opens nothing until one is picked",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: when only one shell is installed it is still presented as the choice rather than opening silently",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: cancelling the shell picker opens no terminal and leaves selection unchanged",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: dismissing the shell picker with Escape or Close opens no terminal",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: with no installed shells the picker says so and offers no terminal to open",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "A3: a terminal for a chosen shell has a valid unique name, workspace-root cwd, empty command and that shell",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "A3: a long shell name is cut to the 40-character limit and repeats stay unique without exceeding it",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "A3: an unnamed shell falls back to a valid non-empty unique name",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "A3: the saved terminal keeps the chosen shell and workspace-root cwd through a JSON reload",
+          "file": "src/features/terminals/NewTabChooser.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "R9/A3: double-clicking blank strip space opens the chooser, picking Terminal asks for a shell, and the chosen shell is saved before the new terminal starts in the workspace root",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "R9",
+            "A3"
+          ]
+        },
+        {
+          "name": "R9: a single installed shell is still presented as the choice rather than opening without asking",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: with no installed shells the picker says so, opens no terminal and leaves selection unchanged",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: cancelling or dismissing the shell picker opens no terminal, saves nothing and leaves selection unchanged",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9/A3: choosing the same shell twice opens two separate terminals with distinct names and ids, both saved and started",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "R9",
+            "A3"
+          ]
+        },
+        {
+          "name": "A3: the chooser terminal joins the same workspace lifecycle as saved terminals (menu actions and edit form)",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "R9: a saved chooser terminal is restored as a tab with the same name after relaunch",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "R9",
+            "A3"
+          ]
+        },
+        {
+          "name": "R8: registers Ctrl\u002BT as the new-tab chooser and leaves near misses and the editor keys alone",
+          "file": "src/shared/shortcuts.test.ts",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R8: hands Ctrl\u002BT to the window so the new-tab chooser opens while the terminal has focus",
+          "file": "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R8: Ctrl\u002BT opens the chooser in a workspace view and does nothing on Home",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "A1: accepts a known extension and a custom one, normalised for the save name",
+          "file": "src/features/editor/fileExtension.test.ts",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "A1: rejects a blank extension, a bare dot, spaces, dots and path separators",
+          "file": "src/features/editor/fileExtension.test.ts",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "A1: rejects an extension that starts with punctuation or is too long",
+          "file": "src/features/editor/fileExtension.test.ts",
+          "requirements": [
+            "A1"
+          ]
+        },
+        {
+          "name": "A1: offers every known extension from the fileKinds table and saves with a picked one",
+          "file": "src/features/editor/FileExtensionPrompt.test.tsx",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "A1: accepts a valid custom extension typed by the user and normalises it",
+          "file": "src/features/editor/FileExtensionPrompt.test.tsx",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "A1: refuses a blank extension with an inline message and saves nothing",
+          "file": "src/features/editor/FileExtensionPrompt.test.tsx",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "A1: refuses a bare dot, spaces, dots and path separators before any save dialog",
+          "file": "src/features/editor/FileExtensionPrompt.test.tsx",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "R10: Enter on a valid extension confirms, and cancel or Escape dismisses without saving",
+          "file": "src/features/editor/FileExtensionPrompt.test.tsx",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "R10: Cancel dismisses the prompt and Escape does the same, both without saving",
+          "file": "src/features/editor/FileExtensionPrompt.test.tsx",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "A1: exports the extensions from the existing fileKinds table once, with no duplicates",
+          "file": "src/state/fileKinds.test.ts",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "R10: the catalog offers every known extension the prompt can show",
+          "file": "src/state/fileKinds.test.ts",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "R10: keeps the existing language, label and file name for well-known extensions",
+          "file": "src/state/fileKinds.characterization.test.ts",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "A1: falls back to plain text for an unknown extension and keeps the given name",
+          "file": "src/state/fileKinds.characterization.test.ts",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "R10: sniffs an untitled document\u0027s content and reports a matchable file name",
+          "file": "src/state/fileKinds.characterization.test.ts",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "R10: an already named document saves in place without asking for a path",
+          "file": "src/state/useEditor.characterization.test.tsx",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "R10: Save as on an already named document picks a new path and saves to it",
+          "file": "src/state/useEditor.characterization.test.tsx",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "R10: closing a dirty document snapshots its latest text before closing",
+          "file": "src/state/useEditor.characterization.test.tsx",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "R10: newDoc creates an untitled document with an empty content and editable text",
+          "file": "src/state/useEditor.characterization.test.tsx",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "R10/A1: waits for the extension before opening the save dialog and puts it on the default name",
+          "file": "src/state/useEditor.test.tsx",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "R10: later saves of the now-named document do not ask for an extension again",
+          "file": "src/state/useEditor.test.tsx",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "R10: Save as on an untitled document asks for the extension too and uses it in the default name",
+          "file": "src/state/useEditor.test.tsx",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "A1: cancelling the prompt leaves the untitled document unsaved and keeps its typed text",
+          "file": "src/state/useEditor.test.tsx",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "A1: a malformed extension never reaches the OS save dialog and the document stays unsaved",
+          "file": "src/state/useEditor.test.tsx",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "R10/A1: saving an untitled editor asks for the extension before opening the save dialog",
+          "file": "src/App.revision2.test.tsx",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        }
+      ],
+      "kickbacks": []
+    }
+  ],
+  "revisionsUsed": 1,
   "requirementKickbacks": 0,
-  "planReviewRounds": 0,
-  "planConflictHashes": [],
+  "planReviewRounds": 1,
+  "planConflictHashes": [
+    "046C44A537A5D886"
+  ],
   "sizeApproved": false,
   "lastPlanConflicts": [],
-  "planRounds": [],
-  "planCheck": "notChecked",
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2026-12-16T10:47:28.6754937+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R10",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design\u0027s scope and impact.touches include old files under src-tauri/src (editor.rs, lib.rs) and under src outside features/, shared/ and api/ (App.tsx, src/state/useEditor.ts, src/state/useLauncher.ts, src/state/workspaceTabs.ts, src/state/fileKinds.ts, and new recency helpers placed in src/state/workspaceTabs.ts), yet the design never says why the requirement cannot be met by new code plus an adapter in the new place, nor does it plan the characterization tests that must freeze the old behaviour first. It is not enough that the changes are needed; the design has to give the reason and freeze existing behaviour first, as the compatibility section requires.",
+          "evidence": "Design scope: \u0022src-tauri/src/editor.rs\u0022, \u0022src-tauri/src/lib.rs\u0022, \u0022src/App.tsx\u0022, \u0022src/state/workspaceTabs.ts\u0022, \u0022src/state/useEditor.ts\u0022, \u0022src/state/useLauncher.ts\u0022; impact.adds: \u0022recency helpers in src/state/workspaceTabs.ts\u0022; impact.touches: \u0022src-tauri/src/editor.rs (open dirty editor count)\u0022, \u0022src-tauri/src/lib.rs (close decision includes unsaved editors and payload carries both counts)\u0022. Compatibility layer: \u0022Everything in src-tauri/src outside features/ and shared/, and everything in src outside features/, shared/ and api/ that is not already in the standard\u0027s shape.\u0022 \u0022Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).\u0022 The design\u0027s only listed Rust test is the new src-tauri/tests/editor_unsaved.rs; no characterization tests or adapter rationale are named."
+        }
+      ],
+      "resolution": "Sent back to the architect, who revised the design to settle it. The next check found the plan consistent."
+    },
+    {
+      "number": 2,
+      "at": "2026-12-16T10:55:51.0360579+00:00",
+      "outcome": "consistent",
+      "conflicts": [],
+      "resolution": ""
+    }
+  ],
+  "planCheck": "consistent",
   "planWaivedRules": [],
   "setAsideRequirements": [],
   "reusedChecks": {},
@@ -44,16 +539,70 @@
   "specialistsDone": [],
   "specialistCallbacks": 0,
   "specialistHashes": {},
-  "ran": [],
-  "accepted": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r902.json",
+    "design/architect": "artifacts/02-design/architect-r902.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r2.json",
+    "design/arbiter": "artifacts/02-design/arbiter-r2.json",
+    "build/developer": "artifacts/03-build/developer-r2.json",
+    "challenge/security": "artifacts/04-challenge/security-r2.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r1.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r2.json"
+  },
   "extraRounds": 0,
-  "queueIds": [],
+  "queueIds": [
+    "REV-1"
+  ],
+  "focusFindingId": "REV-1",
   "itemShift": 0,
-  "passStamps": {},
+  "passStamps": {
+    "src/App.revision1.test.tsx": "31463:639330163662744369",
+    "src/App.revision2.characterization.test.tsx": "8312:639330160615730495",
+    "src/App.revision2.test.tsx": "21990:639330208829953421",
+    "src/App.tsx": "78009:639330209279315068",
+    "src/features/editor/fileExtension.test.ts": "1559:639330204281553534",
+    "src/features/editor/fileExtension.ts": "1913:639330204311151756",
+    "src/features/editor/FileExtensionPrompt.module.css": "1342:639330225730628959",
+    "src/features/editor/FileExtensionPrompt.test.tsx": "3705:639330225870037992",
+    "src/features/editor/FileExtensionPrompt.tsx": "3990:639330226151703647",
+    "src/features/terminals/NewTabChooser.module.css": "829:639330225555182917",
+    "src/features/terminals/NewTabChooser.test.tsx": "7841:639330225862701232",
+    "src/features/terminals/NewTabChooser.tsx": "5208:639330225548033953",
+    "src/features/terminals/TabContextMenu.test.tsx": "9470:639330158150219862",
+    "src/features/terminals/TabContextMenu.tsx": "4665:639330158906604076",
+    "src/features/terminals/tabMenu.test.ts": "11558:639330158919730995",
+    "src/features/terminals/tabMenu.ts": "9234:639330157907010840",
+    "src/features/terminals/tabRecency.test.ts": "1791:639330157645765745",
+    "src/features/terminals/tabRecency.ts": "2434:639330157684517543",
+    "src/features/terminals/TabStrip.test.tsx": "9741:639330158301685842",
+    "src/features/terminals/TabStrip.tsx": "6744:639330158281027325",
+    "src/features/terminals/TerminalHost.shortcuts.test.tsx": "5938:639330204662958164",
+    "src/shared/shortcuts.test.ts": "7507:639330204543866644",
+    "src/shared/shortcuts.ts": "2951:639330205792957538",
+    "src/state/fileKinds.characterization.test.ts": "1548:639330204206158315",
+    "src/state/fileKinds.test.ts": "4132:639330205872620193",
+    "src/state/fileKinds.ts": "5848:639330204398903828",
+    "src/state/useEditor.characterization.test.tsx": "4368:639330203939427254",
+    "src/state/useEditor.test.tsx": "30604:639330207854521749",
+    "src/state/useEditor.ts": "20027:639330204829783247",
+    "src/state/workspaceTabs.characterization.test.ts": "2542:639330157415621042",
+    "src/state/workspaceTabs.test.ts": "14206:639330157794503496",
+    "src/state/workspaceTabs.ts": "4111:639330157778716354"
+  },
   "scopeRestored": [],
+  "configStamp": "639329179509371823",
   "scopePush": false,
   "acceptCut": false,
-  "hostStamps": {},
+  "hostStamps": {
+    "REV-1": "4767:639330158718240765"
+  },
   "verifying": [],
   "settled": 0,
   "confirmedSettles": 0,
@@ -67,31 +616,492 @@
   "scopedFiles": 0,
   "provedChecks": [],
   "buildRanSincePass": false,
-  "fixFiles": {},
+  "fixFiles": {
+    "REV-1": [
+      "src/features/editor/FileExtensionPrompt.module.css",
+      "src/features/editor/FileExtensionPrompt.test.tsx",
+      "src/features/editor/FileExtensionPrompt.tsx",
+      "src/features/terminals/NewTabChooser.module.css",
+      "src/features/terminals/NewTabChooser.test.tsx",
+      "src/features/terminals/NewTabChooser.tsx"
+    ]
+  },
   "acceptedByYou": [],
-  "appAcceptsLoaded": false,
+  "appAcceptsLoaded": true,
   "claimedBuilt": [],
   "confirmedBuilt": 0,
   "builtWrong": 0,
   "canaryPasses": 0,
   "parked": [],
-  "reviewPasses": 0,
-  "costUsd": 0,
+  "reviewPasses": 2,
+  "costUsd": 0.30940909799999994,
   "budgetUsd": 10,
-  "agentCalls": 0,
-  "modelCalls": {},
+  "agentCalls": 14,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 13
+  },
   "startedAt": "2026-12-16T10:34:45.4269939+00:00",
-  "updatedAt": "2026-12-16T10:34:45.4350341+00:00",
-  "findings": [],
-  "lastChecks": [],
-  "checkPassedOn": {},
+  "updatedAt": "2026-12-16T13:06:00.4163548+00:00",
+  "findings": [
+    {
+      "id": "REV-1",
+      "source": "reviewer",
+      "cites": "USR-001",
+      "severity": "blocking",
+      "description": "New frontend controls bypass the mandated jattac component packages even though zest-button and zest-textbox are installed and already used for new UI in this app.",
+      "file": "src/features/terminals/NewTabChooser.tsx",
+      "line": 74,
+      "evidence": "NewTabChooser builds every control as a native element: the five tab-kind choices (lines 74-86), every installed-shell choice (lines 100-109) and Cancel (lines 114-116) are plain \u003Cbutton\u003E elements with bespoke CSS rather than ZestButton from the already-installed jattac.libs.web.zest-button; FileExtensionPrompt.tsx:60-79 likewise uses a native \u003Cinput\u003E rather than ZestTextbox from the already-installed jattac.libs.web.zest-textbox. Both mandated packages are in package.json and are used for new chrome in WorkspaceBrowser.tsx:39 and :70 with the comment \u0027as the house rule requires (A7)\u0027.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 2,
+      "note": "NewTabChooser.tsx imports and renders ZestButton from jattac.libs.web.zest-button for the tab-kind choices (lines 75-88), installed-shell choices (lines 102-112) and Cancel (lines 117-124); FileExtensionPrompt.tsx imports and renders ZestTextbox from jattac.libs.web.zest-textbox for the extension field (lines 62-81). Tests in NewTabChooser.test.tsx:27-40 and FileExtensionPrompt.test.tsx:16-20 assert the Zest component classes are rendered.",
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.3683407,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1356447,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1021076,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.0968873,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0807565,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.083104,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.1563645,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.2536332,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 3.3.2 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 13.9786855,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@3.3.2 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.4877961,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 28.2079793,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\ndist/assets/vbscript-BuJXcnF6.js               5.82 kB \u2502 gzip:   2.57 kB\r\ndist/assets/mirc-CjQqDB4T.js                   5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/CommandPalette-BOLUoDx5.js         6.12 kB \u2502 gzip:   2.51 kB\r\ndist/assets/cobol-CWcv1MsR.js                  6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/WorkspaceBrowser-3haIl27o.js       6.20 kB \u2502 gzip:   2.51 kB\r\ndist/assets/scheme-C41bIUwD.js                 6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js                 6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js                 6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                    6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js                6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                   7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js                  7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js             7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                   7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js                7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js                 8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js                8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-DZydyt2d.js                  8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                    9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                   9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-pVkPc8Dp.js              10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/clojure-BMjYHr_A.js               10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js                   11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-C-zHUwJH.js                  12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/HakiriSettings-Bdqhtbsg.js        13.04 kB \u2502 gzip:   4.01 kB\r\ndist/assets/dist-4shtM1dM.js                  14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-DmVyPwAR.js                  16.34 kB \u2502 gzip:   7.47 kB\r\ndist/assets/javascript-qCveANmP.js            17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-C7joIZ7U.js                  20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-C5gwNmte.js                  22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js                 22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-CQ3fX0DX.js                  23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js                25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/GitTab-0BFoPfDg.js                26.21 kB \u2502 gzip:   8.41 kB\r\ndist/assets/index-q31uVaXR.js                 26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js                   27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-DWD89KfD.js                  28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-NOvPLhl8.js                  28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-Djh4fOAn.js                  30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js             31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-Bj5EXec8.js                  32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-BICbqMB1.js                 36.58 kB \u2502 gzip:  12.60 kB\r\ndist/assets/sql-D0XecflT.js                   37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-BwVf1jZs.js                  45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-6AzygjYT.js                  45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/dist-DKLVe4QR.js                  50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js            55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-DRkF28in.js                  83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-BXfCjUSv.js                  87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-CKDN1te9.js                  98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-DlLmnyp5.js                 103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-CsUFMvdo.js          364.83 kB \u2502 gzip: 117.55 kB\r\ndist/assets/index-Rv5plIIU.js              1,016.35 kB \u2502 gzip: 301.72 kB\r\n\u2713 built in 13.82s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 3.0756304,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 1.6342576,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.36s",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "fullGreenHash": "B65E362230537D23BEA27F90E9A230F40A2539B81F6D862491E1BF77558D9762",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.4285246,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1803498,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.0996461,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1063397,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0993736,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.1375119,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.2051359,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2026-12-16 10:29.\nVersion 3.3.2 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2026-12-16 10:29.\n\u003E tinkerdeck@3.3.2 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2026-12-16 10:29.\nNo unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-16 10:34.\noutline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E can be set per terminal and are saved trimmed\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-16 10:29.\njs                6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js               6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js               6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js               6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                  6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js              6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                 7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/Combination-B3Rj7Kla.js          7.16 kB \u2502 gzip:   2.95 kB\r\ndist/assets/nginx-DdIZxoE0.js                7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/powershell-CFHJl5sT.js           7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                 7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js              7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js               8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js              8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-Dq9QLb0x.js                8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                  9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                 9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-B4ITXqO7.js            10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/clojure-BMjYHr_A.js             10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js                 11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-DP-UHSul.js                12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/HakiriSettings-TuHx3PkM.js      13.04 kB \u2502 gzip:   4.02 kB\r\ndist/assets/dist-CDdbReDb.js                14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-WsNRlGcC.js                16.34 kB \u2502 gzip:   7.46 kB\r\ndist/assets/javascript-qCveANmP.js          17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/dist-B4rH576M.js                20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-CFpnw__l.js                22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js               22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-C-XR7ZAT.js                23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js              25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/GitTab-Du4zyQyO.js              26.21 kB \u2502 gzip:   8.41 kB\r\ndist/assets/index-CXqqUPrF.js               26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js                 27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-5W4t2K-7.js                28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-43kKq5VH.js                28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-3j5Kh4gM.js                30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js           31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-DBQ7Srvi.js                32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-DE-ZEGTX.js               36.61 kB \u2502 gzip:  12.62 kB\r\ndist/assets/sql-D0XecflT.js                 37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-BNDYRgZB.js                45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-Dg9C8su4.js                45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/dist-CV8vwH48.js                50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js          55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-DfUtTSD3.js                83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-DjVfKbz9.js                87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-DPsx7yK7.js                98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-DVCQS6UP.js               103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/WorkspaceBrowser-XzXW5yyU.js   151.32 kB \u2502 gzip:  42.33 kB\r\ndist/assets/CodeSurface-CijboTtF.js        364.83 kB \u2502 gzip: 117.56 kB\r\ndist/assets/index-Dt62_Z5E.js              855.24 kB \u2502 gzip: 256.90 kB\r\n\u2713 built in 13.41s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-16 10:29.\nNo clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-16 10:34.\nets_without_an_exit_code_show_no_verdict ... ok\r\ntest r6_powershell_native_commands_report_their_real_exit_code ... ok\r\n\r\ntest result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.79s\r\n\r\n\r\nrunning 6 tests\r\ntest r11_when_every_terminal_is_non_executable_the_bulk_action_has_nothing_to_do ... ok\r\ntest r11_the_flag_is_saved_so_it_survives_a_restart ... ok\r\ntest r11_a_saved_terminal_without_the_flag_loads_as_executable ... ok\r\ntest r11_start_all_and_stop_all_skip_non_executable_terminals ... ok\r\ntest r11_stop_all_command_stops_executable_terminals_and_leaves_a_hand_started_non_executable_one_running ... ok\r\ntest r11_start_all_command_starts_executable_terminals_and_skips_non_executable_ones ... ok\r\n\r\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s\r\n\r\n\r\nrunning 2 tests\r\ntest r6_existing_non_interactive_launch_rules_are_unchanged ... ok\r\ntest r6_the_completion_adapter_does_not_touch_an_app_command_for_any_shell ... ok\r\n\r\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.30s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/d8e0abab0a28ed4d\\out\\tinkerdeck_lib-d8e0abab0a28ed4d.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/84e27a54a1e74e8b\\out\\tdk-84e27a54a1e74e8b.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/32c33726c549d07f\\out\\tinkerdeck-32c33726c549d07f.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/b00a7072c2fd3879\\out\\browser-b00a7072c2fd3879.exe)\r\n     Running tests\\console_folder.rs (src-tauri\\target\\debug\\build\\tinkerdeck/9f2e163a79c95be7\\out\\console_folder-9f2e163a79c95be7.exe)\r\n     Running tests\\editor_home.rs (src-tauri\\target\\debug\\build\\tinkerdeck/f143264e7563591b\\out\\editor_home-f143264e7563591b.exe)\r\n     Running tests\\editor_repath.rs (src-tauri\\target\\debug\\build\\tinkerdeck/909274c48113aa76\\out\\editor_repath-909274c48113aa76.exe)\r\n     Running tests\\explorer.rs (src-tauri\\target\\debug\\build\\tinkerdeck/905058a65833a5f2\\out\\explorer-905058a65833a5f2.exe)\r\n     Running tests\\explorer_find.rs (src-tauri\\target\\debug\\build\\tinkerdeck/2f3d9713520ffd71\\out\\explorer_find-2f3d9713520ffd71.exe)\r\n     Running tests\\explorer_ops.rs (src-tauri\\target\\debug\\build\\tinkerdeck/d915303a7ac96d75\\out\\explorer_ops-d915303a7ac96d75.exe)\r\n     Running tests\\git_branch_tag.rs (src-tauri\\target\\debug\\build\\tinkerdeck/1d0fdba4a266c3fc\\out\\git_branch_tag-1d0fdba4a266c3fc.exe)\r\n     Running tests\\git_merge.rs (src-tauri\\target\\debug\\build\\tinkerdeck/5c5353ccae2fd804\\out\\git_merge-5c5353ccae2fd804.exe)\r\n     Running tests\\hakiri.rs (src-tauri\\target\\debug\\build\\tinkerdeck/a5926e74fb729cec\\out\\hakiri-a5926e74fb729cec.exe)\r\n     Running tests\\hakiri_readiness.rs (src-tauri\\target\\debug\\build\\tinkerdeck/5cf93ea0793f52d9\\out\\hakiri_readiness-5cf93ea0793f52d9.exe)\r\n     Running tests\\hakiri_real.rs (src-tauri\\target\\debug\\build\\tinkerdeck/c19d3ba6a3430cc6\\out\\hakiri_real-c19d3ba6a3430cc6.exe)\r\n     Running tests\\hakiri_settings.rs (src-tauri\\target\\debug\\build\\tinkerdeck/12107519cccccb3d\\out\\hakiri_settings-12107519cccccb3d.exe)\r\n     Running tests\\notifications.rs (src-tauri\\target\\debug\\build\\tinkerdeck/94636a04b070a038\\out\\notifications-94636a04b070a038.exe)\r\n     Running tests\\shell_integration.rs (src-tauri\\target\\debug\\build\\tinkerdeck/6b5eb91d5d12d968\\out\\shell_integration-6b5eb91d5d12d968.exe)\r\n     Running tests\\terminal_executable.rs (src-tauri\\target\\debug\\build\\tinkerdeck/2fa831200b049a43\\out\\terminal_executable-2fa831200b049a43.exe)\r\n     Running tests\\terminal_launch.rs (src-tauri\\target\\debug\\build\\tinkerdeck/adbb4c8f3c71bd5d\\out\\terminal_launch-adbb4c8f3c71bd5d.exe)\r\n   Doc-tests tinkerdeck_lib",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-16 10:29.\nFinished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.38s",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "8C5535B87F202CAF0286601FB21C95E917429964927525A9F6AD04A15F8B80EF",
+    "tauri-web-typecheck": "F45AC9391C57559AF1C1DAF655199D92C247371AADC0B97F3206247033AF3735",
+    "tauri-rust-format": "74693CCBF9296D20DD9858E79458A24A18E023984AF70EFDFA50427AC9A1E858",
+    "tauri-web-tests": "2A5301F0BE33BBF138D55161C4342EA91A1567C58CAA34EFB2B2A4A5CC30574D",
+    "tauri-web-build": "CDD16AB7A38F6D8BED975257B2EAF86CB05427C6B2C0834346A777ED5BD656E3",
+    "tauri-rust-lints": "E1322750445FA095A2FECE45E6DD9BB8DA8B15D786A7B737F7F3B054EF5BCABA",
+    "tauri-rust-tests": "3765DC62FCF29A8F503639BC6D6F9AC8B26B37B2A3752FC0862C2D63C9F461D2",
+    "tauri-rust-build": "8A991583BA4E04FE5D23B97A51908C272B17887990361FA10539BDC2BA4BC3C6"
+  },
   "checkFailedOn": {},
   "generatedByChecks": [],
   "ignoredPaths": [],
   "acceptedGaps": [],
   "convertedFindings": [],
   "scopeExtensions": [],
-  "rulings": [],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    }
+  ],
   "shortcuts": 0,
   "routeHistory": [],
   "amendments": [],
@@ -101,20 +1111,80 @@
   "skippedFiles": [],
   "skippedWhy": [],
   "blockerRepeats": 0,
+  "additionsJudgedFor": "3DE0CCA13C83F5BC",
   "pendingAdditionIds": [],
-  "acceptedAdditions": [],
+  "acceptedAdditions": [
+    {
+      "id": "A1",
+      "title": "File extension validation and known-extension catalog",
+      "parent": "R10",
+      "why": "The first-save prompt must reject blank or malformed extensions before the OS save dialog and offer the extensions the editor already knows.",
+      "decidedBy": "arbiter",
+      "reason": "A1: The requirement already says the first-save prompt rejects blank or malformed extensions and offers the known extensions, so this only makes that prompt work.; A2: The requirement already requires the exit prompt to cover unsaved files even when no terminal is running, so this is the plumbing that makes that prompt appear.; A3: The requirement already says a new terminal from the chooser is saved in the workspace and restored in the workspace folder after restart, so this just lets it pass the existing workspace checks."
+    },
+    {
+      "id": "A2",
+      "title": "Unsaved-editor count in the close decision and close-requested payload",
+      "parent": "R10",
+      "why": "The quit prompt must appear even when no terminal is running but an editor document has unsaved text.",
+      "decidedBy": "arbiter",
+      "reason": "A1: The requirement already says the first-save prompt rejects blank or malformed extensions and offers the known extensions, so this only makes that prompt work.; A2: The requirement already requires the exit prompt to cover unsaved files even when no terminal is running, so this is the plumbing that makes that prompt appear.; A3: The requirement already says a new terminal from the chooser is saved in the workspace and restored in the workspace folder after restart, so this just lets it pass the existing workspace checks."
+    },
+    {
+      "id": "A3",
+      "title": "Unique valid workspace terminal generated for the chooser",
+      "parent": "R9",
+      "why": "The terminal created from the chooser must pass existing workspace validation and be restored with the same name and shell after restart.",
+      "decidedBy": "arbiter",
+      "reason": "A1: The requirement already says the first-save prompt rejects blank or malformed extensions and offers the known extensions, so this only makes that prompt work.; A2: The requirement already requires the exit prompt to cover unsaved files even when no terminal is running, so this is the plumbing that makes that prompt appear.; A3: The requirement already says a new terminal from the chooser is saved in the workspace and restored in the workspace folder after restart, so this just lets it pass the existing workspace checks."
+    }
+  ],
   "designSeeded": false,
   "preflightAnswered": false,
   "analystQuestions": 0,
-  "analysisClosed": false,
+  "analysisClosed": true,
   "youDecided": 0,
-  "requirementsApproved": false,
-  "seriesProposed": false,
+  "requirementsApproved": true,
+  "seriesProposed": true,
   "seriesDeclined": false,
-  "revisionNumber": 0,
-  "title": "",
-  "subtitle": "",
+  "seriesId": "4a26d9b3",
+  "revisionNumber": 2,
+  "title": "Choosing Terminal in the new-tab chooser asks the user which kind of terminal to\u2026 (and 1 more)",
+  "subtitle": "Revision 2 of 2 \u00B7 part of: Git context menu is hidden behind the Git side panel (and 12 more)",
   "seriesBoundaryAnswered": false,
   "signOffRounds": 0,
-  "changedFiles": []
+  "changedFiles": [
+    "src/App.revision1.test.tsx",
+    "src/App.revision2.characterization.test.tsx",
+    "src/App.revision2.test.tsx",
+    "src/App.tsx",
+    "src/features/editor/fileExtension.test.ts",
+    "src/features/editor/fileExtension.ts",
+    "src/features/editor/FileExtensionPrompt.module.css",
+    "src/features/editor/FileExtensionPrompt.test.tsx",
+    "src/features/editor/FileExtensionPrompt.tsx",
+    "src/features/terminals/NewTabChooser.module.css",
+    "src/features/terminals/NewTabChooser.test.tsx",
+    "src/features/terminals/NewTabChooser.tsx",
+    "src/features/terminals/TabContextMenu.test.tsx",
+    "src/features/terminals/TabContextMenu.tsx",
+    "src/features/terminals/tabMenu.test.ts",
+    "src/features/terminals/tabMenu.ts",
+    "src/features/terminals/tabRecency.test.ts",
+    "src/features/terminals/tabRecency.ts",
+    "src/features/terminals/TabStrip.test.tsx",
+    "src/features/terminals/TabStrip.tsx",
+    "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+    "src/shared/shortcuts.test.ts",
+    "src/shared/shortcuts.ts",
+    "src/state/fileKinds.characterization.test.ts",
+    "src/state/fileKinds.test.ts",
+    "src/state/fileKinds.ts",
+    "src/state/useEditor.characterization.test.tsx",
+    "src/state/useEditor.test.tsx",
+    "src/state/useEditor.ts",
+    "src/state/workspaceTabs.characterization.test.ts",
+    "src/state/workspaceTabs.test.ts",
+    "src/state/workspaceTabs.ts"
+  ]
 }

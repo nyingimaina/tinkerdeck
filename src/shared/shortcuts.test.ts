@@ -24,6 +24,7 @@ describe("app shortcut registry", () => {
       ["commandPalette", "Ctrl+Shift+P"],
       ["toggleTheme", "Ctrl+Alt+T"],
       ["toggleZen", "Ctrl+Alt+Z"],
+      ["newTab", "Ctrl+T"],
       ["quickOpen", "Ctrl+P"],
       ["workspaceSearch", "Ctrl+Shift+F"],
     ]);
@@ -54,7 +55,7 @@ describe("app shortcut registry", () => {
   it("R5: Ctrl+Shift+E is no longer an app shortcut and every other shortcut is unchanged", () => {
     expect(matchShortcut(key("e", { ctrlKey: true, shiftKey: true }))).toBeNull();
     expect(isAppShortcut(key("e", { ctrlKey: true, shiftKey: true }))).toBe(false);
-    expect(APP_SHORTCUTS).toHaveLength(7);
+    expect(APP_SHORTCUTS).toHaveLength(8);
     // No existing shortcut moves, and a near miss is not claimed.
     expect(matchShortcut(key("b", { ctrlKey: true }))).toBe("toggleSidebar");
     expect(matchShortcut(key("F5"))).toBe("toggleApp");
@@ -127,5 +128,25 @@ describe("app shortcut registry", () => {
     expect(APP_SHORTCUTS.find((s) => s.id === "toggleSidebar")?.keys).toBe("Ctrl+B");
     expect(APP_SHORTCUTS.find((s) => s.id === "commandPalette")?.keys).toBe("Ctrl+Shift+P");
     expect(APP_SHORTCUTS.find((s) => s.id === "toggleTheme")?.keys).toBe("Ctrl+Alt+T");
+  });
+
+  it("R8: registers Ctrl+T as the new-tab chooser and leaves near misses and the editor keys alone", () => {
+    expect(shortcutKeys("newTab")).toBe("Ctrl+T");
+    expect(matchShortcut(key("t", { ctrlKey: true }))).toBe("newTab");
+    expect(matchShortcut(key("T", { ctrlKey: true }))).toBe("newTab");
+    expect(isAppShortcut(key("t", { ctrlKey: true }))).toBe(true);
+    // Ctrl+Alt+T still switches the theme; the other modifier combinations stay with the shell.
+    expect(matchShortcut(key("t", { ctrlKey: true, altKey: true }))).toBe("toggleTheme");
+    for (const e of [
+      key("t"),
+      key("t", { ctrlKey: true, shiftKey: true }),
+      key("t", { ctrlKey: true, altKey: true, shiftKey: true }),
+      key("s", { ctrlKey: true }),
+      key("n", { ctrlKey: true }),
+      key("o", { ctrlKey: true }),
+      key("w", { ctrlKey: true }),
+    ]) {
+      expect(matchShortcut(e)).not.toBe("newTab");
+    }
   });
 });

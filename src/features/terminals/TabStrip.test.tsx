@@ -202,3 +202,44 @@ describe("TabStrip: the workspace Git tab (R2, R3)", () => {
 
 
 });
+
+describe("TabStrip: supplied recency order and blank double-click (R6, R8)", () => {
+  it("R6: renders every tab kind in the supplied order, ignoring stale ids and keeping unlisted tabs", () => {
+    render(
+      base({
+        consoleTabId: "console:a1",
+        editors: [{ id: "e1", title: "a.ts", dirty: false }],
+        browserTabId: browserTabId("a1"),
+        gitTabId: gitTabId("a1"),
+        order: ["git:a1", "gone", "e1", "t1", "git:a1"],
+        activeTabId: "t1",
+      }),
+    );
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent ?? "")).toEqual([
+      expect.stringContaining(GIT_TAB_LABEL),
+      expect.stringContaining("a.ts"),
+      expect.stringContaining("api"),
+      expect.stringContaining("Console"),
+      expect.stringContaining(BROWSER_TAB_LABEL),
+    ]);
+  });
+
+  it("R8: double-clicking blank strip space asks for the new-tab chooser, while tabs and buttons are ignored", async () => {
+    const onNewTab = vi.fn();
+    const { container } = render(
+      base({
+        onNewTab,
+        editors: [{ id: "e1", title: "a.ts", dirty: false }],
+      }),
+    );
+    const strip = container.firstElementChild as HTMLElement;
+
+    await userEvent.dblClick(screen.getByRole("tab", { name: /api/ }));
+    await userEvent.dblClick(screen.getByRole("button", { name: "Close api" }));
+    await userEvent.dblClick(screen.getByRole("tab", { name: /a\.ts/ }));
+    expect(onNewTab).not.toHaveBeenCalled();
+
+    await userEvent.dblClick(strip);
+    expect(onNewTab).toHaveBeenCalledTimes(1);
+  });
+});

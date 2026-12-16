@@ -1,4 +1,5 @@
 import ZestTabs from "jattac.libs.web.zest-tabs";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import type { AppDef, TermState } from "../../state/model";
 import { BROWSER_TAB_LABEL } from "../browser/browserTab";
 import { GIT_TAB_LABEL } from "../git/gitTab";
@@ -45,6 +46,13 @@ interface Props {
   onCloseConsole?: () => void;
   /** Terminal tabs hidden for this session, filtered out of the strip (R1, R5). */
   hiddenTerminalIds?: readonly string[];
+  /**
+   * The workspace's visible tab order, e.g. by recency (R6). Ids not present are ignored and any
+   * tab missing from the list keeps its kind-grouped place, so existing callers keep their order.
+   */
+  order?: readonly string[];
+  /** Double-clicking blank strip space asks for the new-tab chooser (R8). */
+  onNewTab?: () => void;
 }
 
 /**
@@ -67,6 +75,8 @@ export function TabStrip({
   onCloseConsole,
   hiddenTerminalIds = [],
   gitTabId,
+  order,
+  onNewTab,
 }: Props) {
   const hidden = new Set(hiddenTerminalIds);
   const items = [
@@ -139,10 +149,43 @@ export function TabStrip({
   ];
   const active = activeTabId ?? (selectedTerminalId ?? "");
 
+  const ordered = (() => {
+    if (!order) return items;
+    const byId = new Map(items.map((item) => [item.value, item]));
+    const seen = new Set<string>();
+    const out: typeof items = [];
+    for (const id of order) {
+      const item = byId.get(id);
+      if (item && !seen.has(id)) {
+        seen.add(id);
+        out.push(item);
+      }
+    }
+    for (const item of items) {
+      if (!seen.has(item.value)) {
+        seen.add(item.value);
+        out.push(item);
+      }
+    }
+    return out;
+  })();
+
+  const onDoubleClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (!onNewTab) return;
+    const target = e.target;
+    if (
+      target instanceof Element &&
+      target.closest('[role="tab"], button, input, select, textarea, a, [role="button"]')
+    ) {
+      return;
+    }
+    onNewTab();
+  };
+
   return (
-    <div className={styles.strip}>
+    <div className={styles.strip} onDoubleClick={onDoubleClick}>
       <div className={styles.tabs}>
-        {items.length > 0 && <ZestTabs id={`tabs-${workspace.id}`} items={items} activeValue={active} onChange={onSelect} />}
+        {ordered.length > 0 && <ZestTabs id={`tabs-${workspace.id}`} items={ordered} activeValue={active} onChange={onSelect} />}
       </div>
     </div>
   );

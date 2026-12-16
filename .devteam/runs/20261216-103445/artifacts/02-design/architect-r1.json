@@ -1,0 +1,200 @@
+{
+  "summary": "Revision 2 extends the existing workspace tab model rather than introducing a new one. One per-workspace session recency list (newest first) replaces the kind-grouped strip order and drives TabStrip rendering, close actions and close selection. The existing Radix TabContextMenu gains an optional blank-strip menu (Close all and Reopen Console). A new non-blocking SidePane NewTabChooser lists Terminal, Editor, Console, Browser and Git; Ctrl+T joins the shared shortcut registry. Terminal reuses the existing api.listShells data, existing saveWorkspaces and start terminal commands to add a validated TerminalDef to the workspace; Editor reuses editor.newDoc(home)/editor_new_in with the existing snapshot/bin persistence. The first save of an untitled document asks for an extension through a new exported fileKinds known-extension catalog and a pure validator before pickSavePath receives the name with the extension. The Rust editor store reports unsaved open entries so the close handler includes unsaved editors in the close decision and emits them in close-requested; the window shows one combined exit prompt listing each unsaved file with Save/Don't save plus running-terminal warning and Cancel, and exits through the existing quit_app command.",
+  "impact": {
+    "touches": [
+      "src/App.tsx (recency state and activation calls, strip order prop, blank tab menu items, new-tab chooser wiring, new terminal/editor creation, exit prompt wiring, browserObscured)",
+      "src/state/workspaceTabs.ts (recency ordering and pruning helpers, workspaceTabOrder full order including Git)",
+      "src/features/terminals/TabStrip.tsx and TabStrip.module.css (render tabs in supplied order, blank-strip double-click)",
+      "src/features/terminals/TabContextMenu.tsx and tabMenu.ts (blank-strip menu without selection)",
+      "src/shared/shortcuts.ts (Ctrl+T newTab shortcut)",
+      "src/state/useLauncher.ts and src/api/tauri.ts (close-requested payload running + unsaved)",
+      "src/state/useEditor.ts and src/state/fileKinds.ts (first-save extension prompt state, save result, known extensions)",
+      "src/features/command-palette/CommandPalette.tsx (combined quit prompt with per-file Save/Don't save rows)",
+      "src-tauri/src/editor.rs (open dirty editor count)",
+      "src-tauri/src/lib.rs (close decision includes unsaved editors and payload carries both counts)",
+      "existing tests pinning kind-grouped order, blank right-click suppression, shortcut count/list and quit prompt"
+    ],
+    "reuses": [
+      "useLauncher.saveWorkspaces, terminal start action, shells loaded once per session through api.listShells (core shells::detect)",
+      "useEditor.newDoc(home) / editor_new_in, snapshot and bin persistence, save/pickSavePath",
+      "SidePane (nonBlocking) and Dialog for the chooser, shell picker, extension prompt and quit prompt",
+      "useWorkspaceGitTab, useBrowserSessions and editorSelection single-selected-tab model",
+      "TabStrip, ZestTabs and the existing Radix TabContextMenu with the tabMenu registry",
+      "selectionAfterClose visible-order close selection",
+      "fileKinds DEFS table and existing quit_app command / running-terminal warning",
+      "existing close-requested event flow and existing error banner"
+    ],
+    "adds": [
+      "src/features/terminals/NewTabChooser.tsx with module CSS and tests",
+      "src/features/editor/FileExtensionPrompt.tsx with module CSS and tests",
+      "src/features/editor/fileExtension.ts pure extension validation/name helper with tests",
+      "recency helpers in src/state/workspaceTabs.ts and blank-strip item builder in src/features/terminals/tabMenu.ts",
+      "Store::unsaved_open in src-tauri/src/editor.rs and unsaved field on CloseRequested in src-tauri/src/lib.rs",
+      "Rust test for the unsaved-open count in src-tauri/tests/editor_unsaved.rs"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App*.test.tsx",
+    "src/state/workspaceTabs.ts",
+    "src/state/workspaceTabs.test.ts",
+    "src/state/useLauncher.ts",
+    "src/state/useLauncher.test.tsx",
+    "src/state/useEditor.ts",
+    "src/state/useEditor.test.tsx",
+    "src/state/fileKinds.ts",
+    "src/state/fileKinds.test.ts",
+    "src/api/tauri.ts",
+    "src/api/tauri.test.ts",
+    "src/shared/shortcuts.ts",
+    "src/shared/shortcuts.test.ts",
+    "src/features/terminals/TabStrip.tsx",
+    "src/features/terminals/TabStrip.module.css",
+    "src/features/terminals/TabStrip.test.tsx",
+    "src/features/terminals/TabStrip.styles.test.ts",
+    "src/features/terminals/TabContextMenu.tsx",
+    "src/features/terminals/TabContextMenu.test.tsx",
+    "src/features/terminals/tabMenu.ts",
+    "src/features/terminals/tabMenu.test.ts",
+    "src/features/terminals/NewTabChooser.tsx",
+    "src/features/terminals/NewTabChooser.module.css",
+    "src/features/terminals/NewTabChooser.test.tsx",
+    "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+    "src/features/editor/fileExtension.ts",
+    "src/features/editor/fileExtension.test.ts",
+    "src/features/editor/FileExtensionPrompt.tsx",
+    "src/features/editor/FileExtensionPrompt.module.css",
+    "src/features/editor/FileExtensionPrompt.test.tsx",
+    "src/features/command-palette/CommandPalette.tsx",
+    "src/features/command-palette/CommandPalette.module.css",
+    "src/features/command-palette/CommandPalette.test.tsx",
+    "src/features/command-palette/CommandPalette.styles.test.ts",
+    "src/features/apps/components.test.tsx",
+    "src-tauri/src/editor.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/editor_unsaved.rs"
+  ],
+  "components": [
+    {
+      "name": "App",
+      "path": "src/App.tsx",
+      "requirements": ["R6", "R7", "R8", "R9", "R10", "A2", "A3"]
+    },
+    {
+      "name": "WorkspaceTabOrder",
+      "path": "src/state/workspaceTabs.ts",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "TabStrip",
+      "path": "src/features/terminals/TabStrip.tsx",
+      "requirements": ["R6", "R8"]
+    },
+    {
+      "name": "TabContextMenu",
+      "path": "src/features/terminals/TabContextMenu.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "TabMenuDefinitions",
+      "path": "src/features/terminals/tabMenu.ts",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "NewTabChooser",
+      "path": "src/features/terminals/NewTabChooser.tsx",
+      "requirements": ["R8", "R9"]
+    },
+    {
+      "name": "AppShortcuts",
+      "path": "src/shared/shortcuts.ts",
+      "requirements": ["R8"]
+    },
+    {
+      "name": "EditorSaveAndExtensionPrompt",
+      "path": "src/state/useEditor.ts",
+      "requirements": ["R10", "A1"]
+    },
+    {
+      "name": "FileExtensionRules",
+      "path": "src/features/editor/fileExtension.ts",
+      "requirements": ["R10", "A1"]
+    },
+    {
+      "name": "FileExtensionPrompt",
+      "path": "src/features/editor/FileExtensionPrompt.tsx",
+      "requirements": ["R10", "A1"]
+    },
+    {
+      "name": "FileKinds",
+      "path": "src/state/fileKinds.ts",
+      "requirements": ["R10", "A1"]
+    },
+    {
+      "name": "LauncherCloseRequest",
+      "path": "src/state/useLauncher.ts",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "TauriApi",
+      "path": "src/api/tauri.ts",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "QuitDialog",
+      "path": "src/features/command-palette/CommandPalette.tsx",
+      "requirements": ["R10"]
+    },
+    {
+      "name": "EditorCoreUnsavedCount",
+      "path": "src-tauri/src/editor.rs",
+      "requirements": ["R10", "A2"]
+    },
+    {
+      "name": "WindowCloseHandler",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R10", "A2"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "File extension validation and known-extension catalog",
+      "why": "The first-save prompt must reject blank or malformed extensions before the OS save dialog and offer the extensions the editor already knows.",
+      "parent": "R10",
+      "kind": "enabling",
+      "touches": ["data", "ui", "tests"],
+      "acceptance": [
+        "A blank extension, a bare dot, spaces, dots or path separators are rejected with an inline message and no OS save dialog opens.",
+        "A known extension from the fileKinds table or a valid custom extension is accepted and becomes the default save name new 1.<ext>.",
+        "The offered known extensions are exported from the existing fileKinds table rather than a second list."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Unsaved-editor count in the close decision and close-requested payload",
+      "why": "The quit prompt must appear even when no terminal is running but an editor document has unsaved text.",
+      "parent": "R10",
+      "kind": "enabling",
+      "touches": ["api", "tests"],
+      "acceptance": [
+        "The Rust editor store reports how many open editor entries are dirty without changing them.",
+        "Closing the window while terminals or unsaved editors exist prevents the close and emits close-requested carrying both running and unsaved counts.",
+        "The window combines that payload with its live dirty editor tabs and, when neither exists, flushes pending snapshots and exits without a prompt."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Unique valid workspace terminal generated for the chooser",
+      "why": "The terminal created from the chooser must pass existing workspace validation and be restored with the same name and shell after restart.",
+      "parent": "R9",
+      "kind": "enabling",
+      "touches": ["data", "tests"],
+      "acceptance": [
+        "A terminal created for a chosen shell has a non-empty unique name of at most 40 characters, cwd '.', empty command, the chosen shell id and executable true.",
+        "The updated workspace list passes existing core validation and is saved through the existing save_workspaces command before the new terminal is started.",
+        "The saved terminal keeps the chosen shell and workspace-root cwd when the workspace is reloaded."
+      ]
+    }
+  ]
+}

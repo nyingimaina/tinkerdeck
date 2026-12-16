@@ -53,6 +53,11 @@ const DEFS: Record<string, Def> = {
   text: { label: "Plain text", icon: "📄", ext: "txt", exts: ["txt", "text"] },
 };
 
+/** Every extension the fileKinds table knows, without duplicates, in table order (R10, A1). */
+export const KNOWN_EXTENSIONS: readonly string[] = Object.freeze([
+  ...new Set(Object.values(DEFS).flatMap((d) => d.exts)),
+]);
+
 const BY_EXT = new Map<string, string>();
 for (const [id, d] of Object.entries(DEFS)) for (const e of d.exts) BY_EXT.set(e, id);
 

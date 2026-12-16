@@ -354,7 +354,7 @@ describe("revision 1 window integration (R2, R3, R4, R5, A1, A2)", () => {
     const menu = await openTabMenu(tab("Git"));
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("tab", { name: "Git" })).toBeNull());
-    expect(tab("Browser")).toHaveAttribute("aria-selected", "true");
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("region", { name: "Git" })).toBeNull();
     expect(document.querySelectorAll('section[aria-label="Git"]')).toHaveLength(1);
 
@@ -522,41 +522,47 @@ describe("revision 1 window integration (R2, R3, R4, R5, A1, A2)", () => {
     expect(screen.getAllByRole("tab", { name: "Git" })).toHaveLength(1);
   });
 
-  it("R5: Close to the left and Close to the right on the edge tabs close nothing, and Close to the left on Git includes the Browser tab", async () => {
+  it("R5/R6: Close to the left and Close to the right on the edge tabs close nothing, and Close to the left on Browser closes Git and every tab to its left", async () => {
     h.repo = repo();
     render(<App />);
     await openApp();
     await openGitTab();
     const all = workspaceTabs();
-    expect(all).toEqual(["t1", "t2", "console-a1", "browser:a1", "git:a1"]);
+    expect(all).toEqual(["git:a1", "t1", "t2", "console-a1", "browser:a1"]);
 
-    let menu = await openTabMenu(tab(/api/));
+    let menu = await openTabMenu(tab("Git"));
     expect(within(menu).getByRole("menuitem", { name: "Close to the left" })).toHaveAttribute("aria-disabled", "true");
     await userEvent.keyboard("{Escape}");
     expect(workspaceTabs()).toEqual(all);
 
-    menu = await openTabMenu(tab("Git"));
+    menu = await openTabMenu(tab("Browser"));
     expect(within(menu).getByRole("menuitem", { name: "Close to the right" })).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Close to the left" }));
     expect(workspaceTabs()).toHaveLength(1);
-    expect(tab("Git")).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByRole("tab", { name: "Browser" })).toBeNull();
+    expect(tab("Browser")).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: "Git" })).toBeNull();
     expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
     expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
   });
 
-  it("R5: Close to the right on the Browser tab closes the Git tab and moves selection to Browser", async () => {
+  it("R5/R6: Close to the right on the Browser tab is disabled at the right edge, while Close to the right on Console closes Browser", async () => {
     h.repo = repo();
     render(<App />);
     await openApp();
     await openGitTab();
-    const menu = await openTabMenu(tab("Browser"));
+
+    let menu = await openTabMenu(tab("Browser"));
+    expect(within(menu).getByRole("menuitem", { name: "Close to the right" })).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Escape}");
+
+    menu = await openTabMenu(tab(/Console/));
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Close to the right" }));
-    expect(screen.queryByRole("tab", { name: "Git" })).toBeNull();
-    expect(tab("Browser")).toHaveAttribute("aria-selected", "true");
-    expect(tab(/api/)).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Browser" })).toBeNull();
+    expect(tab("Git")).toHaveAttribute("aria-selected", "true");
     expect(tab(/Console/)).toBeInTheDocument();
+    expect(tab(/api/)).toBeInTheDocument();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
   });
 
   it("A2: switching away from the Git tab and back keeps the typed commit message", async () => {

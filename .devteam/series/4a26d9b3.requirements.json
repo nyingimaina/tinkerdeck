@@ -443,14 +443,14 @@
     },
     {
       "id": "A1",
-      "text": "Retire and redirect Git commands left over from the removed Git bar and drawer. The command palette would otherwise keep offering Show git tools and Hide git tools commands whose bar no longer exists, or stop opening Git after the old drawer is removed.",
+      "text": "File extension validation and known-extension catalog. The first-save prompt must reject blank or malformed extensions before the OS save dialog and offer the extensions the editor already knows.",
       "acceptance": [
-        "The command palette no longer shows Show git tools or Hide git tools after the Git bar is removed.",
-        "Git: show changes and Git: show history open and select the current workspace\u0027s Git tab on the matching view.",
-        "The palette\u0027s close-Git command closes the current workspace\u0027s Git tab when it is open and is not offered when it is closed."
+        "A blank extension, a bare dot, spaces, dots or path separators are rejected with an inline message and no OS save dialog opens.",
+        "A known extension from the fileKinds table or a valid custom extension is accepted and becomes the default save name new 1.\u003Cext\u003E.",
+        "The offered known extensions are exported from the existing fileKinds table rather than a second list."
       ],
-      "rationale": "The command palette would otherwise keep offering Show git tools and Hide git tools commands whose bar no longer exists, or stop opening Git after the old drawer is removed.",
-      "derivedFrom": "R3",
+      "rationale": "The first-save prompt must reject blank or malformed extensions before the OS save dialog and offer the extensions the editor already knows.",
+      "derivedFrom": "R10",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],
@@ -458,14 +458,29 @@
     },
     {
       "id": "A2",
-      "text": "Keep the hidden Git tab\u0027s in-progress input and operation state without background polling. Moving Git into a closable and switchable tab must not lose a typed commit message or an in-progress operation when the user visits another tab or closes and reopens the Git tab, and the hidden tab must not keep doing work.",
+      "text": "Unsaved-editor count in the close decision and close-requested payload. The quit prompt must appear even when no terminal is running but an editor document has unsaved text.",
       "acceptance": [
-        "Typing a commit message, selecting another workspace tab, and returning to the Git tab shows the same message.",
-        "Closing the selected Git tab and reopening it from the Git button or footer branch restores its last Changes/History view and any busy/status/message state without rendering a second Git UI.",
-        "While the Git tab is hidden or closed it starts no Changes or History loads or polls, and no new Git UI is mounted."
+        "The new Rust editor feature adapter reports how many open editor entries are dirty from the existing Store snapshot without changing them or the file store.",
+        "Closing the window while terminals or unsaved editors exist prevents the close and emits close-requested carrying both running and unsaved counts.",
+        "The window combines that payload with its live dirty editor tabs and, when neither exists, flushes pending snapshots and exits without a prompt."
       ],
-      "rationale": "Moving Git into a closable and switchable tab must not lose a typed commit message or an in-progress operation when the user visits another tab or closes and reopens the Git tab, and the hidden tab must not keep doing work.",
-      "derivedFrom": "R3",
+      "rationale": "The quit prompt must appear even when no terminal is running but an editor document has unsaved text.",
+      "derivedFrom": "R10",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "Unique valid workspace terminal generated for the chooser. The terminal created from the chooser must pass existing workspace validation and be restored with the same name and shell after restart.",
+      "acceptance": [
+        "A terminal created for a chosen shell has a non-empty unique name of at most 40 characters, cwd \u0027.\u0027, empty command, the chosen shell id and executable true.",
+        "The updated workspace list passes existing core validation and is saved through the existing save_workspaces command before the new terminal is started.",
+        "The saved terminal keeps the chosen shell and workspace-root cwd when the workspace is reloaded."
+      ],
+      "rationale": "The terminal created from the chooser must pass existing workspace validation and be restored with the same name and shell after restart.",
+      "derivedFrom": "R9",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],

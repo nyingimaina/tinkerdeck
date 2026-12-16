@@ -1,0 +1,187 @@
+{
+  "summary": "Revision 2 extends the existing workspace tab model rather than introducing a new one. One per-workspace session recency list (newest first) replaces the kind-grouped strip order: the new pure helpers live in the standard location src/features/terminals/tabRecency.ts and drive TabStrip rendering, close actions and close selection; the old kind-grouped workspaceTabOrder export is removed from src/state/workspaceTabs.ts so no contradictory ordering remains. The existing Radix TabContextMenu gains an optional blank-strip menu (Close all and Reopen Console). A new non-blocking SidePane NewTabChooser in src/features/terminals lists Terminal, Editor, Console, Browser and Git; Ctrl\u002BT joins the shared shortcut registry. Terminal reuses the existing api.listShells data, existing saveWorkspaces and start terminal commands to add a validated TerminalDef to the workspace; Editor reuses editor.newDoc(home)/editor_new_in with the existing snapshot/bin persistence. The first save of an untitled document asks for an extension through a new exported fileKinds known-extension catalog and a pure validator in src/features/editor before pickSavePath receives the name with the extension. The new Rust unsaved-open count lives in src-tauri/src/features/editor as a small adapter over the existing Store::snapshot_entries() (no change to src-tauri/src/editor.rs); a new src-tauri/src/features/window_close module owns the close payload and pure close decision, and the existing window handler in src-tauri/src/lib.rs becomes a thin call into it. The window shows one combined exit prompt listing each unsaved file with Save/Don\u0027t save plus running-terminal warning and Cancel, and exits through the existing quit_app command. Compatibility: old files are touched only where a requirement is wired into existing app state or existing entry points that cannot be replaced without duplicating that state: src/App.tsx owns the live tab strip, menu, shortcut and quit-dialog wiring; src/state/useEditor.ts owns the save flow and snapshot persistence; src/state/useLauncher.ts owns the single close-requested subscription and close state; src/state/fileKinds.ts holds the private extension table the prompt must enumerate; src/state/workspaceTabs.ts exports the superseded kind-grouped order; src-tauri/src/lib.rs is the only place registering the window CloseRequested handler. Before each old file is changed, its current behaviour is frozen by the named characterization tests below (src/App.revision2.characterization.test.tsx, src/state/useEditor.characterization.test.tsx, src/state/useLauncher.characterization.test.tsx, src/state/fileKinds.characterization.test.ts, src/state/workspaceTabs.characterization.test.ts, src-tauri/tests/editor_characterization.rs and src-tauri/tests/close_request_characterization.rs); all other new code goes into standard feature/shared locations and reaches old code through small adapters. The design is bounded: the recency list holds only the open tabs per workspace in session memory and each operation is O(tabs), prompts mount only when open, shells are loaded once per session, and the Rust count scans the small open-editor index without touching disk or spawning work.",
+  "impact": {
+    "touches": [
+      "src/App.tsx (old integration shell, minimal wiring: recency state and activation calls, strip order prop, blank tab menu items, new-tab chooser wiring, new terminal/editor creation, combined exit prompt wiring, browserObscured)",
+      "src/state/workspaceTabs.ts (old model file: remove only the superseded kind-grouped workspaceTabOrder export; keep partitionTabs, selectedWorkspaceTab, selectionAfterClose and globalActiveTab untouched and reused)",
+      "src/features/terminals/TabStrip.tsx and TabStrip.module.css (render tabs in supplied order, blank-strip double-click)",
+      "src/features/terminals/TabContextMenu.tsx and tabMenu.ts (blank-strip menu without selection)",
+      "src/shared/shortcuts.ts (Ctrl\u002BT newTab shortcut)",
+      "src/state/useLauncher.ts and src/api/tauri.ts (close-requested payload running \u002B unsaved)",
+      "src/state/useEditor.ts and src/state/fileKinds.ts (first-save extension prompt state, save result, known extensions exported from the existing table)",
+      "src/features/command-palette/CommandPalette.tsx (combined quit prompt with per-file Save/Don\u0027t save rows)",
+      "src-tauri/src/features/mod.rs (register new editor and window_close feature modules)",
+      "src-tauri/src/lib.rs (old file, thin adapter: close handler calls the new pure decision and adds unsaved count to the emitted payload)",
+      "existing tests pinning kind-grouped order, blank right-click suppression, shortcut count/list and quit prompt"
+    ],
+    "reuses": [
+      "useLauncher.saveWorkspaces, terminal start action, shells loaded once per session through api.listShells (core shells::detect)",
+      "useEditor.newDoc(home) / editor_new_in, snapshot and bin persistence, save/pickSavePath",
+      "SidePane (nonBlocking) and Dialog for the chooser, shell picker, extension prompt and quit prompt",
+      "useWorkspaceGitTab, useBrowserSessions and editorSelection single-selected-tab model",
+      "TabStrip, ZestTabs and the existing Radix TabContextMenu with the tabMenu registry",
+      "partitionTabs, selectedWorkspaceTab and selectionAfterClose in src/state/workspaceTabs.ts (untouched)",
+      "fileKinds DEFS table and existing quit_app command / running-terminal warning",
+      "existing close-requested event flow and existing error banner",
+      "existing Store::snapshot_entries() and public Entry fields in src-tauri/src/editor.rs (used through a small adapter, file unchanged)",
+      "existing Runtime::any_up() and ConfigStore::set_last_running() behaviour behind the close handler"
+    ],
+    "adds": [
+      "src/features/terminals/tabRecency.ts pure recency ordering/pruning helpers with tests (new code in standard location)",
+      "src/features/terminals/NewTabChooser.tsx with module CSS and tests",
+      "src/features/editor/FileExtensionPrompt.tsx with module CSS and tests",
+      "src/features/editor/fileExtension.ts pure extension validation/name helper with tests",
+      "blank-strip item builder in src/features/terminals/tabMenu.ts",
+      "src-tauri/src/features/editor/mod.rs unsaved_open adapter over Store::snapshot_entries() with tests",
+      "src-tauri/src/features/window_close/mod.rs CloseRequested payload and pure close decision with tests",
+      "Rust tests for the unsaved-open count and close decision in src-tauri/tests/editor_unsaved.rs",
+      "characterization tests created before touching old files: src/App.revision2.characterization.test.tsx, src/state/useEditor.characterization.test.tsx, src/state/useLauncher.characterization.test.tsx, src/state/fileKinds.characterization.test.ts, src/state/workspaceTabs.characterization.test.ts, src-tauri/tests/editor_characterization.rs, src-tauri/tests/close_request_characterization.rs"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App*.test.tsx",
+    "src/state/workspaceTabs.ts",
+    "src/state/workspaceTabs.test.ts",
+    "src/state/workspaceTabs.characterization.test.ts",
+    "src/state/useLauncher.ts",
+    "src/state/useLauncher.test.tsx",
+    "src/state/useLauncher.characterization.test.tsx",
+    "src/state/useEditor.ts",
+    "src/state/useEditor.test.tsx",
+    "src/state/useEditor.characterization.test.tsx",
+    "src/state/fileKinds.ts",
+    "src/state/fileKinds.test.ts",
+    "src/state/fileKinds.characterization.test.ts",
+    "src/api/tauri.ts",
+    "src/api/tauri.test.ts",
+    "src/shared/shortcuts.ts",
+    "src/shared/shortcuts.test.ts",
+    "src/features/terminals/TabStrip.tsx",
+    "src/features/terminals/TabStrip.module.css",
+    "src/features/terminals/TabStrip.test.tsx",
+    "src/features/terminals/TabStrip.styles.test.ts",
+    "src/features/terminals/TabContextMenu.tsx",
+    "src/features/terminals/TabContextMenu.test.tsx",
+    "src/features/terminals/tabMenu.ts",
+    "src/features/terminals/tabMenu.test.ts",
+    "src/features/terminals/tabRecency.ts",
+    "src/features/terminals/tabRecency.test.ts",
+    "src/features/terminals/NewTabChooser.tsx",
+    "src/features/terminals/NewTabChooser.module.css",
+    "src/features/terminals/NewTabChooser.test.tsx",
+    "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+    "src/features/editor/fileExtension.ts",
+    "src/features/editor/fileExtension.test.ts",
+    "src/features/editor/FileExtensionPrompt.tsx",
+    "src/features/editor/FileExtensionPrompt.module.css",
+    "src/features/editor/FileExtensionPrompt.test.tsx",
+    "src/features/command-palette/CommandPalette.tsx",
+    "src/features/command-palette/CommandPalette.module.css",
+    "src/features/command-palette/CommandPalette.test.tsx",
+    "src/features/command-palette/CommandPalette.styles.test.ts",
+    "src/features/apps/components.test.tsx",
+    "src-tauri/src/features/mod.rs",
+    "src-tauri/src/features/editor/mod.rs",
+    "src-tauri/src/features/window_close/mod.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/editor_characterization.rs",
+    "src-tauri/tests/editor_unsaved.rs",
+    "src-tauri/tests/close_request_characterization.rs"
+  ],
+  "components": [
+    {
+      "name": "App",
+      "path": "src/App.tsx",
+      "requirements": [
+        "R9",
+        "A3"
+      ]
+    },
+    {
+      "name": "TabRecency",
+      "path": "src/features/terminals/tabRecency.ts",
+      "requirements": []
+    },
+    {
+      "name": "WorkspaceTabsLegacyOrder",
+      "path": "src/state/workspaceTabs.ts",
+      "requirements": []
+    },
+    {
+      "name": "WorkspaceTabsCharacterization",
+      "path": "src/state/workspaceTabs.characterization.test.ts",
+      "requirements": []
+    },
+    {
+      "name": "TabStrip",
+      "path": "src/features/terminals/TabStrip.tsx",
+      "requirements": []
+    },
+    {
+      "name": "TabContextMenu",
+      "path": "src/features/terminals/TabContextMenu.tsx",
+      "requirements": []
+    },
+    {
+      "name": "TabMenuDefinitions",
+      "path": "src/features/terminals/tabMenu.ts",
+      "requirements": []
+    },
+    {
+      "name": "NewTabChooser",
+      "path": "src/features/terminals/NewTabChooser.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "AppShortcuts",
+      "path": "src/shared/shortcuts.ts",
+      "requirements": []
+    },
+    {
+      "name": "EditorSaveAndExtensionPrompt",
+      "path": "src/state/useEditor.ts",
+      "requirements": []
+    },
+    {
+      "name": "EditorStateCharacterization",
+      "path": "src/state/useEditor.characterization.test.tsx",
+      "requirements": []
+    },
+    {
+      "name": "FileExtensionRules",
+      "path": "src/features/editor/fileExtension.ts",
+      "requirements": []
+    },
+    {
+      "name": "FileExtensionPrompt",
+      "path": "src/features/editor/FileExtensionPrompt.tsx",
+      "requirements": []
+    },
+    {
+      "name": "FileKinds",
+      "path": "src/state/fileKinds.ts",
+      "requirements": []
+    }
+  ],
+  "additions": [
+    {
+      "id": "A3",
+      "title": "Unique valid workspace terminal generated for the chooser",
+      "why": "The terminal created from the chooser must pass existing workspace validation and be restored with the same name and shell after restart.",
+      "parent": "R9",
+      "kind": "enabling",
+      "touches": [
+        "data",
+        "tests"
+      ],
+      "acceptance": [
+        "A terminal created for a chosen shell has a non-empty unique name of at most 40 characters, cwd \u0027.\u0027, empty command, the chosen shell id and executable true.",
+        "The updated workspace list passes existing core validation and is saved through the existing save_workspaces command before the new terminal is started.",
+        "The saved terminal keeps the chosen shell and workspace-root cwd when the workspace is reloaded."
+      ]
+    }
+  ]
+}

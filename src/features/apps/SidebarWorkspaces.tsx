@@ -2,8 +2,9 @@ import { memo, type ReactNode } from "react";
 import { isExecutable, rollup, type AppDef, type Rollup, type TermState } from "../../state/model";
 import { StatusDot } from "../terminals/StatusDot";
 import styles from "./Sidebar.module.css";
+import { isCollapsedFold } from "./sidebarFolds";
 
-/** The session-only fold state for one workspace: the group and its Files row. */
+/** The fold state for one workspace: the persisted group fold and the session-only Files row. */
 export interface WorkspaceFold {
   collapsed?: boolean;
   filesMounted?: boolean;
@@ -117,7 +118,7 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
       )}
       {workspaces.map((workspace) => {
         const fold = folds[workspace.id] ?? {};
-        const isCollapsed = !!fold.collapsed;
+        const isCollapsed = isCollapsedFold(fold.collapsed);
         const filesMounted = !!fold.filesMounted;
         const filesOpen = !!fold.filesOpen;
         return (

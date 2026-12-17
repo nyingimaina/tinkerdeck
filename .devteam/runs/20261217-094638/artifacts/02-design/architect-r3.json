@@ -1,0 +1,112 @@
+{
+  "summary": "The change stays entirely in the React window's apps feature: Sidebar derives a memoized recency-then-alphabetical copy of the apps array for the expanded workspace list (reusing the live apps prop from App and AppDef.lastOpened updated by touchWorkspace), treats every missing workspace fold as collapsed consistently in rendering, single toggles, Collapse all and Expand all, and hydrates/persists workspace folds and Home's separate open state from guarded new td.* localStorage keys. Requirement R3 explicitly supersedes the earlier accepted requirement 20261125-202512:A2's no-new-layout-key promise: new td.* keys are written alongside td.sidebarWidth and td.sidebarCollapsed, while td.sidebarCollapsed keeps its existing meaning and behaviour. src/App.explorer.test.tsx is an old-area test file (src outside features/, shared/ and api/), but no production code in it changes: updated requirements R2 and R3 explicitly mandate a test-only update to its assertions that encode the old start-expanded default and the absence of fold/Home storage keys, because no adapter can make an assertion of the contradicted old default pass against the required new default; no characterization of production code applies, and its unrelated assertions stay unchanged. No Rust core, src/api, dependency, permission or CSP change is needed; the collapsed icon rail's own ordering belongs to R5 (revision 2) and is left untouched here. At scale the sort runs O(n log n) once per apps change (not per terminal-state render) on a copied array without mutating config order, storage reads happen once per Sidebar mount and writes are single small localStorage entries only when a persisted fold actually changes (so mount and pane-collapse tests that assert only td.sidebarCollapsed is written keep passing); Home saved expanded seeds homeMounted=true and the explorer window with HOME_EXPLORER_KEY so its panel renders open and still counts as one of the ten explorers.",
+  "impact": {
+    "touches": [
+      "src/features/apps/Sidebar.tsx",
+      "src/features/apps/SidebarWorkspaces.tsx",
+      "src/features/apps/Sidebar.explorer.test.tsx",
+      "src/features/apps/Sidebar.collapse.test.tsx",
+      "src/features/apps/Sidebar.tabs.test.tsx",
+      "src/features/apps/Sidebar.files.test.tsx",
+      "src/features/apps/Sidebar.contextmenu.test.tsx",
+      "src/features/apps/components.test.tsx",
+      "src/App.explorer.test.tsx"
+    ],
+    "reuses": [
+      "AppDef.lastOpened and the existing touchWorkspace updates in src/state/useLauncher.ts (no new recency store or timestamp)",
+      "the existing td.* localStorage convention and guarded read/write pattern from src/features/apps/useSidebarWidth.ts and src/App.tsx (new keys alongside td.sidebarCollapsed, which keeps its meaning)",
+      "SidebarWorkspaces memoized list, WorkspaceFold, Home row/panel rendering and the existing explorer window/one-open-tree logic",
+      "existing chevron, Home toggle and Collapse all controls and their accessible names/expanded/pressed state",
+      "the current apps prop flow from App.tsx into Sidebar (no App.tsx, src/api or Rust change)",
+      "existing old-area compatibility allowance: src/App.explorer.test.tsx receives only the test-only assertion updates R2 and R3 explicitly require, with unrelated assertions untouched"
+    ],
+    "adds": [
+      "src/features/apps/sidebarOrder.ts: pure orderWorkspaces(workspaces) helper (copies and sorts without mutating config order)",
+      "src/features/apps/sidebarFolds.ts: pure fold storage helpers, key constants and effective-collapsed helper with try/catch validation",
+      "new tests src/features/apps/sidebarOrder.test.ts, src/features/apps/sidebarFolds.test.ts, src/features/apps/Sidebar.order.test.tsx and src/features/apps/Sidebar.folds.test.tsx",
+      "localStorage keys td.sidebarFolds (JSON map of workspace id to collapsed boolean) and td.sidebarHomeOpen (\"1\" open / \"0\" collapsed, Home stored separately)"
+    ]
+  },
+  "scope": [
+    "src/features/apps/**",
+    "src/App.explorer.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "SidebarOrderRules",
+      "path": "src/features/apps/sidebarOrder.ts",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "SidebarFoldStorage",
+      "path": "src/features/apps/sidebarFolds.ts",
+      "requirements": ["R2", "R3"]
+    },
+    {
+      "name": "Sidebar",
+      "path": "src/features/apps/Sidebar.tsx",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "SidebarWorkspaces",
+      "path": "src/features/apps/SidebarWorkspaces.tsx",
+      "requirements": ["R2", "R3"]
+    },
+    {
+      "name": "SidebarOrderTests",
+      "path": "src/features/apps/sidebarOrder.test.ts",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "SidebarFoldStorageTests",
+      "path": "src/features/apps/sidebarFolds.test.ts",
+      "requirements": ["R2", "R3"]
+    },
+    {
+      "name": "SidebarOrderUiTests",
+      "path": "src/features/apps/Sidebar.order.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "SidebarFoldUiTests",
+      "path": "src/features/apps/Sidebar.folds.test.tsx",
+      "requirements": ["R2", "R3"]
+    },
+    {
+      "name": "SidebarExplorerTests",
+      "path": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "SidebarCollapseTests",
+      "path": "src/features/apps/Sidebar.collapse.test.tsx",
+      "requirements": ["R2", "R3"]
+    },
+    {
+      "name": "SidebarTabsTests",
+      "path": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "SidebarFilesTests",
+      "path": "src/features/apps/Sidebar.files.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "SidebarContextMenuTests",
+      "path": "src/features/apps/Sidebar.contextmenu.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "SidebarComponentsTests",
+      "path": "src/features/apps/components.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "AppExplorerTests",
+      "path": "src/App.explorer.test.tsx",
+      "requirements": ["R2", "R3"]
+    }
+  ],
+  "additions": []
+}

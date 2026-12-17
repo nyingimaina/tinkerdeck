@@ -127,6 +127,8 @@ async function openEditor() {
 // Each workspace's Files row mounts its own explorer on first expand (R2, R3). Scoping the region
 // through the row's aria-controls keeps two open rows from making the query ambiguous.
 async function showFiles(workspace = "Qonsol") {
+  const expand = screen.queryByRole("button", { name: `Expand ${workspace}` });
+  if (expand) await userEvent.click(expand);
   const row = await screen.findByRole("button", { name: `Files for ${workspace}` });
   if (row.getAttribute("aria-expanded") !== "true") await userEvent.click(row);
   const panel = document.getElementById(row.getAttribute("aria-controls") ?? "");
@@ -404,6 +406,7 @@ describe("each workspace's Files row (R2, R3)", () => {
     });
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
+    await userEvent.click(screen.getByRole("button", { name: "Expand pdfer" }));
 
     const files = await showFiles("Qonsol");
     await waitFor(() => expect(within(files).getByText(/can.t be read/)).toBeInTheDocument());
@@ -570,6 +573,7 @@ describe("the single sidebar pane in the whole window", () => {
   it("R1: the expanded sidebar still lists the Home row, every app and terminal with a roll-up dot", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
 
     const nav = within(screen.getByRole("navigation", { name: "Workspaces" }));
     expect(nav.getByRole("button", { name: /Home/ })).toBeInTheDocument();
@@ -1078,22 +1082,24 @@ describe("the bottom Home row in the whole window (R6, R7, R8, R9, A1, A2)", () 
     expect(h.ex.home).toHaveBeenCalledTimes(1);
   });
 
-  it("R9: a reload opens with the Home row collapsed and reads no Home folder", async () => {
+  it("R3: a reload restores the Home row's saved expanded state with its panel open", async () => {
     h.ex.home.mockResolvedValue("C:\\Users\\me");
     h.ex.list.mockImplementation(async (path: string) => listing(path, []));
     const first = render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await showHome();
     await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
+    expect(localStorage.getItem("td.sidebarHomeOpen")).toBe("1");
     first.unmount();
 
     h.ex.list.mockClear();
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    expect(screen.getByRole("button", { name: "Show home files" })).toHaveAttribute("aria-expanded", "false");
-    expect(document.getElementById(homePanelId)).toBeNull();
-    expect(h.ex.list).not.toHaveBeenCalled();
-    expect(Object.keys(localStorage).filter((key) => /fold|home/i.test(key))).toEqual([]);
+    expect(screen.getByRole("button", { name: "Hide home files" })).toHaveAttribute("aria-expanded", "true");
+    const panel = document.getElementById(homePanelId);
+    expect(panel).not.toBeNull();
+    expect(panel).not.toHaveAttribute("hidden");
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith("C:\\Users\\me", false));
   });
 });
 

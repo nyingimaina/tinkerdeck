@@ -1,0 +1,21 @@
+{
+  "summary": "The design's new td.sidebarFolds and td.sidebarHomeOpen keys contradict an earlier accepted requirement (20261125-202512:A2) that the only persisted sidebar layout value is td.sidebarCollapsed, and it pulls an old-area test file into scope with no stated reason.",
+  "conflicts": [
+    {
+      "requirement": "R3",
+      "against": "20261125-202512:A2",
+      "kind": "regression",
+      "owner": "requirements",
+      "why": "R3 requires persisting each workspace fold and Home's fold in localStorage, and the design adds two new localStorage keys (td.sidebarFolds, td.sidebarHomeOpen); the earlier accepted requirement A2 states that no new layout key is written and the only saved layout value is td.sidebarCollapsed, which this design makes untrue.",
+      "evidence": "R3: 'Each workspace group\u2019s collapsed/expanded state, keyed by workspace id, and Home\u2019s collapsed/expanded state, stored separately, are persisted in local storage using the existing td.* sidebar-preference convention and restored when the app starts.' Design additions: 'localStorage keys td.sidebarFolds (JSON map of workspace id to collapsed boolean) and td.sidebarHomeOpen (\"1\" open / \"0\" collapsed, Home stored separately)'. 20261125-202512:A2: 'Done when: No new layout key or per-app layout field is written; the only saved layout value is the existing td.sidebarCollapsed flag.'"
+    },
+    {
+      "requirement": "R2",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design's scope and impact.touches include src/App.explorer.test.tsx, which the compatibility section places in the old area (src outside features/, shared/ and api/), and the design nowhere states why the requirement cannot be met by new code plus an adapter or which characterization tests freeze its old behaviour first.",
+      "evidence": "Design scope: 'src/App.explorer.test.tsx'; impact.touches includes 'src/App.explorer.test.tsx'. Compatibility layer: 'Everything in src outside features/, shared/ and api/ that is not already in the standard\u2019s shape' is old; 'Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).' The design gives no reason for touching this old-area file."
+    }
+  ]
+}

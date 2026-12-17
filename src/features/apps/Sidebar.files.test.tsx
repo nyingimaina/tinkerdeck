@@ -77,6 +77,7 @@ const renderFiles = () =>
   );
 
 beforeEach(() => {
+  localStorage.clear();
   for (const fn of Object.values(api)) fn.mockReset();
   tauri.pickFolder.mockReset();
   api.drives.mockResolvedValue([]);
@@ -90,6 +91,7 @@ beforeEach(() => {
 describe("the Files tree behind a sidebar row (R1)", () => {
   it("R1: expanding a workspace Files row shows one of its files and reads that folder exactly once", async () => {
     renderFiles();
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
     await userEvent.click(filesRow("Qonsol"));
     await flush();
 
@@ -120,6 +122,7 @@ describe("the Files tree's states on first expand (R3)", () => {
     );
 
     renderFiles();
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
     await userEvent.click(filesRow("Qonsol"));
 
     const panel = document.getElementById(filesPanelId("a1")) as HTMLElement;
@@ -139,6 +142,7 @@ describe("the Files tree's states on first expand (R3)", () => {
     });
 
     renderFiles();
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
     await userEvent.click(filesRow("Qonsol"));
     await flush();
 

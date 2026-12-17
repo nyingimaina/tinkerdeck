@@ -147,6 +147,10 @@ async function openWorkspace(name = "Qonsol") {
   await screen.findByRole("button", { name: `Edit ${name}` });
 }
 
+async function expandWorkspace(name = "Qonsol") {
+  await userEvent.click(within(tree()).getByRole("button", { name: `Expand ${name}` }));
+}
+
 const tab = (name: string | RegExp) => screen.getByRole("tab", { name });
 const tabNode = (value: string) =>
   document.querySelector<HTMLElement>(`[role="tab"][data-value="${value}"]`);
@@ -684,6 +688,7 @@ describe("tab context menus (R3, R4, A1, A3)", () => {
     ];
     render(<App />);
     await openWorkspace();
+    await expandWorkspace();
     expect(treeTerminal("api")).toBeInTheDocument();
     expect(treeTerminal("worker")).toBeInTheDocument();
     expect(treeDot("api")).toHaveAttribute("data-kind", "green");
@@ -706,6 +711,7 @@ describe("tab context menus (R3, R4, A1, A3)", () => {
     ];
     render(<App />);
     await openWorkspace();
+    await expandWorkspace();
     const host = await screen.findByTestId("host-t1");
     const instance = host.dataset.instance;
     await userEvent.click(screen.getByRole("button", { name: "Close api" }));
@@ -759,6 +765,7 @@ describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
     ];
     render(<App />);
     await openWorkspace();
+    await expandWorkspace();
     const host = await screen.findByTestId("host-t1");
     const instance = host.dataset.instance;
 
@@ -790,6 +797,7 @@ describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
     });
     render(<App />);
     await openWorkspace();
+    await expandWorkspace();
     expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
 
     await userEvent.click(screen.getByRole("button", { name: "Close api" }));
@@ -831,6 +839,7 @@ describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
     ];
     render(<App />);
     await openWorkspace();
+    await expandWorkspace();
     for (const name of ["run", "start", "stop", "halt", "fail"]) {
       expect(treeTerminal(name)).toBeInTheDocument();
     }
@@ -857,6 +866,7 @@ describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
   it("R6: reopening a closed stopped terminal shows it stopped in the tree and strip without starting it", async () => {
     render(<App />);
     await openWorkspace();
+    await expandWorkspace();
     await userEvent.click(screen.getByRole("button", { name: "Close worker" }));
     expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
     expect(treeDot("worker")).toHaveAttribute("data-kind", "grey");
@@ -908,6 +918,7 @@ describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
     });
     render(<App />);
     await openWorkspace("Qonsol");
+    await expandWorkspace();
     await userEvent.click(screen.getByRole("button", { name: "Close api" }));
     await userEvent.click(screen.getByRole("button", { name: "Close worker" }));
     expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
@@ -939,6 +950,7 @@ describe("No tabs open note and Reopen Console from the shared menu (R7, R8)", (
     h.states = [{ terminalId: "t1", state: { kind: "running" } }];
     render(<App />);
     await openWorkspace();
+    await expandWorkspace();
     expect(await screen.findByRole("tab", { name: /a\.txt/ })).toBeInTheDocument();
     const terminalHost = await screen.findByTestId("host-t1");
     const terminalInstance = terminalHost.dataset.instance;
@@ -1180,6 +1192,7 @@ describe("No tabs open note and Reopen Console from the shared menu (R7, R8)", (
     ];
     render(<App />);
     await openWorkspace();
+    await expandWorkspace();
     const terminalHost = await screen.findByTestId("host-t1");
     const terminalInstance = terminalHost.dataset.instance;
     await userEvent.click(tab(/Console/));

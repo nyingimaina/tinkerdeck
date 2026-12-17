@@ -1,0 +1,12 @@
+{
+  "option": "side-with-implementation",
+  "reason": "The failed check did not fail on anything this work changed: the recorded failures were compilers crashing out of memory while building the Rust code, and the only real Rust test failure is an old version-number assertion that was already wrong before this change and lives in a file outside this work. Sending it back to the developer cannot fix either problem, and the feature's earlier decision already relaxed this check, so the finding is closed.",
+  "reversible": true,
+  "undo": "No app code is changed by this decision; if the Rust test check is needed later, reopen CHK-tauri-rust-tests and have the stale 3.4.0 expectation in src-tauri/tests/browser.rs:640-651 updated to 3.5.0 and the check run with lower build parallelism.",
+  "evidence": [
+    "Decision 20261130-085504 accepted CHK-tauri-rust-tests as a wasted check, and 20261202-161453 accepted it again; the feature's plan decision 20261217-062948 chose to relax tauri-rust-tests for this feature",
+    "git diff touches no file under src-tauri/; the check's own failure tails are rustc compile crashes and std::alloc::rust_oom, not failing test assertions",
+    "src-tauri/Cargo.toml:3 and package.json are version 3.5.0 on base commit c2ce6ae ('Tinkerdeck 3.5.0'), while src-tauri/tests/browser.rs:640-651 still expects 3.4.0, so that stale assertion predates this change and is in an out-of-scope file",
+    "Earlier arbitration 20261216-064301 (and 20261126-075013) sided with the implementation for pre-existing out-of-scope Rust test failures"
+  ]
+}

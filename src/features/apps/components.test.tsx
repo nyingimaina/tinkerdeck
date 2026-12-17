@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { themeVars } from "../../themes/apply";
 import { BUILTIN_THEMES } from "../../themes/builtin";
 import { contrast } from "../../themes/colors";
@@ -28,6 +28,8 @@ vi.mock("../../api/tauri", () => ({
 const T = (id: string, name: string) => ({ id, name, cwd: ".", command: "", env: {} });
 const app: AppDef = { id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "db"), T("t2", "api"), T("t3", "web")] };
 const st = (kind: TermState["kind"], extra: object = {}) => ({ kind, ...extra }) as TermState;
+
+beforeEach(() => localStorage.clear());
 
 describe("StatusDot", () => {
   it("is not colour-only: exposes a label, a tick for success and a hollow ring for detached", () => {
@@ -63,6 +65,7 @@ describe("Sidebar", () => {
       />,
     );
     expect(screen.getByRole("img", { name: "Workspace status: green" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
     await userEvent.click(screen.getByRole("button", { name: /api/ }));
     expect(onSelectTerminal).toHaveBeenCalledWith("a1", "t2");
   });
@@ -71,6 +74,9 @@ describe("Sidebar", () => {
     render(
       <Sidebar apps={[app]} selectedAppId="a1" selectedTerminalId="t1" stateOf={() => st("stopped")} onSelectApp={vi.fn()} onSelectTerminal={vi.fn()} />,
     );
+    expect(screen.queryByRole("button", { name: /api/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
+    expect(screen.getByRole("button", { name: /api/ })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Collapse Qonsol" }));
     expect(screen.queryByRole("button", { name: /api/ })).toBeNull();
   });

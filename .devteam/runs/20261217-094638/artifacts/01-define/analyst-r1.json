@@ -1,0 +1,78 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "When the sidebar is collapsed to the narrow icon rail, should the workspace icons use the same most-recent-first-then-alphabetical order as the expanded workspace list, or stay in the order workspaces are stored in the config?",
+    "why": "The rail draws its own workspace buttons from the config list, so the answer decides whether those icons follow the new ordering and need tests for it, or keep their current order. The expanded list's recency-then-alphabetical ordering, default-collapsed groups, and saved fold state are already settled.",
+    "topic": "states",
+    "options": [
+      {
+        "label": "Match the expanded list — three most recent first, then alphabetical",
+        "consequence": "The rail's workspace icons follow the same recency-then-alphabetical order as the expanded list, with Home still first, so icons do not jump when the sidebar is collapsed or expanded.",
+        "recommended": true
+      },
+      {
+        "label": "Keep config order in the rail",
+        "consequence": "Only the expanded workspace list changes order; the collapsed rail's workspace icons stay in the order workspaces are stored in the config."
+      }
+    ]
+  },
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "Tinkerdeck is a single-user desktop app; the person at the keyboard is the only user of the side pane and its saved fold state."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "The request settles the data: reuse existing AppDef.lastOpened timestamps for recency, persist each workspace group's collapsed/expanded boolean keyed by workspace id and Home's boolean separately using the existing td.* localStorage convention, and keep Files-row/mounted-panel state session-only."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "A local display preference on the user's own machine; no access rules, ownership, or sharing are involved."
+    },
+    {
+      "topic": "validation",
+      "status": "not-applicable",
+      "note": "No user-entered values are added; missing, malformed, or unreadable stored fold state falls back to collapsed as the request specifies."
+    },
+    {
+      "topic": "states",
+      "status": "open",
+      "note": "Default-collapsed groups and Home, and persistence of each fold across app restarts, are settled by the request. Only the collapsed icon rail's workspace order is still open, and the question above asks it."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "Ordering and fold state do not create records or accept submissions."
+    },
+    {
+      "topic": "volume",
+      "status": "assumed",
+      "note": "A user has at most about 500 workspaces (the existing workspace list is written to cope with roughly 500 rows), so ordering and rendering must stay quick at that size."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "No deletion or recovery behaviour is introduced by this feature."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "Only workspace display state and existing last-opened timestamps are involved; no personal or sensitive data is added."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "The sidebar keeps its existing accessible controls (text labels/names, aria-expanded, aria-pressed, keyboard operation) and updates ordering and folds promptly at the expected workspace count."
+    }
+  ],
+  "assumptions": [
+    "Tinkerdeck is a single-user desktop app; the person at the keyboard is the only user of the side pane and its saved fold state.",
+    "A user has at most about 500 workspaces (the existing workspace list is written to cope with roughly 500 rows), so ordering and rendering must stay quick at that size.",
+    "The sidebar keeps its existing accessible controls (text labels/names, aria-expanded, aria-pressed, keyboard operation) and updates ordering and folds promptly at the expected workspace count."
+  ]
+}

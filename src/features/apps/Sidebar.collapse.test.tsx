@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "./Sidebar";
 import { homePanelId } from "./SidebarWorkspaces";
 import type { AppDef, TermState } from "../../state/model";
@@ -21,6 +21,8 @@ const setup = (collapsed: boolean) => {
   return h;
 };
 
+beforeEach(() => localStorage.clear());
+
 describe("collapsible left pane", () => {
   it("expanded: shows names and a collapse button", async () => {
     const h = setup(false);
@@ -30,8 +32,9 @@ describe("collapsible left pane", () => {
     expect(h.onTogglePane).toHaveBeenCalled();
   });
 
-  it("A2: expanded keeps the Home row and app rows in the single pane, with no tab strip", () => {
+  it("A2: expanded keeps the Home row and app rows in the single pane, with no tab strip", async () => {
     setup(false);
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
     expect(screen.getByRole("button", { name: /Home/ })).toBeInTheDocument();
@@ -79,6 +82,8 @@ describe("collapsible left pane", () => {
       );
     }
     render(<Harness />);
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
+    expect(screen.getByText("api")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Collapse Qonsol" }));
     expect(screen.queryByText("api")).toBeNull();
 
@@ -110,6 +115,7 @@ describe("collapsible left pane", () => {
       );
     }
     render(<Harness />);
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
     await userEvent.click(screen.getByRole("button", { name: "Files for Qonsol" }));
     expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "true");
 

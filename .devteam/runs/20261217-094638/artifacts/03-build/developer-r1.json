@@ -1,0 +1,43 @@
+{
+  "summary": "Implemented R1-R3 in the side pane: added pure sidebarOrder.orderWorkspaces (three most recent by lastOpened newest-first with alphabetical tie-breaks, then remainder alphabetically; non-mutating; memoized in Sidebar) and sidebarFolds storage helpers (td.sidebarFolds keyed by workspace id, td.sidebarHomeOpen separately, defensive read/write falling back to collapsed). Sidebar now starts all groups and Home collapsed, treats missing folds as collapsed everywhere including Collapse all, persists workspace/Home fold changes (individual toggles, Collapse all/Expand all, Home closed by Files row), restores Home expanded with its panel mounted open, and keeps Files-row/explorer state session-only. Updated affected assertions in the existing sidebar test files and src/App.explorer.test.tsx (including expanding workspace groups before using Files rows and the App-level fold/Home storage assertions). Lint and build pass; all changed/new test files pass. Full suite still has two out-of-scope test files assuming the old start-expanded default (see scope kickback) and an unrelated pre-existing App.version.test.tsx version-string failure (expects 3.4.0 while package is 3.5.0).",
+  "tests": [
+    { "name": "R1: lists the three most recently used workspaces newest first, then the rest alphabetically", "file": "src/features/apps/sidebarOrder.test.ts", "requirements": ["R1"] },
+    { "name": "R1: workspaces without a lastOpened value stay in the alphabetical remainder even when fewer than three are used", "file": "src/features/apps/sidebarOrder.test.ts", "requirements": ["R1"] },
+    { "name": "R1: equal lastOpened values are ordered alphabetically, including the top-three boundary", "file": "src/features/apps/sidebarOrder.test.ts", "requirements": ["R1"] },
+    { "name": "R1: a recency update moves the workspace without dropping or duplicating it, including across the boundary", "file": "src/features/apps/sidebarOrder.test.ts", "requirements": ["R1"] },
+    { "name": "R1: ordering returns a copy and never mutates the configuration's stored workspace array", "file": "src/features/apps/sidebarOrder.test.ts", "requirements": ["R1"] },
+    { "name": "R1: orders 500 workspaces promptly", "file": "src/features/apps/sidebarOrder.test.ts", "requirements": ["R1"] },
+    { "name": "R2: missing fold state is collapsed just like an explicitly saved collapsed state", "file": "src/features/apps/sidebarFolds.test.ts", "requirements": ["R2"] },
+    { "name": "R3: workspace folds round-trip keyed by workspace id under a td.* key", "file": "src/features/apps/sidebarFolds.test.ts", "requirements": ["R3"] },
+    { "name": "R3: Home's open state is stored separately under a td.* key", "file": "src/features/apps/sidebarFolds.test.ts", "requirements": ["R3"] },
+    { "name": "R3: malformed or wrong-type stored workspace folds fall back to no saved state", "file": "src/features/apps/sidebarFolds.test.ts", "requirements": ["R3"] },
+    { "name": "R3: malformed or wrong-type Home state falls back to collapsed", "file": "src/features/apps/sidebarFolds.test.ts", "requirements": ["R3"] },
+    { "name": "R3: unreadable storage never throws and falls back to collapsed", "file": "src/features/apps/sidebarFolds.test.ts", "requirements": ["R3"] },
+    { "name": "R1: shows the three most recent workspaces first, then the alphabetical remainder, updating on recency change", "file": "src/features/apps/Sidebar.order.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: 500 workspaces render in recency-then-alphabetical order and reorder after a recency change", "file": "src/features/apps/Sidebar.order.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: re-rendering for an unrelated change does not sort the unchanged workspaces again", "file": "src/features/apps/Sidebar.order.test.tsx", "requirements": ["R1"] },
+    { "name": "R2: on first open every workspace and Home are collapsed and Collapse all reports active", "file": "src/features/apps/Sidebar.folds.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: an explicitly saved collapsed workspace reads the same as one with no saved entry", "file": "src/features/apps/Sidebar.folds.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: activating Collapse all while default-collapsed expands every group and leaves Home alone", "file": "src/features/apps/Sidebar.folds.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: a workspace added later without saved state starts collapsed and leaves existing groups alone", "file": "src/features/apps/Sidebar.folds.test.tsx", "requirements": ["R2"] },
+    { "name": "R2/R3: chevrons, Home and Collapse all are operable by keyboard with matching state", "file": "src/features/apps/Sidebar.folds.test.tsx", "requirements": ["R2", "R3"] },
+    { "name": "R3: an expanded workspace survives restart with its Files row closed and no explorer loaded", "file": "src/features/apps/Sidebar.folds.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: a collapsed workspace survives restart, and only toggled groups are restored", "file": "src/features/apps/Sidebar.folds.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: Collapse all and Expand all changes are saved and restored like individual toggles", "file": "src/features/apps/Sidebar.folds.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: Home's saved expanded state renders its panel open after restart, independent of workspaces", "file": "src/features/apps/Sidebar.folds.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: workspace folds and Home's fold stay independent across restart", "file": "src/features/apps/Sidebar.folds.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: closing Home by opening a Files row is saved, while the Files row itself is session-only", "file": "src/features/apps/Sidebar.folds.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: malformed or wrong-type stored values fall back to collapsed without crashing", "file": "src/features/apps/Sidebar.folds.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: unreadable storage falls back to collapsed and still renders the side pane", "file": "src/features/apps/Sidebar.folds.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: a saved fold for a workspace no longer in the configuration is ignored", "file": "src/features/apps/Sidebar.folds.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: td.sidebarCollapsed keeps its own value and is not repurposed for fold state", "file": "src/features/apps/Sidebar.folds.test.tsx", "requirements": ["R3"] }
+  ],
+  "kickbacks": [
+    {
+      "type": "scope",
+      "files": ["src/App.tabs.test.tsx", "src/App.workspaceMenus.characterization.test.tsx"],
+      "cites": ["R2"],
+      "reason": "R2 requires workspace groups to start collapsed, so sidebar terminal rows are no longer rendered until a group is expanded; both old-area test files still click sidebar terminal rows directly without expanding the group first (App.tabs.test.tsx:154 treeTerminal, App.workspaceMenus.characterization.test.tsx:212), so they need the same test-only expand-group-first update that the design allowed for src/App.explorer.test.tsx, but those files are outside the declared scope of src/features/apps/** and src/App.explorer.test.tsx."
+    }
+  ]
+}

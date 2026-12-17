@@ -209,6 +209,7 @@ describe("App workspace wiring characterization (A6)", () => {
 
     await openFromHome("Qonsol");
     await screen.findByRole("button", { name: "Edit Qonsol" });
+    await userEvent.click(within(nav()).getByRole("button", { name: "Expand Qonsol" }));
     await userEvent.click(within(nav()).getByRole("button", { name: /^Stopped web$/ }));
     await waitFor(() => expect(screen.getByTestId("host-t2").dataset.visible).toBe("true"));
     expect(screen.getByRole("tab", { name: /web/ })).toHaveAttribute("aria-selected", "true");
@@ -253,6 +254,44 @@ describe("App workspace wiring characterization (A6)", () => {
     await screen.findByRole("button", { name: "Edit Qonsol" });
     await userEvent.click(await screen.findByRole("tab", { name: /notes\.md/ }));
     expect(await screen.findByTestId("surface")).toHaveTextContent("# notes");
+  });
+});
+
+const recencyApps = (): ConfigView["config"]["apps"] => [
+  { id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api")] },
+  { id: "a2", name: "Beta", root: "E:\\b", terminals: [], lastOpened: 500 },
+  { id: "a3", name: "Gamma", root: "E:\\g", terminals: [], lastOpened: 300 },
+  { id: "a4", name: "Delta", root: "E:\\d", terminals: [], lastOpened: 200 },
+];
+
+const displayedOrder = () =>
+  Array.from(document.querySelectorAll<HTMLElement>("[data-workspace-id]")).map((row) => row.dataset.workspaceId);
+
+describe("App sidebar recency order (R1)", () => {
+  it("R1: opening a workspace from the sidebar updates its recency and immediately moves it into the recent block", async () => {
+    h.view = view(recencyApps());
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    expect(displayedOrder()).toEqual(["a2", "a3", "a4", "a1"]);
+
+    await userEvent.click(within(nav()).getByRole("button", { name: /^Qonsol/ }));
+    expect(h.api.touchWorkspace).toHaveBeenCalledWith("a1");
+    expect(displayedOrder()).toEqual(["a1", "a2", "a3", "a4"]);
+    expect(new Set(displayedOrder()).size).toBe(4);
+    await screen.findByRole("button", { name: "Edit Qonsol" });
+  });
+
+  it("R1: selecting a sidebar terminal updates its workspace recency and immediately moves the group first", async () => {
+    h.view = view(recencyApps());
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    expect(displayedOrder()).toEqual(["a2", "a3", "a4", "a1"]);
+
+    await userEvent.click(within(nav()).getByRole("button", { name: "Expand Qonsol" }));
+    await userEvent.click(within(nav()).getByRole("button", { name: /Stopped api$/ }));
+    expect(h.api.touchWorkspace).toHaveBeenCalledWith("a1");
+    expect(displayedOrder()).toEqual(["a1", "a2", "a3", "a4"]);
+    expect(new Set(displayedOrder()).size).toBe(4);
   });
 });
 

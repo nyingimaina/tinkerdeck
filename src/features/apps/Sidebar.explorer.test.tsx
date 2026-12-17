@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useRef, useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { Sidebar } from "./Sidebar";
 import { filesPanelId, homePanelId } from "./SidebarWorkspaces";
@@ -48,10 +48,21 @@ const renderSidebar = (props: Props = {}, list = apps) => {
 
 const filesRow = (name: string) => screen.getByRole("button", { name: `Files for ${name}` });
 const panel = (id: string) => document.getElementById(filesPanelId(id)) as HTMLElement;
+const expandWorkspace = async (name: string) => {
+  const expand = screen.queryByRole("button", { name: `Expand ${name}` });
+  if (expand) await userEvent.click(expand);
+};
+const expandAllWorkspaces = async () => {
+  const all = screen.getByRole("button", { name: "Collapse all" });
+  if (all.getAttribute("aria-pressed") === "true") await userEvent.click(all);
+};
+
+beforeEach(() => localStorage.clear());
 
 describe("the single sidebar pane (R1)", () => {
-  it("R1: the expanded pane has no Workspaces | Files tab strip and shows the workspace list directly", () => {
+  it("R1: the expanded pane has no Workspaces | Files tab strip and shows the workspace list directly", async () => {
     renderSidebar();
+    await expandWorkspace("Qonsol");
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
     expect(screen.queryByRole("tabpanel")).toBeNull();
@@ -84,20 +95,23 @@ describe("the single sidebar pane (R1)", () => {
 });
 
 describe("one Files row per workspace (R2)", () => {
-  it("R2: each workspace shows exactly one Files row below its terminals", () => {
+  it("R2: each workspace shows exactly one Files row below its terminals", async () => {
     renderSidebar();
+    await expandAllWorkspaces();
     expect(screen.getAllByRole("button", { name: /^Files for / })).toHaveLength(2);
     expect(filesRow("Qonsol")).toHaveAttribute("aria-controls", filesPanelId("a1"));
     expect(filesRow("pdfer")).toHaveAttribute("aria-controls", filesPanelId("a2"));
   });
 
-  it("R2: a workspace with no terminals still shows its Files row", () => {
+  it("R2: a workspace with no terminals still shows its Files row", async () => {
     renderSidebar({}, [{ id: "a1", name: "Qonsol", root: "E:\\q", terminals: [] }]);
+    await expandWorkspace("Qonsol");
     expect(filesRow("Qonsol")).toBeInTheDocument();
   });
 
   it("R2: expanding one workspace's row reveals only that workspace's explorer", async () => {
     const h = renderSidebar();
+    await expandAllWorkspaces();
     await userEvent.click(filesRow("Qonsol"));
 
     expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "true");
@@ -109,6 +123,7 @@ describe("one Files row per workspace (R2)", () => {
 
   it("R2: expanding another workspace's row closes the first but keeps its explorer", async () => {
     renderSidebar();
+    await expandAllWorkspaces();
     await userEvent.click(filesRow("Qonsol"));
     await userEvent.click(filesRow("pdfer"));
     expect(within(panel("a1")).getByText("tree a1")).toBeInTheDocument();
@@ -119,6 +134,7 @@ describe("one Files row per workspace (R2)", () => {
 
   it("R2: expanding Files never selects a workspace, a terminal or Home", async () => {
     const h = renderSidebar();
+    await expandWorkspace("Qonsol");
     await userEvent.click(filesRow("Qonsol"));
     expect(h.onSelectApp).not.toHaveBeenCalled();
     expect(h.onSelectTerminal).not.toHaveBeenCalled();
@@ -127,8 +143,9 @@ describe("one Files row per workspace (R2)", () => {
 });
 
 describe("a workspace's Files row starts collapsed (R3)", () => {
-  it("R3: every row starts collapsed and no explorer is created", () => {
+  it("R3: every row starts collapsed and no explorer is created", async () => {
     const h = renderSidebar();
+    await expandAllWorkspaces();
     expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "false");
     expect(filesRow("pdfer")).toHaveAttribute("aria-expanded", "false");
     expect(h.mounts).toEqual({});
@@ -137,6 +154,7 @@ describe("a workspace's Files row starts collapsed (R3)", () => {
 
   it("R3: the explorer is created on first expand and kept, hidden, when the row is closed", async () => {
     const h = renderSidebar();
+    await expandWorkspace("Qonsol");
     await userEvent.click(filesRow("Qonsol"));
     expect(h.mounts.a1).toBe(1);
     expect(panel("a1")).not.toHaveAttribute("hidden");
@@ -152,13 +170,15 @@ describe("a workspace's Files row starts collapsed (R3)", () => {
     expect(h.mounts.a1).toBe(1);
   });
 
-  it("R3: a workspace with no files still shows the collapsed Files row", () => {
+  it("R3: a workspace with no files still shows the collapsed Files row", async () => {
     renderSidebar({}, [{ id: "a1", name: "Qonsol", root: "E:\\q", terminals: [] }]);
+    await expandWorkspace("Qonsol");
     expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "false");
   });
 
   it("R3: collapsing an open row keeps the explorer rooted at the same workspace", async () => {
     renderSidebar();
+    await expandWorkspace("Qonsol");
     await userEvent.click(filesRow("Qonsol"));
     expect(panel("a1").querySelector("[data-active]")).toHaveAttribute("data-active", "true");
     await userEvent.click(filesRow("Qonsol"));
@@ -192,12 +212,13 @@ describe("the Collapse all toggle (R4)", () => {
   it("R4: it is a single control with an accessible name that reports whether all are collapsed", () => {
     renderSidebar();
     const all = screen.getByRole("button", { name: "Collapse all" });
-    expect(all).toHaveAttribute("aria-pressed", "false");
+    expect(all).toHaveAttribute("aria-pressed", "true");
     expect(screen.getAllByRole("button", { name: "Collapse all" })).toHaveLength(1);
   });
 
   it("R4: one activation collapses every workspace and closes every open Files row", async () => {
     renderSidebar();
+    await expandWorkspace("Qonsol");
     await userEvent.click(filesRow("Qonsol"));
     await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
 
@@ -209,6 +230,7 @@ describe("the Collapse all toggle (R4)", () => {
 
   it("R4: a second activation expands every workspace and reopens only rows that were mounted", async () => {
     const h = renderSidebar();
+    await expandWorkspace("Qonsol");
     await userEvent.click(filesRow("Qonsol"));
     await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
     await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
@@ -222,10 +244,10 @@ describe("the Collapse all toggle (R4)", () => {
 
   it("R4: activating it when everything is already collapsed expands everything again", async () => {
     renderSidebar();
-    await userEvent.click(screen.getByRole("button", { name: "Collapse Qonsol" }));
-    await userEvent.click(screen.getByRole("button", { name: "Collapse pdfer" }));
     const all = screen.getByRole("button", { name: "Collapse all" });
     expect(all).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("api")).toBeNull();
+    expect(screen.queryByText("web")).toBeNull();
 
     await userEvent.click(all);
     expect(all).toHaveAttribute("aria-pressed", "false");
@@ -251,6 +273,8 @@ describe("the Collapse all toggle (R4)", () => {
     renderSidebar({}, many);
 
     await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(screen.getByText("term 39")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
     expect(screen.queryByText("term 39")).toBeNull();
     expect(screen.getAllByRole("button", { name: /^Expand App / })).toHaveLength(40);
     expect(screen.getByRole("button", { name: "Collapse all" })).toHaveAttribute("aria-pressed", "true");
@@ -258,6 +282,7 @@ describe("the Collapse all toggle (R4)", () => {
 
   it("R4: expanding a workspace after Collapse all leaves its Files row collapsed", async () => {
     renderSidebar();
+    await expandWorkspace("Qonsol");
     await userEvent.click(filesRow("Qonsol"));
     await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
 
@@ -279,6 +304,7 @@ describe("the existing pane behaviour is unchanged (A2)", () => {
 
   it("A2: a folded workspace and its Files row survive a pane collapse and expand", async () => {
     render(<Pane />);
+    await expandWorkspace("Qonsol");
     await userEvent.click(filesRow("Qonsol"));
     await userEvent.click(screen.getByRole("button", { name: "Collapse Qonsol" }));
     expect(screen.queryByText("api")).toBeNull();
@@ -312,6 +338,7 @@ describe("the ten-explorer window (R12)", () => {
   it("R12: expanding an eleventh Files explorer unloads the least recently used one and collapses its row", async () => {
     const list = makeApps(11);
     const h = renderSidebar({}, list);
+    await expandAllWorkspaces();
     for (let i = 0; i < 10; i++) await userEvent.click(filesRow(`App ${i}`));
     expect(h.mounts.a0).toBe(1);
     expect(list.filter((a) => isOpen(a.id))).toHaveLength(1);
@@ -331,6 +358,7 @@ describe("the ten-explorer window (R12)", () => {
   it("R12: re-opening a row after it was unloaded counts as the most recent use and evicts the next least recently used", async () => {
     const list = makeApps(11);
     const h = renderSidebar({}, list);
+    await expandAllWorkspaces();
     for (let i = 0; i < 11; i++) await userEvent.click(filesRow(`App ${i}`));
     expect(h.mounts.a0).toBe(1);
 
@@ -346,6 +374,7 @@ describe("the ten-explorer window (R12)", () => {
   it("R12: the Home row counts as one of the ten and can be the row unloaded", async () => {
     const list = makeApps(10);
     const h = renderSidebar({}, list);
+    await expandAllWorkspaces();
     await userEvent.click(homeToggle());
     for (let i = 0; i < 9; i++) await userEvent.click(filesRow(`App ${i}`));
     expect(h.mounts.home).toBe(1);
@@ -364,6 +393,7 @@ describe("the ten-explorer window (R12)", () => {
   it("R12: only an expand counts as use, so re-expanding a loaded row evicts nothing and never re-reads", async () => {
     const list = makeApps(10);
     const h = renderSidebar({}, list);
+    await expandAllWorkspaces();
     for (let i = 0; i < 10; i++) await userEvent.click(filesRow(`App ${i}`));
 
     await userEvent.click(filesRow("App 0"));
@@ -378,6 +408,7 @@ describe("the ten-explorer window (R12)", () => {
   it("R12: a manually collapsed row keeps its place until an eleventh expand evicts the least recently used", async () => {
     const list = makeApps(11);
     const h = renderSidebar({}, list);
+    await expandAllWorkspaces();
     for (let i = 0; i < 10; i++) await userEvent.click(filesRow(`App ${i}`));
     await userEvent.click(filesRow("App 9"));
     expect(panel("a9")).toHaveAttribute("hidden");
@@ -394,6 +425,7 @@ describe("the ten-explorer window (R12)", () => {
 
   it("R12: expanding one workspace's Files row leaves the other row rooted at its own workspace", async () => {
     renderSidebar();
+    await expandAllWorkspaces();
     await userEvent.click(filesRow("Qonsol"));
     await userEvent.click(filesRow("pdfer"));
     expect(within(panel("a1")).getByText("tree a1")).toBeInTheDocument();
@@ -412,6 +444,7 @@ describe("the ten-explorer window (R12)", () => {
         ),
     });
 
+    await expandWorkspace("Qonsol");
     await userEvent.click(filesRow("Qonsol"));
 
     expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "true");
@@ -473,7 +506,7 @@ describe("the Home row at the top of the list (R6, R8, R9, A2)", () => {
     expect(list?.contains(screen.getByRole("button", { name: "Collapse all" }))).toBe(false);
   });
 
-  it("R6: with many workspaces Home stays inside the scrolling list, not the fixed top row", () => {
+  it("R6: with many workspaces Home stays inside the scrolling list, not the fixed top row", async () => {
     const many: AppDef[] = Array.from({ length: 40 }, (_, i) => ({
       id: `a${i}`,
       name: `App ${i}`,
@@ -481,6 +514,7 @@ describe("the Home row at the top of the list (R6, R8, R9, A2)", () => {
       terminals: [],
     }));
     renderSidebar({}, many);
+    await expandAllWorkspaces();
     const home = homeRowButton();
     const list = home.closest(`.${styles.panel}`);
     expect(list).not.toBeNull();
@@ -555,16 +589,17 @@ describe("the Home row at the top of the list (R6, R8, R9, A2)", () => {
     expect(homePanel()).not.toBeNull();
   });
 
-  it("R9: the Home row starts collapsed again after a restart", async () => {
+  it("R3: the Home row's expanded state is saved and rendered open after a restart", async () => {
     const first = renderSidebar();
     await userEvent.click(homeToggle());
     expect(homeToggle()).toHaveAttribute("aria-expanded", "true");
-    expect(Object.keys(localStorage).filter((key) => /fold|home/i.test(key))).toEqual([]);
+    expect(localStorage.getItem("td.sidebarHomeOpen")).toBe("1");
     first.unmount();
 
     renderSidebar();
-    expect(screen.getByRole("button", { name: "Show home files" })).toHaveAttribute("aria-expanded", "false");
-    expect(homePanel()).toBeNull();
+    expect(screen.getByRole("button", { name: "Hide home files" })).toHaveAttribute("aria-expanded", "true");
+    expect(homePanel()).not.toBeNull();
+    expect(homePanel()).not.toHaveAttribute("hidden");
   });
 
   it("R9: a pane collapse and expand keeps the Home row state for the session", async () => {
@@ -597,10 +632,10 @@ describe("the Home row at the top of the list (R6, R8, R9, A2)", () => {
   it("R6: a workspace's chevron visibly shows whether it is collapsed", async () => {
     renderSidebar();
     const toggle = () => screen.getByRole("button", { name: /^(Collapse|Expand) Qonsol$/ });
-    expect(toggle()).toHaveTextContent("▾");
+    expect(toggle()).toHaveTextContent("▸");
 
     await userEvent.click(toggle());
-    expect(toggle()).toHaveTextContent("▸");
+    expect(toggle()).toHaveTextContent("▾");
   });
 });
 
@@ -611,6 +646,7 @@ describe("only one Files tree is open at a time (R4)", () => {
 
   it("R4: opening another workspace closes the first but leaves it mounted", async () => {
     const h = renderSidebar();
+    await expandAllWorkspaces();
     await userEvent.click(filesRow("Qonsol"));
     expect(h.mounts.a1).toBe(1);
 
@@ -625,6 +661,7 @@ describe("only one Files tree is open at a time (R4)", () => {
 
   it("R4: opening Home closes a workspace tree and opening a workspace closes Home", async () => {
     const h = renderSidebar();
+    await expandAllWorkspaces();
     await userEvent.click(filesRow("Qonsol"));
     await userEvent.click(homeToggle());
 
@@ -643,6 +680,7 @@ describe("only one Files tree is open at a time (R4)", () => {
 
   it("R4: reopening an auto-collapsed tree shows its cached rows without re-reading", async () => {
     const h = renderSidebar();
+    await expandAllWorkspaces();
     await userEvent.click(filesRow("Qonsol"));
     await userEvent.click(filesRow("pdfer"));
     await userEvent.click(filesRow("Qonsol"));
@@ -654,6 +692,7 @@ describe("only one Files tree is open at a time (R4)", () => {
 
   it("R4: only the visible tree's group grows, with no space split between trees", async () => {
     renderSidebar();
+    await expandAllWorkspaces();
     await userEvent.click(filesRow("Qonsol"));
     expect(openGroups()).toHaveLength(1);
 
@@ -668,6 +707,7 @@ describe("only one Files tree is open at a time (R4)", () => {
     renderSidebar();
     const group = () => panel("a1").parentElement as HTMLElement;
 
+    await expandWorkspace("Qonsol");
     await userEvent.click(filesRow("Qonsol"));
     expect(group().className).toContain(styles.groupOpen);
 
@@ -685,6 +725,7 @@ describe("Collapse all keeps one tree open (R4)", () => {
 
   it("R4: expanding again reopens only the most recently used mounted tree", async () => {
     const h = renderSidebar();
+    await expandAllWorkspaces();
     await userEvent.click(filesRow("Qonsol"));
     await userEvent.click(filesRow("pdfer"));
     const before = { a1: h.mounts.a1, a2: h.mounts.a2 };
@@ -702,7 +743,7 @@ describe("Collapse all keeps one tree open (R4)", () => {
 
   it("R4: with nothing mounted expanding again opens no tree", async () => {
     renderSidebar();
-    await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(screen.getByRole("button", { name: "Collapse all" })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
 
     expect(screen.getAllByRole("button", { name: /^Files for / })).toHaveLength(2);
@@ -712,7 +753,6 @@ describe("Collapse all keeps one tree open (R4)", () => {
   it("R4: a Home tree that stays open is not joined by a workspace tree", async () => {
     renderSidebar();
     await userEvent.click(homeToggle());
-    await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
     await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
 
     expect(homeToggle()).toHaveAttribute("aria-expanded", "true");
@@ -724,6 +764,7 @@ describe("Collapse all keeps one tree open (R4)", () => {
 describe("the sidebar's existing Files behaviour is frozen (R4)", () => {
   it("R4: rows start collapsed, mount on first expand, stay mounted while hidden, and Home stays first", async () => {
     const h = renderSidebar();
+    await expandAllWorkspaces();
     expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "false");
     expect(h.mounts).toEqual({});
 
@@ -749,6 +790,7 @@ describe("the open Files tree takes real height (R1, R2, A1)", () => {
 
   it("R1: expanding a workspace Files row gives its group the open layout and reveals its tree", async () => {
     renderSidebar();
+    await expandWorkspace("Qonsol");
     await userEvent.click(filesRow("Qonsol"));
     expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "true");
     expect(groupOf("a1").className).toContain(styles.groupOpen);
@@ -767,6 +809,8 @@ describe("the open Files tree takes real height (R1, R2, A1)", () => {
   it("R2: a closed group never carries the readable-height layout", async () => {
     renderSidebar();
     expect(document.querySelectorAll(`.${styles.groupOpen}`)).toHaveLength(0);
+    await expandWorkspace("Qonsol");
+    expect(document.querySelectorAll(`.${styles.groupOpen}`)).toHaveLength(0);
 
     await userEvent.click(filesRow("Qonsol"));
     expect(document.querySelectorAll(`.${styles.groupOpen}`)).toHaveLength(1);
@@ -778,6 +822,7 @@ describe("the open Files tree takes real height (R1, R2, A1)", () => {
 
   it("A1: expansion, mount-on-first-expand, single-open and Home-first still hold with the height rules", async () => {
     const h = renderSidebar();
+    await expandAllWorkspaces();
     expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "false");
     expect(h.mounts).toEqual({});
 

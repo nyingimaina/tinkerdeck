@@ -1,0 +1,201 @@
+{
+  "summary": "This is revision 1 of 2 of a larger feature (R1 to R3). The side pane (sidebar) surfaces the workspaces a single user uses most: Home stays first, the three most recently used workspaces appear next ordered newest-lastOpened first, and all remaining workspaces follow alphabetically by workspace name. Every workspace group and Home starts collapsed on a fresh install or whenever no state has been saved, and each group\u0027s expanded/collapsed choice (including Home\u0027s) is remembered across app restarts, while the collapsed icon rail follows the same workspace order. Files-row open state, mounted explorer panels, and cached explorer trees remain session-only.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "In the side pane\u0027s expanded workspace list, the three most recently used workspaces are listed first, ordered from newest lastOpened to oldest lastOpened, and all remaining workspaces are listed after them in alphabetical order by workspace name. Workspaces without a lastOpened value belong to the alphabetical remainder. The display order is derived from the current workspace list and updates as recency changes, without changing the stored order of workspaces in the app configuration.",
+      "acceptance": [
+        "With at least three workspaces that have lastOpened values, the entries after Home begin with those three workspaces, ordered newest lastOpened first.",
+        "Every workspace outside the top three appears below them sorted alphabetically by workspace name, regardless of its own lastOpened value.",
+        "A workspace without a lastOpened value appears in the alphabetical remainder and never in the recent block, even when fewer than three workspaces have been used.",
+        "Opening a workspace or selecting one of its terminals updates that workspace\u0027s recency, and the list reorders immediately so the most recently used workspace is first.",
+        "After recency changes, the saved app configuration\u0027s workspace array keeps its original order."
+      ],
+      "rationale": "Users need the workspaces they use most within immediate reach, while the rest stay predictable and findable; deriving the view order from live state keeps it current without rewriting saved configuration.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "When fewer than three workspaces have been used, only those used workspaces form the recent block and all remaining workspaces follow alphabetically.",
+        "When two or more workspaces share the same lastOpened value at the boundary of the top three, the tie is broken alphabetically by workspace name so the selection is deterministic.",
+        "A workspace whose recency is updated moves to its new position without being lost or shown twice, including when it moves between the recent block and the alphabetical remainder.",
+        "Workspaces with equal lastOpened values are ordered alphabetically by workspace name."
+      ],
+      "pitfalls": [
+        "The recency ordering must not mutate or reorder the configuration\u0027s stored workspaces array.",
+        "Reordering must never drop or duplicate a workspace when timestamps change.",
+        "A workspace with no lastOpened value must not be treated as recently used or placed in the recent block."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-001",
+        "USR-002",
+        "USR-003",
+        "USR-004",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "workspace recency block",
+          "attribute": "size",
+          "op": "equals",
+          "value": "3",
+          "unit": "workspaces",
+          "scope": ""
+        },
+        {
+          "subject": "workspace recency block",
+          "attribute": "order",
+          "op": "equals",
+          "value": "newest lastOpened first",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "remaining workspaces",
+          "attribute": "order",
+          "op": "equals",
+          "value": "alphabetical by workspace name",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "By default, every workspace group and Home start collapsed in the side pane, including on a fresh install or whenever a workspace has no remembered fold state. Missing fold state is treated as collapsed consistently, so a default-collapsed sidebar reports Collapse all as pressed/active and activating it expands the groups. A workspace added later without saved state also starts collapsed.",
+      "acceptance": [
+        "On a first open with no remembered state, every workspace group and Home are shown collapsed with collapsed chevrons and their terminals, Files row, and Home panel hidden.",
+        "A workspace or Home whose fold state has never been changed by the user is shown collapsed.",
+        "When every workspace group is in its default collapsed state, the Collapse all control reports pressed/active rather than expanded, and activating it expands the groups.",
+        "A workspace added after launch with no saved fold state starts collapsed."
+      ],
+      "rationale": "A consistent collapsed default keeps the side pane compact and focused on the workspace list, and makes the Collapse all control honest about the actual state.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A workspace with no saved fold entry is treated exactly like one explicitly saved as collapsed.",
+        "A newly added workspace starts collapsed and does not change any existing group\u0027s state.",
+        "When all workspaces are collapsed by default, the sidebar\u0027s all-collapsed indicator is true and Collapse all reads as pressed/active."
+      ],
+      "pitfalls": [
+        "The default collapsed state must not be treated differently from an explicit collapsed state when computing Collapse all state.",
+        "A workspace added later must not inherit expanded state from another workspace.",
+        "The collapsed default must not overwrite a fold state the user has already chosen."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-002",
+        "USR-003",
+        "USR-004",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "workspace group",
+          "attribute": "default fold state",
+          "op": "equals",
+          "value": "collapsed",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Home",
+          "attribute": "default fold state",
+          "op": "equals",
+          "value": "collapsed",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "new workspace",
+          "attribute": "initial fold state",
+          "op": "equals",
+          "value": "collapsed",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Each workspace group\u0027s collapsed/expanded state, keyed by workspace id, and Home\u0027s collapsed/expanded state, stored separately, are persisted in local storage using the existing td.* sidebar-preference convention and restored when the app starts. Every fold change is saved, including individual workspace toggles, the Home toggle, and Collapse all/Expand all. Missing, malformed, or unreadable saved state falls back to collapsed for workspaces and Home. Only group fold state persists: Files-row open state, mounted explorer panels, and cached explorer contents stay session-only. If Home was saved expanded, its Home panel is rendered open after restart, not merely shown with an expanded chevron and no panel.",
+      "acceptance": [
+        "After expanding a workspace group, quitting the app, and restarting it, the group is still expanded with its terminals and Files row shown.",
+        "After collapsing a workspace group, quitting the app, and restarting it, the group is still collapsed.",
+        "After expanding or collapsing Home, quitting the app, and restarting it, Home keeps that state; when Home was expanded, its Home panel is shown open after restart, not just an expanded chevron.",
+        "A group or Home whose state the user changed does not return to the collapsed default on app restart.",
+        "Collapse all/Expand all changes are saved and restored on restart along with individual toggles.",
+        "With no saved state, or with malformed/unreadable saved state, every workspace group and Home start collapsed.",
+        "After restart, an expanded workspace group shows its Files row closed and no explorer tree is restored or loaded from persisted fold state alone."
+      ],
+      "rationale": "Users should not have to re-expand or re-collapse the same groups after every restart, while explorer trees stay out of startup work and broken storage cannot break the sidebar.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Saved fold data that is malformed, unreadable, or the wrong type falls back to collapsed without crashing or leaving any group expanded.",
+        "A saved fold entry for a workspace id no longer in the configuration is ignored without affecting the remaining groups.",
+        "Restarting after only some groups were toggled restores those toggled states while untouched groups stay collapsed.",
+        "Home\u0027s saved state is independent of the workspace group states: changing one does not change another, including across restart."
+      ],
+      "pitfalls": [
+        "Restarting must not reset a group or Home state the user chose.",
+        "Collapse all/Expand all must save the resulting states just like individual toggles.",
+        "Persisting folds must not cause Files-row open state, mounted explorer panels, or cached explorer trees to load on startup.",
+        "Malformed stored fold state must not prevent the side pane from rendering.",
+        "Persisting workspace folds must not omit Home\u0027s separate fold state."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-002",
+        "USR-003",
+        "USR-004",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "fold state persistence",
+          "attribute": "stored values",
+          "op": "equals",
+          "value": "each workspace group per workspace id and Home separately",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "fold state persistence",
+          "attribute": "storage",
+          "op": "equals",
+          "value": "localStorage using the existing td.* keys",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "missing or invalid saved fold state",
+          "attribute": "fallback",
+          "op": "equals",
+          "value": "collapsed",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "Files row and explorer cache",
+          "attribute": "persistence",
+          "op": "not",
+          "value": "persisted across restart",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

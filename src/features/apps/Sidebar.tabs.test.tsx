@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "./Sidebar";
 import { SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN } from "./useSidebarWidth";
 import type { AppDef, TermState } from "../../state/model";
@@ -57,6 +57,8 @@ function Pane() {
 
 const filesRow = (name: string) => screen.getByRole("button", { name: `Files for ${name}` });
 const cssModule = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
+
+beforeEach(() => localStorage.clear());
 const sidebarCss = cssModule("src/features/apps/Sidebar.module.css");
 const block = (css: string, selector: string): string =>
   new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
@@ -64,8 +66,9 @@ const declaration = (source: string, property: string): string =>
   new RegExp(`(?:^|;|\\s)${property}\\s*:\\s*([^;]+);`).exec(source)?.[1]?.trim() ?? "";
 
 describe("the single sidebar pane (R1)", () => {
-  it("R1: the expanded sidebar has no Workspaces | Files tab strip or tab panel", () => {
+  it("R1: the expanded sidebar has no Workspaces | Files tab strip or tab panel", async () => {
     renderSidebar();
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.queryByRole("tab", { name: "Files" })).toBeNull();
     expect(screen.queryByRole("tabpanel")).toBeNull();
@@ -95,11 +98,12 @@ describe("the Collapse all control (R4)", () => {
     renderSidebar();
     const all = screen.getByRole("button", { name: "Collapse all" });
     expect(screen.getAllByRole("button", { name: "Collapse all" })).toHaveLength(1);
-    expect(all).toHaveAttribute("aria-pressed", "false");
+    expect(all).toHaveAttribute("aria-pressed", "true");
   });
 
   it("R4: it folds every workspace and Files row in one activation, then expands them again", async () => {
     renderSidebar();
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
     await userEvent.click(filesRow("Qonsol"));
     expect(filesRow("Qonsol")).toHaveAttribute("aria-expanded", "true");
 

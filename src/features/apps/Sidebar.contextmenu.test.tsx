@@ -49,6 +49,7 @@ const openOn = async (el: Element) => {
 };
 
 beforeEach(() => {
+  localStorage.clear();
   clip.copyText.mockClear();
   explorer.reveal.mockReset();
   explorer.reveal.mockResolvedValue(undefined);
@@ -195,6 +196,7 @@ describe("Sidebar workspace context menu (R1, R3)", () => {
         {...h}
       />,
     );
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
     await userEvent.click(screen.getByRole("button", { name: "Files for Qonsol" }));
     const child = screen.getByRole("button", { name: "a.txt" });
     fireEvent.contextMenu(child, { clientX: 12, clientY: 12 });

@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src/features/apps/Sidebar.order.test.tsx",
+      "line": 45,
+      "evidence": "The only R1 reorder tests simulate a recency change by manually constructing an updated apps prop and rerendering (Sidebar.order.test.tsx:45-47 and 62-65; sidebarOrder.test.ts:48-54). No test exercises opening a workspace or selecting one of its sidebar terminals through App/useLauncher and asserts that the sidebar order changes. In particular, deleting `L.touchWorkspace(a)` from App.tsx:1541 (onSelectTerminal) or the in-memory lastOpened update in useLauncher.ts:363 for terminal selection leaves all reported tests passing (the existing App.workspaceMenus.characterization.test.tsx:207-213 clicks a sidebar terminal but asserts nothing about touchWorkspace or sidebar order).",
+      "description": "R1 acceptance criterion 4 ('Opening a workspace or selecting one of its terminals updates that workspace's recency, and the list reorders immediately so the most recently used workspace is first') is not proven end-to-end: the recency-update-from-terminal-selection wiring and the immediate reorder after a workspace/terminal interaction have no test that would fail if broken."
+    }
+  ],
+  "verifications": []
+}

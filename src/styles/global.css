@@ -93,3 +93,71 @@ button:disabled {
   background: var(--border);
   border-radius: 8px;
 }
+/* Switch motion (R6, R7): the outgoing view is the browser's old snapshot; the incoming view is
+   the live DOM, kept usable while the animation plays by ignoring pointer events on the
+   transition tree. Only the two named wrappers animate, so the root snapshot stays still. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-old(td-workspace-view) {
+  animation: td-workspace-exit 140ms ease-out both;
+}
+::view-transition-new(td-workspace-view) {
+  animation: td-workspace-enter 140ms ease-out both;
+}
+::view-transition-old(td-tab-content) {
+  animation: td-tab-exit 140ms ease-out both;
+}
+::view-transition-new(td-tab-content) {
+  animation: td-tab-enter 140ms ease-out both;
+}
+@keyframes td-workspace-exit {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+@keyframes td-workspace-enter {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes td-tab-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes td-tab-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root),
+  ::view-transition-old(td-workspace-view),
+  ::view-transition-new(td-workspace-view),
+  ::view-transition-old(td-tab-content),
+  ::view-transition-new(td-tab-content) {
+    animation: none;
+  }
+}

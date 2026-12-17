@@ -648,6 +648,18 @@ pub fn set_update_settings(
     })
 }
 
+#[tauri::command]
+pub fn set_switch_animations(
+    state: S,
+    workspace_switch_animation: Option<bool>,
+    tab_switch_animation: Option<bool>,
+) -> Result<(), String> {
+    state
+        .config
+        .lock()
+        .set_switch_animations(workspace_switch_animation, tab_switch_animation)
+}
+
 /// Look for a newer signed release. Automatic checks (`force = false`) are limited to one an hour and
 /// fail silently; a manual check always asks and reports errors.
 #[tauri::command]

@@ -818,20 +818,26 @@ describe("Left pane, refresh and shells", () => {
     await waitFor(() => expect(h.api.gitInfo.mock.calls.length).toBeGreaterThan(info3));
   });
 
-  it("the header lists the installed shells and saves the choice", async () => {
+  it("R9: the Settings Appearance tab lists the installed shells and saves the choice", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    const select = screen.getByLabelText("Shell") as HTMLSelectElement;
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const dialog = await screen.findByRole("dialog", { name: "Settings" }, { timeout: 5000 });
+    const select = within(dialog).getByLabelText("Shell") as HTMLSelectElement;
     await waitFor(() => expect([...select.options].map((o) => o.value)).toContain("gitbash"));
     expect([...select.options].map((o) => o.textContent)).toEqual(["Windows PowerShell", "PowerShell 7", "Git Bash"]);
     await userEvent.selectOptions(select, "gitbash");
     expect(h.api.setShell).toHaveBeenCalledWith("gitbash");
   });
 
-  it("a saved shell that is no longer installed is shown as not found instead of silently changed", async () => {
+  it("R9: a saved shell that is no longer installed is shown as not found instead of silently changed", async () => {
     h.view = { ...view(), config: { ...view().config, shell: "wsl.exe" } };
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    await waitFor(() => expect(screen.getByRole("option", { name: "wsl.exe (not found)" })).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const dialog = await screen.findByRole("dialog", { name: "Settings" }, { timeout: 5000 });
+    await waitFor(() =>
+      expect(within(dialog).getByRole("option", { name: "wsl.exe (not found)" })).toBeInTheDocument(),
+    );
   });
 });

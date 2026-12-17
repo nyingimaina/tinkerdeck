@@ -21,7 +21,7 @@ vi.mock("../../api/tauri", () => ({
   errorText: (e: unknown) => (typeof e === "string" ? e : String(e)),
 }));
 
-import { HakiriSettings } from "./HakiriSettings";
+import { HakiriSettings, HakiriSettingsBody } from "./HakiriSettings";
 
 const tool = (over: Partial<HakiriToolModels> = {}): HakiriToolModels => ({
   id: "claude",
@@ -628,5 +628,15 @@ describe("Picking the AI tool and model", () => {
     renderScreen();
 
     expect(await within(dialog()).findByText("opencode-go/glm-5.3 (opencode)")).toBeInTheDocument();
+  });
+});
+
+describe("HakiriSettingsBody (R9)", () => {
+  it("R9 renders the same settings content without its own dialog wrapper for the Settings Git tab", async () => {
+    render(<HakiriSettingsBody />);
+    expect(screen.queryByRole("dialog", { name: "Hakiri settings" })).toBeNull();
+    expect(await screen.findByText(/Hakiri is available on this machine/)).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Commit-message model" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Browse" })).toBeInTheDocument();
   });
 });

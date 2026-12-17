@@ -126,39 +126,17 @@ describe("CommandPalette", () => {
     expect(opener).toHaveFocus();
   });
 
-  it("R6: the help text no longer advertises F5 as refresh", () => {
-    render(
-      <HelpDialog
-        version="2.2.0"
-        autoCheck={false}
-        phase="idle"
-        upToDate={false}
-        available={null}
-        error={null}
-        onAutoCheck={vi.fn()}
-        onCheckNow={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
+  it("R6/R9: the help text no longer advertises F5 or update settings, which live in Settings", () => {
+    render(<HelpDialog onClose={vi.fn()} />);
     const dialog = screen.getByRole("dialog", { name: "Help" });
     expect(dialog).toHaveTextContent(/refresh now/);
     expect(dialog).not.toHaveTextContent("F5");
+    expect(within(dialog).queryByRole("button", { name: "Check now" })).toBeNull();
+    expect(within(dialog).queryByLabelText(/Check for updates automatically/)).toBeNull();
   });
 
   it("R5: the help no longer lists Show Files or Ctrl+Shift+E", () => {
-    render(
-      <HelpDialog
-        version="2.2.0"
-        autoCheck={false}
-        phase="idle"
-        upToDate={false}
-        available={null}
-        error={null}
-        onAutoCheck={vi.fn()}
-        onCheckNow={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
+    render(<HelpDialog onClose={vi.fn()} />);
     const dialog = screen.getByRole("dialog", { name: "Help" });
     expect(dialog).not.toHaveTextContent("Show Files");
     expect(dialog).not.toHaveTextContent("Ctrl+Shift+E");
@@ -166,19 +144,7 @@ describe("CommandPalette", () => {
   });
 
   it("R7: the help text calls the registered concept a Workspace, never an App or Project", () => {
-    render(
-      <HelpDialog
-        version="2.2.0"
-        autoCheck={false}
-        phase="idle"
-        upToDate={false}
-        available={null}
-        error={null}
-        onAutoCheck={vi.fn()}
-        onCheckNow={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
+    render(<HelpDialog onClose={vi.fn()} />);
     const dialog = screen.getByRole("dialog", { name: "Help" });
     expect(dialog).toHaveTextContent("A workspace is a group of terminals");
     expect(dialog).toHaveTextContent("recent workspaces");

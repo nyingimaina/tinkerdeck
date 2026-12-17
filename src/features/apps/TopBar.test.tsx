@@ -4,27 +4,13 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { AppDef, TermState } from "../../state/model";
-import { BUILTIN_THEMES } from "../../themes/builtin";
 import { WorkspaceTabActions } from "../terminals/WorkspaceTabActions";
 import { TopBar } from "./TopBar";
 
 const props = () => ({
   sidebarCollapsed: false,
   onToggleSidebar: vi.fn(),
-  shell: "powershell.exe",
-  shells: [
-    { id: "powershell.exe", name: "Windows PowerShell", path: "a" },
-    { id: "pwsh.exe", name: "PowerShell 7", path: "b" },
-  ],
-  onShellChange: vi.fn(),
-  themeKind: "dark" as const,
-  onToggleTheme: vi.fn(),
-  themes: BUILTIN_THEMES,
-  activeThemeId: BUILTIN_THEMES[0].id,
-  onSelectTheme: vi.fn(),
-  onRemoveTheme: vi.fn(),
-  onImportTheme: vi.fn(async () => null),
-  onFindThemes: vi.fn(),
+  onSettings: vi.fn(),
   onAddWorkspace: vi.fn(),
   addDisabled: false,
   editorActive: false,
@@ -38,19 +24,24 @@ const props = () => ({
 });
 
 describe("TopBar groups", () => {
-  it("R3: groups related controls into named groups and keeps Shell, Theme and the primary actions directly reachable", () => {
-    render(<TopBar {...props()} />);
+  it("R9: groups related controls, replaces Shell/Theme/light-dark with a Settings button and keeps primary actions reachable", async () => {
+    const p = props();
+    render(<TopBar {...p} />);
 
     const brand = screen.getByRole("group", { name: "Brand" });
-    const appearance = screen.getByRole("group", { name: "Appearance" });
+    const settings = screen.getByRole("group", { name: "Settings" });
     const create = screen.getByRole("group", { name: "Create" });
     expect(screen.getByRole("group", { name: "Utilities" })).toBeInTheDocument();
 
     expect(within(brand).getByRole("button", { name: "Hide sidebar" })).toBeInTheDocument();
-    expect(within(appearance).getByLabelText("Shell")).toBeInTheDocument();
-    expect(within(appearance).getByRole("button", { name: "Theme" })).toBeInTheDocument();
-    expect(within(appearance).getByRole("button", { name: "Toggle theme" })).toBeInTheDocument();
+    expect(within(settings).getByRole("button", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Appearance" })).toBeNull();
+    expect(screen.queryByLabelText("Shell")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Theme" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Toggle theme" })).toBeNull();
     expect(within(create).getByRole("button", { name: "+ Workspace" })).toBeInTheDocument();
+    await userEvent.click(within(settings).getByRole("button", { name: "Settings" }));
+    expect(p.onSettings).toHaveBeenCalledTimes(1);
   });
 
   it("R3: hides the advanced controls until Utilities is opened, and every hidden control has its way back", async () => {
@@ -66,6 +57,7 @@ describe("TopBar groups", () => {
       "Editor",
       "Check for updates",
       "Refresh everything",
+      "Settings",
       "Hakiri settings",
       "Help",
     ]);
@@ -89,7 +81,7 @@ describe("TopBar groups", () => {
     render(<TopBar {...props()} />);
     const header = screen.getByRole("banner");
     const groups = within(header).getAllByRole("group");
-    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Brand", "Appearance", "Create", "Utilities"]);
+    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Brand", "Settings", "Create", "Utilities"]);
     groups.forEach((group) => expect(group.parentElement).toBe(header));
   });
 
@@ -131,8 +123,7 @@ describe("TopBar workspace view (R2, R3)", () => {
     expect(within(brand).getByText("Qonsol")).toBeInTheDocument();
     expect(within(brand).queryByText("Tinkerdeck")).toBeNull();
     expect(within(brand).getByRole("button", { name: "Hide sidebar" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Shell")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Theme" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "+ Workspace" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Utilities" })).toBeInTheDocument();
 
@@ -290,6 +281,6 @@ describe("TopBar workspace view (R2, R3)", () => {
     );
     const header = screen.getByRole("banner");
     const groups = [...header.querySelectorAll(':scope > [role="group"]')].map((g) => g.getAttribute("aria-label"));
-    expect(groups).toEqual(["Brand", "Workspace", "Tab actions", "Appearance", "Create", "Utilities"]);
+    expect(groups).toEqual(["Brand", "Workspace", "Tab actions", "Settings", "Create", "Utilities"]);
   });
 });

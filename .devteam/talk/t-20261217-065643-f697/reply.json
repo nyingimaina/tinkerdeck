@@ -1,0 +1,84 @@
+{
+  "reply": "Not very hard for basic syntax errors, but there is one design choice to make first. The editor is CodeMirror 6 with lazy-loaded language modules (CodeSurface.tsx:16, 233-243), and @codemirror/lint is already in your lockfile as a dependency of lang-javascript (package-lock.json:483, 733-743), so the squiggle UI is essentially already on disk; we only need to feed it diagnostics. The catch with 'borrowing from VS Code' is that VS Code's checkers are language servers/extensions (TypeScript server, Roslyn/OmniSharp, Dart analysis server, SQL LSP), and BRS-app-launcher.md:358 explicitly says language servers are not included. Also, Dart and C# are not in the CodeMirror language-data list (package-lock.json:699-721), so those need either lightweight parsers (e.g. tree-sitter WASM grammars) or an external checker.\n\nFor the most resource-efficient start I would do in-editor syntax-only checks: use @codemirror/lint for the squiggles, Lezer's existing parsers for JS/TS/SQL, and add small lazy-loaded grammars for Dart and C#. That gives instant feedback with no extra processes and no bundling. It won't catch type errors or unresolved names. If you want those, the lighter alternative to VS Code servers is to call checkers already installed on the machine (tsc, dart analyze, dotnet/csc, sqlfluff) from Rust in the background, but then the feature only works when those tools exist and needs a project context.",
+  "notes": [
+    {
+      "id": "N1",
+      "kind": "observation",
+      "text": "The editor is CodeMirror 6; language support is loaded lazily by filename via @codemirror/language-data, with no diagnostics wired up.",
+      "evidence": [
+        "src/features/editor/CodeSurface.tsx:16",
+        "src/features/editor/CodeSurface.tsx:233-243",
+        "BRS-app-launcher.md:349"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N2",
+      "kind": "observation",
+      "text": "@codemirror/lint is already present transitively (pulled in by @codemirror/lang-javascript), so the CodeMirror lint UI layer needs no new dependency, only a diagnostic source.",
+      "evidence": [
+        "package-lock.json:475-488",
+        "package-lock.json:733-743"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N3",
+      "kind": "observation",
+      "text": "Language servers are explicitly excluded by the editor's requirements by decision.",
+      "evidence": [
+        "BRS-app-launcher.md:358"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N4",
+      "kind": "observation",
+      "text": "Dart and C# are recognised in the file-kind table, but the CodeMirror language-data bundle listed in the lockfile has no Dart or C# parser entry.",
+      "evidence": [
+        "src/state/fileKinds.ts:28",
+        "src/state/fileKinds.ts:33",
+        "package-lock.json:699-721"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N5",
+      "kind": "hypothesis",
+      "text": "A lightweight in-editor checker (CodeMirror lint + existing Lezer parsers + lazy tree-sitter WASM grammars for Dart/C#) can cover syntax errors without bundling full compilers; efficiency depends on the grammar file sizes and whether syntax-only precision is acceptable.",
+      "evidence": [
+        "CodeSurface.tsx:233-243",
+        "package-lock.json:733-743"
+      ],
+      "status": "open"
+    }
+  ],
+  "needs": [],
+  "issue": "The editor shows no syntax errors; we want lightweight, lazy-loaded squiggles for Dart, JS/TS, C# and SQL without adding language servers.",
+  "ready": true,
+  "missing": [
+    "Whether syntax-only errors are enough or type/semantic errors are wanted too",
+    "Whether checkers are available on the user's machine (tsc, dart, dotnet, sqlfluff) if external tools are chosen"
+  ],
+  "choice": {
+    "text": "For the first version, which kind of checking should the editor do?",
+    "why": "It decides whether the check runs instantly in the page with bundled parsers or starts external tools that may not be installed.",
+    "options": [
+      {
+        "label": "In-editor syntax-only checks (bundled parsers)",
+        "consequence": "Recommended: instant, no external tools, small and lazy-loaded, but ignores types and project rules",
+        "recommended": true
+      },
+      {
+        "label": "Run installed checkers in the background (tsc, dart analyze, dotnet, sqlfluff)",
+        "consequence": "Deeper and more accurate, no bundling, but only works where those tools exist and needs project context",
+        "recommended": false
+      },
+      {
+        "label": "Reuse VS Code language servers",
+        "consequence": "Most complete, but conflicts with the BRS decision excluding language servers and is much heavier",
+        "recommended": false
+      }
+    ]
+  }
+}

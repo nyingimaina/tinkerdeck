@@ -638,17 +638,17 @@ fn a5_the_application_version_is_not_bumped() {
         .find(|line| line.trim_start().starts_with("version ="))
         .expect("the package declares a version");
     assert!(
-        cargo_version.contains("\"3.3.2\""),
-        "Cargo.toml keeps the 3.3.2 version: {cargo_version}"
+        cargo_version.contains("\"3.4.0\""),
+        "Cargo.toml keeps the 3.4.0 version: {cargo_version}"
     );
 
     let package: serde_json::Value = serde_json::from_str(include_str!("../../package.json"))
         .expect("package.json is valid JSON");
-    assert_eq!(package["version"], serde_json::json!("3.3.2"));
+    assert_eq!(package["version"], serde_json::json!("3.4.0"));
 
     let conf: serde_json::Value =
         serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json is valid");
-    assert_eq!(conf["version"], serde_json::json!("3.3.2"));
+    assert_eq!(conf["version"], serde_json::json!("3.4.0"));
 }
 
 #[test]

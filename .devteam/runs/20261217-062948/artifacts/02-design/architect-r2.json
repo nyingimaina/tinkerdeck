@@ -1,0 +1,247 @@
+{
+  "summary": "Revision 2 extends the existing shell without restructuring it; it also reflects the round-1 plan-check outcome, whose two conflicts were resolved by the updated requirements (R9 explicitly supersedes the earlier TopBar rule and keep-every-dialog rule). Two additive config flags (workspaceSwitchAnimation and tabSwitchAnimation, both defaulting true, camelCase serialized) are stored through the existing ConfigStore lock/.bak/atomic commit, exposed through one typed api wrapper and one thin Rust command, and read live by the window so each change takes effect on the next switch without a restart. Switch motion uses the browser's View Transitions API with local CSS keyframes and no duplicated DOM or React trees: the outgoing view is represented only by the browser's old snapshot, the incoming view is the live DOM and stays interactive and usable immediately (CSS pointer-events none on the transition tree), the update runs synchronously inside the transition callback with flushSync so nothing waits on the animation, rapid switches skip the active transition and settle on the final view, and an active transition is skipped and names cleared on unmount. When a toggle is off, prefers-reduced-motion matches, the API is unavailable, or the target did not change, the switch runs as an ordinary update. The existing R5 workspace-switch loading indicator is untouched in timing and code: it sits outside the view/tab transition targets and still appears only after 150 ms and hides only on its existing readiness signal; animations neither delay nor extend it. A new lazy-loaded Settings dialog built with the already-installed jattac.libs.web.zest-tabs package becomes the single home for config-backed preferences across four tabs: Appearance (existing shell select with not-found fallback, a new inline ThemePickerPanel reusing the theme row logic, light/dark toggle), Motion (the two animation toggles), Git (the existing Hakiri settings body extracted from its Dialog wrapper), and Updates (the existing UpdateSettingsBlock). Panels mount on first visit and stay mounted while the dialog is open so tab switching keeps drafts and does not repeat Hakiri requests. TopBar loses its Appearance group and its shell/theme/ThemePicker props and gains a Settings button; UtilitiesMenu gains a Settings entry and its Hakiri settings item and the palette Hakiri action open Settings on the Git tab; Help loses its update block; the standalone Hakiri dialog is no longer mounted, while its component wrapper remains exported for existing component tests. Scale and resource use: the change adds only two constant-size booleans to the existing config JSON and one config write per toggle, no new timers, pollers, network calls, dependencies or storage; the switch hook is O(1) in workspaces and tabs and snapshots only the visible viewport, not every mounted tab; the Settings dialog adds a fixed four-tab lazy chunk, renders only the visited panels, keeps Hakiri's one status read and one bounded model listing on first Git visit only, and removes the theme picker from the eager TopBar bundle. On any data growth (100x workspaces/tabs/themes) work remains one config read/write, one viewport snapshot per switch and no per-workspace or per-tab iteration in motion; theme list rendering stays the existing bounded picker behavior. Pre-existing test note for the developer: src-tauri/tests/browser.rs:640 hard-codes the old 3.3.2 app version assertion while package.json, Cargo.toml and tauri.conf.json are 3.4.0; this failure predates this feature and is not caused by these changes. Because this revision does already touch src-tauri for the two config flags, browser.rs is listed in scope only so that stale assertion line may be updated to 3.4.0 (or made to compare the three manifests) if the cargo test run reaches it; no other edits to browser.rs are intended. The current run baseline also already records the two pre-existing engine timing test failures; do not attribute those to this revision.",
+  "impact": {
+    "touches": [
+      "src/App.tsx and src/App.module.css: stable view and tab-content wrappers, switch-motion wiring on view/tab handlers, Settings dialog host and entry points, browserObscured, remove standalone Hakiri dialog mount and Help update props",
+      "src/state/model.ts and src/state/useLauncher.ts: optional motion config fields and non-optimistic setSwitchAnimations",
+      "src/api/tauri.ts: typed setSwitchAnimations command wrapper",
+      "src-tauri/src/model.rs, config.rs, commands.rs, lib.rs: config fields/defaults, ConfigStore setter, command and registration",
+      "src/features/apps/TopBar.tsx and TopBar.module.css: remove Appearance group/props, add Settings button; pass onSettings to UtilitiesMenu",
+      "src/features/apps/UtilitiesMenu.tsx: add Settings item, keep Hakiri settings item calling onHakiri",
+      "src/features/command-palette/CommandPalette.tsx: HelpDialog drops UpdateSettingsBlock and update props; palette Hakiri action redirected from App",
+      "src/features/hakiri/HakiriSettings.tsx: extract HakiriSettingsBody; keep HakiriSettings dialog wrapper for existing tests",
+      "src/features/themes/ThemePicker.tsx and Themes.module.css: add inline ThemePickerPanel export; existing popup untouched",
+      "src/styles/global.css: view-transition keyframes, root suppression, reduced-motion fallback",
+      "existing tests going through the old TopBar/Hakiri/Help locations (src/App*.test.tsx, TopBar.test.tsx, UtilitiesMenu.test.tsx, CommandPalette.test.tsx, HakiriSettings.test.tsx)",
+      "src-tauri/tests/browser.rs: only the pre-existing stale app-version assertion may be updated to 3.4.0"
+    ],
+    "reuses": [
+      "Existing apps/Dialog + SidePane host, focus and Escape behavior for modal dialogs",
+      "jattac.libs.web.zest-tabs (already installed and used by TabStrip/EditorView; setup polyfills its APIs)",
+      "useThemes controller callbacks and existing ThemePicker row markup/classes",
+      "HakiriSettings existing status/listing/model/location/test logic and HakiriSettings.module.css",
+      "UpdateSettingsBlock from src/features/updates/UpdateUI.tsx",
+      "Existing ConfigStore commit rules (lock/.bak/atomic write, additive serde defaults) and set_update_settings command pattern",
+      "Existing useLauncher error banner and src/api typed invoke boundary",
+      "Existing WorkspaceSwitchLoader and useWorkspaceSwitchLoader timing/readiness logic, unchanged",
+      "TopBar flex-wrap/min-width flow and existing button styling; prefers-reduced-motion CSS pattern",
+      "Existing workspace/tab switching handlers in App.tsx (openApp, selectWorkspaceTab, openGitForApp, openConsole, closeWorkspaceTabs, chooseNewTab)"
+    ],
+    "adds": [
+      "Switch motion decision helper, React hook and tests (src/features/apps/switchMotion.ts, useSwitchMotion.ts and tests) plus view-transition styles in src/styles/global.css",
+      "New Settings feature folder (src/features/settings/SettingsDialog.tsx, module CSS and tests)",
+      "Inline ThemePickerPanel export in ThemePicker.tsx and its test",
+      "Exported HakiriSettingsBody alongside the existing HakiriSettings wrapper",
+      "Config fields workspaceSwitchAnimation/tabSwitchAnimation, Rust set_switch_animations command, api.setSwitchAnimations wrapper and setSwitchAnimations launcher method",
+      "New Rust integration tests src-tauri/tests/motion_config.rs"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App.module.css",
+    "src/App*.test.tsx",
+    "src/features/apps/switchMotion.ts",
+    "src/features/apps/switchMotion.test.ts",
+    "src/features/apps/useSwitchMotion.ts",
+    "src/features/apps/useSwitchMotion.test.tsx",
+    "src/features/apps/TopBar.tsx",
+    "src/features/apps/TopBar.module.css",
+    "src/features/apps/TopBar.test.tsx",
+    "src/features/apps/UtilitiesMenu.tsx",
+    "src/features/apps/UtilitiesMenu.test.tsx",
+    "src/features/settings/**",
+    "src/features/themes/ThemePicker.tsx",
+    "src/features/themes/Themes.module.css",
+    "src/features/themes/ThemePickerPanel.test.tsx",
+    "src/features/hakiri/HakiriSettings.tsx",
+    "src/features/hakiri/HakiriSettings.test.tsx",
+    "src/features/command-palette/CommandPalette.tsx",
+    "src/features/command-palette/CommandPalette.test.tsx",
+    "src/state/model.ts",
+    "src/state/useLauncher.ts",
+    "src/state/useLauncher.test.tsx",
+    "src/api/tauri.ts",
+    "src/api/tauri.test.ts",
+    "src/styles/global.css",
+    "src-tauri/src/model.rs",
+    "src-tauri/src/config.rs",
+    "src-tauri/src/commands.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/motion_config.rs",
+    "src-tauri/tests/browser.rs"
+  ],
+  "components": [
+    {
+      "name": "SwitchMotionDecision",
+      "path": "src/features/apps/switchMotion.ts",
+      "requirements": ["R6", "R7", "R8"],
+      "notes": "Pure logic with no React. Constants for the two view-transition names (td-workspace-view and td-tab-content). A workspace view key identifies the main view (Home, editor, or workspace id); workspace motion is chosen when that key changes, including Home<->workspace and workspace A<->workspace B. Tab motion is chosen only within the same workspace view when the selected tab id changes and both old and new ids are non-null; selecting the already-selected tab or a workspace view change is not a tab animation. A decision helper checks the live in-app toggle (workspaceSwitchAnimation/tabSwitchAnimation, absent means true), the live prefers-reduced-motion media query via window.matchMedia (not cached, so OS changes apply next switch), and feature detection for document.startViewTransition. It returns workspace, tab, or none plus the API-available flag; unsupported API falls back to an ordinary update so the app still switches."
+    },
+    {
+      "name": "SwitchMotionTests",
+      "path": "src/features/apps/switchMotion.test.ts",
+      "requirements": ["R6", "R7", "R8"],
+      "notes": "Covers workspace vs tab vs none decisions (including Home<->workspace, workspace A<->B, same tab no-op, null tab), each toggle disabling only its own kind, both disabled, reduced motion off even with toggles on, and unsupported API fallback. Also reads src/styles/global.css and asserts both td-workspace-view and td-tab-content old/new keyframes exist, the root snapshot is not animated, pointer-events none is applied, and a prefers-reduced-motion media query removes the animations."
+    },
+    {
+      "name": "UseSwitchMotion",
+      "path": "src/features/apps/useSwitchMotion.ts",
+      "requirements": ["R6", "R7", "R8"],
+      "notes": "Hook returning viewRef and tabContentRef plus begin/run entry points for workspace and tab switches. At transition time it reads the latest toggles (kept in refs) and reduced-motion preference; if allowed it skips any active transition, sets viewTransitionName on the matching wrapper before calling document.startViewTransition, runs the synchronous React update inside flushSync inside the update callback, stores the returned transition, and clears the name only when that same transition token finishes (ignoring its finished/ready rejection and never rolling back the update). If not allowed or target unchanged it calls the update directly. An active transition is skipped on a new switch and on unmount, the name is always cleared, no timers/listeners are added, and the update is never awaited by the UI so readiness and the R5 loading indicator timing are unchanged. Called once around the outermost handler that changes the view/tab so nested handlers do not start two transitions."
+    },
+    {
+      "name": "UseSwitchMotionTests",
+      "path": "src/features/apps/useSwitchMotion.test.tsx",
+      "requirements": ["R6", "R7", "R8"],
+      "notes": "Stubs document.startViewTransition with a controllable fake transition: asserts workspace and tab switches set the right wrapper name and run the update synchronously without waiting for finished; same tab does not animate; each toggle disables only its own kind; reduced motion skips even with toggles on; no API calls update directly; rapid switches skip the prior transition and old finished handlers do not clear the new name; the update still lands when ready rejects; unmount skips and clears names."
+    },
+    {
+      "name": "SwitchMotionStyles",
+      "path": "src/styles/global.css",
+      "requirements": ["R6", "R7"],
+      "notes": "Local keyframes for old/new pseudo-elements of td-workspace-view (exit/entry of the view region) and td-tab-content (exit/entry of tab content only), about 140 ms ease-out fade/slide. Root snapshots are stilled (::view-transition-old(root), ::view-transition-new(root) animation none) so only the named region animates; the transition tree has pointer-events none so the incoming live DOM is usable during exit; @media (prefers-reduced-motion: reduce) removes the animations. No transform is applied to the live view/tab wrappers, so the native WebView2 browser bounds stay aligned. Does not touch WorkspaceSwitchLoader styles or its 150 ms/readiness logic."
+    },
+    {
+      "name": "AppShellMotionAndSettings",
+      "path": "src/App.tsx",
+      "requirements": ["R6", "R7", "R8", "R9", "A3"],
+      "notes": "Uses useSwitchMotion with live config flags (defaulting true via !== false) and App.module.css flex wrappers: a stable view wrapper (viewRef) around the main view conditional and a stable tab-content wrapper (tabContentRef) around the workspace tab bodies (Git/Browser/terminal area) plus the always-mounted EditorStage, with visibility classes so existing flex layout and EditorStage state survive; WorkspaceSwitchLoader stays a sibling outside both wrappers. Routes all views/tab selection transitions (openApp, selectWorkspaceTab, reopenConsole, openConsole, selectGitTabNow/openGitForApp, chooseNewTab/createChooserTerminal, openTerminalHere, file routing, sidebar/Zen terminal selection, editor/Home view changes, hideConsole, close-tab next selection) through the motion entry point once per action; workspace view key changes use workspace motion and same-workspace tab id changes use tab motion. Replaces hakiriOpen with Settings state (null closed, default appearance, git for Hakiri entry points), lazily imports SettingsDialog, passes live shell/themes/update/motion values and callbacks, removes the standalone HakiriSettings lazy import/mount, updates browserObscured to include Settings (replacing hakiriOpen), renders Settings before the Find themes dialog so the finder stacks above it, passes only onClose to HelpDialog, adds onSettings to TopBar/UtilitiesMenu, and points Utilities Hakiri and palette Hakiri actions to Settings on the Git tab. Existing Ctrl+Alt+T, palette theme toggle and Find themes actions stay as they are."
+    },
+    {
+      "name": "AppMotionSettingsTests",
+      "path": "src/App.motionSettings.test.tsx",
+      "requirements": ["R6", "R7", "R8", "R9", "A2", "A3"],
+      "notes": "App-level integration coverage: Settings button replaces TopBar Shell/Theme/light-dark controls; opens Settings on Appearance; Utilities Settings opens Settings; Utilities/palette Hakiri settings open Settings on the Git tab; Help no longer contains update settings; Motion toggles call api.setSwitchAnimations with only that motion flag and take effect on the next switch; a rejected save shows the error banner and leaves the toggle/config unchanged; stubbed startViewTransition is invoked for a workspace switch and separately for tab switches (editor, terminal, console, git) with the incoming DOM present and usable while finished is pending; toggles off skip their own switch only; reduced motion skips both; rapid switches leave only the final view and no lingering names; the R5 loader still appears at 150 ms and hides on its readiness signal with animation on or off; Settings chunk is not evaluated on initial view and loads on first open; existing App/TopBar/UtilitiesMenu/CommandPalette/App.themes/App.hakiri/App.updates tests updated for the new Settings locations (docs/ui-tidy-up-plan.md stays unchanged)."
+    },
+    {
+      "name": "MotionConfigModel",
+      "path": "src/state/model.ts",
+      "requirements": ["R8", "A1"],
+      "notes": "Adds optional workspaceSwitchAnimation?: boolean and tabSwitchAnimation?: boolean to Config. Absent means on (read as !== false) so existing Config literals and saved files stay valid; no config version change."
+    },
+    {
+      "name": "LauncherMotionSettings",
+      "path": "src/state/useLauncher.ts",
+      "requirements": ["R8", "A1", "A2"],
+      "notes": "Adds setSwitchAnimations({ workspaceSwitchAnimation?, tabSwitchAnimation? }) to Launcher and its return. Unlike the swallowing guard used by setTheme, it awaits api.setSwitchAnimations inside try/catch, sets the existing error banner via setError(errorText(e)) on failure, and updates local config only after success and only for the provided flags so the other flag and every other field are untouched; a failed save makes no optimistic change and the controlled toggle keeps its previous value."
+    },
+    {
+      "name": "TauriBridge",
+      "path": "src/api/tauri.ts",
+      "requirements": ["R8", "A1"],
+      "notes": "Adds api.setSwitchAnimations(p) invoking set_switch_animations with nullable camelCase arguments workspaceSwitchAnimation and tabSwitchAnimation (mirroring setUpdateSettings). Keeps invoke centralized here. src/api/tauri.test.ts asserts the command name and payload for one flag and both flags, including null for omitted values."
+    },
+    {
+      "name": "RustConfigModel",
+      "path": "src-tauri/src/model.rs",
+      "requirements": ["R8", "A1"],
+      "notes": "Adds workspace_switch_animation and tab_switch_animation booleans to Config with #[serde(default = \"yes\")] and true in Config::default; camelCase serialization comes from the existing rename_all. CONFIG_VERSION stays 2 and normalize leaves the flags untouched. Older files without the keys load true; explicit false round-trips."
+    },
+    {
+      "name": "RustConfigStore",
+      "path": "src-tauri/src/config.rs",
+      "requirements": ["R8", "A1", "A2"],
+      "notes": "Adds additive ConfigStore::set_switch_animations(Option<bool>, Option<bool>): clones the current config, assigns only provided flags, and uses the existing commit (lock check, .bak rotation, atomic write). Saving one flag keeps the other and every other field/version unchanged; a locked store returns its error and leaves the file untouched."
+    },
+    {
+      "name": "RustCommandAndRegistration",
+      "path": "src-tauri/src/commands.rs",
+      "requirements": ["R8", "A1"],
+      "notes": "Adds a thin #[tauri::command] set_switch_animations(state, workspace_switch_animation: Option<bool>, tab_switch_animation: Option<bool>) delegating to ConfigStore; registered in src-tauri/src/lib.rs invoke_handler beside the other config commands. No new capability permission, CSP change, dependency or unwrap/expect."
+    },
+    {
+      "name": "MotionConfigRustTests",
+      "path": "src-tauri/tests/motion_config.rs",
+      "requirements": ["R8", "A1", "A2"],
+      "notes": "Integration tests over Config serde and ConfigStore without Tauri: config JSON lacking both fields loads with both true and version 2; false/true round-trip under camelCase keys; ConfigStore load/save one flag leaves the other untouched and preserves version 2, workspaces/theme/shell/update/hakiri; locked store returns Err and leaves the broken/previous file unchanged. Follows existing integration test style."
+    },
+    {
+      "name": "SettingsDialog",
+      "path": "src/features/settings/SettingsDialog.tsx",
+      "requirements": ["R8", "R9", "A3"],
+      "notes": "Uses the existing Dialog/SidePane modal host with title Settings and the existing Close action. Hosts ZestTabs id settings-tabs with four items in order Appearance, Motion, Git, Updates and an internal active tab initialised from an initialTab prop (default appearance, git for Hakiri entry points). Panels are tracked in a visited set: a panel mounts on first visit and stays mounted hidden so switching tabs preserves drafts and does not repeat requests. Appearance: Shell select with the existing not-found option fallback and live onChange; inline ThemePickerPanel (select, remove imported, Find more themes, Import a VS Code theme file, inline error); Toggle theme button preserving the existing accessible name/title and quick light/dark behavior. Motion: two independent controlled checkboxes labelled Workspace switch animation and Tab switch animation, values from config !== false, each calling its own save callback; changes reflect immediately when config updates and revert on a failed save. Git: HakiriSettingsBody with no Dialog wrapper. Updates: existing UpdateSettingsBlock with version/autoCheck/phase/upToDate/available/error/onAutoCheck/onCheckNow. SettingsDialog.module.css keeps panels full-width, min-width 0, scrollable vertically and unclipped at the 900x560 minimum window; all controls keep labels and keyboard focus order. Changes are live without restart."
+    },
+    {
+      "name": "SettingsDialogTests",
+      "path": "src/features/settings/SettingsDialog.test.tsx",
+      "requirements": ["R8", "R9", "A3"],
+      "notes": "Renders the dialog with all callbacks mocked: four zest tab roles/labels; switching shows each tab's content; initialTab git opens Hakiri settings; Appearance shell options and not-found value, theme select/remove/find/import, light/dark toggle; Motion toggle values and independent callbacks; Git HakiriStatus/HakiriModels called once on first visit and not again after leaving and returning, typed values retained; Updates version/auto-check/Check now/status and error; Close; keyboard reachability and accessible names of controls; CSS module/panel width-scroll markers for minimum width; panels not created until visited."
+    },
+    {
+      "name": "ThemePickerPanel",
+      "path": "src/features/themes/ThemePicker.tsx",
+      "requirements": ["R9"],
+      "notes": "Additive exported ThemePickerPanel in the same module, reusing readFile and the existing row/swatch/name/tick/remove classes with a few new inline panel classes in Themes.module.css. Renders built-in and imported themes as accessible radio choices in a radiogroup (selected marks aria-checked), remove buttons only for imported themes, Find more themes... and Import a VS Code theme file... controls, hidden file input with accessible label, and inline role=alert error. The existing ThemePicker popup stays untouched for its tests. No new dependencies."
+    },
+    {
+      "name": "ThemePickerPanelTests",
+      "path": "src/features/themes/ThemePickerPanel.test.tsx",
+      "requirements": ["R9"],
+      "notes": "Tests built-in and imported theme listing and active marking, select callback, imported-only remove callback, find callback, VS Code file import success and failure message, and file-read error handling."
+    },
+    {
+      "name": "HakiriSettingsBody",
+      "path": "src/features/hakiri/HakiriSettings.tsx",
+      "requirements": ["R9"],
+      "notes": "Extracts the existing state/effects and the inner <div className={styles.settings}> content (status, model chooser/typed field, location browse/clear, Test, messages) into exported HakiriSettingsBody with no Dialog wrapper. HakiriSettings remains a thin exported Dialog wrapper around the body so existing component tests and its one-head status/model-listing-per-mount behavior stay unchanged; App no longer mounts it, SettingsDialog Git tab does. No Hakiri logic, secret display, validation or api change."
+    },
+    {
+      "name": "TopBarSettingsButton",
+      "path": "src/features/apps/TopBar.tsx",
+      "requirements": ["R9"],
+      "notes": "Removes the Appearance group, ThemePicker/Theme imports, shell/shells/onShellChange/themeKind/onToggleTheme/themes/activeThemeId/onSelectTheme/onRemoveTheme/onImportTheme/onFindThemes props and related markup. Adds required onSettings prop and a Settings group containing a visibly labelled Settings button (aria-label Settings) calling onSettings; group order stays Brand, Workspace, Tab actions, Settings, Create, Utilities with flex-wrap/min-width 0 retained. Passes onSettings through to UtilitiesMenu and keeps onHakiri passthrough. TopBar.module.css drops now-unused shellPick selectors only. TopBar.test.tsx updated: no Shell/Theme/Toggle theme in the bar, Settings button works, group order updated, Utilities item list includes Settings, wrapping assertions kept."
+    },
+    {
+      "name": "UtilitiesSettingsEntries",
+      "path": "src/features/apps/UtilitiesMenu.tsx",
+      "requirements": ["R9"],
+      "notes": "Adds onSettings prop and a Settings menuitem (aria-label Settings) that runs onSettings once and closes the menu; existing Editor, Check for updates, Refresh, Hakiri settings and Help items stay, with Settings placed before Hakiri settings so Hakiri remains beside Help. Existing Hakiri settings item still calls onHakiri, which App wires to open Settings on the Git tab. UtilitiesMenu.test.tsx updated for the new item and callback."
+    },
+    {
+      "name": "HelpDialogCleanup",
+      "path": "src/features/command-palette/CommandPalette.tsx",
+      "requirements": ["R9"],
+      "notes": "HelpDialogProps becomes only onClose; removes the UpdateSettingsBlock import/usage and its version/autoCheck/phase/upToDate/available/error/onAutoCheck/onCheckNow props so update configuration has one home. Help keeps its existing help list and Close action. App renders <HelpDialog onClose={...} />. CommandPalette.test.tsx renders updated to onClose only and asserts update settings controls are absent; App.updates.test.tsx moves the update-settings assertions into the Settings Updates tab."
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Keep old configuration files and saves compatible with the new motion flags",
+      "why": "Existing installs must keep loading with both animations on, and saving one flag must not bump the config version or disturb any other setting.",
+      "parent": "R8",
+      "kind": "enabling",
+      "touches": ["data", "api", "tests"],
+      "acceptance": [
+        "A config JSON without workspaceSwitchAnimation or tabSwitchAnimation loads with both true in Rust and in the window.",
+        "Saving workspaceSwitchAnimation or tabSwitchAnimation false round-trips after reload, stays camelCase in the saved file, and keeps config version 2 and every other field unchanged.",
+        "The save uses the existing lock/.bak/atomic commit so a locked config returns an error and is not overwritten."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Report a failed motion-preference save without pretending it worked",
+      "why": "If writing the config fails, the user must see the error and the toggle must keep its previous value rather than silently diverging from disk.",
+      "parent": "R8",
+      "kind": "behaviour",
+      "touches": ["ui", "api"],
+      "acceptance": [
+        "When set_switch_animations rejects, the existing error banner shows the message and the Motion toggle keeps/returns to the previous value.",
+        "No optimistic config change is made after a rejected save, and the other motion flag stays unchanged."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Load the Settings dialog on demand and build its tabs on first visit",
+      "why": "Settings is opened rarely, so its body and the Hakiri status/model requests must not add startup work or run before the user visits the Git tab, while revisiting tabs must not discard drafts or repeat requests.",
+      "parent": "R9",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "The initial app view does not evaluate the SettingsDialog module; opening Settings loads it once.",
+        "Opening Settings on Appearance makes no Hakiri status or model request; visiting Git starts the existing one-time read/listing.",
+        "Switching from Git to another tab and back keeps typed model/location state and does not repeat the status or model listing request."
+      ]
+    }
+  ]
+}

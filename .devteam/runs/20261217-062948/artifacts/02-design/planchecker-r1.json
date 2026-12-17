@@ -1,0 +1,21 @@
+{
+  "summary": "R9 removes Shell and Theme from the TopBar and absorbs the Hakiri dialog and Help update block into a new Settings dialog, which makes two earlier accepted requirements (Shell/Theme directly reachable without a dialog; existing dialogs present and not replaced) untrue.",
+  "conflicts": [
+    {
+      "requirement": "R9",
+      "against": "20261125-153618:R3",
+      "kind": "regression",
+      "owner": "requirements",
+      "why": "R9 removes the TopBar's Shell and Theme controls and puts them behind the Settings dialog, directly contradicting the earlier requirement that Shell and Theme stay directly reachable without opening a dialog. The builder must decide which requirement wins.",
+      "evidence": "R9: \"The TopBar's Shell, Theme, and light/dark controls are removed and replaced by a Settings button that opens the dialog.\" Design scope/notes: \"Removes the Appearance group, ThemePicker import, and shell/theme/ThemePicker props. Adds a Settings group with a visible Settings button\". Earlier 20261125-153618:R3: \"keep Shell and Theme directly reachable without opening a dialog\"."
+    },
+    {
+      "requirement": "R9",
+      "against": "20261125-153618:R2",
+      "kind": "regression",
+      "owner": "requirements",
+      "why": "The earlier requirement promised every existing dialog and panel stays present and none is replaced; R9 replaces the separate Hakiri dialog with the Settings Git tab and strips update settings out of Help, so those existing dialogs no longer exist as before. The builder must say which requirement wins.",
+      "evidence": "R9: \"Git (the Hakiri settings currently in their own dialog), and Updates (auto-check and Check now, currently only reachable from Help)\" and \"Previously separate access points are redirected to the new dialog or removed so configuration is not duplicated\". Design notes: \"HakiriSettings remains a thin Dialog wrapper around the body so existing tests and behavior are preserved; App no longer mounts it\" and \"HelpDialog ... Removes UpdateSettingsBlock and its version/autoCheck/... props\". Earlier 20261125-153618:R2: \"All existing screens, panels, dialogs and the footer are still present after the tidy-up; none is redesigned or replaced.\""
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import ZestButton from "jattac.libs.web.zest-button";
 import type { Theme } from "../../themes/types";
 import styles from "./Themes.module.css";
 
@@ -19,6 +20,114 @@ const readFile = (file: File) =>
     r.onerror = () => reject(r.error);
     r.readAsText(file);
   });
+
+/**
+ * The inline theme picker used in the Settings Appearance tab (R9). It offers the same built-in
+ * and imported choices, select, remove and import actions as the header popup, but laid out in the
+ * tab instead of behind a menu button.
+ */
+export function ThemePickerPanel({ themes, activeId, onSelect, onRemove, onImportText, onFind }: Props) {
+  const [error, setError] = useState<string | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+
+  const builtin = themes.filter((t) => t.source === "builtin");
+  const imported = themes.filter((t) => t.source !== "builtin");
+
+  const row = (t: Theme) => (
+    <div key={t.id} className={styles.row} role="presentation">
+      <ZestButton
+        type="button"
+        role="radio"
+        aria-checked={t.id === activeId}
+        className={styles.panelItem}
+        zest={{ buttonStyle: "text", visualOptions: { size: "sm", stretch: true } }}
+        onClick={() => onSelect(t.id)}
+      >
+        <span className={styles.swatch} style={{ background: t.ui.bg, borderColor: t.ui.border }} aria-hidden>
+          <i style={{ background: t.ui.accent }} />
+          <i style={{ background: t.syntax.keyword }} />
+        </span>
+        <span className={styles.name}>{t.name}</span>
+        <span className={styles.tick} aria-hidden>
+          {t.id === activeId ? "✓" : ""}
+        </span>
+      </ZestButton>
+      {t.source !== "builtin" && (
+        <ZestButton
+          type="button"
+          className={styles.panelRemove}
+          aria-label={`Remove ${t.name}`}
+          title="Remove this imported theme"
+          zest={{ buttonStyle: "text", visualOptions: { size: "sm" } }}
+          onClick={() => onRemove(t.id)}
+        >
+          ×
+        </ZestButton>
+      )}
+    </div>
+  );
+
+  return (
+    <div className={styles.panel}>
+      <div className={styles.panelList} role="radiogroup" aria-label="Colour theme">
+        <div className={styles.group} role="presentation">
+          Built in
+        </div>
+        {builtin.map(row)}
+        {imported.length > 0 && (
+          <>
+            <div className={styles.group} role="presentation">
+              Imported
+            </div>
+            {imported.map(row)}
+          </>
+        )}
+      </div>
+      <div className={styles.panelActions}>
+        <ZestButton
+          type="button"
+          className={styles.panelAction}
+          zest={{ buttonStyle: "outline", visualOptions: { size: "sm", stretch: true } }}
+          onClick={onFind}
+        >
+          Find more themes…
+        </ZestButton>
+        <ZestButton
+          type="button"
+          className={styles.panelAction}
+          zest={{ buttonStyle: "outline", visualOptions: { size: "sm", stretch: true } }}
+          onClick={() => file.current?.click()}
+        >
+          Import a VS Code theme file…
+        </ZestButton>
+        <input
+          ref={file}
+          type="file"
+          accept=".json,.jsonc,application/json"
+          aria-label="Import a VS Code theme file"
+          className={styles.hidden}
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (!f) return;
+            setError(null);
+            try {
+              const msg = await onImportText(await readFile(f), f.name);
+              if (msg) setError(msg);
+            } catch {
+              setError("That file could not be read.");
+            }
+          }}
+        />
+        {error && (
+          <div className={styles.error} role="alert">
+            {error}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /** Header menu: pick a theme, import a VS Code theme file, or find more. */
 export function ThemePicker({ themes, activeId, onSelect, onRemove, onImportText, onFind }: Props) {

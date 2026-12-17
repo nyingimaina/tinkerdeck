@@ -33,6 +33,8 @@ export interface Launcher {
   setShell: (s: string) => Promise<void>;
   /** `skippedVersion: null` clears the skipped version. */
   setUpdateSettings: (p: { autoCheck?: boolean; skippedVersion?: string | null }) => Promise<void>;
+  /** Save either or both switch-animation preferences; failures show the error banner (R8). */
+  setSwitchAnimations: (p: { workspaceSwitchAnimation?: boolean; tabSwitchAnimation?: boolean }) => Promise<void>;
   /** Re-read every terminal's state from Rust (manual refresh). */
   resync: () => Promise<void>;
   ack: () => Promise<void>;
@@ -310,6 +312,24 @@ export function useLauncher(): Launcher {
     setShell: async (s) => {
       await guard(api.setShell(s));
       setConfig((c) => (c ? { ...c, shell: s } : c));
+    },
+    setSwitchAnimations: async (p) => {
+      try {
+        await api.setSwitchAnimations(p);
+        setConfig((c) =>
+          c
+            ? {
+                ...c,
+                ...(p.workspaceSwitchAnimation !== undefined
+                  ? { workspaceSwitchAnimation: p.workspaceSwitchAnimation }
+                  : {}),
+                ...(p.tabSwitchAnimation !== undefined ? { tabSwitchAnimation: p.tabSwitchAnimation } : {}),
+              }
+            : c,
+        );
+      } catch (e) {
+        setError(errorText(e));
+      }
     },
     ack: async () => {
       await guard(api.ackConfig());

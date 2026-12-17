@@ -75,6 +75,10 @@ export interface Config {
   apps: AppDef[];
   update?: UpdateSettings;
   hakiri?: HakiriSettings;
+  /** Workspace-switch animation preference; false turns it off, absent means on (R8). */
+  workspaceSwitchAnimation?: boolean;
+  /** Tab-switch animation preference; false turns it off, absent means on (R8). */
+  tabSwitchAnimation?: boolean;
 }
 
 export interface ConfigStatus {

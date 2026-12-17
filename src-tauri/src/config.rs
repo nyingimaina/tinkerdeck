@@ -223,6 +223,22 @@ impl ConfigStore {
         self.commit(next)
     }
 
+    /// Change one or both switch-animation preferences, leaving the rest of the config untouched (R8).
+    pub fn set_switch_animations(
+        &mut self,
+        workspace_switch_animation: Option<bool>,
+        tab_switch_animation: Option<bool>,
+    ) -> Result<(), String> {
+        let mut next = self.config.clone();
+        if let Some(v) = workspace_switch_animation {
+            next.workspace_switch_animation = v;
+        }
+        if let Some(v) = tab_switch_animation {
+            next.tab_switch_animation = v;
+        }
+        self.commit(next)
+    }
+
     /// Save the commit-message model choice, trimmed and length-capped; blank clears it (R10, A2).
     ///
     /// Only `hakiri.commit_message.model` changes: the rest of the config, including the version,

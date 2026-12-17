@@ -134,6 +134,7 @@ async function switchWorkspace(name: string) {
 async function openBrowserTab() {
   await userEvent.click(screen.getByRole("tab", { name: "Browser" }));
   await screen.findByLabelText("Address bar");
+  await waitFor(() => expect(h.browser.open).toHaveBeenCalled());
 }
 
 beforeAll(async () => {

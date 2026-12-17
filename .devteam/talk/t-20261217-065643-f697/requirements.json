@@ -1,0 +1,104 @@
+{
+  "summary": "The built-in code editor should check the code files a user edits for syntax errors, starting with Dart, JavaScript/TypeScript, C# and SQL. The developer wants to reuse existing, already-built parsers or tools rather than write new checkers, and wants the result to be light on machine resources while still doing a good job. The feature is still being scoped: the developer has not yet chosen between in-editor syntax-only checks and calling external tools.",
+  "roles": [
+    "Editor user: edits code files in the built-in text editor and sees syntax feedback"
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The code editor checks code files for syntax errors in Dart, JavaScript/TypeScript, C# and SQL, for a first version covering those four languages.",
+      "rationale": "The developer wants the editor to point out syntax mistakes in the languages they work with, starting with this initial set.",
+      "acceptance": [
+        "A Dart, JavaScript/TypeScript, C# or SQL file containing a syntax error shows an error marker at the offending place in the editor",
+        "The same file with the error corrected shows no error marker"
+      ],
+      "edgeCases": [
+        "An empty or whitespace-only file shows no syntax errors",
+        "A file whose type is not one of the four supported languages shows no syntax errors and no failure",
+        "A file with several syntax errors reports each of them, not just the first"
+      ],
+      "pitfalls": [
+        "Checking must not block or lag typing in the editor",
+        "A file that cannot be parsed at all must not crash the editor or leave stale markers behind"
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R2",
+      "text": "Syntax checking reuses existing, already-built parsers or tools rather than writing new language checkers.",
+      "rationale": "The developer asked to borrow tools that were already built (for example from the VS Code ecosystem) instead of rolling new solutions.",
+      "acceptance": [
+        "For each supported language the diagnostic source is an existing library or tool, not a hand-written checker",
+        "No new language parser is written from scratch for any of the four languages"
+      ],
+      "edgeCases": [
+        "A language with no suitable existing parser or tool is not given a hand-rolled parser; the gap is raised instead"
+      ],
+      "pitfalls": [
+        "Borrowing a tool must not pull in a full VS Code language server, which the editor's requirements exclude",
+        "A parser reused from another editor must be compatible with the editor's licence and bundling"
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R3",
+      "text": "Syntax checking is light on machine resources: it avoids extra background processes or extra bundled weight when a lighter existing option exists.",
+      "rationale": "The developer asked for the most resource-efficient solution that is still good.",
+      "acceptance": [
+        "Syntax feedback for a typical file arrives without a noticeable delay while typing",
+        "The syntax-checking feature does not start a long-running background process for its default mode"
+      ],
+      "edgeCases": [
+        "Opening a large file does not freeze the editor while syntax checking runs",
+        "A language whose parser is not needed for the open file is not loaded"
+      ],
+      "pitfalls": [
+        "If an external checker is used, it must not be left running after the check finishes",
+        "Resource use must not grow with the number of files open that are not being edited"
+      ],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "outOfScope": [
+    "Languages other than Dart, JavaScript/TypeScript, C# and SQL in the first version",
+    "Type checking, unresolved-name checking, refactoring or code completion (language-server features)"
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "Syntax checking uses as few machine resources as possible while still giving good, timely feedback.",
+      "acceptance": "Typing in a typical file of the supported languages stays responsive, and no long-running checker process is launched for the default mode."
+    }
+  ],
+  "risks": [
+    "Dart and C# have no parser in the editor's existing language bundle, so reusing existing tooling for them may cost more than for JavaScript/TypeScript and SQL.",
+    "If syntax checking depends on tools installed on the machine (such as tsc, dart analyze, dotnet or sqlfluff), the feature only works when those tools exist and needs a project context."
+  ],
+  "tensions": [
+    {
+      "requirements": ["R1", "R3"],
+      "scenario": "Covering four languages means shipping or loading four parsers, while staying light on resources means loading as little as possible. Each extra supported language chips away at how lightweight the editor remains."
+    }
+  ],
+  "glossary": [
+    "Syntax checking: detecting invalid code structure (for example an unmatched brace or missing semicolon) and marking it in the editor.",
+    "Language server: an external process that provides deep language features such as type checking and completion; excluded by the editor's requirements."
+  ],
+  "questions": [],
+  "coverage": [
+    { "topic": "users", "status": "open", "note": "Who uses the editor or whether roles differ has not been discussed." },
+    { "topic": "data", "status": "open", "note": "Whether diagnostics are persisted or only held in memory has not been discussed." },
+    { "topic": "permissions", "status": "open", "note": "No permissions or sharing were discussed." },
+    { "topic": "validation", "status": "open", "note": "What counts as an error for each language and how it is shown (squiggle, panel, message) is not yet agreed." },
+    { "topic": "states", "status": "open", "note": "Loading, checking, error and success display states were not specified." },
+    { "topic": "duplicates", "status": "open", "note": "How repeated or concurrent checks on the same file are handled was not discussed." },
+    { "topic": "volume", "status": "open", "note": "File size limits and how many errors are reported were not discussed." },
+    { "topic": "deletion", "status": "open", "note": "How errors are cleared when a file is fixed, closed or deleted was not discussed." },
+    { "topic": "privacy", "status": "open", "note": "Whether source code leaves the machine (e.g. via external tools) was not discussed." },
+    { "topic": "quality", "status": "answered", "note": "Developer asked for the most resource-efficient solution that is still good." }
+  ],
+  "assumptions": []
+}

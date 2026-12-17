@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Command } from "cmdk";
 import ZestButton from "jattac.libs.web.zest-button";
-import type { UpdatePhase } from "../../state/useUpdates";
 import { Dialog } from "../apps/Dialog";
-import { UpdateSettingsBlock } from "../updates/UpdateUI";
 import styles from "./CommandPalette.module.css";
 
 export interface PaletteAction {
@@ -311,15 +309,8 @@ export function ConfirmDialogs({ save, deleteWorkspace, closeConsole, switchBran
   );
 }
 
+/** Help keeps its guidance; update settings moved to the Settings Updates tab (R9). */
 export interface HelpDialogProps {
-  version: string;
-  autoCheck: boolean;
-  phase: UpdatePhase;
-  upToDate: boolean;
-  available: string | null;
-  error: string | null;
-  onAutoCheck: (v: boolean) => void;
-  onCheckNow: () => void;
   onClose: () => void;
 }
 
@@ -327,7 +318,7 @@ export interface HelpDialogProps {
  * The Help dialog. It shares the palette's on-demand chunk so neither the palette nor the help
  * text is part of the initial view (R5); opening either loads this chunk once.
  */
-export function HelpDialog({ version, autoCheck, phase, upToDate, available, error, onAutoCheck, onCheckNow, onClose }: HelpDialogProps) {
+export function HelpDialog({ onClose }: HelpDialogProps) {
   return (
     <Dialog title="Help" actions={[{ label: "Close", onClick: onClose }]}>
       <ul className={styles.help}>
@@ -348,16 +339,6 @@ export function HelpDialog({ version, autoCheck, phase, upToDate, available, err
         <li>A terminal owns everything it starts: background processes it launches end when it stops.</li>
         <li>Do not put passwords in commands. Use environment variables or a .env file.</li>
       </ul>
-      <UpdateSettingsBlock
-        version={version}
-        autoCheck={autoCheck}
-        phase={phase}
-        upToDate={upToDate}
-        available={available}
-        error={error}
-        onAutoCheck={onAutoCheck}
-        onCheckNow={onCheckNow}
-      />
     </Dialog>
   );
 }

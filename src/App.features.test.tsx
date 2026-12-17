@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConfigView } from "./state/model";
 
@@ -46,9 +47,20 @@ vi.mock("./api/tauri", () => {
 });
 
 vi.mock("./features/terminals/TerminalHost", () => ({
-  TerminalHost: ({ terminalId, visible }: { terminalId: string; visible: boolean }) => (
-    <div data-testid={`host-${terminalId}`} data-visible={String(visible)} />
-  ),
+  TerminalHost: ({
+    terminalId,
+    visible,
+    onStatusBannerShown,
+  }: {
+    terminalId: string;
+    visible: boolean;
+    onStatusBannerShown?: () => void;
+  }) => {
+    useEffect(() => {
+      onStatusBannerShown?.();
+    }, []);
+    return <div data-testid={`host-${terminalId}`} data-visible={String(visible)} />;
+  },
 }));
 
 // The Files explorer reads one level per root; a quiet empty listing keeps these suites as they were (A3).

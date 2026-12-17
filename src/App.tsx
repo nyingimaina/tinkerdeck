@@ -7,6 +7,14 @@ import { Dialog } from "./features/apps/Dialog";
 import { EmptyState } from "./features/apps/EmptyState";
 import { Sidebar } from "./features/apps/Sidebar";
 import { TopBar } from "./features/apps/TopBar";
+import { WorkspaceSwitchLoader } from "./features/apps/WorkspaceSwitchLoader";
+import { useWorkspaceSwitchLoader } from "./features/apps/useWorkspaceSwitchLoader";
+import {
+  isActiveTabReady,
+  snapshotActiveTab,
+  type ActiveTabSnapshot,
+  type SwitchTabKind,
+} from "./features/apps/workspaceSwitch";
 import { GitDialogs, useGitDialogs } from "./features/git/GitDialogs";
 import { GIT_TAB_LABEL, isGitTabId, type GitTabView } from "./features/git/gitTab";
 import { useWorkspaceGitTab } from "./features/git/useWorkspaceGitTab";
@@ -457,6 +465,93 @@ export function App() {
           })
     : null;
   const onWorkspaceEditor = !!workspaceTabId && workspaceEditors.some((t) => t.id === workspaceTabId);
+  // Workspace switch loading indication (R5, A3, A4). A switch begins when the displayed workspace
+  // changes; the target's active tab is snapshotted then, while openedTerminalIds is still the
+  // pre-switch list, so a terminal that mounts during the switch cannot look already mounted.
+  const switchTabInput: { tabId: string | null; kind: Exclude<SwitchTabKind, "none"> } = (() => {
+    if (!workspaceTabId) return { tabId: null, kind: "other" };
+    if (onWorkspaceEditor) return { tabId: workspaceTabId, kind: "editor" };
+    if (isConsoleId(workspaceTabId)) {
+      return selectedTid && isConsoleId(selectedTid)
+        ? { tabId: selectedTid, kind: "console" }
+        : { tabId: null, kind: "other" };
+    }
+    if (isGitTabId(workspaceTabId) || isBrowserTabId(workspaceTabId)) {
+      return { tabId: workspaceTabId, kind: "other" };
+    }
+    return { tabId: workspaceTabId, kind: "terminal" };
+  })();
+  const switchTabInputRef = useRef(switchTabInput);
+  switchTabInputRef.current = switchTabInput;
+  const displayedWorkspaceId = view === "app" && app ? app.id : null;
+  const switchWorkspaceRef = useRef<string | null>(null);
+  const switchCounterRef = useRef(0);
+  // Readiness signals can arrive while the target workspace mounts in the same commit that starts
+  // the switch, before this component's switch effect runs (a stopped terminal's banner). Keep
+  // them until the snapshot is created, and drop them when leaving the workspace view.
+  const observedSignalsRef = useRef({
+    firstOutput: new Set<string>(),
+    banner: new Set<string>(),
+  });
+  const [workspaceSwitch, setWorkspaceSwitch] = useState<{
+    id: string;
+    workspaceId: string;
+    snapshot: ActiveTabSnapshot;
+    firstOutputIds: Set<string>;
+    bannerShownIds: Set<string>;
+  } | null>(null);
+  useEffect(() => {
+    if (displayedWorkspaceId === null) {
+      switchWorkspaceRef.current = null;
+      observedSignalsRef.current.firstOutput.clear();
+      observedSignalsRef.current.banner.clear();
+      setWorkspaceSwitch((cur) => (cur === null ? cur : null));
+      return;
+    }
+    if (switchWorkspaceRef.current === displayedWorkspaceId) return;
+    // A terminal is already mounted only while the workspace view (not Home or the global
+    // editor) is on screen; leaving those views unmounts the hosts, so coming from Home waits
+    // for the host to mount and signal readiness (A4, R5).
+    const fromWorkspace = switchWorkspaceRef.current !== null;
+    switchWorkspaceRef.current = displayedWorkspaceId;
+    const snapshot = snapshotActiveTab({
+      ...switchTabInputRef.current,
+      stateOf: L.stateOf,
+      openedTerminalIds: fromWorkspace ? L.openedTerminalIds : [],
+    });
+    switchCounterRef.current += 1;
+    setWorkspaceSwitch({
+      id: `${displayedWorkspaceId}#${switchCounterRef.current}`,
+      workspaceId: displayedWorkspaceId,
+      snapshot,
+      firstOutputIds: new Set(observedSignalsRef.current.firstOutput),
+      bannerShownIds: new Set(observedSignalsRef.current.banner),
+    });
+    // Only a change of displayed workspace begins a new switch; the snapshot reads current values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayedWorkspaceId]);
+  const activeSwitch =
+    workspaceSwitch && workspaceSwitch.workspaceId === displayedWorkspaceId ? workspaceSwitch : null;
+  const switchEditorLoaded =
+    !!activeSwitch &&
+    activeSwitch.snapshot.kind === "editor" &&
+    editor.activeId === activeSwitch.snapshot.id &&
+    !!editor.active?.loaded;
+  const switchReady =
+    !activeSwitch ||
+    isActiveTabReady(activeSwitch.snapshot, {
+      activeEditorLoaded: switchEditorLoaded,
+      firstOutputIds: activeSwitch.firstOutputIds,
+      bannerShownIds: activeSwitch.bannerShownIds,
+    });
+  const switchLoading = useWorkspaceSwitchLoader({
+    switchId: activeSwitch?.id ?? null,
+    ready: switchReady,
+  });
+  useEffect(() => {
+    if (!activeSwitch || !switchReady) return;
+    setWorkspaceSwitch(null);
+  }, [activeSwitch, switchReady]);
   // The combined exit prompt: the core's close counts plus the live unsaved editor tabs
   // (R10, A2). Once every unsaved file is saved or left unsaved, exit through quit_app.
   const [quitLeaveIds, setQuitLeaveIds] = useState<string[]>([]);
@@ -916,6 +1011,40 @@ export function App() {
 
   const openAdd = () => setEditing({ app: newApp(), isNew: true });
   const openEdit = (a: AppDef) => setEditing({ app: a, isNew: false });
+  // Shared workspace context-menu actions reuse the existing edit pane, reveal and delete
+  // confirmation handlers for both the Home cards and the sidebar rows (R3).
+  const editWorkspace = (id: string) => {
+    const target = apps.find((a) => a.id === id);
+    if (target) openEdit(target);
+  };
+  const revealWorkspace = (id: string) => {
+    const target = apps.find((a) => a.id === id);
+    if (target) void explorerApi.reveal(target.root).catch(() => {});
+  };
+  const confirmDeleteWorkspace = (id: string) => {
+    const target = apps.find((a) => a.id === id);
+    if (target) setPendingDelete(target);
+  };
+  // First output and status-banner signals for the active switch only, so unrelated terminals
+  // never mark another switch's active tab ready (A3, R5).
+  const noteFirstOutput = (terminalId: string) => {
+    observedSignalsRef.current.firstOutput.add(terminalId);
+    setWorkspaceSwitch((cur) => {
+      if (!cur || cur.snapshot.id !== terminalId || cur.firstOutputIds.has(terminalId)) return cur;
+      const firstOutputIds = new Set(cur.firstOutputIds);
+      firstOutputIds.add(terminalId);
+      return { ...cur, firstOutputIds };
+    });
+  };
+  const noteBannerShown = (terminalId: string) => {
+    observedSignalsRef.current.banner.add(terminalId);
+    setWorkspaceSwitch((cur) => {
+      if (!cur || cur.snapshot.id !== terminalId || cur.bannerShownIds.has(terminalId)) return cur;
+      const bannerShownIds = new Set(cur.bannerShownIds);
+      bannerShownIds.add(terminalId);
+      return { ...cur, bannerShownIds };
+    });
+  };
   // The top-bar Git button and the footer branch both open or select the workspace's one Git tab.
   const openGitForApp = (workspaceId: string, tabView?: GitTabView) => {
     selectGitTabNow(workspaceId, tabView);
@@ -1354,6 +1483,14 @@ export function App() {
           }}
           renderExplorer={renderWorkspaceExplorer}
           renderHomeExplorer={renderHomeExplorer}
+          folderExists={folderExists}
+          consoleIdsOf={consoleIdsOf}
+          onEdit={editWorkspace}
+          onStartAll={startAll}
+          onStopAll={L.actions.stopAll}
+          onToggleFavourite={(id) => void L.toggleFavourite(id)}
+          onReveal={revealWorkspace}
+          onDelete={confirmDeleteWorkspace}
         />
         </div>
 
@@ -1376,6 +1513,9 @@ export function App() {
               onStartAll={startAll}
               onStopAll={L.actions.stopAll}
               onToggleFavourite={(id) => void L.toggleFavourite(id)}
+              onEdit={editWorkspace}
+              onReveal={revealWorkspace}
+              onDelete={confirmDeleteWorkspace}
               onAdd={openAdd}
               onOpenFolder={() => void quickAdd()}
             />
@@ -1474,6 +1614,11 @@ export function App() {
                           taskName={t.name}
                           workspaceName={a.name}
                           onEdit={() => openEdit(a)}
+                          onStart={() => L.actions.start(a.id, t.id)}
+                          onStop={() => L.actions.stop(a.id, t.id)}
+                          onRestart={() => L.actions.restart(a.id, t.id)}
+                          onFirstOutput={() => noteFirstOutput(t.id)}
+                          onStatusBannerShown={() => noteBannerShown(t.id)}
                         />
                       )),
                     ...(L.consoles[a.id] ?? []).map((c) => (
@@ -1488,6 +1633,11 @@ export function App() {
                         taskName={consoleTitle(c)}
                         workspaceName={a.name}
                         onEdit={() => openEdit(a)}
+                        onStart={() => L.actions.start(a.id, c.id)}
+                        onStop={() => L.actions.stop(a.id, c.id)}
+                        onRestart={() => L.actions.restart(a.id, c.id)}
+                        onFirstOutput={() => noteFirstOutput(c.id)}
+                        onStatusBannerShown={() => noteBannerShown(c.id)}
                       />
                     )),
                   ])}
@@ -1540,7 +1690,7 @@ export function App() {
           />
 
           {editing && (
-            <Suspense fallback={<div className={styles.lazy}>Loading…</div>}>
+            <Suspense fallback={<div className={styles.lazy}>Loading.</div>}>
               <EditPane
                 key={editing.app.id + String(editing.isNew)}
                 initial={editing.app}
@@ -1552,6 +1702,7 @@ export function App() {
               />
             </Suspense>
           )}
+          <WorkspaceSwitchLoader visible={switchLoading} />
         </main>
       </div>
 

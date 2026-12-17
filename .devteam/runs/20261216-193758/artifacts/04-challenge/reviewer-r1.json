@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R5",
+      "severity": "blocking",
+      "file": "src/features/apps/workspaceSwitch.ts",
+      "line": 94,
+      "evidence": "isActiveTabReady chooses between bannerShownIds and firstOutputIds from the switch-start snapshot.state (lines 91-95). A newly opened terminal that was running/starting at switch start and then fails or exits before any output calls onStatusBannerShown (TerminalHost.tsx:233-237), but line 94 still requires firstOutputIds, so switchReady never becomes true and WorkspaceSwitchLoader stays visible forever. Conversely a terminal that was stopped at switch start and starts before mounting (App.tsx:395-402 auto-starts consoles) produces first output, but line 94 requires bannerShownIds and ignores firstOutputIds, so the loader also sticks.",
+      "description": "Newly opened terminal readiness is decided from the frozen switch-start state instead of the readiness signal the mounted terminal actually produced, so a terminal that fails/exits during the switch (banner shown) or a stopped terminal that starts (first output) never satisfies isActiveTabReady. The loading indication remains on screen indefinitely, violating R5's failed/stopped/exited readiness acceptance and the pitfall 'Do not show the loading animation indefinitely after the workspace has become usable'."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/features/editor/EditorSurface.tsx",
+      "line": 93,
+      "evidence": "menuTarget captures the right-clicked tab id/path in readMenuAvailability (lines 81-91) and save/saveAs/reveal use that capture, but cut/copy/paste/selectAll (lines 93-97) call commandsRef.current lazily. The CodeSurface bridge (CodeSurface.tsx:147-205) operates on the single EditorView's current document with no docId check; selectAll/copy do not even read the docId. In the scenario the developer's own test sets up (EditorSurface.test.tsx 'an action belongs to the editor that was right-clicked even if another tab becomes active afterwards'), Save goes to the captured tab 'b' while Select all/Cut/Copy/Paste would act on the newly active tab 'a'.",
+      "description": "Editor editing commands are not pinned to the editor that was right-clicked, so if the active tab changes while the menu is open (the scenario the existing test already simulates for Save), Cut, Copy, Paste and Select all act on the wrong editor, violating R2's acceptance 'Chosen actions act on the editor that was right-clicked' and pitfall 'An action in the menu must not act on the wrong editor when several are open'."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/features/editor/EditorSurface.tsx",
+      "line": 87,
+      "evidence": "canSave and canSaveAs are true whenever editor.activeId exists and the tab is not binary (lines 87-88), ignoring editor.active?.loaded and editor.active?.error. For a file still on 'Opening…' (content undefined) or an error tab, the menu shows Save/Save as enabled; clicking them calls editor.save/saveAs, and useEditor.do_save returns false when latest.current[id] ?? d.content is undefined (useEditor.ts:464-467) without any error; Save as still opens the OS save dialog first and then returns false without saving.",
+      "description": "Save and Save as appear available in states where the document has no text and then fail silently (Save as even after the user picks a destination), violating R2's pitfall 'Unavailable actions must not look available and then fail silently'."
+    }
+  ],
+  "verifications": []
+}

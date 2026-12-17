@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { filterBranches, type Branches } from "../../state/git";
 import { SidePane } from "../apps/SidePane";
 import { GitContextMenu, type GitMenuItem, type GitMenuTarget } from "./GitContextMenu";
+import { copyText } from "../explorer/clipboard";
 import styles from "./Git.module.css";
 
 interface Props {
@@ -40,6 +41,15 @@ export function BranchMenu({ branches, onPick, onClose, head = null, onCreate, o
   const off = busy;
 
   const itemsFor = (target: GitMenuTarget): GitMenuItem[] => {
+    if (target.kind === "remote-branch") {
+      return [
+        {
+          id: "copy-branch",
+          label: "Copy branch name",
+          onSelect: () => void copyText(target.name),
+        },
+      ];
+    }
     if (target.kind !== "branch") return [];
     const name = target.name;
     const items: GitMenuItem[] = [
@@ -58,6 +68,11 @@ export function BranchMenu({ branches, onPick, onClose, head = null, onCreate, o
         onSelect: () => onMerge(name),
       });
     }
+    items.push({
+      id: "copy-branch",
+      label: "Copy branch name",
+      onSelect: () => void copyText(name),
+    });
     return items;
   };
 
@@ -135,11 +150,24 @@ export function BranchMenu({ branches, onPick, onClose, head = null, onCreate, o
           </GitContextMenu>
         )}
         {remote.length > 0 && <p className={styles.menuHead}>On the remote (creates a local branch)</p>}
-        {remote.map((b) => (
-          <button key={`r-${b}`} className={styles.item} onClick={() => onPick(b)} disabled={off}>
-            ⇣ {b}
-          </button>
-        ))}
+        {remote.length > 0 && (
+          <GitContextMenu label="Branch actions" itemsFor={itemsFor}>
+            <div className={styles.branchList}>
+              {remote.map((b) => (
+                <button
+                  key={`r-${b}`}
+                  className={styles.item}
+                  data-git-kind="remote-branch"
+                  data-git-name={b}
+                  onClick={() => onPick(b)}
+                  disabled={off}
+                >
+                  ⇣ {b}
+                </button>
+              ))}
+            </div>
+          </GitContextMenu>
+        )}
       </div>
     </SidePane>
   );

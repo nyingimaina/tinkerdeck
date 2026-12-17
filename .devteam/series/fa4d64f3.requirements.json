@@ -1,0 +1,656 @@
+{
+  "summary": "Lite Commander (Tinkerdeck) gets right-click context menus on the surfaces that still lack them (code editor, terminal, Home workspace cards, sidebar workspace rows), Copy actions on every git row that has an identifying value, a playful workspace-switch loading indicator that appears after about 150 ms and waits for both the active tab and the git check to be ready, independently toggleable workspace-switch and tab-switch enter/exit animations, and a new zest-tabbed Settings dialog that becomes the single home for all config-backed preferences. The TopBar loses its Shell, Theme, and light/dark controls and gains a Settings button. The work is for the single local Lite Commander user; the menus, loading indication, and animations live in the window, while persisting the two new motion toggles also touches the core configuration. Where the loading indicator and switch animations overlap, animations must never delay readiness, usability, or loading feedback, balancing responsiveness with visual polish.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Window: surfaces in Lite Commander that currently have no right-click menu \u2014 the code editor, the terminal, and workspace rows on the Home screen and in the sidebar \u2014 must open an application context menu on right-click instead of showing the WebView\u0027s default menu. The keyboard menu path (Menu key or Shift\u002BF10) must open the same application menu.",
+      "acceptance": [
+        "Right-clicking in the code editor opens an application context menu rather than the WebView default menu.",
+        "Right-clicking in the terminal opens an application context menu rather than the WebView default menu.",
+        "Right-clicking a workspace card on the Home screen opens an application context menu.",
+        "Right-clicking a workspace row in the sidebar opens an application context menu.",
+        "Pressing the Menu key or Shift\u002BF10 while focused on the editor or terminal opens the same application context menu."
+      ],
+      "rationale": "Users expect right-click to work wherever they work. The editor, terminal, and workspace rows are the main working and navigation surfaces, and showing the raw WebView menu there is inconsistent with the Explorer, Git, and tab-strip menus.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Right-clicking in an editor or terminal area with no selection still opens a context menu with the actions that apply in that state.",
+        "Right-clicking a workspace row opens the same set of workspace actions whether the row is on the Home screen or in the sidebar.",
+        "When several editors or terminals are open, the menu opens for the surface that was right-clicked.",
+        "Right-clicking while a menu from another surface is open closes the previous menu and opens the new one."
+      ],
+      "pitfalls": [
+        "The native WebView context menu must not appear alongside or instead of the application menu on these surfaces.",
+        "Opening the application menu must not alter the editor selection, terminal selection, or which tab is active."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-002",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R2",
+      "text": "Window: each new editor and terminal context menu offers the actions a user expects on that surface and acts on the editor or terminal that was right-clicked. The editor menu offers Cut, Copy, Paste, Select all, Save, Save as, and Reveal in File Explorer. The terminal menu offers Copy, Paste, Select all, Clear, and Start/Stop/Restart of the session according to its current state.",
+      "acceptance": [
+        "The editor context menu exposes Cut, Copy, Paste, Select all, Save, Save as, and Reveal in File Explorer.",
+        "The terminal context menu exposes Copy, Paste, Select all, Clear, and Start, Stop, or Restart according to the session\u0027s current state.",
+        "Chosen actions act on the editor or terminal that was right-clicked.",
+        "Editor Save and Save as behave the same as the existing editor actions, and Reveal in File Explorer is offered when the editor file has a path.",
+        "Terminal Paste and Copy behave the same as the existing terminal copy/paste actions, and Start/Stop/Restart behave the same as the existing tab actions."
+      ],
+      "rationale": "A menu that only repeats browser-level actions is not useful. The reuses the app\u0027s existing editor save/save-as and terminal copy/paste and session-control behaviour, so these menus are genuinely useful in the flow of work.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "With nothing selected, Cut and Copy are hidden or shown disabled rather than failing silently or acting on stale clipboard content.",
+        "When the clipboard has nothing to paste, Paste is hidden or shown disabled rather than failing silently.",
+        "For a file with no path, Save as still works and Reveal in File Explorer is hidden or disabled because there is no folder to reveal.",
+        "Terminal Copy is available only when terminal text is selected; with no selection it is hidden or disabled.",
+        "The terminal session controls shown match the current state: Start when stopped, Stop when running, and Restart where applicable.",
+        "Terminal Clear clears the visible terminal content without stopping the running session.",
+        "When more than one editor or terminal tab is open, an action never affects a different tab than the one right-clicked."
+      ],
+      "pitfalls": [
+        "An action in the menu must not act on the wrong editor or terminal when several are open.",
+        "Terminal Clear must not kill the session, change its configuration, or lose scrollback that the app is required to keep.",
+        "Unavailable actions must not look available and then fail silently."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-002",
+        "USR-003",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "editor context menu",
+          "attribute": "actions",
+          "op": "must",
+          "value": "Cut, Copy, Paste, Select all, Save, Save as, Reveal in File Explorer",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "terminal context menu",
+          "attribute": "actions",
+          "op": "must",
+          "value": "Copy, Paste, Select all, Clear, Start/Stop/Restart",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Window: the context menu for workspace cards on the Home screen and workspace rows in the sidebar offers the workspace-level actions the app already supports: Open, Edit workspace, Start all / Stop all, Add/Remove favourite, Copy path, Reveal in File Explorer, and Delete via the existing confirmation dialog. Both entry points show the same workspace menu.",
+      "acceptance": [
+        "Right-clicking a workspace on the Home screen or in the sidebar shows Open, Edit workspace, Start all / Stop all, Add/Remove favourite, Copy path, Reveal in File Explorer, and Delete.",
+        "Edit workspace opens the same editing pane as the workspace\u0027s pencil button.",
+        "Delete opens the existing workspace deletion confirmation dialog rather than deleting immediately.",
+        "Reveal in File Explorer uses the same reveal action the app already provides for workspaces.",
+        "Favourite shows as Add or Remove according to whether the workspace is currently a favourite.",
+        "Copy path copies the workspace\u0027s path.",
+        "The Home card and sidebar row menus present the same actions with the same wording and behaviour."
+      ],
+      "rationale": "Users manage workspaces from both the Home screen and the sidebar, and every needed action already exists in the app, so the menus can reuse existing behaviour without new backend work.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Start all / Stop all reflects the workspace\u0027s current running state so only the applicable action is offered.",
+        "If the app restricts deleting a workspace (for example a locked or default workspace), the Delete item is hidden or disabled for it.",
+        "Cancelling the Delete confirmation leaves the workspace unchanged.",
+        "A workspace whose folder no longer exists still opens the menu; actions requiring the folder report the existing error behaviour rather than crashing.",
+        "A workspace name or path that is very long does not break menu layout and Copy path copies the full exact path."
+      ],
+      "pitfalls": [
+        "Delete must never bypass the existing confirmation dialog.",
+        "The menu must not diverge between the Home screen cards and the sidebar rows.",
+        "Workspace actions must keep reusing existing behaviour, including confirmation and error handling."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-002",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "workspace context menu",
+          "attribute": "actions",
+          "op": "must",
+          "value": "Open, Edit workspace, Start all / Stop all, Add/Remove favourite, Copy path, Reveal in File Explorer, Delete",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Window: every row in the git views offers a Copy action for its identifying value, placed alongside the existing git actions without changing them: a commit row offers Copy commit hash, a local branch offers Copy branch name, a tag offers Copy tag name (without the display prefix), a changed file offers Copy path including conflicted files, a remote ref in History offers Copy of its ref name, and a remote branch in the branch picker offers Copy of its branch name.",
+      "acceptance": [
+        "Right-clicking a commit row in the git History view offers a Copy commit hash action that copies the commit\u0027s full hash.",
+        "Right-clicking a local branch row in History or in the branch picker offers a Copy branch name action that copies the branch name.",
+        "Right-clicking a tag offers a Copy tag name action that copies the tag name itself, without the display prefix.",
+        "Right-clicking a changed file row offers a Copy path action that copies the file\u0027s path, whether the file is staged, unstaged, or conflicted.",
+        "Right-clicking a remote ref in History or a remote branch in the branch picker offers a Copy action that copies the ref or branch name.",
+        "All existing git context-menu actions remain present and unchanged alongside the Copy items."
+      ],
+      "rationale": "The developer asked for right-clicking in the git tree to let users copy things like the hash, branch name, and tag. Extending Copy to every git row and making remote refs and remote branches right-click targets gives one consistent rule across the git views.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Copying a tag copies the tag name without the \u0027tag: \u0027 prefix shown in the UI.",
+        "Copying an item\u0027s identifier still works when no other git action is applicable to that item.",
+        "Conflicted changed-file rows still offer Copy path even though they offer no other git actions.",
+        "Remote refs in History and remote branches in the branch picker are right-click menu targets just like local branches and tags.",
+        "Copying a commit copies the full hash, not the shortened display hash; the user can see the copied value matches the commit\u0027s full hash."
+      ],
+      "pitfalls": [
+        "The new Copy items must not replace or interfere with the existing git actions on the same context menu.",
+        "Copy must place the item\u0027s actual identifier on the clipboard rather than a display decoration or an unrelated value.",
+        "Clipboard copying stays frontend-only and must not introduce backend clipboard commands."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-003",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "copied commit value",
+          "attribute": "format",
+          "op": "equals",
+          "value": "full commit hash",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "copied tag value",
+          "attribute": "format",
+          "op": "equals",
+          "value": "tag name without display prefix",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "copied workspace or file path",
+          "attribute": "format",
+          "op": "equals",
+          "value": "exact full path",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Window: switching between workspaces shows a playful loading indication so the app does not feel unresponsive, but only after the switch has taken about 150 ms. The indication is hidden as soon as the selected workspace is ready: the active tab is ready and the git check has finished. An editor tab is ready when it has finished loading; an already-mounted terminal or console is ready when shown; a newly opened terminal is ready on its first output after attaching; a stopped, exited, or failed terminal is ready once mounted with its status banner shown. The git check has finished when git info resolves to a repository or to no repository. The loading indication respects prefers-reduced-motion. Its appearance and hiding are governed only by this timing and readiness, never delayed or extended by the workspace-switch animation in R6.",
+      "acceptance": [
+        "Switching to another workspace that takes longer than about 150 ms shows a visible loading indication while the workspace is loading instead of leaving the user without feedback.",
+        "The loading indication includes a playful animation.",
+        "A workspace switch that completes within about 150 ms does not leave or flash a loading indicator on screen.",
+        "The loading indication remains until both the active tab is ready and the git check has finished, then is removed.",
+        "Switching to a workspace whose active tab is an editor waits for the editor to finish loading before hiding the indicator.",
+        "Switching to a workspace whose active tab is a terminal that was already open hides the indicator once the git check has finished, without waiting for terminal output.",
+        "Switching to a workspace whose active tab is a newly opened terminal waits for its first output from attaching before hiding the indicator.",
+        "Switching to a workspace whose active terminal is stopped, exited, or failed hides the indicator once the terminal has mounted and shown its status banner and the git check has finished.",
+        "With prefers-reduced-motion enabled, the indication still appears after about 150 ms with reduced or no decorative motion."
+      ],
+      "rationale": "The developer reported that changing workspaces feels terrible and may be slowed by git, and asked for a loading indicator with a playful animation. Delaying it avoids flashing on quick switches, and waiting for both the active tab and the git check avoids hiding it while the workspace is still incomplete. Keeping animation from controlling its timing ensures the loading feedback stays honest.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The loading indication appears only after the switch has lasted about 150 ms, so an almost-instant switch shows no loading state at all.",
+        "The loading indication must not remain on screen after the active tab is ready and the git check has finished, including when loading completes quickly.",
+        "The loading indication must not prevent the user from using the workspace once it has loaded.",
+        "Switching to a workspace whose active tab is not ready yet, or whose git check is still running, keeps the indicator visible even if the other condition is already met.",
+        "An already-open terminal is ready immediately; if the git check takes longer, the indicator shows for the remaining time until git finishes and then hides.",
+        "Switching from the Home screen to a workspace follows the same rule: the indicator stays until the active tab is ready and the git check has finished.",
+        "If the user switches workspaces again while an earlier 150 ms timer or loading indication is pending, the earlier timer must not later show an indicator for the previous switch.",
+        "For a stopped, exited, or failed terminal, readiness is satisfied by mounting and showing its status banner because it never emits output.",
+        "The workspace-switch animation neither delays the indicator from appearing after about 150 ms nor keeps it on screen after both readiness conditions are met."
+      ],
+      "pitfalls": [
+        "Do not leave the user viewing an empty or unchanged screen with no sign that the workspace switch is in progress.",
+        "Do not show the loading animation indefinitely after the workspace has become usable.",
+        "Do not let the 150 ms delay leave the loading indicator visible after an earlier switch to the workspace has already completed.",
+        "Do not hide the indicator solely on tab readiness or solely on the git check finishing; both must be done.",
+        "Do not let a switch animation delay the loading indicator or keep it visible after the workspace is ready.",
+        "Do not leave timers or listeners running after the switch completes or the workspace changes."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-002",
+        "USR-003",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "workspace-switch loading indicator",
+          "attribute": "delay before appearing",
+          "op": "equals",
+          "value": "150",
+          "unit": "milliseconds",
+          "scope": ""
+        },
+        {
+          "subject": "workspace-switch loading indicator",
+          "attribute": "hide condition",
+          "op": "must",
+          "value": "active tab ready and git check finished",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "workspace-switch loading indicator",
+          "attribute": "reduced motion",
+          "op": "must",
+          "value": "respect prefers-reduced-motion",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Window: switching from one workspace to another, including opening a workspace from the Home screen, plays an exit animation on the workspace view being left and an entry animation on the workspace view being opened, unless workspace-switch animation has been turned off or the OS prefers reduced motion. The animation never holds up the switch: the incoming workspace is shown and usable as soon as it is ready, even while an exit animation is finishing, and the animation does not delay or extend the loading indicator in R5.",
+      "acceptance": [
+        "Opening a workspace from the Home screen animates the Home screen out and the workspace in.",
+        "Switching between two open workspaces plays an exit animation on the outgoing workspace and an entry animation on the incoming one.",
+        "When workspace-switch animation is turned on, the switch visibly animates instead of replacing the views instantly.",
+        "When workspace-switch animation is turned off, workspace switches happen without any animation.",
+        "When the OS prefers reduced motion, workspace switches happen without animation even if the in-app toggle is on.",
+        "The animation does not delay the incoming workspace from becoming visible and usable, nor delay or extend the workspace-switch loading indicator."
+      ],
+      "rationale": "The developer asked for entry and exit animations when switching workspaces so changing context feels smooth rather than an abrupt swap, with the animation controllable in settings. Keeping animation from delaying readiness balances visual polish with responsiveness and keeps the loading feedback truthful.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The outgoing workspace is no longer visible or interactive once its exit animation finishes.",
+        "The incoming workspace is fully visible and usable once its entry animation finishes.",
+        "Switching workspaces again before the previous animation has finished still ends on the correct workspace with no lingering outgoing view.",
+        "The animation does not change the timing or the loading feedback required by R5: the incoming workspace becomes visible and usable as soon as it is ready even if the exit animation is still finishing, and the loading indicator still appears only after about 150 ms and hides when both readiness conditions are met.",
+        "Turning the animation off does not change when the workspace becomes ready or when the loading indicator appears and hides."
+      ],
+      "pitfalls": [
+        "An exit animation must not leave the previous workspace on screen or block the incoming workspace.",
+        "The animation must not change the agreed behaviour or timing of the workspace-switch loading indicator in R5.",
+        "An exit animation must not make the user wait longer for the incoming workspace to become usable or delay the loading indicator.",
+        "A finished animation must not leave stale views interactive or intercept clicks."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-002",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "workspace-switch animation",
+          "attribute": "default state",
+          "op": "equals",
+          "value": "on",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "workspace-switch animation",
+          "attribute": "reduced motion",
+          "op": "must",
+          "value": "turn off animation when OS prefers reduced motion even if the in-app toggle is on",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Window: switching tabs within a workspace plays an exit animation on the tab content being left and an entry animation on the tab content being opened, unless tab-switch animation has been turned off or the OS prefers reduced motion. The incoming tab content is shown and usable immediately as it becomes ready, with the animation playing alongside rather than delaying it.",
+      "acceptance": [
+        "Selecting a different tab in the workspace tab strip animates the previous tab content out and the new tab content in.",
+        "When tab-switch animation is turned on, the tab content visibly animates instead of swapping instantly.",
+        "When tab-switch animation is turned off, tab switches happen without any animation.",
+        "When the OS prefers reduced motion, tab switches happen without animation even if the in-app toggle is on."
+      ],
+      "rationale": "The developer asked for entry and exit animations when switching tabs so moving between a workspace\u0027s tabs feels continuous, with the animation controllable in settings. The incoming tab remains as responsive as before the animation was added.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Rapidly switching tabs leaves only the finally selected tab on screen and interactive once the animation finishes.",
+        "Switching tabs does not re-trigger a tab\u0027s loading state or change whether its content is considered ready, and does not delay the incoming tab becoming usable.",
+        "The animation plays for all workspace tab types, including editor, terminal, console, and git views.",
+        "Switching to the already-selected tab does not play a switch animation."
+      ],
+      "pitfalls": [
+        "An exit animation must not keep the old tab\u0027s content visible or interactive after it finishes.",
+        "The animation must not alter how the editor, terminal, or git views behave or make them feel delayed.",
+        "A finished animation must not leave stale tab content mounted and interactive."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-002",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "tab-switch animation",
+          "attribute": "default state",
+          "op": "equals",
+          "value": "on",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tab-switch animation",
+          "attribute": "reduced motion",
+          "op": "must",
+          "value": "turn off animation when OS prefers reduced motion even if the in-app toggle is on",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Window and core: Settings provide two separate on/off controls, one for workspace-switch animation and one for tab-switch animation, so each can be turned on or off independently. Both default to on and persist across app restarts; each change takes effect on the next switch without restarting the app. The OS reduced-motion preference still turns animations off when an in-app toggle is on.",
+      "acceptance": [
+        "Settings shows one control to turn workspace-switch animation on or off and a separate control to turn tab-switch animation on or off.",
+        "Turning workspace-switch animation off stops workspace switches from animating while tab switches still animate.",
+        "Turning tab-switch animation off stops tab switches from animating while workspace switches still animate.",
+        "With both turned off, both workspace switches and tab switches happen without animation.",
+        "Both toggles are on by default, and their values persist after closing and reopening the app.",
+        "Changing a toggle takes effect on the next switch without restarting the app."
+      ],
+      "rationale": "The developer asked for each animation to be individually toggleable so users can keep the motion they want and disable the rest. Persisting the two flags lets the choice survive a restart.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Turning one animation off does not change the on/off state or behaviour of the other.",
+        "Both animations are on by default until the user turns either off.",
+        "A saved preference survives an app restart and is reflected in the Settings controls when reopened.",
+        "If a saved preference cannot be written, the failed save is reported and does not silently report success or corrupt existing configuration.",
+        "Turning both animations off does not remove the loading indicator required by R5."
+      ],
+      "pitfalls": [
+        "A single shared toggle that disables both animations does not satisfy the request.",
+        "Turning the animations off must not remove the loading indication or any other feedback required by R5.",
+        "The persisted config must stay compatible with existing configuration files that do not contain the new fields."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-003",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "animation toggles",
+          "attribute": "count",
+          "op": "equals",
+          "value": "2",
+          "unit": "controls",
+          "scope": ""
+        },
+        {
+          "subject": "workspace-switch animation",
+          "attribute": "default state",
+          "op": "equals",
+          "value": "on",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tab-switch animation",
+          "attribute": "default state",
+          "op": "equals",
+          "value": "on",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "animation toggles",
+          "attribute": "persistence",
+          "op": "must",
+          "value": "persist across app restarts in config",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Window: a new Settings dialog with tabs built using zest tabs becomes the single home for all config-backed application configuration. It contains four tabs: Appearance (shell selection; theme picker with select, import, find or remove imported themes; light/dark toggle), Motion (the two animation toggles from R8), Git (the Hakiri settings currently in their own dialog), and Updates (auto-check and Check now, currently only reachable from Help). The TopBar\u0027s Shell, Theme, and light/dark controls are removed and replaced by a Settings button that opens the dialog. The Utilities menu gets a Settings entry; its Hakiri settings item and the command palette\u0027s Hakiri settings action open the new dialog. Previously separate access points are redirected to the new dialog or removed so configuration is not duplicated, and changes take effect without restarting.",
+      "acceptance": [
+        "A new settings dialog is available with tabs built using zest tabs.",
+        "The dialog contains tabs for Appearance, Motion, Git, and Updates.",
+        "Appearance tab provides the shell selection, theme picker (select, import, find or remove imported), and light/dark toggle.",
+        "Motion tab provides the workspace-switch animation toggle and the tab-switch animation toggle.",
+        "Git tab provides the Hakiri settings that were previously in their own dialog.",
+        "Updates tab provides auto-check and Check now, which were previously only available inside Help.",
+        "The TopBar no longer shows Shell, Theme, or light/dark controls and instead shows a Settings button that opens the new settings dialog.",
+        "The Utilities menu includes a Settings entry that opens the new settings dialog, and its Hakiri settings item and the command palette\u0027s Hakiri settings action open the new dialog rather than a separate Hakiri dialog.",
+        "Configuration is no longer duplicated in the previous locations (top-bar appearance controls, the separate Hakiri dialog, Utilities menu, command palette, and Help), and those access points open the new settings dialog or are removed in favour of it.",
+        "Changing a setting in the dialog takes effect without restarting the app.",
+        "Existing theme select/import/find/remove, Hakiri, and update settings keep their existing behaviour after moving into the tabs."
+      ],
+      "rationale": "The developer asked for one settings dialog with zest tabs absorbing all config-backed preferences, replacing the scattered TopBar appearance group and separate Hakiri and Help update locations, so every setting lives in one predictable place.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Previously separate settings access points (Utilities menu, command palette, Help) do not leave a second copy of the same control in the app; they open the new dialog or are removed.",
+        "The two animation toggles keep their independent on/off behaviour after moving into the Motion tab.",
+        "Theme import, find, and remove imported actions previously offered by the theme picker popup remain available from the Appearance tab.",
+        "Opening the settings dialog and switching between tabs does not lose unsaved or just-changed settings.",
+        "Closing and reopening the dialog shows the current values of all settings.",
+        "The TopBar\u0027s former appearance controls do not remain visible alongside the new Settings button.",
+        "The dialog remains usable at the app\u0027s minimum window width, with controls reachable and labelled."
+      ],
+      "pitfalls": [
+        "Settings must not end up split between the new dialog and their old locations.",
+        "The TopBar must not keep a second copy of Shell, Theme, or light/dark controls outside the dialog, and existing TopBar tests asserting they live there must be updated rather than left stale.",
+        "Replacing the Hakiri dialog and the Update settings block must not change how those settings behave.",
+        "The migration must not break existing entry points (Utilities menu, command palette, Help) or leave them opening removed dialogs."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-002",
+        "USR-003",
+        "USR-004",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "settings dialog",
+          "attribute": "tab count",
+          "op": "equals",
+          "value": "4",
+          "unit": "tabs",
+          "scope": ""
+        },
+        {
+          "subject": "settings dialog",
+          "attribute": "tab names",
+          "op": "must",
+          "value": "Appearance, Motion, Git, Updates",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "TopBar appearance controls",
+          "attribute": "presence",
+          "op": "must-not",
+          "value": "Shell select, Theme picker, light/dark toggle",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "TopBar Settings button",
+          "attribute": "behaviour",
+          "op": "must",
+          "value": "open the new Settings dialog",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "settings changes",
+          "attribute": "effect",
+          "op": "must",
+          "value": "take effect without restarting the app",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "answered",
+      "note": "The single local Lite Commander user works in the editor, terminal, workspace navigation and git views, switches workspaces and tabs, and manages configuration in the new Settings dialog."
+    },
+    {
+      "topic": "data",
+      "status": "assumed",
+      "note": "Context menus and loading feedback add no stored fields. The two animation toggles are persisted user settings (default on) in config; migrated settings keep their existing storage."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "The app has a single local user and no ownership or sharing model. Actions follow existing app access, including any existing restriction on deleting locked or default workspaces."
+    },
+    {
+      "topic": "validation",
+      "status": "assumed",
+      "note": "Actions that do not apply in the current state are hidden or shown disabled rather than failing silently. Motion toggles are simple on/off controls; migrated settings keep their existing validation."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "The loading indicator appears after about 150 ms and hides only when the active tab is ready and the git check has finished; readiness is defined per tab type and is never delayed or extended by switch animations. Menus reflect current state (Add vs Remove favourite, Start all vs Stop all, terminal Start/Stop/Restart, unavailable clipboard/save actions). Animations play according to their toggles and OS reduced-motion without delaying readiness or usability. The Settings dialog has four tabs and reflects current values."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "Context menus do not create records, Delete still uses the existing confirmation, animations change presentation only, and migrating settings removes duplicate access points rather than adding them."
+    },
+    {
+      "topic": "volume",
+      "status": "not-applicable",
+      "note": "Each menu has a small fixed set of actions, the loading state is a single indicator, there are two animation toggles, and the Settings dialog has four tabs."
+    },
+    {
+      "topic": "deletion",
+      "status": "answered",
+      "note": "Workspace Delete from the context menu uses the existing confirmation dialog rather than deleting immediately; cancelling leaves the workspace unchanged."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "No personal or sensitive data is collected or transmitted; clipboard values stay local and only preference booleans are stored."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "New menus follow the existing Radix context-menu pattern and styling with keyboard access; animations clean up outgoing views and respect prefers-reduced-motion; the loading indicator respects prefers-reduced-motion; the TopBar conflict with docs/ui-tidy-up-plan.md is resolved in favour of moving appearance controls into Settings and updating existing TopBar tests; the builder\u0027s tension guidance is applied so switch animations never delay readiness, usability, or loading feedback."
+    }
+  ],
+  "assumptions": [
+    "New context menus follow the same Radix @radix-ui/react-context-menu interaction and .menu styling pattern as the existing Explorer, Git, and tab-strip menus, and are reachable by keyboard (Menu key/Shift\u002BF10).",
+    "Workspace and Copy actions reuse the app\u0027s existing implementations and behaviour, with no new backend work for clipboard Copy actions.",
+    "It is not yet confirmed whether any workspace is restricted from deletion (for example a locked or default workspace); if one is, Delete must respect that restriction.",
+    "Copy commit hash copies the full commit hash carried by the commit row; short hash, author, and subject copy items are not part of the agreed requirements.",
+    "Copy on a remote ref or remote branch copies that ref\u0027s or branch\u0027s name, parallel to Copy branch name for local branches.",
+    "The workspace-switch loading state respects prefers-reduced-motion, consistent with the existing browser tab loading state.",
+    "The workspace-switch loading indicator appears after about 150 ms, not immediately, so fast switches do not flash it.",
+    "An already-open terminal is ready at once, so the loader may appear between 150 ms and the git check finishing on a slow repository, and hides as soon as both conditions are met.",
+    "A newly opened terminal becomes ready on its first output from attaching; a stopped, exited, or failed terminal becomes ready once mounted with its status banner shown because it produces no output.",
+    "Both animation toggles default to on and persist across app restarts.",
+    "The two animation toggles live in the Motion tab of the new Settings dialog.",
+    "The new Settings dialog has four tabs named Appearance, Motion, Git, and Updates; tabs are built with the already-installed jattac.libs.web.zest-tabs package.",
+    "The OS reduce-motion preference turns animations off even when the in-app toggles are on.",
+    "Workspace and tab enter/exit animations are separate from the loading indicator animation; the toggles control only the switch animations.",
+    "Where R5 and R6 pull against each other, the chosen balance is user friendliness with honest feedback: switch animations never delay the incoming workspace becoming ready, visible, or usable, and never delay or extend the loading indicator\u0027s agreed 150 ms appearance and readiness-based hiding.",
+    "The TopBar\u0027s appearance group (Shell select, ThemePicker, light/dark toggle) is removed and replaced by a single Settings button, and existing TopBar tests asserting those controls are updated.",
+    "Sidebar width and collapse are localStorage layout preferences, not configuration, and are not moved into Settings.",
+    "The old utility plan rule keeping Shell and Theme in the TopBar is intentionally reversed for this feature."
+  ],
+  "roles": [
+    "Lite Commander user: the single local desktop user who works in the editor, terminal, workspace navigation, and git views, switches between workspaces and tabs, and manages all app configuration in the new Settings dialog."
+  ],
+  "outOfScope": [
+    "Changing or extending the existing Explorer or tab-strip context menus beyond keeping a consistent pattern.",
+    "Changing existing git context-menu actions other than adding the Copy items.",
+    "Optional extra Copy items on commit rows such as short hash, author, or subject.",
+    "Optimising underlying workspace-switch speed or proving whether git causes the delay.",
+    "Loading animations or spinners in git views (ChangesView, HistoryView, BranchMenu).",
+    "Backend work for clipboard Copy items; copying stays frontend-only.",
+    "Animations for surfaces other than switching workspaces and switching tabs.",
+    "Moving sidebar width and collapse layout preferences into Settings (they remain localStorage layout preferences)."
+  ],
+  "nonFunctional": [
+    {
+      "area": "accessibility",
+      "statement": "All new context menus and the Settings dialog are keyboard reachable with visible focus and accessible names, and the loading indicator is announced and visible without relying on colour alone; motion honours prefers-reduced-motion.",
+      "acceptance": "Use keyboard only (Menu key/Shift\u002BF10, Tab, Enter, Escape) to open and operate every new menu, open Settings from the TopBar, switch tabs, and toggle settings; with OS prefers-reduced-motion enabled, workspace and tab animations are off and the loading indicator still appears after about 150 ms with reduced decorative motion and an accessible label."
+    },
+    {
+      "area": "performance",
+      "statement": "Context menus and settings open without waiting on unrelated work; the workspace-switch loading indicator appears only after about 150 ms and any delay timer or readiness listener is released when the switch completes or the workspace changes; switch animations never delay readiness or loading feedback.",
+      "acceptance": "Automated tests with fake timers show no loading indicator for a switch completing under 150 ms, no indicator appearing after a newer switch cancels an older timer, and no timers or listeners left registered after the switch finishes; manual timing confirms a slow switch shows the indicator shortly after 150 ms and the incoming workspace becomes usable as soon as it is ready even while an exit animation finishes."
+    },
+    {
+      "area": "reliability",
+      "statement": "Switch animations clean up outgoing views even under rapid repeated workspace or tab switching, settings persist across restart, and failed configuration saves do not corrupt existing configuration.",
+      "acceptance": "Rapidly switch workspaces and tabs twenty times; only the final selected workspace/tab remains visible and interactive. Toggle animations off, restart the app, and confirm both toggles remain off. A simulated save failure reports an error and leaves the existing config file readable and unchanged."
+    },
+    {
+      "area": "security",
+      "statement": "New Copy actions put only the selected row\u0027s identifier on the local clipboard from the window without adding backend clipboard permissions or commands, and the new config save follows the existing validation and IPC protections.",
+      "acceptance": "Review of changes shows no new clipboard command or permission in the Rust core and no loosened IPC or config validation. Copied values match the clicked commit hash, branch, tag, ref, workspace path, or file path."
+    },
+    {
+      "area": "privacy",
+      "statement": "The feature introduces no collection, logging, or transmission of personal data; copied values stay on the local clipboard and only the two new user preference flags are added to local config.",
+      "acceptance": "Review of changed code and config schema shows no new network calls, logging of clipboard contents, or stored fields beyond the two animation toggles; existing migrated settings keep their storage."
+    }
+  ],
+  "risks": [
+    "It is unconfirmed whether any workspace action is restricted (for example a locked or default workspace); Delete must not bypass such a restriction if it exists.",
+    "It is assumed Copy commit hash copies the full commit hash carried by the commit row rather than the shortened display hash.",
+    "Because the git check is part of workspace readiness, the loading indicator can appear on switches whose active tab is instant (for example an already-open terminal) while git finishes on a large repository.",
+    "Overlapping rapid workspace or tab switches could leave an outgoing view on screen if exit animations are not cleaned up.",
+    "Removing the TopBar appearance controls and the separate Hakiri dialog could break existing entry points or tests if they are not redirected or updated in the same change.",
+    "Terminal Clear is requested in the menu though the current terminal surface may not expose a clear/reset handle; the implementer should confirm and add the smallest surface needed without changing session behaviour."
+  ],
+  "tensions": [
+    {
+      "requirements": [
+        "R5",
+        "R6"
+      ],
+      "scenario": "Alice wants the workspace-switch loading indicator to appear only after about 150 ms and disappear the moment the active tab and git check are ready. Bob wants a 300 ms exit animation on the outgoing workspace before the incoming workspace takes over. If the exit animation delays the incoming workspace or the indicator, the indicator could vanish while the outgoing view is still on screen or the user could wait on the animation; the balanced rule is that the animation never delays readiness, usability, or the indicator\u0027s timing, so the incoming workspace becomes usable as soon as it is ready even while the outgoing view animates out."
+    }
+  ],
+  "glossary": [
+    "Window: the React/TypeScript user interface the person sees and interacts with.",
+    "Core: the Rust/Tauri side that touches files, folders, processes, and persisted configuration.",
+    "Context menu: the application menu opened on right-click or the Menu key/Shift\u002BF10, offering actions for the clicked surface.",
+    "Git tree: the git History, Changes, and branch-picker views whose rows can be right-clicked.",
+    "Remote ref: a remote branch entry shown alongside commits in the git History view.",
+    "Remote branch: a branch belonging to a remote repository shown in the branch picker.",
+    "Active tab ready: the selected workspace tab has finished loading its content (editor loaded, already-open terminal shown, new terminal attached with first output, or stopped/exited/failed terminal mounted with status banner).",
+    "Git check finished: the workspace\u0027s git info has resolved to either a repository or no repository.",
+    "Workspace-switch animation: the entry animation of the workspace being opened and the exit animation of the workspace being left when switching workspaces, controlled by its own Settings toggle.",
+    "Tab-switch animation: the entry animation of the tab content being opened and the exit animation of the tab content being left when switching tabs, controlled by its own Settings toggle.",
+    "Settings dialog: the new zest-tabbed dialog holding Appearance, Motion, Git, and Updates settings.",
+    "Zest tabs: the already-installed jattac.libs.web.zest-tabs tab component library used elsewhere in the app.",
+    "Hakiri settings: the git-related settings currently shown in their own dialog and reachable from the Utilities menu and command palette."
+  ]
+}

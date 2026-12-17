@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { HomeScreen } from "./HomeScreen";
@@ -20,6 +20,9 @@ const setup = (apps: AppDef[], opts: { up?: string[]; exists?: Record<string, bo
     onStartAll: vi.fn(),
     onStopAll: vi.fn(),
     onToggleFavourite: vi.fn(),
+    onEdit: vi.fn(),
+    onReveal: vi.fn(),
+    onDelete: vi.fn(),
     onAdd: vi.fn(),
     onOpenFolder: vi.fn(),
   };
@@ -149,5 +152,54 @@ describe("HomeScreen", () => {
     expect(screen.getByText(/Star a workspace to pin it here/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /New workspace/ })).toBeInTheDocument();
     expect(screen.queryByText(/New app/)).toBeNull();
+  });
+
+  it("R1/R3: right-clicking a Home card opens the workspace menu and wires its actions to the existing handlers", async () => {
+    const h = setup([app("a", { favourite: true }), app("b")]);
+    const target = within(section("Favourites")).getByText("App a", { selector: "span" }).closest<HTMLElement>("[data-workspace]");
+    expect(target).not.toBeNull();
+
+    fireEvent.contextMenu(target as HTMLElement, { clientX: 12, clientY: 12 });
+    let menu = await screen.findByRole("menu", { name: "Workspace actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Remove from favourites" })).toBeInTheDocument();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Edit workspace" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(h.onEdit).toHaveBeenCalledWith("a");
+
+    fireEvent.contextMenu(target as HTMLElement, { clientX: 12, clientY: 12 });
+    menu = await screen.findByRole("menu", { name: "Workspace actions" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(h.onDelete).toHaveBeenCalledWith("a");
+    expect(screen.getAllByText("App a").length).toBeGreaterThan(0);
+
+    fireEvent.contextMenu(target as HTMLElement, { clientX: 12, clientY: 12 });
+    menu = await screen.findByRole("menu", { name: "Workspace actions" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Open" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(h.onOpen).toHaveBeenCalledWith("a");
+
+    const other = within(section("All workspaces")).getByText("App b", { selector: "span" }).closest<HTMLElement>("[data-workspace]");
+    fireEvent.contextMenu(other as HTMLElement, { clientX: 12, clientY: 12 });
+    menu = await screen.findByRole("menu", { name: "Workspace actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Add to favourites" })).toBeInTheDocument();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Start all" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(h.onStartAll).toHaveBeenCalledWith("b");
+  });
+
+  it("A5: the Menu key on a focused Home card button opens the same menu and closing returns focus there", async () => {
+    setup([app("a", { favourite: true })]);
+    const open = within(section("Favourites")).getByRole("button", { name: "Open App a" });
+    open.focus();
+    fireEvent.keyDown(open, { key: "ContextMenu" });
+    expect(await screen.findByRole("menu", { name: "Workspace actions" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(open).toHaveFocus();
+
+    open.focus();
+    fireEvent.keyDown(open, { key: "F10", shiftKey: true });
+    expect(await screen.findByRole("menu", { name: "Workspace actions" })).toBeInTheDocument();
   });
 });

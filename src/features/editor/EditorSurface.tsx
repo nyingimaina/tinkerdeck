@@ -1,9 +1,12 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Theme } from "../../themes/types";
+import { explorerApi } from "../../api/explorer";
 import { detectKind } from "../../state/fileKinds";
 import { isBinaryPreview, previewKind } from "../../state/previews";
 import { encodingLabel, eolLabel } from "../../state/editor";
 import type { EditorController } from "../../state/useEditor";
+import type { EditorCommandBridge } from "./CodeSurface";
+import { EditorContextMenu, type EditorMenuActions, type EditorMenuAvailability } from "./EditorContextMenu";
 import styles from "./EditorSurface.module.css";
 
 // The editor itself (CodeMirror and the language modules) is fetched only when a file is on screen.
@@ -35,6 +38,9 @@ interface Props {
  * both the workspace main area and the global view can show the same mounted instance.
  */
 export function EditorSurface({ editor, theme, palette, hidden = false, showActions = true, mode: controlledMode, onModeChange }: Props) {
+  const commandsRef = useRef<EditorCommandBridge | null>(null);
+  const menuTarget = useRef<{ id: string | null; path: string | null }>({ id: null, path: null });
+  const surfaceRef = useRef<HTMLDivElement>(null);
   const [modes, setModes] = useState<Record<string, "raw" | "preview">>({});
   // A document whose search reveal has been applied stays in Raw until the user picks a mode, so
   // clearing the one-shot reveal (after the caret move) does not flip it back to Preview (A3).
@@ -72,6 +78,46 @@ export function EditorSurface({ editor, theme, palette, hidden = false, showActi
       </Suspense>
     ) : null;
 
+  const readMenuAvailability = (): EditorMenuAvailability => {
+    menuTarget.current = { id: editor.activeId, path: activeTab?.path ?? null };
+    const commands = commandsRef.current;
+    return {
+      editable: !!commands,
+      hasSelection: commands ? commands.hasSelection() : false,
+      canSave: !!editor.activeId && !binary && !!a?.loaded && !a?.error,
+      canSaveAs: !!editor.activeId && !binary && !!a?.loaded && !a?.error,
+      path: activeTab?.path ?? null,
+    };
+  };
+
+  const editingAction = (run: (id: string) => void) => {
+    const id = menuTarget.current.id;
+    if (id) run(id);
+  };
+
+  const menuActions: EditorMenuActions = {
+    cut: () => editingAction((id) => void commandsRef.current?.cut(id)),
+    copy: () => editingAction((id) => void commandsRef.current?.copy(id)),
+    paste: () => editingAction((id) => void commandsRef.current?.paste(id)),
+    selectAll: () => editingAction((id) => commandsRef.current?.selectAll(id)),
+    save: () => {
+      const id = menuTarget.current.id;
+      if (id) void editor.save(id);
+    },
+    saveAs: () => {
+      const id = menuTarget.current.id;
+      if (id) void editor.saveAs(id);
+    },
+    reveal: (path) => {
+      void explorerApi.reveal(path).catch(() => {});
+    },
+  };
+
+  const restoreMenuFocus = () => {
+    if (commandsRef.current) commandsRef.current.focus();
+    else surfaceRef.current?.focus();
+  };
+
   return (
     <div className={styles.root} style={hidden ? { display: "none" } : undefined} data-hidden={hidden || undefined}>
       {showActions && (
@@ -104,40 +150,47 @@ export function EditorSurface({ editor, theme, palette, hidden = false, showActi
         </div>
       )}
 
-      <div className={styles.surface}>
-        {a?.error ? (
-          <div className={styles.empty}>
-            <p>{a.error}</p>
-            <div className={styles.emptyButtons}>
-              <button onClick={() => editor.activeId && void editor.close(editor.activeId)}>Close this tab</button>
+      <EditorContextMenu
+        readAvailability={readMenuAvailability}
+        actions={menuActions}
+        onRestoreFocus={restoreMenuFocus}
+      >
+        <div className={styles.surface} ref={surfaceRef} tabIndex={-1}>
+          {a?.error ? (
+            <div className={styles.empty}>
+              <p>{a.error}</p>
+              <div className={styles.emptyButtons}>
+                <button onClick={() => editor.activeId && void editor.close(editor.activeId)}>Close this tab</button>
+              </div>
             </div>
-          </div>
-        ) : binary && editor.activeId ? (
-          preview
-        ) : editor.activeId && a?.loaded ? (
-          <>
-            <div style={{ display: mode === "preview" ? "none" : "block", height: "100%" }}>
-              <Suspense fallback={<div className={styles.loading}>Loading editor…</div>}>
-                <CodeSurface
-                  docId={editor.activeId}
-                  value={a.content}
-                  filename={kind.filename}
-                  dark={theme === "dark"}
-                  palette={palette}
-                  liveIds={editor.tabs.map((t) => t.id)}
-                  onChange={editor.setContent}
-                  onSave={() => editor.activeId && void editor.save(editor.activeId)}
-                  reveal={reveal}
-                  onRevealDone={() => reveal && editor.clearReveal(reveal.nonce)}
-                />
-              </Suspense>
-            </div>
-            {mode === "preview" && preview}
-          </>
-        ) : (
-          <div className={styles.loading}>Opening…</div>
-        )}
-      </div>
+          ) : binary && editor.activeId ? (
+            preview
+          ) : editor.activeId && a?.loaded ? (
+            <>
+              <div style={{ display: mode === "preview" ? "none" : "block", height: "100%" }}>
+                <Suspense fallback={<div className={styles.loading}>Loading editor…</div>}>
+                  <CodeSurface
+                    docId={editor.activeId}
+                    value={a.content}
+                    filename={kind.filename}
+                    dark={theme === "dark"}
+                    palette={palette}
+                    liveIds={editor.tabs.map((t) => t.id)}
+                    onChange={editor.setContent}
+                    onSave={() => editor.activeId && void editor.save(editor.activeId)}
+                    reveal={reveal}
+                    onRevealDone={() => reveal && editor.clearReveal(reveal.nonce)}
+                    commandsRef={commandsRef}
+                  />
+                </Suspense>
+              </div>
+              {mode === "preview" && preview}
+            </>
+          ) : (
+            <div className={styles.loading}>Opening…</div>
+          )}
+        </div>
+      </EditorContextMenu>
 
       <div className={styles.status}>
         <span>Unsaved changes are kept automatically.</span>

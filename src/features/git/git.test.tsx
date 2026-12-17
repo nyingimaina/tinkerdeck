@@ -11,12 +11,18 @@ import { HistoryView } from "./HistoryView";
 import type { CommitInfo, FileChange, RepoInfo } from "../../state/git";
 import type { GitController } from "../../state/useGit";
 
-const { invokeBoundary } = vi.hoisted(() => ({ invokeBoundary: vi.fn() }));
+const { invokeBoundary, clip } = vi.hoisted(() => ({
+  invokeBoundary: vi.fn(),
+  clip: { copyText: vi.fn(async (_text: string) => true) },
+}));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeBoundary, Channel: class {} }));
+vi.mock("../explorer/clipboard", () => ({ copyText: clip.copyText }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 vi.mock("../../api/tauri", () => ({ api: {}, errorText: (e: unknown) => String(e) }));
+
+beforeEach(() => clip.copyText.mockClear());
 
 const info = (o: Partial<RepoInfo> = {}): RepoInfo => ({
   toplevel: "C:\\r", branch: "main", detached: false, head: "abc1234", dirty: false, hasUpstream: true, ahead: 1, behind: 2, ...o,
@@ -393,8 +399,11 @@ describe("ChangesView", () => {
       await userEvent.click(within(menu).getByRole("menuitem", { name: "Discard" }));
       expect(onRequest).toHaveBeenCalledWith({ kind: "discard-file", path: "src/a.ts" });
 
-      fireEvent.contextMenu(screen.getByLabelText("c.txt"), { clientX: 10, clientY: 10 });
-      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+      const conflict = await openOn("c.txt");
+      expect(within(conflict).getByRole("menuitem", { name: "Copy path" })).toBeInTheDocument();
+      for (const name of ["Stage", "Unstage", "Discard"]) {
+        expect(within(conflict).queryByRole("menuitem", { name })).toBeNull();
+      }
     });
 
     it("R16: the menu key on a focused changed file opens its named actions", async () => {
@@ -502,7 +511,7 @@ describe("HistoryView", () => {
     return screen.findByRole("menu");
   };
 
-  it("A4: a local branch label offers Switch, Rename and Delete; a remote label offers none", async () => {
+  it("A4/R4: a local branch label offers Switch, Rename, Delete and Copy; a remote label offers Copy ref name", async () => {
     const onBranchAction = vi.fn();
     render(
       <HistoryView
@@ -528,9 +537,12 @@ describe("HistoryView", () => {
     expect(within(current).getByRole("menuitem", { name: "Switch" })).toHaveAttribute("aria-disabled", "true");
     await userEvent.keyboard("{Escape}");
 
-    // A remote-tracking label is not a local branch and has no actions of its own.
+    // A remote-tracking label is a right-click target too: it offers only Copy ref name (R4).
     fireEvent.contextMenu(screen.getByText("origin/release"), { clientX: 12, clientY: 12 });
-    expect(screen.queryByRole("menu")).toBeNull();
+    const remote = await screen.findByRole("menu");
+    expect(within(remote).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Copy ref name"]);
+    await userEvent.click(within(remote).getByRole("menuitem", { name: "Copy ref name" }));
+    expect(clip.copyText).toHaveBeenCalledWith("origin/release");
   });
 
   it("R6/R7: a tag label offers Push tag, Delete tag and Delete tag on remote", async () => {
@@ -1011,5 +1023,165 @@ describe("Git context menu layering (R1)", () => {
     const wrapper = menu.closest("[data-radix-popper-content-wrapper]") as HTMLElement | null;
     expect(wrapper).not.toBeNull();
     expect(wrapper?.style.position).toBe("fixed");
+  });
+});
+
+describe("git row Copy actions (R4)", () => {
+  const commit = (hash: string, short: string, refs: string[] = []): CommitInfo => ({
+    hash,
+    short,
+    parents: [],
+    subject: "subject",
+    author: "Nyingi",
+    date: 1,
+    refs,
+  });
+  const branches = { current: "main", local: ["main", "feature"], remote: ["release"] };
+
+  const open = async (el: Element, name: string | RegExp) => {
+    fireEvent.contextMenu(el, { clientX: 12, clientY: 12 });
+    const menu = await screen.findByRole("menu");
+    if (typeof name === "string") expect(menu).toHaveAccessibleName(name);
+    return menu;
+  };
+
+  it("R4: a commit copies its full hash while keeping every existing commit action", async () => {
+    const full = "0123456789abcdef0123456789abcdef01234567";
+    const onCommitAction = vi.fn();
+    render(
+      <HistoryView
+        commits={[commit(full, "0123456")]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+        onCommitAction={onCommitAction}
+      />,
+    );
+    const menu = await open(screen.getByRole("button", { name: /subject/ }), "Git actions");
+    for (const name of ["New branch from this commit", "New tag on this commit", "Check out this commit", "Merge into current branch"]) {
+      expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+    }
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Copy commit hash" }));
+    expect(clip.copyText).toHaveBeenCalledWith(full);
+    expect(onCommitAction).not.toHaveBeenCalled();
+  });
+
+  it("R4: a branch copies its name even when it is the current branch with no other enabled action", async () => {
+    render(
+      <HistoryView
+        commits={[commit("abc1234", "abc1234", ["main"])]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+      />,
+    );
+    const menu = await open(screen.getByRole("button", { name: "main" }), "Git actions");
+    expect(within(menu).getByRole("menuitem", { name: "Switch" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(menu).queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Copy branch name" }));
+    expect(clip.copyText).toHaveBeenCalledWith("main");
+  });
+
+  it("R4: a tag copies the tag name without the 'tag: ' display prefix and keeps existing tag actions", async () => {
+    render(
+      <HistoryView
+        commits={[commit("abc1234", "abc1234", ["tag: v1.2.3"])]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+      />,
+    );
+    const menu = await open(screen.getByRole("button", { name: "tag: v1.2.3" }), "Git actions");
+    for (const name of ["Push tag", "Delete tag", "Delete tag on remote"]) {
+      expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+    }
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Copy tag name" }));
+    expect(clip.copyText).toHaveBeenCalledWith("v1.2.3");
+  });
+
+  it("R4: a remote ref in History is a keyboard reachable target that copies its ref name", async () => {
+    render(
+      <HistoryView
+        commits={[commit("abc1234", "abc1234", ["origin/release"])]}
+        loadFiles={vi.fn(async () => [])}
+        branches={branches}
+      />,
+    );
+    const label = screen.getByRole("button", { name: "origin/release" });
+    label.focus();
+    fireEvent.keyDown(label, { key: "F10", shiftKey: true });
+    const menu = await screen.findByRole("menu", { name: "Git actions" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Copy ref name" }));
+    expect(clip.copyText).toHaveBeenCalledWith("origin/release");
+    expect(label).toHaveFocus();
+  });
+
+  it("R4: a local branch in the branch picker copies its name alongside the existing actions", async () => {
+    render(
+      <BranchMenu
+        branches={branches}
+        onPick={vi.fn()}
+        onClose={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    const dialog = within(screen.getByRole("dialog", { name: "Switch branch" }));
+    const menu = await open(dialog.getByRole("button", { name: "feature" }), "Branch actions");
+    for (const name of ["Switch", "Rename", "Delete", "Copy branch name"]) {
+      expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+    }
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Copy branch name" }));
+    expect(clip.copyText).toHaveBeenCalledWith("feature");
+  });
+
+  it("R4: a remote branch in the branch picker is a right-click target that copies its branch name", async () => {
+    const onPick = vi.fn();
+    render(<BranchMenu branches={branches} onPick={onPick} onClose={vi.fn()} />);
+    const dialog = within(screen.getByRole("dialog", { name: "Switch branch" }));
+    const menu = await open(dialog.getByRole("button", { name: /release/ }), "Branch actions");
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Copy branch name"]);
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Copy branch name" }));
+    expect(clip.copyText).toHaveBeenCalledWith("release");
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it("R4: every changed file, staged, unstaged or conflicted, copies its exact path and keeps existing actions", async () => {
+    const files: FileChange[] = [
+      { path: "src/unstaged.ts", status: "M", staged: false, conflict: false },
+      { path: "src/staged.ts", status: "M", staged: true, conflict: false },
+      { path: "src/conflict.ts", status: "U", staged: false, conflict: true },
+    ];
+    render(
+      <ChangesView
+        files={files}
+        busy
+        onCommit={vi.fn()}
+        onStage={vi.fn()}
+        onUnstage={vi.fn()}
+        onRequest={vi.fn()}
+      />,
+    );
+
+    const unstaged = await open(screen.getByLabelText("src/unstaged.ts"), "Changed file actions");
+    for (const name of ["Stage", "Discard", "Copy path"]) {
+      expect(within(unstaged).getByRole("menuitem", { name })).toBeInTheDocument();
+    }
+    await userEvent.click(within(unstaged).getByRole("menuitem", { name: "Copy path" }));
+    expect(clip.copyText).toHaveBeenCalledWith("src/unstaged.ts");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    const staged = await open(screen.getByLabelText("src/staged.ts"), "Changed file actions");
+    for (const name of ["Unstage", "Discard", "Copy path"]) {
+      expect(within(staged).getByRole("menuitem", { name })).toBeInTheDocument();
+    }
+    await userEvent.click(within(staged).getByRole("menuitem", { name: "Copy path" }));
+    expect(clip.copyText).toHaveBeenCalledWith("src/staged.ts");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    const conflicted = await open(screen.getByLabelText("src/conflict.ts"), "Changed file actions");
+    expect(within(conflicted).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Copy path"]);
+    await userEvent.click(within(conflicted).getByRole("menuitem", { name: "Copy path" }));
+    expect(clip.copyText).toHaveBeenCalledWith("src/conflict.ts");
   });
 });

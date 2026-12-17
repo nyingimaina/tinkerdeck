@@ -1,6 +1,6 @@
 // The CodeMirror surface. This file is only ever loaded through React.lazy (see EditorStage), so the
 // editor and its language modules cost nothing until a file is opened (BRS 7.14).
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import { Compartment, EditorState, type Text } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
@@ -17,8 +17,22 @@ import { languages } from "@codemirror/language-data";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { oneDark } from "@codemirror/theme-one-dark";
 import type { Theme } from "../../themes/types";
+import { copyText } from "../explorer/clipboard";
 import { editorExtension } from "./cmTheme";
 import { clampLine, type EditorReveal } from "./reveal";
+
+/**
+ * The editing commands the editor context menu drives on the mounted CodeMirror document (A1,
+ * R2). They act on whatever document the one CodeSurface currently shows, without changing tabs.
+ */
+export interface EditorCommandBridge {
+  cut: (docId?: string) => Promise<void>;
+  copy: (docId?: string) => Promise<void>;
+  paste: (docId?: string) => Promise<void>;
+  selectAll: (docId?: string) => void;
+  focus: () => void;
+  hasSelection: (docId?: string) => boolean;
+}
 
 interface Props {
   docId: string;
@@ -35,6 +49,8 @@ interface Props {
   reveal?: EditorReveal | null;
   /** Called after the reveal was applied, so it is never applied twice. */
   onRevealDone?: () => void;
+  /** Receives the CodeMirror command handle while this surface is mounted (A1, R2). */
+  commandsRef?: MutableRefObject<EditorCommandBridge | null>;
 }
 
 const TYPING_MS = 150;
@@ -50,6 +66,7 @@ export default function CodeSurface({
   onSave,
   reveal,
   onRevealDone,
+  commandsRef,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -121,12 +138,81 @@ export default function CodeSurface({
     const v = new EditorView({ parent: host.current ?? undefined });
     view.current = v;
     const saved = states.current;
+    const selectionText = (): string => {
+      const live = view.current;
+      if (!live) return "";
+      const { from, to } = live.state.selection.main;
+      return from === to ? "" : live.state.sliceDoc(from, to);
+    };
+    const targets = (docId?: string) => docId === undefined || current.current === docId;
+    const copy = async (expected?: string) => {
+      const live = view.current;
+      if (!live || !targets(expected)) return;
+      const text = selectionText();
+      if (!text) return;
+      await copyText(text);
+      if (targets(expected)) view.current?.focus();
+    };
+    const cut = async (expected?: string) => {
+      const live = view.current;
+      if (!live || !targets(expected)) return;
+      const { from, to } = live.state.selection.main;
+      if (from === to) return;
+      const text = live.state.sliceDoc(from, to);
+      const docId = current.current;
+      const copied = await copyText(text);
+      const still = view.current;
+      if (!copied || !still || current.current !== docId) return;
+      still.dispatch(still.state.replaceSelection(""));
+      still.focus();
+    };
+    const paste = async (expected?: string) => {
+      const live = view.current;
+      if (!live || !targets(expected)) return;
+      const docId = current.current;
+      const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+      if (!clipboard || typeof clipboard.readText !== "function") return;
+      let text: string;
+      try {
+        text = await clipboard.readText();
+      } catch {
+        return;
+      }
+      const still = view.current;
+      if (!still || current.current !== docId || !text) return;
+      const { from, to } = still.state.selection.main;
+      still.dispatch({
+        changes: { from, to, insert: text },
+        selection: { anchor: from + text.length },
+      });
+      still.focus();
+    };
+    const bridge: EditorCommandBridge = {
+      cut,
+      copy,
+      paste,
+      selectAll: (expected?: string) => {
+        const live = view.current;
+        if (!live || !targets(expected)) return;
+        live.dispatch({ selection: { anchor: 0, head: live.state.doc.length } });
+        live.focus();
+      },
+      focus: () => view.current?.focus(),
+      hasSelection: (expected?: string) => {
+        const live = view.current;
+        if (!live || !targets(expected)) return false;
+        const { from, to } = live.state.selection.main;
+        return from !== to;
+      },
+    };
+    if (commandsRef) commandsRef.current = bridge;
     return () => {
       emit();
       v.destroy();
       view.current = null;
       saved.clear();
       current.current = null;
+      if (commandsRef && commandsRef.current === bridge) commandsRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

@@ -2,6 +2,7 @@ import { useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { relativeTime } from "../../state/home";
 import { graphRows, statusWord, type Branches, type CommitFile, type CommitInfo } from "../../state/git";
 import { GitContextMenu, type GitMenuItem, type GitMenuTarget } from "./GitContextMenu";
+import { copyText } from "../explorer/clipboard";
 import styles from "./Git.module.css";
 
 const LANE = 14;
@@ -102,6 +103,11 @@ export function HistoryView({
           onSelect: () => onCommitAction?.("merge", target.name),
         });
       }
+      items.push({
+        id: "copy-hash",
+        label: "Copy commit hash",
+        onSelect: () => void copyText(target.name),
+      });
       return items;
     }
     if (target.kind === "branch") {
@@ -137,6 +143,11 @@ export function HistoryView({
           onSelect: () => onBranchAction?.("merge", target.name),
         });
       }
+      items.push({
+        id: "copy-branch",
+        label: "Copy branch name",
+        onSelect: () => void copyText(target.name),
+      });
       return items;
     }
     if (target.kind === "tag") {
@@ -148,6 +159,20 @@ export function HistoryView({
           label: "Delete tag on remote",
           disabled: busy,
           onSelect: () => onTagAction?.("delete-remote", target.name),
+        },
+        {
+          id: "copy-tag",
+          label: "Copy tag name",
+          onSelect: () => void copyText(target.name),
+        },
+      ];
+    }
+    if (target.kind === "remote-ref") {
+      return [
+        {
+          id: "copy-ref",
+          label: "Copy ref name",
+          onSelect: () => void copyText(target.name),
         },
       ];
     }
@@ -243,9 +268,18 @@ export function HistoryView({
                         );
                       }
                       return (
-                        <span key={ref} className={styles.ref}>
+                        <button
+                          key={ref}
+                          type="button"
+                          className={styles.ref}
+                          data-git-kind="remote-ref"
+                          data-git-name={ref}
+                          aria-label={ref}
+                          aria-haspopup="menu"
+                          onClick={openLabelMenu}
+                        >
                           {ref}
-                        </span>
+                        </button>
                       );
                     })}
                   </span>

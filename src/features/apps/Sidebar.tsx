@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import type { AppDef, TermState } from "../../state/model";
 import { StatusDot } from "../terminals/StatusDot";
 import {
@@ -9,6 +9,7 @@ import {
 } from "./explorerWindow";
 import { SidebarWorkspaces, workspaceRollup, workspacesRollup, type WorkspaceFold } from "./SidebarWorkspaces";
 import { SidebarResizer } from "./SidebarResizer";
+import { WorkspaceContextMenu } from "./WorkspaceContextMenu";
 import {
   SIDEBAR_WIDTH_MAX,
   SIDEBAR_WIDTH_MIN,
@@ -38,6 +39,16 @@ interface Props {
   renderExplorer?: (workspaceId: string, active: boolean) => ReactNode;
   /** Builds the Home row's explorer on first expand; it stays loaded while collapsed (R6, R12). */
   renderHomeExplorer?: (active: boolean) => ReactNode;
+  /** Workspace context-menu actions that reuse the app's existing workspace handlers (R1, R3). */
+  folderExists?: Record<string, boolean>;
+  consoleIdsOf?: (workspaceId: string) => string[];
+  onEdit?: (workspaceId: string) => void;
+  onStartAll?: (workspaceId: string) => void;
+  onStopAll?: (workspaceId: string) => void;
+  onToggleFavourite?: (workspaceId: string) => void;
+  onReveal?: (workspaceId: string) => void;
+  onDelete?: (workspaceId: string) => void;
+  canDelete?: (workspace: AppDef) => boolean;
 }
 
 interface ExplorerState {
@@ -119,6 +130,15 @@ export function Sidebar({
   onTogglePane,
   renderExplorer,
   renderHomeExplorer,
+  folderExists,
+  consoleIdsOf,
+  onEdit,
+  onStartAll,
+  onStopAll,
+  onToggleFavourite,
+  onReveal,
+  onDelete,
+  canDelete,
 }: Props) {
   // One roll-up for the Workspaces label and the rail icon, recomputed only when the workspaces or
   // their live terminal states change (R7).
@@ -200,8 +220,27 @@ export function Sidebar({
     });
   }, []);
 
+  const workspaceMenu = (content: ReactElement) => (
+    <WorkspaceContextMenu
+      workspaces={apps}
+      stateOf={stateOf}
+      consoleIdsOf={consoleIdsOf}
+      folderExists={folderExists}
+      canDelete={canDelete}
+      onOpen={onSelectApp}
+      onEdit={(id) => onEdit?.(id)}
+      onStartAll={(id) => onStartAll?.(id)}
+      onStopAll={(id) => onStopAll?.(id)}
+      onToggleFavourite={(id) => onToggleFavourite?.(id)}
+      onReveal={onReveal ? (id) => onReveal(id) : undefined}
+      onDelete={(id) => onDelete?.(id)}
+    >
+      {content}
+    </WorkspaceContextMenu>
+  );
+
   if (paneCollapsed) {
-    return (
+    return workspaceMenu(
       <nav className={styles.rail} aria-label="Workspaces (collapsed)">
         <button onClick={onTogglePane} aria-label="Expand sidebar" title="Expand sidebar (Ctrl+B)">
           »
@@ -225,6 +264,7 @@ export function Sidebar({
         {apps.map((a) => (
           <button
             key={a.id}
+            data-workspace-id={a.id}
             onClick={() => onSelectApp(a.id)}
             aria-label={`Open ${a.name}`}
             title={a.name}
@@ -234,7 +274,7 @@ export function Sidebar({
             <StatusDot rollup={workspaceRollup(a, stateOf)} className={styles.railDot} />
           </button>
         ))}
-      </nav>
+      </nav>,
     );
   }
 
@@ -275,26 +315,28 @@ export function Sidebar({
           </button>
         )}
       </div>
-      <div className={styles.panel}>
-        <SidebarWorkspaces
-          workspaces={apps}
-          selectedWorkspaceId={selectedAppId}
-          selectedTerminalId={selectedTerminalId}
-          stateOf={stateOf}
-          onSelectWorkspace={onSelectApp}
-          onSelectTerminal={onSelectTerminal}
-          onHome={onHome}
-          homeActive={homeActive}
-          folds={folds}
-          onToggleCollapsed={toggleWorkspaceCollapsed}
-          onToggleFiles={toggleFiles}
-          renderExplorer={renderExplorer}
-          homeMounted={homeMounted}
-          homeOpen={homeOpen}
-          onToggleHome={toggleHome}
-          renderHomeExplorer={renderHomeExplorer}
-        />
-      </div>
+      {workspaceMenu(
+        <div className={styles.panel}>
+          <SidebarWorkspaces
+            workspaces={apps}
+            selectedWorkspaceId={selectedAppId}
+            selectedTerminalId={selectedTerminalId}
+            stateOf={stateOf}
+            onSelectWorkspace={onSelectApp}
+            onSelectTerminal={onSelectTerminal}
+            onHome={onHome}
+            homeActive={homeActive}
+            folds={folds}
+            onToggleCollapsed={toggleWorkspaceCollapsed}
+            onToggleFiles={toggleFiles}
+            renderExplorer={renderExplorer}
+            homeMounted={homeMounted}
+            homeOpen={homeOpen}
+            onToggleHome={toggleHome}
+            renderHomeExplorer={renderHomeExplorer}
+          />
+        </div>,
+      )}
     </nav>
   );
 }

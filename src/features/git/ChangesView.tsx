@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { canCommit, statusWord, type AcceptResolution, type FileChange, type GitProposal } from "../../state/git";
 import { GitContextMenu, type GitMenuItem, type GitMenuTarget } from "./GitContextMenu";
+import { copyText } from "../explorer/clipboard";
 import type { GitDialogRequest } from "./GitDialogs";
 import { useCommitMessageGenerate } from "./useCommitMessageGenerate";
 import { ConflictProposal } from "./ConflictProposal";
@@ -85,7 +86,13 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
   const fileItems = (target: GitMenuTarget): GitMenuItem[] => {
     if (target.kind !== "file") return [];
     const file = files.find((f) => f.path === target.name);
-    if (!file || file.conflict) return [];
+    if (!file) return [];
+    const copy: GitMenuItem = {
+      id: "copy-path",
+      label: "Copy path",
+      onSelect: () => void copyText(file.path),
+    };
+    if (file.conflict) return [copy];
     const items: GitMenuItem[] = [];
     if (file.staged && onUnstage) {
       items.push({ id: "unstage", label: "Unstage", disabled: busy, onSelect: () => onUnstage(file.path) });
@@ -101,6 +108,7 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
         onSelect: () => onRequest({ kind: "discard-file", path: file.path }),
       });
     }
+    items.push(copy);
     return items;
   };
 

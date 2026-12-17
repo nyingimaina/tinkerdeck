@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { validateApp, type AppDef, type ConfigView, type TerminalDef } from "./state/model";
 
@@ -43,8 +43,19 @@ vi.mock("./api/tauri", () => {
 });
 
 vi.mock("./features/terminals/TerminalHost", () => ({
-  TerminalHost: ({ terminalId, visible }: { terminalId: string; visible: boolean }) => {
+  TerminalHost: ({
+    terminalId,
+    visible,
+    onStatusBannerShown,
+  }: {
+    terminalId: string;
+    visible: boolean;
+    onStatusBannerShown?: () => void;
+  }) => {
     const instance = useRef(++h.seq);
+    useEffect(() => {
+      onStatusBannerShown?.();
+    }, []);
     return <div data-testid={`host-${terminalId}`} data-visible={String(visible)} data-instance={instance.current} />;
   },
 }));
@@ -347,7 +358,7 @@ describe("New-tab chooser Terminal flow (R9, A3)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Edit Qonsol" }));
     const dialog = await screen.findByRole("complementary", { name: "Edit workspace" });
     expect(within(dialog).getByLabelText("Terminal 3 name")).toHaveValue(created.name);
-    expect(within(dialog).getByLabelText("Terminal 3 shell")).toHaveValue("powershell.exe");
+    await waitFor(() => expect(within(dialog).getByLabelText("Terminal 3 shell")).toHaveValue("powershell.exe"));
     expect(within(dialog).getByLabelText("Terminal 3 folder")).toHaveValue(".");
   });
 });

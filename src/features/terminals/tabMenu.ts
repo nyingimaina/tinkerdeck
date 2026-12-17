@@ -149,6 +149,65 @@ const TERMINAL_ITEMS: readonly TabMenuItemDefinition[] = [
   },
 ];
 
+/** The terminal surface's own session actions, without the tab strip's shared items (R2). */
+export interface TerminalSessionActions {
+  start?: () => void;
+  stop?: () => void;
+  restart?: () => void;
+}
+
+const NOOP_TAB_ACTIONS: TabMenuActions = {
+  copyTabName: () => {},
+  closeTab: () => {},
+  closeOthers: () => {},
+  closeAll: () => {},
+  closeToLeft: () => {},
+  closeToRight: () => {},
+  reopenConsole: () => {},
+  startTerminal: () => {},
+  stopTerminal: () => {},
+  restartTerminal: () => {},
+  newConsole: () => {},
+  saveEditor: () => {},
+  saveAsEditor: () => {},
+  setEditorMode: () => {},
+  copyPath: () => {},
+  copyRelativePath: () => {},
+  revealPath: () => {},
+};
+
+/**
+ * The Start, Stop and Restart items for a terminal surface (R2), resolved through the same
+ * TERMINAL_ITEMS definitions and canStart/canStop rules the tab strip uses, so the two menus
+ * cannot drift. An action the surface was not given a callback for is shown disabled rather than
+ * looking available and then doing nothing.
+ */
+export function terminalSessionMenuItems(state: TermState, actions: TerminalSessionActions): TabMenuItem[] {
+  const target: TabMenuTarget = { kind: "terminal", id: "terminal" };
+  const ctx: TabMenuContext = {
+    tabs: [],
+    consolePresent: false,
+    nameOf: () => target.id,
+    terminalState: () => state,
+    editorInfo: () => null,
+    actions: {
+      ...NOOP_TAB_ACTIONS,
+      startTerminal: () => actions.start?.(),
+      stopTerminal: () => actions.stop?.(),
+      restartTerminal: () => actions.restart?.(),
+    },
+  };
+  return TERMINAL_ITEMS.map((def) => resolveItem(def, target, ctx))
+    .filter((item): item is TabMenuItem => item !== null)
+    .map((item) => {
+      const missing =
+        (item.id === "start" && !actions.start) ||
+        (item.id === "stop" && !actions.stop) ||
+        (item.id === "restart" && !actions.restart);
+      return missing ? { ...item, disabled: true, onSelect: () => {} } : item;
+    });
+}
+
 const CONSOLE_ITEMS: readonly TabMenuItemDefinition[] = [
   {
     id: "newConsole",

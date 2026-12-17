@@ -1170,6 +1170,49 @@ describe("an empty workspace list in the whole window (R10)", () => {
   });
 });
 
+describe("the collapsed rail's workspace order in the whole window (R5, R6)", () => {
+  const appsWithRecency = [
+    { id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api")], lastOpened: 100 },
+    { id: "a2", name: "pdfer", root: "E:\\p", terminals: [], lastOpened: 500 },
+    { id: "a3", name: "Gamma", root: "E:\\g", terminals: [], lastOpened: 300 },
+    { id: "a4", name: "Delta", root: "E:\\d", terminals: [], lastOpened: 200 },
+    { id: "a5", name: "Echo", root: "E:\\e", terminals: [] },
+  ];
+  const railEl = () => screen.getByRole("navigation", { name: "Workspaces (collapsed)" });
+  const railOrder = () =>
+    Array.from(railEl().querySelectorAll<HTMLElement>("[data-workspace-id]")).map((el) => el.dataset.workspaceId);
+
+  it("R5: the collapsed rail icons match the expanded recency-then-alphabetical order with Home above them", async () => {
+    h.view = view({ apps: appsWithRecency });
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    const expandedOrder = Array.from(document.querySelectorAll<HTMLElement>("[data-workspace-id]")).map(
+      (el) => el.dataset.workspaceId,
+    );
+    expect(expandedOrder).toEqual(["a2", "a3", "a4", "a5", "a1"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(railOrder()).toEqual(expandedOrder);
+    const rail = within(railEl());
+    const home = rail.getByRole("button", { name: "Home" });
+    const firstWorkspace = rail.getByRole("button", { name: "Open pdfer" });
+    expect(home.compareDocumentPosition(firstWorkspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("R5: opening a workspace from the rail updates recency and reorders the rail icons immediately", async () => {
+    h.view = view({ apps: appsWithRecency });
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(railOrder()).toEqual(["a2", "a3", "a4", "a5", "a1"]);
+
+    await userEvent.click(within(railEl()).getByRole("button", { name: "Open Qonsol" }));
+
+    expect(h.api.touchWorkspace).toHaveBeenCalledWith("a1");
+    expect(railOrder()).toEqual(["a1", "a2", "a3", "a4", "a5"]);
+  });
+});
+
 describe("the rest of the sidebar keeps working in the whole window (R11)", () => {
   it("R11: collapsing while a Files row is expanded and reopening keeps the workspace list and its fold state", async () => {
     render(<App />);

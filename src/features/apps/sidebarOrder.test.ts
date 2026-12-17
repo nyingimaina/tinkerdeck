@@ -63,6 +63,16 @@ describe("the expanded workspace order (R1)", () => {
     expect(orderWorkspaces(list)).not.toBe(list);
   });
 
+  it("R5: the shared rail and expanded order puts fewer than three used workspaces first, then the rest alphabetically", () => {
+    const list = [ws("z", "Zulu", 30), ws("b", "Bravo"), ws("a", "Alpha"), ws("m", "Mike", 10)];
+    expect(ids(orderWorkspaces(list))).toEqual(["z", "m", "a", "b"]);
+  });
+
+  it("R5: the shared rail and expanded order breaks equal and missing lastOpened ties alphabetically", () => {
+    const list = [ws("d", "Delta", 100), ws("b", "Bravo", 100), ws("a", "Alpha"), ws("c", "Charlie", 50)];
+    expect(ids(orderWorkspaces(list))).toEqual(["b", "d", "c", "a"]);
+  });
+
   it("R1: orders 500 workspaces promptly", () => {
     const list = Array.from({ length: 500 }, (_, i) =>
       ws(`w${i}`, `Workspace ${String(499 - i).padStart(3, "0")}`, i < 120 ? i + 1 : undefined),

@@ -95,6 +95,74 @@ describe("collapsible left pane", () => {
     expect(screen.getByRole("button", { name: "Expand Qonsol" })).toBeInTheDocument();
   });
 
+  it("R4: toggling the pane keeps the workspace ordering and mixed fold states", async () => {
+    function Harness() {
+      const [collapsed, setCollapsed] = useState(false);
+      return (
+        <Sidebar
+          apps={apps}
+          selectedAppId="a1"
+          selectedTerminalId="t1"
+          stateOf={stateOf}
+          homeActive={false}
+          onSelectApp={vi.fn()}
+          onSelectTerminal={vi.fn()}
+          onHome={vi.fn()}
+          paneCollapsed={collapsed}
+          onTogglePane={() => setCollapsed((c) => !c)}
+        />
+      );
+    }
+    const displayedOrder = () =>
+      Array.from(document.querySelectorAll<HTMLElement>("[data-workspace-id]")).map((row) => row.dataset.workspaceId);
+    render(<Harness />);
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
+    expect(screen.getByText("api")).toBeInTheDocument();
+    const before = displayedOrder();
+    expect(before).toEqual(["a2", "a1"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
+
+    expect(displayedOrder()).toEqual(before);
+    expect(screen.getByRole("button", { name: "Collapse Qonsol" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Expand pdfer" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("api")).toBeInTheDocument();
+  });
+
+  it("R4: recency changes while the pane is collapsed reorder the list on expand without altering fold states", async () => {
+    const list: AppDef[] = [
+      { ...apps[0], lastOpened: 100 },
+      { ...apps[1], lastOpened: 200 },
+    ];
+    const props = {
+      selectedAppId: "a1",
+      selectedTerminalId: "t1",
+      stateOf,
+      homeActive: false,
+      onSelectApp: vi.fn(),
+      onSelectTerminal: vi.fn(),
+      onHome: vi.fn(),
+      onTogglePane: vi.fn(),
+    };
+    const displayedOrder = () =>
+      Array.from(document.querySelectorAll<HTMLElement>("[data-workspace-id]")).map((row) => row.dataset.workspaceId);
+    const view = render(<Sidebar apps={list} {...props} paneCollapsed={false} />);
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
+    expect(displayedOrder()).toEqual(["a2", "a1"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    view.rerender(<Sidebar apps={list} {...props} paneCollapsed={true} />);
+    const updated = list.map((workspace) => (workspace.id === "a1" ? { ...workspace, lastOpened: 500 } : workspace));
+    view.rerender(<Sidebar apps={updated} {...props} paneCollapsed={true} />);
+    view.rerender(<Sidebar apps={updated} {...props} paneCollapsed={false} />);
+
+    expect(displayedOrder()).toEqual(["a1", "a2"]);
+    expect(screen.getByRole("button", { name: "Collapse Qonsol" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Expand pdfer" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("api")).toBeInTheDocument();
+  });
+
   it("R11/USR-004: an open Files row survives a pane collapse and expand", async () => {
     function Harness() {
       const [collapsed, setCollapsed] = useState(false);

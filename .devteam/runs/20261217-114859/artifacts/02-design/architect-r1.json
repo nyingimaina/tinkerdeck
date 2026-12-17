@@ -1,0 +1,87 @@
+{
+  "summary": "Revision 1 already added orderWorkspaces (recent top three newest-lastOpened first, then alphabetical remainder) and folded/persisted fold state, and the expanded side pane plus pane-collapse handling already meet R4. The only production gap for this revision is the collapsed icon rail: Sidebar.tsx maps the raw apps array there, so R5 is met by rendering the rail workspace buttons from the same memoized orderedApps array already computed for the expanded list, leaving Home above them. R4 stays satisfied because Home is rendered first in both branches and fold state lives in Sidebar's own state, which survives pane collapse; adds tests covering rail order, recency updates, Home-first, and pane-collapse preservation, and updates any existing sidebar/App tests whose ordering assumptions change. Reuses orderWorkspaces and its RECENT_WORKSPACE_LIMIT as-is, so the rail does no extra sorting: orderedApps is computed once per apps change in the existing useMemo, keeping render work identical to the expanded list and bounded for hundreds of workspaces. No new storage, network, dependencies, permissions, or core changes.",
+  "impact": {
+    "touches": [
+      "src/features/apps/Sidebar.tsx (rail workspace icon ordering)",
+      "src/features/apps/Sidebar.order.test.tsx (rail ordering and pane-collapse tests)",
+      "src/features/apps/Sidebar.collapse.test.tsx (pane-collapse ordering/fold preservation tests)",
+      "src/features/apps/Sidebar.explorer.test.tsx, Sidebar.tabs.test.tsx, Sidebar.folds.test.tsx, Sidebar.files.test.tsx, Sidebar.contextmenu.test.tsx, sidebarOrder.test.ts (existing sidebar tests updated for new rail order where needed)",
+      "src/App.explorer.test.tsx and src/App.workspaceMenus.characterization.test.tsx (app-level rail ordering assertions)"
+    ],
+    "reuses": [
+      "orderWorkspaces and RECENT_WORKSPACE_LIMIT from src/features/apps/sidebarOrder.ts",
+      "existing orderedApps useMemo in src/features/apps/Sidebar.tsx",
+      "existing Home-first rendering and fold ownership in Sidebar.tsx / SidebarWorkspaces.tsx",
+      "existing sidebarFolds.ts persistence and td.* localStorage key convention",
+      "existing status dot/rollup helpers and rail markup"
+    ],
+    "adds": [
+      "no new production modules; rail workspace buttons consume orderedApps",
+      "new rail-ordering, recency-update, Home-first, and pane-collapse-preservation tests in the existing sidebar test files"
+    ]
+  },
+  "scope": [
+    "src/features/apps/Sidebar.tsx",
+    "src/features/apps/Sidebar*.test.tsx",
+    "src/features/apps/sidebar*.test.ts",
+    "src/App*.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "SidebarRailOrder",
+      "path": "src/features/apps/Sidebar.tsx",
+      "requirements": ["R4", "R5"]
+    },
+    {
+      "name": "SidebarOrderTests",
+      "path": "src/features/apps/Sidebar.order.test.tsx",
+      "requirements": ["R4", "R5", "R6"]
+    },
+    {
+      "name": "SidebarCollapseTests",
+      "path": "src/features/apps/Sidebar.collapse.test.tsx",
+      "requirements": ["R4", "R6"]
+    },
+    {
+      "name": "SidebarExplorerTests",
+      "path": "src/features/apps/Sidebar.explorer.test.tsx",
+      "requirements": ["R4", "R5", "R6"]
+    },
+    {
+      "name": "SidebarTabsTests",
+      "path": "src/features/apps/Sidebar.tabs.test.tsx",
+      "requirements": ["R5", "R6"]
+    },
+    {
+      "name": "SidebarFoldTests",
+      "path": "src/features/apps/Sidebar.folds.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "SidebarFilesTests",
+      "path": "src/features/apps/Sidebar.files.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "SidebarContextMenuTests",
+      "path": "src/features/apps/Sidebar.contextmenu.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "SidebarOrderUnitTests",
+      "path": "src/features/apps/sidebarOrder.test.ts",
+      "requirements": ["R5", "R6"]
+    },
+    {
+      "name": "AppExplorerTests",
+      "path": "src/App.explorer.test.tsx",
+      "requirements": ["R5", "R6"]
+    },
+    {
+      "name": "AppWorkspaceMenusTests",
+      "path": "src/App.workspaceMenus.characterization.test.tsx",
+      "requirements": ["R5", "R6"]
+    }
+  ],
+  "additions": []
+}

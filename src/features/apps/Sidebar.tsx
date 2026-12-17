@@ -288,7 +288,7 @@ export function Sidebar({
             ⌂
           </button>
         )}
-        {apps.map((a) => (
+        {orderedApps.map((a) => (
           <button
             key={a.id}
             data-workspace-id={a.id}

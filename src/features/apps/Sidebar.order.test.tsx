@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppDef, TermState } from "../../state/model";
 import { Sidebar } from "./Sidebar";
@@ -19,6 +19,7 @@ const noop = {
   stateOf,
   onSelectApp: vi.fn(),
   onSelectTerminal: vi.fn(),
+  onHome: vi.fn(),
 };
 
 const displayedOrder = () =>
@@ -89,5 +90,81 @@ describe("the expanded workspace list order (R1)", () => {
     expect(displayedOrder()).toEqual(["c", "b", "a", "d"]);
     expect(lastOpenedReads).toBe(0);
     expect(screen.getByText("Bravo")).toBeInTheDocument();
+  });
+});
+
+describe("Home stays first above the ordered workspaces (R4)", () => {
+  it("R4: Home appears above the three most recently used workspaces", () => {
+    render(
+      <Sidebar
+        {...noop}
+        apps={[ws("a", "Alpha", 100), ws("b", "Bravo", 400), ws("c", "Charlie", 300), ws("d", "Delta", 200), ws("e", "Echo")]}
+      />,
+    );
+    const home = screen.getByRole("button", { name: "Home" });
+    const first = document.querySelector<HTMLElement>('[data-workspace-id="b"]') as HTMLElement;
+    expect(home.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(displayedOrder().slice(0, 3)).toEqual(["b", "c", "d"]);
+  });
+});
+
+describe("the collapsed rail workspace order (R4, R5)", () => {
+  const railOrder = () => {
+    const rail = screen.getByRole("navigation", { name: "Workspaces (collapsed)" });
+    return Array.from(rail.querySelectorAll<HTMLElement>("[data-workspace-id]")).map((el) => el.dataset.workspaceId);
+  };
+
+  it("R4/R5: the rail icons match the expanded recency-then-alphabetical order with Home above them", () => {
+    const list = [
+      ws("a", "Alpha", 100),
+      ws("b", "Bravo", 500),
+      ws("c", "Charlie", 200),
+      ws("d", "Delta", 400),
+      ws("e", "Echo", 300),
+      ws("f", "Foxtrot"),
+    ];
+    const expanded = render(<Sidebar {...noop} apps={list} />);
+    const expandedOrder = displayedOrder();
+    expanded.unmount();
+
+    render(<Sidebar {...noop} apps={list} paneCollapsed />);
+    expect(railOrder()).toEqual(expandedOrder);
+    expect(railOrder()).toEqual(["b", "d", "e", "a", "c", "f"]);
+    const rail = screen.getByRole("navigation", { name: "Workspaces (collapsed)" });
+    const home = within(rail).getByRole("button", { name: "Home" });
+    const firstWorkspace = within(rail).getByRole("button", { name: "Open Bravo" });
+    expect(home.compareDocumentPosition(firstWorkspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("R5: with fewer than three used workspaces the rail shows those first and the rest alphabetically", () => {
+    render(
+      <Sidebar
+        {...noop}
+        paneCollapsed
+        apps={[ws("a", "Alpha"), ws("b", "Bravo", 50), ws("c", "Charlie"), ws("d", "Delta", 20)]}
+      />,
+    );
+    expect(railOrder()).toEqual(["b", "d", "a", "c"]);
+  });
+
+  it("R5: equal or missing lastOpened values use the same alphabetical tie handling as the expanded list", () => {
+    const list = [ws("a", "Zulu", 100), ws("b", "Bravo", 100), ws("c", "Alpha"), ws("d", "Yankee")];
+    const expanded = render(<Sidebar {...noop} apps={list} />);
+    const expandedOrder = displayedOrder();
+    expanded.unmount();
+
+    render(<Sidebar {...noop} apps={list} paneCollapsed />);
+    expect(railOrder()).toEqual(expandedOrder);
+    expect(railOrder()).toEqual(["b", "a", "c", "d"]);
+  });
+
+  it("R5: the rail reorders when recency changes", () => {
+    const list = [ws("a", "Alpha", 100), ws("b", "Bravo", 200), ws("c", "Charlie")];
+    const view = render(<Sidebar {...noop} apps={list} paneCollapsed />);
+    expect(railOrder()).toEqual(["b", "a", "c"]);
+
+    const updated = list.map((workspace) => (workspace.id === "c" ? { ...workspace, lastOpened: 900 } : workspace));
+    view.rerender(<Sidebar {...noop} apps={updated} paneCollapsed />);
+    expect(railOrder()).toEqual(["c", "b", "a"]);
   });
 });

@@ -1,0 +1,113 @@
+{
+  "summary": "This is revision 2 of 2 of a larger feature (R4 to R6). The side pane (sidebar) surfaces the workspaces a single user uses most: Home stays first, the three most recently used workspaces appear next ordered newest-lastOpened first, and all remaining workspaces follow alphabetically by workspace name. Every workspace group and Home starts collapsed on a fresh install or whenever no state has been saved, and each group\u0027s expanded/collapsed choice (including Home\u0027s) is remembered across app restarts, while the collapsed icon rail follows the same workspace order. Files-row open state, mounted explorer panels, and cached explorer trees remain session-only.",
+  "requirements": [
+    {
+      "id": "R4",
+      "text": "Home remains the first entry in the side pane, above the recency-ordered workspaces, and collapsing or re-expanding the side pane itself keeps the workspace ordering and fold states as they were.",
+      "acceptance": [
+        "Home appears above the three most recently used workspaces in the side pane.",
+        "Collapsing the sidebar pane to the icon rail and expanding it again leaves every group\u0027s expanded/collapsed state and the workspace ordering unchanged.",
+        "Collapsing and re-expanding the sidebar pane itself continues to work as before."
+      ],
+      "rationale": "Existing navigation must not be displaced by the new ordering, and collapsing the pane to the icon rail should not discard the user\u0027s fold choices or reorder context.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Toggling the sidebar pane while some groups are expanded and others collapsed does not reset any of them.",
+        "Recency changes made while the pane is collapsed are reflected in the ordering when it is expanded, without altering fold states."
+      ],
+      "pitfalls": [
+        "The recency ordering must never move Home out of the first position.",
+        "Collapsing the pane must not discard in-memory fold state or Files-row state."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-002",
+        "USR-003",
+        "USR-004",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "Home",
+          "attribute": "position in side pane",
+          "op": "equals",
+          "value": "first",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "When the sidebar is collapsed to the narrow icon rail, its workspace icons use the same order as the expanded workspace list: the three most recently used workspaces first, newest lastOpened first, then all remaining workspaces alphabetically by workspace name, with Home staying above the workspace icons.",
+      "acceptance": [
+        "The workspace icons in the collapsed rail appear in the same order as the workspace entries after Home in the expanded side pane.",
+        "Opening a workspace or selecting one of its terminals updates recency, and the rail\u0027s icon order updates to match.",
+        "Home remains above the workspace icons in the collapsed rail."
+      ],
+      "rationale": "The rail is the same side pane in compact form, so the icons should not reshuffle or contradict the expanded list when the user collapses or expands it.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "With fewer than three used workspaces, the rail shows those workspaces first and all remaining workspaces alphabetically below them.",
+        "Workspaces with equal or missing lastOpened values follow the same deterministic alphabetical tie handling as the expanded list."
+      ],
+      "pitfalls": [
+        "The rail must not keep the configuration order while the expanded list uses recency-then-alphabetical order.",
+        "The rail ordering must not move Home below workspace icons."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-002",
+        "USR-003",
+        "USR-004",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "collapsed icon rail workspace order",
+          "attribute": "order",
+          "op": "equals",
+          "value": "same as expanded workspace list",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "The existing test suite is updated to encode the new behaviour instead of the old configuration-order, start-expanded, session-only fold behaviour, and new tests cover the ordering, defaults, persistence, and rail behaviour.",
+      "acceptance": [
+        "Tests that previously expected workspace groups to start expanded, Home to reset after restart, or no fold/Home storage key are updated to assert the new behaviour.",
+        "Tests that interact with a workspace\u0027s Files row expand the workspace group first where the group now starts collapsed.",
+        "New tests cover top-three recency ordering newest-first plus alphabetical remainder, fewer than three recently used workspaces, equal and missing lastOpened values, Home staying first, default-collapsed workspaces and Home with empty or invalid storage, new workspaces defaulting collapsed, Collapse all/Expand all from the default state, persistence of workspace and Home folds across unmount/remount including Collapse all changes, and the collapsed icon rail matching the expanded list order.",
+        "The full UI test suite and lint/type checks pass."
+      ],
+      "rationale": "Tests that still expect the old defaults or missing storage would either fail the new feature or incorrectly lock in superseded behaviour, and new coverage prevents regressions.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A test that exercises an expanded workspace\u0027s Files row expands the group first rather than relying on the old expanded default.",
+        "The Home restart test asserts that an expanded Home stays expanded after unmount/remount and that a storage key is written, instead of expecting a reset with no key."
+      ],
+      "pitfalls": [
+        "Existing tests must not be weakened or deleted merely to make the new behaviour pass; they must be changed to assert the new intended behaviour."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

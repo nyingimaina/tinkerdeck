@@ -7,34 +7,212 @@
     "referenceFolders": [],
     "grantedFolders": []
   },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "B457DC42C208D6A4850127AD20F45DD274EDF1ACEFA421182BF342307A8918B3",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
   "isVerification": false,
-  "stageSeconds": {},
+  "stageSeconds": {
+    "define": 0.0072274,
+    "design": 227.1913356,
+    "build": 1416.2548828000001,
+    "challenge": 835.4927735000001
+  },
   "timeCapExtensions": {},
-  "stageClockStart": {},
+  "stageClockStart": {
+    "design": 0,
+    "build": 1112.5658857,
+    "challenge": 575.8835281,
+    "prove": 0
+  },
   "featureRequest": "This is revision 2 of 2 of a larger feature. Build only this revision.\r\n\r\nThe whole feature, as the person asked for it:\r\n# Order sidebar workspaces by recent use, then alphabetically (and 3 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nThe sidebar should surface the workspaces a user uses most: the three most recently used workspaces go first newest-first, and all remaining workspaces follow alphabetically, with Home kept first. On a fresh state every workspace group and Home should start collapsed, and each group\u0027s collapsed/expanded choice, including Home\u0027s, should survive an app restart. This replaces the current config-order, start-expanded, session-only fold behaviour and the tests that encode it.\r\n\r\n## What to build or fix\r\n\r\n### 1. Order sidebar workspaces by recent use, then alphabetically (confirmed)\r\nIn the sidebar workspace list, take the three workspaces with the newest AppDef.lastOpened values and place them first, newest first. Place every remaining workspace after them sorted alphabetically by workspace name. Workspaces without a lastOpened value belong in the alphabetical remainder. Reuse the existing lastOpened field and existing touchWorkspace updates rather than adding another timestamp; derive the display order from the current apps state so it updates when recency changes. Do not mutate the config\u0027s apps array order. Keep the Home row first, as it is today. For example, with five workspaces the three with the newest timestamps appear first in descending timestamp order, and the other two appear after them in name order.\r\n\r\nEvidence:\r\n- src/features/apps/SidebarWorkspaces.tsx:118 (workspaces.map renders in received config order)\r\n- src/App.tsx:1169 (apps={apps} passed to Sidebar)\r\n- src/state/model.ts:40 (AppDef.lastOpened)\r\n- src/state/useLauncher.ts:338-343 (touchWorkspace updates lastOpened)\r\n- src/App.tsx:818,949,1184 (touchWorkspace calls on open/select)\r\n- src/features/apps/SidebarWorkspaces.tsx:90-117 (Home row rendered before workspaces)\r\n- developer message: three most recently used workspaces at top by recency, the rest alphabetical; Home stays at top\r\n\r\n### 2. Start workspace groups collapsed by default (confirmed)\r\nOn first run, or whenever a workspace has no stored fold state, its group must start collapsed: chevron shows \u25B8 and its terminals and Files row are hidden. Missing fold state must mean collapsed consistently, not only in the rendering check. Sidebar\u0027s allCollapsed value and Collapse all toggle currently test fold.collapsed === true (Sidebar.tsx:167-170), so an untouched workspace would look collapsed while the button treats it as expanded; seed or derive state so an all-default-collapsed sidebar reports Collapse all as pressed and clicking it expands the groups. A workspace added later without saved state also starts collapsed. Home already starts collapsed; keep that default. This changes the previous workspace default from expanded.\r\n\r\nEvidence:\r\n- src/features/apps/Sidebar.tsx:54 (initialExplorerState has folds: {}, homeOpen: false)\r\n- src/features/apps/SidebarWorkspaces.tsx:119-120,131-135 (missing fold.collapsed is treated as expanded, chevron \u25BE)\r\n- src/features/apps/Sidebar.tsx:167-188 (allCollapsed and toggleCollapseAll check fold.collapsed === true)\r\n- src/features/apps/Sidebar.explorer.test.tsx:597-604 (existing test expects a workspace chevron to start \u25BE)\r\n- developer message: by default workspaces should start out collapsed\r\n\r\n### 3. Persist workspace and Home fold state across app restarts (confirmed)\r\nPersist each workspace group\u0027s collapsed/expanded boolean keyed by workspace id, and persist Home\u0027s expanded/collapsed boolean separately (Home lives in homeOpen, outside the folds map). Store them in localStorage using the existing td.* convention and defensive read/write handling used by sidebar preferences. Load the saved values when Sidebar initializes and persist on every fold change, including individual workspace toggles, the Home toggle, and Collapse all, so closing and reopening the app restores the last state. Missing, malformed, or unreadable storage falls back to collapsed for both workspaces and Home. Only group collapse/expand state is persistent: Files-row open state and loaded/mounted explorer panels and their cached contents stay session-only. If Home was saved expanded, it must render its Home panel open after restart, not merely show an expanded chevron with no panel.\r\n\r\nEvidence:\r\n- src/features/apps/Sidebar.tsx:48-54 (homeOpen kept apart from workspace folds; homeMounted separate)\r\n- src/features/apps/Sidebar.tsx:131 (fold/home state is local React useState only)\r\n- src/features/apps/Sidebar.tsx:134-143,168-188,194-201 (workspace, Collapse all and Home toggle paths)\r\n- src/features/apps/useSidebarWidth.ts:10-12,23-43 (td.* localStorage key and defensive read/write pattern)\r\n- src/App.tsx:98 (td.sidebarCollapsed localStorage key)\r\n- src/features/apps/Sidebar.explorer.test.tsx:558-567 (old test asserts no fold/home key and reset after restart)\r\n- developer messages: remember collapsed/expanded state across app restarts; Remember Home too\r\n\r\n### 4. Update existing tests and add coverage for the new sidebar behaviour (confirmed)\r\nUpdate tests that encode the old behaviour instead of weakening the feature. The Home restart test must assert that an expanded Home stays expanded after unmount/remount and that a storage key is written, rather than expecting reset and no key. The workspace chevron test must expect collapsed by default, and tests that interact with a workspace\u0027s Files row must expand the workspace group first. Update the App-level assertion that no fold/home localStorage key exists and any collapse/pane tests whose assumptions depend on groups starting expanded. Add tests for: top-three recency ordering newest-first plus alphabetical remainder, fewer than three recently used workspaces, missing/equal lastOpened handling, preservation of Home at the top, default-collapsed workspaces and Home with empty/invalid storage, new workspaces defaulting collapsed, Collapse all/Expand all behaviour from the default state, and persistence of workspace and Home folds across unmount/remount (including Collapse all changes).\r\n\r\nEvidence:\r\n- src/features/apps/Sidebar.explorer.test.tsx:558-567 (expects Home reset and no stored fold/home key)\r\n- src/features/apps/Sidebar.explorer.test.tsx:597-604 (expects workspace chevron \u25BE initially)\r\n- src/features/apps/Sidebar.explorer.test.tsx:129-130,725 (tests assume Files rows and groups are reachable initially)\r\n- src/App.explorer.test.tsx:1096 (asserts no fold/home localStorage key)\r\n- src/features/apps/Sidebar.tabs.test.tsx:103-104,114 (clicks Files rows directly)\r\n- src/features/apps/Sidebar.collapse.test.tsx:114-118 (expects Files row state after pane collapse)\r\n\r\n## Not part of this\r\n- Moving Home from the first row; Home stays first.\r\n- Pane collapse to the icon rail and expand; fold state already survives that in memory and should continue to.\r\n- Persisting Files-row open state, mounted explorer panels, or cached explorer trees; those remain session-only.\r\n- Replacing or redefining lastOpened persistence, or adding a separate recency store.\r\n- Changing how touchWorkspace records recency (already called on workspace open and terminal selection).\r\n\r\n## Not settled yet (do not treat as fact)\r\n- Should the collapsed rail\u0027s workspace icon order match the new recency-then-alphabetical order? The conversation specified the sidebar workspace list; the rail separately maps apps at Sidebar.tsx:225.\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: In the side pane, the three most recently used workspaces are listed at the top, ordered from most recently used to least recently used; all remaining workspaces are listed after them in alphabetical order.\r\n  - Done when: When at least three workspaces have been used, the first three entries after Home are those three workspaces, ordered most recently used first.\r\n  - Done when: Every workspace beyond the top three appears below them in alphabetical order.\r\n- **R2**: By default, every workspace group and Home start collapsed in the side pane, including on a fresh install.\r\n  - Done when: On a first open with no remembered state, every workspace group and Home are shown collapsed.\r\n  - Done when: A workspace group or Home whose fold state has not been changed by the user is shown collapsed.\r\n- **R3**: After the user expands or collapses a workspace group or Home, the side pane remembers that state across app restarts instead of resetting it to its collapsed default.\r\n  - Done when: After expanding a workspace group, quitting the app, and restarting it, the group is still expanded.\r\n  - Done when: After collapsing a workspace group, quitting the app, and restarting it, the group is still collapsed.\r\n  - Done when: After expanding or collapsing Home, quitting the app, and restarting it, Home keeps that state.\r\n  - Done when: A group or Home whose state the user changed does not return to the collapsed default on app restart.\r\n- **R4**: Home remains the first entry in the side pane, above the recency-ordered workspaces, and collapsing or expanding the side pane itself continues to work as before.\r\n  - Done when: Home appears above the three most recently used workspaces in the side pane.\r\n  - Done when: Collapsing and re-expanding the sidebar pane keeps the workspace ordering and fold states as they were.\r\n\r\nNot part of this: Changing how workspaces are created, configured, renamed, or removed; Adding workspace or terminal actions beyond side-pane ordering and fold behavior; Sharing fold state or ordering preferences across users\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiVGhlIGZlYXR1cmUgbWFrZXMgdGhlIHNpZGUgcGFuZSBlYXNpZXIgdG8gc2NhbjogdGhlIHRocmVlIG1vc3QgcmVjZW50bHkgdXNlZCB3b3Jrc3BhY2VzIGFyZSBsaXN0ZWQgYXQgdGhlIHRvcCBpbiByZWNlbmN5IG9yZGVyIChuZXdlc3QgZmlyc3QpLCBhbGwgcmVtYWluaW5nIHdvcmtzcGFjZXMgZm9sbG93IGFscGhhYmV0aWNhbGx5LCBhbmQgd29ya3NwYWNlIGdyb3VwcyAoaW5jbHVkaW5nIEhvbWUpIHN0YXJ0IGNvbGxhcHNlZCBvbiBhIGZyZXNoIGluc3RhbGwuIEVhY2ggZ3JvdXBcdTAwMjdzIGNvbGxhcHNlZCBvciBleHBhbmRlZCBzdGF0ZSwgaW5jbHVkaW5nIEhvbWVcdTAwMjdzLCBpcyBzYXZlZCBzbyBpdCBzdXJ2aXZlcyBhbiBhcHAgcmVzdGFydCwgd2hpbGUgSG9tZSBzdGF5cyBmaXJzdCBhbmQgc2lkZWJhciBwYW5lIGNvbGxhcHNlL2V4cGFuZCByZW1haW5zIHVuY2hhbmdlZC4iLCJyZXF1aXJlbWVudHMiOlt7ImlkIjoiUjEiLCJ0ZXh0IjoiSW4gdGhlIHNpZGUgcGFuZSwgdGhlIHRocmVlIG1vc3QgcmVjZW50bHkgdXNlZCB3b3Jrc3BhY2VzIGFyZSBsaXN0ZWQgYXQgdGhlIHRvcCwgb3JkZXJlZCBmcm9tIG1vc3QgcmVjZW50bHkgdXNlZCB0byBsZWFzdCByZWNlbnRseSB1c2VkOyBhbGwgcmVtYWluaW5nIHdvcmtzcGFjZXMgYXJlIGxpc3RlZCBhZnRlciB0aGVtIGluIGFscGhhYmV0aWNhbCBvcmRlci4iLCJhY2NlcHRhbmNlIjpbIldoZW4gYXQgbGVhc3QgdGhyZWUgd29ya3NwYWNlcyBoYXZlIGJlZW4gdXNlZCwgdGhlIGZpcnN0IHRocmVlIGVudHJpZXMgYWZ0ZXIgSG9tZSBhcmUgdGhvc2UgdGhyZWUgd29ya3NwYWNlcywgb3JkZXJlZCBtb3N0IHJlY2VudGx5IHVzZWQgZmlyc3QuIiwiRXZlcnkgd29ya3NwYWNlIGJleW9uZCB0aGUgdG9wIHRocmVlIGFwcGVhcnMgYmVsb3cgdGhlbSBpbiBhbHBoYWJldGljYWwgb3JkZXIuIl0sInJhdGlvbmFsZSI6IlVzZXJzIG5lZWQgdG8gZmluZCB0aGUgd29ya3NwYWNlcyB0aGF0IG1hdHRlciBtb3N0IHRvIHRoZW0gcXVpY2tseSwgd2hpbGUga2VlcGluZyBhIHByZWRpY3RhYmxlIHBsYWNlIGZvciB0aGUgcmVzdC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJXaGVuIGZld2VyIHRoYW4gdGhyZWUgd29ya3NwYWNlcyBoYXZlIGJlZW4gdXNlZCwgb25seSB0aG9zZSB1c2VkIHdvcmtzcGFjZXMgZm9ybSB0aGUgcmVjZW5jeSBibG9jaywgYW5kIHRoZSByZW1haW5pbmcgd29ya3NwYWNlcyBmb2xsb3cgYWxwaGFiZXRpY2FsbHkuIiwiVXNpbmcgYSB3b3Jrc3BhY2UgYWdhaW4gbW92ZXMgaXQgd2l0aGluIHRoZSB0b3AgcmVjZW5jeSBibG9jayBhY2NvcmRpbmcgdG8gaXRzIG5ldyByZWNlbmN5LCB3aXRob3V0IHJlbW92aW5nIGl0IGZyb20gdGhlIGxpc3QuIl0sInBpdGZhbGxzIjpbIk5vIHdvcmtzcGFjZSBtYXkgYmUgbG9zdCBvciBzaG93biB0d2ljZSB3aGVuIGl0IG1vdmVzIGJldHdlZW4gdGhlIHJlY2VuY3kgYmxvY2sgYW5kIHRoZSBhbHBoYWJldGljYWwgcmVtYWluZGVyLiIsIlJlY2VuY3kgb3JkZXJpbmcgbXVzdCBub3QgZGlzdHVyYiB0aGUgYWxwaGFiZXRpY2FsIG9yZGVyIG9mIHdvcmtzcGFjZXMgYWZ0ZXIgdGhlIHRvcCB0aHJlZS4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSMiIsInRleHQiOiJCeSBkZWZhdWx0LCBldmVyeSB3b3Jrc3BhY2UgZ3JvdXAgYW5kIEhvbWUgc3RhcnQgY29sbGFwc2VkIGluIHRoZSBzaWRlIHBhbmUsIGluY2x1ZGluZyBvbiBhIGZyZXNoIGluc3RhbGwuIiwiYWNjZXB0YW5jZSI6WyJPbiBhIGZpcnN0IG9wZW4gd2l0aCBubyByZW1lbWJlcmVkIHN0YXRlLCBldmVyeSB3b3Jrc3BhY2UgZ3JvdXAgYW5kIEhvbWUgYXJlIHNob3duIGNvbGxhcHNlZC4iLCJBIHdvcmtzcGFjZSBncm91cCBvciBIb21lIHdob3NlIGZvbGQgc3RhdGUgaGFzIG5vdCBiZWVuIGNoYW5nZWQgYnkgdGhlIHVzZXIgaXMgc2hvd24gY29sbGFwc2VkLiJdLCJyYXRpb25hbGUiOiJTdGFydGluZyBjb2xsYXBzZWQga2VlcHMgdGhlIHNpZGUgcGFuZSBjb21wYWN0IGFuZCBmb2N1c2VzIG9uIHRoZSBsaXN0IG9mIHdvcmtzcGFjZXMuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQSB3b3Jrc3BhY2UgZ3JvdXAgdGhhdCB0aGUgdXNlciBoYXMgbmV2ZXIgZXhwYW5kZWQgcmVtYWlucyBjb2xsYXBzZWQgZXZlbiBhZnRlciBvdGhlciBncm91cHMgYXJlIGV4cGFuZGVkLiIsIkhvbWUgc3RhcnRzIGNvbGxhcHNlZCBvbiBhIGZyZXNoIGluc3RhbGwganVzdCBsaWtlIGV2ZXJ5IHdvcmtzcGFjZSBncm91cC4iXSwicGl0ZmFsbHMiOlsiVGhlIGNvbGxhcHNlZCBkZWZhdWx0IG11c3Qgbm90IG92ZXJ3cml0ZSBhIHN0YXRlIHRoZSB1c2VyIGhhcyBhbHJlYWR5IGNob3Nlbi4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSMyIsInRleHQiOiJBZnRlciB0aGUgdXNlciBleHBhbmRzIG9yIGNvbGxhcHNlcyBhIHdvcmtzcGFjZSBncm91cCBvciBIb21lLCB0aGUgc2lkZSBwYW5lIHJlbWVtYmVycyB0aGF0IHN0YXRlIGFjcm9zcyBhcHAgcmVzdGFydHMgaW5zdGVhZCBvZiByZXNldHRpbmcgaXQgdG8gaXRzIGNvbGxhcHNlZCBkZWZhdWx0LiIsImFjY2VwdGFuY2UiOlsiQWZ0ZXIgZXhwYW5kaW5nIGEgd29ya3NwYWNlIGdyb3VwLCBxdWl0dGluZyB0aGUgYXBwLCBhbmQgcmVzdGFydGluZyBpdCwgdGhlIGdyb3VwIGlzIHN0aWxsIGV4cGFuZGVkLiIsIkFmdGVyIGNvbGxhcHNpbmcgYSB3b3Jrc3BhY2UgZ3JvdXAsIHF1aXR0aW5nIHRoZSBhcHAsIGFuZCByZXN0YXJ0aW5nIGl0LCB0aGUgZ3JvdXAgaXMgc3RpbGwgY29sbGFwc2VkLiIsIkFmdGVyIGV4cGFuZGluZyBvciBjb2xsYXBzaW5nIEhvbWUsIHF1aXR0aW5nIHRoZSBhcHAsIGFuZCByZXN0YXJ0aW5nIGl0LCBIb21lIGtlZXBzIHRoYXQgc3RhdGUuIiwiQSBncm91cCBvciBIb21lIHdob3NlIHN0YXRlIHRoZSB1c2VyIGNoYW5nZWQgZG9lcyBub3QgcmV0dXJuIHRvIHRoZSBjb2xsYXBzZWQgZGVmYXVsdCBvbiBhcHAgcmVzdGFydC4iXSwicmF0aW9uYWxlIjoiVXNlcnMgc2hvdWxkIG5vdCBoYXZlIHRvIGNvbGxhcHNlIG9yIGV4cGFuZCB0aGUgc2FtZSB3b3Jrc3BhY2VzIGFnYWluIGVhY2ggdGltZSB0aGV5IHJlc3RhcnQgdGhlIGFwcCBhbmQgcmV0dXJuLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkVhY2ggd29ya3NwYWNlXHUwMDI3cyBleHBhbmRlZCBvciBjb2xsYXBzZWQgc3RhdGUgYW5kIEhvbWVcdTAwMjdzIGV4cGFuZGVkIG9yIGNvbGxhcHNlZCBzdGF0ZSBhcmUgcmVtZW1iZXJlZCBpbmRlcGVuZGVudGx5OyBjaGFuZ2luZyBvbmUgZG9lcyBub3QgY2hhbmdlIGFub3RoZXIuIiwiSWYgYSB3b3Jrc3BhY2Ugb3IgSG9tZSBoYXMgbm8gcmVtZW1iZXJlZCBzdGF0ZSwgdGhlIGRlZmF1bHQgY29sbGFwc2VkIGJlaGF2aW9yIGZyb20gUjIgYXBwbGllcy4iXSwicGl0ZmFsbHMiOlsiUmVtZW1iZXJpbmcgZm9sZCBzdGF0ZSBtdXN0IG5vdCBjYXVzZSB0aGUgd29ya3NwYWNlIG9yZGVyaW5nIGluIFIxIHRvIGJlIGxvc3Qgb3IgcmVzZXQuIiwiUmVzdGFydGluZyB0aGUgYXBwIG11c3Qgbm90IHJlc2V0IGdyb3VwcyBvciBIb21lIHRvIGNvbGxhcHNlZCBvbmNlIHRoZSB1c2VyIGhhcyBjaG9zZW4gYSBzdGF0ZS4iLCJQZXJzaXN0aW5nIHdvcmtzcGFjZSBmb2xkcyBtdXN0IG5vdCBvbWl0IEhvbWVcdTAwMjdzIHNlcGFyYXRlIGZvbGQgc3RhdGUuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjQiLCJ0ZXh0IjoiSG9tZSByZW1haW5zIHRoZSBmaXJzdCBlbnRyeSBpbiB0aGUgc2lkZSBwYW5lLCBhYm92ZSB0aGUgcmVjZW5jeS1vcmRlcmVkIHdvcmtzcGFjZXMsIGFuZCBjb2xsYXBzaW5nIG9yIGV4cGFuZGluZyB0aGUgc2lkZSBwYW5lIGl0c2VsZiBjb250aW51ZXMgdG8gd29yayBhcyBiZWZvcmUuIiwiYWNjZXB0YW5jZSI6WyJIb21lIGFwcGVhcnMgYWJvdmUgdGhlIHRocmVlIG1vc3QgcmVjZW50bHkgdXNlZCB3b3Jrc3BhY2VzIGluIHRoZSBzaWRlIHBhbmUuIiwiQ29sbGFwc2luZyBhbmQgcmUtZXhwYW5kaW5nIHRoZSBzaWRlYmFyIHBhbmUga2VlcHMgdGhlIHdvcmtzcGFjZSBvcmRlcmluZyBhbmQgZm9sZCBzdGF0ZXMgYXMgdGhleSB3ZXJlLiJdLCJyYXRpb25hbGUiOiJFeGlzdGluZyBuYXZpZ2F0aW9uIG11c3Qgbm90IGJlIGRpc3BsYWNlZCBieSB0aGUgbmV3IHdvcmtzcGFjZSBvcmRlcmluZy4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJDb2xsYXBzaW5nIHRoZSBzaWRlYmFyIHBhbmUgdG8gdGhlIHJhaWwgYW5kIGV4cGFuZGluZyBpdCBhZ2FpbiBkb2VzIG5vdCBjaGFuZ2UgdGhlIG9yZGVyIG9mIHdvcmtzcGFjZXMgb3IgdGhlaXIgZm9sZCBzdGF0ZXMuIl0sInBpdGZhbGxzIjpbIlRoZSByZWNlbmN5IG9yZGVyaW5nIG11c3Qgbm90IG1vdmUgSG9tZSBvdXQgb2YgaXRzIGZpcnN0IHBvc2l0aW9uLiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX1dLCJxdWVzdGlvbnMiOltdLCJjb3ZlcmFnZSI6W3sidG9waWMiOiJ1c2VycyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiT25seSB1c2VycyBvZiB0aGUgc2lkZSBwYW5lIHdlcmUgcmVmZXJyZWQgdG87IG5vIGRpc3RpbmN0IHJvbGVzIG9yIHBlcm1pc3Npb25zIHdlcmUgc3BlY2lmaWVkLiJ9LHsidG9waWMiOiJkYXRhIiwic3RhdHVzIjoiYXNzdW1lZCIsIm5vdGUiOiJFYWNoIHdvcmtzcGFjZVx1MDAyN3MgYW5kIEhvbWVcdTAwMjdzIGNvbGxhcHNlZC9leHBhbmRlZCBzdGF0ZSBpcyBzdG9yZWQgaW5kaXZpZHVhbGx5IGluIGxvY2FsIHN0b3JhZ2U7IHJlY2VuY3kgcmV1c2VzIHRoZSBleGlzdGluZyBsYXN0LXVzZWQgdGltZXN0YW1wIChsYXN0T3BlbmVkKSB1cGRhdGVkIHdoZW4gYSB3b3Jrc3BhY2UgaXMgb3BlbmVkIG9yIGEgdGVybWluYWwgaXMgc2VsZWN0ZWQuIn0seyJ0b3BpYyI6InBlcm1pc3Npb25zIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiVGhpcyBpcyBhIGRpc3BsYXkgcHJlZmVyZW5jZSBmb3IgdGhlIHNpZGUgcGFuZTsgbm8gYWNjZXNzIHJ1bGVzLCBvd25lcnNoaXAsIG9yIHNoYXJpbmcgd2VyZSBkaXNjdXNzZWQuIn0seyJ0b3BpYyI6InZhbGlkYXRpb24iLCJzdGF0dXMiOiJub3QtYXBwbGljYWJsZSIsIm5vdGUiOiJObyB1c2VyLWVudGVyZWQgdmFsdWVzIGFyZSBpbnRyb2R1Y2VkOyB0aGUgd29ya3NwYWNlIGxpc3QgYWxyZWFkeSBleGlzdHMuIn0seyJ0b3BpYyI6InN0YXRlcyIsInN0YXR1cyI6ImFuc3dlcmVkIiwibm90ZSI6IlJlLW9wZW5pbmcgbWVhbnMgcmVzdGFydGluZyB0aGUgYXBwbGljYXRpb247IGZvbGQgc3RhdGUgZm9yIHdvcmtzcGFjZSBncm91cHMgYW5kIEhvbWUgbXVzdCBzdXJ2aXZlIGFwcCByZXN0YXJ0cywgYW5kIGEgZnJlc2ggaW5zdGFsbCBzdGFydHMgYWxsIG9mIHRoZW0gY29sbGFwc2VkLiJ9LHsidG9waWMiOiJkdXBsaWNhdGVzIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiT3JkZXJpbmcgYW5kIGZvbGQgc3RhdGUgZG8gbm90IGNyZWF0ZSByZWNvcmRzIG9yIGFsbG93IGR1cGxpY2F0ZSBzdWJtaXNzaW9ucy4ifSx7InRvcGljIjoidm9sdW1lIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJUaGUgbnVtYmVyIG9mIHdvcmtzcGFjZXMgYW5kIGV4cGVjdGVkIHNjYWxlIHdlcmUgbm90IHN0YXRlZC4ifSx7InRvcGljIjoiZGVsZXRpb24iLCJzdGF0dXMiOiJub3QtYXBwbGljYWJsZSIsIm5vdGUiOiJObyBkZWxldGlvbiBvciByZWNvdmVyeSBiZWhhdmlvciBpcyBpbnRyb2R1Y2VkLiJ9LHsidG9waWMiOiJwcml2YWN5Iiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiT25seSB3b3Jrc3BhY2UgZGlzcGxheSBzdGF0ZSBhbmQgcmVjZW5jeSBhcmUgaW52b2x2ZWQ7IG5vIHBlcnNvbmFsIG9yIHNlbnNpdGl2ZSBkYXRhIHdhcyBkaXNjdXNzZWQuIn0seyJ0b3BpYyI6InF1YWxpdHkiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IkFjY2Vzc2liaWxpdHksIHBlcmZvcm1hbmNlLCBhbmQgcGVyc2lzdGVuY2UtcmVsaWFiaWxpdHkgZXhwZWN0YXRpb25zIHdlcmUgbm90IHN0YXRlZC4ifV0sImFzc3VtcHRpb25zIjpbIkZvbGQgc3RhdGUgaXMgc3RvcmVkIHBlciB3b3Jrc3BhY2UgYW5kIGZvciBIb21lIHVzaW5nIHRoZSBleGlzdGluZyBsb2NhbCBzdG9yYWdlIHBhdHRlcm4gdXNlZCBmb3Igc2lkZWJhciB3aWR0aCBhbmQgY29sbGFwc2UgcHJlZmVyZW5jZXMuIiwiUmVjZW5jeSBpcyBiYXNlZCBvbiB0aGUgZXhpc3RpbmcgbGFzdC11c2VkIHRpbWVzdGFtcCAobGFzdE9wZW5lZCksIHdoaWNoIGlzIHVwZGF0ZWQgd2hlbiBhIHdvcmtzcGFjZSBpcyBvcGVuZWQgb3IgYSB0ZXJtaW5hbCBpcyBzZWxlY3RlZC4iLCJIb21lIHN0YXlzIGZpcnN0IGFuZCBzaWRlYmFyIHBhbmUgY29sbGFwc2UvZXhwYW5kIGJlaGF2aW9yIGlzIHVuY2hhbmdlZC4iXSwicm9sZXMiOlsiU2lkZS1wYW5lIHVzZXI6IHNlZXMgdGhlIHRocmVlIG1vc3QgcmVjZW50bHkgdXNlZCB3b3Jrc3BhY2VzIGZpcnN0LCB0aGUgcmVzdCBhbHBoYWJldGljYWxseSwgd2l0aCBIb21lIGZpcnN0LCBhbmQgY2FuIGNvbGxhcHNlIG9yIGV4cGFuZCB3b3Jrc3BhY2UgZ3JvdXBzIGFuZCBIb21lLiJdLCJvdXRPZlNjb3BlIjpbIkNoYW5naW5nIGhvdyB3b3Jrc3BhY2VzIGFyZSBjcmVhdGVkLCBjb25maWd1cmVkLCByZW5hbWVkLCBvciByZW1vdmVkIiwiQWRkaW5nIHdvcmtzcGFjZSBvciB0ZXJtaW5hbCBhY3Rpb25zIGJleW9uZCBzaWRlLXBhbmUgb3JkZXJpbmcgYW5kIGZvbGQgYmVoYXZpb3IiLCJTaGFyaW5nIGZvbGQgc3RhdGUgb3Igb3JkZXJpbmcgcHJlZmVyZW5jZXMgYWNyb3NzIHVzZXJzIl0sIm5vbkZ1bmN0aW9uYWwiOltdLCJyaXNrcyI6WyJFeGlzdGluZyB0ZXN0cyBhbmQgYWNjZXB0ZWQgcnVsZXMgZXhwZWN0IHdvcmtzcGFjZSBncm91cHMgdG8gc3RhcnQgZXhwYW5kZWQgYW5kIEhvbWUgdG8gc3RhcnQgY29sbGFwc2VkIG9uIHJlc3RhcnQsIHdpdGggZm9sZHMgc2Vzc2lvbi1vbmx5LCBzbyB0aG9zZSBleHBlY3RhdGlvbnMgd2lsbCBuZWVkIHRvIGNoYW5nZS4iLCJXaGV0aGVyIHRoZSBzaWRlYmFyXHUwMDI3cyBleGlzdGluZyBsYXN0LXVzZWQgZGF0YSBpcyB1c2VkIGZvciByZWNlbmN5IHdhcyBub3Qgb2JqZWN0ZWQgdG8gYnV0IHdhcyBub3QgZXhwbGljaXRseSBjb25maXJtZWQgaW4gdGhlIGRldmVsb3Blclx1MDAyN3MgcmVwbHkuIl0sInRlbnNpb25zIjpbXSwiZ2xvc3NhcnkiOlsiU2lkZSBwYW5lOiB0aGUgc2lkZWJhciBsaXN0aW5nIEhvbWUgYW5kIHdvcmtzcGFjZXMuIiwiV29ya3NwYWNlOiBhIGNvbmZpZ3VyZWQgd29ya2luZyBhcmVhIGxpc3RlZCBpbiB0aGUgc2lkZSBwYW5lLiIsIldvcmtzcGFjZSBncm91cDogYSB3b3Jrc3BhY2UgZW50cnkgd2hvc2UgY29udGVudHMgY2FuIGJlIGNvbGxhcHNlZCBvciBleHBhbmRlZCBpbiB0aGUgc2lkZSBwYW5lLiIsIkhvbWU6IHRoZSBmaXhlZCBmaXJzdCBlbnRyeSBpbiB0aGUgc2lkZSBwYW5lLCB3aG9zZSBvd24gZ3JvdXAgY2FuIGJlIGNvbGxhcHNlZCBvciBleHBhbmRlZC4iLCJSZWNlbmN5OiBob3cgcmVjZW50bHkgYSB3b3Jrc3BhY2Ugd2FzIHVzZWQuIiwiQXBwIHJlc3RhcnQ6IGNsb3NpbmcgYW5kIHJlb3BlbmluZyB0aGUgYXBwbGljYXRpb247IHRoaXMgaXMgd2hhdCBcdTAwMjdhY3Jvc3MgcmUtb3BlbnNcdTAwMjcgbWVhbnMuIl19--\u003E\r\n\r\nThese parts are already built and committed on this branch (use them, do not rebuild them):\r\n- Revision 1: R1 to R3 (commit a3b0bd4)\r\n\r\nThis revision builds exactly these requirements (R4 to R6):\r\n- R4: Home remains the first entry in the side pane, above the recency-ordered workspaces, and collapsing or re-expanding the side pane itself keeps the workspace ordering and fold states as they were.\r\n- R5: When the sidebar is collapsed to the narrow icon rail, its workspace icons use the same order as the expanded workspace list: the three most recently used workspaces first, newest lastOpened first, then all remaining workspaces alphabetically by workspace name, with Home staying above the workspace icons.\r\n- R6: The existing test suite is updated to encode the new behaviour instead of the old configuration-order, start-expanded, session-only fold behaviour, and new tests cover the ordering, defaults, persistence, and rail behaviour.",
   "packId": "tauri-desktop-app",
   "status": "running",
-  "currentStage": "define",
+  "currentStage": "prove",
   "stages": {
-    "define": "pending",
-    "design": "pending",
-    "build": "pending",
-    "challenge": "pending",
-    "prove": "pending"
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "running"
   },
   "defineRound": 1,
   "designRound": 1,
-  "buildRound": 1,
-  "slicesDone": 0,
-  "sliceReports": [],
-  "revisionsUsed": 0,
+  "buildRound": 2,
+  "sliceHash": "F8B72C7DFF6170F8",
+  "slicesDone": 2,
+  "sliceReports": [
+    {
+      "summary": "The collapsed icon rail now renders its workspace buttons from the same memoized orderedApps array as the expanded workspace list, so the rail matches recency-then-alphabetical order with Home above the icons. Added tests covering Home-first ordering, mixed fold-state preservation across pane collapse/expand, recency updates while collapsed, rail ordering, fewer-than-three recent workspaces, and equal/missing lastOpened tie handling.",
+      "tests": [
+        {
+          "name": "R4: Home appears above the three most recently used workspaces",
+          "file": "src/features/apps/Sidebar.order.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4/R5: the rail icons match the expanded recency-then-alphabetical order with Home above them",
+          "file": "src/features/apps/Sidebar.order.test.tsx",
+          "requirements": [
+            "R4",
+            "R5"
+          ]
+        },
+        {
+          "name": "R5: with fewer than three used workspaces the rail shows those first and the rest alphabetically",
+          "file": "src/features/apps/Sidebar.order.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5: equal or missing lastOpened values use the same alphabetical tie handling as the expanded list",
+          "file": "src/features/apps/Sidebar.order.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5: the rail reorders when recency changes",
+          "file": "src/features/apps/Sidebar.order.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R4: toggling the pane keeps the workspace ordering and mixed fold states",
+          "file": "src/features/apps/Sidebar.collapse.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: recency changes while the pane is collapsed reorder the list on expand without altering fold states",
+          "file": "src/features/apps/Sidebar.collapse.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Completed slice 2 of the sidebar revision build: added R5/R6 unit tests in sidebarOrder.test.ts for fewer-than-three recency and alphabetical tie handling, added app-level R5 rail-ordering tests in App.explorer.test.tsx (rail matches expanded order with Home above, recency change via rail reorders immediately), and added an app-level R5/R6 rail test in App.workspaceMenus.characterization.test.tsx. Verified the slice-1 production change (rail renders orderedApps) and its Sidebar.order/Sidebar.collapse tests. npm run build passes; the targeted tests pass. Full vitest run: 1874 passed, with one pre-existing version assertion failure in App.version.test.tsx (expects 3.4.0, repo is 3.5.0) and one load-related timing failure in App.shortcuts.test.tsx that passes when run alone.",
+      "tests": [
+        {
+          "name": "R5: the shared rail and expanded order puts fewer than three used workspaces first, then the rest alphabetically",
+          "file": "src/features/apps/sidebarOrder.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5: the shared rail and expanded order breaks equal and missing lastOpened ties alphabetically",
+          "file": "src/features/apps/sidebarOrder.test.ts",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5: the collapsed rail icons match the expanded recency-then-alphabetical order with Home above them",
+          "file": "src/App.explorer.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5: opening a workspace from the rail updates recency and reorders the rail icons immediately",
+          "file": "src/App.explorer.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5/R6: the collapsed rail mirrors the expanded recency order with Home first and reorders on use",
+          "file": "src/App.workspaceMenus.characterization.test.tsx",
+          "requirements": [
+            "R5",
+            "R6"
+          ]
+        },
+        {
+          "name": "R3: a reload restores the Home row\u0027s saved expanded state with its panel open",
+          "file": "src/App.explorer.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R4/R5: the rail icons match the expanded recency-then-alphabetical order with Home above them",
+          "file": "src/features/apps/Sidebar.order.test.tsx",
+          "requirements": [
+            "R4",
+            "R5"
+          ]
+        },
+        {
+          "name": "R5: with fewer than three used workspaces the rail shows those first and the rest alphabetically",
+          "file": "src/features/apps/Sidebar.order.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5: equal or missing lastOpened values use the same alphabetical tie handling as the expanded list",
+          "file": "src/features/apps/Sidebar.order.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5: the rail reorders when recency changes",
+          "file": "src/features/apps/Sidebar.order.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R4: toggling the pane keeps the workspace ordering and mixed fold states",
+          "file": "src/features/apps/Sidebar.collapse.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: recency changes while the pane is collapsed reorder the list on expand without altering fold states",
+          "file": "src/features/apps/Sidebar.collapse.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        }
+      ],
+      "kickbacks": []
+    }
+  ],
+  "revisionsUsed": 1,
   "requirementKickbacks": 0,
   "planReviewRounds": 0,
   "planConflictHashes": [],
   "sizeApproved": false,
   "lastPlanConflicts": [],
-  "planRounds": [],
-  "planCheck": "notChecked",
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2026-12-17T11:52:53.7140158+00:00",
+      "outcome": "consistent",
+      "conflicts": [],
+      "resolution": ""
+    }
+  ],
+  "planCheck": "consistent",
   "planWaivedRules": [],
   "setAsideRequirements": [],
   "reusedChecks": {},
@@ -44,16 +222,44 @@
   "specialistsDone": [],
   "specialistCallbacks": 0,
   "specialistHashes": {},
-  "ran": [],
-  "accepted": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r1.json",
+    "design/architect": "artifacts/02-design/architect-r1.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r1.json",
+    "build/developer": "artifacts/03-build/developer-r2.json",
+    "challenge/security": "artifacts/04-challenge/security-r2.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r2.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r1.json"
+  },
   "extraRounds": 0,
-  "queueIds": [],
+  "queueIds": [
+    "REV-1"
+  ],
+  "focusFindingId": "REV-1",
   "itemShift": 0,
-  "passStamps": {},
+  "passStamps": {
+    "src/App.explorer.test.tsx": "60826:639331059299421798",
+    "src/App.version.test.tsx": "1408:639331069440978446",
+    "src/App.workspaceMenus.characterization.test.tsx": "27641:639331059355519443",
+    "src/features/apps/Sidebar.collapse.test.tsx": "14107:639331053553773835",
+    "src/features/apps/Sidebar.order.test.tsx": "7024:639331054066463165",
+    "src/features/apps/Sidebar.tsx": "15741:639331052994625220",
+    "src/features/apps/sidebarOrder.test.ts": "3958:639331059237329172"
+  },
   "scopeRestored": [],
+  "configStamp": "639329179509371823",
   "scopePush": false,
   "acceptCut": false,
-  "hostStamps": {},
+  "hostStamps": {
+    "REV-1": "1408:639330952104029193"
+  },
   "verifying": [],
   "settled": 0,
   "confirmedSettles": 0,
@@ -67,31 +273,537 @@
   "scopedFiles": 0,
   "provedChecks": [],
   "buildRanSincePass": false,
-  "fixFiles": {},
+  "fixFiles": {
+    "REV-1": [
+      "src/App.version.test.tsx"
+    ]
+  },
   "acceptedByYou": [],
-  "appAcceptsLoaded": false,
+  "appAcceptsLoaded": true,
   "claimedBuilt": [],
   "confirmedBuilt": 0,
   "builtWrong": 0,
   "canaryPasses": 0,
   "parked": [],
-  "reviewPasses": 0,
-  "costUsd": 0,
+  "reviewPasses": 2,
+  "costUsd": 0.14301832200000003,
   "budgetUsd": 10,
-  "agentCalls": 0,
-  "modelCalls": {},
+  "agentCalls": 11,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 11
+  },
   "startedAt": "2026-12-17T11:48:59.5696717+00:00",
-  "updatedAt": "2026-12-17T11:49:00.6996921+00:00",
-  "findings": [],
-  "lastChecks": [],
-  "checkPassedOn": {},
+  "updatedAt": "2026-12-17T12:30:56.2364751+00:00",
+  "findings": [
+    {
+      "id": "CHK-tauri-web-tests",
+      "source": "check:tauri-web-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Window: tests, with coverage\u0027 is failing.",
+      "file": "",
+      "evidence": "Not run again: nothing it looks at has changed since it failed on 2026-12-17 12:15.\n src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 3.4.0\r\nAssertionError: expected \u00273.5.0\u0027 to be \u00273.4.0\u0027 // Object.is equality\r\n\r\nExpected: \u00223.4.0\u0022\r\nReceived: \u00223.5.0\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00223.4.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-rust-tests",
+      "source": "check:tauri-rust-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Core: tests\u0027 is failing.",
+      "file": "",
+      "evidence": "Not run again: nothing it looks at has changed since it failed on 2026-12-17 12:15.\n\u2026\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest a5_the_two_capabilities_are_narrowed_not_widened ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (22636) panicked at tests\\browser.rs:640:5:\r\nCargo.toml keeps the 3.4.0 version: version = \u00223.5.0\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.54s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e38a01e39b764e19\\out\\tinkerdeck_lib-e38a01e39b764e19.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/afddda0c81859951\\out\\tdk-afddda0c81859951.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/0fd91eba83221141\\out\\tinkerdeck-0fd91eba83221141.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e944c13d18834ae6\\out\\browser-e944c13d18834ae6.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "REV-1",
+      "source": "reviewer",
+      "cites": "R6",
+      "severity": "blocking",
+      "description": "The full UI test suite does not pass because the app-version test still pins the superseded 3.4.0 version; update the assertion to the current 3.5.0 so R6\u0027s full-suite-pass criterion is met.",
+      "file": "src/App.version.test.tsx",
+      "line": 15,
+      "evidence": "R6 acceptance says \u0027The full UI test suite and lint/type checks pass\u0027, but \u0060npm test\u0060 (and the Challenge check tauri-web-tests) fails: src/App.version.test.tsx:15 asserts \u0060expect(version).toBe(\u00223.4.0\u0022)\u0060 while package.json:4, package-lock.json, src-tauri/Cargo.toml/Cargo.lock and src-tauri/tauri.conf.json are all 3.5.0 (check tauri-versions passes: \u0027Version 3.5.0 everywhere\u0027). Running \u0060npx vitest run src/App.version.test.tsx\u0060 fails with \u0060expected \u00273.5.0\u0027 to be \u00273.4.0\u0027\u0060. The stale expectation is in the design-declared scope (src/App*.test.tsx) and should be updated to 3.5.0 (including the test name on line 13).",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 2,
+      "note": "src/App.version.test.tsx:13-15 now asserts the shipped version 3.5.0 (test name and expectation). Full \u0060npm test\u0060 passes: 146 test files / 1876 tests passed, including src/App.version.test.tsx; \u0060npm run lint\u0060 (tsc --noEmit) exits clean. Verified against package.json 3.5.0 and matching Cargo/tauri versions.",
+      "repeats": 0
+    },
+    {
+      "id": "REV-2",
+      "source": "reviewer",
+      "cites": "R6",
+      "severity": "advisory",
+      "description": "Stale test-suite title still describes the superseded session-only fold behaviour; rename the describe block to match the new persisted-fold behaviour.",
+      "file": "src/App.explorer.test.tsx",
+      "line": 809,
+      "evidence": "describe block is still titled \u0027the fold state is session-only (R1, R3)\u0027 although its tests now assert the persisted Home/pane-fold behaviour (e.g. line 1092 expects td.sidebarHomeOpen); only the Files-row/loaded-panel state remains session-only.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "R6",
+      "severity": "advisory",
+      "description": "R6 acceptance 4 states the full UI test suite passes; the suite is green except for this pre-existing, out-of-scope stale version assertion, so it is recorded as advisory rather than blocking.",
+      "file": "src/App.version.test.tsx",
+      "line": 15,
+      "evidence": "npm test -- --run reports 1 failed / 1875 passed: src/App.version.test.tsx:15 expects package version \u00223.4.0\u0022 while package.json is \u00223.5.0\u0022 (introduced by base commit c2ce6ae, before this feature). lint (tsc --noEmit) passes; the failure is unrelated to the sidebar changes and pre-dates them.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.4346698,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1235159,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.107372,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1011264,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0735289,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0870241,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.1413176,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.2486643,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 3.5.0 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 13.1963988,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@3.5.0 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.370829,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 2.9568454,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 1.5610081,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.29s",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: nothing it looks at has changed since it failed on 2026-12-17 12:15.\n src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 3.4.0\r\nAssertionError: expected \u00273.5.0\u0027 to be \u00273.4.0\u0027 // Object.is equality\r\n\r\nExpected: \u00223.4.0\u0022\r\nReceived: \u00223.5.0\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00223.4.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: nothing it looks at has changed since it failed on 2026-12-17 12:15.\n\u2026\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest a5_the_two_capabilities_are_narrowed_not_widened ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (22636) panicked at tests\\browser.rs:640:5:\r\nCargo.toml keeps the 3.4.0 version: version = \u00223.5.0\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.54s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e38a01e39b764e19\\out\\tinkerdeck_lib-e38a01e39b764e19.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/afddda0c81859951\\out\\tdk-afddda0c81859951.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/0fd91eba83221141\\out\\tinkerdeck-0fd91eba83221141.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e944c13d18834ae6\\out\\browser-e944c13d18834ae6.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "fullGreenHash": "9650D9DBC77FDFF1F113A5D7664D2CC75392C8FDC7A1CBFF0C3F81C64C666198",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.4565824,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1683842,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1372141,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1053661,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0996913,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0856353,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.1530273,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2026-12-17 11:44.\nVersion 3.5.0 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2026-12-17 11:44.\n\u003E tinkerdeck@3.5.0 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2026-12-17 11:44.\nNo unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-17 11:44.\n src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 3.4.0\r\nAssertionError: expected \u00273.5.0\u0027 to be \u00273.4.0\u0027 // Object.is equality\r\n\r\nExpected: \u00223.4.0\u0022\r\nReceived: \u00223.5.0\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00223.4.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-17 11:44.\n\u2502 gzip:   2.51 kB\r\ndist/assets/scheme-C41bIUwD.js                 6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js                 6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js                 6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                    6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js                6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                   7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js                  7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/CommandPalette-DnDQoXcK.js         7.47 kB \u2502 gzip:   2.86 kB\r\ndist/assets/powershell-CFHJl5sT.js             7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                   7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js                7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js                 8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js                8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-Cb7xyj5s.js                  8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                    9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                   9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-DQmZirBg.js              10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/clojure-BMjYHr_A.js               10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js                   11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-DWTeGvcZ.js                  12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-Dx1-nLp9.js                  14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-SDcgDV5D.js                  16.34 kB \u2502 gzip:   7.46 kB\r\ndist/assets/javascript-qCveANmP.js            17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/SettingsDialog-D893yxeg.js        18.70 kB \u2502 gzip:   5.78 kB\r\ndist/assets/dist-CfsZMsS_.js                  20.98 kB \u2502 gzip:   9.37 kB\r\ndist/assets/dist-3xrGIp6n.js                  22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js                 22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-BVUCV0jD.js                  23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js                25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-DaPz0ukh.js                 26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/GitTab-CwIKuL5Q.js                27.08 kB \u2502 gzip:   8.56 kB\r\ndist/assets/css-BnMrqG3P.js                   27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-B2XEqHSw.js                  28.28 kB \u2502 gzip:  12.83 kB\r\ndist/assets/dist-Ch0kHwC8.js                  28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-C-Ud6qit.js                  30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js             31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-C-U89v-9.js                  32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-BSmuhnNr.js                 36.58 kB \u2502 gzip:  12.60 kB\r\ndist/assets/sql-D0XecflT.js                   37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-Msh9bm9R.js                  45.12 kB \u2502 gzip:  15.63 kB\r\ndist/assets/dist-CpbCfvrm.js                  45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/dist-BD4_QGX1.js                  50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js            55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-DpJHhXJ8.js                  83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-BSA1a2jy.js                  87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-CNeFIF7m.js                  98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-78fpg8fm.js                 103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-hh2tLplc.js          366.11 kB \u2502 gzip: 117.99 kB\r\ndist/assets/index-DKXW55oT.js              1,034.44 kB \u2502 gzip: 307.37 kB\r\n\u2713 built in 13.32s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-17 11:44.\nNo clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-17 11:44.\nFailed twice in a row, so this is not a one-off.\n\u2026\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a5_the_two_capabilities_are_narrowed_not_widened ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (49708) panicked at tests\\browser.rs:640:5:\r\nCargo.toml keeps the 3.4.0 version: version = \u00223.5.0\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.25s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e38a01e39b764e19\\out\\tinkerdeck_lib-e38a01e39b764e19.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/afddda0c81859951\\out\\tdk-afddda0c81859951.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/0fd91eba83221141\\out\\tinkerdeck-0fd91eba83221141.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e944c13d18834ae6\\out\\browser-e944c13d18834ae6.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-17 11:44.\nFinished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.68s",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "19422628DB01C84C846FE8C3154C1D528FE144B0CDBF310B8E2CF7C98499EE95",
+    "tauri-web-typecheck": "1FE1361EDFCDE7B073DD036697B32C7C00426E63DDA485539B17884D58A3D691",
+    "tauri-rust-format": "6653B56CF6AAAA8F22113A17B7343B26EE6A1BF65ADD0C5CC183D2DBBB119184",
+    "tauri-web-build": "F724E34A08F430B136442BEA427876C4E75C77052CCB5E523624A17E48D7C6F6",
+    "tauri-rust-lints": "01C9353B287B6FA958497BF37D46293E3119D74E3516AE10C47B4C7917D6CDB2",
+    "tauri-rust-build": "7E3A863051474070C7E7761AE321C97CBD913D132D7BEA546FFC6781E7CAACBA"
+  },
   "checkFailedOn": {},
   "generatedByChecks": [],
   "ignoredPaths": [],
   "acceptedGaps": [],
   "convertedFindings": [],
   "scopeExtensions": [],
-  "rulings": [],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    }
+  ],
   "shortcuts": 0,
   "routeHistory": [],
   "amendments": [],
@@ -106,15 +818,24 @@
   "designSeeded": false,
   "preflightAnswered": false,
   "analystQuestions": 0,
-  "analysisClosed": false,
+  "analysisClosed": true,
   "youDecided": 0,
-  "requirementsApproved": false,
-  "seriesProposed": false,
+  "requirementsApproved": true,
+  "seriesProposed": true,
   "seriesDeclined": false,
-  "revisionNumber": 0,
-  "title": "",
-  "subtitle": "",
+  "seriesId": "4f23a34b",
+  "revisionNumber": 2,
+  "title": "Home remains the first entry in the side pane, above the recency-ordered\u2026 (and 2 more)",
+  "subtitle": "Revision 2 of 2 \u00B7 part of: Order sidebar workspaces by recent use, then alphabetically (and 3 more)",
   "seriesBoundaryAnswered": false,
   "signOffRounds": 0,
-  "changedFiles": []
+  "changedFiles": [
+    "src/App.explorer.test.tsx",
+    "src/App.version.test.tsx",
+    "src/App.workspaceMenus.characterization.test.tsx",
+    "src/features/apps/Sidebar.collapse.test.tsx",
+    "src/features/apps/Sidebar.order.test.tsx",
+    "src/features/apps/Sidebar.tsx",
+    "src/features/apps/sidebarOrder.test.ts"
+  ]
 }

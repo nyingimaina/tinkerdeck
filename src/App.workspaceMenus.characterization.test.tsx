@@ -293,6 +293,26 @@ describe("App sidebar recency order (R1)", () => {
     expect(displayedOrder()).toEqual(["a1", "a2", "a3", "a4"]);
     expect(new Set(displayedOrder()).size).toBe(4);
   });
+
+  it("R5/R6: the collapsed rail mirrors the expanded recency order with Home first and reorders on use", async () => {
+    h.view = view(recencyApps());
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    expect(displayedOrder()).toEqual(["a2", "a3", "a4", "a1"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    const rail = () => screen.getByRole("navigation", { name: "Workspaces (collapsed)" });
+    const railOrder = () =>
+      Array.from(rail().querySelectorAll<HTMLElement>("[data-workspace-id]")).map((el) => el.dataset.workspaceId);
+    expect(railOrder()).toEqual(["a2", "a3", "a4", "a1"]);
+    const home = within(rail()).getByRole("button", { name: "Home" });
+    const firstWorkspace = within(rail()).getByRole("button", { name: "Open Beta" });
+    expect(home.compareDocumentPosition(firstWorkspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await userEvent.click(within(rail()).getByRole("button", { name: "Open Qonsol" }));
+    expect(h.api.touchWorkspace).toHaveBeenCalledWith("a1");
+    expect(railOrder()).toEqual(["a1", "a2", "a3", "a4"]);
+  });
 });
 
 describe("App workspace context menus (R1, R3)", () => {

@@ -1,0 +1,99 @@
+{
+  "summary": "The collapsed icon rail now renders its workspace buttons from the same memoized orderedApps array as the expanded workspace list, so the rail matches recency-then-alphabetical order with Home above the icons. Added tests covering Home-first ordering, mixed fold-state preservation across pane collapse/expand, recency updates while collapsed, rail ordering, fewer-than-three recent workspaces, and equal/missing lastOpened tie handling. Completed slice 2 of the sidebar revision build: added R5/R6 unit tests in sidebarOrder.test.ts for fewer-than-three recency and alphabetical tie handling, added app-level R5 rail-ordering tests in App.explorer.test.tsx (rail matches expanded order with Home above, recency change via rail reorders immediately), and added an app-level R5/R6 rail test in App.workspaceMenus.characterization.test.tsx. Verified the slice-1 production change (rail renders orderedApps) and its Sidebar.order/Sidebar.collapse tests. npm run build passes; the targeted tests pass. Full vitest run: 1874 passed, with one pre-existing version assertion failure in App.version.test.tsx (expects 3.4.0, repo is 3.5.0) and one load-related timing failure in App.shortcuts.test.tsx that passes when run alone.",
+  "tests": [
+    {
+      "name": "R4: Home appears above the three most recently used workspaces",
+      "file": "src/features/apps/Sidebar.order.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4/R5: the rail icons match the expanded recency-then-alphabetical order with Home above them",
+      "file": "src/features/apps/Sidebar.order.test.tsx",
+      "requirements": [
+        "R4",
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: with fewer than three used workspaces the rail shows those first and the rest alphabetically",
+      "file": "src/features/apps/Sidebar.order.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: equal or missing lastOpened values use the same alphabetical tie handling as the expanded list",
+      "file": "src/features/apps/Sidebar.order.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: the rail reorders when recency changes",
+      "file": "src/features/apps/Sidebar.order.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R4: toggling the pane keeps the workspace ordering and mixed fold states",
+      "file": "src/features/apps/Sidebar.collapse.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: recency changes while the pane is collapsed reorder the list on expand without altering fold states",
+      "file": "src/features/apps/Sidebar.collapse.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R5: the shared rail and expanded order puts fewer than three used workspaces first, then the rest alphabetically",
+      "file": "src/features/apps/sidebarOrder.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: the shared rail and expanded order breaks equal and missing lastOpened ties alphabetically",
+      "file": "src/features/apps/sidebarOrder.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: the collapsed rail icons match the expanded recency-then-alphabetical order with Home above them",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: opening a workspace from the rail updates recency and reorders the rail icons immediately",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5/R6: the collapsed rail mirrors the expanded recency order with Home first and reorders on use",
+      "file": "src/App.workspaceMenus.characterization.test.tsx",
+      "requirements": [
+        "R5",
+        "R6"
+      ]
+    },
+    {
+      "name": "R3: a reload restores the Home row\u0027s saved expanded state with its panel open",
+      "file": "src/App.explorer.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

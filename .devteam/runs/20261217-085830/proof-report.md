@@ -1,17 +1,6 @@
-# Proof report: Verification: the app as it is, nothing changed
+# Verification report
 
-Run `20261217-085830` · pack `tauri-desktop-app` · Stopped · 6m 37s · 1 agent session(s) · $0.02
-
-Models used: opencode-go/deepseek-v4.1-flash (1 call)
-
-## Verdict
-
-- Requirements with tests: **0 of 2**
-- Automated checks: **0 of 0 passed**
-- Open blocking findings: **0**
-- Revision rounds used: 0 · decisions made: 1
-
-**Not proven.** See the gaps below.
+Run `20261217-085830` · pack `tauri-desktop-app` · 8m 9s · no agent worked and nothing was changed
 
 ## Ready to ship?
 
@@ -19,89 +8,38 @@ Models used: opencode-go/deepseek-v4.1-flash (1 call)
 
 | Status | What was checked | Evidence |
 | --- | --- | --- |
-| Not proven | The app compiles | This check did not run in this build, so nothing was proven. |
-| Ready | Automated tests and checks pass | 0 of 0 checks passed. No test results were read, so the number of tests is not known. |
+| Ready | The app compiles | The window was built and the Rust core compiled together into the desktop app, so the two halves fit. |
+| Ready | Automated tests and checks pass | 15 of 15 checks passed. No test results were read, so the number of tests is not known. |
 | Not proven | The tests run the code | No coverage report was produced, so nobody knows how much of the code the tests run. |
 | Ready | Nothing was skipped | Every check that applies was run. |
 
 _DevTeam 1.06.303_
 
-## Requirements → tests
+## Checks
 
-| ID | Requirement | Tests |
+| Check | What happened | Time |
 | --- | --- | --- |
-| R1 | Verification leaves every application file exactly as it was: no source, configuration, test, dependency, script or installer file is edited, added, removed or reverted during the run. Window and core. | **none** |
-| R2 | Verification runs the project's existing automated checks for the window and the core against the unmodified code and reports the outcome of each one as it actually happened: passed or failed, with the captured output for a failure. Window and core. | **none** |
+| No secrets in code | Passed | 0.6s |
+| No debugging leftovers | Passed | 0.2s |
+| Screens ask the core through src/api only | Passed | 0.1s |
+| The Rust core does not panic | Passed | 0.1s |
+| The window has a content security policy | Passed | 0.1s |
+| Permissions are small and specific | Passed | 0.1s |
+| No signing keys in the project | Passed | 0.2s |
+| One version number everywhere | Passed | 0.3s |
+| Window: type check | Passed | 13.9s |
+| Core: formatting | Passed | 1.4s |
+| Window: tests, with coverage | Passed | 135.4s |
+| Window: build | Passed | 35.9s |
+| Core: lints (clippy, warnings are errors) | Passed | 14.8s |
+| Core: tests | Passed | 272.3s |
+| Core: the app compiles | Passed | 2.7s |
 
-## Assumptions
+## Browser journeys
 
-Decided on the builder's behalf (change any that are wrong):
+**Not run:** you chose not to run them for this run. A real browser was not used on this build.
 
-- Verification only observes and reports; any failing check is left unfixed and recorded as failed or accepted.
-- Build and test tools may use their normal temporary caches outside tracked application files, but no tracked project file changes.
-- Results apply only to the code as it is at the start of verification; passes from earlier runs are not reused for changed files.
+## Everything was run
 
-## Out of scope
+The check after the merge ran in full: none of the checks has a quick command for these files.
 
-- Fixing any failing check or test
-- Adding, removing or changing any application behaviour
-- Updating dependencies, versions or configuration
-- Committing or pushing changes
-- Building or publishing a release or installer
-
-## Non-functional requirements
-
-| Area | Requirement | How it is checked |
-| --- | --- | --- |
-| reliability | Verification is read-only with respect to the application and produces the same pass/fail result when repeated on unchanged code (apart from timing and external-service checks). | Running verification twice on the same unchanged code produces identical pass/fail outcomes for every deterministic check and leaves the project files identical both times. |
-
-## House rules
-
-| Rule | Verdict | How |
-| --- | --- | --- |
-| PERF-001: Do no needless work and use only the memory, network, storage and startup time the feature needs: no repeated identical work, no loop over everything, no polling where an event exists, nothing loaded that is not shown, no unbounded read, query or cache, and everything opened (connection, listener, timer, file) is released. It must still behave when the data or the number of users is a hundred times larger. | not reviewed | — |
-| SEC-001: No secrets (passwords, API keys, tokens, connection strings) in source code or committed config. | not reviewed | — |
-| SCOPE-001: Only files inside the design's declared scope may change. | passed | engine: diff checked against design scope |
-| TEST-001: Every requirement is proven by at least one test that names it. | not reached | engine |
-| TAU-001: Rust code is formatted by rustfmt and passes clippy with warnings as errors (--all-targets). New and changed code adds no lint, and a lint is silenced only with a comment that says why. | not reviewed | — |
-| TAU-002: The window never calls the operating system directly. Every call into the Rust core goes through one typed module (src/api): features import functions from it, never invoke() or a @tauri-apps package themselves. | not reviewed | — |
-| TAU-003: Commands are thin. A #[tauri::command] function only translates: it reads its arguments, calls plain Rust in the feature or shared module, and maps the answer. The logic lives in ordinary functions that are tested without Tauri, a window or an app handle. | not reviewed | — |
-| TAU-004: The window has a content security policy (app.security.csp in tauri.conf.json), never null, and it allows only what the app needs: no remote scripts, no 'unsafe-eval'. | not reviewed | — |
-| TAU-005: Permissions are the fewest the app needs: each capability file names its windows (never "*") and lists specific permissions, no command-spawning permission (allow-execute, allow-spawn) without a scope that names the exact program, and no file or URL scope of "**" or "*". A new permission is a decision recorded in the design. | not reviewed | — |
-| TAU-006: The Rust core does not panic: no unwrap(), expect(), panic!, todo! or unimplemented! in the app's source (tests are exempt). Errors are values: functions return Result with the app's own error type, and a command returns that error as text the window can show. | not reviewed | — |
-| TAU-007: Nothing slow runs on the thread that serves the window: file, network, database and child-process work is async or on its own thread, and a child process the app starts is tracked and stopped when the app or its window closes (the whole process tree, never by program name). | not reviewed | — |
-| TAU-008: Everything that crosses between the window and the core is typed on both sides: Rust structs with serde on one side, a matching TypeScript type in src/api on the other, and the data is validated where it enters the core (paths, sizes, names), never trusted because the window sent it. | not reviewed | — |
-| TAU-009: No signing keys: the updater's private key, certificates and their passwords are never in the project (TAURI_SIGNING_PRIVATE_KEY with a value, a minisign secret key, a PEM private key). Only the public key may be committed. | not reviewed | — |
-| TAU-010: An updater, if there is one, trusts a signed manifest: HTTPS only, the public key built into the app, a version that is newer, and a download whose size and checksum are verified before anything is installed. Nothing installs without the person pressing the button. | not reviewed | — |
-| TAU-011: Behaviour is proven at three levels: Rust tests of the core's plain functions (in src-tauri/tests, no window needed), window tests of each screen in each of its states with the src/api module mocked, and a test of src/api itself against the shape of the Rust commands. Every new command, screen and rule has a test that fails without it. | not reviewed | — |
-| TAU-012: The window is accessible and honest about state: every control has a text label or an accessible name, everything works by keyboard with a visible focus, colour is never the only signal, and every screen says what is happening when it is loading, empty or broken. | not reviewed | — |
-| TAU-013: The version is one number, kept in step in package.json, src-tauri/Cargo.toml and src-tauri/tauri.conf.json, and shown to the person in the window. A change that bumps one bumps all three. | not reviewed | — |
-| TAU-014: Paths and processes work on every platform the app ships on: paths are built with Path and PathBuf (never joined with a slash or a backslash), nothing assumes a shell, a drive letter or a case-sensitive file system, and anything platform-specific sits behind #[cfg(...)] with a fallback. | not reviewed | — |
-| EFF-002: Build for data that grows a hundred times: no work in a render or an event handler that scales with the data (sorting, filtering, mapping huge arrays) without memoization; long lists are paged or virtualized; the core streams or pages big files and outputs instead of loading them whole; effects and listeners clean up. | not reviewed | — |
-| DEP-001: Adding, removing or upgrading a crate, an npm package, a Tauri plugin or a tool version is a decision with a reason recorded in the design. Prefer none; if one is needed, prefer a small, maintained one with a licence that allows shipping it. | not reviewed | — |
-| QUAL-001: No debugging leftovers (console.log, console.debug, debugger, dbg!) in the app's source. | not reviewed | — |
-| USR-001: For the frontend use the following npm i jattac.libs.web.zest-responsive-layout, npm i jattac.libs.web.zest-file-upload, npm i jattac.libs.web.zest-tabs, npm i jattac.libs.web.responsive-table, npm i jattac.libs.web.zest-textbox, npm i jattac.libs.web.zest-sidekick-menu, npm i jattac.libs.web.zest-button, npm i jattac.libs.web.overflow-menu, and npm i jattac-web-poller in preference of any other components or native ui elements that may perform the same function | not reviewed | — |
-| USR-002: For mobile and web apps when building screens and components or widgets, they must be mobile first but desktop aware and also should optimize for tablets as well. It is imperative that our ui while remaining DRY look custom-made for whatever screen it is rendering on, and take into account user interactions such as vsibility, font sizing and hit area | not reviewed | — |
-| USR-003: we must never take shortcuts when it comes to performance, code quality, and security, such that we introduce technicl debt, code duplications, security vulnerabilities, slow inefficient code, or resource hogs and shitty bugs like memory leaks. Always assume deployment environments are lowest spec possible our app can run on, so we must always optimize for low resource usage and high performance | not reviewed | — |
-| USR-004: when editing code that has already been merged into master, even in branches that have master as an ancestor, characterization tests must first be created to validate existing behaviour if what we are doing is meant to add onto existing behaviour so that we don't break code already deployed to production | not reviewed | — |
-| USR-005: # UI/UX, Form Intelligence, and Design System Standards | not reviewed | — |
-| USR-006: ## 1. User-Centred Interface Design  All applications with a user interface, including web and native applications, must provide a modern, friendly, helpful, intuitive, and professionally polished experience.  Design for users who may be unfamiliar with computers or inefficient at navigating interfaces, without assuming they lack intelligence. Interfaces must anticipate user needs, guide users through tasks, reduce unnecessary effort, and explain complexity when needed without being condescending or patronising.  ## 2. Intelligent Form Design  All forms must actively guide users through data entry while preserving their autonomy and control.  ### 2.1. Form Usability and Guidance  Apply established form-design best practices, including:  - Logical field ordering and clear visual hierarchy. - Appropriate input types, sensible defaults, and contextual placeholders where useful. - Automatic focus on the most logical control when a form appears. - Efficient keyboard navigation and predictable focus behaviour. - Inline validation, actionable error messages, and clear indications of required fields. - Automatic population of values when reliable predictions are available. - Contextual guidance that reduces uncertainty without cluttering the interface. - Support for both keyboard-driven and pointer-driven workflows.  Provide tooltips for controls requiring additional explanation, using them selectively rather than indiscriminately. Tooltips must work on both desktop and touch interfaces, with accessible alternatives for keyboard and assistive-technology users.  ### 2.2. Adaptive Prediction and Auto-Population  Implement an adaptive prediction engine that learns from user behaviour and updates its learned patterns with every relevant form entry.  For each eligible control, calculate a confidence score for the proposed value and apply the following rules:  - **Confidence above 80%:** Automatically populate the predicted value. - **Confidence above 50% and up to and including 80%:** Display a small, clickable suggestion in the lower-right area of the control. When the control receives focus, the suggestion must be reachable through Tab navigation and applicable using Enter. Clicking the suggestion must also populate the value. - **Confidence of 50% or below:** Do not display a prediction.  Apply these thresholds consistently across the application. Predictions must account for relevant context, such as the current form, field, user, and previously entered values, where applicable.  Additional requirements:  - Never silently overwrite an explicitly entered or modified value with a prediction. - Allow users to accept, reject, or replace suggested values naturally. - Update learned patterns as new entries are made, including corrections and changes where relevant. - Avoid learning invalid, incomplete, or otherwise unsuitable values as reliable patterns. - Ensure suggestions do not interfere with ordinary typing, keyboard navigation, accessibility, or form submission. - Provide appropriate fallbacks when insufficient historical data exists. - Make prediction behaviour deterministic and testable wherever practical.  Confidence scores must be meaningfully calibrated against prediction correctness, rather than treated as arbitrary estimates. The engine must not claim high confidence merely because a value occurs frequently if the surrounding context makes that value inappropriate.  ## 3. Prediction Engine Architecture  Implement the prediction engine as a reusable, extensible system built around a shared kernel and specialised adapters.  ### 3.1. Shared Prediction Kernel  The kernel must own the reusable core functionality, including:  - Prediction orchestration and common prediction logic. - Learned-pattern management and updates. - Context evaluation and confidence scoring. - Application of the shared confidence thresholds. - Standard prediction and suggestion contracts. - Common handling of historical entries, corrections, and relevant feedback.  Keep the kernel independent of specific UI frameworks wherever practical so it can be reused across forms, controls, projects, and application platforms.  The kernel must provide a consistent foundation without requiring every form or control to implement its own prediction logic.  ### 3.2. Adapters and Specialised Behaviour  Forms or controls requiring specialised behaviour must be able to extend the engine through adapters without duplicating or modifying the kernel's core logic.  Adapters may customise:  - Extraction and normalisation of values. - Construction of prediction context. - Control-specific or form-specific prediction strategies. - Interpretation and application of predicted values. - Eligibility rules and validation. - Suggestion presentation requirements and specialised interaction behaviour. - Learning rules for domain-specific data.  Define clear adapter interfaces and predictable resolution rules when multiple adapters could apply. Provide a standard implementation whenever no specialised adapter is registered.  Keep UI rendering, focus management, keyboard interaction, and suggestion presentation in the appropriate UI integration layer rather than coupling them to the prediction kernel.  Adapters must follow the shared confidence thresholds, learning contracts, accessibility requirements, and user-control principles unless an explicit, documented configuration permits an override.  ### 3.3. Extensibility, Reuse, and Maintainability  - Build the kernel once and reuse it across the application ecosystem. - Prefer adapters over kernel modifications for new specialised requirements. - Keep the kernel small, cohesive, independently testable, and stable. - Define versioned or otherwise maintainable contracts where compatibility between independently developed adapters and the kernel matters. - Ensure predictions remain isolated to the appropriate user, tenant, and context wherever applicable. - Protect sensitive form data and avoid retaining or sharing personal information unnecessarily. - Test confidence thresholds, learning updates, adapter resolution, keyboard accessibility, and protection against unintended overwrites.  **Architectural principle:** Centralise shared intelligence in the kernel and isolate specialised behaviour in adapters. Extend the system without compromising consistency, testability, portability, or user control.  ## 4. Unified Application Design System  Every project with a user interface must use a cohesive design system covering web and native applications.  ### 4.1. Theme Selection and Definition  - Use an existing, idiomatic theme supported by the application's framework and language ecosystem when it meets the product's requirements. - If no suitable theme exists, create a custom theme aligned with the application's purpose, brand, audience, and intended experience. - Define the theme centrally and apply it consistently throughout the application. - Avoid isolated styling decisions, inconsistent component appearances, and duplicated design tokens.  The design system must establish consistent rules for:  - Colours and semantic colour roles. - Typography and text hierarchy. - Spacing, sizing, alignment, and layout. - Component appearance and interaction states. - Forms, inputs, buttons, navigation, and feedback. - Icons, illustrations, and other visual assets. - Borders, elevation, and visual grouping. - Animation, transitions, and interaction feedback. - Responsive layouts and accessibility.  Components must consume the shared design system rather than independently inventing their own styling.  ### 4.2. Guided Theme-Creation Wizard  When a suitable theme does not already exist, provide a guided wizard that helps users define a complete, professional design system, even when they lack design expertise.  The wizard must:  1. Ask for the information necessary to establish the application's visual identity, purpose, audience, and design requirements. 2. Recommend sensible values for subsequent choices based on previous answers. 3. Use coherent defaults and established design principles to prevent users from making inconsistent choices. 4. Explain non-obvious decisions when useful, without overwhelming the user with unnecessary technical detail. 5. Preview the resulting theme through representative components and interface examples. 6. Validate combinations for readability, contrast, consistency, and practical usability. 7. Generate a reusable theme and associated design tokens that can be applied throughout the application. 8. Support iterative refinement without requiring users to start from scratch. 9. Apply the same principles to native applications, respecting the conventions and capabilities of their respective platforms.  The wizard must do more than collect colours and fonts: it must help users establish a coherent visual language with appropriate component styles, typography, spacing, interaction states, and other essential design decisions.  ### 4.3. Visual Quality and User Engagement  The resulting interface should combine corporate polish, clarity, warmth, and carefully considered moments of delight.  - Use restrained, purposeful animation and transitions to communicate state changes and improve perceived responsiveness. - Provide clear, immediate feedback for meaningful user actions. - Use visual hierarchy to make important actions and information easy to identify. - Make interfaces feel approachable without sacrificing professionalism. - Avoid gratuitous decoration, distracting motion, inconsistent styling, and manipulative engagement techniques. - Prioritise accessibility, usability, and functional clarity over aesthetic novelty.  The goal is a world-class interface that feels thoughtfully designed, even when its creator has limited design experience.  ## 5. Governing Principles  1. **Design for technical unfamiliarity, not intellectual inferiority.** Guide users without patronising them. 2. **Anticipate rather than burden.** Use sensible defaults, contextual guidance, and reliable predictions to minimise unnecessary work. 3. **Preserve user control.** Automation must assist users, not silently override their intentions. 4. **Reuse before reinventing.** Centralise shared functionality and visual conventions. 5. **Extend without duplicating.** Use adapters for specialised prediction behaviour rather than fragmenting the shared kernel. 6. **Maintain consistency.** Apply common interaction rules, confidence thresholds, and design tokens throughout the application ecosystem. 7. **Make quality the default.** Users should not need specialist technical or design knowledge to achieve a polished, usable result. 8. **Treat accessibility as a requirement.** Support keyboard, pointer, touch, and assistive technologies wherever applicable. 9. **Prefer measurable correctness over assumptions.** Validate prediction confidence, usability, and visual consistency through testing.  **Leitprinzip (guiding principle):** Make the right action easy, the complex understandable, and the entire experience cohesive—without treating users as anything less than capable adults. | not reviewed | — |
-
-## Findings
-
-None raised.
-
-## Decisions
-
-- This is a verification-only request: prove the state of Tinkerdeck as it already stands (version 3.4.0 in package.json, src-tauri/Cargo.toml and src-tauri/tauri.conf.json at the start of the run) without changing the application. There is no new feature to build; the existing checks and test suites for the Rust core and the React/TypeScript window are run against the unmodified code and every result is reported truthfully, including any failure. No application file may differ from how the run started. → **Stop this feature** (web:dashboard)
-
-## Role documentation
-
-### Analyst: requirements
-
-This is a verification-only request: prove the state of Tinkerdeck as it already stands (version 3.4.0 in package.json, src-tauri/Cargo.toml and src-tauri/tauri.conf.json at the start of the run) without changing the application. There is no new feature to build; the existing checks and test suites for the Rust core and the React/TypeScript window are run against the unmodified code and every result is reported truthfully, including any failure. No application file may differ from how the run started.
-
-## Files changed
-
-
-All prompts, agent outputs and artifacts for this run are in the `transcripts/` and `artifacts/` folders next to this report.

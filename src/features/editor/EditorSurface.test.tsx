@@ -1,10 +1,30 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const loaded = vi.hoisted(() => ({ count: 0 }));
+const bridge = vi.hoisted(() => ({
+  hasSelection: vi.fn(() => false),
+  cut: vi.fn(async () => {}),
+  copy: vi.fn(async () => {}),
+  paste: vi.fn(async () => {}),
+  selectAll: vi.fn(),
+  focus: vi.fn(),
+}));
+const explorer = vi.hoisted(() => ({ reveal: vi.fn(async () => {}) }));
+vi.mock("../../api/explorer", () => ({ explorerApi: explorer }));
 vi.mock("./CodeSurface", () => {
   loaded.count += 1;
-  return { default: (p: { docId: string; value: string }) => <div data-testid="surface">{p.docId}:{p.value}</div> };
+  return {
+    default: (p: { docId: string; value: string; commandsRef?: { current: unknown } }) => {
+      if (p.commandsRef) p.commandsRef.current = bridge;
+      return (
+        <div data-testid="surface">
+          {p.docId}:{p.value}
+        </div>
+      );
+    },
+  };
 });
 vi.mock("./PreviewPane", () => ({
   default: (p: { kind: string; content: string; path: string | null }) => (
@@ -250,5 +270,203 @@ describe("EditorSurface", () => {
     // The owner, not the surface, decides; a re-render with Raw hides the preview.
     rerender(<EditorSurface editor={c} theme="light" mode="raw" onModeChange={onModeChange} />);
     expect(screen.queryByTestId("preview")).toBeNull();
+  });
+});
+
+describe("EditorSurface context menu (R1, R2, A5)", () => {
+  const readText = vi.fn(async () => "clipboard text");
+
+  beforeEach(() => {
+    loaded.count = 0;
+    bridge.hasSelection.mockReset();
+    bridge.hasSelection.mockReturnValue(false);
+    for (const fn of [bridge.cut, bridge.copy, bridge.paste, bridge.selectAll, bridge.focus]) fn.mockClear();
+    explorer.reveal.mockClear();
+    readText.mockReset();
+    readText.mockResolvedValue("clipboard text");
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { readText, writeText: vi.fn(async () => {}) },
+    });
+  });
+
+  const openMenu = async () => {
+    fireEvent.contextMenu(await screen.findByTestId("surface"), { clientX: 12, clientY: 12 });
+    return screen.findByRole("menu", { name: "Editor actions" });
+  };
+
+  it("R1: right-clicking the editor suppresses the native menu and opens the app menu without changing the tab", async () => {
+    const c = controller();
+    render(<EditorSurface editor={c} theme="light" />);
+    const surface = await screen.findByTestId("surface");
+    const event = createEvent.contextMenu(surface, { clientX: 12, clientY: 12 });
+    expect(event.defaultPrevented).toBe(false);
+    fireEvent(surface, event);
+    expect(event.defaultPrevented).toBe(true);
+    const menu = await screen.findByRole("menu", { name: "Editor actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Cut" })).toBeInTheDocument();
+    expect(c.select).not.toHaveBeenCalled();
+    expect(c.activeId).toBe("a");
+    expect(bridge.cut).not.toHaveBeenCalled();
+  });
+
+  it("R2: each menu action runs against the mounted editor and the existing save/reveal paths", async () => {
+    bridge.hasSelection.mockReturnValue(true);
+    const c = controller();
+    render(<EditorSurface editor={c} theme="light" />);
+    await screen.findByTestId("surface");
+
+    let menu = await openMenu();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Cut" }));
+    await waitFor(() => expect(bridge.cut).toHaveBeenCalledTimes(1));
+
+    menu = await openMenu();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Copy" }));
+    await waitFor(() => expect(bridge.copy).toHaveBeenCalledTimes(1));
+
+    menu = await openMenu();
+    await waitFor(() =>
+      expect(within(menu).getByRole("menuitem", { name: "Paste" })).not.toHaveAttribute("aria-disabled", "true"),
+    );
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Paste" }));
+    await waitFor(() => expect(bridge.paste).toHaveBeenCalledTimes(1));
+
+    menu = await openMenu();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Select all" }));
+    await waitFor(() => expect(bridge.selectAll).toHaveBeenCalledTimes(1));
+
+    menu = await openMenu();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Save" }));
+    expect(c.save).toHaveBeenCalledWith("a");
+
+    menu = await openMenu();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Save as" }));
+    expect(c.saveAs).toHaveBeenCalledWith("a");
+
+    menu = await openMenu();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Reveal in File Explorer" }));
+    expect(explorer.reveal).toHaveBeenCalledWith("C:/x/a.txt");
+  });
+
+  it("R2: a file with no path can still Save as while Reveal is disabled", async () => {
+    const c = controller({
+      tabs: [tab("u", { path: null })],
+      activeId: "u",
+      active: { content: "untitled", loaded: true, error: null },
+    });
+    render(<EditorSurface editor={c} theme="light" />);
+    await screen.findByTestId("surface");
+    const menu = await openMenu();
+    expect(within(menu).getByRole("menuitem", { name: "Reveal in File Explorer" })).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Save as" }));
+    expect(c.saveAs).toHaveBeenCalledWith("u");
+    expect(explorer.reveal).not.toHaveBeenCalled();
+  });
+
+  it("R2: Save and Save as are disabled while the active tab is loading or failed", async () => {
+    const states = [
+      { content: "", loaded: false, error: null },
+      { content: "alpha", loaded: true, error: "The file is too large to edit (over 5 MB)." },
+    ];
+    for (const active of states) {
+      const c = controller({ active });
+      const { container, unmount } = render(<EditorSurface editor={c} theme="light" />);
+      const surface = container.querySelector<HTMLElement>('[tabindex="-1"]') as HTMLElement;
+      fireEvent.contextMenu(surface, { clientX: 12, clientY: 12 });
+      const menu = await screen.findByRole("menu", { name: "Editor actions" });
+      expect(within(menu).getByRole("menuitem", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
+      expect(within(menu).getByRole("menuitem", { name: "Save as" })).toHaveAttribute("aria-disabled", "true");
+      unmount();
+    }
+  });
+
+  it("R2: an action belongs to the editor that was right-clicked even if another tab becomes active afterwards", async () => {
+    const c = controller({
+      tabs: [tab("a"), tab("b")],
+      activeId: "b",
+      active: { content: "beta", loaded: true, error: null },
+    });
+    const { rerender } = render(<EditorSurface editor={c} theme="light" />);
+    await screen.findByTestId("surface");
+    await openMenu();
+
+    const c2 = controller({
+      tabs: [tab("a"), tab("b")],
+      activeId: "a",
+      active: { content: "alpha", loaded: true, error: null },
+    });
+    rerender(<EditorSurface editor={c2} theme="light" />);
+    expect(screen.queryByRole("menu", { name: "Editor actions" })).not.toBeNull();
+    await userEvent.click(within(screen.getByRole("menu", { name: "Editor actions" })).getByRole("menuitem", { name: "Save" }));
+    expect(c2.save).toHaveBeenCalledWith("b");
+    expect(c2.save).not.toHaveBeenCalledWith("a");
+    expect(c.save).not.toHaveBeenCalled();
+  });
+
+  it("R2: Cut, Copy, Paste and Select all follow the right-clicked editor after another tab becomes active", async () => {
+    const cases = [
+      ["Cut", bridge.cut],
+      ["Copy", bridge.copy],
+      ["Paste", bridge.paste],
+      ["Select all", bridge.selectAll],
+    ] as const;
+    for (const [name, fn] of cases) {
+      bridge.hasSelection.mockReturnValue(true);
+      const first = controller({
+        tabs: [tab("a"), tab("b")],
+        activeId: "b",
+        active: { content: "beta", loaded: true, error: null },
+      });
+      const { rerender, unmount } = render(<EditorSurface editor={first} theme="light" />);
+      await screen.findByTestId("surface");
+      await openMenu();
+      rerender(
+        <EditorSurface
+          editor={controller({
+            tabs: [tab("a"), tab("b")],
+            activeId: "a",
+            active: { content: "alpha", loaded: true, error: null },
+          })}
+          theme="light"
+        />,
+      );
+      const menu = screen.getByRole("menu", { name: "Editor actions" });
+      const item = within(menu).getByRole("menuitem", { name });
+      await waitFor(() => expect(item).not.toHaveAttribute("aria-disabled", "true"));
+      await userEvent.click(item);
+      await waitFor(() => expect(fn).toHaveBeenCalledTimes(1));
+      expect(fn).toHaveBeenCalledWith("b");
+      expect(fn).not.toHaveBeenCalledWith("a");
+      unmount();
+    }
+  });
+
+  it("A5: the Menu key opens the menu on the focused editor and closing returns focus to it", async () => {
+    const c = controller();
+    render(<EditorSurface editor={c} theme="light" />);
+    const surface = await screen.findByTestId("surface");
+    const trigger = surface.closest<HTMLElement>('[tabindex="-1"]') as HTMLElement;
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "ContextMenu" });
+    expect(await screen.findByRole("menu", { name: "Editor actions" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(bridge.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it("A5: without a CodeMirror bridge (binary preview) closing the menu focuses the surface itself", async () => {
+    const c = controller({
+      tabs: [tab("i", { title: "logo.png", path: "C:/x/logo.png", encoding: "binary" })],
+      activeId: "i",
+      active: { content: "", loaded: true, error: null },
+    });
+    render(<EditorSurface editor={c} theme="light" />);
+    const preview = await screen.findByTestId("preview");
+    const surface = preview.closest<HTMLElement>('[tabindex="-1"]') as HTMLElement;
+    fireEvent.contextMenu(preview, { clientX: 12, clientY: 12 });
+    expect(await screen.findByRole("menu", { name: "Editor actions" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(surface).toHaveFocus();
   });
 });

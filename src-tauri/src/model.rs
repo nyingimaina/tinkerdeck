@@ -153,6 +153,12 @@ pub struct Config {
     /// Per-use Hakiri settings; additive and absent in older files (R10).
     #[serde(default)]
     pub hakiri: HakiriSettings,
+    /// Workspace-switch animation preference; additive and on by default (R8, A1).
+    #[serde(default = "yes")]
+    pub workspace_switch_animation: bool,
+    /// Tab-switch animation preference; additive and on by default (R8, A1).
+    #[serde(default = "yes")]
+    pub tab_switch_animation: bool,
 }
 
 fn dark() -> String {
@@ -172,6 +178,8 @@ impl Default for Config {
             workspaces: vec![],
             update: UpdateSettings::default(),
             hakiri: HakiriSettings::default(),
+            workspace_switch_animation: true,
+            tab_switch_animation: true,
         }
     }
 }

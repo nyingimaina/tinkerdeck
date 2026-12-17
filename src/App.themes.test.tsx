@@ -77,8 +77,8 @@ beforeEach(() => {
 
 const openMenu = async () => {
   await screen.findByRole("heading", { name: "Home", level: 2 });
-  await userEvent.click(screen.getByRole("button", { name: "Theme" }));
-  return screen.getByRole("menu");
+  await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+  return screen.findByRole("dialog", { name: "Settings" }, { timeout: 5000 });
 };
 
 describe("themes in the app", () => {
@@ -91,8 +91,8 @@ describe("themes in the app", () => {
   it("lists the built-in themes in the header menu and switches the whole look", async () => {
     render(<App />);
     const menu = await openMenu();
-    expect(within(menu).getAllByRole("menuitemradio").map((e) => e.textContent)).toEqual(expect.arrayContaining([expect.stringContaining("Tinkerdeck Dark"), expect.stringContaining("Classic Light")]));
-    await userEvent.click(within(menu).getByRole("menuitemradio", { name: /Tinkerdeck Light/ }));
+    expect(within(menu).getAllByRole("radio").map((e) => e.textContent)).toEqual(expect.arrayContaining([expect.stringContaining("Tinkerdeck Dark"), expect.stringContaining("Classic Light")]));
+    await userEvent.click(within(menu).getByRole("radio", { name: /Tinkerdeck Light/ }));
     await waitFor(() => expect(document.documentElement.style.getPropertyValue("--bg")).toBe("#f4f1ea"));
     expect(h.api.setTheme).toHaveBeenCalledWith("light");
     expect(h.th.save).toHaveBeenCalledWith({ active: "tinkerdeck-light", imported: [] });
@@ -103,7 +103,7 @@ describe("themes in the app", () => {
     render(<App />);
     await waitFor(() => expect(document.documentElement.style.getPropertyValue("--accent")).toBe("#7e57c2"));
     const menu = await openMenu();
-    expect(within(menu).getByRole("menuitemradio", { name: /Night Owl/ }).getAttribute("aria-checked")).toBe("true");
+    expect(within(menu).getByRole("radio", { name: /Night Owl/ }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("finds a theme online and installs it with one click", async () => {
@@ -116,7 +116,7 @@ describe("themes in the app", () => {
     });
     render(<App />);
     const menu = await openMenu();
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "Find more themes…" }));
+    await userEvent.click(within(menu).getByRole("button", { name: "Find more themes…" }));
     const dialog = await screen.findByRole("dialog", { name: "Find themes" }, { timeout: 5000 });
     await userEvent.click(await within(dialog).findByRole("button", { name: "Install Night Owl" }, { timeout: 5000 }));
     expect(await within(dialog).findByText("Installed")).toBeTruthy();
@@ -130,11 +130,11 @@ describe("themes in the app", () => {
   it("the quick toggle still flips between dark and light", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    await userEvent.click(screen.getByRole("button", { name: "Toggle theme" }));
+    await userEvent.click(within(await openMenu()).getByRole("button", { name: "Toggle theme" }));
     expect(h.api.setTheme).toHaveBeenCalledWith("light");
   });
 
-  it("R3: Shell and Theme sit in the visible Appearance group, reachable without opening a dialog or the Utilities menu", async () => {
+  it("R9: Shell, theme and light/dark live in the Settings Appearance tab and the TopBar keeps no duplicate controls", async () => {
     h.api.listShells.mockResolvedValueOnce([
       { id: "powershell.exe", name: "Windows PowerShell", path: "a" },
       { id: "pwsh.exe", name: "PowerShell 7", path: "b" },
@@ -142,21 +142,18 @@ describe("themes in the app", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
 
-    const appearance = screen.getByRole("group", { name: "Appearance" });
-    const shell = within(appearance).getByLabelText("Shell");
-    const theme = within(appearance).getByRole("button", { name: "Theme" });
-    expect(within(appearance).getByRole("button", { name: "Toggle theme" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Shell")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Theme" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Toggle theme" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
 
-    // Neither control is behind a dialog or the hidden Utilities menu.
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.queryByRole("menu")).toBeNull();
+    const dialog = await openMenu();
+    const shell = within(dialog).getByLabelText("Shell");
+    expect(within(dialog).getByRole("radiogroup", { name: "Colour theme" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Toggle theme" })).toBeInTheDocument();
 
-    await within(appearance).findByRole("option", { name: "PowerShell 7" });
+    await within(dialog).findByRole("option", { name: "PowerShell 7" });
     await userEvent.selectOptions(shell, "pwsh.exe");
     expect(h.api.setShell).toHaveBeenCalledWith("pwsh.exe");
-
-    await userEvent.click(theme);
-    const menu = await within(appearance).findByRole("menu");
-    expect(within(menu).getAllByRole("menuitemradio").length).toBeGreaterThan(0);
   });
 });

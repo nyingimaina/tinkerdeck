@@ -83,7 +83,9 @@ async function openAppAndChanges() {
 async function openFromUtilities() {
   await userEvent.click(screen.getByRole("button", { name: "Utilities" }));
   await userEvent.click(screen.getByRole("menuitem", { name: "Hakiri settings" }));
-  return screen.findByRole("dialog", { name: "Hakiri settings" }, { timeout: 5000 });
+  const settings = await screen.findByRole("dialog", { name: "Settings" }, { timeout: 5000 });
+  expect(within(settings).getByRole("tab", { name: "Git" })).toHaveAttribute("aria-selected", "true");
+  return settings;
 }
 
 beforeEach(() => {
@@ -102,9 +104,9 @@ describe("Hakiri settings entry points (R3)", () => {
     await screen.findByRole("heading", { name: "Home", level: 2 });
 
     const fromMenu = await openFromUtilities();
-    expect(within(fromMenu).getByText(/No model chosen/)).toBeInTheDocument();
+    expect(await within(fromMenu).findByText(/No model chosen/)).toBeInTheDocument();
     await userEvent.click(within(fromMenu).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Hakiri settings" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull());
 
     fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
     const palette = await screen.findByRole("dialog", { name: "Command palette" }, { timeout: 5000 });
@@ -113,7 +115,9 @@ describe("Hakiri settings entry points (R3)", () => {
     expect(actions.some((label) => /Help/.test(label))).toBe(true);
 
     await userEvent.click(within(palette).getByRole("button", { name: /Hakiri settings/ }));
-    expect(await screen.findByRole("dialog", { name: "Hakiri settings" }, { timeout: 5000 })).toBeInTheDocument();
+    const fromPalette = await screen.findByRole("dialog", { name: "Settings" }, { timeout: 5000 });
+    expect(within(fromPalette).getByRole("tab", { name: "Git" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("dialog", { name: "Hakiri settings" })).toBeNull();
   });
 
   it("R3/A2 saving the model from the settings screen keeps an in-progress commit message in the Git tab", async () => {
@@ -132,6 +136,7 @@ describe("Hakiri settings entry points (R3)", () => {
     expect(await within(settings).findByText(/Saved\. Commit messages will use/)).toBeInTheDocument();
 
     await userEvent.click(within(settings).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
     expect(screen.getByLabelText("Commit message")).toHaveValue("wip: keep me");
   });
 });

@@ -278,6 +278,7 @@ pub fn run() {
             commands::git_accept_resolution,
             commands::list_shells,
             commands::set_update_settings,
+            commands::set_switch_animations,
             commands::check_update,
             commands::download_update,
             commands::apply_update,

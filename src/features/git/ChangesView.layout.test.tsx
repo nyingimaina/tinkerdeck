@@ -188,12 +188,14 @@ describe("ChangesView changed-file menu and checkbox flow (R4, A2)", () => {
     expect(onStage).toHaveBeenCalledTimes(1);
   });
 
-  it("R4: a conflicted file offers none of Stage, Unstage or Discard and stays marked conflicted", async () => {
+  it("R4: a conflicted file offers only Copy path, none of Stage, Unstage or Discard, and stays marked conflicted", async () => {
     render(
       <ChangesView files={menuFiles} busy={false} onCommit={vi.fn()} onStage={vi.fn()} onUnstage={vi.fn()} onRequest={vi.fn()} />,
     );
 
-    fireEvent.contextMenu(screen.getByLabelText("c.txt"), { clientX: 10, clientY: 10 });
+    const menu = await openOn("c.txt");
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Copy path"]);
+    await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(screen.getByLabelText("c.txt")).toBeInTheDocument();
   });

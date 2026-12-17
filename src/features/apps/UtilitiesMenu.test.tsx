@@ -10,6 +10,7 @@ const props = () => ({
   updatesBusy: false,
   updateAvailable: null as string | null,
   onRefresh: vi.fn(),
+  onSettings: vi.fn(),
   onHakiri: vi.fn(),
   onHelp: vi.fn(),
 });
@@ -56,6 +57,28 @@ describe("UtilitiesMenu", () => {
 
     expect(p.onRefresh).toHaveBeenCalledTimes(1);
     expect(p.onHelp).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("R9: offers Settings before Hakiri settings, keeps Hakiri beside Help and runs Settings once", async () => {
+    const p = props();
+    render(<UtilitiesMenu {...p} />);
+    await userEvent.click(screen.getByRole("button", { name: "Utilities" }));
+
+    const items = screen.getAllByRole("menuitem").map((item) => item.getAttribute("aria-label"));
+    expect(items).toEqual([
+      "Editor",
+      "Check for updates",
+      "Refresh everything",
+      "Settings",
+      "Hakiri settings",
+      "Help",
+    ]);
+    expect(items.indexOf("Hakiri settings")).toBe(items.indexOf("Help") - 1);
+
+    await userEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+    expect(p.onSettings).toHaveBeenCalledTimes(1);
+    expect(p.onHakiri).not.toHaveBeenCalled();
     expect(screen.queryByRole("menu")).toBeNull();
   });
 

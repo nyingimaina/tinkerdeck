@@ -24,6 +24,7 @@ vi.mock("../api/tauri", () => {
     "touchWorkspace",
     "setFavourite",
     "setUpdateSettings",
+    "setSwitchAnimations",
   ])
     h.api[n] = vi.fn(async () => undefined);
   h.api.getConfig = vi.fn(async () => h.view);
@@ -240,5 +241,51 @@ describe("close-requested payload and exit actions (R10, A2)", () => {
       await result.current.answerClose(true);
     });
     expect(h.api.quitApp).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe("switch animation preferences (R8, A1, A2)", () => {
+  it("R8/A1: saves one flag at a time and updates only that field, leaving the other and every other setting alone", async () => {
+    const base = view();
+    const before = base.config;
+    h.view = {
+      ...base,
+      config: { ...before, workspaceSwitchAnimation: true, tabSwitchAnimation: true },
+    };
+    const { result } = renderHook(() => useLauncher());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    await act(async () => {
+      await result.current.setSwitchAnimations({ workspaceSwitchAnimation: false });
+    });
+    expect(h.api.setSwitchAnimations).toHaveBeenCalledWith({ workspaceSwitchAnimation: false });
+    expect(result.current.config?.workspaceSwitchAnimation).toBe(false);
+    expect(result.current.config?.tabSwitchAnimation).toBe(true);
+    expect(result.current.config?.apps).toBe(before.apps);
+    expect(result.current.config?.theme).toBe(before.theme);
+
+    await act(async () => {
+      await result.current.setSwitchAnimations({ tabSwitchAnimation: false });
+    });
+    expect(result.current.config?.workspaceSwitchAnimation).toBe(false);
+    expect(result.current.config?.tabSwitchAnimation).toBe(false);
+  });
+
+  it("R8/A2: a rejected save shows the error and leaves the previous configuration untouched", async () => {
+    const base = view();
+    h.view = {
+      ...base,
+      config: { ...base.config, workspaceSwitchAnimation: true, tabSwitchAnimation: false },
+    };
+    h.api.setSwitchAnimations.mockRejectedValueOnce(new Error("disk is full"));
+    const { result } = renderHook(() => useLauncher());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    await act(async () => {
+      await result.current.setSwitchAnimations({ workspaceSwitchAnimation: false });
+    });
+    expect(result.current.error).toBe("disk is full");
+    expect(result.current.config?.workspaceSwitchAnimation).toBe(true);
+    expect(result.current.config?.tabSwitchAnimation).toBe(false);
   });
 });

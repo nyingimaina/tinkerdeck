@@ -19,7 +19,7 @@ const h = vi.hoisted(() => ({
 vi.mock("./api/tauri", () => {
   const fns = [
     "getConfig", "saveWorkspaces", "setTheme", "setShell", "setLastRunning", "ackConfig", "terminalStates", "startTerminal",
-    "stopTerminal", "restartTerminal", "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "checkUpdate", "downloadUpdate", "applyUpdate", "setUpdateSettings",
+    "stopTerminal", "restartTerminal", "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "checkUpdate", "downloadUpdate", "applyUpdate", "setUpdateSettings", "setSwitchAnimations",
   ];
   for (const f of fns) h.api[f] = vi.fn(async () => undefined);
   for (const f of ["detectWorkspace", "suggestCommands", "listSubfolders", "dockerContainers"]) h.api[f] = vi.fn(async () => []);
@@ -132,7 +132,9 @@ describe("App", () => {
     render(<App />);
     await openApp();
     expect(document.documentElement.dataset.theme).toBe("light");
-    await userEvent.click(screen.getByRole("button", { name: "Toggle theme" }));
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const settings = await screen.findByRole("dialog", { name: "Settings" }, { timeout: 5000 });
+    await userEvent.click(within(settings).getByRole("button", { name: "Toggle theme" }));
     expect(h.api.setTheme).toHaveBeenCalledWith("dark");
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
   });
@@ -276,7 +278,9 @@ describe("App", () => {
   it("shell choice is saved through Rust", async () => {
     render(<App />);
     await openApp();
-    await userEvent.selectOptions(screen.getByLabelText("Shell"), "pwsh.exe");
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const settings = await screen.findByRole("dialog", { name: "Settings" }, { timeout: 5000 });
+    await userEvent.selectOptions(within(settings).getByLabelText("Shell"), "pwsh.exe");
     expect(h.api.setShell).toHaveBeenCalledWith("pwsh.exe");
   });
 

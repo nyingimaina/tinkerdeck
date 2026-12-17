@@ -77,7 +77,7 @@ function fallbackText(reason: ModelFallback): string {
  * discovery. Test starts Hakiri and checks the shown model against the listing it returns. Test
  * never generates a commit message, commits, changes files or saves settings.
  */
-export function HakiriSettings({ onClose }: Props) {
+export function HakiriSettingsBody() {
   const [status, setStatus] = useState<StatusState>({ kind: "loading" });
   const [listing, setListing] = useState<ListingState>({ kind: "idle" });
   const [savedModel, setSavedModel] = useState<string | null>(null);
@@ -338,8 +338,7 @@ export function HakiriSettings({ onClose }: Props) {
   const disabled = status.kind === "loading";
 
   return (
-    <Dialog title="Hakiri settings" actions={[{ label: "Close", onClick: onClose }]}>
-      <div className={styles.settings}>
+    <div className={styles.settings}>
         <p className={styles.intro}>
           Hakiri writes commit messages for the Git Changes drawer. You can choose which model it uses and where the
           Hakiri program is here.
@@ -582,6 +581,17 @@ export function HakiriSettings({ onClose }: Props) {
           any settings.
         </p>
       </div>
+  );
+}
+
+/**
+ * Dialog wrapper kept for existing component tests; the running app shows the body in the
+ * Settings Git tab instead (R9).
+ */
+export function HakiriSettings({ onClose }: Props) {
+  return (
+    <Dialog title="Hakiri settings" actions={[{ label: "Close", onClick: onClose }]}>
+      <HakiriSettingsBody />
     </Dialog>
   );
 }

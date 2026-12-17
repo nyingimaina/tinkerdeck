@@ -169,3 +169,25 @@ describe("Close request payload wrapper (R10, A2)", () => {
     expect(off).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("Switch animation wrappers (R8, A1)", () => {
+  it("R8 saves one flag through set_switch_animations and passes null for the omitted one", async () => {
+    invoke.mockResolvedValue(undefined);
+
+    await api.setSwitchAnimations({ workspaceSwitchAnimation: false });
+    expect(invoke).toHaveBeenCalledWith("set_switch_animations", {
+      workspaceSwitchAnimation: false,
+      tabSwitchAnimation: null,
+    });
+  });
+
+  it("R8 saves both flags through set_switch_animations", async () => {
+    invoke.mockResolvedValue(undefined);
+
+    await api.setSwitchAnimations({ workspaceSwitchAnimation: true, tabSwitchAnimation: false });
+    expect(invoke).toHaveBeenCalledWith("set_switch_animations", {
+      workspaceSwitchAnimation: true,
+      tabSwitchAnimation: false,
+    });
+  });
+});

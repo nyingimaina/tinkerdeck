@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "Cut, Copy, Paste and Select all are now pinned to the right-clicked editor tab. EditorSurface.readMenuAvailability captures editor.activeId at menu open (src/features/editor/EditorSurface.tsx:82) and each menu action passes that captured id to the bridge (EditorSurface.tsx:99-102); CodeSurface's bridge accepts the expected docId and ignores the call unless it matches the currently mounted document (src/features/editor/CodeSurface.tsx:147,148-201), with copy/cut/paste re-checking the id after awaits. Proof: real-CodeMirror test 'R2: Cut, Copy, Paste and Select all ignore a different document than the one requested' (src/features/editor/CodeSurface.test.tsx) switches docId to 'b' and asserts selectAll('a'), copy('a'), cut('a'), paste('a') change neither doc text, selection nor clipboard; EditorSurface test 'R2: Cut, Copy, Paste and Select all follow the right-clicked editor after another tab becomes active' (src/features/editor/EditorSurface.test.tsx) opens the menu on 'b', switches active tab to 'a', and asserts each action is called with 'b' and never 'a'. Full window suite passes (137 files, 1773 tests) and npm run lint (tsc --noEmit) passes."
+    }
+  ]
+}

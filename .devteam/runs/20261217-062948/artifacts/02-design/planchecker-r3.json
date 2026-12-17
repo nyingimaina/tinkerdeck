@@ -1,0 +1,13 @@
+{
+  "summary": "One conflict: the design plans to edit the pre-existing Rust version assertion in src-tauri/tests/browser.rs to expect 3.4.0, but no version bump is required or in scope, so the app stays at 3.3.2 and the core test check would still fail.",
+  "conflicts": [
+    {
+      "requirement": "R8",
+      "against": "tauri-rust-tests",
+      "kind": "check",
+      "owner": "design",
+      "why": "The design lists src-tauri/tests/browser.rs in scope/touches to change the stale app-version assertion to 3.4.0, yet neither R8 nor R9 asks for a version bump and the design's scope does not include src-tauri/Cargo.toml, package.json or src-tauri/tauri.conf.json (all still 3.3.2). Editing the assertion to 3.4.0 would make it disagree with the real version and the check would still fail; the stale-version failure is pre-existing and outside this revision unless the version is actually bumped everywhere.",
+      "evidence": "Design impact.touches: \"src-tauri/tests/browser.rs (only the pre-existing stale app-version assertion may be updated to 3.4.0)\"; scope lists src-tauri/tests/browser.rs but no Cargo.toml/package.json/tauri.conf.json. Decision record: \"the failure is this pre-existing stale version assertion... the repo has been on 3.3.2 since commit dd8cfa5\". Check tauri-rust-tests: `cargo test --manifest-path src-tauri/Cargo.toml`; TAU-013: \"The version is one number, kept in step in package.json, src-tauri/Cargo.toml and src-tauri/tauri.conf.json\"."
+    }
+  ]
+}

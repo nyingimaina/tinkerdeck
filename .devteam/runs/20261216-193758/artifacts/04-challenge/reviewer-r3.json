@@ -1,0 +1,20 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "src/features/apps/workspaceSwitch.ts:94 now returns true for a newly opened terminal when either firstOutputIds or bannerShownIds contains its snapshot id, instead of choosing one set from the frozen switch-start state. src/features/apps/workspaceSwitch.test.ts and src/App.workspaceMenus.characterization.test.tsx cover a stopped terminal that starts (first output) and a running terminal that fails/exits during the switch (status banner)."
+    },
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "src/features/editor/EditorSurface.tsx:82 captures the right-clicked tab id in menuTarget and lines 93-97 pass it to commandsRef cut/copy/paste/selectAll; src/features/editor/CodeSurface.tsx:147 targets() rejects any docId that is not the current document, and cut/copy/paste/selectAll/hasSelection at lines 148-205 all check it. Tests in EditorSurface.test.tsx and CodeSurface.test.tsx cover another tab becoming active while the menu is open."
+    },
+    {
+      "id": "REV-3",
+      "status": "open",
+      "evidence": "src/features/editor/EditorSurface.tsx:87-88 still computes canSave and canSaveAs as only !!editor.activeId && !binary, ignoring editor.active?.loaded and editor.active?.error. For a tab still opening or in an error state the menu shows Save and Save as enabled, and choosing them calls editor.save/saveAs, which returns false silently at src/state/useEditor.ts:459-460 when content is undefined. No code or test was added for these states."
+    }
+  ]
+}

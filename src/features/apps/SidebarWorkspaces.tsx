@@ -125,7 +125,10 @@ export const SidebarWorkspaces = memo(function SidebarWorkspaces({
             key={workspace.id}
             className={`${styles.group} ${!isCollapsed && filesMounted && filesOpen ? styles.groupOpen : ""}`}
           >
-            <div className={`${styles.appRow} ${workspace.id === selectedWorkspaceId ? styles.selected : ""}`}>
+            <div
+              className={`${styles.appRow} ${workspace.id === selectedWorkspaceId ? styles.selected : ""}`}
+              data-workspace-id={workspace.id}
+            >
               <button
                 className={styles.chevron}
                 aria-label={isCollapsed ? `Expand ${workspace.name}` : `Collapse ${workspace.name}`}

@@ -1,6 +1,7 @@
 import { appButton, isExecutable, rollup, type AppDef, type TermState } from "../../state/model";
 import { homeSections, relativeTime } from "../../state/home";
 import { consoleId } from "../../state/console";
+import { WorkspaceContextMenu } from "../apps/WorkspaceContextMenu";
 import { StatusDot } from "../terminals/StatusDot";
 import styles from "./HomeScreen.module.css";
 
@@ -13,6 +14,10 @@ interface Props {
   onStartAll: (workspaceId: string) => void;
   onStopAll: (workspaceId: string) => void;
   onToggleFavourite: (workspaceId: string) => void;
+  /** Workspace context-menu actions that reuse the app's existing workspace handlers (R3). */
+  onEdit?: (workspaceId: string) => void;
+  onReveal?: (workspaceId: string) => void;
+  onDelete?: (workspaceId: string) => void;
   onAdd: () => void;
   onOpenFolder: () => void;
   /** Extra terminal ids of a workspace (its console instances) that count as running. */
@@ -88,34 +93,56 @@ function Section({ title, list, showTime, ...card }: Omit<CardProps, "workspace"
   );
 }
 
-export function HomeScreen({ workspaces, onAdd, onOpenFolder, ...card }: Props) {
+export function HomeScreen({
+  workspaces,
+  onAdd,
+  onOpenFolder,
+  onEdit,
+  onReveal,
+  onDelete,
+  ...card
+}: Props) {
   const { running, favourites, recent } = homeSections(workspaces, card.stateOf, card.consoleIdsOf);
 
   return (
-    <div className={styles.home}>
-      <h2 className={styles.title}>Home</h2>
-      <Section title="Running now" list={running} {...card} />
-      <Section title="Favourites" list={favourites} {...card} />
-      <Section title="Recent" list={recent} showTime {...card} />
-      {favourites.length === 0 && recent.length === 0 && running.length === 0 && (
-        <p className={styles.hint}>Star a workspace to pin it here. Recently opened workspaces show up automatically.</p>
-      )}
-      <section className={styles.section} aria-label="Add">
-        <h3>Add</h3>
-        <div className={styles.grid}>
-          <button className={styles.addCard} onClick={onOpenFolder}>
-            <span className={styles.plus}>📁</span>
-            Open folder…
-            <small>Pick a workspace and we set it up</small>
-          </button>
-          <button className={styles.addCard} onClick={onAdd}>
-            <span className={styles.plus}>＋</span>
-            New workspace
-            <small>Choose terminals yourself</small>
-          </button>
-        </div>
-      </section>
-      {workspaces.length > 0 && <Section title="All workspaces" list={workspaces} {...card} />}
-    </div>
+    <WorkspaceContextMenu
+      workspaces={workspaces}
+      stateOf={card.stateOf}
+      consoleIdsOf={card.consoleIdsOf}
+      folderExists={card.folderExists}
+      onOpen={card.onOpen}
+      onEdit={(workspaceId) => onEdit?.(workspaceId)}
+      onStartAll={card.onStartAll}
+      onStopAll={card.onStopAll}
+      onToggleFavourite={card.onToggleFavourite}
+      onReveal={onReveal ? (workspaceId) => onReveal(workspaceId) : undefined}
+      onDelete={(workspaceId) => onDelete?.(workspaceId)}
+    >
+      <div className={styles.home}>
+        <h2 className={styles.title}>Home</h2>
+        <Section title="Running now" list={running} {...card} />
+        <Section title="Favourites" list={favourites} {...card} />
+        <Section title="Recent" list={recent} showTime {...card} />
+        {favourites.length === 0 && recent.length === 0 && running.length === 0 && (
+          <p className={styles.hint}>Star a workspace to pin it here. Recently opened workspaces show up automatically.</p>
+        )}
+        <section className={styles.section} aria-label="Add">
+          <h3>Add</h3>
+          <div className={styles.grid}>
+            <button className={styles.addCard} onClick={onOpenFolder}>
+              <span className={styles.plus}>📁</span>
+              Open folder…
+              <small>Pick a workspace and we set it up</small>
+            </button>
+            <button className={styles.addCard} onClick={onAdd}>
+              <span className={styles.plus}>＋</span>
+              New workspace
+              <small>Choose terminals yourself</small>
+            </button>
+          </div>
+        </section>
+        {workspaces.length > 0 && <Section title="All workspaces" list={workspaces} {...card} />}
+      </div>
+    </WorkspaceContextMenu>
   );
 }

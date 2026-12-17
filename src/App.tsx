@@ -7,6 +7,18 @@ import { Dialog } from "./features/apps/Dialog";
 import { EmptyState } from "./features/apps/EmptyState";
 import { Sidebar } from "./features/apps/Sidebar";
 import { TopBar } from "./features/apps/TopBar";
+import { WorkspaceSwitchLoader } from "./features/apps/WorkspaceSwitchLoader";
+import { useWorkspaceSwitchLoader } from "./features/apps/useWorkspaceSwitchLoader";
+import { useSwitchMotion } from "./features/apps/useSwitchMotion";
+import { workspaceViewKey } from "./features/apps/switchMotion";
+
+type SettingsTab = "appearance" | "motion" | "git" | "updates";
+import {
+  isActiveTabReady,
+  snapshotActiveTab,
+  type ActiveTabSnapshot,
+  type SwitchTabKind,
+} from "./features/apps/workspaceSwitch";
 import { GitDialogs, useGitDialogs } from "./features/git/GitDialogs";
 import { GIT_TAB_LABEL, isGitTabId, type GitTabView } from "./features/git/gitTab";
 import { useWorkspaceGitTab } from "./features/git/useWorkspaceGitTab";
@@ -88,8 +100,9 @@ const WorkspaceSearch = lazy(() => import("./features/finder/WorkspaceSearch").t
 const UpdateBanner = lazy(() => import("./features/updates/UpdateUI").then((m) => ({ default: m.UpdateBanner })));
 const UpdateDialog = lazy(() => import("./features/updates/UpdateUI").then((m) => ({ default: m.UpdateDialog })));
 const HelpDialog = lazy(() => import("./features/command-palette/CommandPalette").then((m) => ({ default: m.HelpDialog })));
-const HakiriSettings = lazy(() =>
-  import("./features/hakiri/HakiriSettings").then((m) => ({ default: m.HakiriSettings })),
+// Settings is opened rarely, so its dialog and the Hakiri body it can host are loaded on demand (A3).
+const SettingsDialog = lazy(() =>
+  import("./features/settings/SettingsDialog").then((m) => ({ default: m.SettingsDialog })),
 );
 // The short confirmation dialogs share the palette's on-demand chunk: their bodies are not in the
 // initial view either, and a dialog loads them the first time one opens (R5).
@@ -138,7 +151,8 @@ export function App() {
   const [finderSurface, setFinderSurface] = useState<null | "quickOpen" | "search">(null);
   const [finderAll, setFinderAll] = useState(false);
   const [help, setHelp] = useState(false);
-  const [hakiriOpen, setHakiriOpen] = useState(false);
+  const [settings, setSettings] = useState<{ tab: SettingsTab } | null>(null);
+  const openSettings = (tab: SettingsTab = "appearance") => setSettings({ tab });
   const [updateOpen, setUpdateOpen] = useState(false);
   const [finderOpen, setFinderOpen] = useState(false);
   const [manualCheck, setManualCheck] = useState(false); // the user pressed Check for updates: show its result
@@ -247,16 +261,18 @@ export function App() {
     if (owner) {
       // A workspace-owned file goes to its workspace's strip; the main area never shows the
       // global editor view for it (R1). The workspace's remembered selection points at it (R4).
-      browserSessions.clearBrowserTab(owner.id);
-      gitTabs.clear(owner.id);
-      setEditorSelection((m) => ({ ...m, [owner.id]: opened.id }));
-      touchTab(owner.id, opened.id);
-      L.selectApp(owner.id);
-      L.touchWorkspace(owner.id);
-      setView("app");
+      runSwitch({ viewKey: workspaceViewKey(owner.id), tabId: opened.id }, () => {
+        browserSessions.clearBrowserTab(owner.id);
+        gitTabs.clear(owner.id);
+        setEditorSelection((m) => ({ ...m, [owner.id]: opened.id }));
+        touchTab(owner.id, opened.id);
+        L.selectApp(owner.id);
+        L.touchWorkspace(owner.id);
+        setView("app");
+      });
     } else {
       // No workspace home: the global editor view lists it (R2).
-      setView("editor");
+      runSwitch({ viewKey: "editor", tabId: null }, () => setView("editor"));
     }
   };
   useEffect(() => {
@@ -315,6 +331,11 @@ export function App() {
     setRefreshKey((k) => k + 1);
     void resync();
     void api.listShells().then(setShells).catch(() => {});
+  };
+
+  const toggleEditor = () => {
+    const next = view === "editor" ? "home" : "editor";
+    runWorkspace(next, () => setView(next));
   };
 
   const toggleSidebar = () =>
@@ -457,6 +478,108 @@ export function App() {
           })
     : null;
   const onWorkspaceEditor = !!workspaceTabId && workspaceEditors.some((t) => t.id === workspaceTabId);
+  // Switch motion (R6, R7, R8): live config flags and OS preference choose whether a workspace or
+  // tab switch animates; the update always runs synchronously inside the transition callback.
+  const currentViewKey = view === "app" && app ? workspaceViewKey(app.id) : view;
+  const {
+    viewRef,
+    tabContentRef,
+    runSwitch,
+    runWorkspace,
+    runTab,
+  } = useSwitchMotion({
+    viewKey: currentViewKey,
+    tabId: view === "app" && app ? workspaceTabId : null,
+    workspaceSwitchAnimation: L.config?.workspaceSwitchAnimation !== false,
+    tabSwitchAnimation: L.config?.tabSwitchAnimation !== false,
+  });
+  // Workspace switch loading indication (R5, A3, A4). A switch begins when the displayed workspace
+  // changes; the target's active tab is snapshotted then, while openedTerminalIds is still the
+  // pre-switch list, so a terminal that mounts during the switch cannot look already mounted.
+  const switchTabInput: { tabId: string | null; kind: Exclude<SwitchTabKind, "none"> } = (() => {
+    if (!workspaceTabId) return { tabId: null, kind: "other" };
+    if (onWorkspaceEditor) return { tabId: workspaceTabId, kind: "editor" };
+    if (isConsoleId(workspaceTabId)) {
+      return selectedTid && isConsoleId(selectedTid)
+        ? { tabId: selectedTid, kind: "console" }
+        : { tabId: null, kind: "other" };
+    }
+    if (isGitTabId(workspaceTabId) || isBrowserTabId(workspaceTabId)) {
+      return { tabId: workspaceTabId, kind: "other" };
+    }
+    return { tabId: workspaceTabId, kind: "terminal" };
+  })();
+  const switchTabInputRef = useRef(switchTabInput);
+  switchTabInputRef.current = switchTabInput;
+  const displayedWorkspaceId = view === "app" && app ? app.id : null;
+  const switchWorkspaceRef = useRef<string | null>(null);
+  const switchCounterRef = useRef(0);
+  // Readiness signals can arrive while the target workspace mounts in the same commit that starts
+  // the switch, before this component's switch effect runs (a stopped terminal's banner). Keep
+  // them until the snapshot is created, and drop them when leaving the workspace view.
+  const observedSignalsRef = useRef({
+    firstOutput: new Set<string>(),
+    banner: new Set<string>(),
+  });
+  const [workspaceSwitch, setWorkspaceSwitch] = useState<{
+    id: string;
+    workspaceId: string;
+    snapshot: ActiveTabSnapshot;
+    firstOutputIds: Set<string>;
+    bannerShownIds: Set<string>;
+  } | null>(null);
+  useEffect(() => {
+    if (displayedWorkspaceId === null) {
+      switchWorkspaceRef.current = null;
+      observedSignalsRef.current.firstOutput.clear();
+      observedSignalsRef.current.banner.clear();
+      setWorkspaceSwitch((cur) => (cur === null ? cur : null));
+      return;
+    }
+    if (switchWorkspaceRef.current === displayedWorkspaceId) return;
+    // A terminal is already mounted only while the workspace view (not Home or the global
+    // editor) is on screen; leaving those views unmounts the hosts, so coming from Home waits
+    // for the host to mount and signal readiness (A4, R5).
+    const fromWorkspace = switchWorkspaceRef.current !== null;
+    switchWorkspaceRef.current = displayedWorkspaceId;
+    const snapshot = snapshotActiveTab({
+      ...switchTabInputRef.current,
+      stateOf: L.stateOf,
+      openedTerminalIds: fromWorkspace ? L.openedTerminalIds : [],
+    });
+    switchCounterRef.current += 1;
+    setWorkspaceSwitch({
+      id: `${displayedWorkspaceId}#${switchCounterRef.current}`,
+      workspaceId: displayedWorkspaceId,
+      snapshot,
+      firstOutputIds: new Set(observedSignalsRef.current.firstOutput),
+      bannerShownIds: new Set(observedSignalsRef.current.banner),
+    });
+    // Only a change of displayed workspace begins a new switch; the snapshot reads current values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayedWorkspaceId]);
+  const activeSwitch =
+    workspaceSwitch && workspaceSwitch.workspaceId === displayedWorkspaceId ? workspaceSwitch : null;
+  const switchEditorLoaded =
+    !!activeSwitch &&
+    activeSwitch.snapshot.kind === "editor" &&
+    editor.activeId === activeSwitch.snapshot.id &&
+    !!editor.active?.loaded;
+  const switchReady =
+    !activeSwitch ||
+    isActiveTabReady(activeSwitch.snapshot, {
+      activeEditorLoaded: switchEditorLoaded,
+      firstOutputIds: activeSwitch.firstOutputIds,
+      bannerShownIds: activeSwitch.bannerShownIds,
+    });
+  const switchLoading = useWorkspaceSwitchLoader({
+    switchId: activeSwitch?.id ?? null,
+    ready: switchReady,
+  });
+  useEffect(() => {
+    if (!activeSwitch || !switchReady) return;
+    setWorkspaceSwitch(null);
+  }, [activeSwitch, switchReady]);
   // The combined exit prompt: the core's close counts plus the live unsaved editor tabs
   // (R10, A2). Once every unsaved file is saved or left unsaved, exit through quit_app.
   const [quitLeaveIds, setQuitLeaveIds] = useState<string[]>([]);
@@ -528,7 +651,7 @@ export function App() {
     zen ||
     editing !== null ||
     help ||
-    hakiriOpen ||
+    settings !== null ||
     updateOpen ||
     gitDialogs.dialog !== null ||
     pendingSave !== null ||
@@ -779,7 +902,7 @@ export function App() {
     touchTab(workspaceId, gitTabs.tabId(workspaceId));
   };
 
-  const selectWorkspaceTab = (tabId: string | null, touch = true) => {
+  const applySelectWorkspaceTab = (tabId: string | null, touch = true) => {
     if (!app) return;
     if (!tabId) {
       gitTabs.clear(app.id);
@@ -809,13 +932,21 @@ export function App() {
     }
   };
 
+  const selectWorkspaceTab = (tabId: string | null, touch = true) => {
+    if (!app) return;
+    runTab(tabId, () => applySelectWorkspaceTab(tabId, touch));
+  };
+
   const reopenConsole = () => {
     if (!app) return;
-    gitTabs.clear(app.id);
-    browserSessions.clearBrowserTab(app.id);
-    clearEditorSelection(app.id);
-    L.reopenConsoleTab(app.id);
-    touchTab(app.id, consoleId(app.id));
+    const workspaceId = app.id;
+    runTab(consoleId(workspaceId), () => {
+      gitTabs.clear(workspaceId);
+      browserSessions.clearBrowserTab(workspaceId);
+      clearEditorSelection(workspaceId);
+      L.reopenConsoleTab(workspaceId);
+      touchTab(workspaceId, consoleId(workspaceId));
+    });
   };
 
   const closeWorkspaceTabs = (targets: readonly TabMenuTarget[]) => {
@@ -916,12 +1047,48 @@ export function App() {
 
   const openAdd = () => setEditing({ app: newApp(), isNew: true });
   const openEdit = (a: AppDef) => setEditing({ app: a, isNew: false });
+  // Shared workspace context-menu actions reuse the existing edit pane, reveal and delete
+  // confirmation handlers for both the Home cards and the sidebar rows (R3).
+  const editWorkspace = (id: string) => {
+    const target = apps.find((a) => a.id === id);
+    if (target) openEdit(target);
+  };
+  const revealWorkspace = (id: string) => {
+    const target = apps.find((a) => a.id === id);
+    if (target) void explorerApi.reveal(target.root).catch(() => {});
+  };
+  const confirmDeleteWorkspace = (id: string) => {
+    const target = apps.find((a) => a.id === id);
+    if (target) setPendingDelete(target);
+  };
+  // First output and status-banner signals for the active switch only, so unrelated terminals
+  // never mark another switch's active tab ready (A3, R5).
+  const noteFirstOutput = (terminalId: string) => {
+    observedSignalsRef.current.firstOutput.add(terminalId);
+    setWorkspaceSwitch((cur) => {
+      if (!cur || cur.snapshot.id !== terminalId || cur.firstOutputIds.has(terminalId)) return cur;
+      const firstOutputIds = new Set(cur.firstOutputIds);
+      firstOutputIds.add(terminalId);
+      return { ...cur, firstOutputIds };
+    });
+  };
+  const noteBannerShown = (terminalId: string) => {
+    observedSignalsRef.current.banner.add(terminalId);
+    setWorkspaceSwitch((cur) => {
+      if (!cur || cur.snapshot.id !== terminalId || cur.bannerShownIds.has(terminalId)) return cur;
+      const bannerShownIds = new Set(cur.bannerShownIds);
+      bannerShownIds.add(terminalId);
+      return { ...cur, bannerShownIds };
+    });
+  };
   // The top-bar Git button and the footer branch both open or select the workspace's one Git tab.
   const openGitForApp = (workspaceId: string, tabView?: GitTabView) => {
-    selectGitTabNow(workspaceId, tabView);
-    setView("app");
+    runSwitch({ viewKey: workspaceViewKey(workspaceId), tabId: gitTabs.tabId(workspaceId) }, () => {
+      selectGitTabNow(workspaceId, tabView);
+      setView("app");
+    });
   };
-  const openApp = (id: string, list: AppDef[] = apps ?? []) => {
+  const applyOpenApp = (id: string, list: AppDef[] = apps ?? []) => {
     L.selectApp(id);
     L.touchWorkspace(id);
     gitTabs.clear(id);
@@ -942,14 +1109,20 @@ export function App() {
     L.selectTerminal(id, first?.id ?? "");
     setView("app");
   };
+  const openApp = (id: string, list: AppDef[] = apps ?? []) => {
+    runWorkspace(workspaceViewKey(id), () => applyOpenApp(id, list));
+  };
   const openConsole = () => {
     if (!app) return;
-    gitTabs.clear(app.id);
-    browserSessions.clearBrowserTab(app.id);
-    clearEditorSelection(app.id);
-    L.reopenConsoleTab(app.id);
-    touchTab(app.id, consoleId(app.id));
-    setView("app");
+    const workspaceId = app.id;
+    runSwitch({ viewKey: workspaceViewKey(workspaceId), tabId: consoleId(workspaceId) }, () => {
+      gitTabs.clear(workspaceId);
+      browserSessions.clearBrowserTab(workspaceId);
+      clearEditorSelection(workspaceId);
+      L.reopenConsoleTab(workspaceId);
+      touchTab(workspaceId, consoleId(workspaceId));
+      setView("app");
+    });
   };
   // "Open terminal here" (R10): the menu names the folder's owning workspace, so the console is
   // created there even when another workspace's view is on screen, then it starts in the folder.
@@ -958,11 +1131,13 @@ export function App() {
     if (!owning) return;
     const relative = relativePath(folder, owning.root);
     if (relative === null) return;
-    openApp(workspaceId);
-    gitTabs.clear(workspaceId);
-    browserSessions.clearBrowserTab(workspaceId);
-    L.addConsole(workspaceId, null, relative || null);
-    touchTab(workspaceId, consoleId(workspaceId));
+    runSwitch({ viewKey: workspaceViewKey(workspaceId), tabId: consoleId(workspaceId) }, () => {
+      applyOpenApp(workspaceId);
+      gitTabs.clear(workspaceId);
+      browserSessions.clearBrowserTab(workspaceId);
+      L.addConsole(workspaceId, null, relative || null);
+      touchTab(workspaceId, consoleId(workspaceId));
+    });
   };
   openTerminalHereRef.current = openTerminalHere;
 
@@ -977,14 +1152,16 @@ export function App() {
     );
     // The saved workspace must pass core validation before the new terminal is started (A3).
     if (!(await L.saveWorkspaces(next))) return;
-    gitTabs.clear(workspaceId);
-    browserSessions.clearBrowserTab(workspaceId);
-    clearEditorSelection(workspaceId);
-    L.showTerminalTab(workspaceId, created.id);
-    L.selectApp(workspaceId);
-    L.selectTerminal(workspaceId, created.id);
-    touchTab(workspaceId, created.id);
-    setView("app");
+    runSwitch({ viewKey: workspaceViewKey(workspaceId), tabId: created.id }, () => {
+      gitTabs.clear(workspaceId);
+      browserSessions.clearBrowserTab(workspaceId);
+      clearEditorSelection(workspaceId);
+      L.showTerminalTab(workspaceId, created.id);
+      L.selectApp(workspaceId);
+      L.selectTerminal(workspaceId, created.id);
+      touchTab(workspaceId, created.id);
+      setView("app");
+    });
     L.actions.start(workspaceId, created.id);
   };
 
@@ -998,25 +1175,29 @@ export function App() {
     } else if (kind === "editor") {
       void editor.newDoc(workspaceId).then((id) => {
         if (!id) return;
-        gitTabs.clear(workspaceId);
-        browserSessions.clearBrowserTab(workspaceId);
-        L.selectTerminal(workspaceId, "");
-        setEditorSelection((m) => ({ ...m, [workspaceId]: id }));
-        editor.select(id);
-        touchTab(workspaceId, id);
-        setView("app");
+        runSwitch({ viewKey: workspaceViewKey(workspaceId), tabId: id }, () => {
+          gitTabs.clear(workspaceId);
+          browserSessions.clearBrowserTab(workspaceId);
+          L.selectTerminal(workspaceId, "");
+          setEditorSelection((m) => ({ ...m, [workspaceId]: id }));
+          editor.select(id);
+          touchTab(workspaceId, id);
+          setView("app");
+        });
       });
     } else if (kind === "console") {
       openConsole();
     } else if (kind === "browser") {
-      setBrowserClosedIds((m) => {
-        if (!(workspaceId in m)) return m;
-        const next = { ...m };
-        delete next[workspaceId];
-        return next;
+      runSwitch({ viewKey: workspaceViewKey(workspaceId), tabId: browserTabId(workspaceId) }, () => {
+        setBrowserClosedIds((m) => {
+          if (!(workspaceId in m)) return m;
+          const next = { ...m };
+          delete next[workspaceId];
+          return next;
+        });
+        applySelectWorkspaceTab(browserTabId(workspaceId));
+        setView("app");
       });
-      selectWorkspaceTab(browserTabId(workspaceId));
-      setView("app");
     } else if (kind === "git") {
       openGitForApp(workspaceId);
     }
@@ -1072,7 +1253,7 @@ export function App() {
     });
     gitTabs.forget(a.id);
     await commit(apps.filter((x) => x.id !== a.id));
-    setView("home");
+    runWorkspace("home", () => setView("home"));
   };
 
   /** Close a console: stop it first (asking if something is running in it). */
@@ -1132,11 +1313,14 @@ export function App() {
   /** Hide the console by selecting a terminal in the same app; the shell keeps running (R8). */
   const hideConsole = () => {
     if (!app) return;
-    gitTabs.clear(app.id);
-    browserSessions.clearBrowserTab(app.id);
-    const hidden = new Set(L.hiddenTerminalIds[app.id] ?? []);
+    const workspaceId = app.id;
+    const hidden = new Set(L.hiddenTerminalIds[workspaceId] ?? []);
     const first = app.terminals.find((t) => !hidden.has(t.id));
-    if (first) L.selectTerminal(app.id, first.id);
+    runSwitch({ tabId: first?.id ?? null }, () => {
+      gitTabs.clear(workspaceId);
+      browserSessions.clearBrowserTab(workspaceId);
+      if (first) L.selectTerminal(workspaceId, first.id);
+    });
   };
 
   /** Return to the calm default without closing anything that is running (R8). */
@@ -1147,8 +1331,22 @@ export function App() {
     } catch {
       /* per-viewer convenience only */
     }
-    if (app) gitTabs.close(app.id);
-    if (onConsole) hideConsole();
+    if (app) {
+      const workspaceId = app.id;
+      const hidden = new Set(L.hiddenTerminalIds[workspaceId] ?? []);
+      const first = app.terminals.find((t) => !hidden.has(t.id));
+      if (onConsole) {
+        runSwitch({ tabId: first?.id ?? null }, () => {
+          gitTabs.close(workspaceId);
+          browserSessions.clearBrowserTab(workspaceId);
+          if (first) L.selectTerminal(workspaceId, first.id);
+        });
+      } else if (gitTabSelected) {
+        runTab(L.selectedTerminalId ?? null, () => gitTabs.close(workspaceId));
+      } else {
+        gitTabs.close(workspaceId);
+      }
+    }
   };
 
   // The palette lists every app-level command the window offers, each with the shortcut that
@@ -1163,13 +1361,13 @@ export function App() {
     { id: "commandPalette", label: "Open command palette", shortcut: shortcutKeys("commandPalette"), run: () => setPaletteOpen(true) },
     // Zen lives in the same list the palette and the start menu share, so the two never drift (R4, A4).
     { id: "toggleZen", label: zen ? "Exit zen mode" : "Enter zen mode", shortcut: shortcutKeys("toggleZen"), run: () => setZen((z) => !z) },
-    { id: "editor", label: view === "editor" ? "Close editor" : "Open editor", run: () => setView((v) => (v === "editor" ? "home" : "editor")) },
+    { id: "editor", label: view === "editor" ? "Close editor" : "Open editor", run: () => toggleEditor() },
     // Open file… is offered in every view and runs the editor's one existing picker path (R1).
     { id: "openFile", label: "Open file…", run: () => void editor.openDialog() },
     { id: "updates", label: "Check for updates", run: () => void checkForUpdates() },
     { id: "help", label: "Help", run: () => setHelp(true) },
-    { id: "hakiri", label: "Hakiri settings", run: () => setHakiriOpen(true) },
-    { id: "home", label: "Go to Home", run: () => setView("home") },
+    { id: "hakiri", label: "Hakiri settings", run: () => openSettings("git") },
+    { id: "home", label: "Go to Home", run: () => runWorkspace("home", () => setView("home")) },
     { id: "findThemes", label: "Find themes", run: () => setFinderOpen(true) },
     { id: "resetLayout", label: "Reset layout", run: resetLayout },
   ];
@@ -1254,26 +1452,16 @@ export function App() {
         }
         sidebarCollapsed={paneCollapsed}
         onToggleSidebar={toggleSidebar}
-        shell={config.shell}
-        shells={shells}
-        onShellChange={(v) => void L.setShell(v)}
-        themeKind={config.theme}
-        onToggleTheme={() => void T.toggleKind()}
-        themes={T.themes}
-        activeThemeId={T.active.id}
-        onSelectTheme={(id) => void T.select(id)}
-        onRemoveTheme={(id) => void T.remove(id)}
-        onImportTheme={T.importText}
-        onFindThemes={() => setFinderOpen(true)}
+        onSettings={() => openSettings("appearance")}
         onAddWorkspace={openAdd}
         addDisabled={!!L.status?.locked && L.status.permanent}
         editorActive={view === "editor"}
-        onEditor={() => setView((v) => (v === "editor" ? "home" : "editor"))}
+        onEditor={toggleEditor}
         onCheckUpdates={() => void checkForUpdates()}
         updatesBusy={U.phase === "checking"}
         updateAvailable={U.visible && U.info ? U.info.version : null}
         onRefresh={refreshAll}
-        onHakiri={() => setHakiriOpen(true)}
+        onHakiri={() => openSettings("git")}
         onHelp={() => setHelp(true)}
       />
       </div>
@@ -1339,101 +1527,126 @@ export function App() {
           stateOf={L.stateOf}
           paneCollapsed={paneCollapsed}
           onTogglePane={toggleSidebar}
-          onHome={() => setView("home")}
+          onHome={() => runWorkspace("home", () => setView("home"))}
           homeActive={showHome}
           onSelectApp={openApp}
           onSelectTerminal={(a, t) => {
-            gitTabs.clear(a);
-            browserSessions.clearBrowserTab(a);
-            clearEditorSelection(a);
-            L.showTerminalTab(a, t);
-            L.selectTerminal(a, t);
-            touchTab(a, t);
-            L.touchWorkspace(a);
-            setView("app");
+            runSwitch({ viewKey: workspaceViewKey(a), tabId: t }, () => {
+              gitTabs.clear(a);
+              browserSessions.clearBrowserTab(a);
+              clearEditorSelection(a);
+              L.showTerminalTab(a, t);
+              L.selectTerminal(a, t);
+              touchTab(a, t);
+              L.touchWorkspace(a);
+              setView("app");
+            });
           }}
           renderExplorer={renderWorkspaceExplorer}
           renderHomeExplorer={renderHomeExplorer}
+          folderExists={folderExists}
+          consoleIdsOf={consoleIdsOf}
+          onEdit={editWorkspace}
+          onStartAll={startAll}
+          onStopAll={L.actions.stopAll}
+          onToggleFavourite={(id) => void L.toggleFavourite(id)}
+          onReveal={revealWorkspace}
+          onDelete={confirmDeleteWorkspace}
         />
         </div>
 
         <main className={styles.main}>
-          {view === "editor" ? (
-            <GlobalEditorView editor={editor} apps={apps} />
-          ) : apps.length === 0 || (!app && !showHome) ? (
-            <EmptyState
-              title="No workspaces yet. A workspace groups the terminals you run together."
-              buttonLabel="Add your first workspace"
-              onClick={openAdd}
-            />
-          ) : showHome ? (
-            <HomeScreen
-              workspaces={apps}
-              stateOf={L.stateOf}
-              consoleIdsOf={consoleIdsOf}
-              folderExists={folderExists}
-              onOpen={openApp}
-              onStartAll={startAll}
-              onStopAll={L.actions.stopAll}
-              onToggleFavourite={(id) => void L.toggleFavourite(id)}
-              onAdd={openAdd}
-              onOpenFolder={() => void quickAdd()}
-            />
-          ) : app ? (
-            <>
-              {workspaceError && (
-                // A workspace-owned file that cannot be read (too large, not found, unreadable) has
-                // no tab to sit in, so its existing message is shown here, in the workspace (R1).
-                // The same place reports a Save that failed on the file tab in front (R11).
-                <div className={styles.error} role="alert">
-                  <span>{workspaceError}</span>
-                  <button
-                    onClick={() => {
-                      editor.dismissError();
-                      setFailedOpen(null);
+          <div ref={viewRef} className={styles.view}>
+            {view === "editor" ? (
+              <GlobalEditorView editor={editor} apps={apps} />
+            ) : apps.length === 0 || (!app && !showHome) ? (
+              <EmptyState
+                title="No workspaces yet. A workspace groups the terminals you run together."
+                buttonLabel="Add your first workspace"
+                onClick={openAdd}
+              />
+            ) : showHome ? (
+              <HomeScreen
+                workspaces={apps}
+                stateOf={L.stateOf}
+                consoleIdsOf={consoleIdsOf}
+                folderExists={folderExists}
+                onOpen={openApp}
+                onStartAll={startAll}
+                onStopAll={L.actions.stopAll}
+                onToggleFavourite={(id) => void L.toggleFavourite(id)}
+                onEdit={editWorkspace}
+                onReveal={revealWorkspace}
+                onDelete={confirmDeleteWorkspace}
+                onAdd={openAdd}
+                onOpenFolder={() => void quickAdd()}
+              />
+            ) : app ? (
+              <>
+                {workspaceError && (
+                  // A workspace-owned file that cannot be read (too large, not found, unreadable) has
+                  // no tab to sit in, so its existing message is shown here, in the workspace (R1).
+                  // The same place reports a Save that failed on the file tab in front (R11).
+                  <div className={styles.error} role="alert">
+                    <span>{workspaceError}</span>
+                    <button
+                      onClick={() => {
+                        editor.dismissError();
+                        setFailedOpen(null);
+                      }}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
+                {app.terminals.length === 0 && !onConsole && !onWorkspaceEditor && !browserTabActive && !gitTabActive ? (
+                  <EmptyState
+                    title="This workspace has no terminals."
+                    buttonLabel="Add a terminal"
+                    onClick={() => setEditing({ app: { ...app, terminals: [newTerminal()] }, isNew: false })}
+                  />
+                ) : noTabsOpen ? (
+                  <EmptyState title="No tabs open" buttonLabel="Reopen Console" onClick={reopenConsole} />
+                ) : null}
+                <TabContextMenu
+                  label="Tab actions"
+                  resolveTarget={menuTargetFor}
+                  itemsFor={(target) => tabMenuItems(target, menuContext)}
+                  blankItems={blankTabMenuItems(menuContext)}
+                >
+                  <TabStrip
+                    workspace={app}
+                    selectedTerminalId={L.selectedTerminalId}
+                    stateOf={L.stateOf}
+                    consoleTabId={consoleTabIdNow}
+                    consoleState={consoleAgg}
+                    editors={workspaceEditors}
+                    activeTabId={workspaceTabId}
+                    browserTabId={browserTabOpen ? browserTabId(app.id) : undefined}
+                    gitTabId={gitTabOpen ? gitTabs.tabId(app.id) : undefined}
+                    hiddenTerminalIds={hiddenIdsForApp}
+                    order={workspaceOrder}
+                    onNewTab={() => setChooserOpen(true)}
+                    onCloseEditor={(id) => {
+                      if (editorSelection[app.id] === id) clearEditorSelection(app.id);
+                      void editor.close(id);
                     }}
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              )}
-              {app.terminals.length === 0 && !onConsole && !onWorkspaceEditor && !browserTabActive && !gitTabActive ? (
-                <EmptyState
-                  title="This workspace has no terminals."
-                  buttonLabel="Add a terminal"
-                  onClick={() => setEditing({ app: { ...app, terminals: [newTerminal()] }, isNew: false })}
-                />
-              ) : noTabsOpen ? (
-                <EmptyState title="No tabs open" buttonLabel="Reopen Console" onClick={reopenConsole} />
-              ) : null}
-              <TabContextMenu
-                label="Tab actions"
-                resolveTarget={menuTargetFor}
-                itemsFor={(target) => tabMenuItems(target, menuContext)}
-                blankItems={blankTabMenuItems(menuContext)}
-              >
-                <TabStrip
-                  workspace={app}
-                  selectedTerminalId={L.selectedTerminalId}
-                  stateOf={L.stateOf}
-                  consoleTabId={consoleTabIdNow}
-                  consoleState={consoleAgg}
-                  editors={workspaceEditors}
-                  activeTabId={workspaceTabId}
-                  browserTabId={browserTabOpen ? browserTabId(app.id) : undefined}
-                  gitTabId={gitTabOpen ? gitTabs.tabId(app.id) : undefined}
-                  hiddenTerminalIds={hiddenIdsForApp}
-                  order={workspaceOrder}
-                  onNewTab={() => setChooserOpen(true)}
-                  onCloseEditor={(id) => {
-                    if (editorSelection[app.id] === id) clearEditorSelection(app.id);
-                    void editor.close(id);
-                  }}
-                  onCloseTerminal={(id) => closeWorkspaceTabs([{ kind: "terminal", id }])}
-                  onCloseConsole={() => closeWorkspaceTabs([{ kind: "console", id: consoleId(app.id) }])}
-                  onSelect={selectWorkspaceTab}
-                />
-              </TabContextMenu>
+                    onCloseTerminal={(id) => closeWorkspaceTabs([{ kind: "terminal", id }])}
+                    onCloseConsole={() => closeWorkspaceTabs([{ kind: "console", id: consoleId(app.id) }])}
+                    onSelect={selectWorkspaceTab}
+                  />
+                </TabContextMenu>
+              </>
+            ) : null}
+
+            {/* The stable tab-content wrapper (R7): workspace tab bodies plus the one always-mounted
+                editor stage. A tab switch animates only this wrapper, not the tab strip above it. */}
+            <div
+              ref={tabContentRef}
+              className={`${styles.tabContent} ${
+                (view === "app" && app) || (view === "editor" && stageVisible) ? "" : styles.tabContentIdle
+              }`.trim()}
+            >
               {view === "app" && app && gitTabState.mounted && (
                 <Suspense fallback={null}>
                   <GitTab
@@ -1449,98 +1662,113 @@ export function App() {
                   />
                 </Suspense>
               )}
-              {browserTabActive && (
+              {view === "app" && app && browserTabActive && (
                 <Suspense fallback={null}>
                   <WorkspaceBrowser key={app.id} workspaceId={app.id} active obscured={browserObscured} />
                 </Suspense>
               )}
-              <div
-                className={styles.termWrap}
-                style={onWorkspaceEditor || browserTabActive || gitTabActive ? { display: "none" } : undefined}
-              >
-                <div className={styles.termArea}>
-                  {apps.flatMap((a) => [
-                    ...a.terminals
-                      .filter((t) => L.openedTerminalIds.includes(t.id))
-                      .map((t) => (
+              {view === "app" && app && (
+                <div
+                  className={styles.termWrap}
+                  style={onWorkspaceEditor || browserTabActive || gitTabActive ? { display: "none" } : undefined}
+                >
+                  <div className={styles.termArea}>
+                    {apps.flatMap((a) => [
+                      ...a.terminals
+                        .filter((t) => L.openedTerminalIds.includes(t.id))
+                        .map((t) => (
+                          <TerminalHost
+                            key={t.id}
+                            appId={a.id}
+                            terminalId={t.id}
+                            visible={a.id === app.id && t.id === L.selectedTerminalId}
+                            state={L.stateOf(t.id)}
+                            theme={config.theme}
+                            palette={T.active}
+                            taskName={t.name}
+                            workspaceName={a.name}
+                            onEdit={() => openEdit(a)}
+                            onStart={() => L.actions.start(a.id, t.id)}
+                            onStop={() => L.actions.stop(a.id, t.id)}
+                            onRestart={() => L.actions.restart(a.id, t.id)}
+                            onFirstOutput={() => noteFirstOutput(t.id)}
+                            onStatusBannerShown={() => noteBannerShown(t.id)}
+                          />
+                        )),
+                      ...(L.consoles[a.id] ?? []).map((c) => (
                         <TerminalHost
-                          key={t.id}
+                          key={c.id}
                           appId={a.id}
-                          terminalId={t.id}
-                          visible={a.id === app.id && t.id === L.selectedTerminalId}
-                          state={L.stateOf(t.id)}
+                          terminalId={c.id}
+                          visible={a.id === app.id && L.selectedTerminalId === c.id}
+                          state={L.stateOf(c.id)}
                           theme={config.theme}
                           palette={T.active}
-                          taskName={t.name}
+                          taskName={consoleTitle(c)}
                           workspaceName={a.name}
                           onEdit={() => openEdit(a)}
+                          onStart={() => L.actions.start(a.id, c.id)}
+                          onStop={() => L.actions.stop(a.id, c.id)}
+                          onRestart={() => L.actions.restart(a.id, c.id)}
+                          onFirstOutput={() => noteFirstOutput(c.id)}
+                          onStatusBannerShown={() => noteBannerShown(c.id)}
                         />
                       )),
-                    ...(L.consoles[a.id] ?? []).map((c) => (
-                      <TerminalHost
-                        key={c.id}
-                        appId={a.id}
-                        terminalId={c.id}
-                        visible={a.id === app.id && L.selectedTerminalId === c.id}
-                        state={L.stateOf(c.id)}
-                        theme={config.theme}
-                        palette={T.active}
-                        taskName={consoleTitle(c)}
-                        workspaceName={a.name}
-                        onEdit={() => openEdit(a)}
+                    ])}
+                  </div>
+                  {onConsole && (
+                    <Suspense fallback={<div className={styles.lazyPanel} aria-hidden="true" />}>
+                      <ConsoleNav
+                        consoles={appConsoles}
+                        activeId={selectedTid}
+                        stateOf={L.stateOf}
+                        shells={shellChoices}
+                        notice={consoleNotice[app.id] || null}
+                        onHide={hideConsole}
+                        hideDisabledReason={
+                          app.terminals.length === 0 ? "Only workspace: this workspace has no terminals." : null
+                        }
+                        onSelect={(id) => L.selectConsole(app.id, id)}
+                        onAdd={(shell) => L.addConsole(app.id, shell)}
+                        onClose={(id) => {
+                          const c = appConsoles.find((x) => x.id === id);
+                          if (c) requestCloseConsole(app.id, id, consoleTitle(c));
+                        }}
                       />
-                    )),
-                  ])}
+                    </Suspense>
+                  )}
                 </div>
-                {onConsole && (
-                  <Suspense fallback={<div className={styles.lazyPanel} aria-hidden="true" />}>
-                    <ConsoleNav
-                      consoles={appConsoles}
-                      activeId={selectedTid}
-                      stateOf={L.stateOf}
-                      shells={shellChoices}
-                      notice={consoleNotice[app.id] || null}
-                      onHide={hideConsole}
-                      hideDisabledReason={
-                        app.terminals.length === 0 ? "Only workspace: this workspace has no terminals." : null
-                      }
-                      onSelect={(id) => L.selectConsole(app.id, id)}
-                      onAdd={(shell) => L.addConsole(app.id, shell)}
-                      onClose={(id) => {
-                        const c = appConsoles.find((x) => x.id === id);
-                        if (c) requestCloseConsole(app.id, id, consoleTitle(c));
-                      }}
-                    />
-                  </Suspense>
-                )}
-              </div>
-            </>
-          ) : null}
+              )}
 
-          {/* The one editor instance for every editor tab, workspace or global (R6). It sits after
-              the view chrome and the terminals area (which stays mounted so consoles survive). */}
-          <EditorStage
-            editor={editor}
-            theme={config.theme}
-            palette={T.active}
-            visible={stageVisible}
-            active={stageActive}
-            hasDocs={hasDocs}
-            showActions={!(view === "app" && onWorkspaceEditor)}
-            mode={view === "app" && onWorkspaceEditor && activeEditorTab ? (editorModes[activeEditorTab.id] ?? "raw") : undefined}
-            newDocHome={view === "app" && app ? app.id : null}
-            onNewDoc={(id) => {
-              // A new document started in a workspace is shown and selected in that workspace (R13).
-              if (view === "app" && app) {
-                gitTabs.clear(app.id);
-                setEditorSelection((m) => ({ ...m, [app.id]: id }));
-                touchTab(app.id, id);
-              }
-            }}
-          />
+              {/* The one editor instance for every editor tab, workspace or global (R6). It stays
+                  mounted inside the tab-content wrapper so its per-document state survives. */}
+              <EditorStage
+                editor={editor}
+                theme={config.theme}
+                palette={T.active}
+                visible={stageVisible}
+                active={stageActive}
+                hasDocs={hasDocs}
+                showActions={!(view === "app" && onWorkspaceEditor)}
+                mode={view === "app" && onWorkspaceEditor && activeEditorTab ? (editorModes[activeEditorTab.id] ?? "raw") : undefined}
+                newDocHome={view === "app" && app ? app.id : null}
+                onNewDoc={(id) => {
+                  // A new document started in a workspace is shown and selected in that workspace (R13).
+                  if (view === "app" && app) {
+                    const workspaceId = app.id;
+                    runSwitch({ tabId: id }, () => {
+                      gitTabs.clear(workspaceId);
+                      setEditorSelection((m) => ({ ...m, [workspaceId]: id }));
+                      touchTab(workspaceId, id);
+                    });
+                  }
+                }}
+              />
+            </div>
+          </div>
 
           {editing && (
-            <Suspense fallback={<div className={styles.lazy}>Loading…</div>}>
+            <Suspense fallback={<div className={styles.lazy}>Loading.</div>}>
               <EditPane
                 key={editing.app.id + String(editing.isNew)}
                 initial={editing.app}
@@ -1552,6 +1780,7 @@ export function App() {
               />
             </Suspense>
           )}
+          <WorkspaceSwitchLoader visible={switchLoading} />
         </main>
       </div>
 
@@ -1561,13 +1790,15 @@ export function App() {
             apps={apps}
             stateOf={L.stateOf}
             onSelectTerminal={(appId, terminalId) => {
-              gitTabs.clear(appId);
-              browserSessions.clearBrowserTab(appId);
-              clearEditorSelection(appId);
-              L.selectTerminal(appId, terminalId);
-              touchTab(appId, terminalId);
-              L.touchWorkspace(appId);
-              setView("app");
+              runSwitch({ viewKey: workspaceViewKey(appId), tabId: terminalId }, () => {
+                gitTabs.clear(appId);
+                browserSessions.clearBrowserTab(appId);
+                clearEditorSelection(appId);
+                L.selectTerminal(appId, terminalId);
+                touchTab(appId, terminalId);
+                L.touchWorkspace(appId);
+                setView("app");
+              });
             }}
             onOpenStartMenu={() => setPaletteOpen(true)}
           />
@@ -1622,9 +1853,41 @@ export function App() {
         </Suspense>
       )}
 
+      {settings && (
+        <Suspense fallback={null}>
+          <SettingsDialog
+            initialTab={settings.tab}
+            onClose={() => setSettings(null)}
+            shell={config.shell}
+            shells={shells}
+            onShellChange={(v) => void L.setShell(v)}
+            themeKind={config.theme}
+            onToggleTheme={() => void T.toggleKind()}
+            themes={T.themes}
+            activeThemeId={T.active.id}
+            onSelectTheme={(id) => void T.select(id)}
+            onRemoveTheme={(id) => void T.remove(id)}
+            onImportTheme={T.importText}
+            onFindThemes={() => setFinderOpen(true)}
+            workspaceSwitchAnimation={config.workspaceSwitchAnimation !== false}
+            tabSwitchAnimation={config.tabSwitchAnimation !== false}
+            onWorkspaceSwitchAnimation={(on) => void L.setSwitchAnimations({ workspaceSwitchAnimation: on })}
+            onTabSwitchAnimation={(on) => void L.setSwitchAnimations({ tabSwitchAnimation: on })}
+            version={typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : ""}
+            autoCheck={config.update?.autoCheck ?? true}
+            phase={U.phase}
+            upToDate={U.upToDate}
+            available={U.info?.version ?? null}
+            updateError={U.phase === "idle" && !updateOpen ? U.error : null}
+            onAutoCheck={(v) => void L.setUpdateSettings({ autoCheck: v })}
+            onCheckNow={() => void U.checkNow()}
+          />
+        </Suspense>
+      )}
+
       {finderOpen && (
         <Dialog title="Find themes" actions={[{ label: "Close", onClick: () => setFinderOpen(false) }]}>
-          <Suspense fallback={<div className={styles.lazy}>Loading themes…</div>}>
+          <Suspense fallback={<div className={styles.lazy}>Loading themes.</div>}>
             <ThemeFinder finder={finder} />
           </Suspense>
         </Dialog>
@@ -1746,23 +2009,7 @@ export function App() {
 
       {help && (
         <Suspense fallback={null}>
-          <HelpDialog
-            version={typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : ""}
-            autoCheck={config.update?.autoCheck ?? true}
-            phase={U.phase}
-            upToDate={U.upToDate}
-            available={U.info?.version ?? null}
-            error={U.phase === "idle" && !updateOpen ? U.error : null}
-            onAutoCheck={(v) => void L.setUpdateSettings({ autoCheck: v })}
-            onCheckNow={() => void U.checkNow()}
-            onClose={() => setHelp(false)}
-          />
-        </Suspense>
-      )}
-
-      {hakiriOpen && (
-        <Suspense fallback={null}>
-          <HakiriSettings onClose={() => setHakiriOpen(false)} />
+          <HelpDialog onClose={() => setHelp(false)} />
         </Suspense>
       )}
 

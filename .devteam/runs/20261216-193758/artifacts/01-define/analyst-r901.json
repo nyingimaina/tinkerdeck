@@ -1,0 +1,268 @@
+{
+  "summary": "This is revision 1 of 2 of a larger feature (R1 to R5). Lite Commander (Tinkerdeck) gets right-click context menus on the surfaces that still lack them (code editor, terminal, Home workspace cards, sidebar workspace rows), Copy actions on every git row that has an identifying value, a playful workspace-switch loading indicator that appears after about 150 ms and waits for both the active tab and the git check to be ready, independently toggleable workspace-switch and tab-switch enter/exit animations, and a new zest-tabbed Settings dialog that becomes the single home for all config-backed preferences. The TopBar loses its Shell, Theme, and light/dark controls and gains a Settings button. The work is for the single local Lite Commander user; the menus, loading indication, and animations live in the window, while persisting the two new motion toggles also touches the core configuration. Where the loading indicator and switch animations overlap, animations must never delay readiness, usability, or loading feedback, balancing responsiveness with visual polish.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Window: surfaces in Lite Commander that currently have no right-click menu \u2014 the code editor, the terminal, and workspace rows on the Home screen and in the sidebar \u2014 must open an application context menu on right-click instead of showing the WebView\u0027s default menu. The keyboard menu path (Menu key or Shift\u002BF10) must open the same application menu.",
+      "acceptance": [
+        "Right-clicking in the code editor opens an application context menu rather than the WebView default menu.",
+        "Right-clicking in the terminal opens an application context menu rather than the WebView default menu.",
+        "Right-clicking a workspace card on the Home screen opens an application context menu.",
+        "Right-clicking a workspace row in the sidebar opens an application context menu.",
+        "Pressing the Menu key or Shift\u002BF10 while focused on the editor or terminal opens the same application context menu."
+      ],
+      "rationale": "Users expect right-click to work wherever they work. The editor, terminal, and workspace rows are the main working and navigation surfaces, and showing the raw WebView menu there is inconsistent with the Explorer, Git, and tab-strip menus.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Right-clicking in an editor or terminal area with no selection still opens a context menu with the actions that apply in that state.",
+        "Right-clicking a workspace row opens the same set of workspace actions whether the row is on the Home screen or in the sidebar.",
+        "When several editors or terminals are open, the menu opens for the surface that was right-clicked.",
+        "Right-clicking while a menu from another surface is open closes the previous menu and opens the new one."
+      ],
+      "pitfalls": [
+        "The native WebView context menu must not appear alongside or instead of the application menu on these surfaces.",
+        "Opening the application menu must not alter the editor selection, terminal selection, or which tab is active."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-002",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R2",
+      "text": "Window: each new editor and terminal context menu offers the actions a user expects on that surface and acts on the editor or terminal that was right-clicked. The editor menu offers Cut, Copy, Paste, Select all, Save, Save as, and Reveal in File Explorer. The terminal menu offers Copy, Paste, Select all, Clear, and Start/Stop/Restart of the session according to its current state.",
+      "acceptance": [
+        "The editor context menu exposes Cut, Copy, Paste, Select all, Save, Save as, and Reveal in File Explorer.",
+        "The terminal context menu exposes Copy, Paste, Select all, Clear, and Start, Stop, or Restart according to the session\u0027s current state.",
+        "Chosen actions act on the editor or terminal that was right-clicked.",
+        "Editor Save and Save as behave the same as the existing editor actions, and Reveal in File Explorer is offered when the editor file has a path.",
+        "Terminal Paste and Copy behave the same as the existing terminal copy/paste actions, and Start/Stop/Restart behave the same as the existing tab actions."
+      ],
+      "rationale": "A menu that only repeats browser-level actions is not useful. The reuses the app\u0027s existing editor save/save-as and terminal copy/paste and session-control behaviour, so these menus are genuinely useful in the flow of work.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "With nothing selected, Cut and Copy are hidden or shown disabled rather than failing silently or acting on stale clipboard content.",
+        "When the clipboard has nothing to paste, Paste is hidden or shown disabled rather than failing silently.",
+        "For a file with no path, Save as still works and Reveal in File Explorer is hidden or disabled because there is no folder to reveal.",
+        "Terminal Copy is available only when terminal text is selected; with no selection it is hidden or disabled.",
+        "The terminal session controls shown match the current state: Start when stopped, Stop when running, and Restart where applicable.",
+        "Terminal Clear clears the visible terminal content without stopping the running session.",
+        "When more than one editor or terminal tab is open, an action never affects a different tab than the one right-clicked."
+      ],
+      "pitfalls": [
+        "An action in the menu must not act on the wrong editor or terminal when several are open.",
+        "Terminal Clear must not kill the session, change its configuration, or lose scrollback that the app is required to keep.",
+        "Unavailable actions must not look available and then fail silently."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-002",
+        "USR-003",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "editor context menu",
+          "attribute": "actions",
+          "op": "must",
+          "value": "Cut, Copy, Paste, Select all, Save, Save as, Reveal in File Explorer",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "terminal context menu",
+          "attribute": "actions",
+          "op": "must",
+          "value": "Copy, Paste, Select all, Clear, Start/Stop/Restart",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Window: the context menu for workspace cards on the Home screen and workspace rows in the sidebar offers the workspace-level actions the app already supports: Open, Edit workspace, Start all / Stop all, Add/Remove favourite, Copy path, Reveal in File Explorer, and Delete via the existing confirmation dialog. Both entry points show the same workspace menu.",
+      "acceptance": [
+        "Right-clicking a workspace on the Home screen or in the sidebar shows Open, Edit workspace, Start all / Stop all, Add/Remove favourite, Copy path, Reveal in File Explorer, and Delete.",
+        "Edit workspace opens the same editing pane as the workspace\u0027s pencil button.",
+        "Delete opens the existing workspace deletion confirmation dialog rather than deleting immediately.",
+        "Reveal in File Explorer uses the same reveal action the app already provides for workspaces.",
+        "Favourite shows as Add or Remove according to whether the workspace is currently a favourite.",
+        "Copy path copies the workspace\u0027s path.",
+        "The Home card and sidebar row menus present the same actions with the same wording and behaviour."
+      ],
+      "rationale": "Users manage workspaces from both the Home screen and the sidebar, and every needed action already exists in the app, so the menus can reuse existing behaviour without new backend work.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Start all / Stop all reflects the workspace\u0027s current running state so only the applicable action is offered.",
+        "If the app restricts deleting a workspace (for example a locked or default workspace), the Delete item is hidden or disabled for it.",
+        "Cancelling the Delete confirmation leaves the workspace unchanged.",
+        "A workspace whose folder no longer exists still opens the menu; actions requiring the folder report the existing error behaviour rather than crashing.",
+        "A workspace name or path that is very long does not break menu layout and Copy path copies the full exact path."
+      ],
+      "pitfalls": [
+        "Delete must never bypass the existing confirmation dialog.",
+        "The menu must not diverge between the Home screen cards and the sidebar rows.",
+        "Workspace actions must keep reusing existing behaviour, including confirmation and error handling."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-002",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "workspace context menu",
+          "attribute": "actions",
+          "op": "must",
+          "value": "Open, Edit workspace, Start all / Stop all, Add/Remove favourite, Copy path, Reveal in File Explorer, Delete",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Window: every row in the git views offers a Copy action for its identifying value, placed alongside the existing git actions without changing them: a commit row offers Copy commit hash, a local branch offers Copy branch name, a tag offers Copy tag name (without the display prefix), a changed file offers Copy path including conflicted files, a remote ref in History offers Copy of its ref name, and a remote branch in the branch picker offers Copy of its branch name.",
+      "acceptance": [
+        "Right-clicking a commit row in the git History view offers a Copy commit hash action that copies the commit\u0027s full hash.",
+        "Right-clicking a local branch row in History or in the branch picker offers a Copy branch name action that copies the branch name.",
+        "Right-clicking a tag offers a Copy tag name action that copies the tag name itself, without the display prefix.",
+        "Right-clicking a changed file row offers a Copy path action that copies the file\u0027s path, whether the file is staged, unstaged, or conflicted.",
+        "Right-clicking a remote ref in History or a remote branch in the branch picker offers a Copy action that copies the ref or branch name.",
+        "All existing git context-menu actions remain present and unchanged alongside the Copy items."
+      ],
+      "rationale": "The developer asked for right-clicking in the git tree to let users copy things like the hash, branch name, and tag. Extending Copy to every git row and making remote refs and remote branches right-click targets gives one consistent rule across the git views.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Copying a tag copies the tag name without the \u0027tag: \u0027 prefix shown in the UI.",
+        "Copying an item\u0027s identifier still works when no other git action is applicable to that item.",
+        "Conflicted changed-file rows still offer Copy path even though they offer no other git actions.",
+        "Remote refs in History and remote branches in the branch picker are right-click menu targets just like local branches and tags.",
+        "Copying a commit copies the full hash, not the shortened display hash; the user can see the copied value matches the commit\u0027s full hash."
+      ],
+      "pitfalls": [
+        "The new Copy items must not replace or interfere with the existing git actions on the same context menu.",
+        "Copy must place the item\u0027s actual identifier on the clipboard rather than a display decoration or an unrelated value.",
+        "Clipboard copying stays frontend-only and must not introduce backend clipboard commands."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-003",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "copied commit value",
+          "attribute": "format",
+          "op": "equals",
+          "value": "full commit hash",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "copied tag value",
+          "attribute": "format",
+          "op": "equals",
+          "value": "tag name without display prefix",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "copied workspace or file path",
+          "attribute": "format",
+          "op": "equals",
+          "value": "exact full path",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Window: switching between workspaces shows a playful loading indication so the app does not feel unresponsive, but only after the switch has taken about 150 ms. The indication is hidden as soon as the selected workspace is ready: the active tab is ready and the git check has finished. An editor tab is ready when it has finished loading; an already-mounted terminal or console is ready when shown; a newly opened terminal is ready on its first output after attaching; a stopped, exited, or failed terminal is ready once mounted with its status banner shown. The git check has finished when git info resolves to a repository or to no repository. The loading indication respects prefers-reduced-motion. Its appearance and hiding are governed only by this timing and readiness, never delayed or extended by the workspace-switch animation in R6.",
+      "acceptance": [
+        "Switching to another workspace that takes longer than about 150 ms shows a visible loading indication while the workspace is loading instead of leaving the user without feedback.",
+        "The loading indication includes a playful animation.",
+        "A workspace switch that completes within about 150 ms does not leave or flash a loading indicator on screen.",
+        "The loading indication remains until both the active tab is ready and the git check has finished, then is removed.",
+        "Switching to a workspace whose active tab is an editor waits for the editor to finish loading before hiding the indicator.",
+        "Switching to a workspace whose active tab is a terminal that was already open hides the indicator once the git check has finished, without waiting for terminal output.",
+        "Switching to a workspace whose active tab is a newly opened terminal waits for its first output from attaching before hiding the indicator.",
+        "Switching to a workspace whose active terminal is stopped, exited, or failed hides the indicator once the terminal has mounted and shown its status banner and the git check has finished.",
+        "With prefers-reduced-motion enabled, the indication still appears after about 150 ms with reduced or no decorative motion."
+      ],
+      "rationale": "The developer reported that changing workspaces feels terrible and may be slowed by git, and asked for a loading indicator with a playful animation. Delaying it avoids flashing on quick switches, and waiting for both the active tab and the git check avoids hiding it while the workspace is still incomplete. Keeping animation from controlling its timing ensures the loading feedback stays honest.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The loading indication appears only after the switch has lasted about 150 ms, so an almost-instant switch shows no loading state at all.",
+        "The loading indication must not remain on screen after the active tab is ready and the git check has finished, including when loading completes quickly.",
+        "The loading indication must not prevent the user from using the workspace once it has loaded.",
+        "Switching to a workspace whose active tab is not ready yet, or whose git check is still running, keeps the indicator visible even if the other condition is already met.",
+        "An already-open terminal is ready immediately; if the git check takes longer, the indicator shows for the remaining time until git finishes and then hides.",
+        "Switching from the Home screen to a workspace follows the same rule: the indicator stays until the active tab is ready and the git check has finished.",
+        "If the user switches workspaces again while an earlier 150 ms timer or loading indication is pending, the earlier timer must not later show an indicator for the previous switch.",
+        "For a stopped, exited, or failed terminal, readiness is satisfied by mounting and showing its status banner because it never emits output.",
+        "The workspace-switch animation neither delays the indicator from appearing after about 150 ms nor keeps it on screen after both readiness conditions are met."
+      ],
+      "pitfalls": [
+        "Do not leave the user viewing an empty or unchanged screen with no sign that the workspace switch is in progress.",
+        "Do not show the loading animation indefinitely after the workspace has become usable.",
+        "Do not let the 150 ms delay leave the loading indicator visible after an earlier switch to the workspace has already completed.",
+        "Do not hide the indicator solely on tab readiness or solely on the git check finishing; both must be done.",
+        "Do not let a switch animation delay the loading indicator or keep it visible after the workspace is ready.",
+        "Do not leave timers or listeners running after the switch completes or the workspace changes."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-002",
+        "USR-003",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "workspace-switch loading indicator",
+          "attribute": "delay before appearing",
+          "op": "equals",
+          "value": "150",
+          "unit": "milliseconds",
+          "scope": ""
+        },
+        {
+          "subject": "workspace-switch loading indicator",
+          "attribute": "hide condition",
+          "op": "must",
+          "value": "active tab ready and git check finished",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "workspace-switch loading indicator",
+          "attribute": "reduced motion",
+          "op": "must",
+          "value": "respect prefers-reduced-motion",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

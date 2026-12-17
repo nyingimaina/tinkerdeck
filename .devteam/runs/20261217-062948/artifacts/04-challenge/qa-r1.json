@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "R9",
+      "severity": "advisory",
+      "file": "src/features/settings/SettingsDialog.test.tsx",
+      "line": 192,
+      "evidence": "The test named 'every control has an accessible name and the panels stay usable at the minimum window width' only asserts accessible names on Appearance/Motion controls plus tabindex attributes on two tab buttons, and matches CSS source text (.settings/.panels min-width:0, overflow-y:auto, overflow-x:hidden) with regexes; it never renders at the 900x560 minimum from tauri.conf.json, never exercises userEvent.tab/keyboard activation of the dialog's controls, and never checks Git/Updates control names.",
+      "description": "The keyboard-reachability and minimum-window-width acceptance for the Settings dialog exists as a test but is proven only by CSS-source and attribute checks; a regression that made a control unreachable by keyboard or clipped at 900px without changing those selectors would not be caught. Not blocking because the acceptance line has a test and the current markup is native labelled controls."
+    },
+    {
+      "cites": "R9",
+      "severity": "advisory",
+      "file": "src/App.motionSettings.test.tsx",
+      "line": 630,
+      "evidence": "The close-and-reopen test ('R8/A1/A2: motion toggles are independent, survive closing and reopening...') reopens Settings and asserts only the two Motion checkboxes; no close-and-reopen assertion verifies current Shell, theme, light/dark, Hakiri or Updates values.",
+      "description": "R9 edge 'Closing and reopening the dialog shows the current values of all settings' is proven for the Motion tab only; the other tabs rely on their initial-render tests. Advisory because initial values are already tested for those tabs and the dialog remounts from props on each open."
+    }
+  ],
+  "verifications": []
+}

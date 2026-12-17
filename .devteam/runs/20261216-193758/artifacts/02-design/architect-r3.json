@@ -1,0 +1,263 @@
+{
+  "summary": "Revision 1 adds window-side context menus on the surfaces that lack them (code editor, terminal, Home workspace cards, sidebar workspace rows) using the existing @radix-ui/react-context-menu pattern, extends the existing GitContextMenu item lists with Copy actions via the existing copyText helper, and adds a delayed playful workspace-switch loading status driven by existing editor, terminal and git signals. Everything reuses existing actions and state (EditorSurface save/saveAs, TerminalHost copy/paste and xterm instance, tabMenu's Start/Stop/Restart rules, App's openApp/openEdit/delete confirmation/startAll/stopAll/reveal handlers, useGit's existing poller, and existing CSS tokens). New code is limited to small feature components/modules, their tests, and a few additive props/handles; no Rust, API, permissions, CSP, dependencies or storage fields change. For scale and low cost: each container has one Radix root and no per-row menu/listeners, menu targets are resolved from the DOM only when opened, context-menu content is portalled only while open, the loader uses one 150ms timer cleared on readiness/unmount/switch and a compositor-only CSS animation, and git readiness is keyed per workspace so stale results cannot hide or hang the loader. R6-R9 (animations, Settings dialog) are deliberately not built in this revision.",
+  "impact": {
+    "touches": [
+      "src/App.tsx",
+      "src/features/editor/EditorSurface.tsx",
+      "src/features/editor/CodeSurface.tsx",
+      "src/features/terminals/TerminalHost.tsx",
+      "src/features/terminals/tabMenu.ts",
+      "src/features/home/HomeScreen.tsx",
+      "src/features/apps/Sidebar.tsx",
+      "src/features/apps/SidebarWorkspaces.tsx",
+      "src/features/git/HistoryView.tsx",
+      "src/features/git/BranchMenu.tsx",
+      "src/features/git/ChangesView.tsx",
+      "src/features/git/Git.module.css",
+      "src/state/useGit.ts",
+      "src/state/useGit.test.tsx",
+      "src/features/apps/Sidebar.collapse.test.tsx",
+      "src/features/apps/Sidebar.explorer.test.tsx",
+      "src/features/apps/Sidebar.files.test.tsx",
+      "src/features/apps/Sidebar.resize.test.tsx",
+      "src/features/apps/Sidebar.tabs.test.tsx",
+      "src/features/home/HomeScreen.test.tsx",
+      "src/features/editor/EditorSurface.test.tsx",
+      "src/features/editor/CodeSurface.test.tsx",
+      "src/features/terminals/TerminalHost.completion.test.tsx",
+      "src/features/terminals/TerminalHost.shortcuts.test.tsx",
+      "src/features/terminals/tabMenu.test.ts",
+      "src/features/git/git.test.tsx",
+      "src/features/git/ChangesView.conflict.test.tsx",
+      "src/features/git/ChangesView.generate.test.tsx",
+      "src/features/git/ChangesView.layout.test.tsx",
+      "src/App.test.tsx",
+      "src/App.tabs.test.tsx",
+      "src/App.layout.test.tsx",
+      "src/App.features.test.tsx"
+    ],
+    "reuses": [
+      "@radix-ui/react-context-menu Radix Root/Trigger/Portal/Content pattern used by ExplorerContextMenu, GitContextMenu and TabContextMenu",
+      "copyText from src/features/explorer/clipboard.ts for all new Copy actions (frontend-only clipboard)",
+      "TabContextMenu/GitContextMenu capture-phase target lookup, keyboard Menu/Shift+F10 dispatch and focus-return pattern",
+      "Existing menu styling tokens and CSS module conventions (menu/menuItem/separator styles)",
+      "EditorSurface's existing editor.save/saveAs and activeTab.path; explorerApi.reveal for Reveal in File Explorer",
+      "TerminalHost's existing xterm instance and copy/paste closures; tabMenu.ts Start/Stop/Restart definitions/rules",
+      "App's existing openApp, openEdit (same EditPane as pencil), handleDelete via pendingDelete confirmation dialog, startAll/stopAll, L.toggleFavourite, revealPath and copy path helpers",
+      "useGit's existing info state and usePoller lifecycle (extended with workspace-scoped resolution state)",
+      "Existing Home workspace running/Start-all-Stop-all semantics and existing CSS variables/motion reduced-motion pattern"
+    ],
+    "adds": [
+      "src/features/editor/EditorContextMenu.tsx (+ module CSS, tests): Radix menu for the editor surface",
+      "src/features/terminals/TerminalContextMenu.tsx (+ module CSS, tests): Radix menu for a terminal/console host",
+      "src/features/apps/WorkspaceContextMenu.tsx (+ module CSS, tests): one shared Radix menu for Home cards and sidebar workspace rows",
+      "src/features/apps/workspaceSwitch.ts, useWorkspaceSwitchLoader.ts, WorkspaceSwitchLoader.tsx (+ module CSS, tests): pure readiness helpers, 150ms delayed show/hide hook and playful accessible loader",
+      "Small CodeMirror command bridge in CodeSurface (cut/copy/paste/select all)",
+      "Terminal xterm clear handle and one-shot first-output callback prop on TerminalHost",
+      "Workspace-keyed git checkFinished/resolved state in useGit",
+      "Tests for new menus, git Copy/targets, loader timing/readiness/reduced motion, and updates to existing tests whose expectations change (remote label menu, conflicted file menu)"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App.*.test.tsx",
+    "src/App.test.tsx",
+    "src/state/useGit.ts",
+    "src/state/useGit.test.tsx",
+    "src/features/apps/WorkspaceContextMenu.*",
+    "src/features/apps/WorkspaceSwitchLoader.*",
+    "src/features/apps/useWorkspaceSwitchLoader.*",
+    "src/features/apps/workspaceSwitch.*",
+    "src/features/apps/Sidebar.tsx",
+    "src/features/apps/SidebarWorkspaces.tsx",
+    "src/features/apps/Sidebar*.test.tsx",
+    "src/features/home/HomeScreen.tsx",
+    "src/features/home/HomeScreen.module.css",
+    "src/features/home/HomeScreen.test.tsx",
+    "src/features/editor/EditorContextMenu.*",
+    "src/features/editor/EditorSurface.tsx",
+    "src/features/editor/EditorSurface.module.css",
+    "src/features/editor/EditorSurface.test.tsx",
+    "src/features/editor/CodeSurface.tsx",
+    "src/features/editor/CodeSurface.test.tsx",
+    "src/features/terminals/TerminalContextMenu.*",
+    "src/features/terminals/TerminalHost.tsx",
+    "src/features/terminals/TerminalHost.module.css",
+    "src/features/terminals/TerminalHost*.test.tsx",
+    "src/features/terminals/tabMenu.ts",
+    "src/features/terminals/tabMenu.test.ts",
+    "src/features/git/HistoryView.tsx",
+    "src/features/git/BranchMenu.tsx",
+    "src/features/git/ChangesView.tsx",
+    "src/features/git/Git.module.css",
+    "src/features/git/git.test.tsx",
+    "src/features/git/ChangesView.*.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "EditorContextMenu",
+      "path": "src/features/editor/EditorContextMenu.tsx",
+      "requirements": ["R1", "R2", "A1", "A6"]
+    },
+    {
+      "name": "EditorSurface",
+      "path": "src/features/editor/EditorSurface.tsx",
+      "requirements": ["R1", "R2", "A1", "A6"]
+    },
+    {
+      "name": "CodeSurface command bridge",
+      "path": "src/features/editor/CodeSurface.tsx",
+      "requirements": ["R2", "A1"]
+    },
+    {
+      "name": "TerminalContextMenu",
+      "path": "src/features/terminals/TerminalContextMenu.tsx",
+      "requirements": ["R1", "R2", "A2", "A6"]
+    },
+    {
+      "name": "TerminalHost",
+      "path": "src/features/terminals/TerminalHost.tsx",
+      "requirements": ["R1", "R2", "R5", "A2", "A3", "A6"]
+    },
+    {
+      "name": "Terminal menu model reuse",
+      "path": "src/features/terminals/tabMenu.ts",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "WorkspaceContextMenu",
+      "path": "src/features/apps/WorkspaceContextMenu.tsx",
+      "requirements": ["R1", "R3", "A6"]
+    },
+    {
+      "name": "HomeScreen workspace cards",
+      "path": "src/features/home/HomeScreen.tsx",
+      "requirements": ["R1", "R3"]
+    },
+    {
+      "name": "SidebarWorkspaces rows",
+      "path": "src/features/apps/SidebarWorkspaces.tsx",
+      "requirements": ["R1", "R3"]
+    },
+    {
+      "name": "Sidebar wrapper",
+      "path": "src/features/apps/Sidebar.tsx",
+      "requirements": ["R1", "R3"]
+    },
+    {
+      "name": "HistoryView git menu and remote refs",
+      "path": "src/features/git/HistoryView.tsx",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "BranchMenu git menu and remote branches",
+      "path": "src/features/git/BranchMenu.tsx",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "ChangesView changed files",
+      "path": "src/features/git/ChangesView.tsx",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "Workspace switch readiness model",
+      "path": "src/features/apps/workspaceSwitch.ts",
+      "requirements": ["R5", "A5"]
+    },
+    {
+      "name": "Workspace switch loader hook",
+      "path": "src/features/apps/useWorkspaceSwitchLoader.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "WorkspaceSwitchLoader",
+      "path": "src/features/apps/WorkspaceSwitchLoader.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "Git readiness state",
+      "path": "src/state/useGit.ts",
+      "requirements": ["R5", "A4"]
+    },
+    {
+      "name": "App integration",
+      "path": "src/App.tsx",
+      "requirements": ["R1", "R2", "R3", "R5", "A3", "A4", "A5"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Expose CodeMirror editing commands for the editor menu",
+      "why": "Cut, Copy, Paste and Select all must act on the focused CodeMirror document, which currently keeps its view private inside CodeSurface.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "Copy copies the selected CodeMirror text and Cut copies then deletes the selected range.",
+        "Paste reads the clipboard and replaces the CodeMirror selection without changing the active tab.",
+        "Select all selects the whole CodeMirror document and closing the menu restores focus to the editor."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Expose a terminal clear/select command handle",
+      "why": "The terminal Clear and Select all menu items need the mounted xterm instance, which TerminalHost currently does not expose.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "Clear clears the visible terminal content of the right-clicked terminal without stopping the PTY, changing its configuration or affecting another terminal.",
+        "Select all selects the terminal content and Copy writes the selected text using the existing copy behaviour."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Terminal first-output readiness callback",
+      "why": "The workspace loader must know when a newly opened terminal has attached and received its first output, while a stopped/exited/failed terminal is ready once its status banner is mounted.",
+      "parent": "R5",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "A newly mounted running terminal reports first output once from the attachTerminal callback; the callback is not repeated for every chunk and is ignored after unmount.",
+        "A terminal that produces no output (stopped/exited/failed) never holds the loader once it is mounted with its status banner; an already mounted terminal is ready immediately on a later switch."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Workspace-scoped git check state",
+      "why": "A stale RepoInfo from the previous workspace, or a git check that errors, must not make the loader hide early or stay visible forever.",
+      "parent": "R5",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "On a workspace switch git info is reported as not checked until the check for the new workspace resolves to a repository or no repository.",
+        "Results from an in-flight request for the previous workspace are ignored.",
+        "A poll error marks the check finished (without changing the existing error message) so the loader still closes."
+      ]
+    },
+    {
+      "id": "A5",
+      "title": "Per-switch terminal mount snapshot",
+      "why": "openedTerminalIds updates during a switch, so readiness must remember whether the active terminal was already mounted before the switch or is being opened for the first time.",
+      "parent": "R5",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "An active terminal/console present in openedTerminalIds at switch start is ready immediately once git finishes.",
+        "An active terminal not opened before the switch waits for first output (running/starting) or for its mounted status banner (stopped/exited/failed), even after openedTerminalIds gains its id during the switch."
+      ]
+    },
+    {
+      "id": "A6",
+      "title": "Restore focus after new context menus close",
+      "why": "Keyboard users opening the editor, terminal or workspace menu must return to the surface or row they came from when the menu closes.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "Escape, an outside click or an action closes the new menu and returns focus to the right-clicked/focused editor, terminal or workspace row."
+      ]
+    }
+  ]
+}

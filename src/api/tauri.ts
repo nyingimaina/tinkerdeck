@@ -108,6 +108,11 @@ export const api = {
       skippedVersion: p.skippedVersion ?? null,
       clearSkipped: p.skippedVersion === null ? true : null,
     }),
+  setSwitchAnimations: (p: { workspaceSwitchAnimation?: boolean; tabSwitchAnimation?: boolean }) =>
+    invoke<void>("set_switch_animations", {
+      workspaceSwitchAnimation: p.workspaceSwitchAnimation ?? null,
+      tabSwitchAnimation: p.tabSwitchAnimation ?? null,
+    }),
   setFavourite: (workspaceId: string, favourite: boolean) => invoke<void>("set_favourite", { workspaceId, favourite }),
   touchWorkspace: (workspaceId: string) => invoke<void>("touch_workspace", { workspaceId }),
   pathsExist: (paths: string[]) => invoke<boolean[]>("paths_exist", { paths }),

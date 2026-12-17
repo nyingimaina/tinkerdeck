@@ -1,0 +1,266 @@
+{
+  "summary": "This is revision 2 of 2 of a larger feature (R6 to R9). Lite Commander (Tinkerdeck) gets right-click context menus on the surfaces that still lack them (code editor, terminal, Home workspace cards, sidebar workspace rows), Copy actions on every git row that has an identifying value, a playful workspace-switch loading indicator that appears after about 150 ms and waits for both the active tab and the git check to be ready, independently toggleable workspace-switch and tab-switch enter/exit animations, and a new zest-tabbed Settings dialog that becomes the single home for all config-backed preferences. The TopBar loses its Shell, Theme, and light/dark controls and gains a Settings button. The work is for the single local Lite Commander user; the menus, loading indication, and animations live in the window, while persisting the two new motion toggles also touches the core configuration. Where the loading indicator and switch animations overlap, animations must never delay readiness, usability, or loading feedback, balancing responsiveness with visual polish.",
+  "requirements": [
+    {
+      "id": "R6",
+      "text": "Window: switching from one workspace to another, including opening a workspace from the Home screen, plays an exit animation on the workspace view being left and an entry animation on the workspace view being opened, unless workspace-switch animation has been turned off or the OS prefers reduced motion. The animation never holds up the switch: the incoming workspace is shown and usable as soon as it is ready, even while an exit animation is finishing, and the animation does not delay or extend the loading indicator in R5.",
+      "acceptance": [
+        "Opening a workspace from the Home screen animates the Home screen out and the workspace in.",
+        "Switching between two open workspaces plays an exit animation on the outgoing workspace and an entry animation on the incoming one.",
+        "When workspace-switch animation is turned on, the switch visibly animates instead of replacing the views instantly.",
+        "When workspace-switch animation is turned off, workspace switches happen without any animation.",
+        "When the OS prefers reduced motion, workspace switches happen without animation even if the in-app toggle is on.",
+        "The animation does not delay the incoming workspace from becoming visible and usable, nor delay or extend the workspace-switch loading indicator."
+      ],
+      "rationale": "The developer asked for entry and exit animations when switching workspaces so changing context feels smooth rather than an abrupt swap, with the animation controllable in settings. Keeping animation from delaying readiness balances visual polish with responsiveness and keeps the loading feedback truthful.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The outgoing workspace is no longer visible or interactive once its exit animation finishes.",
+        "The incoming workspace is fully visible and usable once its entry animation finishes.",
+        "Switching workspaces again before the previous animation has finished still ends on the correct workspace with no lingering outgoing view.",
+        "The animation does not change the timing or the loading feedback required by R5: the incoming workspace becomes visible and usable as soon as it is ready even if the exit animation is still finishing, and the loading indicator still appears only after about 150 ms and hides when both readiness conditions are met.",
+        "Turning the animation off does not change when the workspace becomes ready or when the loading indicator appears and hides."
+      ],
+      "pitfalls": [
+        "An exit animation must not leave the previous workspace on screen or block the incoming workspace.",
+        "The animation must not change the agreed behaviour or timing of the workspace-switch loading indicator in R5.",
+        "An exit animation must not make the user wait longer for the incoming workspace to become usable or delay the loading indicator.",
+        "A finished animation must not leave stale views interactive or intercept clicks."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-002",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "workspace-switch animation",
+          "attribute": "default state",
+          "op": "equals",
+          "value": "on",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "workspace-switch animation",
+          "attribute": "reduced motion",
+          "op": "must",
+          "value": "turn off animation when OS prefers reduced motion even if the in-app toggle is on",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Window: switching tabs within a workspace plays an exit animation on the tab content being left and an entry animation on the tab content being opened, unless tab-switch animation has been turned off or the OS prefers reduced motion. The incoming tab content is shown and usable immediately as it becomes ready, with the animation playing alongside rather than delaying it.",
+      "acceptance": [
+        "Selecting a different tab in the workspace tab strip animates the previous tab content out and the new tab content in.",
+        "When tab-switch animation is turned on, the tab content visibly animates instead of swapping instantly.",
+        "When tab-switch animation is turned off, tab switches happen without any animation.",
+        "When the OS prefers reduced motion, tab switches happen without animation even if the in-app toggle is on."
+      ],
+      "rationale": "The developer asked for entry and exit animations when switching tabs so moving between a workspace\u0027s tabs feels continuous, with the animation controllable in settings. The incoming tab remains as responsive as before the animation was added.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Rapidly switching tabs leaves only the finally selected tab on screen and interactive once the animation finishes.",
+        "Switching tabs does not re-trigger a tab\u0027s loading state or change whether its content is considered ready, and does not delay the incoming tab becoming usable.",
+        "The animation plays for all workspace tab types, including editor, terminal, console, and git views.",
+        "Switching to the already-selected tab does not play a switch animation."
+      ],
+      "pitfalls": [
+        "An exit animation must not keep the old tab\u0027s content visible or interactive after it finishes.",
+        "The animation must not alter how the editor, terminal, or git views behave or make them feel delayed.",
+        "A finished animation must not leave stale tab content mounted and interactive."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-002",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "tab-switch animation",
+          "attribute": "default state",
+          "op": "equals",
+          "value": "on",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tab-switch animation",
+          "attribute": "reduced motion",
+          "op": "must",
+          "value": "turn off animation when OS prefers reduced motion even if the in-app toggle is on",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Window and core: Settings provide two separate on/off controls, one for workspace-switch animation and one for tab-switch animation, so each can be turned on or off independently. Both default to on and persist across app restarts; each change takes effect on the next switch without restarting the app. The OS reduced-motion preference still turns animations off when an in-app toggle is on.",
+      "acceptance": [
+        "Settings shows one control to turn workspace-switch animation on or off and a separate control to turn tab-switch animation on or off.",
+        "Turning workspace-switch animation off stops workspace switches from animating while tab switches still animate.",
+        "Turning tab-switch animation off stops tab switches from animating while workspace switches still animate.",
+        "With both turned off, both workspace switches and tab switches happen without animation.",
+        "Both toggles are on by default, and their values persist after closing and reopening the app.",
+        "Changing a toggle takes effect on the next switch without restarting the app."
+      ],
+      "rationale": "The developer asked for each animation to be individually toggleable so users can keep the motion they want and disable the rest. Persisting the two flags lets the choice survive a restart.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Turning one animation off does not change the on/off state or behaviour of the other.",
+        "Both animations are on by default until the user turns either off.",
+        "A saved preference survives an app restart and is reflected in the Settings controls when reopened.",
+        "If a saved preference cannot be written, the failed save is reported and does not silently report success or corrupt existing configuration.",
+        "Turning both animations off does not remove the loading indicator required by R5."
+      ],
+      "pitfalls": [
+        "A single shared toggle that disables both animations does not satisfy the request.",
+        "Turning the animations off must not remove the loading indication or any other feedback required by R5.",
+        "The persisted config must stay compatible with existing configuration files that do not contain the new fields."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-003",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "animation toggles",
+          "attribute": "count",
+          "op": "equals",
+          "value": "2",
+          "unit": "controls",
+          "scope": ""
+        },
+        {
+          "subject": "workspace-switch animation",
+          "attribute": "default state",
+          "op": "equals",
+          "value": "on",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "tab-switch animation",
+          "attribute": "default state",
+          "op": "equals",
+          "value": "on",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "animation toggles",
+          "attribute": "persistence",
+          "op": "must",
+          "value": "persist across app restarts in config",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Window: a new Settings dialog with tabs built using zest tabs becomes the single home for all config-backed application configuration. It contains four tabs: Appearance (shell selection; theme picker with select, import, find or remove imported themes; light/dark toggle), Motion (the two animation toggles from R8), Git (the Hakiri settings currently in their own dialog), and Updates (auto-check and Check now, currently only reachable from Help). The TopBar\u0027s Shell, Theme, and light/dark controls are removed and replaced by a Settings button that opens the dialog. The Utilities menu gets a Settings entry; its Hakiri settings item and the command palette\u0027s Hakiri settings action open the new dialog. Previously separate access points are redirected to the new dialog or removed so configuration is not duplicated, and changes take effect without restarting.",
+      "acceptance": [
+        "A new settings dialog is available with tabs built using zest tabs.",
+        "The dialog contains tabs for Appearance, Motion, Git, and Updates.",
+        "Appearance tab provides the shell selection, theme picker (select, import, find or remove imported), and light/dark toggle.",
+        "Motion tab provides the workspace-switch animation toggle and the tab-switch animation toggle.",
+        "Git tab provides the Hakiri settings that were previously in their own dialog.",
+        "Updates tab provides auto-check and Check now, which were previously only available inside Help.",
+        "The TopBar no longer shows Shell, Theme, or light/dark controls and instead shows a Settings button that opens the new settings dialog.",
+        "The Utilities menu includes a Settings entry that opens the new settings dialog, and its Hakiri settings item and the command palette\u0027s Hakiri settings action open the new dialog rather than a separate Hakiri dialog.",
+        "Configuration is no longer duplicated in the previous locations (top-bar appearance controls, the separate Hakiri dialog, Utilities menu, command palette, and Help), and those access points open the new settings dialog or are removed in favour of it.",
+        "Changing a setting in the dialog takes effect without restarting the app.",
+        "Existing theme select/import/find/remove, Hakiri, and update settings keep their existing behaviour after moving into the tabs."
+      ],
+      "rationale": "The developer asked for one settings dialog with zest tabs absorbing all config-backed preferences, replacing the scattered TopBar appearance group and separate Hakiri and Help update locations, so every setting lives in one predictable place.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Previously separate settings access points (Utilities menu, command palette, Help) do not leave a second copy of the same control in the app; they open the new dialog or are removed.",
+        "The two animation toggles keep their independent on/off behaviour after moving into the Motion tab.",
+        "Theme import, find, and remove imported actions previously offered by the theme picker popup remain available from the Appearance tab.",
+        "Opening the settings dialog and switching between tabs does not lose unsaved or just-changed settings.",
+        "Closing and reopening the dialog shows the current values of all settings.",
+        "The TopBar\u0027s former appearance controls do not remain visible alongside the new Settings button.",
+        "The dialog remains usable at the app\u0027s minimum window width, with controls reachable and labelled."
+      ],
+      "pitfalls": [
+        "Settings must not end up split between the new dialog and their old locations.",
+        "The TopBar must not keep a second copy of Shell, Theme, or light/dark controls outside the dialog, and existing TopBar tests asserting they live there must be updated rather than left stale.",
+        "Replacing the Hakiri dialog and the Update settings block must not change how those settings behave.",
+        "The migration must not break existing entry points (Utilities menu, command palette, Help) or leave them opening removed dialogs."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-002",
+        "USR-003",
+        "USR-004",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "settings dialog",
+          "attribute": "tab count",
+          "op": "equals",
+          "value": "4",
+          "unit": "tabs",
+          "scope": ""
+        },
+        {
+          "subject": "settings dialog",
+          "attribute": "tab names",
+          "op": "must",
+          "value": "Appearance, Motion, Git, Updates",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "TopBar appearance controls",
+          "attribute": "presence",
+          "op": "must-not",
+          "value": "Shell select, Theme picker, light/dark toggle",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "TopBar Settings button",
+          "attribute": "behaviour",
+          "op": "must",
+          "value": "open the new Settings dialog",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "settings changes",
+          "attribute": "effect",
+          "op": "must",
+          "value": "take effect without restarting the app",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

@@ -1,8 +1,5 @@
 import type { ReactNode } from "react";
-import type { ShellInfo } from "../../api/tauri";
 import { appButton, type AppDef, type TermState } from "../../state/model";
-import type { Theme } from "../../themes/types";
-import { ThemePicker } from "../themes/ThemePicker";
 import { UtilitiesMenu } from "./UtilitiesMenu";
 import styles from "./TopBar.module.css";
 
@@ -20,17 +17,8 @@ interface Props {
   onGit?: () => void;
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
-  shell: string;
-  shells: ShellInfo[];
-  onShellChange: (id: string) => void;
-  themeKind: "light" | "dark";
-  onToggleTheme: () => void;
-  themes: Theme[];
-  activeThemeId: string;
-  onSelectTheme: (id: string) => void;
-  onRemoveTheme: (id: string) => void;
-  onImportTheme: (text: string, fileName: string) => Promise<string | null>;
-  onFindThemes: () => void;
+  /** Opens the Settings dialog (R9). */
+  onSettings: () => void;
   onAddWorkspace: () => void;
   addDisabled?: boolean;
   editorActive: boolean;
@@ -45,9 +33,10 @@ interface Props {
 }
 
 /**
- * The window's top bar. Controls live in four named groups: Brand (identity and the
- * sidebar toggle), Appearance (Shell, Theme, light/dark), Create (+ Workspace) and Utilities
- * (the advanced Editor, Updates, Refresh and Help commands behind one menu).
+ * The window's top bar. Controls live in named groups: Brand (identity and the sidebar toggle),
+ * Workspace (Start/Stop all, Edit, Git), Tab actions, Settings (one button opening the Settings
+ * dialog for Shell, Theme, light/dark, Motion, Git and Updates), Create (+ Workspace) and Utilities
+ * (the advanced Editor, Updates, Refresh, Settings, Hakiri and Help commands behind one menu).
  */
 export function TopBar({
   workspace,
@@ -59,17 +48,7 @@ export function TopBar({
   onGit,
   sidebarCollapsed,
   onToggleSidebar,
-  shell,
-  shells,
-  onShellChange,
-  themeKind,
-  onToggleTheme,
-  themes,
-  activeThemeId,
-  onSelectTheme,
-  onRemoveTheme,
-  onImportTheme,
-  onFindThemes,
+  onSettings,
   onAddWorkspace,
   addDisabled,
   editorActive,
@@ -81,7 +60,6 @@ export function TopBar({
   onHakiri,
   onHelp,
 }: Props) {
-  const shellKnown = shells.length === 0 || shells.some((s) => s.id === shell);
   const workspaceMode = workspace ? appButton(workspaceStates) : "start";
   const workspaceDisabled = !!workspace && workspace.terminals.length === 0;
 
@@ -136,28 +114,9 @@ export function TopBar({
 
       <span className={styles.spacer} />
 
-      <div className={styles.group} role="group" aria-label="Appearance">
-        <label className={styles.shellPick}>
-          <span>Shell</span>
-          <select value={shell} onChange={(e) => onShellChange(e.target.value)}>
-            {!shellKnown && <option value={shell}>{shell} (not found)</option>}
-            {(shells.length > 0 ? shells : [{ id: shell, name: shell, path: "" }]).map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <ThemePicker
-          themes={themes}
-          activeId={activeThemeId}
-          onSelect={onSelectTheme}
-          onRemove={onRemoveTheme}
-          onImportText={onImportTheme}
-          onFind={onFindThemes}
-        />
-        <button onClick={onToggleTheme} aria-label="Toggle theme" title="Toggle light and dark (Ctrl+Alt+T)">
-          {themeKind === "dark" ? "☀" : "☾"}
+      <div className={styles.group} role="group" aria-label="Settings">
+        <button onClick={onSettings} aria-label="Settings" title="Settings">
+          <span aria-hidden="true">⚙</span> Settings
         </button>
       </div>
 
@@ -174,6 +133,7 @@ export function TopBar({
         updatesBusy={updatesBusy}
         updateAvailable={updateAvailable ?? null}
         onRefresh={onRefresh}
+        onSettings={onSettings}
         onHakiri={onHakiri}
         onHelp={onHelp}
       />

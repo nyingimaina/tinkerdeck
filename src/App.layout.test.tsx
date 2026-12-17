@@ -304,8 +304,9 @@ describe("Palette and remembered layout", () => {
     await userEvent.click(screen.getByRole("button", { name: /Switch branch, current main/ }));
     expect(await screen.findByRole("dialog", { name: "Switch branch" })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Theme" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Find more themes…" }));
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const settings = await screen.findByRole("dialog", { name: "Settings" }, { timeout: 5000 });
+    await userEvent.click(within(settings).getByRole("button", { name: /Find more themes/ }));
     expect(await screen.findByRole("dialog", { name: "Find themes" }, { timeout: 5000 })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Edit Qonsol" }));
@@ -325,6 +326,7 @@ describe("Palette and remembered layout", () => {
     await openApp();
 
     expect(screen.queryByRole("dialog", { name: "Switch branch" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
     expect(screen.queryByRole("dialog", { name: "Find themes" })).toBeNull();
     expect(screen.queryByRole("dialog", { name: "Help" })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Edit workspace" })).toBeNull();

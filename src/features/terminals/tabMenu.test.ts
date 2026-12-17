@@ -4,6 +4,7 @@ import {
   SHARED_TAB_MENU_ITEMS,
   blankTabMenuItems,
   tabMenuItems,
+  terminalSessionMenuItems,
   type TabEditorInfo,
   type TabMenuActions,
   type TabMenuContext,
@@ -241,5 +242,43 @@ describe("blankTabMenuItems: the blank-strip menu (R7)", () => {
   it("R7: the blank menu ignores a console present, so Reopen Console still selects the Console", () => {
     const items = blankTabMenuItems(ctx({ consolePresent: true }));
     expect(items.find((i) => i.id === "reopenConsole")?.disabled).toBe(false);
+  });
+});
+
+describe("terminalSessionMenuItems (R2)", () => {
+  it("R2: reuses the terminal Start/Stop/Restart rules for a single terminal surface", () => {
+    const start = vi.fn();
+    const stop = vi.fn();
+    const restart = vi.fn();
+    const stoppedItems = terminalSessionMenuItems(stopped, { start, stop, restart });
+    expect(stoppedItems.map((i) => i.label)).toEqual(["Start", "Stop", "Restart"]);
+    expect(stoppedItems.find((i) => i.id === "start")?.disabled).toBe(false);
+    expect(stoppedItems.find((i) => i.id === "stop")?.disabled).toBe(true);
+    expect(stoppedItems.find((i) => i.id === "restart")?.disabled).toBe(false);
+    stoppedItems.find((i) => i.id === "start")?.onSelect();
+    expect(start).toHaveBeenCalledTimes(1);
+
+    const runningItems = terminalSessionMenuItems(running, { start, stop, restart });
+    expect(runningItems.find((i) => i.id === "start")?.disabled).toBe(true);
+    expect(runningItems.find((i) => i.id === "stop")?.disabled).toBe(false);
+    runningItems.find((i) => i.id === "stop")?.onSelect();
+    runningItems.find((i) => i.id === "restart")?.onSelect();
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(restart).toHaveBeenCalledTimes(1);
+
+    for (const state of [{ kind: "starting" }, { kind: "stopping" }] as TermState[]) {
+      const items = terminalSessionMenuItems(state, { start, stop, restart });
+      expect(items.find((i) => i.id === "start")?.disabled).toBe(true);
+      expect(items.find((i) => i.id === "stop")?.disabled).toBe(true);
+      expect(items.find((i) => i.id === "restart")).toBeUndefined();
+    }
+  });
+
+  it("R2: session actions without a callback are disabled instead of looking available", () => {
+    const items = terminalSessionMenuItems(stopped, {});
+    for (const item of items) {
+      expect(item.disabled).toBe(true);
+      item.onSelect();
+    }
   });
 });

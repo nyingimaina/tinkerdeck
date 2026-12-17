@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { describe, expect, it, vi } from "vitest";
-import CodeSurface from "./CodeSurface";
+import CodeSurface, { type EditorCommandBridge } from "./CodeSurface";
 
 // jsdom has no layout, so CodeMirror's measuring pass needs these Range methods to exist.
 const emptyRect = () =>
@@ -102,5 +102,157 @@ describe("CodeSurface per-document state (R6, A4)", () => {
     await waitFor(() => expect(v.state.doc.toString()).toBe("beta"));
     expect(v.state.selection.main.head).toBe(0);
     expect(v.state.doc.toString()).not.toContain("!");
+  });
+});
+
+describe("CodeSurface command bridge (A1, R2)", () => {
+  const mount = async (value = "alpha") => {
+    const commands: { current: EditorCommandBridge | null } = { current: null };
+    render(
+      <CodeSurface
+        docId="a"
+        value={value}
+        filename="a.txt"
+        dark={false}
+        liveIds={["a"]}
+        onChange={vi.fn()}
+        onSave={vi.fn()}
+        commandsRef={commands}
+      />,
+    );
+    const v = await mountedView();
+    await waitFor(() => expect(commands.current).not.toBeNull());
+    return { v, commands: commands as { current: EditorCommandBridge } };
+  };
+
+  const clipboard = (over: { writeText?: ReturnType<typeof vi.fn>; readText?: ReturnType<typeof vi.fn> } = {}) => {
+    const writeText = over.writeText ?? vi.fn(async () => {});
+    const readText = over.readText ?? vi.fn(async () => "XY");
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText, readText },
+    });
+    return { writeText, readText };
+  };
+
+  it("A1/R2: select all selects the whole document, Copy copies the selection and Cut copies then deletes it", async () => {
+    const { v, commands } = await mount();
+    const { writeText } = clipboard();
+
+    expect(commands.current.hasSelection()).toBe(false);
+    act(() => commands.current.selectAll());
+    expect(v.state.selection.main.from).toBe(0);
+    expect(v.state.selection.main.to).toBe(5);
+    expect(commands.current.hasSelection()).toBe(true);
+
+    await act(async () => {
+      await commands.current.copy();
+    });
+    expect(writeText).toHaveBeenLastCalledWith("alpha");
+    expect(v.state.doc.toString()).toBe("alpha");
+
+    act(() => {
+      v.dispatch({ selection: { anchor: 0, head: 2 } });
+    });
+    await act(async () => {
+      await commands.current.cut();
+    });
+    expect(writeText).toHaveBeenLastCalledWith("al");
+    expect(v.state.doc.toString()).toBe("pha");
+    expect(commands.current.hasSelection()).toBe(false);
+  });
+
+  it("A1/R2: paste reads the clipboard and replaces the current selection", async () => {
+    const { v, commands } = await mount();
+    clipboard({ readText: vi.fn(async () => "XY") });
+    act(() => {
+      v.dispatch({ selection: { anchor: 1, head: 3 } });
+    });
+    await act(async () => {
+      await commands.current.paste();
+    });
+    expect(v.state.doc.toString()).toBe("aXYha");
+    expect(commands.current.hasSelection()).toBe(false);
+  });
+
+  it("A1/R2: with no selection Cut and Copy do nothing and a failed paste leaves the document alone", async () => {
+    const { v, commands } = await mount();
+    const { writeText } = clipboard({ readText: vi.fn(async () => Promise.reject(new Error("nope"))) });
+
+    await act(async () => {
+      await commands.current.copy();
+      await commands.current.cut();
+      await commands.current.paste();
+    });
+    expect(writeText).not.toHaveBeenCalled();
+    expect(v.state.doc.toString()).toBe("alpha");
+  });
+
+  it("A1: focus puts keyboard focus back in the CodeMirror document", async () => {
+    const { v, commands } = await mount();
+    act(() => commands.current.focus());
+    await waitFor(() => expect(v.hasFocus).toBe(true));
+  });
+
+  it("A1/R2: cut leaves the document unchanged when the clipboard write fails", async () => {
+    const { v, commands } = await mount();
+    clipboard({ writeText: vi.fn(async () => Promise.reject(new Error("denied"))) });
+    act(() => commands.current.selectAll());
+    await act(async () => {
+      await commands.current.cut();
+    });
+    expect(v.state.doc.toString()).toBe("alpha");
+  });
+
+  it("R2: Cut, Copy, Paste and Select all ignore a different document than the one requested", async () => {
+    const commands: { current: EditorCommandBridge | null } = { current: null };
+    const { rerender } = render(
+      <CodeSurface
+        docId="a"
+        value="alpha"
+        filename="a.txt"
+        dark={false}
+        liveIds={["a", "b"]}
+        onChange={vi.fn()}
+        onSave={vi.fn()}
+        commandsRef={commands}
+      />,
+    );
+    const v = await mountedView();
+    await waitFor(() => expect(commands.current).not.toBeNull());
+    const { writeText, readText } = clipboard({ readText: vi.fn(async () => "XY") });
+
+    rerender(
+      <CodeSurface
+        docId="b"
+        value="beta"
+        filename="b.txt"
+        dark={false}
+        liveIds={["a", "b"]}
+        onChange={vi.fn()}
+        onSave={vi.fn()}
+        commandsRef={commands}
+      />,
+    );
+    await waitFor(() => expect(v.state.doc.toString()).toBe("beta"));
+    act(() => {
+      v.dispatch({ selection: { anchor: 1, head: 3 } });
+    });
+
+    await act(async () => {
+      commands.current?.selectAll("a");
+      await commands.current?.copy("a");
+      await commands.current?.cut("a");
+      await commands.current?.paste("a");
+    });
+    expect(v.state.doc.toString()).toBe("beta");
+    expect(v.state.selection.main.from).toBe(1);
+    expect(v.state.selection.main.to).toBe(3);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(readText).not.toHaveBeenCalled();
+
+    act(() => commands.current?.selectAll("b"));
+    expect(v.state.selection.main.from).toBe(0);
+    expect(v.state.selection.main.to).toBe(4);
   });
 });

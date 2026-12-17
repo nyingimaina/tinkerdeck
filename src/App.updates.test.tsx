@@ -14,7 +14,7 @@ vi.mock("./api/tauri", () => {
   const names = [
     "saveWorkspaces", "setTheme", "setShell", "setLastRunning", "ackConfig", "startTerminal", "stopTerminal", "restartTerminal",
     "startAll", "stopAll", "writeInput", "resize", "openConfigFolder", "quitApp", "touchWorkspace", "setFavourite", "setUpdateSettings",
-    "downloadUpdate", "applyUpdate",
+    "downloadUpdate", "applyUpdate", "setSwitchAnimations",
   ];
   for (const n of names) h.api[n] = vi.fn(async () => undefined);
   for (const n of ["detectWorkspace", "suggestCommands", "listSubfolders", "dockerContainers", "listShells"]) h.api[n] = vi.fn(async () => []);
@@ -51,6 +51,14 @@ import { App } from "./App";
 async function openHelp() {
   await userEvent.click(screen.getByRole("button", { name: "Utilities" }));
   await userEvent.click(screen.getByRole("menuitem", { name: "Help" }));
+}
+
+/** Update settings moved from Help into the Settings dialog's Updates tab (R9). */
+async function openUpdatesSettings() {
+  await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+  const dlg = await screen.findByRole("dialog", { name: "Settings" }, { timeout: 5000 });
+  await userEvent.click(within(dlg).getByRole("tab", { name: "Updates" }));
+  return dlg;
 }
 
 const T = (id: string, name: string) => ({ id, name, cwd: ".", command: "", env: {} });
@@ -165,11 +173,10 @@ describe("self-update in the app", () => {
     expect(h.api.checkUpdate).not.toHaveBeenCalled();
   });
 
-  it("Help shows the version, a Check now button and the automatic switch", async () => {
+  it("R9: the Settings Updates tab shows the version, a Check now button and the automatic switch", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openHelp();
-    const dlg = await screen.findByRole("dialog", { name: "Help" }, { timeout: 5000 });
+    const dlg = await openUpdatesSettings();
     expect(within(dlg).getByText(/^Version \d+\.\d+\.\d+/)).toBeInTheDocument();
     await userEvent.click(within(dlg).getByRole("button", { name: "Check now" }));
     await waitFor(() => expect(h.api.checkUpdate).toHaveBeenCalledWith(true));
@@ -178,28 +185,36 @@ describe("self-update in the app", () => {
     expect(h.api.setUpdateSettings).toHaveBeenCalledWith({ autoCheck: false });
   });
 
-  it("a manual check that fails says so in plain words", async () => {
+  it("R9: a manual check that fails says so in plain words in the Updates tab", async () => {
     h.api.checkUpdate.mockImplementation(async (force: boolean) => {
       if (force) throw new Error("Could not reach the update server.");
       return null;
     });
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openHelp();
-    const dlg = await screen.findByRole("dialog", { name: "Help" }, { timeout: 5000 });
+    const dlg = await openUpdatesSettings();
     await userEvent.click(within(dlg).getByRole("button", { name: "Check now" }));
     expect(await within(dlg).findByText("Could not reach the update server.")).toBeInTheDocument();
   });
 
-  it("a manual check that finds an update brings the banner up", async () => {
+  it("R9: a manual check that finds an update brings the banner up after the dialog closes", async () => {
     h.api.checkUpdate.mockImplementation(async (force: boolean) => (force ? info : null));
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openHelp();
-    const dlg = await screen.findByRole("dialog", { name: "Help" }, { timeout: 5000 });
+    const dlg = await openUpdatesSettings();
     await userEvent.click(within(dlg).getByRole("button", { name: "Check now" }));
     expect(await within(dlg).findByText("Version 1.3.0 is available.")).toBeInTheDocument();
     await userEvent.click(within(dlg).getByRole("button", { name: "Close" }));
     expect(await screen.findByText(/is available\./)).toBeInTheDocument();
+  });
+
+  it("R9: Help keeps its guidance but no longer carries a duplicate copy of the update settings", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await openHelp();
+    const dlg = await screen.findByRole("dialog", { name: "Help" }, { timeout: 5000 });
+    expect(within(dlg).queryByRole("button", { name: "Check now" })).toBeNull();
+    expect(within(dlg).queryByLabelText(/Check for updates automatically/)).toBeNull();
+    expect(within(dlg).queryByText(/^Version \d+\.\d+\.\d+/)).toBeNull();
   });
 });

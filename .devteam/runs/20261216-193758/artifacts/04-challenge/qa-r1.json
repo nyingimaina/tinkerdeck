@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/features/editor/EditorSurface.tsx",
+      "line": 94,
+      "evidence": "menuActions.cut/copy/paste/selectAll (lines 94-97) call commandsRef.current without checking the captured menuTarget id, while CodeSurface's single bridge (src/features/editor/CodeSurface.tsx:189-203) acts on whichever docId is currently mounted. The only test for this edge case (src/features/editor/EditorSurface.test.tsx:366) rerenders with another active tab and asserts only that Save targets the captured id; it never exercises Cut/Copy/Paste/Select all, and its CodeSurface mock cannot observe document targeting.",
+      "description": "R2 edge case 'When more than one editor or terminal tab is open, an action never affects a different tab than the one right-clicked' is not met or proven for Cut, Copy, Paste and Select all: if another tab becomes active while the menu is open, those four actions act on the newly active document instead of the right-clicked one. Save/SaveAs/Reveal use the captured target and are correct; bind the four bridge actions to the captured tab (or guard them with the captured id) and add a real-CodeMirror assertion for each."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src/App.workspaceMenus.characterization.test.tsx",
+      "line": 461,
+      "evidence": "The fastest-switch coverage is 2-3 switches (App.workspaceMenus.characterization.test.tsx:461 and useWorkspaceSwitchLoader.test.tsx:43); no test performs the non-functional reliability scenario 'Rapidly switch workspaces twenty times; only the final selected workspace is shown and no stale indicator or timer remains'.",
+      "description": "Add a loop-based test that switches workspaces twenty times with fake timers and asserts only the final workspace is displayed, no loader is visible and no timer remains."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/home/HomeScreen.tsx",
+      "line": 108,
+      "evidence": "HomeScreen's WorkspaceContextMenu receives no canDelete prop (HomeScreen.tsx:108-120), Sidebar exposes canDelete (Sidebar.tsx:51,229), and App.tsx passes canDelete to neither entry point (App.tsx:1464-1493, 1506-1521). The restricted-delete test only exercises WorkspaceContextMenu directly.",
+      "description": "The shared component supports a delete restriction, but the runtime wiring has no way to pass one to the Home card menu (or from App to either menu), so a future app-level delete restriction would apply to sidebar rows only at best. Pass canDelete through App to both HomeScreen and Sidebar, and have HomeScreen forward it."
+    }
+  ],
+  "verifications": []
+}

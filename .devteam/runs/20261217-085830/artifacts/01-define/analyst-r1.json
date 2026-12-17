@@ -1,0 +1,96 @@
+{
+  "summary": "This is a verification-only request: prove the state of Tinkerdeck as it already stands (version 3.4.0 in package.json, src-tauri/Cargo.toml and src-tauri/tauri.conf.json at the start of the run) without changing the application. There is no new feature to build; the existing checks and test suites for the Rust core and the React/TypeScript window are run against the unmodified code and every result is reported truthfully, including any failure. No application file may differ from how the run started.",
+  "roles": [
+    "Project maintainer: runs the verification to learn whether the app as it stands passes its checks",
+    "End user of Tinkerdeck: sees the existing app behaviour unchanged"
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Verification leaves every application file exactly as it was: no source, configuration, test, dependency, script or installer file is edited, added, removed or reverted during the run. Window and core.",
+      "rationale": "The request is to check the app as it is; changing anything, even to make a check pass, would make the verification meaningless and hide the app's true state.",
+      "acceptance": [
+        "Comparing the project's files before and after the run shows no tracked application file changed",
+        "A failing check is reported as failed and the code that caused it is not edited",
+        "Temporary output produced while running checks does not remain as a project change"
+      ],
+      "edgeCases": [
+        "If a check or build tool creates a file inside the project while running, that file is treated as leftover output, not as an intended change, and must not remain afterwards",
+        "If the user has uncommitted local work before verification starts, that work is preserved untouched",
+        "If verification is run twice in a row, the second run still changes nothing in the project"
+      ],
+      "pitfalls": [
+        "Must not 'fix' a failing check by editing code, tests, configuration, dependency versions or the application version",
+        "Must not revert or overwrite uncommitted user work to get a clean diff",
+        "Must not report a result from an earlier run as if it were produced against the current code"
+      ],
+      "rules": [],
+      "facts": [
+        { "subject": "application files", "attribute": "change during verification", "op": "must-not", "value": "any edit, addition, removal or revert of app files", "unit": "", "scope": "window and core" }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Verification runs the project's existing automated checks for the window and the core against the unmodified code and reports the outcome of each one as it actually happened: passed or failed, with the captured output for a failure. Window and core.",
+      "rationale": "A verification is only useful if its report matches reality; a failure the maintainer accepts must be visible as a failure, not hidden or softened.",
+      "acceptance": [
+        "Each check that is run shows a passed or failed outcome and, when it failed, shows the reason it failed",
+        "A check that is not run, crashes or times out is shown as not passed, never as passed",
+        "A check that fails on the unmodified code is reported as failed even when the maintainer has accepted that failure as a known issue"
+      ],
+      "edgeCases": [
+        "A check that crashes or times out is reported as failed with its error output, not silently skipped",
+        "An accepted failure is still visibly labelled failed (or accepted), so it is not mistaken for a pass",
+        "When the code has changed since an earlier verification run, the earlier pass is not reused for the changed files"
+      ],
+      "pitfalls": [
+        "Must not show an accepted failure as a green result",
+        "Must not reuse a cached result for code that has since changed",
+        "Must not skip a failing suite (for example the pre-existing core or window tests) and call the verification passed"
+      ],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "outOfScope": [
+    "Fixing any failing check or test",
+    "Adding, removing or changing any application behaviour",
+    "Updating dependencies, versions or configuration",
+    "Committing or pushing changes",
+    "Building or publishing a release or installer"
+  ],
+  "nonFunctional": [
+    {
+      "area": "reliability",
+      "statement": "Verification is read-only with respect to the application and produces the same pass/fail result when repeated on unchanged code (apart from timing and external-service checks).",
+      "acceptance": "Running verification twice on the same unchanged code produces identical pass/fail outcomes for every deterministic check and leaves the project files identical both times."
+    }
+  ],
+  "risks": [
+    "A pre-existing or environment-related failing check may tempt someone to edit code or configuration to make it pass, which violates the no-change rule.",
+    "Build or test output (for example coverage or dist folders) could be mistaken for an application change if left inside the project.",
+    "Tests that depend on installed tools or the local environment may fail for reasons unrelated to the code; the result must still be reported truthfully."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Verification: running the project's existing automated checks and tests against the current code without editing the application, and reporting what actually happened."
+  ],
+  "questions": [],
+  "coverage": [
+    { "topic": "users", "status": "not-applicable", "note": "No new user-facing feature; verification is run for the project maintainer on the existing desktop app." },
+    { "topic": "data", "status": "not-applicable", "note": "Verification creates and stores no application data; only existing check output is produced." },
+    { "topic": "permissions", "status": "not-applicable", "note": "A single developer runs the verification on their own machine; no accounts, sharing or roles exist." },
+    { "topic": "validation", "status": "not-applicable", "note": "There is no user input or form; the only input is the existing project." },
+    { "topic": "states", "status": "assumed", "note": "Each check's outcome is shown as passed or failed with failure output; no application screen changes." },
+    { "topic": "duplicates", "status": "not-applicable", "note": "Verification is read-only and may be repeated safely; no records or submissions are created." },
+    { "topic": "volume", "status": "not-applicable", "note": "A fixed small set of checks against one local project; no lists, searches or paging." },
+    { "topic": "deletion", "status": "not-applicable", "note": "Nothing is deleted by the verification." },
+    { "topic": "privacy", "status": "not-applicable", "note": "No personal data is collected or exposed beyond the existing test output." },
+    { "topic": "quality", "status": "assumed", "note": "Verification is read-only and reports outcomes truthfully, including pre-existing failures." }
+  ],
+  "assumptions": [
+    "Verification only observes and reports; any failing check is left unfixed and recorded as failed or accepted.",
+    "Build and test tools may use their normal temporary caches outside tracked application files, but no tracked project file changes.",
+    "Results apply only to the code as it is at the start of verification; passes from earlier runs are not reused for changed files."
+  ]
+}

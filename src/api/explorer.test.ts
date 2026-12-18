@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+const { invoke, listen } = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen }));
 
 import {
+  EXPLORER_FS_CHANGED_EVENT,
   explorerApi,
   type ExplorerEntry,
+  type ExplorerFsChanged,
   type ExplorerListing,
   type ExplorerOp,
   type FinderFiles,
@@ -15,7 +18,10 @@ import {
 const emptyListing = (path: string): ExplorerListing => ({ path, entries: [], total: 0, truncated: false, locked: false });
 const op = (path: string): ExplorerOp => ({ path, repaths: [], closed: [] });
 
-beforeEach(() => invoke.mockReset());
+beforeEach(() => {
+  invoke.mockReset();
+  listen.mockReset();
+});
 
 describe("explorerApi", () => {
   it("R2 lists one level through explorer_list, passing the folder and camelCase showHidden", async () => {
@@ -143,5 +149,29 @@ describe("explorerApi", () => {
 
     await expect(explorerApi.cancel(9)).resolves.toBeUndefined();
     expect(invoke).toHaveBeenCalledWith("explorer_cancel", { requestId: 9 });
+  });
+
+  it("A1 sends the shown folder paths to explorer_watch", async () => {
+    invoke.mockResolvedValue(undefined);
+
+    await expect(explorerApi.watch(["C:\\work\\proj", "C:\\work\\proj\\src"])).resolves.toBeUndefined();
+    expect(invoke).toHaveBeenCalledWith("explorer_watch", {
+      paths: ["C:\\work\\proj", "C:\\work\\proj\\src"],
+    });
+  });
+
+  it("R6 listens for explorer-fs-changed on the main event and forwards only folder changes", async () => {
+    const unlisten = vi.fn();
+    listen.mockResolvedValue(unlisten);
+    const seen: ExplorerFsChanged[] = [];
+
+    await expect(explorerApi.onFsChanged((changed) => seen.push(changed))).resolves.toBe(unlisten);
+    expect(listen).toHaveBeenCalledWith(EXPLORER_FS_CHANGED_EVENT, expect.any(Function));
+    expect(EXPLORER_FS_CHANGED_EVENT).toBe("explorer-fs-changed");
+
+    const handler = listen.mock.calls[0][1] as (event: { payload: ExplorerFsChanged }) => void;
+    const payload: ExplorerFsChanged = { changes: [{ path: "C:\\work\\proj", gone: false }] };
+    handler({ payload });
+    expect(seen).toEqual([payload]);
   });
 });

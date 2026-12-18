@@ -1,0 +1,72 @@
+{
+  "findings": [
+    {
+      "cites": "R9",
+      "severity": "blocking",
+      "file": "src-tauri/src/lib.rs",
+      "line": 225,
+      "evidence": "lib.rs:224-234 is the only WindowEvent::Destroyed branch and the only code that calls watcher.reconfigure(&[]); no test in src-tauri/tests contains 'Destroyed', and lib_wiring_characterization.rs:75-83 pins only CloseRequested. Deleting the branch or the label == \"main\" guard leaves every test passing.",
+      "description": "R9 edge case / R7 window-close cleanup is unproven: no test asserts that destroying the main window stops the explorer watchers without altering close-request handling or affecting other windows."
+    },
+    {
+      "cites": "TEST-001",
+      "severity": "blocking",
+      "file": "src/features/apps/SidebarWorkspaces.tsx",
+      "line": 181,
+      "evidence": "SidebarWorkspaces.tsx:179 hides the panel with hidden={isCollapsed || !filesMounted || !filesOpen}, but line 181 calls renderExplorer(workspace.id, filesOpen), so collapsing a workspace group (Sidebar.tsx:175-185) leaves active=true. useExplorerWatch.ts:31 and :86 only release the watch set when active flips false, so watchers stay registered for a hidden Files explorer and A3's re-read-on-return path never runs. Existing tests only toggle filesOpen (App.explorer.test.tsx:427 and :770, Sidebar.explorer.test.tsx:179-187) and never assert active/watched release on workspace fold collapse.",
+      "description": "R2/R7/A3 failure: collapsing a workspace group hides its Files explorer without releasing its watchers, and no test checks watcher release or fresh re-read after that kind of hiding."
+    },
+    {
+      "cites": "TEST-001",
+      "severity": "blocking",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "line": 799,
+      "evidence": "r6_r9_watch_dependency_and_adapter_are_where_the_design_puts_them asserts lib.contains(\"explorer-fs-changed\") and separately lib.contains(\"tauri::EventTarget::webview(\\\"main\\\")\"); lib.rs:171-175 already contains that same main-target string for browser-state, so changing the explorer emitter at lib.rs:190-194 to a broadcast emit() passes every test. r6_change_notice_carries_only_folder_path_and_gone_flag checks only the serialized payload, and api/explorer.test.ts:163-175 only checks listen() was called with the event name. No event spy or target assertion verifies that a browser child webview never receives explorer-fs-changed.",
+      "description": "R6 acceptance 4 and edge case 'A browser child webview open at the same time never receives explorer change notices' are not proven; the only main-target check is a substring that is satisfied by the unrelated browser-state emitter."
+    },
+    {
+      "cites": "TEST-001",
+      "severity": "blocking",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "line": 141,
+      "evidence": "The largest window-level multi-folder test uses 3 folders (useExplorerWatch.test.tsx:141-166); timing tests use 1 folder (useExplorerWatch.test.tsx:109, explorer_watch.rs:637 and :772); watchScope.test.ts:132-154 only calls the pure watchPathsFor with 250 flat flags and explorer_watch.rs:220-235 only checks 206 watch handles with no change request or timing. There is no automated test with the root plus 100 expanded folders asserting one targeted listing request and the changed row within 1 second, no lifecycle test expanding 100 folders, collapsing them, switching roots repeatedly, closing/reopening the explorer and checking watcher/timer counts (1 root-only, 0 drive list/closed), and no window-level 1000-change burst test (the 1000-event test at explorer_watch.rs:483 is core-only and the window batch test at useExplorerWatch.test.tsx:141 only sends 3 changes).",
+      "description": "The performance and resource-use non-functional acceptance checks (root plus 100 expanded folders timing/request count and the 100-folder lifecycle/count test) have no tests at all; scale is only exercised by small window tests and pure/unit helpers."
+    },
+    {
+      "cites": "TEST-001",
+      "severity": "blocking",
+      "file": "src/App.explorer.test.tsx",
+      "line": 828,
+      "evidence": "R7 acceptance 4 requires that restarting does not restore old watcher state and that the explorer reads current contents and watches only newly shown folders; the privacy/restart check also requires comparing app data/config before and after browsing and external changes with no new network traffic. App.explorer.test.tsx:828-839 only unmounts/re-renders App and checks the Files row starts collapsed and no td.sidebarTab is stored; it never asserts explorer_list reads or watch calls after restart. No watcher test asserts localStorage/config is unchanged after external changes, and no test monitors outbound traffic.",
+      "description": "R7 acceptance 4 and the privacy/restart non-functional acceptance check are untested; a change that persisted watcher state or rewatched stale folders after restart would not fail any test."
+    },
+    {
+      "cites": "TEST-001",
+      "severity": "blocking",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "line": 483,
+      "evidence": "r3_burst_in_one_folder_emits_one_batch_after_quiet fires 1000 events synchronously (lines 491-498), all inside one debounce window, and r3_r8_real_change_after_activity_appears_within_one_second writes 10 files immediately then pauses 250ms (lines 780-783). No test keeps events arriving across more than the 150ms debounce interval without a quiet gap and checks that only one batch/re-read occurs after the pause, so a fixed-window debounce firing every 150ms during continuous activity would pass every existing test.",
+      "description": "R8 edge case 'A continuous burst that runs for a long time without a pause does not cause one re-read per file; when the burst pauses, the final listing appears within 1 second' is not covered by a test."
+    },
+    {
+      "cites": "TEST-001",
+      "severity": "advisory",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "line": 536,
+      "evidence": "The only automatic-focus test uses userEvent.click to expand folders, calls row.focus() and then changes a folder while the focused row still exists (lines 545-566); it is not keyboard-only and never tests a focused row that disappears. ExplorerPanel.tsx has no focus-restore logic when a focused row unmounts, and role=status exposure is asserted only in the separate A2 test at line 1136. The accessibility non-functional acceptance check asks for a keyboard-only test including focus moving to a valid explorer control if the focused row disappeared.",
+      "description": "The accessibility acceptance check is only partially covered: keyboard-only expansion with an external change and focus fallback when the focused row is deleted or renamed away are untested, and the fallback behaviour appears absent."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "useExplorer.test.tsx:107 adds 'R4: Refresh re-reads the root and every expanded folder, leaving collapsed folders alone': it expands src, calls refresh(), asserts one re-read of root and src, zero of closed, and that src's rows become the fresh on-disk listing; dropping the expanded-path loop in reloadShown would fail it."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "Still no test for the WindowEvent::Destroyed branch in lib.rs:224-234; lib_wiring_characterization.rs:75-83 pins only CloseRequested and explorer_watch.rs only calls FolderWatcher::reconfigure(&[]) directly (lines 279, 760)."
+    }
+  ]
+}

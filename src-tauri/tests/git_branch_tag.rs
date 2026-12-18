@@ -6,11 +6,20 @@
 
 use std::path::Path;
 use std::process::{Command, Output};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use tempfile::{tempdir, TempDir};
 use tinkerdeck_lib::git::{
     branches, create_branch, create_tag, delete_branch, delete_remote_tag, delete_tag, log, push,
     push_tag, rename_branch, repo_info, switch_branch, BranchDelete,
 };
+
+/// Every test in this file drives real git. Run together they starve the machine and git's own
+/// 15 s timeout fires, so they take one lock and run one at a time (each still uses its own repo).
+static SERIAL: Mutex<()> = Mutex::new(());
+
+fn serial() -> MutexGuard<'static, ()> {
+    SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn git(dir: &Path, args: &[&str]) -> Output {
     let o = Command::new("git")
@@ -78,6 +87,7 @@ fn unmerged_branch(d: &TempDir, name: &str) {
 
 #[test]
 fn a1_create_and_rename_refuse_dangerous_or_blank_names_before_git_runs() {
+    let _serial = serial();
     let d = repo();
     let before_head = head(d.path());
     let before_branches = local(d.path());
@@ -119,6 +129,7 @@ fn a1_create_and_rename_refuse_dangerous_or_blank_names_before_git_runs() {
 
 #[test]
 fn a1_tag_and_delete_refuse_dangerous_or_blank_names_before_git_runs() {
+    let _serial = serial();
     let d = repo();
     git(d.path(), &["branch", "keep"]);
     let before_head = head(d.path());
@@ -158,6 +169,7 @@ fn a1_tag_and_delete_refuse_dangerous_or_blank_names_before_git_runs() {
 
 #[test]
 fn a1_bad_start_points_and_commits_never_reach_git() {
+    let _serial = serial();
     let d = repo();
     let before_head = head(d.path());
     let before_branches = local(d.path());
@@ -192,6 +204,7 @@ fn a1_bad_start_points_and_commits_never_reach_git() {
 
 #[test]
 fn a2_a_safe_delete_of_an_unmerged_branch_answers_unmerged_and_keeps_it() {
+    let _serial = serial();
     let d = repo();
     unmerged_branch(&d, "feature");
     let before_head = head(d.path());
@@ -221,6 +234,7 @@ fn a2_a_safe_delete_of_an_unmerged_branch_answers_unmerged_and_keeps_it() {
 
 #[test]
 fn a2_a_safe_delete_of_a_merged_branch_answers_deleted_and_removes_it() {
+    let _serial = serial();
     let d = repo();
     git(d.path(), &["branch", "merged"]);
 
@@ -236,6 +250,7 @@ fn a2_a_safe_delete_of_a_merged_branch_answers_deleted_and_removes_it() {
 
 #[test]
 fn a2_other_delete_failures_are_ordinary_errors_and_the_branch_stays() {
+    let _serial = serial();
     let d = repo();
 
     let current =
@@ -262,6 +277,7 @@ fn a2_other_delete_failures_are_ordinary_errors_and_the_branch_stays() {
 
 #[test]
 fn a2_a_confirmed_force_delete_removes_an_unmerged_branch() {
+    let _serial = serial();
     let d = repo();
     unmerged_branch(&d, "feature");
 
@@ -274,6 +290,7 @@ fn a2_a_confirmed_force_delete_removes_an_unmerged_branch() {
 
 #[test]
 fn r2_create_at_the_current_branch_with_switch_creates_and_checks_it_out() {
+    let _serial = serial();
     let d = repo();
     let before = head(d.path());
 
@@ -296,6 +313,7 @@ fn r2_create_at_the_current_branch_with_switch_creates_and_checks_it_out() {
 
 #[test]
 fn r2_create_at_the_current_branch_without_switch_keeps_the_checkout() {
+    let _serial = serial();
     let d = repo();
     let before = head(d.path());
 
@@ -318,6 +336,7 @@ fn r2_create_at_the_current_branch_without_switch_keeps_the_checkout() {
 
 #[test]
 fn r2_create_at_a_past_commit_with_switch_starts_there_and_checks_it_out() {
+    let _serial = serial();
     let d = repo();
     let first = head(d.path());
     write(d.path(), "b.txt", "two\n");
@@ -339,6 +358,7 @@ fn r2_create_at_a_past_commit_with_switch_starts_there_and_checks_it_out() {
 
 #[test]
 fn r2_create_at_a_past_commit_without_switch_keeps_main_at_the_tip() {
+    let _serial = serial();
     let d = repo();
     let first = head(d.path());
     write(d.path(), "b.txt", "two\n");
@@ -361,6 +381,7 @@ fn r2_create_at_a_past_commit_without_switch_keeps_main_at_the_tip() {
 
 #[test]
 fn r2_create_in_detached_head_without_switch_stays_detached_at_that_commit() {
+    let _serial = serial();
     let d = repo();
     git(d.path(), &["checkout", "-q", "--detach", "HEAD"]);
     let commit = head(d.path());
@@ -381,6 +402,7 @@ fn r2_create_in_detached_head_without_switch_stays_detached_at_that_commit() {
 
 #[test]
 fn r2_renaming_the_current_branch_keeps_its_commits_and_the_checkout() {
+    let _serial = serial();
     let d = repo();
     let first = head(d.path());
     git(d.path(), &["checkout", "-q", "-b", "old"]);
@@ -411,6 +433,7 @@ fn r2_renaming_the_current_branch_keeps_its_commits_and_the_checkout() {
 
 #[test]
 fn r2_renaming_another_branch_keeps_its_commits_and_does_not_move_head() {
+    let _serial = serial();
     let d = repo();
     let first = head(d.path());
     git(d.path(), &["branch", "old", &first]);
@@ -430,6 +453,7 @@ fn r2_renaming_another_branch_keeps_its_commits_and_does_not_move_head() {
 
 #[test]
 fn a3_an_annotated_tag_refuses_a_blank_message_and_creates_nothing() {
+    let _serial = serial();
     let d = repo();
 
     for blank in ["", "   ", "\n\t"] {
@@ -452,6 +476,7 @@ fn a3_an_annotated_tag_refuses_a_blank_message_and_creates_nothing() {
 
 #[test]
 fn a3_a_lightweight_tag_needs_no_message_and_appears_on_its_commit() {
+    let _serial = serial();
     let d = repo();
 
     create_tag(d.path(), "v1", "HEAD", None).expect("lightweight tag");
@@ -463,6 +488,7 @@ fn a3_a_lightweight_tag_needs_no_message_and_appears_on_its_commit() {
 
 #[test]
 fn a3_an_annotated_tag_stores_its_message_on_the_commit() {
+    let _serial = serial();
     let d = repo();
     let commit = head(d.path());
 
@@ -481,6 +507,7 @@ fn a3_an_annotated_tag_stores_its_message_on_the_commit() {
 
 #[test]
 fn r1_switching_to_a_local_branch_checks_it_out_and_keeps_the_worktree() {
+    let _serial = serial();
     let d = repo();
     git(d.path(), &["branch", "feature"]);
     let before = head(d.path());
@@ -498,6 +525,7 @@ fn r1_switching_to_a_local_branch_checks_it_out_and_keeps_the_worktree() {
 
 #[test]
 fn r1_a_remote_only_branch_creates_its_local_branch_and_switches_to_it() {
+    let _serial = serial();
     let remote = tempdir().expect("temp dir");
     git(remote.path(), &["init", "-q", "--bare", "-b", "main"]);
     let d = repo();
@@ -539,6 +567,7 @@ fn remote_tags(remote: &Path) -> Vec<String> {
 
 #[test]
 fn r6_a_tag_is_created_on_the_chosen_commit_not_the_branch_tip() {
+    let _serial = serial();
     let d = repo();
     let first = head(d.path());
     write(d.path(), "b.txt", "two\n");
@@ -557,6 +586,7 @@ fn r6_a_tag_is_created_on_the_chosen_commit_not_the_branch_tip() {
 
 #[test]
 fn r6_deleting_a_tag_removes_its_label_and_never_touches_the_commit() {
+    let _serial = serial();
     let d = repo();
     git(d.path(), &["tag", "v1"]);
     let before = head(d.path());
@@ -585,6 +615,7 @@ fn r6_deleting_a_tag_removes_its_label_and_never_touches_the_commit() {
 
 #[test]
 fn r6_deleting_a_missing_tag_errors_and_leaves_the_other_tags() {
+    let _serial = serial();
     let d = repo();
     git(d.path(), &["tag", "keep"]);
 
@@ -598,6 +629,7 @@ fn r6_deleting_a_missing_tag_errors_and_leaves_the_other_tags() {
 
 #[test]
 fn r6_a_tag_push_sends_exactly_that_tag_and_never_forces() {
+    let _serial = serial();
     let (d, remote) = repo_with_remote();
     let first = head(d.path());
     git(d.path(), &["tag", "v1"]);
@@ -626,6 +658,7 @@ fn r6_a_tag_push_sends_exactly_that_tag_and_never_forces() {
 
 #[test]
 fn r6_pushing_a_tag_the_remote_already_has_reports_there_is_nothing_to_do() {
+    let _serial = serial();
     let (d, remote) = repo_with_remote();
     git(d.path(), &["tag", "v1"]);
     push_tag(d.path(), "v1").expect("first push");
@@ -638,6 +671,7 @@ fn r6_pushing_a_tag_the_remote_already_has_reports_there_is_nothing_to_do() {
 
 #[test]
 fn r6_a_remote_tag_delete_leaves_the_local_tag_in_place() {
+    let _serial = serial();
     let (d, remote) = repo_with_remote();
     git(d.path(), &["tag", "v1"]);
     push_tag(d.path(), "v1").expect("push");
@@ -661,6 +695,7 @@ fn r6_a_remote_tag_delete_leaves_the_local_tag_in_place() {
 
 #[test]
 fn r6_deleting_a_remote_tag_that_is_gone_errors_and_leaves_the_others() {
+    let _serial = serial();
     let (d, remote) = repo_with_remote();
     git(d.path(), &["tag", "keep"]);
     push_tag(d.path(), "keep").expect("push");
@@ -673,6 +708,7 @@ fn r6_deleting_a_remote_tag_that_is_gone_errors_and_leaves_the_others() {
 
 #[test]
 fn r6_with_no_remote_the_existing_message_is_shown_and_the_local_tag_stays() {
+    let _serial = serial();
     let d = repo();
     git(d.path(), &["tag", "v1"]);
 
@@ -685,6 +721,7 @@ fn r6_with_no_remote_the_existing_message_is_shown_and_the_local_tag_stays() {
 
 #[test]
 fn r6_an_option_shaped_remote_name_never_reaches_git() {
+    let _serial = serial();
     let d = repo();
     let remote = tempdir().expect("temp dir");
     git(remote.path(), &["init", "-q", "--bare", "-b", "main"]);
@@ -717,6 +754,7 @@ fn r6_an_option_shaped_remote_name_never_reaches_git() {
 
 #[test]
 fn r6_an_option_shaped_head_branch_never_reaches_git_push() {
+    let _serial = serial();
     let (d, remote) = repo_with_remote();
     // A second remote branch that a mirror push would delete.
     git(d.path(), &["checkout", "-q", "-b", "extra"]);
@@ -749,6 +787,7 @@ fn r6_an_option_shaped_head_branch_never_reaches_git_push() {
 
 #[test]
 fn r6_tag_delete_push_and_remote_delete_refuse_bad_names_before_git_runs() {
+    let _serial = serial();
     let (d, remote) = repo_with_remote();
     git(d.path(), &["tag", "keep"]);
     push_tag(d.path(), "keep").expect("push the one good tag");

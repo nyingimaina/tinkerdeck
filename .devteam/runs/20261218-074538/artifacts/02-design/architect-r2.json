@@ -1,0 +1,168 @@
+{
+  "summary": "The change splits into a small Rust half and a small window half joined by one typed event and one command. In the Rust core, src-tauri/src/features/explorer/watch.rs becomes a plain, Tauri-free watcher around the notify crate: it validates and deduplicates the shown-folder list sent by the window (absolute paths only, no '..', capped and case-insensitive), keeps one non-recursive notify watch per shown folder, ignores content/metadata-only writes (only Create, Remove and Modify(Name) trigger), coalesces per-folder bursts behind a ~150 ms trailing deadline, and emits one ExplorerFsChanged batch ({ changes: [{ path, gone }] }) through an injected emitter callback. lib.rs wires the single app-wide watcher to app.emit_to(EventTarget::webview(\"main\"), \"explorer-fs-changed\", payload), matching browser-state so child browser webviews never receive it, manages it as Tauri state, registers the thin explorer_watch command and clears all watches when the main window is destroyed. No new Tauri permission, CSP entry, setting or network call is added. In the window, src/api/explorer.ts gains the typed watch(paths) invoke, the ExplorerChange/ExplorerFsChanged types and onFsChanged listener. useExplorer continues to own the cache and existing restarts; it derives the visible watch set from the actual root-plus-expanded listing chain (not the raw expanded map), drops cached levels under a folder when it is collapsed or expanded so a re-expanded folder always re-reads, adds a background in-place root/level re-read that keeps existing rows mounted, and applyExternalChange only re-reads the single folder the notice names (using the existing explorer_list path so sorting, hidden filtering and caps are unchanged). useExplorerWatch registers each visible Files panel's folders through a small window-side union registry (so several open Files rows share one core watch set, identical unions are not resent, and an unmounted/closed panel releases its contribution), listens for notices, filters them against the current watch set, and re-reads shown levels when a hidden Files row is shown again. Existing Refresh, Show hidden, create/rename/delete/move, reloadFolder/forgetUnder, the 100-level cache and the 1000/10000 listing caps are left intact; watcher notifications arriving alongside an app operation just cause an idempotent newest-token read, so the final tree is one current listing. Low-resource/scale behaviour: work and OS handles are proportional to the number of shown folders (bounded, non-recursive), no polling or timers in the window, one worker thread in the core that waits on a condition variable until the earliest debounce deadline, a bounded dirty map (at most the watched folders), no queued event backlog (the notify callback only updates that map), and every watcher/handle/listener/worker is released on collapse, root change, unmount, window destroy or process exit.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/features/explorer/mod.rs (module registration and the out-of-date 'not watched' documentation at lines 1-5)",
+      "src-tauri/src/lib.rs (manage the watcher, emit explorer-fs-changed to the main webview, register explorer_watch, clear on main-window Destroyed)",
+      "src-tauri/Cargo.toml and src-tauri/Cargo.lock (add the notify crate)",
+      "src/api/explorer.ts (typed watch command, change payload types, onFsChanged listener)",
+      "src/features/explorer/useExplorer.ts (watchedFolders output, applyExternalChange, re-expand freshness, in-place root/level re-read)",
+      "src/features/explorer/ExplorerPanel.tsx (wire useExplorerWatch with the panel's active state)",
+      "existing explorer tests whose expectations encode the old cache-on-reopen or no-re-read-on-show behaviour: useExplorer.test.tsx, ExplorerPanel.test.tsx, ExplorerPanel.contextmenu.test.tsx, Sidebar.files.test.tsx, App.explorer.test.tsx"
+    ],
+    "reuses": [
+      "list_level / explorer_list as the only listing path (hidden-name filtering, folders-first name sorting, MAX_RETURNED=1000, MAX_SCANNED=10000, locked result)",
+      "ExplorerController's existing cache, rootReq/childReq token ordering, prune, loadChildren, reloadFolder, forgetUnder, refresh and reloadShown in useExplorer.ts",
+      "the typed src/api boundary pattern and the listen/UnlistenFn wrapper pattern from src/api/browser.ts and src/api/tauri.ts",
+      "the main-webview-only emit_to(EventTarget::webview(\"main\")) event pattern and browser-state emitter callback style from src-tauri/src/lib.rs and features/browser/controller.rs",
+      "thin #[tauri::command] shells over plain testable modules (existing explorer/commands.rs and walk_commands.rs pattern)",
+      "relative.ts pathParts/withinPath/samePath and root.ts parentFolder for case-insensitive Windows path comparison",
+      "existing MAX_CACHED_LEVELS=100 cache bound and the HIDDEN_NAMES list (mirrored only for watch-scope filtering)"
+    ],
+    "adds": [
+      "notify crate dependency in src-tauri/Cargo.toml (OS filesystem change notifications; ReadDirectoryChangesW on Windows; MIT/Apache-2.0, no Tauri plugin or permission)",
+      "src-tauri/src/features/explorer/watch.rs (plain watcher core: validation/normalisation, WatchBackend trait, notify adapter, event filter, per-folder debounce, worker thread and clean shutdown)",
+      "src-tauri/src/features/explorer/watch_commands.rs (thin explorer_watch command)",
+      "explorer_watch command and explorer-fs-changed event (payload only folder path + gone flag)",
+      "src/features/explorer/watchScope.ts (pure computation of root + visible expanded folders with Show hidden filtering and cap)",
+      "src/features/explorer/watchRegistry.ts (window-side union of watched folders across mounted visible Files panels, dedupes and sends only changed unions)",
+      "src/features/explorer/useExplorerWatch.ts (event subscription, filtered applyExternalChange, register/release lifecycle, re-read on reactivation)",
+      "Rust integration tests src-tauri/tests/explorer_watch.rs and frontend tests for watchScope, watchRegistry and useExplorerWatch"
+    ]
+  },
+  "scope": [
+    "src-tauri/Cargo.toml",
+    "src-tauri/Cargo.lock",
+    "src-tauri/src/features/explorer/mod.rs",
+    "src-tauri/src/features/explorer/watch.rs",
+    "src-tauri/src/features/explorer/watch_commands.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/explorer_watch.rs",
+    "src/api/explorer.ts",
+    "src/api/explorer.test.ts",
+    "src/features/explorer/useExplorer.ts",
+    "src/features/explorer/useExplorer.test.tsx",
+    "src/features/explorer/watchScope.ts",
+    "src/features/explorer/watchScope.test.ts",
+    "src/features/explorer/watchRegistry.ts",
+    "src/features/explorer/watchRegistry.test.ts",
+    "src/features/explorer/useExplorerWatch.ts",
+    "src/features/explorer/useExplorerWatch.test.tsx",
+    "src/features/explorer/ExplorerPanel.tsx",
+    "src/features/explorer/ExplorerPanel.test.tsx",
+    "src/features/explorer/ExplorerPanel.contextmenu.test.tsx",
+    "src/features/apps/Sidebar.files.test.tsx",
+    "src/App.explorer.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "ExplorerWatchCore",
+      "path": "src-tauri/src/features/explorer/watch.rs",
+      "requirements": ["R1", "R2", "R3", "A1"]
+    },
+    {
+      "name": "ExplorerWatchCommands",
+      "path": "src-tauri/src/features/explorer/watch_commands.rs",
+      "requirements": ["R1", "R2", "A1"]
+    },
+    {
+      "name": "ExplorerModule",
+      "path": "src-tauri/src/features/explorer/mod.rs",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "ExplorerWatchWiring",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "ExplorerWatchDependency",
+      "path": "src-tauri/Cargo.toml",
+      "requirements": ["R1", "R3"]
+    },
+    {
+      "name": "ExplorerApi",
+      "path": "src/api/explorer.ts",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "WatchScope",
+      "path": "src/features/explorer/watchScope.ts",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "WatchRegistry",
+      "path": "src/features/explorer/watchRegistry.ts",
+      "requirements": ["R1", "R2", "A4"]
+    },
+    {
+      "name": "ExplorerWatch",
+      "path": "src/features/explorer/useExplorerWatch.ts",
+      "requirements": ["R1", "R2", "R3", "R4", "A3", "A4"]
+    },
+    {
+      "name": "ExplorerState",
+      "path": "src/features/explorer/useExplorer.ts",
+      "requirements": ["R1", "R2", "R3", "R4", "A2"]
+    },
+    {
+      "name": "ExplorerPanel",
+      "path": "src/features/explorer/ExplorerPanel.tsx",
+      "requirements": ["R1", "R2", "A3"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Validate and cap the folder list the window asks the core to watch",
+      "why": "The window is not a trusted caller: a malformed, relative, traversal or oversized list could make the core watch the wrong place or open an unbounded number of OS handles.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["security", "api", "tests"],
+      "acceptance": [
+        "A watch request containing an empty, relative, over-long or '..' path is refused with an Err and changes nothing in the watcher.",
+        "Duplicate paths (including differing only by case or slash style) produce one watch, and at most MAX_WATCHED_FOLDERS (200) folders are watched per request; extra entries are ignored deterministically.",
+        "Each new request replaces the previous set: folders no longer listed are unwatched, so repeating expands, root changes and Show hidden toggles never accumulates duplicate watchers."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Keep existing rows and expanded folders mounted during an automatic root or level re-read",
+      "why": "A background update must not blank the tree, collapse expanded children, reset scroll or steal focus just because a folder changed on disk.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "When an automatic notice re-reads the root, the previous root listing stays rendered until the replacement arrives, expanded FolderBody components are not unmounted, and scroll and focus are unchanged.",
+        "When an automatic notice re-reads an expanded folder, its previous rows stay visible until the new listing arrives, matching the existing loadChildren behaviour.",
+        "A manual Refresh and Show hidden toggle keep their existing full reload behaviour."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Re-read shown levels when a hidden Files explorer comes back on screen",
+      "why": "A Files row keeps its explorer mounted while hidden, and watchers are released while it is not shown, so changes made during that time must still appear when it is shown again.",
+      "parent": "R1",
+      "kind": "behaviour",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "Hiding a Files row releases its watched folders; showing it again re-registers the then-shown folders and re-reads the root plus visible expanded folders through explorer_list.",
+        "Rows and expansion state still appear after the re-read, and external changes made while the row was hidden are visible without clicking Refresh.",
+        "Initial mount of an already-visible panel does not perform an extra duplicate reset read."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Merge the shown folders of all visible Files panels into one watch set",
+      "why": "Several workspace Files rows and the Home row can be expanded at once, and one core watcher must watch every folder that is actually on screen without duplicated handles or one panel cancelling another's watch.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["api", "ui", "tests"],
+      "acceptance": [
+        "Two visible panels watching the same folder produce one core watch; closing one panel keeps the folder watched while another panel still shows it; closing the last panel sends an empty set and stops all watches.",
+        "Each panel only reacts to notices for folders in its own current watch set.",
+        "An unchanged union is not resent to the core, and a failed watch request is ignored so the explorer stays usable with manual Refresh."
+      ]
+    }
+  ]
+}

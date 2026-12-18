@@ -8,6 +8,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type DragEvent,
@@ -18,6 +19,7 @@ import type { ExplorerEntry } from "../../api/explorer";
 import { detectKind } from "../../state/fileKinds";
 import { nameFromPath, type AppDef } from "../../state/model";
 import { useExplorer, type ExplorerLevelState } from "./useExplorer";
+import { useExplorerWatch } from "./useExplorerWatch";
 import { useExplorerOps, type ExplorerEditorBridge } from "./useExplorerOps";
 import { ExplorerActionsMenu } from "./ExplorerActionsMenu";
 import { ExplorerDialogs } from "./ExplorerDialogs";
@@ -333,6 +335,21 @@ function FolderBody({
   return <EntryList level={level} nav={nav} actions={actions} onOpenFile={onOpenFile} />;
 }
 
+/**
+ * True only while the panel is both allowed to be active and not inside a hidden ancestor. A
+ * workspace Files row stays mounted but is hidden with the `hidden` attribute when its workspace
+ * group collapses, without changing the panel's `active` prop, so the DOM is checked after each
+ * commit (R2, R7, A3).
+ */
+function useShownActive(active: boolean, host: { readonly current: HTMLElement | null }): boolean {
+  const [domHidden, setDomHidden] = useState(false);
+  useLayoutEffect(() => {
+    const nextHidden = !host.current || host.current.closest("[hidden]") !== null;
+    if (nextHidden !== domHidden) setDomHidden(nextHidden);
+  });
+  return active && !domHidden;
+}
+
 export function ExplorerPanel({
   root,
   source = "none",
@@ -345,6 +362,9 @@ export function ExplorerPanel({
   onOpenTerminalHere,
 }: ExplorerPanelProps) {
   const X = useExplorer({ root, source, resetKey });
+  const panelRef = useRef<HTMLElement>(null);
+  const shown = useShownActive(active, panelRef);
+  useExplorerWatch({ explorer: X, active: shown });
   const [selected, setSelected] = useState<ExplorerEntry | null>(null);
   // The tree's scroll is remembered while it is on screen and put back when Files returns, so a
   // glance at Workspaces does not lose the place (R10). A genuine re-root starts at the top again.
@@ -410,7 +430,7 @@ export function ExplorerPanel({
   const fullTitle = context ? `${context} / ${X.atDrives ? "Drives" : X.currentRoot ?? "Files"}` : X.currentRoot ?? undefined;
 
   return (
-    <section className={styles.panel} aria-label="Files">
+    <section ref={panelRef} className={styles.panel} aria-label="Files">
       <header className={styles.header}>
         <span className={styles.title} title={fullTitle}>
           {context ? (

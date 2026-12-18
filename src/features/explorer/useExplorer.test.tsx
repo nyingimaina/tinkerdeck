@@ -58,10 +58,13 @@ describe("useExplorer", () => {
     expect(result.current.rootLevel.listing?.entries.map((e) => e.name)).toEqual(["src", "README.md"]);
   });
 
-  it("R2 a folder's children are requested only when it is first expanded, and not again", async () => {
-    api.list.mockImplementation(async (path: string) =>
-      listing(path, path === "C:\\proj" ? [folder("C:\\proj\\src")] : [file("C:\\proj\\src\\a.ts")]),
-    );
+  it("R1/R2 a folder's children are requested only when expanded, and re-expanded fresh", async () => {
+    let reads = 0;
+    api.list.mockImplementation(async (path: string) => {
+      if (path === "C:\\proj") return listing(path, [folder("C:\\proj\\src")]);
+      reads += 1;
+      return listing(path, [file(reads === 1 ? "C:\\proj\\src\\a.ts" : "C:\\proj\\src\\b.ts")]);
+    });
     const { result } = await mount({ root: "C:\\proj", source: "workspace" });
 
     expect(callsTo("C:\\proj\\src")).toHaveLength(0); // not read before the user opens it
@@ -76,7 +79,8 @@ describe("useExplorer", () => {
     act(() => result.current.toggleFolder("C:\\proj\\src"));
     act(() => result.current.ensure("C:\\proj\\src"));
     await flush();
-    expect(callsTo("C:\\proj\\src")).toHaveLength(1); // the cached level is reused
+    expect(callsTo("C:\\proj\\src")).toHaveLength(2); // re-expanding reads current contents (R1)
+    expect(result.current.levelOf("C:\\proj\\src").listing?.entries.map((e) => e.name)).toEqual(["b.ts"]);
   });
 
   it("R2 toggling Show hidden re-reads the shown levels with the hidden names on, and off again", async () => {
@@ -98,6 +102,31 @@ describe("useExplorer", () => {
     await flush();
     expect(callsTo("C:\\proj\\src").some((c) => c[1] === false)).toBe(true);
     expect(result.current.levelOf("C:\\proj\\src").listing?.entries).toEqual([]);
+  });
+
+  it("R4: Refresh re-reads the root and every expanded folder, leaving collapsed folders alone", async () => {
+    let srcReads = 0;
+    api.list.mockImplementation(async (path: string) => {
+      if (path === "C:\\proj") return listing(path, [folder("C:\\proj\\src"), folder("C:\\proj\\closed")]);
+      if (path === "C:\\proj\\closed") return listing(path, [file("C:\\proj\\closed\\inClosed.ts")]);
+      srcReads += 1;
+      return listing(path, [file(srcReads === 1 ? "C:\\proj\\src\\a.ts" : "C:\\proj\\src\\b.ts")]);
+    });
+    const { result } = await mount({ root: "C:\\proj", source: "workspace" });
+    act(() => result.current.toggleFolder("C:\\proj\\src"));
+    act(() => result.current.ensure("C:\\proj\\src"));
+    await flush();
+    expect(callsTo("C:\\proj")).toHaveLength(1);
+    expect(callsTo("C:\\proj\\src")).toHaveLength(1);
+    expect(result.current.levelOf("C:\\proj\\src").listing?.entries.map((e) => e.name)).toEqual(["a.ts"]);
+
+    api.list.mockClear();
+    act(() => result.current.refresh());
+    await flush();
+    expect(callsTo("C:\\proj")).toHaveLength(1);
+    expect(callsTo("C:\\proj\\src")).toHaveLength(1);
+    expect(callsTo("C:\\proj\\closed")).toHaveLength(0);
+    expect(result.current.levelOf("C:\\proj\\src").listing?.entries.map((e) => e.name)).toEqual(["b.ts"]);
   });
 
   it("R2 a folder that cannot be read becomes a locked level instead of a thrown error", async () => {
@@ -352,10 +381,79 @@ describe("useExplorer", () => {
     expect(result.current.levelOf("C:\\proj\\src").listing?.entries.map((e) => e.name)).toEqual(["a.ts"]);
   });
 
-  it("R3: reopening a folder that already has a listing shows it at once without a new read", async () => {
-    api.list.mockImplementation(async (path: string) =>
-      listing(path, path === "C:\\proj" ? [folder("C:\\proj\\src")] : [file("C:\\proj\\src\\a.ts")]),
-    );
+  it("R1/R2 a re-expanded parent whose nested folder is still marked expanded reads the nested subtree fresh", async () => {
+    const parent = "C:\\proj\\parent";
+    const child = `${parent}\\child`;
+    let childReads = 0;
+    api.list.mockImplementation(async (path: string) => {
+      if (path === "C:\\proj") return listing(path, [folder(parent)]);
+      if (path === parent) return listing(path, [folder(child)]);
+      childReads += 1;
+      return listing(child, [file(childReads === 1 ? `${child}\\old.ts` : `${child}\\new.ts`)]);
+    });
+    const { result } = await mount({ root: "C:\\proj", source: "workspace" });
+    act(() => result.current.toggleFolder(parent));
+    act(() => result.current.ensure(parent));
+    await flush();
+    act(() => result.current.toggleFolder(child));
+    act(() => result.current.ensure(child));
+    await flush();
+    expect(result.current.watchPaths).toEqual(["C:\\proj", parent, child]);
+    expect(result.current.levelOf(child).listing?.entries.map((e) => e.name)).toEqual(["old.ts"]);
+
+    act(() => result.current.toggleFolder(parent)); // collapse parent: nested child is not watched
+    expect(result.current.watchPaths).toEqual(["C:\\proj"]);
+    expect(result.current.isExpanded(child)).toBe(true); // nested flag retained, as the nested row stays marked
+
+    act(() => result.current.toggleFolder(parent)); // re-expand parent
+    act(() => result.current.ensure(parent));
+    await flush();
+    expect(result.current.watchPaths).toEqual(["C:\\proj", parent, child]);
+    act(() => result.current.ensure(child)); // nested FolderBody mounts again and reads fresh
+    await flush();
+    expect(result.current.levelOf(child).listing?.entries.map((e) => e.name)).toEqual(["new.ts"]);
+    expect(childReads).toBe(2);
+  });
+
+  it("R8: a locked or truncated automatic listing keeps expanded children and their cached levels", async () => {
+    const src = "C:\\proj\\src";
+    let rootListing: ExplorerListing | null = null;
+    api.list.mockImplementation(async (path: string) => {
+      if (path === "C:\\proj") return rootListing ?? listing(path, [folder(src)]);
+      if (path === src) return listing(path, [file(`${src}\\a.ts`)]);
+      return listing(path);
+    });
+    const { result } = await mount({ root: "C:\\proj", source: "workspace" });
+    act(() => result.current.toggleFolder(src));
+    act(() => result.current.ensure(src));
+    await flush();
+    expect(result.current.isExpanded(src)).toBe(true);
+    expect(result.current.levelOf(src).listing?.entries.map((e) => e.name)).toEqual(["a.ts"]);
+
+    rootListing = listing("C:\\proj", [], { locked: true });
+    act(() => result.current.applyExternalChange("C:\\proj"));
+    await flush();
+    expect(result.current.rootLevel.locked).toBe(true);
+    expect(result.current.isExpanded(src)).toBe(true);
+    expect(result.current.levelOf(src).listing?.entries.map((e) => e.name)).toEqual(["a.ts"]);
+
+    rootListing = listing("C:\\proj", [file("C:\\proj\\zzz.ts")], { total: 1500, truncated: true });
+    act(() => result.current.applyExternalChange("C:\\proj"));
+    await flush();
+    expect(result.current.rootLevel.listing?.truncated).toBe(true);
+    expect(result.current.isExpanded(src)).toBe(true);
+    expect(result.current.levelOf(src).listing?.entries.map((e) => e.name)).toEqual(["a.ts"]);
+  });
+
+  it("R1: reopening a collapsed folder reads current on-disk contents instead of the cached listing", async () => {
+    let reads = 0;
+    api.list.mockImplementation(async (path: string) => {
+      if (path === "C:\\proj") return listing(path, [folder("C:\\proj\\src")]);
+      reads += 1;
+      return listing(path, [file(reads === 1 ? "C:\\proj\\src\\a.ts" : "C:\\proj\\src\\fresh.ts")], {
+        total: 1,
+      });
+    });
     const { result } = await mount({ root: "C:\\proj", source: "workspace" });
     act(() => result.current.toggleFolder("C:\\proj\\src"));
     act(() => result.current.ensure("C:\\proj\\src"));
@@ -363,9 +461,11 @@ describe("useExplorer", () => {
 
     act(() => result.current.toggleFolder("C:\\proj\\src")); // collapse
     act(() => result.current.toggleFolder("C:\\proj\\src")); // reopen
+    act(() => result.current.ensure("C:\\proj\\src"));
+    await flush();
 
     expect(result.current.levelOf("C:\\proj\\src").loading).toBe(false);
-    expect(result.current.levelOf("C:\\proj\\src").listing?.entries.map((e) => e.name)).toEqual(["a.ts"]);
-    expect(callsTo("C:\\proj\\src")).toHaveLength(1);
+    expect(result.current.levelOf("C:\\proj\\src").listing?.entries.map((e) => e.name)).toEqual(["fresh.ts"]);
+    expect(callsTo("C:\\proj\\src")).toHaveLength(2);
   });
 });

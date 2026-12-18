@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-2",
+      "status": "open",
+      "evidence": "Still present unchanged in src/features/explorer/useExplorer.ts: pruneMissingChildren (lines 244-263) builds `present` only from `listing.entries` and at line 258 pushes every open expanded child whose `watchKey` is absent or whose case differs, then calls `forgetUnder` at line 260, which drops cached levels and deletes the expanded flags (lines 226-240). It is called unconditionally from loadChildren (line 305) and startRootLoad (line 341) with no guard for `listing.locked` or `listing.truncated`. The core still returns `Listing { locked: true, entries: [] }` on read failure (src-tauri/src/features/explorer/mod.rs:88-95) and caps entries at max_returned=1000 while flagging truncated (mod.rs:127-141), so a locked or truncated re-read of a parent still treats existing expanded children as missing, collapses them and discards their cached subtrees. The current R8 tests (useExplorerWatch.test.tsx:396-425, ExplorerPanel.test.tsx:569-601) only cover an expanded child level itself becoming locked/empty, not a locked/truncated parent listing with expanded children."
+    }
+  ]
+}

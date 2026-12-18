@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ExplorerEntry, ExplorerListing, ExplorerOp } from "../../api/explorer";
+import type { ExplorerEntry, ExplorerFsChanged, ExplorerListing, ExplorerOp } from "../../api/explorer";
 
 const api = vi.hoisted(() => ({
   list: vi.fn(),
@@ -10,6 +10,8 @@ const api = vi.hoisted(() => ({
   rename: vi.fn(),
   move: vi.fn(),
   remove: vi.fn(),
+  watch: vi.fn(),
+  onFsChanged: vi.fn(),
 }));
 vi.mock("../../api/explorer", () => ({ explorerApi: api }));
 
@@ -64,6 +66,17 @@ const flush = () =>
     await Promise.resolve();
   });
 
+type FsHandler = (changed: ExplorerFsChanged) => void;
+let fsHandlers: FsHandler[] = [];
+const emitFs = async (changes: ExplorerFsChanged["changes"]) => {
+  await act(async () => {
+    for (const handler of [...fsHandlers]) handler({ changes });
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+};
+
 const renderPanel = (props: Partial<Parameters<typeof ExplorerPanel>[0]> = {}) => {
   const onOpenFile = vi.fn();
   const view = render(<ExplorerPanel root={ROOT} source="workspace" onOpenFile={onOpenFile} {...props} />);
@@ -72,6 +85,12 @@ const renderPanel = (props: Partial<Parameters<typeof ExplorerPanel>[0]> = {}) =
 
 beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset();
+  fsHandlers = [];
+  api.watch.mockResolvedValue(undefined);
+  api.onFsChanged.mockImplementation(async (cb: FsHandler) => {
+    fsHandlers.push(cb);
+    return () => {};
+  });
   tauri.pickFolder.mockReset();
   tauri.pickFolder.mockResolvedValue(null);
   api.list.mockImplementation(async (path: string) => listing(path));
@@ -447,7 +466,7 @@ describe("the Files header names the context (R6)", () => {
 });
 
 describe("the Files tab keeps its place (R10)", () => {
-  it("R10: hiding and showing keeps expanded levels and scroll with no second listing", async () => {
+  it("R10/A3: hiding and showing keeps expanded levels and scroll while re-reading them", async () => {
     api.list.mockImplementation(async (path: string) =>
       path === ROOT ? listing(ROOT, [folder("src")]) : listing(path, [file("a.ts", path)]),
     );
@@ -467,7 +486,7 @@ describe("the Files tab keeps its place (R10)", () => {
 
     expect(screen.getByText("a.ts")).toBeInTheDocument();
     expect(screen.getByTitle("C:\\proj\\src")).toHaveAttribute("aria-expanded", "true");
-    expect(api.list.mock.calls.length).toBe(calls);
+    expect(api.list.mock.calls.length).toBe(calls + 2);
     expect(screen.getByText("a.ts").closest<HTMLElement>('[class*="body"]')!.scrollTop).toBe(120);
   });
 
@@ -512,6 +531,129 @@ describe("the Files tab keeps its place (R10)", () => {
     expect(screen.queryByText("a.ts")).toBeNull();
   });
 });
+
+describe("live external updates (R1, R2, R5, R8, A2)", () => {
+  it("R1/A2 an automatic change updates the level in place without collapsing folders, resetting scroll or moving focus", async () => {
+    const src = "C:\\proj\\src";
+    const docs = "C:\\proj\\docs";
+    let srcEntries = [file("a.ts", src)];
+    api.list.mockImplementation(async (path: string) => {
+      if (path === ROOT) return listing(ROOT, [folder("src"), folder("docs")]);
+      if (path === src) return listing(src, srcEntries);
+      return listing(path, [file("d.ts", path)]);
+    });
+    renderPanel();
+    await flush();
+    await userEvent.click(screen.getByTitle(src));
+    await flush();
+    await userEvent.click(screen.getByTitle(docs));
+    await flush();
+
+    const body = screen.getByText("a.ts").closest<HTMLElement>('[class*="body"]')!;
+    body.scrollTop = 90;
+    fireEvent.scroll(body);
+    const row = screen.getByTitle(`${src}\\a.ts`);
+    row.focus();
+    expect(row).toHaveFocus();
+
+    srcEntries = [file("a.ts", src), file("new.ts", src)];
+    await emitFs([{ path: src, gone: false }]);
+
+    expect(screen.getByText("new.ts")).toBeInTheDocument();
+    expect(screen.getByTitle(src)).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTitle(docs)).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTitle(`${src}\\a.ts`)).toHaveFocus();
+    expect(screen.getByText("new.ts").closest<HTMLElement>('[class*="body"]')!.scrollTop).toBe(90);
+  });
+
+  it("R8 an automatic re-read shows the empty and locked states without stale rows or disturbing siblings", async () => {
+    const a = "C:\\proj\\a";
+    const b = "C:\\proj\\b";
+    let readA: () => Promise<ExplorerListing> = async () => listing(a, [file("old.ts", a)]);
+    api.list.mockImplementation(async (path: string) => {
+      if (path === ROOT) return listing(ROOT, [folder("a"), folder("b")]);
+      if (path === a) return readA();
+      if (path === b) return listing(b, [file("keep.ts", b)]);
+      return listing(path);
+    });
+    renderPanel();
+    await flush();
+    await userEvent.click(screen.getByTitle(a));
+    await flush();
+    await userEvent.click(screen.getByTitle(b));
+    await flush();
+    expect(screen.getByText("old.ts")).toBeInTheDocument();
+    expect(screen.getByText("keep.ts")).toBeInTheDocument();
+
+    readA = async () => listing(a, []);
+    await emitFs([{ path: a, gone: false }]);
+    expect(screen.queryByText("old.ts")).toBeNull();
+    expect(screen.getByText("Empty folder")).toBeInTheDocument();
+    expect(screen.getByText("keep.ts")).toBeInTheDocument();
+
+    readA = async () => {
+      throw new Error("Access denied");
+    };
+    await emitFs([{ path: a, gone: false }]);
+    expect(screen.queryByText("Empty folder")).toBeNull();
+    expect(screen.getByText(/This folder can't be read\./)).toBeInTheDocument();
+    expect(screen.getByText("keep.ts")).toBeInTheDocument();
+  });
+
+  it("R2/R5 an external delete drops an expanded folder and its nested rows and stops watching it", async () => {
+    const lib = "C:\\proj\\lib";
+    const sub = `${lib}\\sub`;
+    let rootEntries = [folder("lib"), folder("keep")];
+    api.list.mockImplementation(async (path: string) => {
+      if (path === ROOT) return listing(ROOT, rootEntries);
+      if (path === lib) return listing(lib, [folder("sub", lib)]);
+      if (path === sub) return listing(sub, [file("x.ts", sub)]);
+      return listing(path, [file("k.ts", path)]);
+    });
+    renderPanel();
+    await flush();
+    await userEvent.click(screen.getByTitle(lib));
+    await flush();
+    await userEvent.click(screen.getByTitle(sub));
+    await flush();
+    await userEvent.click(screen.getByTitle("C:\\proj\\keep"));
+    await flush();
+    expect(screen.getByText("x.ts")).toBeInTheDocument();
+
+    rootEntries = [folder("keep")];
+    await emitFs([
+      { path: ROOT, gone: false },
+      { path: lib, gone: true },
+      { path: sub, gone: true },
+    ]);
+    expect(screen.queryByTitle(lib)).toBeNull();
+    expect(screen.queryByText("x.ts")).toBeNull();
+    expect(screen.getByTitle("C:\\proj\\keep")).toHaveAttribute("aria-expanded", "true");
+    expect(lastWatchList()).toEqual([ROOT, "C:\\proj\\keep"]);
+  });
+
+  it("R5 a gone root keeps its configured path and shows the locked state", async () => {
+    api.list.mockImplementation(async (path: string) =>
+      path === ROOT ? listing(ROOT, [file("a.txt")]) : listing(path),
+    );
+    const { onOpenFile } = renderPanel();
+    await flush();
+    expect(screen.getByText("a.txt")).toBeInTheDocument();
+
+    api.list.mockImplementation(async (path: string) =>
+      path === ROOT ? listing(ROOT, [], { locked: true }) : listing(path),
+    );
+    await emitFs([{ path: ROOT, gone: true }]);
+    expect(api.list).toHaveBeenLastCalledWith(ROOT, false);
+    expect(screen.getByText(/This folder can't be read\./)).toBeInTheDocument();
+    expect(onOpenFile).not.toHaveBeenCalled();
+  });
+});
+
+const lastWatchList = () => {
+  const calls = api.watch.mock.calls;
+  return calls.length ? (calls[calls.length - 1][0] as string[]) : null;
+};
 
 const op = (path: string, extra: Partial<ExplorerOp> = {}): ExplorerOp => ({
   path,
@@ -743,6 +885,72 @@ describe("ExplorerPanel file operations", () => {
     await openMenu();
     await userEvent.click(screen.getByRole("menuitem", { name: "Move" }));
     await waitFor(() => expect(api.move).toHaveBeenCalledWith("C:\\proj\\a.txt", "C:\\proj\\lib"));
+  });
+
+  it("R4 a rename and a watcher notice settle to one current row and re-point the tab exactly once", async () => {
+    let entries = [file("a.txt")];
+    api.list.mockImplementation(async (path: string) => listing(path, entries));
+    const repaths = [{ id: "d1", path: "C:\\proj\\b.txt", title: "b.txt" }];
+    api.rename.mockImplementation(async () => {
+      entries = [file("b.txt")];
+      return op("C:\\proj\\b.txt", { repaths });
+    });
+    const editor = makeEditor();
+    renderOps(editor);
+    await flush();
+
+    await openRename();
+    const input = within(dialog()).getByLabelText("Name");
+    await userEvent.clear(input);
+    await userEvent.type(input, "b.txt");
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Rename" }));
+    await waitFor(() => expect(editor.applyRepaths).toHaveBeenCalledWith(repaths));
+
+    await emitFs([{ path: ROOT, gone: false }]);
+    await waitFor(() => expect(api.list.mock.calls.filter((c) => c[0] === ROOT).length).toBeGreaterThanOrEqual(3));
+    expect(screen.getAllByText("b.txt")).toHaveLength(1);
+    expect(screen.queryByText("a.txt")).toBeNull();
+    expect(editor.applyRepaths).toHaveBeenCalledTimes(1);
+    expect(editor.applyClosed).not.toHaveBeenCalled();
+  });
+
+  it("R4 moving between two watched folders and a watcher notice update both levels with no duplicate", async () => {
+    const src = "C:\\proj\\src";
+    const dest = "C:\\proj\\dest";
+    let srcEntries = [file("a.txt", src)];
+    let destEntries: ExplorerEntry[] = [];
+    api.list.mockImplementation(async (path: string) => {
+      if (path === ROOT) return listing(ROOT, [folder("src"), folder("dest")]);
+      if (path === src) return listing(src, srcEntries);
+      if (path === dest) return listing(dest, destEntries);
+      return listing(path);
+    });
+    api.move.mockImplementation(async () => {
+      srcEntries = [];
+      destEntries = [file("a.txt", dest)];
+      return op(`${dest}\\a.txt`);
+    });
+    tauri.pickFolder.mockResolvedValue(dest);
+    renderOps(makeEditor());
+    await flush();
+    await userEvent.click(screen.getByTitle(src));
+    await flush();
+    await userEvent.click(screen.getByTitle(dest));
+    await flush();
+
+    await userEvent.click(screen.getByTitle(`${src}\\a.txt`));
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Move" }));
+    await waitFor(() => expect(api.move).toHaveBeenCalledWith(`${src}\\a.txt`, dest));
+    await waitFor(() => expect(screen.getByTitle(`${dest}\\a.txt`)).toBeInTheDocument());
+
+    await emitFs([
+      { path: src, gone: false },
+      { path: dest, gone: false },
+    ]);
+    await waitFor(() => expect(screen.getAllByText("a.txt")).toHaveLength(1));
+    expect(screen.queryByTitle(`${src}\\a.txt`)).toBeNull();
+    expect(screen.getByTitle(`${dest}\\a.txt`)).toBeInTheDocument();
   });
 
   it("R9 drags a file and drops it onto a folder to move it there", async () => {

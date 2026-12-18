@@ -1,0 +1,17 @@
+{
+  "summary": "No in-scope code changed. The only open finding CHK-tauri-rust-tests ('Core: tests', TAU-011) now fails on pre-existing timing-sensitive tests outside the design scope: in the latest check run the lib unit test engine::tests::up_with_wait_times_out_and_names_who_is_not_ready panicked at src-tauri/src/engine.rs:1405 because r['terminals'][0]['tail'].as_str().unwrap() was None (the fixed 2s workspace.up wait expired before the spawned 'echo starting; ping ...' emitted output), and the prior retry failed in the integration target src-tauri/tests/diagnostics.rs, whose tests assert fixed elapsed-time bounds and short sleeps. Running these targets alone here passed: cargo test --lib 297/297 in 100.6s; cargo test --test diagnostics 20/20 in 8.3s (git_branch_tag remains 30/30 serialized). The failures are load-dependent timing flakiness, not affected by any file in the declared scope, so a scope kickback requests src-tauri/src/engine.rs and src-tauri/tests/diagnostics.rs.",
+  "tests": [],
+  "kickbacks": [
+    {
+      "type": "scope",
+      "files": [
+        "src-tauri/src/engine.rs",
+        "src-tauri/tests/diagnostics.rs"
+      ],
+      "cites": [
+        "TAU-011"
+      ],
+      "reason": "The open finding CHK-tauri-rust-tests ('Core: tests', TAU-011) now fails only on timing-sensitive tests outside the design scope. The latest failure was in the lib unit test engine::tests::up_with_wait_times_out_and_names_who_is_not_ready, which panicked at src-tauri/src/engine.rs:1405 because r['terminals'][0]['tail'].as_str().unwrap() was None: the test starts a shell command that echoes 'starting' and then calls workspace.up with a fixed timeout_s of 2, so under parallel test load the echo has not been captured before the wait expires (see src-tauri/src/engine.rs:1386-1410). The immediately preceding check attempt failed in the integration target src-tauri/tests/diagnostics.rs, which likewise asserts fixed elapsed-time bounds and short waits (e.g. src-tauri/tests/diagnostics.rs:512-533 and 672-700). Running the same targets alone here passed (cargo test --lib 297/297 in 100.6s; cargo test --test diagnostics 20/20 in 8.3s), confirming load-dependent flakiness rather than a break from this feature. Making Core: tests deterministic requires making those tests await the spawned process output and widen or bound their timeouts in src-tauri/src/engine.rs and src-tauri/tests/diagnostics.rs; no in-scope file participates in these tests. Please add both files to scope."
+    }
+  ]
+}

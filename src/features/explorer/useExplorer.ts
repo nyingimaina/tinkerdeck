@@ -5,9 +5,19 @@
 // Levels are cached per folder and capped (least recently used eviction), so memory stays bounded
 // even after browsing for a long time. A folder that cannot be read becomes a locked level rather
 // than a thrown error, so the rest of the tree keeps working.
-import { useCallback, useEffect, useRef, useState } from "react";
-import { explorerApi, type ExplorerEntry, type ExplorerListing } from "../../api/explorer";
+//
+// The visible folder set (root plus visibly expanded folders) is what the watcher watches, and a
+// watcher notice re-reads only the affected level in place through the same explorer_list path
+// (R1, R2, R3, R5, R8).
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  explorerApi,
+  type ExplorerChange,
+  type ExplorerEntry,
+  type ExplorerListing,
+} from "../../api/explorer";
 import { parentFolder, type ExplorerRootSource } from "./root";
+import { isHiddenName, watchKey, watchPathsFor } from "./watchScope";
 
 /** One folder level, as the panel renders it. */
 export interface ExplorerLevelState {
@@ -70,6 +80,14 @@ export interface ExplorerController {
   reloadFolder: (path: string) => void;
   /** Drop cached levels at or under an item that was renamed, moved or deleted (R9). */
   forgetUnder: (path: string) => void;
+  /** The folders currently shown that the core must watch, root first (R2, A1). */
+  watchPaths: string[];
+  /** Re-read the root and visible expanded folders in place after being hidden (A3). */
+  reexplore: () => void;
+  /** A core notice named one folder whose level changed externally (R1, R3, R5, R8). */
+  applyExternalChange: (path: string, gone?: boolean) => void;
+  /** Process one notice batch, re-reading each affected shown folder only once (R3, R5). */
+  applyExternalChanges: (changes: readonly ExplorerChange[]) => void;
 }
 
 /** A path split into whole components, so a prefix never matches a sibling (`C:\foo` vs `C:\foobar`). */
@@ -113,14 +131,37 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
 
   const showHiddenRef = useRef(showHidden);
   showHiddenRef.current = showHidden;
+  const currentRootRef = useRef(currentRoot);
+  currentRootRef.current = currentRoot;
+  const atDrivesRef = useRef(atDrives);
+  atDrivesRef.current = atDrives;
   const levelsRef = useRef(levels);
   levelsRef.current = levels;
   const expandedRef = useRef(expanded);
   expandedRef.current = expanded;
 
+  const watchPaths = useMemo(
+    () =>
+      watchPathsFor({
+        root: currentRoot,
+        atDrives,
+        showHidden,
+        rootListing: rootLevel.listing,
+        levels,
+        expanded,
+      }),
+    [currentRoot, atDrives, showHidden, rootLevel.listing, levels, expanded],
+  );
+  const watchPathsRef = useRef<string[]>([]);
+  watchPathsRef.current = watchPaths;
+
   const rootReq = useRef(0);
+  const rootInFlight = useRef(false);
+  const rootPending = useRef(false);
   const drivesReq = useRef(0);
   const childReq = useRef<Map<string, number>>(new Map());
+  const childInFlight = useRef<Map<string, number>>(new Map());
+  const pendingChild = useRef<Set<string>>(new Set());
   const childSeq = useRef(0);
   const clock = useRef(0);
   const lastUsed = useRef<Map<string, number>>(new Map());
@@ -139,6 +180,8 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
       delete next[key];
       lastUsed.current.delete(key);
       childReq.current.delete(key);
+      childInFlight.current.delete(key);
+      pendingChild.current.delete(key);
     }
     return next;
   }, []);
@@ -146,8 +189,171 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
   const clearLevels = useCallback(() => {
     setLevels({});
     childReq.current.clear();
+    childInFlight.current.clear();
+    pendingChild.current.clear();
     lastUsed.current.clear();
   }, []);
+
+  /** Drop cached levels at or under `path`, cancelling their in-flight reads and pending rereads. */
+  const dropCachedLevels = useCallback((path: string) => {
+    for (const key of Array.from(childReq.current.keys())) {
+      if (withinPath(key, path)) childReq.current.delete(key);
+    }
+    for (const key of Array.from(childInFlight.current.keys())) {
+      if (withinPath(key, path)) childInFlight.current.delete(key);
+    }
+    for (const key of Array.from(pendingChild.current)) {
+      if (withinPath(key, path)) pendingChild.current.delete(key);
+    }
+    for (const key of Array.from(lastUsed.current.keys())) {
+      if (withinPath(key, path)) lastUsed.current.delete(key);
+    }
+    setLevels((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const key of Object.keys(next)) {
+        if (withinPath(key, path)) {
+          delete next[key];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
+
+  // A renamed, moved or deleted item's own cached level is no longer the truth; forget it and
+  // anything cached below it so the tree cannot keep showing the old subtree (R9).
+  const forgetUnder = useCallback((path: string) => {
+    dropCachedLevels(path);
+    setExpanded((prev) => {
+      let changed = false;
+      const next: Record<string, boolean> = {};
+      for (const [key, value] of Object.entries(prev)) {
+        if (withinPath(key, path)) {
+          changed = true;
+          continue;
+        }
+        next[key] = value;
+      }
+      return changed ? next : prev;
+    });
+  }, [dropCachedLevels]);
+
+  // After a refreshed listing arrives, an expanded folder that is no longer in its parent's rows
+  // (deleted, renamed or case-renamed externally) loses its cached subtree and expansion (R5).
+  // A locked or truncated listing is not proof a child is missing, so it prunes nothing (R8).
+  const pruneMissingChildren = useCallback(
+    (parentPath: string, listing: ExplorerListing) => {
+      if (listing.locked || listing.truncated) return;
+      const present = new Map<string, string>();
+      for (const entry of listing.entries) {
+        if (entry.isDir) present.set(watchKey(entry.path), entry.path);
+      }
+      const stale: string[] = [];
+      for (const [expandedPath, open] of Object.entries(expandedRef.current)) {
+        if (!open) continue;
+        const parent = parentFolder(expandedPath);
+        if (!parent || !samePath(parent, parentPath)) continue;
+        const name = pathParts(expandedPath).pop() ?? "";
+        if (!showHiddenRef.current && isHiddenName(name)) continue;
+        const match = present.get(watchKey(expandedPath));
+        if (!match || match !== expandedPath) stale.push(expandedPath);
+      }
+      for (const path of stale) forgetUnder(path);
+    },
+    [forgetUnder],
+  );
+
+  const loadChildrenRef = useRef<(path: string, show: boolean, background?: boolean) => void>(() => {});
+
+  const finishChildLoad = useCallback((path: string, token: number) => {
+    if (childInFlight.current.get(path) !== token) return;
+    childInFlight.current.delete(path);
+    if (!alive.current) return;
+    if (!pendingChild.current.has(path)) return;
+    pendingChild.current.delete(path);
+    if (atDrivesRef.current) return;
+    const shown = watchPathsRef.current.find((p) => samePath(p, path));
+    if (!shown) return;
+    loadChildrenRef.current(shown, showHiddenRef.current, true);
+  }, []);
+
+  const loadChildren = useCallback(
+    (path: string, show: boolean, background = false) => {
+      const token = ++childSeq.current;
+      childReq.current.set(path, token);
+      childInFlight.current.set(path, token);
+      touch(path);
+      if (background) {
+        setLevels((prev) => {
+          if (prev[path]) return prev;
+          return prune({ ...prev, [path]: { ...LOADING_LEVEL } });
+        });
+      } else {
+        setLevels((prev) =>
+          prune({ ...prev, [path]: { listing: prev[path]?.listing ?? null, loading: true, locked: false } }),
+        );
+      }
+      explorerApi
+        .list(path, show)
+        .then((listing) => {
+          if (!alive.current || childReq.current.get(path) !== token) return;
+          touch(path);
+          setLevels((prev) =>
+            prev[path]
+              ? prune({ ...prev, [path]: { listing, loading: false, locked: listing.locked } })
+              : prev,
+          );
+          pruneMissingChildren(path, listing);
+          finishChildLoad(path, token);
+        })
+        .catch(() => {
+          if (!alive.current || childReq.current.get(path) !== token) return;
+          touch(path);
+          setLevels((prev) => prune({ ...prev, [path]: { listing: null, loading: false, locked: true } }));
+          finishChildLoad(path, token);
+        });
+    },
+    [prune, touch, pruneMissingChildren, finishChildLoad],
+  );
+  loadChildrenRef.current = loadChildren;
+
+  const startRootLoadRef = useRef<(rootPath: string, show: boolean, background: boolean) => void>(() => {});
+
+  const continueRootLoad = useCallback(() => {
+    if (!alive.current || !rootPending.current) return;
+    rootPending.current = false;
+    const rootNow = currentRootRef.current;
+    if (!rootNow || atDrivesRef.current) return;
+    startRootLoadRef.current(rootNow, showHiddenRef.current, true);
+  }, []);
+
+  const startRootLoad = useCallback(
+    (rootPath: string, show: boolean, background: boolean) => {
+      const token = ++rootReq.current;
+      rootInFlight.current = true;
+      if (!background) setRootLevel({ listing: null, loading: true, locked: false });
+      explorerApi
+        .list(rootPath, show)
+        .then((listing) => {
+          if (token !== rootReq.current) return;
+          rootInFlight.current = false;
+          if (!alive.current) return;
+          setRootLevel({ listing, loading: false, locked: listing.locked });
+          pruneMissingChildren(rootPath, listing);
+          continueRootLoad();
+        })
+        .catch(() => {
+          if (token !== rootReq.current) return;
+          rootInFlight.current = false;
+          if (!alive.current) return;
+          setRootLevel({ listing: null, loading: false, locked: true });
+          continueRootLoad();
+        });
+    },
+    [pruneMissingChildren, continueRootLoad],
+  );
+  startRootLoadRef.current = startRootLoad;
 
   // A change of view, selected workspace, active tab or root discards any temporary Up navigation
   // (R4, R5); the automatic root is shown again.
@@ -156,6 +362,9 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
   useEffect(() => {
     if (lastSignature.current === resetSignature) return;
     lastSignature.current = resetSignature;
+    rootReq.current += 1;
+    rootInFlight.current = false;
+    rootPending.current = false;
     setCurrentRoot(root);
     setAtDrives(false);
     setExpanded({});
@@ -168,21 +377,15 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
   // One directory read per root change, hidden toggle or explicit refresh (R2: one level at a time).
   useEffect(() => {
     if (atDrives || !currentRoot) {
+      rootReq.current += 1;
+      rootInFlight.current = false;
+      rootPending.current = false;
       setRootLevel(EMPTY_LEVEL);
       return;
     }
-    const token = ++rootReq.current;
-    setRootLevel({ listing: null, loading: true, locked: false });
-    explorerApi
-      .list(currentRoot, showHidden)
-      .then((listing) => {
-        if (alive.current && token === rootReq.current) setRootLevel({ listing, loading: false, locked: listing.locked });
-      })
-      .catch(() => {
-        // An unreadable root appears locked instead of raising (R2).
-        if (alive.current && token === rootReq.current) setRootLevel({ listing: null, loading: false, locked: true });
-      });
-  }, [currentRoot, showHidden, atDrives, reloadToken]);
+    rootPending.current = false;
+    startRootLoad(currentRoot, showHidden, false);
+  }, [currentRoot, showHidden, atDrives, reloadToken, startRootLoad]);
 
   // The drive list is asked for only while it is on screen (R5).
   useEffect(() => {
@@ -203,28 +406,6 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
       });
   }, [atDrives, reloadToken]);
 
-  const loadChildren = useCallback(
-    (path: string, show: boolean) => {
-      const token = ++childSeq.current;
-      childReq.current.set(path, token);
-      touch(path);
-      setLevels((prev) => prune({ ...prev, [path]: { listing: prev[path]?.listing ?? null, loading: true, locked: false } }));
-      explorerApi
-        .list(path, show)
-        .then((listing) => {
-          if (!alive.current || childReq.current.get(path) !== token) return;
-          touch(path);
-          setLevels((prev) => (prev[path] ? prune({ ...prev, [path]: { listing, loading: false, locked: listing.locked } }) : prev));
-        })
-        .catch(() => {
-          if (!alive.current || childReq.current.get(path) !== token) return;
-          touch(path);
-          setLevels((prev) => prune({ ...prev, [path]: { listing: null, loading: false, locked: true } }));
-        });
-    },
-    [prune, touch],
-  );
-
   const ensure = useCallback(
     (path: string) => {
       if (childReq.current.has(path) || levelsRef.current[path]?.listing) return;
@@ -234,29 +415,34 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
   );
 
   // Seed a newly expanded folder as loading in the same update that opens it, so the first paint of
-  // its children is a real Loading state instead of a blank gap (R3). An already cached or in-flight
-  // level is left alone, so reopening a loaded folder shows it immediately and re-reads nothing.
+  // its children is a real Loading state instead of a blank gap (R3). Collapsing drops the cached
+  // subtree and expanding again always reads the folder fresh (R1).
   const toggleFolder = useCallback(
     (path: string) => {
       const expanding = !expandedRef.current[path];
-      setExpanded((prev) => {
-        const next = { ...prev };
-        if (next[path]) delete next[path];
-        else next[path] = true;
-        return next;
-      });
-      if (!expanding) return;
-      setLevels((prev) => {
-        const current = prev[path];
-        if (current && (current.listing || current.loading || current.locked)) return prev;
-        return prune({ ...prev, [path]: LOADING_LEVEL });
-      });
+      if (!expanding) {
+        setExpanded((prev) => {
+          if (!prev[path]) return prev;
+          const next = { ...prev };
+          delete next[path];
+          return next;
+        });
+        dropCachedLevels(path);
+        return;
+      }
+      // Drop any older listing for this folder and its subtree so the reopened folder is fresh.
+      dropCachedLevels(path);
+      setExpanded((prev) => ({ ...prev, [path]: true }));
+      setLevels((prev) => prune({ ...prev, [path]: { ...LOADING_LEVEL } }));
     },
-    [prune],
+    [dropCachedLevels, prune],
   );
 
   const reloadShown = useCallback(
     (show: boolean) => {
+      rootReq.current += 1;
+      rootInFlight.current = false;
+      rootPending.current = false;
       clearLevels();
       for (const path of Object.keys(expandedRef.current)) loadChildren(path, show);
       setReloadToken((t) => t + 1);
@@ -280,46 +466,105 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
   // an expanded child is reloaded in place, and any level that was not shown is left alone.
   const reloadFolder = useCallback(
     (path: string) => {
-      if (atDrives) return;
-      if (currentRoot && samePath(path, currentRoot)) {
+      if (atDrivesRef.current) return;
+      const rootNow = currentRootRef.current;
+      if (rootNow && samePath(path, rootNow)) {
+        rootPending.current = false;
+        rootReq.current += 1;
         setReloadToken((t) => t + 1);
         return;
       }
       const known = levelsRef.current[path];
-      if (known?.listing || expandedRef.current[path]) loadChildren(path, showHiddenRef.current);
+      const wanted = known?.listing || expandedRef.current[path];
+      if (wanted) {
+        pendingChild.current.delete(path);
+        loadChildren(path, showHiddenRef.current);
+      }
     },
-    [atDrives, currentRoot, loadChildren],
+    [loadChildren],
   );
 
-  // A renamed, moved or deleted item's own cached level is no longer the truth; forget it and
-  // anything cached below it so the tree cannot keep showing the old subtree (R9).
-  const forgetUnder = useCallback((path: string) => {
-    setLevels((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      for (const key of Object.keys(next)) {
-        if (withinPath(key, path)) {
-          delete next[key];
-          childReq.current.delete(key);
-          lastUsed.current.delete(key);
-          changed = true;
-        }
+  const reexplore = useCallback(() => {
+    if (atDrivesRef.current) return;
+    const rootNow = currentRootRef.current;
+    if (!rootNow) return;
+    if (rootInFlight.current) rootPending.current = true;
+    else {
+      rootPending.current = false;
+      startRootLoadRef.current(rootNow, showHiddenRef.current, true);
+    }
+    for (const path of watchPathsRef.current) {
+      if (samePath(path, rootNow)) continue;
+      if (childInFlight.current.has(path)) pendingChild.current.add(path);
+      else loadChildrenRef.current(path, showHiddenRef.current, true);
+    }
+  }, []);
+
+  const applyExternalChanges = useCallback(
+    (changes: readonly ExplorerChange[]) => {
+      if (atDrivesRef.current) return;
+      const rootNow = currentRootRef.current;
+      if (!rootNow) return;
+      const shown = watchPathsRef.current;
+      const wanted = new Map<string, { path: string; gone: boolean }>();
+      for (const change of changes) {
+        const canonical = shown.find((p) => samePath(p, change.path));
+        if (!canonical) continue;
+        const key = watchKey(canonical);
+        const existing = wanted.get(key);
+        if (!existing) wanted.set(key, { path: canonical, gone: change.gone });
+        else if (change.gone) existing.gone = true;
       }
-      return changed ? next : prev;
-    });
-    setExpanded((prev) => {
-      let changed = false;
-      const next: Record<string, boolean> = {};
-      for (const [key, value] of Object.entries(prev)) {
-        if (withinPath(key, path)) {
-          changed = true;
+      if (wanted.size === 0) return;
+
+      const reloads: string[] = [];
+      const forgets: string[] = [];
+      const goneKeys = new Set<string>();
+      for (const [key, item] of wanted) if (item.gone) goneKeys.add(key);
+      const scheduleReload = (path: string) => {
+        if (!reloads.some((p) => samePath(p, path))) reloads.push(path);
+      };
+      for (const item of wanted.values()) {
+        if (!item.gone) {
+          scheduleReload(item.path);
           continue;
         }
-        next[key] = value;
+        if (samePath(item.path, rootNow)) {
+          forgets.push(item.path);
+          scheduleReload(rootNow);
+          continue;
+        }
+        forgets.push(item.path);
+        const parent = parentFolder(item.path);
+        if (parent) {
+          const parentShown = shown.find((p) => samePath(p, parent));
+          if (parentShown && !goneKeys.has(watchKey(parentShown))) scheduleReload(parentShown);
+        }
       }
-      return changed ? next : prev;
-    });
-  }, []);
+      for (const path of forgets) forgetUnder(path);
+      for (const path of reloads) {
+        if (samePath(path, rootNow)) {
+          if (rootInFlight.current) rootPending.current = true;
+          else {
+            rootPending.current = false;
+            startRootLoadRef.current(rootNow, showHiddenRef.current, true);
+          }
+        } else if (childInFlight.current.has(path)) {
+          pendingChild.current.add(path);
+        } else {
+          loadChildrenRef.current(path, showHiddenRef.current, true);
+        }
+      }
+    },
+    [forgetUnder],
+  );
+
+  const applyExternalChange = useCallback(
+    (path: string, gone = false) => {
+      applyExternalChanges([{ path, gone }]);
+    },
+    [applyExternalChanges],
+  );
 
   const canGoUp = (source === "misc" || source === "home") && !atDrives;
   const up = useCallback(() => {
@@ -361,5 +606,9 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
     refresh,
     reloadFolder,
     forgetUnder,
+    watchPaths,
+    reexplore,
+    applyExternalChange,
+    applyExternalChanges,
   };
 }

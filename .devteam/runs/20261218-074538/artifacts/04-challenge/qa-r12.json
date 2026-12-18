@@ -1,0 +1,35 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src-tauri/tests/lib_wiring_characterization.rs:86 adds r7_r9_main_window_destroyed_stops_watchers_and_leaves_other_windows_alone, which locates the Destroyed branch, asserts the main-window guard precedes the FolderWatcher lookup and reconfigure(&[]), and asserts the branch contains no prevent_close/close-requested. Test passes (cargo test --test lib_wiring_characterization)."
+    },
+    {
+      "id": "QA-7",
+      "status": "fixed",
+      "evidence": "src/features/apps/Sidebar.files.test.tsx:180 adds a test through the real Sidebar boundary that collapses the workspace group, asserts lastWatch() is [], asserts notices do not trigger list calls while folded, then re-expands and asserts each shown level is read fresh once and lastWatch() returns [WORKSPACE_ROOT, LIB]. Test passes (vitest run)."
+    },
+    {
+      "id": "QA-8",
+      "status": "fixed",
+      "evidence": "src-tauri/tests/explorer_watch.rs:856 adds r6_r9_explorer_notices_target_only_the_main_webview, which scopes to the explorer_emit block, requires one occurrence of \"explorer-fs-changed\", requires .emit_to with tauri::EventTarget::webview(\"main\") before the event name, rejects broadcast .emit(, and rejects any/ app/ window/ browser targets. Test passes."
+    },
+    {
+      "id": "QA-9",
+      "status": "fixed",
+      "evidence": "src/features/explorer/useExplorerWatch.test.tsx:723 adds the root plus 100 expanded folders performance test (101 unique watch paths, one listing call to the target, changed row visible within 1s); :763 adds the 100-folder lifecycle test (collapse to root-only, root switches, drive list, unmount/reopen with watcher and timer counts checked); :826 adds a window-level 1000-change batch producing one re-read. All tests pass (vitest run)."
+    },
+    {
+      "id": "QA-10",
+      "status": "fixed",
+      "evidence": "src/App.explorer.test.tsx:889 tests restart: unmount clears watches, a fresh App issues no list/watch calls until a Files row is opened, shows fresh on-disk contents, and watches only currently shown folders. :942 tests storage/config/network: spies localStorage/sessionStorage setItem/removeItem, saveWorkspaces, fetch and XMLHttpRequest across browsing and an external change, asserting no persistence or outbound request. Both tests pass."
+    },
+    {
+      "id": "QA-11",
+      "status": "fixed",
+      "evidence": "src-tauri/tests/explorer_watch.rs:519 adds r8_continuous_burst_across_debounce_interval_emits_one_batch_after_pause, firing 16 create events spaced 40ms apart (spanning several 150ms debounce windows), asserting no batch arrives during the burst, one batch arrives within 1s of the pause, and no second batch follows. Test passes (cargo test --test explorer_watch)."
+    }
+  ]
+}

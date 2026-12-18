@@ -1,0 +1,336 @@
+{
+  "summary": "Keep the Files explorer in sync with the local filesystem so that folders and files created, deleted, or renamed by another program appear automatically without clicking Refresh. The Rust core watches only the folders currently shown (the root folder and every visible expanded folder), coalesces bursts of changes, and notifies the main window; the window re-reads the affected folder level through the existing listing path so hidden-name filtering, folders-first name sorting, and row caps stay identical. The change is built as new code inside the standard explorer feature areas, with only a minimal, characterization-tested adapter in the app's legacy setup module. Existing Refresh, Show hidden, and in-app file operations keep working, removed folders are dropped cleanly, and watchers and timers are released when folders stop being shown or the explorer/window closes. External changes to open editor tabs are out of scope.",
+  "roles": [
+    "Single local user of the Tinkerdeck desktop app on their own Windows account; there are no signed-in roles or sharing permissions. Access to folders remains governed by the operating system account."
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The Files explorer reflects external filesystem changes in a shown folder - a file or folder created, deleted, or renamed by another program - automatically, without the user clicking Refresh. A folder that was collapsed and later expanded again shows current on-disk contents rather than the listing cached before it was hidden.",
+      "rationale": "The reported problem is stale folder entries when another app changes files; a live tree removes the need to hunt for Refresh, and re-expanding must not resurrect an outdated cached level.",
+      "acceptance": [
+        "Create a folder from another program inside the explorer root or an expanded folder; the new folder row appears in the Files explorer without clicking Refresh.",
+        "Create, delete, and rename files from another program in an expanded folder; each change is reflected in that folder's rows without clicking Refresh.",
+        "Expand a folder, collapse it, change its contents from another program, then expand it again; the rows match what is on disk now, not the earlier cached listing.",
+        "A hidden name excluded by the current Show hidden setting does not appear merely because it changed on disk while hidden."
+      ],
+      "edgeCases": [
+        "A change in a folder that is currently shown updates the tree without collapsing other folders, resetting scroll, or moving keyboard focus.",
+        "A re-expanded folder whose nested folder was still marked expanded also shows current contents for any nested rows that become visible; it must not show a stale cached subtree.",
+        "While the explorer is showing the drive list (no folder root shown), external folder changes do not update rows and no folder is watched."
+      ],
+      "pitfalls": [
+        "An automatic update must not drop or duplicate unchanged items in a folder's listing.",
+        "Re-expanding a folder must not be skipped merely because an older listing is still cached."
+      ],
+      "rules": ["USR-003", "USR-004", "USR-006"],
+      "facts": [
+        { "subject": "external filesystem change", "attribute": "actions reflected", "op": "one-of", "value": "create, delete, rename" },
+        { "subject": "external filesystem change", "attribute": "entry types covered", "op": "one-of", "value": "file, folder" },
+        { "subject": "collapsed folder re-expanded", "attribute": "content shown", "op": "must", "value": "current on-disk listing rather than the listing cached before it was hidden" }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "The explorer watches exactly the folders currently shown: the explorer root folder (when a folder root is shown) and every expanded folder visible under it. It stops watching a folder when that folder is collapsed or hidden by the Show hidden filter, and reconfigures when the root, view, workspace, active tab, or Show hidden filter changes. A folder inside a collapsed ancestor, a folder under an old root, and folders while the drive list is shown are not watched.",
+      "rationale": "Watching only what is shown avoids unnecessary OS resources and prevents hidden, collapsed, or old-root folders from changing the visible tree.",
+      "acceptance": [
+        "With the root and several expanded folders visible, an external change in the root or any visible expanded folder updates the tree.",
+        "After collapsing a folder, an external change inside it does not update the tree; after expanding it again, its current contents are shown.",
+        "After collapsing a parent, an external change inside a nested folder that is still marked expanded does not update the tree; re-expanding the parent shows current contents for that nested folder too.",
+        "After switching the root, view, workspace, or active tab, external changes in the old root or old expanded folders no longer update the tree, while changes in the new shown folders do.",
+        "Turning Show hidden off stops updates from a previously visible hidden folder such as .git or node_modules; turning it on again shows current contents.",
+        "While the drive list is displayed, no folder watchers are active."
+      ],
+      "edgeCases": [
+        "An event already queued or waiting on a debounce for a folder that has just been collapsed, hidden, or replaced by a root change is discarded rather than re-reading or re-adding that folder.",
+        "An unreadable expanded folder shows the existing locked state and does not enter a repeating watch/retry loop.",
+        "Showing the same folder again after a root change or Show hidden toggle does not accumulate duplicate watchers.",
+        "The number of watched folders has no fixed count cap: every shown folder is watched even when a user has expanded more folders than the existing 100-level listing cache holds."
+      ],
+      "pitfalls": [
+        "A watcher left active for a collapsed folder, a folder inside a collapsed ancestor, or an old root must not refresh a folder that is no longer shown.",
+        "The watcher must not expand folders, recreate deleted rows, or change the Show hidden selection on its own."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        { "subject": "watcher", "attribute": "watched folders", "op": "equals", "value": "the explorer root folder plus every expanded folder visible within the current root and Show hidden filter" },
+        { "subject": "watcher", "attribute": "folders not watched", "op": "must-not", "value": "include collapsed folders, folders hidden by Show hidden, folders inside a collapsed ancestor, or folders under a previous root, view, workspace, or tab" },
+        { "subject": "watcher", "attribute": "fixed watcher count cap", "op": "equals", "value": "none" },
+        { "subject": "drive list", "attribute": "folder watchers", "op": "equals", "value": "0", "unit": "folder watchers" }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A change in a watched folder re-reads only that folder's level through the same listing path used by a normal explorer read, preserving folders-first case-insensitive name sorting, hidden-name filtering, and the existing 1,000-returned-row and 10,000-scanned-entry caps. A short burst of changes in one folder produces a single re-read of that folder's level after the burst settles. An in-place content write to an existing file name does not trigger a tree re-read by itself.",
+      "rationale": "Reusing the existing listing rules keeps automatic updates identical to manual refresh and keeps huge folders bounded; coalescing avoids repeated disk work during bulk copies, and content-only writes do not change the tree the explorer displays.",
+      "acceptance": [
+        "After an automatic update, the changed folder's rows are in the same order (folders first, then names case-insensitively) as after clicking Refresh.",
+        "With Show hidden off, creating or changing node_modules, .git, target, or dist does not make those names appear; with Show hidden on they appear as usual.",
+        "A folder with more than 1,000 visible entries still shows at most 1,000 rows with the existing truncated/total message, and scanning still stops at 10,000 entries.",
+        "Creating, renaming, or deleting many files in one folder in quick succession causes that folder to be listed once after the burst settles, not once per change.",
+        "Saving new content into an existing file name triggers no explorer re-read; a subsequent create, delete, or rename does."
+      ],
+      "edgeCases": [
+        "A burst containing creates, deletes, and renames of the same name settles to the final on-disk listing.",
+        "A change to an item currently hidden by the Show hidden filter is still filtered out after the automatic re-read.",
+        "If the folder becomes empty, the existing empty-folder message shows and no stale rows remain; if it becomes unreadable, the existing locked-folder state shows."
+      ],
+      "pitfalls": [
+        "An automatic update must not apply a different sort order, hidden-name filter, or row cap from the existing explorer listing behaviour.",
+        "A single external change must not re-read every expanded folder or rescan descendants recursively."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        { "subject": "changed folder level", "attribute": "read path and rules", "op": "equals", "value": "the existing explorer listing path with folders-first name sorting, hidden-name filtering, and existing row caps" },
+        { "subject": "explorer listing", "attribute": "visible rows returned", "op": "at-most", "value": "1000", "unit": "rows" },
+        { "subject": "explorer listing", "attribute": "directory entries scanned", "op": "at-most", "value": "10000", "unit": "entries" },
+        { "subject": "burst of external changes in one folder", "attribute": "re-reads of that folder level", "op": "equals", "value": "1", "unit": "re-read" },
+        { "subject": "in-place content write to an existing file name", "attribute": "tree update", "op": "must-not", "value": "trigger a folder re-read by itself" }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The existing Refresh action, Show hidden files toggle, and the app's own file operations (create, rename, delete, move) continue to work as before and agree with automatic updates. A watcher notice may trigger a reload alongside an app operation, but the final tree shows one current, non-duplicated result, and open editor tabs are re-pointed or closed exactly as before.",
+      "rationale": "These are existing workflows users rely on; live updates must add to them rather than replace, disable, or conflict with them.",
+      "acceptance": [
+        "Clicking Refresh still re-reads the root and all expanded folders and shows current on-disk contents.",
+        "Toggling Show hidden still re-reads the shown levels, and the result matches what an automatic re-read would show.",
+        "Creating, renaming, deleting, or moving an item with the explorer's own actions shows the result immediately and leaves no stale or duplicate row after the watcher notice arrives.",
+        "When an app operation and a watcher notice affect the same folder close together, the folder ultimately shows the same result as a manual Refresh, with no duplicate rows."
+      ],
+      "edgeCases": [
+        "A refused or failed operation still leaves the affected folder showing the true on-disk state, using the existing error behaviour.",
+        "Moving a file or folder between two watched folders updates both source and destination levels correctly.",
+        "A manual Refresh, Show hidden toggle, or app operation started during an automatic re-read is not overwritten by the older automatic result."
+      ],
+      "pitfalls": [
+        "Live updates must not disable, replace, or change the behaviour of Refresh, Show hidden, or in-app create/rename/delete/move operations.",
+        "An in-app rename, move, or delete must continue to re-point or close open editor tabs exactly as before; watcher events must not cause a second tab change."
+      ],
+      "rules": ["USR-003", "USR-004", "USR-006"],
+      "facts": [
+        { "subject": "existing explorer actions", "attribute": "availability", "op": "must", "value": "remain unchanged alongside live updates" },
+        { "subject": "in-app create, rename, delete, or move", "attribute": "open editor tabs", "op": "must", "value": "continue to be re-pointed or closed exactly as before" }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "If an expanded folder is deleted or renamed externally, the explorer removes that folder or its old-name row from the tree, drops its cached level and all cached descendant levels, and stops watching the removed path. The parent's refreshed listing shows the deletion or the new name. An externally renamed folder returns as a fresh collapsed row at its new path, not with the old expansion or stale children.",
+      "rationale": "Keeping a deleted or renamed folder's old expansion and cached subtree would display paths that no longer exist and let stale rows reappear.",
+      "acceptance": [
+        "Delete an expanded folder from outside the app; it disappears from its parent, and its expanded children are no longer shown or cached.",
+        "Rename an expanded folder from outside the app; the old name disappears and the new name appears in the parent as a collapsed row; expanding it shows its current contents.",
+        "After an expanded folder is deleted or renamed externally, later changes at the old path do not update the tree.",
+        "If a folder inside a deep expanded chain is renamed or deleted, all cached levels at or under the old path are dropped, not just the immediate folder."
+      ],
+      "edgeCases": [
+        "If the current root folder is deleted or renamed externally, the explorer keeps its configured root path, shows the existing locked/unreadable state on the next read, and does not guess or follow a new path.",
+        "If an external rename moves an item out of one watched folder into another, the source parent loses the row and the destination parent updates if it is shown.",
+        "A rename that changes only letter case is reflected without leaving a duplicate row."
+      ],
+      "pitfalls": [
+        "Removing a cached subtree must not remove levels of sibling folders or the parent that remain shown.",
+        "A renamed folder's old expansion must not make the new path appear expanded with stale children."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        { "subject": "expanded folder deleted or renamed externally", "attribute": "cached level and descendant levels", "op": "must", "value": "be dropped and the removed path no longer watched" },
+        { "subject": "expanded folder renamed externally", "attribute": "new row state", "op": "equals", "value": "a fresh collapsed row at the new path" },
+        { "subject": "current root folder deleted or renamed externally", "attribute": "root path", "op": "must", "value": "remain the configured path and show the existing locked or unreadable state" }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Filesystem change detection runs in the Rust core as new code inside the explorer feature area, watching shown folders using operating-system filesystem change notifications (with the notify crate as a new dependency in src-tauri/Cargo.toml) and emitting a change notice for the affected folder to the main window. The window reacts by re-reading that level through the existing explorer listing API and does not poll on a timer. Change notices carry only the affected folder path and change kind needed to trigger the re-read, never file contents, and are not delivered to browser child webviews.",
+      "rationale": "The core owns OS-level file access and the window owns tree state; OS notifications avoid polling and keep the existing listing rules as the single source of truth. Limiting notices to the main window prevents untrusted browser webviews from receiving explorer data, and keeping the watcher in the explorer feature area follows the project's standard for new code.",
+      "acceptance": [
+        "With the app idle and no files changed, no periodic folder-listing requests occur; only user actions and filesystem change notices cause reads.",
+        "An external change in a watched folder produces a core change notice followed by one targeted listing request for that folder in the window.",
+        "The existing explorer listing path is used, so no second listing implementation can diverge in sorting, filtering, or caps.",
+        "Change notices reach the main window only and contain no file contents or data beyond the affected folder path and change kind.",
+        "The explorer module documentation no longer says the module is unwatched and accurately describes the watched scope and lifecycle.",
+        "Adding the watch dependency adds no new Tauri permission, app setting, network call, or persisted data."
+      ],
+      "edgeCases": [
+        "A watcher start or reconfiguration failure does not crash the app; the explorer continues to list folders and manual Refresh still works.",
+        "A browser child webview open at the same time never receives explorer change notices.",
+        "Multiple notices for the same folder do not start overlapping reloads."
+      ],
+      "pitfalls": [
+        "The window must not poll the filesystem on an interval, or refresh on focus or visibility, as a substitute for core change notifications.",
+        "Change notices must not include file contents or be broadcast to untrusted webviews.",
+        "The core watcher must not bypass the existing listing function with a separate scan, sort, or filter implementation."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        { "subject": "filesystem change notifications", "attribute": "implementation location", "op": "equals", "value": "Rust core" },
+        { "subject": "filesystem watching implementation", "attribute": "new code location", "op": "equals", "value": "src-tauri/src/features/explorer for the core watcher and src/features/explorer with src/api for the window side" },
+        { "subject": "filesystem watching dependency", "attribute": "crate", "op": "equals", "value": "notify in src-tauri/Cargo.toml" },
+        { "subject": "filesystem change detection", "attribute": "polling", "op": "must-not", "value": "poll on a timer from the window" },
+        { "subject": "filesystem change notice", "attribute": "recipient", "op": "equals", "value": "main window only" },
+        { "subject": "filesystem change notice", "attribute": "contents", "op": "must-not", "value": "include file contents or data beyond the affected folder path and change kind" }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "The core watchers and any debounce timers are reconfigured as the set of shown folders changes, and are stopped and released when a folder stops being shown or when the Files explorer or its window closes. After a folder, explorer, or window is gone, no queued notice, timer, or in-flight listing may update the tree or keep a watcher or timer alive. Watcher state is not persisted across app restarts: reopening the explorer reads current on-disk contents and watches the then-shown folders.",
+      "rationale": "Unreleased OS watch handles or timers waste resources on low-spec machines and can cause stale updates after navigation or closing.",
+      "acceptance": [
+        "Collapsing a folder, changing root, switching view/workspace/tab, or hiding the explorer releases watchers for folders no longer shown; expanding or reopening re-establishes watchers only for currently shown folders.",
+        "Closing the Files explorer or closing the app window stops watchers and timers, and external changes afterwards produce no tree update or error.",
+        "Opening and closing the Files explorer or switching roots repeatedly does not increase the number of active watchers or timers after each settled state.",
+        "Restarting the app does not restore old watcher state; the explorer loads current folder contents and watches only what is shown after restart."
+      ],
+      "edgeCases": [
+        "A debounce timer pending when a folder is collapsed or the root changes is cancelled; its later firing must not re-read or restore the old folder.",
+        "A pending listing response that arrives after the explorer closes is ignored.",
+        "Closing the app while a watch is starting or stopping completes cleanly without a crash or leaked handle."
+      ],
+      "pitfalls": [
+        "Watchers, event listeners, and timers must be released on every path that removes a folder, switches root, unmounts the explorer, or closes the window.",
+        "Stale events from a previous root must not trigger loads in the new root."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        { "subject": "watcher state", "attribute": "persistence across app restart", "op": "equals", "value": "none" },
+        { "subject": "watchers and timers", "attribute": "lifecycle", "op": "must", "value": "be stopped and released when their folders stop being shown and when the explorer or window closes" }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Automatic updates preserve the explorer's loading, empty, locked, truncated, and error states and never let an older read overwrite a newer one. While an automatic re-read runs, rows already shown in that folder remain visible until the replacement listing arrives; an empty folder shows the existing empty message; an unreadable folder shows the existing locked message; and the change appears within 1 second after activity in that folder settles. If watching is unavailable, the explorer remains usable and manual Refresh still shows current contents.",
+      "rationale": "Users need the tree to stay stable and honest under failed reads, rapid changes, and races with other reads; a slow reply or watcher failure must not blank or corrupt the tree.",
+      "acceptance": [
+        "During an automatic re-read, rows already shown stay in place until the new listing arrives; they are not cleared to a blank panel or a full-panel loading screen.",
+        "A folder that becomes empty shows the existing empty-folder message; a folder whose read fails or access is lost shows the existing locked-folder message instead of stale rows or a crash.",
+        "After writes in a folder pause, the automatic update appears within 1 second.",
+        "When an automatic re-read and a manual Refresh or app operation reload overlap for the same folder, the final rows match the newest read and a slower older reply does not replace them.",
+        "If a watcher cannot start for a folder, the folder still lists as before, no crash or repeating retry loop occurs, and clicking Refresh shows current contents."
+      ],
+      "edgeCases": [
+        "A folder that becomes unreadable after previously showing rows switches to the locked state rather than keeping stale rows.",
+        "A read failure for one folder does not blank or lock unrelated expanded folders.",
+        "A continuous burst that runs for a long time without a pause does not cause one re-read per file; when the burst pauses, the final listing appears within 1 second."
+      ],
+      "pitfalls": [
+        "A failed or locked automatic read must not leave half-updated rows or drop sibling folders' contents.",
+        "An older response arriving late must not overwrite a newer listing obtained by manual Refresh or an app operation.",
+        "Watcher failure must not be shown as a crash or block manual Refresh."
+      ],
+      "rules": ["USR-003", "USR-004", "USR-006"],
+      "facts": [
+        { "subject": "external change", "attribute": "time to appear after activity in that folder settles", "op": "at-most", "value": "1", "unit": "second" },
+        { "subject": "automatic re-read", "attribute": "already shown rows", "op": "must", "value": "remain visible until the replacement listing arrives" },
+        { "subject": "watcher unavailable", "attribute": "manual Refresh", "op": "must", "value": "remain usable and show current contents" },
+        { "subject": "overlapping reads of one folder", "attribute": "displayed result", "op": "must", "value": "come from the newest read and never from a slower older reply" }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "The watcher is delivered as new code in the standard feature areas, with the existing legacy setup module reached only through a small adapter. App startup and window setup (registering the watcher command, holding its state, forwarding change notices to the main window, and stopping watchers when that window is destroyed) is the one place that must touch src-tauri/src/lib.rs because the existing app has no other registration or window-lifecycle hook. That old module may receive only that minimal wiring, in its existing style, and only after characterization tests freeze its current behaviour; it is not rewritten, reorganised, reformatted, or given watcher logic.",
+      "rationale": "The compatibility layer allows an old file to change only when a requirement cannot be met otherwise and after its current behaviour is frozen by tests. Tauri commands, managed state, and window-destroyed handling belong to the app setup module, so a thin adapter there is unavoidable, while all watcher logic belongs in the standard explorer feature area so future changes do not keep growing the old module.",
+      "acceptance": [
+        "Characterization tests exist that pin down src-tauri/src/lib.rs's current command registration, state setup, and main-window lifecycle behaviour and pass before any watcher wiring is added.",
+        "The watcher logic and its tests live under the standard explorer feature locations (src-tauri/src/features/explorer and src-tauri/tests for the core; src/features/explorer with src/api for the window); lib.rs contains only the minimal adapter wiring needed to connect them to app setup and window destruction.",
+        "No old module outside src-tauri/src/lib.rs is modified for this feature, and lib.rs is not reformatted or restructured.",
+        "Existing startup, close-request, and window lifecycle behaviour still passes unchanged after the wiring is added."
+      ],
+      "edgeCases": [
+        "If watcher startup fails during app setup, the existing app setup still completes and the explorer stays usable with manual Refresh.",
+        "When the main window is destroyed, the adapter stops watchers without altering existing close-request handling or affecting other windows.",
+        "Removing or disabling the watcher dependency leaves the existing app setup behaviour unchanged."
+      ],
+      "pitfalls": [
+        "The minimal wiring in src-tauri/src/lib.rs must not become the home of the watcher implementation, debounce logic, or listing rules.",
+        "Adding the adapter must not change existing close-request, window lifecycle, or command-registration behaviour or reformat the old file."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        { "subject": "legacy setup module src-tauri/src/lib.rs", "attribute": "change scope", "op": "must", "value": "be limited to minimal adapter wiring after characterization tests freeze its current behaviour" },
+        { "subject": "legacy setup module src-tauri/src/lib.rs", "attribute": "reformatting or restructuring", "op": "must-not", "value": "occur for this feature" },
+        { "subject": "watcher logic", "attribute": "location", "op": "equals", "value": "standard explorer feature areas, not the legacy setup module" }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "External changes to files already open in editor tabs (delete, move, rename, or content change); existing in-app explorer operations keep their current tab re-point/close behaviour.",
+    "Watching folders that are not shown: collapsed folders, folders filtered out by Show hidden, folders inside a collapsed ancestor, old roots, or the drive list.",
+    "Recursive watching, background indexing, or watching entire workspaces or drives.",
+    "Polling from the window or refreshing on focus, visibility, timer, or interval.",
+    "Changing the existing listing rules: hidden-name list, folders-first case-insensitive sorting, 1,000 returned rows, 10,000 scanned entries, or the 100-level cache cap.",
+    "New user-facing controls, settings, indicators, or dialogs for live updates; auto-expanding new or renamed folders; auto-following an externally renamed root.",
+    "Changes to existing app create, rename, delete, or move semantics, including sending deletes to the Recycle Bin.",
+    "Reliable change delivery on network shares or filesystems whose OS change notifications are unreliable; manual Refresh remains the fallback there.",
+    "Non-Windows platforms (the app is Windows-only)."
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "A lone external create, delete, or rename appears in the tree within 1 second after activity in that folder settles and causes exactly one targeted listing request for that folder, regardless of how many other folders are expanded (tested with the root plus 100 expanded folders).",
+      "acceptance": "An automated timing test with the root plus 100 expanded folders changes one file externally and observes one listing request for that folder and the row visible within 1 second; idling the app for 60 seconds with no changes produces no explorer listing requests."
+    },
+    {
+      "area": "resource use",
+      "statement": "Watchers, listeners, debounce timers, and memory are bounded by the currently shown folder set with no recursive watching; collapsing folders or closing the explorer returns resources to baseline, and repeated bursts do not accumulate timers or handles.",
+      "acceptance": "A lifecycle test expands 100 folders, collapses them, switches roots repeatedly, and closes and reopens the explorer, checking active watcher/timer counts return to expected values (1 for root only, 0 when the drive list is shown or the explorer is closed); 1,000 rapid changes in one folder cause one re-read after the burst settles, not 1,000."
+    },
+    {
+      "area": "security",
+      "statement": "Live updates add no filesystem privileges beyond the existing explorer, persist no data, make no network calls, deliver change notices only to the main window with only the affected folder path and change kind, and degrade to the existing manual Refresh without crashing if watching or a read fails.",
+      "acceptance": "A denied or non-existent path and a simulated watcher-start failure leave the explorer usable with the existing locked state and working Refresh; an event spy confirms only the main window receives notices and no payload contains file contents; a capability and config diff shows no new Tauri permission, stored setting, or outbound network request."
+    },
+    {
+      "area": "accessibility",
+      "statement": "Automatic tree updates do not steal focus, collapse unaffected user-expanded folders, or disrupt keyboard navigation; existing status text for loading, empty, locked, and truncated states remains exposed to assistive technology.",
+      "acceptance": "A keyboard-only test expands folders, triggers an external change, and verifies focus stays on the same control when it still exists (or moves to a valid explorer control if it disappeared), unaffected expanded folders stay open, and the existing role=status messages remain available to a screen reader."
+    },
+    {
+      "area": "privacy and restart",
+      "statement": "No watcher state, change history, or extra file metadata is saved; after restarting the app, no old watcher is restored and the explorer reads current contents and watches only newly shown folders; no network transmission occurs.",
+      "acceptance": "Comparing app data and configuration before and after browsing and external changes finds no new persisted watch data; after restart the initial listing matches disk and watchers correspond only to currently shown folders; a network monitor shows no new outbound traffic."
+    }
+  ],
+  "risks": [
+    "OS file-change notifications can be delayed, coalesced, lost, or fail on some filesystems (for example network shares); manual Refresh remains the correctness fallback, but live updates there may not appear automatically.",
+    "A single Windows rename can arrive as a sequence of delete/create or name-modify events; debouncing must settle on the final listing rather than displaying an intermediate state.",
+    "Continuous activity such as a large copy or build can keep resetting a quiet-period debounce; the implementation must still surface final contents within 1 second of the activity pausing and avoid one re-read per file.",
+    "Existing behaviour deliberately reuses cached listings when a collapsed folder is reopened; the freshness requirement changes that, so existing characterization tests expecting a cache hit on re-expand need review.",
+    "Stale events or debounce timers from an old root or closed explorer can race with a new view if cancellation and generation checks are incomplete.",
+    "Watch handles across many expanded folders can hit OS limits on low-spec machines or large trees; watchers must stay non-recursive and be released promptly.",
+    "The legacy setup module src-tauri/src/lib.rs is an old area; changing it carelessly could break existing command registration, state setup, or window close behaviour, which is why characterization tests must precede the minimal adapter wiring."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Files explorer: the app view that lists folders and files, starting at the current root folder.",
+    "Root folder: the current top folder displayed by the explorer (workspace, home, misc, or drive folder); the drive list is above it and is not a folder.",
+    "Expanded folder: a folder row whose children are currently open in the tree; only expanded folders visible under the current root and Show hidden filter count as shown.",
+    "Shown or watched folder: the root or a visible expanded folder currently included in live watching.",
+    "External change: a file or folder created, deleted, or renamed by another program or by the user outside Tinkerdeck's explorer actions.",
+    "Level or listing: one folder's direct children returned by the existing explorer listing path, after hidden-name filtering, folders-first sorting, and row caps.",
+    "Burst: multiple filesystem changes in one folder close enough together that they should produce one settled re-read.",
+    "Cached subtree: stored listings and expanded state for a folder and its descendants in the explorer.",
+    "Legacy setup module: src-tauri/src/lib.rs, an old-area file that registers app commands, state, and window lifecycle hooks; it may be changed only minimally, in its own style, after characterization tests freeze its current behaviour."
+  ],
+  "questions": [],
+  "coverage": [
+    { "topic": "users", "status": "assumed", "note": "Single local user of the desktop app on their own Windows account; no roles or sharing." },
+    { "topic": "data", "status": "not-applicable", "note": "No new application data is stored; the watcher holds only shown folder paths in memory and persists nothing." },
+    { "topic": "permissions", "status": "not-applicable", "note": "No record-level permissions are introduced; OS account permissions govern folder access, and change notices go only to the main window with no new Tauri permission." },
+    { "topic": "validation", "status": "not-applicable", "note": "No new user input is introduced; folder paths come from existing explorer flows, and unreadable paths map to the existing locked state." },
+    { "topic": "states", "status": "answered", "note": "The request requires preserving existing loading, empty, locked, truncated, and error behaviour, plus removing externally deleted or renamed expanded folders. The document makes refresh-in-place and stale-read ordering explicit." },
+    { "topic": "duplicates", "status": "answered", "note": "The request explicitly requires coalescing bursts into a single re-read and avoiding redundant double re-reads from the app's own operations where straightforward." },
+    { "topic": "volume", "status": "assumed", "note": "Typical shown set is up to about 100 expanded levels, and folder sizes stay within the existing 1,000-row and 10,000-entry caps; watching stays correct with more shown folders (no fixed watcher count cap), with cost proportional to shown folders rather than recursive." },
+    { "topic": "deletion", "status": "answered", "note": "External deletes and renames are in scope: the row disappears or changes to the new name and an expanded folder's cached subtree is dropped; the app's own delete still sends items to the Recycle Bin unchanged." },
+    { "topic": "privacy", "status": "not-applicable", "note": "No new personal data is collected or stored; change notices stay in the app and contain only the affected folder path and change kind, not file contents." },
+    { "topic": "quality", "status": "answered", "note": "The builder chose 'Within about 1 second' for external changes to appear, with coalescing, resource cleanup, and graceful fallback to manual Refresh on watcher failure as requirements." }
+  ],
+  "assumptions": [
+    "The feature serves a single local user on their own Windows machine; there are no roles, sharing, or new account permissions.",
+    "After activity in a watched folder settles (a short debounce interval with no new changes), the folder reflects the final on-disk state within 1 second; the debounce is chosen to meet that target.",
+    "Typical usage stays within about 100 expanded levels and the existing 1,000-returned-row and 10,000-scanned-entry caps; behavior remains correct with larger shown sets, with resource use proportional to the shown folders and no fixed watcher-count cap.",
+    "If a watcher cannot start or stops working, the feature degrades silently to the existing manual Refresh workflow; no new status banner, error dialog, setting, or indicator is added in this change.",
+    "In-place content writes to an existing file name are ignored by the watcher because the explorer displays only names and folder/file type, not size, timestamp, or contents.",
+    "The legacy setup module src-tauri/src/lib.rs receives only the minimal adapter wiring needed for command registration, state, main-window notices, and window-destroyed cleanup; its current behaviour is frozen by characterization tests before that change (USR-004)."
+  ]
+}

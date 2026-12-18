@@ -182,6 +182,20 @@ pub fn run() {
                 browser_emit,
             ));
             app.manage(browser);
+            // The Files explorer watcher (R1, R2, R3): new code in features::explorer drives the
+            // shown folders; notices go to the main webview only, like browser-state.
+            let explorer_events = app.handle().clone();
+            let explorer_emit: features::explorer::watch::ChangeEmitter =
+                Arc::new(move |changed| {
+                    let _ = explorer_events.emit_to(
+                        tauri::EventTarget::webview("main"),
+                        "explorer-fs-changed",
+                        changed,
+                    );
+                });
+            app.manage(Arc::new(features::explorer::watch::FolderWatcher::new(
+                explorer_emit,
+            )));
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_title(&model::window_title(env!("CARGO_PKG_VERSION")));
                 // `tdk` starts the app hidden when nothing is running yet (BRS 7.12)
@@ -208,6 +222,16 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let WindowEvent::Destroyed = event {
+                if window.label() == "main" {
+                    if let Some(watcher) = window
+                        .app_handle()
+                        .try_state::<Arc<features::explorer::watch::FolderWatcher>>()
+                    {
+                        let _ = watcher.reconfigure(&[]);
+                    }
+                }
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let Some(state) = window.app_handle().try_state::<Arc<AppState>>() else { return };
                 let running = state.rt.any_up();
@@ -315,6 +339,7 @@ pub fn run() {
             features::explorer::walk_commands::explorer_files,
             features::explorer::walk_commands::explorer_find,
             features::explorer::walk_commands::explorer_cancel,
+            features::explorer::watch_commands::explorer_watch,
             features::hakiri::commands::hakiri_generate_commit_message,
             features::hakiri::commands::hakiri_cancel_generate,
             features::hakiri::commands::hakiri_status,

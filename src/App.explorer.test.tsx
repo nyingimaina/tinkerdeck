@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConfigView } from "./state/model";
@@ -18,6 +18,8 @@ const h = vi.hoisted(() => ({
     rename: vi.fn(),
     move: vi.fn(),
     remove: vi.fn(),
+    watch: vi.fn(),
+    onFsChanged: vi.fn(),
   },
 }));
 
@@ -166,6 +168,8 @@ beforeEach(() => {
   h.ex.list.mockImplementation(async (path: string) => listing(path));
   h.ex.drives.mockResolvedValue([{ name: "C:", path: "C:\\", isDir: true, locked: false }]);
   h.ex.home.mockResolvedValue(null);
+  h.ex.watch.mockResolvedValue(undefined);
+  h.ex.onFsChanged.mockImplementation(async () => () => {});
   localStorage.clear();
 });
 
@@ -424,7 +428,7 @@ describe("each workspace's Files row (R2, R3)", () => {
     expect(h.ex.list.mock.calls.map((c) => c[0])).not.toContain("E:\\p");
   });
 
-  it("R3: collapsing an open row keeps its explorer and root, and reopening reads nothing again", async () => {
+  it("R3/A3: collapsing an open row keeps its explorer and root, and reopening re-reads the shown levels", async () => {
     h.ex.list.mockImplementation(async (path: string) =>
       path === "E:\\q" ? listing(path, [folder("E:\\q\\src")]) : listing(path, [file(`${path}\\a.ts`)]),
     );
@@ -441,7 +445,7 @@ describe("each workspace's Files row (R2, R3)", () => {
 
     const back = await showFiles("Qonsol");
     expect(within(back).getByTitle("E:\\q\\src")).toHaveAttribute("aria-expanded", "true");
-    expect(h.ex.list.mock.calls.length).toBe(calls);
+    await waitFor(() => expect(h.ex.list.mock.calls.length).toBe(calls + 2));
   });
 
   it("R2: opening a Files row does not change the selected workspace or the main view", async () => {
@@ -550,7 +554,7 @@ describe("the explorer's file operations keep the editor tabs in step (R9)", () 
 });
 
 describe("a Files row's explorer is loaded on first use (R3, A1)", () => {
-  it("A1: starting on the workspace list reads no folder, the row lists once, and reopening keeps it", async () => {
+  it("A1/A3: starting on the workspace list reads no folder, the row lists once, and reopening re-reads it", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Home", level: 2 });
     await openApp();
@@ -563,7 +567,7 @@ describe("a Files row's explorer is loaded on first use (R3, A1)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Files for Qonsol" }));
     await userEvent.click(screen.getByRole("button", { name: "Files for Qonsol" }));
     expect(await showFiles()).toBeInTheDocument();
-    expect(h.ex.list).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledTimes(2));
   });
 });
 
@@ -767,7 +771,7 @@ describe("the Files header uses the workspace as its context (R2)", () => {
 });
 
 describe("a Files row keeps its place when it is closed and reopened (R3)", () => {
-  it("R3: the same folder stays expanded, the root is unchanged and nothing is listed twice", async () => {
+  it("R3/A3: the same folder stays expanded, the root is unchanged and each shown level is re-read once", async () => {
     h.ex.list.mockImplementation(async (path: string) =>
       path === "E:\\q" ? listing(path, [folder("E:\\q\\src")]) : listing(path, [file(`${path}\\a.ts`)]),
     );
@@ -784,8 +788,9 @@ describe("a Files row keeps its place when it is closed and reopened (R3)", () =
 
     expect(within(back).getByTitle("E:\\q\\src")).toHaveAttribute("aria-expanded", "true");
     expect(within(back).getByText("a.ts")).toBeInTheDocument();
-    expect(h.ex.list.mock.calls.length).toBe(calls);
-    expect(new Set(h.ex.list.mock.calls.map((c) => c[0]))).toEqual(new Set(["E:\\q", "E:\\q\\src"]));
+    await waitFor(() => expect(h.ex.list.mock.calls.length).toBe(calls + 2));
+    expect(h.ex.list.mock.calls.filter((c) => c[0] === "E:\\q")).toHaveLength(2);
+    expect(h.ex.list.mock.calls.filter((c) => c[0] === "E:\\q\\src")).toHaveLength(2);
   });
 
   it("R3: a Files row stays rooted at its own workspace when another row is opened", async () => {
@@ -857,6 +862,144 @@ describe("the fold state is session-only (R1, R3)", () => {
     } finally {
       get.mockRestore();
       set.mockRestore();
+    }
+  });
+});
+
+describe("live watcher state is not persisted and does not survive restart (R6, R7)", () => {
+  type FsHandler = (changed: { changes: Array<{ path: string; gone: boolean }> }) => void;
+  const handlers: FsHandler[] = [];
+  const subscribe = (cb: FsHandler) => {
+    handlers.push(cb);
+    return Promise.resolve(() => {});
+  };
+  const emit = async (changes: Array<{ path: string; gone: boolean }>) => {
+    await act(async () => {
+      for (const handler of [...handlers]) handler({ changes });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  };
+
+  beforeEach(() => {
+    handlers.length = 0;
+    h.ex.onFsChanged.mockImplementation(subscribe);
+  });
+
+  it("R7: restarting restores no old watcher, reads current disk contents and watches only shown folders", async () => {
+    const root = "E:\\q";
+    const src = "E:\\q\\src";
+    let disk: Record<string, ExplorerEntry[]> = {
+      [root]: [folder(src), file("E:\\q\\first.txt")],
+      [src]: [file("E:\\q\\src\\a.ts")],
+    };
+    h.ex.list.mockImplementation(async (path: string) => listing(path, disk[path] ?? []));
+
+    const first = render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    const files = await showFiles("Qonsol");
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith(root, false));
+    await waitFor(() => expect(h.ex.watch).toHaveBeenLastCalledWith([root]));
+    await userEvent.click(within(files).getByTitle(src));
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith(src, false));
+    await waitFor(() => expect(h.ex.watch).toHaveBeenLastCalledWith([root, src]));
+
+    disk = {
+      [root]: [folder(src), file("E:\\q\\first.txt")],
+      [src]: [file("E:\\q\\src\\b.ts")],
+    };
+    await emit([{ path: src, gone: false }]);
+    await waitFor(() => expect(within(files).getByText("b.ts")).toBeInTheDocument());
+
+    first.unmount();
+    expect(h.ex.watch).toHaveBeenLastCalledWith([]);
+
+    disk = {
+      [root]: [folder(src), file("E:\\q\\fresh.txt")],
+      [src]: [file("E:\\q\\src\\fresh.ts")],
+    };
+    h.ex.list.mockClear();
+    h.ex.watch.mockClear();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    expect(screen.getByRole("button", { name: "Files for Qonsol" })).toHaveAttribute("aria-expanded", "false");
+    expect(h.ex.list).not.toHaveBeenCalled();
+    expect(h.ex.watch).not.toHaveBeenCalled();
+
+    const reopened = await showFiles("Qonsol");
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith(root, false));
+    expect(within(reopened).getByText("fresh.txt")).toBeInTheDocument();
+    expect(h.ex.list).not.toHaveBeenCalledWith(src, false);
+    await waitFor(() => expect(h.ex.watch).toHaveBeenLastCalledWith([root]));
+    expect(h.ex.watch.mock.calls.every(([paths]) => !(paths as string[]).includes(src))).toBe(true);
+
+    await userEvent.click(within(reopened).getByTitle(src));
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith(src, false));
+    expect(within(reopened).getByText("fresh.ts")).toBeInTheDocument();
+    await waitFor(() => expect(h.ex.watch).toHaveBeenLastCalledWith([root, src]));
+  });
+
+  it("R6/R7: browsing and external changes persist no watch data or config and make no network request", async () => {
+    const root = "E:\\q";
+    const src = "E:\\q\\src";
+    let entries = [file("E:\\q\\src\\a.txt")];
+    h.ex.list.mockImplementation(async (path: string) =>
+      path === root ? listing(root, [folder(src)]) : listing(src, entries),
+    );
+
+    const hadFetch = "fetch" in globalThis;
+    const originalFetch = globalThis.fetch;
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    const xhrOpen = vi.spyOn(XMLHttpRequest.prototype, "open").mockImplementation(() => {});
+    const xhrSend = vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(() => {});
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const removeItem = vi.spyOn(Storage.prototype, "removeItem");
+    try {
+      render(<App />);
+      await screen.findByRole("heading", { name: "Home", level: 2 });
+      const files = await showFiles("Qonsol");
+      await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith(root, false));
+      await userEvent.click(within(files).getByTitle(src));
+      await waitFor(() => expect(h.ex.list).toHaveBeenCalledWith(src, false));
+      await waitFor(() => expect(within(files).getByText("a.txt")).toBeInTheDocument());
+
+      const snapshot = (storage: Storage) =>
+        Object.fromEntries(Object.keys(storage).map((key) => [key, storage.getItem(key)]));
+      const localBefore = snapshot(localStorage);
+      const sessionBefore = snapshot(sessionStorage);
+      const configBefore = h.view;
+      setItem.mockClear();
+      removeItem.mockClear();
+
+      entries = [file("E:\\q\\src\\b.txt")];
+      await emit([{ path: src, gone: false }]);
+      await waitFor(() => expect(within(files).getByText("b.txt")).toBeInTheDocument());
+
+      expect(setItem).not.toHaveBeenCalled();
+      expect(removeItem).not.toHaveBeenCalled();
+      expect(snapshot(localStorage)).toEqual(localBefore);
+      expect(snapshot(sessionStorage)).toEqual(sessionBefore);
+      const persisted = [...Object.entries(localBefore), ...Object.entries(sessionBefore)];
+      expect(
+        persisted.some(
+          ([key, value]) =>
+            /watch|fs.?chang/i.test(key) || /watch|e:[\\/]+q/i.test(value ?? ""),
+        ),
+      ).toBe(false);
+      expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+      expect(h.ex.watch).toHaveBeenCalledWith([root, src]);
+      expect(h.view).toBe(configBefore);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(xhrOpen).not.toHaveBeenCalled();
+      expect(xhrSend).not.toHaveBeenCalled();
+    } finally {
+      if (hadFetch) globalThis.fetch = originalFetch;
+      else delete (globalThis as { fetch?: unknown }).fetch;
+      xhrOpen.mockRestore();
+      xhrSend.mockRestore();
+      setItem.mockRestore();
+      removeItem.mockRestore();
     }
   });
 });
@@ -1033,7 +1176,7 @@ describe("the bottom Home row in the whole window (R6, R7, R8, R9, A1, A2)", () 
     expect(h.ex.list).not.toHaveBeenCalled();
   });
 
-  it("R12: a collapsed Home row lists nothing, and once expanded it stays loaded and collapsed without re-reading", async () => {
+  it("R12/A3: a collapsed Home row lists nothing, and once shown again it re-reads its shown level", async () => {
     h.ex.home.mockResolvedValue("C:\\Users\\me");
     h.ex.list.mockImplementation(async (path: string) => listing(path, []));
     render(<App />);
@@ -1050,7 +1193,7 @@ describe("the bottom Home row in the whole window (R6, R7, R8, R9, A1, A2)", () 
     expect(document.getElementById(homePanelId)).toHaveAttribute("hidden");
     await showHome();
     expect(document.getElementById(homePanelId)).not.toHaveAttribute("hidden");
-    expect(h.ex.list).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(h.ex.list).toHaveBeenCalledTimes(2));
   });
 
   it("R8: Collapse all leaves the expanded Home row expanded", async () => {

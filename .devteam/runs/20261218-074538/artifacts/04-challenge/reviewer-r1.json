@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "A3",
+      "severity": "blocking",
+      "file": "src/features/apps/SidebarWorkspaces.tsx",
+      "line": 181,
+      "evidence": "The Files panel wrapper is hidden at line 179 (`hidden={isCollapsed || !filesMounted || !filesOpen}`) when the workspace group is folded, but line 181 still calls `renderExplorer?.(workspace.id, filesOpen)`, passing `active=true` while `isCollapsed` is true (and `Sidebar.toggleWorkspaceCollapsed` only toggles `collapsed`, leaving `filesOpen` true). `useExplorerWatch` at src/features/explorer/useExplorerWatch.ts:85 trusts `active`, so folding a workspace leaves its folders contributed to `sharedWatchRegistry` and watched by the core; unfolding it does not re-register/re-read either.",
+      "description": "A Files explorer hidden by collapsing its workspace group is still treated as active: its watchers are never released while hidden, and showing it again does not re-read the shown levels as A3 (and R2/R7) require."
+    },
+    {
+      "cites": "R8",
+      "severity": "blocking",
+      "file": "src/features/explorer/useExplorer.ts",
+      "line": 258,
+      "evidence": "`pruneMissingChildren` (lines 244-261) builds `present` from `listing.entries` and calls `forgetUnder` for every expanded child not found there, and is invoked unconditionally from `loadChildren` (line 305) and `startRootLoad` (line 341). The core returns `Listing { locked: true, entries: [] }` on read failure (src-tauri/src/features/explorer/mod.rs:86-96) and truncates entries at 1,000 (mod.rs:127-141), so a locked or truncated automatic re-read reports existing expanded children as missing and drops their cached levels and expanded flags.",
+      "description": "A locked or truncated automatic listing is treated as proof that expanded child folders are gone: their cached subtrees are discarded and they are collapsed, even though their folders still exist. R8 forbids a failed/locked automatic read from dropping sibling folders' contents or disturbing unrelated expanded folders (and truncated listings must keep existing cap behaviour, not collapse affected expansions)."
+    }
+  ],
+  "verifications": []
+}

@@ -1,0 +1,45 @@
+{
+  "findings": [
+    {
+      "cites": "R4",
+      "severity": "blocking",
+      "file": "src/features/explorer/useExplorer.test.tsx",
+      "line": 86,
+      "evidence": "No test calls refresh() or clicks the Refresh menu item with an expanded folder. The only test that asserts a full reload of root plus expanded levels is the Show hidden test (useExplorer.test.tsx:86); the Refresh tests (useExplorerWatch.test.tsx:427, 596) call refresh() on a root-only tree and never assert expanded levels are re-read. The Refresh menu item is only checked for presence in ExplorerPanel.contextmenu.test.tsx:131-170.",
+      "description": "R4 acceptance 1 ('Clicking Refresh still re-reads the root and all expanded folders and shows current on-disk contents') is not proven: changing refresh() to stop reloading expanded folders (e.g. dropping the expanded-path loop in reloadShown) would not fail any test."
+    },
+    {
+      "cites": "R9",
+      "severity": "blocking",
+      "file": "src-tauri/src/lib.rs",
+      "line": 225,
+      "evidence": "lib.rs:224-234 contains the only WindowEvent::Destroyed branch, which calls watcher.reconfigure(&[]); neither src-tauri/tests/lib_wiring_characterization.rs nor src-tauri/tests/explorer_watch.rs asserts that this branch exists, targets only label == \"main\", or calls reconfigure(&[]). lib_wiring_characterization.rs:75-83 pins only CloseRequested.",
+      "description": "R9 edge case ('When the main window is destroyed, the adapter stops watchers without altering existing close-request handling or affecting other windows') and R7 window-close cleanup are unproven: deleting the Destroyed branch (or dropping the label == \"main\" guard) passes the whole test suite."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "line": 795,
+      "evidence": "r6_r9_watch_dependency_and_adapter_are_where_the_design_puts_them asserts lib.rs contains \"explorer-fs-changed\" and tauri::EventTarget::webview(\"main\") independently; browser-state already contributes that same EventTarget string, so changing the explorer event to app.emit/window emit (which would reach browser child webviews) still passes.",
+      "description": "The proof that explorer change notices go to the main webview only is weak; assert the explorer emitter's EventTarget::webview(\"main\") call together with \"explorer-fs-changed\" or extract the emitter into a tested function."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "line": 427,
+      "evidence": "The stale-read ordering test covers manual Refresh vs an automatic re-read of the root only; no test starts a Show hidden toggle or an app operation during an automatic re-read, and no test covers the race at an expanded child level (loadChildren token ordering).",
+      "description": "R4 edge case 'A manual Refresh, Show hidden toggle, or app operation started during an automatic re-read is not overwritten by the older automatic result' is only partially proven."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/features/explorer/watchScope.test.ts",
+      "line": 132,
+      "evidence": "Scale is split across tests: watchScope.test.ts:132 uses 250 expanded folders, explorer_watch.rs:216 watches 206 folders, and the 1-second timing tests use a single watched folder; no single test times a change with the root plus 100 expanded folders (non-functional performance check).",
+      "description": "The performance acceptance (root plus 100 expanded folders, one listing request and row visible within 1 second) is not exercised as one scenario, though the pieces are covered separately."
+    }
+  ],
+  "verifications": []
+}

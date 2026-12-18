@@ -1,0 +1,87 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "After another program creates, deletes or renames a file or folder in a folder you are looking at, how quickly should the Files explorer show the change?",
+    "why": "It sets how long the explorer waits to merge a burst of changes into one re-read and the update-speed expectation the tester will check; waiting longer avoids repeated listings during a big copy, waiting less makes changes appear sooner.",
+    "topic": "quality",
+    "options": [
+      {
+        "label": "Within about 1 second",
+        "consequence": "Changes appear almost immediately; a large multi-file copy may trigger several re-reads as it runs.",
+        "recommended": true
+      },
+      {
+        "label": "Within 2-3 seconds",
+        "consequence": "Changes appear soon after a copy or save settles; bursts are merged into a single re-read more reliably.",
+        "recommended": false
+      },
+      {
+        "label": "Whenever the disk reports it, with no fixed limit",
+        "consequence": "No latency bound is promised or tested; responsiveness depends on the operating system and folder size.",
+        "recommended": false
+      }
+    ]
+  },
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "Single local desktop user browsing the Files explorer; no accounts, roles, or sharing apply."
+    },
+    {
+      "topic": "data",
+      "status": "not-applicable",
+      "note": "The feature adds no stored application data; the explorer continues to display the local filesystem."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "No new app-level permissions or roles; file access remains governed by the operating system and existing Tauri capabilities."
+    },
+    {
+      "topic": "validation",
+      "status": "not-applicable",
+      "note": "No new user input is introduced by reflecting external filesystem changes."
+    },
+    {
+      "topic": "states",
+      "status": "assumed",
+      "note": "Existing loading, empty, locked/unreadable, truncated/total, and error states are preserved; an externally deleted or renamed expanded folder is removed with its cached subtree and its parent level is re-read."
+    },
+    {
+      "topic": "duplicates",
+      "status": "answered",
+      "note": "Short bursts are coalesced into one re-read, and automatic updates plus in-app operations must leave no duplicate or stale rows."
+    },
+    {
+      "topic": "volume",
+      "status": "assumed",
+      "note": "Existing listing caps of 1,000 returned rows and 10,000 scanned entries are preserved; the watch set covers every shown folder with no fixed watcher-count cap."
+    },
+    {
+      "topic": "deletion",
+      "status": "answered",
+      "note": "External deletion removes the item from the tree and, for an expanded folder, drops its cached subtree; the app's own delete keeps its existing behaviour and tab handling."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "The feature collects and stores no personal or sensitive data."
+    },
+    {
+      "topic": "quality",
+      "status": "open",
+      "note": "Update latency and burst-coalescing expectation still needs the builder's choice."
+    }
+  ],
+  "assumptions": [
+    "The app has one local desktop user; no authentication, roles, or sharing permissions are introduced.",
+    "The watch set is bounded by the folders actually shown (root plus expanded visible folders), not by a fixed numeric watcher cap.",
+    "Existing explorer states (empty folder, locked/unreadable folder, truncated list) are reused unchanged after automatic updates.",
+    "An expanded folder deleted or renamed externally disappears from the tree and its cached subtree is dropped; its parent level is re-read to reflect the change.",
+    "In-place content writes to an existing file name do not by themselves trigger a tree re-read.",
+    "The existing Tauri setup module's current behaviour is frozen by characterization tests before minimal watch wiring is added."
+  ]
+}

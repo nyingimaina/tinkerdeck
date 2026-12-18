@@ -1,0 +1,13 @@
+{
+  "summary": "One conflict: the design's hard 200-folder watch cap silently stops watching shown expanded folders, contradicting R2's requirement that every visible expanded folder be watched.",
+  "conflicts": [
+    {
+      "requirement": "R2",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "R2 requires the explorer to watch exactly the folders currently shown, the root plus every expanded folder visible under it. The design's A1 caps a watch request at 200 folders and deterministically ignores the rest, so with more than 200 expanded visible folders the extra folders are silently unwatched and external changes in them never update the tree, violating R2 (and R1's guarantee for shown folders). The design gives no stated behaviour for this overflow and no requirement permits dropping shown folders from the watch set.",
+      "evidence": "R2: \"The explorer watches exactly the folders currently shown: the explorer root folder (when a folder root is shown) and every expanded folder visible under it.\" Design A1 acceptance: \"Duplicate paths (including differing only by case or slash style) produce one watch, and at most MAX_WATCHED_FOLDERS (200) folders are watched per request; extra entries are ignored deterministically.\""
+    }
+  ]
+}

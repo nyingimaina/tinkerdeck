@@ -4,7 +4,7 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ExplorerEntry, ExplorerListing } from "../../api/explorer";
+import type { ExplorerEntry, ExplorerFsChanged, ExplorerListing } from "../../api/explorer";
 
 const api = vi.hoisted(() => ({
   list: vi.fn(),
@@ -13,6 +13,8 @@ const api = vi.hoisted(() => ({
   rename: vi.fn(),
   move: vi.fn(),
   remove: vi.fn(),
+  watch: vi.fn(),
+  onFsChanged: vi.fn(),
 }));
 vi.mock("../../api/explorer", () => ({ explorerApi: api }));
 
@@ -29,6 +31,7 @@ import type { AppDef, TermState } from "../../state/model";
 
 const WORKSPACE_ROOT = "C:\\proj";
 const HOME_ROOT = "C:\\Users\\me";
+const LIB = `${WORKSPACE_ROOT}\\lib`;
 
 const apps: AppDef[] = [
   { id: "a1", name: "Qonsol", root: WORKSPACE_ROOT, terminals: [{ id: "t1", name: "api", cwd: ".", command: "", env: {} }] },
@@ -36,6 +39,7 @@ const apps: AppDef[] = [
 const stateOf = (_id: string): TermState => ({ kind: "stopped" });
 
 const file = (name: string, dir: string): ExplorerEntry => ({ name, path: `${dir}\\${name}`, isDir: false, locked: false });
+const folder = (name: string, dir: string): ExplorerEntry => ({ name, path: `${dir}\\${name}`, isDir: true, locked: false });
 const listing = (path: string, entries: ExplorerEntry[]): ExplorerListing => ({
   path,
   entries,
@@ -43,6 +47,9 @@ const listing = (path: string, entries: ExplorerEntry[]): ExplorerListing => ({
   truncated: false,
   locked: false,
 });
+
+type FsHandler = (changed: ExplorerFsChanged) => void;
+let fsHandlers: FsHandler[] = [];
 
 const flush = () =>
   act(async () => {
@@ -65,13 +72,19 @@ const renderFiles = () =>
       onSelectTerminal={vi.fn()}
       onHome={vi.fn()}
       onTogglePane={vi.fn()}
-      renderExplorer={(id) =>
+      renderExplorer={(id, active) =>
         id === "a1" ? (
-          <ExplorerPanel root={WORKSPACE_ROOT} source="workspace" context="Qonsol" onOpenFile={vi.fn()} />
+          <ExplorerPanel
+            root={WORKSPACE_ROOT}
+            source="workspace"
+            context="Qonsol"
+            active={active}
+            onOpenFile={vi.fn()}
+          />
         ) : null
       }
-      renderHomeExplorer={() => (
-        <ExplorerPanel root={HOME_ROOT} source="home" context="Home" onOpenFile={vi.fn()} />
+      renderHomeExplorer={(active) => (
+        <ExplorerPanel root={HOME_ROOT} source="home" context="Home" active={active} onOpenFile={vi.fn()} />
       )}
     />,
   );
@@ -79,10 +92,17 @@ const renderFiles = () =>
 beforeEach(() => {
   localStorage.clear();
   for (const fn of Object.values(api)) fn.mockReset();
+  fsHandlers = [];
   tauri.pickFolder.mockReset();
   api.drives.mockResolvedValue([]);
+  api.watch.mockResolvedValue(undefined);
+  api.onFsChanged.mockImplementation(async (cb: FsHandler) => {
+    fsHandlers.push(cb);
+    return () => {};
+  });
   api.list.mockImplementation(async (path: string) => {
-    if (path === WORKSPACE_ROOT) return listing(path, [file("README.md", WORKSPACE_ROOT)]);
+    if (path === WORKSPACE_ROOT) return listing(path, [folder("lib", WORKSPACE_ROOT), file("README.md", WORKSPACE_ROOT)]);
+    if (path === LIB) return listing(path, [file("old.ts", LIB)]);
     if (path === HOME_ROOT) return listing(path, [file("notes.txt", HOME_ROOT)]);
     return listing(path, []);
   });
@@ -148,5 +168,58 @@ describe("the Files tree's states on first expand (R3)", () => {
 
     const panel = document.getElementById(filesPanelId("a1")) as HTMLElement;
     expect(within(panel).getByRole("status")).toHaveTextContent("This folder can't be read.");
+  });
+});
+
+describe("live watching follows workspace group visibility (R2, R7, A3)", () => {
+  const lastWatch = () => {
+    const calls = api.watch.mock.calls;
+    return calls.length ? (calls[calls.length - 1][0] as string[]) : undefined;
+  };
+
+  it("R2/R7/A3: collapsing a workspace group releases its watchers and re-expanding re-reads the shown levels fresh", async () => {
+    renderFiles();
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
+    await userEvent.click(filesRow("Qonsol"));
+    await flush();
+    await userEvent.click(within(document.getElementById(filesPanelId("a1")) as HTMLElement).getByTitle(LIB));
+    await flush();
+
+    const panel = document.getElementById(filesPanelId("a1")) as HTMLElement;
+    expect(within(panel).getByText("README.md")).toBeInTheDocument();
+    expect(within(panel).getByText("old.ts")).toBeInTheDocument();
+    expect(lastWatch()).toEqual([WORKSPACE_ROOT, LIB]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Collapse Qonsol" }));
+    await flush();
+    expect(panel).toHaveAttribute("hidden");
+    expect(lastWatch()).toEqual([]);
+
+    api.list.mockClear();
+    await act(async () => {
+      for (const handler of [...fsHandlers]) {
+        handler({ changes: [{ path: WORKSPACE_ROOT, gone: false }, { path: LIB, gone: false }] });
+      }
+    });
+    await flush();
+    expect(api.list).not.toHaveBeenCalled();
+
+    api.list.mockImplementation(async (path: string) => {
+      if (path === WORKSPACE_ROOT) return listing(path, [folder("lib", WORKSPACE_ROOT), file("fresh.md", WORKSPACE_ROOT)]);
+      if (path === LIB) return listing(path, [file("new.ts", LIB)]);
+      if (path === HOME_ROOT) return listing(path, [file("notes.txt", HOME_ROOT)]);
+      return listing(path, []);
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
+    await flush();
+
+    expect(panel).not.toHaveAttribute("hidden");
+    expect(api.list.mock.calls.filter((call) => call[0] === WORKSPACE_ROOT)).toHaveLength(1);
+    expect(api.list.mock.calls.filter((call) => call[0] === LIB)).toHaveLength(1);
+    expect(within(panel).getByText("fresh.md")).toBeInTheDocument();
+    expect(within(panel).getByText("new.ts")).toBeInTheDocument();
+    expect(within(panel).queryByText("README.md")).toBeNull();
+    expect(within(panel).queryByText("old.ts")).toBeNull();
+    expect(lastWatch()).toEqual([WORKSPACE_ROOT, LIB]);
   });
 });

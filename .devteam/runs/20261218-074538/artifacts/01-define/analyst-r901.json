@@ -1,0 +1,237 @@
+{
+  "summary": "This is revision 1 of 2 of a larger feature (R1 to R4). Keep the Files explorer in sync with the local filesystem so that folders and files created, deleted, or renamed by another program appear automatically without clicking Refresh. The Rust core watches only the folders currently shown (the root folder and every visible expanded folder), coalesces bursts of changes, and notifies the main window; the window re-reads the affected folder level through the existing listing path so hidden-name filtering, folders-first name sorting, and row caps stay identical. Existing Refresh, Show hidden, and in-app file operations keep working, removed folders are dropped cleanly, and watchers and timers are released when folders stop being shown or the explorer/window closes. External changes to open editor tabs are out of scope.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The Files explorer reflects external filesystem changes in a shown folder - a file or folder created, deleted, or renamed by another program - automatically, without the user clicking Refresh. A folder that was collapsed and later expanded again shows current on-disk contents rather than the listing cached before it was hidden.",
+      "acceptance": [
+        "Create a folder from another program inside the explorer root or an expanded folder; the new folder row appears in the Files explorer without clicking Refresh.",
+        "Create, delete, and rename files from another program in an expanded folder; each change is reflected in that folder\u0027s rows without clicking Refresh.",
+        "Expand a folder, collapse it, change its contents from another program, then expand it again; the rows match what is on disk now, not the earlier cached listing.",
+        "A hidden name excluded by the current Show hidden setting does not appear merely because it changed on disk while hidden."
+      ],
+      "rationale": "The reported problem is stale folder entries when another app changes files; a live tree removes the need to hunt for Refresh, and re-expanding must not resurrect an outdated cached level.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A change in a folder that is currently shown updates the tree without collapsing other folders, resetting scroll, or moving keyboard focus.",
+        "A re-expanded folder whose nested folder was still marked expanded also shows current contents for any nested rows that become visible; it must not show a stale cached subtree.",
+        "While the explorer is showing the drive list (no folder root shown), external folder changes do not update rows and no folder is watched."
+      ],
+      "pitfalls": [
+        "An automatic update must not drop or duplicate unchanged items in a folder\u0027s listing.",
+        "Re-expanding a folder must not be skipped merely because an older listing is still cached."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004",
+        "PERF-001",
+        "TAU-012",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "external filesystem change",
+          "attribute": "actions reflected",
+          "op": "one-of",
+          "value": "create, delete, rename",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "external filesystem change",
+          "attribute": "entry types covered",
+          "op": "one-of",
+          "value": "file, folder",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "collapsed folder re-expanded",
+          "attribute": "content shown",
+          "op": "must",
+          "value": "current on-disk listing rather than the listing cached before it was hidden",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "The explorer watches exactly the folders currently shown: the explorer root folder (when a folder root is shown) and every expanded folder visible under it. It stops watching a folder when that folder is collapsed or hidden by the Show hidden filter, and reconfigures when the root, view, workspace, active tab, or Show hidden filter changes. A folder inside a collapsed ancestor, a folder under an old root, and folders while the drive list is shown are not watched.",
+      "acceptance": [
+        "With the root and several expanded folders visible, an external change in the root or any visible expanded folder updates the tree.",
+        "After collapsing a folder, an external change inside it does not update the tree; after expanding it again, its current contents are shown.",
+        "After collapsing a parent, an external change inside a nested folder that is still marked expanded does not update the tree; re-expanding the parent shows current contents for that nested folder too.",
+        "After switching the root, view, workspace, or active tab, external changes in the old root or old expanded folders no longer update the tree, while changes in the new shown folders do.",
+        "Turning Show hidden off stops updates from a previously visible hidden folder such as .git or node_modules; turning it on again shows current contents.",
+        "While the drive list is displayed, no folder watchers are active."
+      ],
+      "rationale": "Watching only what is shown avoids unnecessary OS resources and prevents hidden, collapsed, or old-root folders from changing the visible tree.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "An event already queued or waiting on a debounce for a folder that has just been collapsed, hidden, or replaced by a root change is discarded rather than re-reading or re-adding that folder.",
+        "An unreadable expanded folder shows the existing locked state and does not enter a repeating watch/retry loop.",
+        "Showing the same folder again after a root change or Show hidden toggle does not accumulate duplicate watchers."
+      ],
+      "pitfalls": [
+        "A watcher left active for a collapsed folder, a folder inside a collapsed ancestor, or an old root must not refresh a folder that is no longer shown.",
+        "The watcher must not expand folders, recreate deleted rows, or change the Show hidden selection on its own."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "watcher",
+          "attribute": "watched folders",
+          "op": "equals",
+          "value": "the explorer root folder plus every expanded folder visible within the current root and Show hidden filter",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "watcher",
+          "attribute": "folders not watched",
+          "op": "must-not",
+          "value": "include collapsed folders, folders hidden by Show hidden, folders inside a collapsed ancestor, or folders under a previous root, view, workspace, or tab",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "drive list",
+          "attribute": "folder watchers",
+          "op": "equals",
+          "value": "0",
+          "unit": "folder watchers",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A change in a watched folder re-reads only that folder\u0027s level through the same listing path used by a normal explorer read, preserving folders-first case-insensitive name sorting, hidden-name filtering, and the existing 1,000-returned-row and 10,000-scanned-entry caps. A short burst of changes in one folder produces a single re-read of that folder\u0027s level after the burst settles. An in-place content write to an existing file name does not trigger a tree re-read by itself.",
+      "acceptance": [
+        "After an automatic update, the changed folder\u0027s rows are in the same order (folders first, then names case-insensitively) as after clicking Refresh.",
+        "With Show hidden off, creating or changing node_modules, .git, target, or dist does not make those names appear; with Show hidden on they appear as usual.",
+        "A folder with more than 1,000 visible entries still shows at most 1,000 rows with the existing truncated/total message, and scanning still stops at 10,000 entries.",
+        "Creating, renaming, or deleting many files in one folder in quick succession causes that folder to be listed once after the burst settles, not once per change.",
+        "Saving new content into an existing file name triggers no explorer re-read; a subsequent create, delete, or rename does."
+      ],
+      "rationale": "Reusing the existing listing rules keeps automatic updates identical to manual refresh and keeps huge folders bounded; coalescing avoids repeated disk work during bulk copies, and content-only writes do not change the tree the explorer displays.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A burst containing creates, deletes, and renames of the same name settles to the final on-disk listing.",
+        "A change to an item currently hidden by the Show hidden filter is still filtered out after the automatic re-read.",
+        "If the folder becomes empty, the existing empty-folder message shows and no stale rows remain; if it becomes unreadable, the existing locked-folder state shows."
+      ],
+      "pitfalls": [
+        "An automatic update must not apply a different sort order, hidden-name filter, or row cap from the existing explorer listing behaviour.",
+        "A single external change must not re-read every expanded folder or rescan descendants recursively."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "changed folder level",
+          "attribute": "read path and rules",
+          "op": "equals",
+          "value": "the existing explorer listing path with folders-first name sorting, hidden-name filtering, and existing row caps",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "explorer listing",
+          "attribute": "visible rows returned",
+          "op": "at-most",
+          "value": "1000",
+          "unit": "rows",
+          "scope": ""
+        },
+        {
+          "subject": "explorer listing",
+          "attribute": "directory entries scanned",
+          "op": "at-most",
+          "value": "10000",
+          "unit": "entries",
+          "scope": ""
+        },
+        {
+          "subject": "burst of external changes in one folder",
+          "attribute": "re-reads of that folder level",
+          "op": "equals",
+          "value": "1",
+          "unit": "re-read",
+          "scope": ""
+        },
+        {
+          "subject": "in-place content write to an existing file name",
+          "attribute": "tree update",
+          "op": "must-not",
+          "value": "trigger a folder re-read by itself",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The existing Refresh action, Show hidden files toggle, and the app\u0027s own file operations (create, rename, delete, move) continue to work as before and agree with automatic updates. A watcher notice may trigger a reload alongside an app operation, but the final tree shows one current, non-duplicated result, and open editor tabs are re-pointed or closed exactly as before.",
+      "acceptance": [
+        "Clicking Refresh still re-reads the root and all expanded folders and shows current on-disk contents.",
+        "Toggling Show hidden still re-reads the shown levels, and the result matches what an automatic re-read would show.",
+        "Creating, renaming, deleting, or moving an item with the explorer\u0027s own actions shows the result immediately and leaves no stale or duplicate row after the watcher notice arrives.",
+        "When an app operation and a watcher notice affect the same folder close together, the folder ultimately shows the same result as a manual Refresh, with no duplicate rows."
+      ],
+      "rationale": "These are existing workflows users rely on; live updates must add to them rather than replace, disable, or conflict with them.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A refused or failed operation still leaves the affected folder showing the true on-disk state, using the existing error behaviour.",
+        "Moving a file or folder between two watched folders updates both source and destination levels correctly.",
+        "A manual Refresh, Show hidden toggle, or app operation started during an automatic re-read is not overwritten by the older automatic result."
+      ],
+      "pitfalls": [
+        "Live updates must not disable, replace, or change the behaviour of Refresh, Show hidden, or in-app create/rename/delete/move operations.",
+        "An in-app rename, move, or delete must continue to re-point or close open editor tabs exactly as before; watcher events must not cause a second tab change."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004",
+        "PERF-001",
+        "TAU-012",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "existing explorer actions",
+          "attribute": "availability",
+          "op": "must",
+          "value": "remain unchanged alongside live updates",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "in-app create, rename, delete, or move",
+          "attribute": "open editor tabs",
+          "op": "must",
+          "value": "continue to be re-pointed or closed exactly as before",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

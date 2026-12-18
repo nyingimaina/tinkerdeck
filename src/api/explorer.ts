@@ -1,5 +1,6 @@
 // Thin wrappers for the Files explorer commands. Nothing else in the UI imports Tauri for these.
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 export interface ExplorerEntry {
   name: string;
@@ -38,6 +39,19 @@ export interface ExplorerOp {
 }
 
 export type ExplorerItemKind = "file" | "folder";
+
+/** One watched folder whose level may need re-reading; `gone` means it no longer exists (R5, R6). */
+export interface ExplorerChange {
+  path: string;
+  gone: boolean;
+}
+
+/** The only event the explorer emits, to the main webview only (R6). */
+export interface ExplorerFsChanged {
+  changes: ExplorerChange[];
+}
+
+export const EXPLORER_FS_CHANGED_EVENT = "explorer-fs-changed";
 
 /** One indexed file and the workspace root it was found under (R1). */
 export interface FinderFile {
@@ -102,4 +116,9 @@ export const explorerApi = {
     invoke<FinderFind>("explorer_find", { roots, term, requestId }),
   /** Stop a running file index or content search (A4). */
   cancel: (requestId: number) => invoke<void>("explorer_cancel", { requestId }),
+  /** Replace the set of folders the core watches (R1, R2, A1). */
+  watch: (paths: string[]) => invoke<void>("explorer_watch", { paths }),
+  /** Listen for external filesystem change notices for watched folders (R1, R6). */
+  onFsChanged: (cb: (changed: ExplorerFsChanged) => void): Promise<UnlistenFn> =>
+    listen<ExplorerFsChanged>(EXPLORER_FS_CHANGED_EVENT, (event) => cb(event.payload)),
 };

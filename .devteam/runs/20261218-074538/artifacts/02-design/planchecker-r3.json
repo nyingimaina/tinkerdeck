@@ -1,0 +1,13 @@
+{
+  "summary": "One scope conflict: the design changes the old file src-tauri/src/lib.rs without stating why new code plus an adapter cannot meet the requirement and without naming characterization tests that freeze its existing behaviour first.",
+  "conflicts": [
+    {
+      "requirement": "R2",
+      "against": "compatibility layer",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The scope and impact.touches include src-tauri/src/lib.rs, which the Compatibility layer defines as an old area (everything in src-tauri/src outside features/ and shared/). The design describes what it wires into lib.rs (Tauri state, emit_to, command registration, window Destroyed cleanup) but never states why the requirement cannot be met by new code in features/explorer plus an adapter, nor that lib.rs's current behaviour is frozen by characterization tests before the edit (USR-004). The scope clause requires both sentences for an old-area path, so this is a scope conflict the architect can fix in the design by giving the technical reason and the characterization tests, or by keeping the change behind a new module boundary.",
+      "evidence": "Scope: \"src-tauri/src/lib.rs\" and impact.touches: \"src-tauri/src/lib.rs (manage the watcher, emit explorer-fs-changed to the main webview, register explorer_watch, clear on main-window Destroyed)\". Compatibility layer: \"Old areas stay as they are... What is old: Everything in src-tauri/src outside features/ and shared/... Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).\" Design rationale names no adapter boundary or characterization tests for lib.rs, only that \"lib.rs wires the single app-wide watcher... manages it as Tauri state, registers the thin explorer_watch command and clears all watches when the main window is destroyed.\""
+    }
+  ]
+}

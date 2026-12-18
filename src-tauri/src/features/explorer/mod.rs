@@ -1,12 +1,18 @@
 //! The Files explorer core: read exactly one directory level, hide the noisy build and VCS
 //! folders unless asked, and report the top of the Windows drive hierarchy.
 //!
-//! Nothing here is recursive, cached or watched. A level is read once, filtered and sorted once,
-//! and capped so a huge folder can never make the window render or hold an unbounded list.
+//! Listing is non-recursive, uncached and capped so a huge folder can never make the window render
+//! or hold an unbounded list. Live watching ([`watch`]) watches only the folders currently shown
+//! (the root and every visible expanded folder), non-recursively and with no fixed count cap;
+//! bursts are coalesced and change notices are emitted to the main window. Watchers and timers are
+//! released when folders stop being shown or the explorer/window closes. The window re-reads a
+//! changed level through the existing listing path.
 
 pub mod commands;
 pub mod walk;
 pub mod walk_commands;
+pub mod watch;
+pub mod watch_commands;
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};

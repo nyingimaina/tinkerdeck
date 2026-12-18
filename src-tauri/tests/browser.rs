@@ -523,6 +523,7 @@ fn a5_enabling_unstable_adds_no_new_crate_or_plugin() {
         "anyhow",
         "base64",
         "ed25519-dalek",
+        "notify",
         "parking_lot",
         "portable-pty",
         "regex",
@@ -630,25 +631,25 @@ fn a5_the_csp_is_unchanged() {
 
 #[test]
 fn a5_the_application_version_is_not_bumped() {
-    // A5 acceptance 2: no application version is added or bumped. All three manifests keep 3.5.1,
-    // so a consistent bump (which the existing version check accepts) still fails here.
+    // A5 acceptance 2: no application version is added or bumped by the browser feature. All
+    // three manifests stay at the repo-wide 4.0.0, so a browser-driven bump still fails here.
     let cargo = include_str!("../Cargo.toml");
     let cargo_version = cargo
         .lines()
         .find(|line| line.trim_start().starts_with("version ="))
         .expect("the package declares a version");
     assert!(
-        cargo_version.contains("\"3.5.1\""),
-        "Cargo.toml keeps the 3.5.1 version: {cargo_version}"
+        cargo_version.contains("\"4.0.0\""),
+        "Cargo.toml keeps the 4.0.0 version: {cargo_version}"
     );
 
     let package: serde_json::Value = serde_json::from_str(include_str!("../../package.json"))
         .expect("package.json is valid JSON");
-    assert_eq!(package["version"], serde_json::json!("3.5.1"));
+    assert_eq!(package["version"], serde_json::json!("4.0.0"));
 
     let conf: serde_json::Value =
         serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json is valid");
-    assert_eq!(conf["version"], serde_json::json!("3.5.1"));
+    assert_eq!(conf["version"], serde_json::json!("4.0.0"));
 }
 
 #[test]

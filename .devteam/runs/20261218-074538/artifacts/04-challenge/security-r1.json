@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "A1",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/explorer/watch.rs",
+      "line": 158,
+      "evidence": "validate_watch_paths rejects only Component::ParentDir and Component::CurDir (lines 158-163). Rust's Path::components on Windows parses a traversal component with trailing spaces/dots (e.g. `.. ` or `.. .`) as Component::Normal, while Win32 strips trailing spaces and dots from each path component before resolving it. So a request such as `C:\\shown\\.. \\secret` passes is_absolute and the component check, and notify watches `C:\\secret`, which is outside the shown folder set.",
+      "description": "The untrusted-window watch path validation can be bypassed with Windows-normalized '..' components, letting the core watch a folder outside the shown set, contrary to A1's requirement that traversal paths are refused with an Err."
+    }
+  ],
+  "verifications": []
+}

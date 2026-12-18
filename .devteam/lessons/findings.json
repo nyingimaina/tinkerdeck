@@ -2,7 +2,7 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 37,
+      "count": 38,
       "runs": [
         "20261126-075013",
         "20261126-163957",
@@ -21,10 +21,11 @@
         "20261213-200625",
         "20261214-080036",
         "20261214-120610",
-        "20261217-124403"
+        "20261217-124403",
+        "20261218-130513"
       ],
-      "lastDescription": "In-editor parse diagnostics are unbounded: a malformed large file produces tens of thousands of diagnostics, exhausting memory/CPU and freezing the editor on low-spec machines (resource-exhaustion/DoS). Cap the number of syntax diagnostics ",
-      "lastFile": "src/features/editor/syntaxDiagnostics.ts"
+      "lastDescription": "The window-facing explorer_watch command accepts an unbounded list of folders and registers one OS filesystem watch plus state entry per folder, so a corrupted/compromised main webview or a pathological list can exhaust OS watch handles, me",
+      "lastFile": "src-tauri/src/features/explorer/watch.rs"
     },
     {
       "rule": "USR-006",
@@ -202,12 +203,13 @@
     },
     {
       "path": "src-tauri/src/features/explorer/mod.rs",
-      "count": 2,
+      "count": 3,
       "runs": [
         "20261126-075013",
-        "20261128-090131"
+        "20261128-090131",
+        "20261218-130513"
       ],
-      "lastDescription": "Resolve the system File Explorer by absolute path in reveal_command (e.g. env::var_os(\u0022SystemRoot\u0022) joined with \u0022explorer.exe\u0022, returning a readable error if it is unavailable) instead of the bare name, keep the current \u0027/select,\u0027 \u002B path sp",
+      "lastDescription": "R6 acceptance criterion 5 (the explorer module documentation no longer says the module is unwatched and accurately describes the watched scope and lifecycle) has no test at all. Add a source-level assertion in src-tauri/tests/explorer_watch",
       "lastRule": "USR-003"
     },
     {
@@ -997,12 +999,13 @@
     },
     {
       "path": "src-tauri/src/features/explorer/watch.rs",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261218-074538"
+        "20261218-074538",
+        "20261218-130513"
       ],
-      "lastDescription": "The untrusted-window watch path validation can be bypassed with Windows-normalized \u0027..\u0027 components, letting the core watch a folder outside the shown set, contrary to A1\u0027s requirement that traversal paths are refused with an Err.",
-      "lastRule": "A1"
+      "lastDescription": "The window-facing explorer_watch command accepts an unbounded list of folders and registers one OS filesystem watch plus state entry per folder, so a corrupted/compromised main webview or a pathological list can exhaust OS watch handles, me",
+      "lastRule": "USR-003"
     },
     {
       "path": "src-tauri/tests/explorer_watch.rs",
@@ -1015,11 +1018,12 @@
     },
     {
       "path": "src/features/explorer/useExplorerWatch.test.tsx",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261218-074538"
+        "20261218-074538",
+        "20261218-130513"
       ],
-      "lastDescription": "The performance and resource-use non-functional acceptance checks (root plus 100 expanded folders timing/request count and the 100-folder lifecycle/count test) have no tests at all; scale is only exercised by small window tests and pure/uni",
+      "lastDescription": "The R5 edge case for an external rename moving an item from one watched folder into another is not covered by a test naming R5. Add an R5-named test that moves an item between two shown watched folders and asserts the source parent loses th",
       "lastRule": "TEST-001"
     }
   ],
@@ -1076,7 +1080,8 @@
     "20261217-094638",
     "20261217-114859",
     "20261217-124403",
-    "20261218-074538"
+    "20261218-074538",
+    "20261218-130513"
   ],
   "promotionAsked": {}
 }

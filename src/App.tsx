@@ -27,6 +27,8 @@ import { HomeScreen } from "./features/home/HomeScreen";
 import { FallbackAlert } from "./features/notifications/FallbackAlert";
 import { GlobalEditorView } from "./features/editor/EditorView";
 import { EditorStage } from "./features/editor/EditorStage";
+import type { EditorCommandBridge } from "./features/editor/CodeSurface";
+import { createSaveAnalyzer, saveTargetSignature, type SaveAnalyzer } from "./features/editor/analyzerTrigger";
 import { FileExtensionPrompt } from "./features/editor/FileExtensionPrompt";
 import { ExplorerPanel } from "./features/explorer/ExplorerPanel";
 import { explorerRoot, homeRowRoot } from "./features/explorer/root";
@@ -256,6 +258,34 @@ export function App() {
     },
     onOpenFailed: (failure) => setFailedOpen(failure),
   });
+  const editorCommands = useRef<EditorCommandBridge | null>(null);
+  const editorStateRef = useRef(editor);
+  editorStateRef.current = editor;
+  const editorSaves = useRef<SaveAnalyzer | null>(null);
+  if (!editorSaves.current) editorSaves.current = createSaveAnalyzer();
+  const editorSaveAnalyzer = editorSaves.current;
+  useEffect(() => () => editorSaveAnalyzer.dispose(), [editorSaveAnalyzer]);
+  const saveEditorAndCheck = (id: string, saveAs = false) => {
+    const before = saveTargetSignature(id, editorStateRef.current);
+    const tab = editorStateRef.current.tabs.find((t) => t.id === id);
+    editorCommands.current?.beginSave?.(id, saveAs || !tab?.path);
+    const saving = saveAs ? editor.saveAs(id) : editor.save(id);
+    void Promise.resolve(saving).then(
+      (ok) => {
+        if (ok === false) {
+          editorCommands.current?.abortSave?.(id);
+          return;
+        }
+        editorSaveAnalyzer.afterSave(
+          id,
+          before,
+          () => editorStateRef.current,
+          (saved) => editorCommands.current?.analyze(saved),
+        );
+      },
+      () => editorCommands.current?.abortSave?.(id),
+    );
+  };
   routeRef.current = (opened) => {
     const owner = ownerOf(opened.path, appsRef.current ?? []);
     if (owner) {
@@ -669,11 +699,11 @@ export function App() {
   const setEditorMode = (id: string, mode: "raw" | "preview") => setEditorModes((prev) => ({ ...prev, [id]: mode }));
   const editorActions = activeEditorTab ? (
     <>
-      <button onClick={() => void editor.save(activeEditorTab.id)} disabled={activeEditorBinary} title="Save (Ctrl+S)">
+      <button onClick={() => saveEditorAndCheck(activeEditorTab.id)} disabled={activeEditorBinary} title="Save (Ctrl+S)">
         Save
       </button>
       <button
-        onClick={() => void editor.saveAs(activeEditorTab.id)}
+        onClick={() => saveEditorAndCheck(activeEditorTab.id, true)}
         disabled={activeEditorBinary}
         title="Save as (Ctrl+Shift+S)"
       >
@@ -1028,8 +1058,8 @@ export function App() {
       newConsole: () => {
         if (app) L.addConsole(app.id, null);
       },
-      saveEditor: (id) => void editor.save(id),
-      saveAsEditor: (id) => void editor.saveAs(id),
+      saveEditor: (id) => saveEditorAndCheck(id),
+      saveAsEditor: (id) => saveEditorAndCheck(id, true),
       setEditorMode: (id, mode) => {
         setEditorMode(id, mode);
         selectWorkspaceTab(id);
@@ -1752,6 +1782,7 @@ export function App() {
                 showActions={!(view === "app" && onWorkspaceEditor)}
                 mode={view === "app" && onWorkspaceEditor && activeEditorTab ? (editorModes[activeEditorTab.id] ?? "raw") : undefined}
                 newDocHome={view === "app" && app ? app.id : null}
+                commandsRef={editorCommands}
                 onNewDoc={(id) => {
                   // A new document started in a workspace is shown and selected in that workspace (R13).
                   if (view === "app" && app) {

@@ -1,0 +1,45 @@
+{
+  "findings": [
+    {
+      "cites": "R3",
+      "severity": "blocking",
+      "file": "src/features/editor/CodeSurface.test.tsx",
+      "line": 542,
+      "evidence": "The test 'R3: regaining focus of the whole app window does not start an analyzer run' (lines 542-553) only calls window.dispatchEvent(new Event('focus')); it never fires focus on v.contentDOM. The actual suppression branch in CodeSurface.tsx:336-344 (appFocused set on window focus) and the contentDOM focus handler at CodeSurface.tsx:197-203 are never exercised. Deleting the appFocused guard leaves this test green while a real window refocus can focus the editor and start an analyzer run.",
+      "description": "The R3 edge case 'Regaining focus of the whole app window does not by itself start an analyzer run' is not actually covered: the test cannot fail if the window-refocus suppression is broken. Add a test that dispatches window focus and then focuses the editor content in the same tick, asserting diagnosticsApi.analyze is not called."
+    },
+    {
+      "cites": "R4",
+      "severity": "blocking",
+      "file": "src/features/editor/diagnostics.test.ts",
+      "line": 191,
+      "evidence": "The privacy test 'A5: checking keeps diagnostics in memory only, with no network or storage writes' (lines 191-215) only calls the pure functions syntaxDiagnostics, mapAnalyzerDiagnostics and createAnalyzerTracker; it never invokes diagnosticsApi.analyze, CodeSurface.runAnalyzer or the Rust editor_analyze command (CodeSurface.test.tsx:9-10 mocks diagnosticsApi entirely). Meanwhile the C# runner at src-tauri/src/features/diagnostics/analyze.rs:64-72 runs `dotnet build --nologo` in the project directory with neither --no-restore nor an output path override, so checking a .cs file writes bin/obj and can perform NuGet restore network access, and no Rust test asserts that the analyzer path creates no files or network traffic.",
+      "description": "The privacy acceptance 'Checking a file produces no network requests and creates no new stored files' is not proven by any test that exercises the real checking path, and the dotnet build invocation itself creates project build artifacts and may restore packages. Probe the real analyzer path for filesystem/network side effects (or suppress them) and add a test that covers it."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/editor/CodeSurface.test.tsx",
+      "line": 607,
+      "evidence": "The only CodeSurface test that feeds an analyzer result back into editor diagnostics loads a.dart (source 'dart'). No test feeds a tsc diagnostic for a .ts/.js tab or a dotnet diagnostic for a .cs tab and asserts it appears as a CodeMirror diagnostic/panel item; the C# and tsc-specific parser/spec/trigger pieces are tested separately in src-tauri/tests/diagnostics.rs and diagnostics.test.ts.",
+      "description": "Wider coverage suggestion: add one end-to-end CodeSurface assertion each for a tsc result on a TypeScript file and a dotnet result on a C# file, so R1/R2's per-language display acceptance is proven through the same path as the Dart case."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src/state/fileKinds.test.ts",
+      "line": 34,
+      "evidence": "R5 tests only assert detectKind('empty.dart') returns { id: 'dart', label: 'Dart', filename: 'empty.dart' }. No test asserts the EditorSurface status bar renders 'Dart' for a .dart tab, and no test asserts a .dart file still resolves the Dart language/syntax highlighting (e.g. LanguageDescription.matchFilename(languages, 'x.dart') is non-null in CodeSurface).",
+      "description": "Wider coverage suggestion: add a status-bar test for a .dart tab and a language-resolution test for .dart so R5's status-bar and preserved-highlighting acceptance lines are explicitly proven."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src-tauri/tests/diagnostics.rs",
+      "line": 99,
+      "evidence": "The test covering the R2 edge case 'Analyzer output that does not include a file, line and column location produces no in-editor diagnostic' is named r4_a3_ignores_messages_without_a_position_and_caps_the_list and is reported under R3/R4, not R2; the UI-level filter is tested under R4 in diagnostics.test.ts:134-142.",
+      "description": "Naming/linkage suggestion: the unpositioned-output edge case is behaviorally covered but not tied to R2 in the test name or build-report requirement mapping; rename or add an R2-named assertion for it."
+    }
+  ],
+  "verifications": []
+}

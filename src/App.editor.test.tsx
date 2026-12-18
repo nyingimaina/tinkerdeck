@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   ed: {} as Record<string, ReturnType<typeof vi.fn>>,
   surface: { loaded: 0 },
   hosts: { mounts: 0, unmounts: 0 },
+  editorBridge: { analyze: vi.fn() },
 }));
 
 vi.mock("./api/tauri", () => {
@@ -57,7 +58,23 @@ vi.mock("./features/terminals/TerminalHost", async () => {
 });
 vi.mock("./features/editor/CodeSurface", () => {
   h.surface.loaded += 1;
-  return { default: (p: { value: string }) => <div data-testid="surface">{p.value}</div> };
+  return {
+    default: (p: { value: string; commandsRef?: { current: unknown } }) => {
+      if (p.commandsRef) {
+        p.commandsRef.current = {
+          cut: vi.fn(async () => {}),
+          copy: vi.fn(async () => {}),
+          paste: vi.fn(async () => {}),
+          selectAll: vi.fn(),
+          focus: vi.fn(),
+          hasSelection: vi.fn(() => false),
+          analyze: h.editorBridge.analyze,
+          toggleLintPanel: vi.fn(),
+        };
+      }
+      return <div data-testid="surface">{p.value}</div>;
+    },
+  };
 });
 
 // The Files explorer reads one level per root; a quiet empty listing keeps these suites as they were (A3).
@@ -117,6 +134,7 @@ beforeEach(() => {
   h.surface.loaded = 0;
   h.hosts.mounts = 0;
   h.hosts.unmounts = 0;
+  h.editorBridge.analyze.mockClear();
   (URL as unknown as Record<string, unknown>).createObjectURL = () => "blob:test";
   (URL as unknown as Record<string, unknown>).revokeObjectURL = () => {};
   for (const f of Object.values(h.ed)) f.mockReset();
@@ -575,6 +593,68 @@ describe("the workspace strip's actions follow the tab in front (R11)", () => {
     expect(alert).toHaveTextContent("The file is locked.");
     // The failed save did not clear the unsaved mark.
     expect(screen.getByLabelText("unsaved changes kept")).toBeInTheDocument();
+  });
+});
+
+describe("saving a workspace file checks it (R3)", () => {
+  const openWorkspaceFile = async (path: string, opened: ReturnType<typeof doc>) => {
+    h.ed.pickOpenPaths.mockResolvedValue([path]);
+    h.ed.open.mockResolvedValue(opened);
+    render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    await toggleEditor();
+    await openFromPalette();
+    await screen.findByRole("button", { name: "Edit Qonsol" });
+    await screen.findByTestId("surface");
+  };
+
+  it("R3: the workspace strip's Save and Save as buttons each check the saved file once", async () => {
+    h.ed.save.mockResolvedValue({ ...doc("a", "E:/q/a.ts", "alpha", "a.ts"), dirty: false });
+    await openWorkspaceFile("E:/q/a.ts", doc("a", "E:/q/a.ts", "alpha", "a.ts"));
+    const strip = screen.getByRole("toolbar", { name: "Editor actions" });
+
+    await userEvent.click(within(strip).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(h.ed.save).toHaveBeenCalledWith("a", "alpha", null));
+    await waitFor(() => expect(h.editorBridge.analyze).toHaveBeenCalledWith("a"));
+    expect(h.editorBridge.analyze).toHaveBeenCalledTimes(1);
+
+    h.editorBridge.analyze.mockClear();
+    h.ed.pickSavePath.mockResolvedValue("E:/q/a.ts");
+    await userEvent.click(within(strip).getByRole("button", { name: "Save as…" }));
+    await waitFor(() => expect(h.ed.save).toHaveBeenLastCalledWith("a", "alpha", "E:/q/a.ts"));
+    await waitFor(() => expect(h.editorBridge.analyze).toHaveBeenCalledWith("a"));
+    expect(h.editorBridge.analyze).toHaveBeenCalledTimes(1);
+  });
+
+  it("R3: the workspace tab menu's Save and Save as check the saved file once", async () => {
+    h.ed.save.mockResolvedValue({ ...doc("a", "E:/q/a.ts", "alpha", "a.ts"), dirty: false });
+    await openWorkspaceFile("E:/q/a.ts", { ...doc("a", "E:/q/a.ts", "alpha", "a.ts"), dirty: true });
+
+    fireEvent.contextMenu(screen.getByRole("tab", { name: /a\.ts/ }), { clientX: 10, clientY: 10 });
+    const saveMenu = await screen.findByRole("menu", { name: "Tab actions" });
+    await userEvent.click(within(saveMenu).getByRole("menuitem", { name: "Save" }));
+    await waitFor(() => expect(h.ed.save).toHaveBeenCalledWith("a", "alpha", null));
+    await waitFor(() => expect(h.editorBridge.analyze).toHaveBeenCalledWith("a"));
+    expect(h.editorBridge.analyze).toHaveBeenCalledTimes(1);
+
+    h.editorBridge.analyze.mockClear();
+    h.ed.pickSavePath.mockResolvedValue("E:/q/a.ts");
+    fireEvent.contextMenu(screen.getByRole("tab", { name: /a\.ts/ }), { clientX: 10, clientY: 10 });
+    const saveAsMenu = await screen.findByRole("menu", { name: "Tab actions" });
+    await userEvent.click(within(saveAsMenu).getByRole("menuitem", { name: "Save as..." }));
+    await waitFor(() => expect(h.ed.save).toHaveBeenLastCalledWith("a", "alpha", "E:/q/a.ts"));
+    await waitFor(() => expect(h.editorBridge.analyze).toHaveBeenCalledWith("a"));
+    expect(h.editorBridge.analyze).toHaveBeenCalledTimes(1);
+  });
+
+  it("R3: Ctrl+S while focus is outside the editor in a workspace checks the saved file", async () => {
+    h.ed.save.mockResolvedValue({ ...doc("a", "E:/q/a.ts", "alpha", "a.ts"), dirty: false });
+    await openWorkspaceFile("E:/q/a.ts", doc("a", "E:/q/a.ts", "alpha", "a.ts"));
+
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(h.ed.save).toHaveBeenCalledWith("a", "alpha", null));
+    await waitFor(() => expect(h.editorBridge.analyze).toHaveBeenCalledWith("a"));
+    expect(h.editorBridge.analyze).toHaveBeenCalledTimes(1);
   });
 });
 

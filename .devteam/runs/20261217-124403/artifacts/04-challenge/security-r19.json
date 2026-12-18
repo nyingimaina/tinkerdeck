@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-2",
+      "status": "fixed",
+      "evidence": "Analyzer work is now bounded on all three points of SEC-2: (1) a global concurrency gate of MAX_CONCURRENT_ANALYZERS = 2 (mod.rs:28) is taken in run_spec_cancellable before spawning and released by GateGuard on every exit path, with cancellation checked while waiting (analyze.rs:30-83, 368-374), and the process is still killed at ANALYZER_TIMEOUT (analyze.rs:415-440); (2) per-file in-flight cancellation/dedupe keys on the case-insensitive path (analyze.rs:87-97): analyze_superseding installs a new cancel flag and marks the older run's flag true (analyze.rs:295-336), and the running/waiting loop kills its process tree and returns empty when cancelled (analyze.rs:69-72, 365-374, 417-423); (3) a save that may change the path/title shares one pending-save record between the save completion and the path/target effect so only one analyzer run starts (CodeSurface.tsx:193-253, 506-540; save signature dedupe in analyzerTrigger.ts:40-69 and EditorSurface.tsx:129-150)."
+    }
+  ]
+}

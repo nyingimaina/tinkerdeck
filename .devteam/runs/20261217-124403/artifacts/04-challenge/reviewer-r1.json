@@ -1,0 +1,37 @@
+{
+  "findings": [
+    {
+      "cites": "R3",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 672,
+      "evidence": "In workspace view App.tsx:1752 passes showActions={!(view === 'app' && onWorkspaceEditor)}, so EditorSurface's wired Save/Save as buttons are not rendered. The workspace strip's Save/Save as buttons (App.tsx:672-681), the workspace tab context menu Save/Save As (App.tsx:1031-1032), and EditorStage's window Ctrl+S handler (EditorStage.tsx:30-31) all call editor.save/editor.saveAs directly, bypassing EditorSurface's saveAndAnalyze (EditorSurface.tsx:114-120). Only EditorSurface's own buttons/context menu and CodeMirror's Mod-s keymap (CodeSurface.tsx:212-228) call commandsRef.analyze/runAnalyzer after a save, and clicking the strip button leaves focus off CodeMirror so the focus trigger does not fire either.",
+      "description": "Saving a Dart, C# or TypeScript file via the workspace Save/Save as buttons, the workspace tab context menu, or Ctrl+S while focus is outside CodeMirror never starts a check for that file, so R3's acceptance 'Saving ... via Mod-s or the Save/Save as buttons triggers a check for that file' is unmet for workspace views."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/diagnostics/analyze.rs",
+      "line": 137,
+      "evidence": "run_spec spawns Command::new(&spec.program) with programs from mod.rs:62-67 ('tsc', 'dart'), and returns Vec::new() on spawn failure (lines 145-147). Rust's Windows PATH lookup only resolves .exe; on this machine `dart` on PATH is D:\\work\\nyingi\\sdks\\flutter\\bin\\dart.bat, and a probe compiled with rustc 1.100.0 shows Command::new('dart') => Error { kind: NotFound, message: \"program not found\" } while Command::new('dart.bat') runs OK. npm-installed tsc is likewise a tsc.cmd shim (and npm itself fails the same way while npm.cmd exists). dotnet works only because it is dotnet.exe.",
+      "description": "The Dart and TypeScript analyzers are silently never spawned when the SDK is installed as Windows .bat/.cmd shims (the normal Flutter SDK and npm global install), so opening an erroneous .dart or TypeScript file shows no analyzer diagnostics; R2 requires the installed analyzers to be used."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/diagnostics/parse.rs",
+      "line": 106,
+      "evidence": "Dart SDK 3.11.0 on this machine (`dart analyze bad.dart` run from the file's folder) outputs lines of the form `  error - bad.dart:1:23 - Expected an identifier. - missing_identifier`. parse_dart_bullet (parse.rs:106-128) only accepts bullet-separated `error • message • file:line:col • code`, and the paren/dash/colon regexes (parse.rs:16-27) require the file:line:col location first (`path:line:col - error ...`), so the real Dart line matches none of them and parse_output drops it. The Rust test r1_a3_parses_dart_analyze_bullet_lines_for_the_requested_file only feeds the assumed bullet shape.",
+      "description": "Actual `dart analyze` output is never parsed, so Dart syntax/compile errors are discarded even when the SDK is found, failing R1/R2 for Dart."
+    },
+    {
+      "cites": "R3",
+      "severity": "blocking",
+      "file": "src/features/editor/CodeSurface.tsx",
+      "line": 407,
+      "evidence": "The docId/filename effect is keyed on [docId, filename, path] and unconditionally calls runAnalyzer(docId) at CodeSurface.tsx:402. After Save As or the first save of an untitled file, the path prop changes, so this effect runs the analyzer once, while EditorSurface.saveAndAnalyze (EditorSurface.tsx:114-120) or CodeMirror's Mod-s completion handler (CodeSurface.tsx:218-220) also call analyze/runAnalyzer for the same save. Both invoke diagnosticsApi.analyze (two analyzer processes); the token check only discards the stale result afterwards.",
+      "description": "Save As / first save starts two analyzer runs for one save event, violating the performance acceptance 'saving one file starts at most one analyzer run for that save event'."
+    }
+  ],
+  "verifications": []
+}

@@ -1,0 +1,25 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "Workspace save paths now signal and trigger checks: src/App.tsx:261-290 saveEditorAndCheck calls beginSave on editorCommands and runs editorSaves.afterSave -> commands.analyze, wired to workspace strip Save/Save as (App.tsx:702-708), tab context menu saveEditor/saveAsEditor (App.tsx:1061-1062) and passed as commandsRef to EditorStage (App.tsx:1785); src/features/editor/EditorStage.tsx:35-50 window Ctrl+S/Ctrl+Shift+S now beginSave/abortSave and run saves.afterSave -> bridge.analyze, sharing the App commands ref (EditorStage.tsx:112-131). App.editor.test.tsx R3 tests for strip buttons, tab menu and Ctrl+S all pass (103 targeted tests passed)."
+    },
+    {
+      "id": "REV-2",
+      "status": "open",
+      "evidence": "Unchanged: src-tauri/src/features/diagnostics/analyze.rs:312 still spawns Command::new(&spec.program) with programs from src-tauri/src/features/diagnostics/mod.rs:65-71 (\"tsc\", \"dart\", \"dotnet\"), and no .bat/.cmd/PATHEXT handling exists anywhere in the diagnostics module (grep finds only the single Command::new). On Windows Rust resolves only .exe, so Dart/npm tsc .bat/.cmd shims still fail to spawn and run_spec_cancellable returns empty at analyze.rs:327-329."
+    },
+    {
+      "id": "REV-3",
+      "status": "fixed",
+      "evidence": "src-tauri/src/features/diagnostics/parse.rs:33-35 defines dart_dash regex for real `error - file:line:col - message - code` lines, parsed at parse.rs:139-148 and dispatched at parse.rs:96; Rust test r1_r2_a3_parses_real_dart_analyze_dash_lines_for_the_requested_file (src-tauri/tests/diagnostics.rs:103-126) asserts the real shape including a message containing '-'. (Spawning still blocked by REV-2.)"
+    },
+    {
+      "id": "REV-4",
+      "status": "fixed",
+      "evidence": "One pending-save record per document in CodeSurface (src/features/editor/CodeSurface.tsx:132, 203-253) is shared by the path-change effect (CodeSurface.tsx:506-521, 529-541) and save completion (CodeSurface.tsx:226-253, 296-318): whichever arrives first calls finishSaveCheck and marks handled/handledAt so the other skips. EditorSurface.tsx:126-145, App.tsx:261-290 and EditorStage.tsx:35-50 call beginSave/abortSave and route unchanged-path saves through bridge.analyze -> completeSaveCheck. New CodeSurface tests 'a first save that sets the path starts one analyzer run' and 'a Save As completion that arrives before the new path renders still checks only the new path once' (CodeSurface.test.tsx:523-555) assert exactly one analyze call; targeted suites pass (103 tests)."
+    }
+  ]
+}

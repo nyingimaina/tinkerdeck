@@ -1,7 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import type { Theme } from "../../themes/types";
 import { isBinaryPreview } from "../../state/previews";
 import type { EditorController } from "../../state/useEditor";
+import { createSaveAnalyzer, saveTargetSignature, type SaveAnalyzer } from "./analyzerTrigger";
+import type { EditorCommandBridge } from "./CodeSurface";
 import { EditorSurface } from "./EditorSurface";
 
 /**
@@ -12,7 +14,9 @@ function useEditorShortcuts(
   editor: EditorController,
   enabled: boolean,
   newDocHome: string | null,
-  onNewDoc?: (id: string) => void,
+  onNewDoc: ((id: string) => void) | undefined,
+  saves: SaveAnalyzer,
+  commands: MutableRefObject<EditorCommandBridge | null>,
 ) {
   const E = useRef(editor);
   E.current = editor;
@@ -20,6 +24,8 @@ function useEditorShortcuts(
   home.current = newDocHome;
   const created = useRef(onNewDoc);
   created.current = onNewDoc;
+  const bridge = useRef(commands);
+  bridge.current = commands;
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
@@ -28,7 +34,23 @@ function useEditorShortcuts(
       const id = E.current.activeId;
       const title = E.current.tabs.find((t) => t.id === id)?.title ?? "";
       if (k === "s" && id) {
-        if (!isBinaryPreview(title)) void (e.shiftKey ? E.current.saveAs(id) : E.current.save(id));
+        if (!isBinaryPreview(title)) {
+          const before = saveTargetSignature(id, E.current);
+          const tab = E.current.tabs.find((t) => t.id === id);
+          const mayChange = e.shiftKey || !tab?.path;
+          bridge.current.current?.beginSave?.(id, mayChange);
+          const saving = e.shiftKey ? E.current.saveAs(id) : E.current.save(id);
+          void Promise.resolve(saving).then(
+            (ok) => {
+              if (ok === false) {
+                bridge.current.current?.abortSave?.(id);
+                return;
+              }
+              saves.afterSave(id, before, () => E.current, (saved) => bridge.current.current?.analyze(saved));
+            },
+            () => bridge.current.current?.abortSave?.(id),
+          );
+        }
       } else if (k === "n" && !e.shiftKey) {
         // A document started while a workspace is on screen belongs to that workspace (R13).
         void Promise.resolve(E.current.newDoc(home.current)).then((newId) => {
@@ -65,6 +87,8 @@ interface Props {
   newDocHome?: string | null;
   /** The document Ctrl+N just created, so its workspace strip can select it (R13). */
   onNewDoc?: (id: string) => void;
+  /** Optional command handle shared with an owner, so its own save actions can trigger a check. */
+  commandsRef?: MutableRefObject<EditorCommandBridge | null>;
 }
 
 /**
@@ -85,8 +109,15 @@ export function EditorStage({
   onModeChange,
   newDocHome = null,
   onNewDoc,
+  commandsRef,
 }: Props) {
-  useEditorShortcuts(editor, active, newDocHome, onNewDoc);
+  const localCommands = useRef<EditorCommandBridge | null>(null);
+  const bridge = commandsRef ?? localCommands;
+  const saves = useRef<SaveAnalyzer | null>(null);
+  if (!saves.current) saves.current = createSaveAnalyzer();
+  const saveAnalyzer = saves.current;
+  useEffect(() => () => saveAnalyzer.dispose(), [saveAnalyzer]);
+  useEditorShortcuts(editor, active, newDocHome, onNewDoc, saveAnalyzer, bridge);
   if (!hasDocs) return null;
   return (
     <EditorSurface
@@ -97,6 +128,7 @@ export function EditorStage({
       showActions={showActions}
       mode={mode}
       onModeChange={onModeChange}
+      commandsRef={bridge}
     />
   );
 }

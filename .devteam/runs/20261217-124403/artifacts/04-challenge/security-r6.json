@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-2",
+      "status": "fixed",
+      "evidence": "Analyzer work is now bounded and superseded: a global concurrency gate (MAX_CONCURRENT_ANALYZERS = 2) admits at most two analyzer processes at once and waiters re-check cancellation every 50 ms (src-tauri/src/features/diagnostics/analyze.rs:26-81, 301-304; mod.rs:28); editor_analyze calls analyze_superseding, which records the in-flight flag per normalized file path, immediately cancels any older run for the same path, and the runner kills the cancelled process tree and returns no diagnostics (analyze.rs:228-269, 344-373; commands.rs:7-15); the queue is bounded by the 10-tab TAB_LIMIT and same-path supersede (editorOrder.ts:5). The duplicate run on path/title-changing saves is removed: CodeSurface defers the post-save check and skips it when the target signature changed because the props effect already runs the single check (CodeSurface.tsx:174-185, 232-238), and EditorSurface does the same for Save/Save as/menu saves (EditorSurface.tsx:123-142). Tests cover cancellation, same-file superseding, the concurrency cap, and single-run path-changing saves (src-tauri/tests/diagnostics.rs:384-528; CodeSurface.test.tsx:495-521; EditorSurface.test.tsx)."
+    }
+  ]
+}

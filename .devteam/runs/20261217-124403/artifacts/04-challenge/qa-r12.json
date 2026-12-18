@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "The test 'R3: regaining focus of the whole app window does not start an analyzer run' in src/features/editor/CodeSurface.test.tsx:604-616 now dispatches window 'focus' and then fireEvent.focus(v.contentDOM) in the same act, so the suppression branch (appFocused set in CodeSurface.tsx:435-443, checked in the contentDOM focus handler at CodeSurface.tsx:281-288) is exercised. That fireEvent.focus reaches the handler is proven by the sibling test at CodeSurface.test.tsx:429-443 which fires focus on contentDOM and asserts analyze is called. If the appFocused guard were removed or broken, window focus followed by contentDOM focus would call analyze and fail the not.toHaveBeenCalled assertion. Targeted run: 88 tests passed including CodeSurface.test.tsx (33)."
+    },
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "The dotnet build invocation now suppresses restore and redirects all build outputs out of the project: src-tauri/src/features/diagnostics/analyze.rs:154-178 adds --no-restore and sets BaseOutputPath/BaseIntermediateOutputPath/IntermediateOutputPath to a temp folder outside the project with cleanup_dir removed on every exit path (analyze.rs:308-311, 109-118). Rust tests a5_privacy_dotnet_spec_restores_nothing_and_leaves_the_project_untouched (tests/diagnostics.rs:291-353) and a5_analyzer_runner_removes_the_temporary_output_folder_after_the_run (tests/diagnostics.rs:232-263) assert the spec args, temp-folder cleanup, and an unchanged project tree snapshot. The frontend privacy test 'A5: checking a file through CodeSurface and diagnosticsApi sends no network request and writes no storage' (src/features/editor/diagnosticsPrivacy.test.tsx:38-88) now drives the real CodeSurface -> diagnosticsApi path with @tauri-apps/api/core mocked, confirming only editor_analyze is invoked and no fetch/XHR/storage writes occur. Targeted run: diagnosticsPrivacy.test.tsx and diagnostics.test.ts passed (88 tests across the 5 targeted suites)."
+    }
+  ]
+}

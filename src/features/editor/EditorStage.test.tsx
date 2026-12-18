@@ -1,10 +1,16 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const loaded = vi.hoisted(() => ({ count: 0 }));
+const bridge = vi.hoisted(() => ({ analyze: vi.fn() }));
 vi.mock("./CodeSurface", () => {
   loaded.count += 1;
-  return { default: (p: { docId: string; value: string }) => <div data-testid="surface">{p.docId}:{p.value}</div> };
+  return {
+    default: (p: { docId: string; value: string; commandsRef?: { current: unknown } }) => {
+      if (p.commandsRef) p.commandsRef.current = { analyze: bridge.analyze };
+      return <div data-testid="surface">{p.docId}:{p.value}</div>;
+    },
+  };
 });
 vi.mock("./PreviewPane", () => ({
   default: (p: { kind: string; content: string; path: string | null }) => (
@@ -15,6 +21,7 @@ vi.mock("./PreviewPane", () => ({
 }));
 
 import { EditorStage } from "./EditorStage";
+import type { EditorCommandBridge } from "./CodeSurface";
 import type { EditorController } from "../../state/useEditor";
 
 const tab = (id: string, over: Record<string, unknown> = {}) => ({
@@ -62,6 +69,7 @@ const stage = (editor: EditorController, over: { visible?: boolean; active?: boo
 
 beforeEach(() => {
   loaded.count = 0;
+  bridge.analyze.mockClear();
 });
 
 describe("EditorStage: the one lazily loaded editor host (R6, A4)", () => {
@@ -253,6 +261,76 @@ describe("the shipped editor behaviour stays while R12 scopes its shortcuts (R12
     );
     expect(screen.getByTestId("surface")).toBe(surface);
     expect(screen.getAllByTestId("surface")).toHaveLength(1);
+  });
+});
+
+describe("saving with the window shortcut checks the file (R3)", () => {
+  it("R3: Ctrl+S while focus is outside the editor checks the saved file once after the save completes", async () => {
+    let finish!: (ok: boolean) => void;
+    const saved = new Promise<boolean>((resolve) => {
+      finish = resolve;
+    });
+    const save = vi.fn(() => saved);
+    const commands = { current: null as EditorCommandBridge | null };
+    const c = controller({
+      tabs: [tab("a", { title: "a.dart", path: "C:/p/a.dart" })],
+      activeId: "a",
+      active: { content: "void main() {}", loaded: true, error: null },
+      save,
+    });
+    render(<EditorStage editor={c} theme="light" visible active hasDocs commandsRef={commands} />);
+    await screen.findByTestId("surface");
+    expect(commands.current).not.toBeNull();
+
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    expect(save).toHaveBeenCalledWith("a");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(bridge.analyze).not.toHaveBeenCalled();
+
+    await act(async () => {
+      finish(true);
+      await saved;
+    });
+    await waitFor(() => expect(bridge.analyze).toHaveBeenCalledWith("a"));
+    expect(bridge.analyze).toHaveBeenCalledTimes(1);
+  });
+
+  it("R3: a Ctrl+S save that changes the file's path leaves the check to the document switch instead of running twice", async () => {
+    let finish!: (ok: boolean) => void;
+    const saved = new Promise<boolean>((resolve) => {
+      finish = resolve;
+    });
+    const save = vi.fn(() => saved);
+    const c = controller({
+      tabs: [tab("a", { title: "a.dart", path: "C:/p/a.dart" })],
+      activeId: "a",
+      active: { content: "void main() {}", loaded: true, error: null },
+      save,
+    });
+    const { rerender } = render(<EditorStage editor={c} theme="light" visible active hasDocs />);
+    await screen.findByTestId("surface");
+
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    rerender(
+      <EditorStage
+        editor={controller({
+          tabs: [tab("a", { title: "b.dart", path: "C:/p/b.dart" })],
+          activeId: "a",
+          active: { content: "void main() {}", loaded: true, error: null },
+          save,
+        })}
+        theme="light"
+        visible
+        active
+        hasDocs
+      />,
+    );
+    await act(async () => {
+      finish(true);
+      await saved;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(bridge.analyze).not.toHaveBeenCalled();
   });
 });
 

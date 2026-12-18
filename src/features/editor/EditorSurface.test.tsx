@@ -1,4 +1,4 @@
-import { createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,13 +10,25 @@ const bridge = vi.hoisted(() => ({
   paste: vi.fn(async () => {}),
   selectAll: vi.fn(),
   focus: vi.fn(),
+  analyze: vi.fn(),
+  toggleLintPanel: vi.fn(),
 }));
+type SurfaceProps = {
+  docId: string;
+  value: string;
+  filename?: string;
+  path?: string | null;
+  commandsRef?: { current: unknown };
+  onProblemCountChange?: (count: number) => void;
+};
+const surfaceProps = vi.hoisted(() => ({ current: null as SurfaceProps | null }));
 const explorer = vi.hoisted(() => ({ reveal: vi.fn(async () => {}) }));
 vi.mock("../../api/explorer", () => ({ explorerApi: explorer }));
 vi.mock("./CodeSurface", () => {
   loaded.count += 1;
   return {
-    default: (p: { docId: string; value: string; commandsRef?: { current: unknown } }) => {
+    default: (p: SurfaceProps) => {
+      surfaceProps.current = p;
       if (p.commandsRef) p.commandsRef.current = bridge;
       return (
         <div data-testid="surface">
@@ -278,9 +290,10 @@ describe("EditorSurface context menu (R1, R2, A5)", () => {
 
   beforeEach(() => {
     loaded.count = 0;
+    surfaceProps.current = null;
     bridge.hasSelection.mockReset();
     bridge.hasSelection.mockReturnValue(false);
-    for (const fn of [bridge.cut, bridge.copy, bridge.paste, bridge.selectAll, bridge.focus]) fn.mockClear();
+    for (const fn of [bridge.cut, bridge.copy, bridge.paste, bridge.selectAll, bridge.focus, bridge.analyze, bridge.toggleLintPanel]) fn.mockClear();
     explorer.reveal.mockClear();
     readText.mockReset();
     readText.mockResolvedValue("clipboard text");
@@ -468,5 +481,155 @@ describe("EditorSurface context menu (R1, R2, A5)", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(surface).toHaveFocus();
+  });
+});
+
+describe("EditorSurface diagnostics status and analyzer triggers (R3, R4, A2, A5)", () => {
+  beforeEach(() => {
+    loaded.count = 0;
+    surfaceProps.current = null;
+    bridge.hasSelection.mockReset();
+    bridge.hasSelection.mockReturnValue(false);
+    for (const fn of [bridge.cut, bridge.copy, bridge.paste, bridge.selectAll, bridge.focus, bridge.analyze, bridge.toggleLintPanel]) fn.mockClear();
+  });
+
+  const tsTab = (id: string) => tab(id, { title: `${id}.ts`, path: `C:/x/${id}.ts` });
+  const active = (content = "const x = 1;") => ({ content, loaded: true, error: null });
+
+  it("R4: always shows the problem count next to language/EOL/encoding and toggles the panel from it", async () => {
+    const c = controller({ tabs: [tsTab("a")], activeId: "a", active: active() });
+    render(<EditorSurface editor={c} theme="light" />);
+    await screen.findByTestId("surface");
+
+    const count = screen.getByRole("button", { name: "0 problems" });
+    const language = screen.getByText("TypeScript", { selector: "[data-role=language]" });
+    expect(count.parentElement).toBe(language.parentElement);
+    expect(screen.getByText("Unix (LF)")).toBeTruthy();
+    expect(screen.getByText("UTF-8")).toBeTruthy();
+
+    act(() => surfaceProps.current?.onProblemCountChange?.(3));
+    const three = await screen.findByRole("button", { name: "3 problems" });
+    expect(surfaceProps.current?.path).toBe("C:/x/a.ts");
+
+    fireEvent.click(three);
+    expect(bridge.toggleLintPanel).toHaveBeenCalledTimes(1);
+    fireEvent.click(three);
+    expect(bridge.toggleLintPanel).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "3 problems" })).toBeTruthy();
+
+    three.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(bridge.toggleLintPanel).toHaveBeenCalledTimes(3);
+  });
+
+  it("R3: Save, Save as and the context-menu Save trigger one analyzer run for the active file after saving", async () => {
+    let finishSave!: (ok: boolean) => void;
+    const pendingSave = new Promise<boolean>((resolve) => {
+      finishSave = resolve;
+    });
+    const save = vi.fn(() => pendingSave);
+    const saveAs = vi.fn(async () => true);
+    const c = controller({ tabs: [tsTab("a")], activeId: "a", active: active(), save, saveAs });
+    render(<EditorSurface editor={c} theme="light" />);
+    await screen.findByTestId("surface");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(save).toHaveBeenCalledWith("a");
+    expect(bridge.analyze).not.toHaveBeenCalled();
+    await act(async () => {
+      finishSave(true);
+      await pendingSave;
+    });
+    await waitFor(() => expect(bridge.analyze).toHaveBeenCalledWith("a"));
+
+    bridge.analyze.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Save as…" }));
+    expect(saveAs).toHaveBeenCalledWith("a");
+    await waitFor(() => expect(bridge.analyze).toHaveBeenCalledWith("a"));
+
+    bridge.analyze.mockClear();
+    fireEvent.contextMenu(screen.getByTestId("surface"), { clientX: 12, clientY: 12 });
+    const menu = await screen.findByRole("menu", { name: "Editor actions" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Save" }));
+    expect(save).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      finishSave(true);
+    });
+    await waitFor(() => expect(bridge.analyze).toHaveBeenCalledWith("a"));
+  });
+
+  it("R3/A2: a save that changes path or title leaves the check to the editor instead of running twice", async () => {
+    let finishSave!: (ok: boolean) => void;
+    const pendingSave = new Promise<boolean>((resolve) => {
+      finishSave = resolve;
+    });
+    const save = vi.fn(() => pendingSave);
+    const c = controller({ tabs: [tsTab("a")], activeId: "a", active: active(), save });
+    const { rerender } = render(<EditorSurface editor={c} theme="light" />);
+    await screen.findByTestId("surface");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(save).toHaveBeenCalledWith("a");
+    await act(async () => {
+      finishSave(true);
+      await pendingSave;
+    });
+
+    rerender(
+      <EditorSurface
+        editor={controller({
+          tabs: [tab("a", { title: "renamed.ts", path: "C:/x/renamed.ts" })],
+          activeId: "a",
+          active: active(),
+          save,
+        })}
+        theme="light"
+      />,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(bridge.analyze).not.toHaveBeenCalled();
+  });
+
+  it("A2: a stale problem count from another tab does not overwrite the active tab's count", async () => {
+    const tabs = [tsTab("a"), tsTab("b")];
+    const { rerender } = render(<EditorSurface editor={controller({ tabs, activeId: "a", active: active("a") })} theme="light" />);
+    await screen.findByTestId("surface");
+    const callbackForA = surfaceProps.current?.onProblemCountChange;
+
+    act(() => callbackForA?.(4));
+    await screen.findByRole("button", { name: "4 problems" });
+
+    rerender(<EditorSurface editor={controller({ tabs, activeId: "b", active: active("b") })} theme="light" />);
+    await screen.findByRole("button", { name: "0 problems" });
+    const callbackForB = surfaceProps.current?.onProblemCountChange;
+
+    act(() => callbackForB?.(1));
+    await screen.findByRole("button", { name: "1 problem" });
+    act(() => callbackForA?.(9));
+    expect(screen.getByRole("button", { name: "1 problem" })).toBeTruthy();
+  });
+
+  it("A5: closing a tab drops its stored count and shows the remaining active document's count", async () => {
+    const tabs = [tsTab("a"), tsTab("b")];
+    const { rerender } = render(<EditorSurface editor={controller({ tabs, activeId: "a", active: active("a") })} theme="light" />);
+    await screen.findByTestId("surface");
+    act(() => surfaceProps.current?.onProblemCountChange?.(2));
+    await screen.findByRole("button", { name: "2 problems" });
+
+    rerender(<EditorSurface editor={controller({ tabs, activeId: "b", active: active("b") })} theme="light" />);
+    await screen.findByTestId("surface");
+    act(() => surfaceProps.current?.onProblemCountChange?.(1));
+    await screen.findByRole("button", { name: "1 problem" });
+
+    rerender(<EditorSurface editor={controller({ tabs: [tsTab("a")], activeId: "a", active: active("a") })} theme="light" />);
+    await screen.findByRole("button", { name: "2 problems" });
+
+    rerender(
+      <EditorSurface
+        editor={controller({ tabs: [tab("c", { title: "c.ts", path: "C:/x/c.ts" })], activeId: "c", active: active("c") })}
+        theme="light"
+      />,
+    );
+    await screen.findByRole("button", { name: "0 problems" });
   });
 });

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Theme } from "../../themes/types";
 import { explorerApi } from "../../api/explorer";
 import { detectKind } from "../../state/fileKinds";
@@ -6,6 +6,7 @@ import { isBinaryPreview, previewKind } from "../../state/previews";
 import { encodingLabel, eolLabel } from "../../state/editor";
 import type { EditorController } from "../../state/useEditor";
 import type { EditorCommandBridge } from "./CodeSurface";
+import { problemCountLabel } from "./diagnosticMapping";
 import { EditorContextMenu, type EditorMenuActions, type EditorMenuAvailability } from "./EditorContextMenu";
 import styles from "./EditorSurface.module.css";
 
@@ -30,6 +31,8 @@ interface Props {
   mode?: "raw" | "preview";
   /** Tell the owner the Raw/Preview choice changed; supplying it makes the choice controlled (R11). */
   onModeChange?: (mode: "raw" | "preview") => void;
+  /** Optional command handle shared with an owner, so it can trigger a check after its own saves. */
+  commandsRef?: MutableRefObject<EditorCommandBridge | null>;
 }
 
 /**
@@ -37,17 +40,42 @@ interface Props {
  * error and the language/EOL/encoding bar. It never draws a tab list or an owner side pane, so
  * both the workspace main area and the global view can show the same mounted instance.
  */
-export function EditorSurface({ editor, theme, palette, hidden = false, showActions = true, mode: controlledMode, onModeChange }: Props) {
-  const commandsRef = useRef<EditorCommandBridge | null>(null);
+export function EditorSurface({ editor, theme, palette, hidden = false, showActions = true, mode: controlledMode, onModeChange, commandsRef: sharedCommands }: Props) {
+  const localCommands = useRef<EditorCommandBridge | null>(null);
+  const commandsRef = sharedCommands ?? localCommands;
   const menuTarget = useRef<{ id: string | null; path: string | null }>({ id: null, path: null });
   const surfaceRef = useRef<HTMLDivElement>(null);
   const [modes, setModes] = useState<Record<string, "raw" | "preview">>({});
   // A document whose search reveal has been applied stays in Raw until the user picks a mode, so
   // clearing the one-shot reveal (after the caret move) does not flip it back to Preview (A3).
   const [rawAfterReveal, setRawAfterReveal] = useState<Record<string, boolean>>({});
+  const [problemCounts, setProblemCounts] = useState<Record<string, number>>({});
   const activeTab = editor.tabs.find((t) => t.id === editor.activeId) ?? null;
   const a = editor.active;
   const kind = detectKind(activeTab?.title ?? "", a?.content);
+  const problemOwnerId = editor.activeId;
+  const activeProblemCount = problemOwnerId ? problemCounts[problemOwnerId] ?? 0 : 0;
+  const saveTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const saveTarget = useRef({ id: editor.activeId, path: activeTab?.path ?? null, filename: kind.filename });
+  saveTarget.current = { id: editor.activeId, path: activeTab?.path ?? null, filename: kind.filename };
+  useEffect(() => {
+    const timers = saveTimers.current;
+    return () => {
+      for (const handle of timers) clearTimeout(handle);
+      timers.clear();
+    };
+  }, []);
+  // Diagnostics are session data: a closed tab's count is dropped and the remaining tab's own count shows.
+  useEffect(() => {
+    const live = new Set(editor.tabs.map((t) => t.id));
+    setProblemCounts((prev) => {
+      const keys = Object.keys(prev);
+      if (keys.every((id) => live.has(id))) return prev;
+      const next: Record<string, number> = {};
+      for (const id of keys) if (live.has(id)) next[id] = prev[id];
+      return next;
+    });
+  }, [editor.tabs]);
   const pk = activeTab ? previewKind(activeTab.title) : null;
   const binary = !!activeTab && isBinaryPreview(activeTab.title);
   const reveal = editor.reveal && editor.reveal.id === editor.activeId ? editor.reveal : null;
@@ -95,6 +123,37 @@ export function EditorSurface({ editor, theme, palette, hidden = false, showActi
     if (id) run(id);
   };
 
+  // A save is a logical event: once it completes, ask the editor to check that document again.
+  // If the save changed its path or name, CodeSurface's props effect already runs the check, so
+  // wait for the render and skip the duplicate (USR-003).
+  const saveAndAnalyze = (id: string, save: (id: string) => Promise<boolean>, mayChangeTarget: boolean) => {
+    const snapshot = `${saveTarget.current.id}\n${saveTarget.current.filename}\n${saveTarget.current.path ?? ""}`;
+    commandsRef.current?.beginSave?.(id, mayChangeTarget);
+    const saved = save(id);
+    void Promise.resolve(saved).then(
+      (ok) => {
+        if (ok === false) {
+          commandsRef.current?.abortSave?.(id);
+          return;
+        }
+        const handle = setTimeout(() => {
+          saveTimers.current.delete(handle);
+          const now = saveTarget.current;
+          if (now.id !== id) return;
+          if (`${now.id}\n${now.filename}\n${now.path ?? ""}` !== snapshot) return;
+          commandsRef.current?.analyze(id);
+        }, 0);
+        saveTimers.current.add(handle);
+      },
+      () => commandsRef.current?.abortSave?.(id),
+    );
+  };
+
+  const reportProblemCount = (count: number) => {
+    if (!problemOwnerId) return;
+    setProblemCounts((prev) => (prev[problemOwnerId] === count ? prev : { ...prev, [problemOwnerId]: count }));
+  };
+
   const menuActions: EditorMenuActions = {
     cut: () => editingAction((id) => void commandsRef.current?.cut(id)),
     copy: () => editingAction((id) => void commandsRef.current?.copy(id)),
@@ -102,11 +161,11 @@ export function EditorSurface({ editor, theme, palette, hidden = false, showActi
     selectAll: () => editingAction((id) => commandsRef.current?.selectAll(id)),
     save: () => {
       const id = menuTarget.current.id;
-      if (id) void editor.save(id);
+      if (id) saveAndAnalyze(id, editor.save, !menuTarget.current.path);
     },
     saveAs: () => {
       const id = menuTarget.current.id;
-      if (id) void editor.saveAs(id);
+      if (id) saveAndAnalyze(id, editor.saveAs, true);
     },
     reveal: (path) => {
       void explorerApi.reveal(path).catch(() => {});
@@ -123,14 +182,14 @@ export function EditorSurface({ editor, theme, palette, hidden = false, showActi
       {showActions && (
         <div className={styles.actions} role="toolbar" aria-label="Editor actions">
           <button
-            onClick={() => editor.activeId && void editor.save(editor.activeId)}
+            onClick={() => editor.activeId && saveAndAnalyze(editor.activeId, editor.save, !saveTarget.current.path)}
             disabled={!editor.activeId || binary}
             title="Save (Ctrl+S)"
           >
             Save
           </button>
           <button
-            onClick={() => editor.activeId && void editor.saveAs(editor.activeId)}
+            onClick={() => editor.activeId && saveAndAnalyze(editor.activeId, editor.saveAs, true)}
             disabled={!editor.activeId || binary}
             title="Save as (Ctrl+Shift+S)"
           >
@@ -173,14 +232,16 @@ export function EditorSurface({ editor, theme, palette, hidden = false, showActi
                     docId={editor.activeId}
                     value={a.content}
                     filename={kind.filename}
+                    path={activeTab?.path ?? null}
                     dark={theme === "dark"}
                     palette={palette}
                     liveIds={editor.tabs.map((t) => t.id)}
                     onChange={editor.setContent}
-                    onSave={() => editor.activeId && void editor.save(editor.activeId)}
+                    onSave={() => (editor.activeId ? editor.save(editor.activeId) : Promise.resolve(false))}
                     reveal={reveal}
                     onRevealDone={() => reveal && editor.clearReveal(reveal.nonce)}
                     commandsRef={commandsRef}
+                    onProblemCountChange={reportProblemCount}
                   />
                 </Suspense>
               </div>
@@ -200,6 +261,15 @@ export function EditorSurface({ editor, theme, palette, hidden = false, showActi
             <span data-role="language">{kind.label}</span>
             <span>{eolLabel(activeTab.eol)}</span>
             <span>{encodingLabel(activeTab.encoding)}</span>
+            <button
+              type="button"
+              className={styles.problemCount}
+              aria-label={problemCountLabel(activeProblemCount)}
+              title="Show or hide problems"
+              onClick={() => commandsRef.current?.toggleLintPanel()}
+            >
+              {problemCountLabel(activeProblemCount)}
+            </button>
           </>
         )}
       </div>

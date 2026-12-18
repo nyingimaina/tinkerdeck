@@ -1,0 +1,84 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "When the open file has no problems, what should the problem count next to the language/EOL/encoding in the status bar do?",
+    "why": "It decides what the status bar shows for a clean file, whether that control can still open the diagnostics panel when there are zero problems, and what the UI tests expect.",
+    "topic": "states",
+    "options": [
+      {
+        "label": "Always show the count, e.g. \"0 problems\"",
+        "consequence": "The control stays visible and clicking it opens the built-in panel, which shows that there are no problems.",
+        "recommended": true
+      },
+      {
+        "label": "Hide it when there are no problems",
+        "consequence": "The status bar shows nothing until a problem is found; Mod-Shift-m still toggles the panel.",
+        "recommended": false
+      },
+      {
+        "label": "Show \"No problems\" when clean, a count when not",
+        "consequence": "The control always stays visible and clickable, with wording that changes from \"No problems\" to e.g. \"2 problems\".",
+        "recommended": false
+      }
+    ]
+  },
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "Single local desktop user editing files on their own machine; no accounts or roles."
+    },
+    {
+      "topic": "data",
+      "status": "not-applicable",
+      "note": "No new data is stored by the app: diagnostics are computed for the open file and kept only in memory; no new fields, records or files."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "Single-user local desktop app with no accounts or sharing; file access is unchanged."
+    },
+    {
+      "topic": "validation",
+      "status": "assumed",
+      "note": "Only parser syntax errors plus positioned error diagnostics from installed analyzers are shown; warnings, style/lint hints, analyzer output without file:line:column, missing SDKs and runs that produce no result show nothing."
+    },
+    {
+      "topic": "states",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "topic": "duplicates",
+      "status": "answered",
+      "note": "Agreed: typing does not trigger SDK runs; rapid load/focus/save triggers must not let an older slow run overwrite newer diagnostics."
+    },
+    {
+      "topic": "volume",
+      "status": "assumed",
+      "note": "Checking is limited to the open document (no workspace scan); typical source files up to about 1 MB; SDK analyzers run only on file load, editor-tab switch/focus and save."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "Diagnostics are transient; they are replaced on the next check and discarded when the file tab closes. No stored records exist to delete."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "Parsing and analyzer runs happen locally; source text and diagnostics are not sent over the network or persisted."
+    },
+    {
+      "topic": "quality",
+      "status": "answered",
+      "note": "Resource efficiency is agreed: in-editor parsing for JavaScript/TypeScript and SQL and SDK analyzers only on logical events; specific size and speed expectations are recorded in the volume assumption."
+    }
+  ],
+  "assumptions": [
+    "Single local desktop user; no accounts, roles or sharing.",
+    "Only error-level diagnostics from existing parsers/analyzers are shown in this cut: syntax errors from the JavaScript/TypeScript and SQL parsers and positioned error diagnostics from tsc, dart analyze and dotnet build; warnings, info and style/lint hints are excluded.",
+    "Checking covers only the open document (no workspace-wide scan), with typical source files up to about 1 MB; SDK analyzers run only on file load, editor-tab switch/focus and save, and do not run when the app window regains focus or on a timer."
+  ]
+}

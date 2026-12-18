@@ -1,0 +1,228 @@
+{
+  "summary": "Syntax checking is added to the existing single CodeMirror surface (CodeSurface.tsx) and its status bar (EditorSurface.tsx), with a thin typed boundary to a new Rust feature module. Window side: declare @codemirror/lint (6.9.8, already in node_modules via @codemirror/lang-javascript) in package.json (DEP-001 reason: it is CodeMirror's built-in diagnostics panel/gutter/hover UI required by R4, tiny and maintained by the CodeMirror authors; no other package added). CodeSurface gets lintGutter(), a custom Mod-Shift-m command that toggles the panel (closeLintPanel returns false when closed, then openLintPanel), and a single diagnostics transaction path: syntax errors are derived live from the already-loaded Lezer parse tree (syntaxTree/ensureSyntaxTree, error nodes only) for JS/TS (.js .jsx .mjs .cjs .ts .tsx .mts .cts) and .sql (.sql loads the shared SQL grammar as StandardSQL), recomputed when the editor is idle after edits with no process spawned; Dart and C# have highlight-only modes so they get no parse diagnostics. Analyzer diagnostics come from a new async Tauri command editor_analyze(path) -> Vec<AnalyzerDiagnostic> mirrored in src/api/diagnostics.ts (TAU-002/TAU-008): Rust struct fields serde camelCase { line, column, endColumn, message, severity, source } (1-based positions). The frontend calls it only on logical events - file load and tab switch (the docId/filename effect), editor focus (suppressed when focus only returns with the whole app window, no window-focus listener), and after save completes via Mod-s, Save/Save as and the context-menu save (EditorCommandBridge gains analyze() and toggleLintPanel()); typing never calls it. Per-document request tokens discard stale results, and results are only applied to the still-current document. Rust side: new src-tauri/src/features/diagnostics (types + entry in mod.rs, pure output parser in parse.rs, runner in analyze.rs, thin command in commands.rs registered in lib.rs) detects the language from the extension, resolves the bare command on PATH (tsc for JS/TS, dart analyze for .dart, dotnet build for .cs), finds the nearest ancestor .csproj/.sln for C# (loose/unsaved .cs yields nothing) with a bounded upward walk, spawns with CREATE_NO_WINDOW like engine.rs/git.rs, assigns the child to the existing launcher kill-on-close job (job::assign_to_launcher) and kills the tree on timeout (job::taskkill_tree), captures output with a hard byte cap and returns at most 500 positioned error diagnostics belonging to the requested file only; missing SDK or output without file(line,col)/file:line:col yields an empty list silently. Commands are async + spawn_blocking so nothing blocks the window thread (TAU-003/TAU-007). No new capability permission and no CSP change (existing custom commands are already allowed by the registered invoke handler). Dart also gets a DEFS entry in src/state/fileKinds.ts (label 'Dart', ext 'dart', exts ['dart']) so detectKind returns it; CodeSurface still matches the real filename for highlighting (R5). Scale and cost: parse diagnostics are bounded by the loaded document and update only on idle after edits; analyzer work is one bounded process per logical event, reads only the open file's path, keeps only the target file's positioned errors, caps output/time/memory, does no workspace scan, no polling and no timers, creates no files, and all diagnostics live only in CodeMirror per-document state and React state, disappearing when the tab's state is dropped (privacy). The built-in CodeMirror lint panel shows them, clicking an item uses CodeMirror's own jump; the status bar always shows '0 problems'/'1 problem'/'N problems' as a keyboard-focusable button with an accessible label that toggles the panel.",
+  "impact": {
+    "touches": [
+      "src/features/editor/CodeSurface.tsx",
+      "src/features/editor/EditorSurface.tsx",
+      "src/features/editor/EditorSurface.module.css",
+      "src/state/fileKinds.ts",
+      "src/api (new diagnostics module)",
+      "src-tauri/src/features/mod.rs",
+      "src-tauri/src/lib.rs",
+      "package.json",
+      "package-lock.json"
+    ],
+    "reuses": [
+      "@codemirror/language syntaxTree/ensureSyntaxTree and the Lezer languages already loaded by @codemirror/language-data",
+      "@codemirror/lint built-in diagnostics markers, gutter, hover, collapsible panel, setDiagnostics, diagnosticCount, openLintPanel/closeLintPanel",
+      "CodeSurface per-document EditorState map and EditorCommandBridge",
+      "EditorSurface status bar and save actions",
+      "src/state/fileKinds.ts DEFS table and detectKind",
+      "src/api invoke wrapper pattern (src/api/editor.ts, browser.ts)",
+      "src-tauri/src/job.rs assign_to_launcher and taskkill_tree",
+      "src-tauri/src/engine.rs CREATE_NO_WINDOW spawn/timeout pattern",
+      "src-tauri/src/brief.rs compiler-error line shapes as reference for the parser",
+      "src-tauri/src/features command registration and thin-command pattern"
+    ],
+    "adds": [
+      "src/api/diagnostics.ts (+ test) typed wrapper for editor_analyze",
+      "src/features/editor/syntaxDiagnostics.ts (+ test) pure Lezer error-node extraction",
+      "src/features/editor/diagnosticMapping.ts (+ test) pure mapping of analyzer diagnostics to clamped CodeMirror positions and count labels",
+      "src/features/editor/analyzerTrigger.ts (+ test) pure logical-event and stale-run guard helper",
+      "src-tauri/src/features/diagnostics/{mod.rs,parse.rs,analyze.rs,commands.rs}",
+      "src-tauri/tests/diagnostics.rs",
+      "editor_analyze Tauri command",
+      "Dart entry in fileKinds DEFS",
+      "@codemirror/lint declared dependency"
+    ]
+  },
+  "scope": [
+    "package.json",
+    "package-lock.json",
+    "src/api/diagnostics.ts",
+    "src/api/diagnostics.test.ts",
+    "src/features/editor/**",
+    "src/state/fileKinds.ts",
+    "src/state/fileKinds.test.ts",
+    "src-tauri/src/features/diagnostics/**",
+    "src-tauri/src/features/mod.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/diagnostics.rs"
+  ],
+  "components": [
+    {
+      "name": "LintDependency",
+      "path": "package.json",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "LintDependencyLock",
+      "path": "package-lock.json",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "DiagnosticsApi",
+      "path": "src/api/diagnostics.ts",
+      "requirements": ["R2", "R3", "R4"]
+    },
+    {
+      "name": "DiagnosticsApiTests",
+      "path": "src/api/diagnostics.test.ts",
+      "requirements": ["R2", "R3", "R4"]
+    },
+    {
+      "name": "SyntaxDiagnostics",
+      "path": "src/features/editor/syntaxDiagnostics.ts",
+      "requirements": ["R1", "R2", "R3", "A3"]
+    },
+    {
+      "name": "DiagnosticMapping",
+      "path": "src/features/editor/diagnosticMapping.ts",
+      "requirements": ["R1", "R4", "A3"]
+    },
+    {
+      "name": "AnalyzerTrigger",
+      "path": "src/features/editor/analyzerTrigger.ts",
+      "requirements": ["R3", "A2", "A5"]
+    },
+    {
+      "name": "CodeSurfaceLint",
+      "path": "src/features/editor/CodeSurface.tsx",
+      "requirements": ["R1", "R2", "R3", "R4", "A2", "A3", "A5"]
+    },
+    {
+      "name": "EditorSurfaceStatusAndSave",
+      "path": "src/features/editor/EditorSurface.tsx",
+      "requirements": ["R3", "R4", "A2", "A3"]
+    },
+    {
+      "name": "EditorSurfaceStyles",
+      "path": "src/features/editor/EditorSurface.module.css",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "CodeSurfaceTests",
+      "path": "src/features/editor/CodeSurface.test.tsx",
+      "requirements": ["R1", "R2", "R3", "R4", "A2", "A3", "A5"]
+    },
+    {
+      "name": "EditorSurfaceTests",
+      "path": "src/features/editor/EditorSurface.test.tsx",
+      "requirements": ["R3", "R4", "A2"]
+    },
+    {
+      "name": "DiagnosticsTests",
+      "path": "src/features/editor/diagnostics.test.ts",
+      "requirements": ["R1", "R2", "R3", "R4", "A2", "A3", "A5"]
+    },
+    {
+      "name": "DiagnosticTypes",
+      "path": "src-tauri/src/features/diagnostics/mod.rs",
+      "requirements": ["R1", "R2", "R4", "A1", "A4"]
+    },
+    {
+      "name": "OutputParser",
+      "path": "src-tauri/src/features/diagnostics/parse.rs",
+      "requirements": ["R1", "R2", "R4", "A1", "A3"]
+    },
+    {
+      "name": "AnalyzerRunner",
+      "path": "src-tauri/src/features/diagnostics/analyze.rs",
+      "requirements": ["R2", "R3", "A1", "A4"]
+    },
+    {
+      "name": "AnalyzeCommand",
+      "path": "src-tauri/src/features/diagnostics/commands.rs",
+      "requirements": ["R2", "R3", "R4"]
+    },
+    {
+      "name": "FeatureRegistration",
+      "path": "src-tauri/src/features/mod.rs",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "CommandRegistration",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "RustDiagnosticsTests",
+      "path": "src-tauri/tests/diagnostics.rs",
+      "requirements": ["R1", "R2", "R3", "R4", "A1", "A3", "A4"]
+    },
+    {
+      "name": "DartFileKind",
+      "path": "src/state/fileKinds.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "DartFileKindTests",
+      "path": "src/state/fileKinds.test.ts",
+      "requirements": ["R5"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Bound analyzer runs in time, output, memory and lifetime",
+      "why": "An installed analyzer can hang or print megabytes, so each run has a hard timeout, a capped captured output, a capped result list, and its child process is assigned to the existing launcher kill-on-close job and killed as a whole tree on timeout or app exit.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": ["none"],
+      "acceptance": [
+        "A run that exceeds the timeout (30 s) is killed with its process tree and returns no diagnostics.",
+        "Captured stdout/stderr is capped (256 KiB per stream) and at most 500 diagnostics are returned.",
+        "Every spawned analyzer child is assigned to the existing launcher job so it dies with the app, and is killed by tree on timeout."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Discard stale analyzer results from overlapping runs",
+      "why": "A slow earlier run must never overwrite diagnostics from a newer load, tab switch or save on the same document.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": ["ui"],
+      "acceptance": [
+        "Each analyzer request carries a monotonically increasing token per document; a result is applied only if its token is still the latest for that document and that document is still the active one.",
+        "Starting a slow run and then a newer check leaves the newer result displayed when the slow run finishes.",
+        "A result for a closed or inactive tab is ignored and never shown."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Keep only positioned diagnostics for the requested file and clamp positions",
+      "why": "The built-in panel only understands positions in the open document, so output without a location or belonging to another file must not become a document diagnostic, and positions past the end of the text must clamp safely.",
+      "parent": "R4",
+      "kind": "enabling",
+      "touches": ["ui"],
+      "acceptance": [
+        "Rust parses only messages with file(line,col) or file:line:col (tsc, MSBuild/dotnet build, dart analyze), keeps only diagnostics whose resolved path matches the requested file, and drops everything else silently.",
+        "The frontend clamps line/column to the current document (last line/last character) so a diagnostic past the end never throws and still jumps to the nearest valid position."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Find the C# project by a bounded upward folder walk",
+      "why": "dotnet build needs a .csproj or .sln around the .cs file; checking must be cheap and must not scan the whole drive.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["none"],
+      "acceptance": [
+        "For a .cs file the nearest ancestor directory containing a .csproj or .sln (checked with PathBuf/read_dir at most 32 levels up) is used as the dotnet build working directory.",
+        "When no such project exists above the file, or the file has no saved path, the command returns an empty list and spawns nothing."
+      ]
+    },
+    {
+      "id": "A5",
+      "title": "Keep diagnostics transient in editor state only",
+      "why": "Diagnostics are session data: they must disappear when the tab closes and must not create files or persist anywhere.",
+      "parent": "R4",
+      "kind": "enabling",
+      "touches": ["ui"],
+      "acceptance": [
+        "Diagnostics live only in the CodeMirror per-document state and the status-bar count in React state; closing a tab drops its stored state and its diagnostics and resets the count for the remaining active document.",
+        "Running any check writes no files and makes no network requests."
+      ]
+    }
+  ]
+}

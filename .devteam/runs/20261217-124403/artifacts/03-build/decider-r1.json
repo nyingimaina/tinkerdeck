@@ -1,0 +1,12 @@
+{
+  "option": "extra-round",
+  "reason": "Running the C# check still writes into the user's project or can reach the network, which breaks the house rule against side-effecting shortcuts. The only permitted choice is to send the work back for one more round, with the regression stated explicitly so the developer can keep dotnet build read-only and offline.",
+  "reversible": true,
+  "undo": "If the extra round adds no value, discard its result and continue with the previous state; no decision record or app file needs reverting. The developer's edit to src-tauri/src/features/diagnostics/analyze.rs (already passing --no-restore and redirecting BaseOutputPath/BaseIntermediateOutputPath) would be revisited separately.",
+  "evidence": [
+    "House rule USR-003 (blocking) forbids side effects, unintended resource use, and network activity; SEC-1 (USR-003) reports dotnet build still restores packages and emits bin/obj files.",
+    "Current code at src-tauri/src/features/diagnostics/analyze.rs:223-236 already tries --no-restore and redirected output paths, showing the regression is in the C# analyzer path, not out of scope.",
+    "The only choice offered is extra-round; stopping the run is not permitted.",
+    "Earlier decision for the same 'fixed problem came back' prompt also chose extra-round as the cheapest retry without changing app files or reopening prior decisions."
+  ]
+}

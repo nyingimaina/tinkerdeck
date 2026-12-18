@@ -1327,10 +1327,9 @@ mod tests {
 
     #[test]
     fn up_with_wait_stops_early_and_explains_when_a_terminal_fails() {
-        let h = harness(vec![
-            term("db", "ping -n 30 127.0.0.1"),
-            term("api", "Write-Output 'ERROR: cannot connect to db'; exit 3"),
-        ]);
+        let mut api = term("api", "Write-Output 'ERROR: cannot connect to db'; exit 3");
+        api.ready_pattern = Some("never printed".into());
+        let h = harness(vec![term("db", "ping -n 30 127.0.0.1"), api]);
         let start = Instant::now();
         let r = call(
             &h,

@@ -1,0 +1,10 @@
+{
+  "id": "q-b5e1bf",
+  "title": "Running the C# analyzer modifies the user\u0027s project and can make network requests: dotnet\u2026",
+  "request": "# Running the C# analyzer modifies the user\u0027s project and can make network requests: dotnet\u2026\r\n\r\nThis request comes from a problem found while building \u0022Add first-cut syntax checking to the editor (JS/TS/SQL parse \u002B Dart/C#/TS SDK analyzers)\u2026\u0022 (run 20261217-124403) that could not be fixed there. The rest of that feature was kept; this is what was left.\r\n\r\n## What this is about\r\n\r\nRunning the C# analyzer modifies the user\u0027s project and can make network requests: dotnet build implicitly restores packages and emits bin/obj artifacts instead of staying read-only and local. Suppress restore/network and redirect or avoid build output so a check creates no stored files and makes no network requests.\r\n\r\n## What was found\r\n\r\n- SEC-1, found by security, about USR-003\r\n- Where: src-tauri/src/features/diagnostics/analyze.rs:69\r\n\r\nWhat was seen:\r\n\r\nspec_for builds \u0060dotnet build --nologo\u0060 in the user\u0027s project folder (args at line 69, cwd at line 70) with no --no-restore and no output redirection. dotnet build performs an implicit restore (which can contact NuGet feeds over the network) and writes bin/ and obj/ into the user\u0027s project. This violates the requirements\u0027 privacy NFR: \u0027Checking a file produces no network requests and creates no new stored files\u0027.\r\n\r\n## What was tried\r\n\r\nThe developer was given 11 revision round(s) for the problems of that feature and this one was still open.",
+  "fromConversation": "run 20261217-124403",
+  "created": "2026-12-18T05:03:31.7635263Z",
+  "order": 28,
+  "status": "queued",
+  "runId": ""
+}

@@ -1,0 +1,249 @@
+{
+  "summary": "The built-in text editor gets a first cut of syntax checking for code files in four languages: JavaScript/TypeScript and SQL are checked live by the parsers the editor already loads, while Dart, C# and TypeScript type/compile checks use the SDK analyzers installed on the machine (dart analyze, dotnet build, tsc) and run only on logical events — loading a file, switching/focusing an editor tab, and saving. Diagnostics appear as editor markers and in CodeMirror's built-in collapsible lint panel; a status-bar problem count next to language/EOL/encoding is always visible (showing \"0 problems\" when clean) and opens/closes that panel, with Mod-Shift-m still toggling it. Messages without a file:line:column location and missing SDKs silently show nothing in this cut. Separately, .dart files are labelled \"Dart\" instead of \"Plain text\" in the status bar.",
+  "roles": [
+    "Single local desktop user editing source files in the built-in text editor"
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The editor performs syntax checking for the open file in JavaScript/TypeScript (.js, .jsx, .mjs, .cjs, .ts, .tsx, .mts, .cts), SQL (.sql), Dart (.dart) and C# (.cs) files, showing a diagnostic when the file contains a syntax error and no false syntax error when it is valid.",
+      "rationale": "The developer wants the editor to catch syntax mistakes in the languages they edit instead of discovering errors later in a build or another tool.",
+      "acceptance": [
+        "Opening a .js, .ts, .sql, .dart or .cs file containing a syntax error shows a syntax diagnostic at the offending position.",
+        "Opening a syntactically valid file in each of the four languages shows no false syntax error.",
+        "Files in languages other than the four named are not new syntax-checked in this cut."
+      ],
+      "edgeCases": [
+        "A syntax error on a later line, after several valid lines, is still reported at its own position.",
+        "An empty file or a file containing only comments is treated as valid.",
+        "A file with an unrelated extension keeps its current behaviour and is not marked as syntax-checked."
+      ],
+      "pitfalls": [
+        "A missing, failed or not-yet-finished analyzer must never be shown as a syntax error in the file.",
+        "A valid file must not show a false syntax diagnostic merely because checking is in progress."
+      ],
+      "rules": ["PERF-001"],
+      "facts": [
+        {"subject": "syntax-checked languages (first cut)", "attribute": "set", "op": "equals", "value": "Dart, JavaScript/TypeScript, C#, SQL"},
+        {"subject": "JavaScript/TypeScript files", "attribute": "checked extensions", "op": "equals", "value": ".js, .jsx, .mjs, .cjs, .ts, .tsx, .mts, .cts"},
+        {"subject": "SQL files", "attribute": "checked extensions", "op": "equals", "value": ".sql"},
+        {"subject": "Dart files", "attribute": "checked extensions", "op": "equals", "value": ".dart"},
+        {"subject": "C# files", "attribute": "checked extensions", "op": "equals", "value": ".cs"}
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Existing parsers and analyzers are reused instead of building new checkers: JavaScript/TypeScript and SQL syntax comes from the parsers the editor already loads without starting an external checker; Dart, C# and TypeScript type/compile checks come from the installed SDK analyzers (dart analyze, dotnet build, tsc) when available, and a C# file is only checked when it sits inside a .csproj or .sln project.",
+      "rationale": "The developer wants proven, existing tools reused rather than hand-written checkers, and checking to avoid duplicating work an installed analyzer already does.",
+      "acceptance": [
+        "For JavaScript/TypeScript and SQL, syntax errors are detected by the in-editor parse without launching an external process.",
+        "When dart analyze is installed, Dart errors it reports are shown as diagnostics for the open .dart file.",
+        "When tsc is installed, TypeScript type errors it reports are shown as diagnostics for the open TypeScript/JavaScript file.",
+        "When dotnet build is installed and the open .cs file is inside a .csproj or .sln project, compile errors it reports for that file are shown as diagnostics.",
+        "Opening a .cs file that is outside any .csproj/.sln project, or an unsaved .cs file with no project location, shows nothing from the C# analyzer."
+      ],
+      "edgeCases": [
+        "When the SDK analyzer for a language is not installed, that language shows no syntax diagnostics and no fallback homemade checker is used.",
+        "A C# file whose containing project has no .csproj/.sln file is treated as loose and produces no C# analyzer diagnostics.",
+        "Analyzer output that does not include a file, line and column location produces no in-editor diagnostic."
+      ],
+      "pitfalls": [
+        "Do not implement a new syntax checker for a language that already has a parser or analyzer.",
+        "Do not present a missing SDK as a file error or as a warning notice in this cut.",
+        "Do not show diagnostics from an analyzer run that has not yet produced a result."
+      ],
+      "rules": ["PERF-001", "USR-003"],
+      "facts": [
+        {"subject": "JavaScript/TypeScript and SQL syntax checking", "attribute": "mechanism", "op": "equals", "value": "in-editor parsers already loaded by the editor, no external checker"},
+        {"subject": "Dart, C# and TypeScript analyzer checks", "attribute": "mechanism", "op": "equals", "value": "installed SDK analyzers: dart analyze, dotnet build, tsc"},
+        {"subject": "C# analyzer check eligibility", "attribute": "condition", "op": "equals", "value": "file is inside a .csproj or .sln project"}
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "SDK analyzers run only on logical editor events — when a supported file loads, when an editor tab for it is switched to or focused, and when it is saved — and never on every keystroke or on a timer.",
+      "rationale": "Running external analyzers only at sensible checkpoints keeps the editor responsive and resource use low while still catching errors at meaningful moments.",
+      "acceptance": [
+        "With a Dart, C# or tsc analyzer installed, opening a file of that kind triggers a check for that file.",
+        "Focusing or switching to an editor tab for a Dart, C# or TypeScript file triggers a check for that file.",
+        "Saving a Dart, C# or TypeScript file, via Mod-s or the Save/Save as buttons, triggers a check for that file.",
+        "Typing edits into a Dart or C# file does not start an SDK analyzer run on each edit."
+      ],
+      "edgeCases": [
+        "Switching away from a file and back to its tab triggers a fresh check even if the file content has not changed.",
+        "If an earlier slow analyzer run finishes after a newer event has started a fresh check, the older result is discarded and does not replace the newer diagnostics.",
+        "Regaining focus of the whole app window does not by itself start an analyzer run; only file load, editor-tab switch/focus and save do."
+      ],
+      "pitfalls": [
+        "Do not spawn an analyzer process per keystroke or on a polling/timer loop.",
+        "A slow run triggered by an earlier event must not overwrite diagnostics produced by a later event.",
+        "Do not mark a file as having a syntax error because an analyzer is unavailable or still running."
+      ],
+      "rules": ["PERF-001", "USR-003"],
+      "facts": [
+        {"subject": "SDK analyzer runs", "attribute": "trigger events", "op": "equals", "value": "file load, editor-tab switch/focus, save"},
+        {"subject": "SDK analyzer runs", "attribute": "trigger on every keystroke", "op": "equals", "value": "never"},
+        {"subject": "SDK analyzer runs", "attribute": "trigger when app window regains focus", "op": "equals", "value": "never"}
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Diagnostics are shown as editor markers and in CodeMirror's built-in collapsible diagnostics panel; the status bar always shows a problem count next to language/EOL/encoding, including \"0 problems\" when clean, clicking that count opens or closes the built-in panel, Mod-Shift-m still toggles the panel, clicking a diagnostic jumps to its location, and analyzer messages without a file:line:column location do not appear.",
+      "rationale": "The developer asked for a collapsible bottom-style diagnostics view like an IDE; in this first cut the editor's built-in lint panel provides it, with the status-bar count making problems discoverable even when there are none.",
+      "acceptance": [
+        "Syntax errors from the in-editor parsers and analyzer diagnostics with a file location appear as editor diagnostics and in the built-in diagnostics panel.",
+        "The status-bar count next to language/EOL/encoding is always visible: a clean file shows \"0 problems\", a file with problems shows a count such as \"2 problems\".",
+        "Clicking the status-bar problem count opens the built-in diagnostics panel when closed and closes it when open.",
+        "Mod-Shift-m toggles the built-in diagnostics panel.",
+        "Clicking a diagnostic moves the editor to its file position and reveals that line.",
+        "Analyzer messages without a file:line:column location, such as a missing SDK or a build failure with no location, do not appear in the built-in panel."
+      ],
+      "edgeCases": [
+        "When there are zero problems, the count stays visible as \"0 problems\" and clicking it opens the panel showing an empty problem list.",
+        "Closing the panel does not clear the diagnostics or reset the status-bar problem count.",
+        "A diagnostic reported past the end of the document clamps to the nearest valid position rather than throwing or losing the jump."
+      ],
+      "pitfalls": [
+        "Messages without a document position must not be given a fake location to make them appear in the built-in panel.",
+        "Do not add the deferred app-owned Problems panel or Output tab in this cut.",
+        "Do not hide the status-bar problem count when the count is zero."
+      ],
+      "rules": ["TAU-012"],
+      "facts": [
+        {"subject": "status-bar problem count", "attribute": "display when zero problems", "op": "equals", "value": "always visible, showing \"0 problems\""},
+        {"subject": "status-bar problem count", "attribute": "position", "op": "equals", "value": "next to language, EOL and encoding"},
+        {"subject": "status-bar problem count", "attribute": "click action", "op": "equals", "value": "opens and closes the built-in diagnostics panel"},
+        {"subject": "built-in diagnostics panel", "attribute": "toggle shortcut", "op": "equals", "value": "Mod-Shift-m"},
+        {"subject": "diagnostic display", "attribute": "location requirement", "op": "equals", "value": "file, line and column; messages without a location are not shown"}
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "A .dart file is detected as the Dart file kind so the editor status bar shows \"Dart\" as its language instead of \"Plain text\", without changing the file's existing syntax highlighting.",
+      "rationale": "The status bar currently mislabels Dart files as plain text even though highlighting works, which misleads the user about how the file is treated.",
+      "acceptance": [
+        "Opening a .dart file shows \"Dart\" in the status bar language position.",
+        "A .dart file continues to be syntax highlighted as before."
+      ],
+      "edgeCases": [
+        "An unknown extension such as .xyz still falls back to \"Plain text\".",
+        "A file with a .dart extension is classified as Dart regardless of its content being empty."
+      ],
+      "pitfalls": [
+        "Fixing the Dart label must not break language detection for other extensions.",
+        "Do not change highlighting behaviour while fixing only the displayed kind label."
+      ],
+      "rules": ["TAU-012"],
+      "facts": [
+        {"subject": ".dart file kind label", "attribute": "label", "op": "equals", "value": "Dart"}
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Syntax checking for languages other than Dart, JavaScript/TypeScript, C# and SQL in this cut.",
+    "Building new syntax checkers where an existing parser or SDK analyzer exists.",
+    "Running SDK analyzers continuously on every keystroke or on a timer.",
+    "An app-owned Problems panel and an Output tab for analyzer text without file locations; both are deferred to a later cut.",
+    "Displaying analyzer messages with no file:line:column location in the first-cut built-in panel.",
+    "Any visible notice or warning when an SDK/analyzer is missing; this cut stays silent.",
+    "C# checking for loose or unsaved .cs files outside a .csproj/.sln project.",
+    "SQL dialect selection or dialect-specific validation; one shared grammar covers syntax.",
+    "Reusing VS Code extension code or checking beyond parser/type/compile errors (no style or lint rules).",
+    "Layout work for a bottom docking panel; the built-in CodeMirror lint panel renders inside the editor."
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "JavaScript/TypeScript and SQL diagnostics update from the in-editor parse as the user types without starting external processes, while SDK analyzers run only on file load, editor-tab switch/focus and save, never per keystroke or on a timer.",
+      "acceptance": "Typing a line of code into an open Dart or C# file starts no analyzer process; saving one file starts at most one analyzer run for that save event."
+    },
+    {
+      "area": "reliability",
+      "statement": "When logical events overlap, an older analyzer run that finishes later never replaces diagnostics produced by a newer event.",
+      "acceptance": "Starting a slow analyzer run and then triggering a newer check on the same file leaves the newer event's diagnostics displayed when the slow run finally finishes."
+    },
+    {
+      "area": "accessibility",
+      "statement": "The status-bar problem count is keyboard reachable and has an accessible name stating the problem count, and the diagnostics panel can be opened and closed from the keyboard via the count control and Mod-Shift-m.",
+      "acceptance": "With a keyboard alone a user can focus the status-bar problem count, hear its label including the count (for example \"0 problems\"), activate it to open or close the panel, and toggle the panel with Mod-Shift-m."
+    },
+    {
+      "area": "privacy",
+      "statement": "All parsing and analyzer runs stay local to the machine; source text and diagnostics are not sent over the network and are not persisted beyond the open editor session.",
+      "acceptance": "Checking a file produces no network requests and creates no new stored files; diagnostics disappear when the file tab is closed."
+    }
+  ],
+  "risks": [
+    "Dart and C# only have highlight-only editor modes, so real checking depends entirely on installed SDK analyzers; with none installed those languages silently show nothing.",
+    "C# checking requires a .csproj or .sln project around the file; loose or unsaved .cs files get no checking in this cut.",
+    "SDK analyzers spawn processes and can be slow; rapid load/tab-switch/save sequences can overlap and must not let stale results overwrite newer ones.",
+    "Analyzer output formats vary; only messages with file/line/column positions are shown, so missing-SDK notices, project-level build failures and crash text remain invisible until the later Output tab exists.",
+    "Whether the app window regaining OS focus should re-run analyzers was not agreed; alt-tabbing back will not refresh diagnostics until the next load, tab switch or save."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Syntax diagnostic: a marker stating that code at a position cannot be parsed as valid for its language.",
+    "SDK analyzer: an external command-line checker installed with a language toolchain, such as tsc, dart analyze or dotnet build.",
+    "Logical event: a discrete editor action (file load, editor-tab switch/focus, save), as opposed to each keystroke.",
+    "Built-in diagnostics panel: CodeMirror's collapsible lint panel listing diagnostics that have a position in the current document."
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "Single local desktop user editing their own files; no accounts, roles or sharing."
+    },
+    {
+      "topic": "data",
+      "status": "not-applicable",
+      "note": "No new data is stored: diagnostics are computed for the open file and kept only in memory."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "Single-user local desktop app with no accounts or sharing; file access is unchanged."
+    },
+    {
+      "topic": "validation",
+      "status": "assumed",
+      "note": "Only parser syntax errors plus positioned error/type/compile diagnostics from installed analyzers are shown; warnings, style/lint hints, unpositioned output, missing SDKs and unfinished runs show nothing."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "Builder decided the status-bar problem count is always shown, e.g. \"0 problems\", and remains clickable to open/close the built-in panel when clean."
+    },
+    {
+      "topic": "duplicates",
+      "status": "answered",
+      "note": "Typing does not trigger SDK runs; overlapping load/tab-focus/save triggers must discard older results so a slow earlier run never overwrites newer diagnostics."
+    },
+    {
+      "topic": "volume",
+      "status": "assumed",
+      "note": "Checking covers only the open document (no workspace scan), with typical source files up to about 1 MB; SDK analyzers run only on file load, editor-tab switch/focus and save."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "Diagnostics are transient; they are replaced on the next check and discarded when the editor tab closes. No stored records exist to delete."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "Parsing and analyzer runs happen locally; source text and diagnostics are not sent over the network or persisted."
+    },
+    {
+      "topic": "quality",
+      "status": "answered",
+      "note": "Resource efficiency is agreed: in-editor parsing for JavaScript/TypeScript and SQL and SDK analyzers only on logical events, never per keystroke or timer; no numeric speed budget beyond that."
+    }
+  ],
+  "assumptions": [
+    "Single local desktop user; no accounts, roles or sharing.",
+    "Only error-level diagnostics from existing parsers/analyzers are shown in this cut: syntax errors from the JavaScript/TypeScript and SQL parsers and positioned error diagnostics from tsc, dart analyze and dotnet build; warnings, info and style/lint hints are excluded.",
+    "Checking covers only the open document (no workspace-wide scan), with typical source files up to about 1 MB; SDK analyzers run only on file load, editor-tab switch/focus and save, and do not run when the app window regains focus or on a timer.",
+    "An installed analyzer is one whose bare command is available on PATH, matching how the app already invokes external tools."
+  ]
+}

@@ -324,6 +324,7 @@ pub fn run() {
             features::hakiri::commands::set_hakiri_commit_message_selection,
             features::hakiri::commands::set_hakiri_executable,
             features::notifications::commands::notify_console_finished,
+            features::diagnostics::commands::editor_analyze,
             features::browser::commands::browser_open,
             features::browser::commands::browser_navigate,
             features::browser::commands::browser_back,

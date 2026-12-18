@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/diagnostics/analyze.rs",
+      "line": 69,
+      "evidence": "spec_for builds `dotnet build --nologo` in the user's project folder (args at line 69, cwd at line 70) with no --no-restore and no output redirection. dotnet build performs an implicit restore (which can contact NuGet feeds over the network) and writes bin/ and obj/ into the user's project. This violates the requirements' privacy NFR: 'Checking a file produces no network requests and creates no new stored files'.",
+      "description": "Running the C# analyzer modifies the user's project and can make network requests: dotnet build implicitly restores packages and emits bin/obj artifacts instead of staying read-only and local. Suppress restore/network and redirect or avoid build output so a check creates no stored files and makes no network requests."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/diagnostics/analyze.rs",
+      "line": 145,
+      "evidence": "Every editor_analyze call unconditionally spawns a new analyzer process (Command::new(...).spawn() at analyze.rs:137-145) with no global concurrency cap/semaphore and no cancellation of earlier runs that are no longer current; each run can last up to 30 s (ANALYZER_TIMEOUT, mod.rs:16) and ties up a blocking worker plus two reader threads. Frontend triggers it on load, tab focus and save (CodeSurface.tsx:160-169, 198-203, 219-220, 402, 326-330; EditorSurface.tsx:113-119), and a first save/Save As that changes path or title re-fires the docId/filename/path effect in addition to the post-save analyze call, starting two runs for one save. Rapid tab switching across C#/Dart files or repeated saves therefore spawns many overlapping heavyweight dotnet/dart processes.",
+      "description": "Analyzer process work is unbounded under rapid logical events: runs are neither limited in concurrency nor cancelled/deduplicated when superseded, and a path-changing save starts two runs. This is a resource-exhaustion risk on low-spec machines (and concurrent dotnet builds contend on the same obj/bin). Add a bounded concurrency limit/cancellation or per-file in-flight dedupe and avoid the duplicate trigger on path/title changes."
+    }
+  ],
+  "verifications": []
+}

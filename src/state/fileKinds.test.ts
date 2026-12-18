@@ -10,6 +10,7 @@ describe("detectKind: language and icon from the file", () => {
     expect(detectKind("index.html")).toMatchObject({ id: "html", icon: "🌐" });
     expect(detectKind("site.scss")).toMatchObject({ id: "css", icon: "🎨" });
     expect(detectKind("Program.cs")).toMatchObject({ id: "csharp", label: "C#" });
+    expect(detectKind("main.dart")).toMatchObject({ id: "dart", label: "Dart" });
     expect(detectKind("query.sql")).toMatchObject({ id: "sql", icon: "🗄️" });
     expect(detectKind("deploy.ps1")).toMatchObject({ id: "powershell" });
     expect(detectKind("data.csv")).toMatchObject({ id: "table" });
@@ -28,6 +29,15 @@ describe("detectKind: language and icon from the file", () => {
     expect(detectKind("Makefile")).toMatchObject({ id: "make" });
     expect(detectKind(".gitignore")).toMatchObject({ id: "git", icon: "🙈" });
     expect(detectKind("README")).toMatchObject({ id: "text" });
+  });
+
+  it("R5: classifies a .dart file as Dart even when it is empty", () => {
+    expect(detectKind("empty.dart", "")).toMatchObject({ id: "dart", label: "Dart", filename: "empty.dart" });
+    expect(detectKind("MAIN.DART")).toMatchObject({ id: "dart", label: "Dart" });
+  });
+
+  it("R5: an unknown extension still falls back to plain text", () => {
+    expect(detectKind("whatever.xyz")).toMatchObject({ id: "text", label: "Plain text" });
   });
 
   it("falls back to plain text for anything unknown", () => {

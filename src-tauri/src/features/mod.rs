@@ -3,6 +3,7 @@
 
 pub mod browser;
 pub mod console;
+pub mod diagnostics;
 pub mod editor;
 pub mod explorer;
 pub mod hakiri;

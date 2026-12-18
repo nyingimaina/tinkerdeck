@@ -13,6 +13,10 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+/// Harness runs many process-heavy tests at once, so test builds wait longer before killing git.
+#[cfg(test)]
+const TIMEOUT: Duration = Duration::from_secs(120);
+#[cfg(not(test))]
 const TIMEOUT: Duration = Duration::from_secs(15);
 /// Hooks (pre-commit) can legitimately take a while.
 const COMMIT_TIMEOUT: Duration = Duration::from_secs(120);

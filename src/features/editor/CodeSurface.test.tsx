@@ -1,8 +1,13 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { undo } from "@codemirror/commands";
+import { diagnosticCount, forEachDiagnostic } from "@codemirror/lint";
 import { EditorView } from "@codemirror/view";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AnalyzerDiagnostic } from "../../api/diagnostics";
 import CodeSurface, { type EditorCommandBridge } from "./CodeSurface";
+
+const analyze = vi.hoisted(() => vi.fn(async (_path: string) => [] as AnalyzerDiagnostic[]));
+vi.mock("../../api/diagnostics", () => ({ diagnosticsApi: { analyze } }));
 
 // jsdom has no layout, so CodeMirror's measuring pass needs these Range methods to exist.
 const emptyRect = () =>
@@ -254,5 +259,489 @@ describe("CodeSurface command bridge (A1, R2)", () => {
     act(() => commands.current?.selectAll("b"));
     expect(v.state.selection.main.from).toBe(0);
     expect(v.state.selection.main.to).toBe(4);
+  });
+});
+
+describe("CodeSurface syntax checking and diagnostics (R1, R2, R3, R4, A2, A3, A5)", () => {
+  beforeEach(() => {
+    analyze.mockReset();
+    analyze.mockResolvedValue([]);
+  });
+
+  const diagnosticsOf = (view: EditorView) => {
+    const list: { from: number; to: number; severity: string; message: string; source?: string }[] = [];
+    forEachDiagnostic(view.state, (d, from, to) =>
+      list.push({ from, to, severity: d.severity, message: d.message, source: d.source }),
+    );
+    return list;
+  };
+
+  const delay = (ms: number) => act(async () => await new Promise((resolve) => setTimeout(resolve, ms)));
+
+  const pressKey = (
+    target: Element,
+    init: { key: string; code: string; keyCode: number; ctrlKey?: boolean; shiftKey?: boolean },
+  ) => {
+    const event = new KeyboardEvent("keydown", {
+      key: init.key,
+      code: init.code,
+      bubbles: true,
+      cancelable: true,
+      ctrlKey: init.ctrlKey ?? false,
+      shiftKey: init.shiftKey ?? false,
+    });
+    Object.defineProperty(event, "keyCode", { value: init.keyCode });
+    Object.defineProperty(event, "which", { value: init.keyCode });
+    fireEvent(target, event);
+  };
+
+  const analyzerError = (over: Partial<AnalyzerDiagnostic> = {}): AnalyzerDiagnostic => ({
+    line: 1,
+    column: 1,
+    endColumn: 2,
+    message: "analyzer error",
+    severity: "error",
+    source: "dart",
+    ...over,
+  });
+
+  const defer = <T,>() => {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  };
+
+  const lintSurface = (opts: {
+    docId?: string;
+    value?: string;
+    filename?: string;
+    path?: string | null;
+    liveIds?: string[];
+    onSave?: () => Promise<unknown> | void;
+    commandsRef?: { current: EditorCommandBridge | null };
+    onProblemCountChange?: (count: number) => void;
+  }) => (
+    <CodeSurface
+      docId={opts.docId ?? "a"}
+      value={opts.value ?? ""}
+      filename={opts.filename ?? "a.js"}
+      path={opts.path === undefined ? "C:/p/a.js" : opts.path}
+      dark={false}
+      liveIds={opts.liveIds ?? ["a"]}
+      onChange={vi.fn()}
+      onSave={opts.onSave ?? vi.fn()}
+      commandsRef={opts.commandsRef}
+      onProblemCountChange={opts.onProblemCountChange}
+    />
+  );
+
+  const mountAndLoad = async (filename: string, value: string, path = "C:/p/a.ts") => {
+    render(lintSurface({ filename, value, path }));
+    const v = await mountedView();
+    return v;
+  };
+
+  it("R1: shows a live syntax diagnostic for JavaScript and clears it when the code becomes valid", async () => {
+    const v = await mountAndLoad("a.js", "const x = ;\n", "C:/p/a.js");
+    await waitFor(() => expect(diagnosticCount(v.state)).toBeGreaterThan(0));
+    expect(diagnosticsOf(v).some((d) => d.severity === "error" && d.source === "syntax")).toBe(true);
+
+    act(() => {
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: "const x = 1;\n" } });
+    });
+    await waitFor(() => expect(diagnosticCount(v.state)).toBe(0));
+
+    act(() => {
+      v.dispatch({ changes: { from: v.state.doc.length, insert: "const y = ;\n" } });
+    });
+    await waitFor(() => expect(diagnosticCount(v.state)).toBeGreaterThan(0));
+  });
+
+  it("R1/R2: shows a SQL syntax diagnostic from the loaded parser without an analyzer call", async () => {
+    const v = await mountAndLoad("a.sql", "SELECT (1;\n", "C:/p/a.sql");
+    await waitFor(() => expect(diagnosticCount(v.state)).toBeGreaterThan(0));
+    expect(analyze).not.toHaveBeenCalled();
+  });
+
+  it("R1/R2: a valid file has no false syntax error while its analyzer is still running", async () => {
+    const pending = defer<AnalyzerDiagnostic[]>();
+    analyze.mockReturnValue(pending.promise);
+    const v = await mountAndLoad("a.ts", "const x: number = 1;\n", "C:/p/a.ts");
+    await delay(180);
+    expect(diagnosticCount(v.state)).toBe(0);
+  });
+
+  it("R4: Mod-Shift-m toggles the built-in diagnostics panel without clearing diagnostics", async () => {
+    const v = await mountAndLoad("a.js", "const x = ;\n", "C:/p/a.js");
+    await waitFor(() => expect(diagnosticCount(v.state)).toBeGreaterThan(0));
+
+    pressKey(v.contentDOM, { key: "M", code: "KeyM", keyCode: 77, ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(document.querySelector(".cm-panel-lint")).not.toBeNull());
+    const before = diagnosticCount(v.state);
+
+    pressKey(v.contentDOM, { key: "M", code: "KeyM", keyCode: 77, ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(document.querySelector(".cm-panel-lint")).toBeNull());
+    expect(diagnosticCount(v.state)).toBe(before);
+  });
+
+  it("R4: the built-in panel lists a diagnostic and clicking it jumps to the error", async () => {
+    const v = await mountAndLoad("a.js", "const a = 1;\nconst b = ;\n", "C:/p/a.js");
+    await waitFor(() => expect(diagnosticCount(v.state)).toBeGreaterThan(0));
+
+    pressKey(v.contentDOM, { key: "M", code: "KeyM", keyCode: 77, ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(document.querySelector(".cm-panel-lint .cm-diagnostic")).not.toBeNull());
+
+    const item = document.querySelector(".cm-panel-lint .cm-diagnostic") as HTMLElement;
+    fireEvent.click(item);
+    await waitFor(() => expect(v.state.doc.lineAt(v.state.selection.main.head).number).toBe(2));
+  });
+
+  it("R4: the bridge toggle opens and closes the panel for the active document", async () => {
+    const commands: { current: EditorCommandBridge | null } = { current: null };
+    render(lintSurface({ commandsRef: commands }));
+    const v = await mountedView();
+    await waitFor(() => expect(commands.current).not.toBeNull());
+
+    act(() => commands.current?.toggleLintPanel());
+    await waitFor(() => expect(document.querySelector(".cm-panel-lint")).not.toBeNull());
+    act(() => commands.current?.toggleLintPanel());
+    await waitFor(() => expect(document.querySelector(".cm-panel-lint")).toBeNull());
+    expect(v.state).toBeTruthy();
+  });
+
+  it("R3: loading a Dart file and switching tabs each trigger analyzer runs", async () => {
+    const { rerender } = render(lintSurface({ filename: "a.dart", path: "C:/p/a.dart", value: "void main() {}" }));
+    await mountedView();
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.dart"));
+    analyze.mockClear();
+
+    rerender(lintSurface({ docId: "b", filename: "b.dart", path: "C:/p/b.dart", liveIds: ["a", "b"], value: "void other() {}" }));
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/b.dart"));
+    await mountedView();
+    analyze.mockClear();
+
+    rerender(lintSurface({ docId: "a", filename: "a.dart", path: "C:/p/a.dart", liveIds: ["a", "b"], value: "void main() {}" }));
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.dart"));
+  });
+
+  it("R3: focusing the editor and saving trigger analyzer runs", async () => {
+    const onSave = vi.fn();
+    render(lintSurface({ filename: "a.cs", path: "C:/p/a.cs", value: "class A {}", onSave }));
+    const v = await mountedView();
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.cs"));
+    analyze.mockClear();
+
+    fireEvent.focus(v.contentDOM);
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.cs"));
+    analyze.mockClear();
+
+    pressKey(v.contentDOM, { key: "s", code: "KeyS", keyCode: 83, ctrlKey: true });
+    expect(onSave).toHaveBeenCalled();
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.cs"));
+  });
+
+  it("R3: typing in a Dart or C# file never starts an analyzer run", async () => {
+    const v = await mountAndLoad("a.dart", "void main() {}\n", "C:/p/a.dart");
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.dart"));
+    analyze.mockClear();
+
+    act(() => {
+      v.dispatch({ changes: { from: 0, insert: "// typed\n" } });
+    });
+    await delay(200);
+
+    expect(analyze).not.toHaveBeenCalled();
+  });
+
+  it("R3: typing in a C# file never starts an analyzer run", async () => {
+    const v = await mountAndLoad("a.cs", "class A {}\n", "C:/p/a.cs");
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.cs"));
+    analyze.mockClear();
+
+    act(() => {
+      v.dispatch({ changes: { from: 0, insert: "// typed\n" } });
+    });
+    await delay(200);
+
+    expect(analyze).not.toHaveBeenCalled();
+  });
+
+  it("R3: saving runs the analyzer once, only after the save completes", async () => {
+    let finishSave!: () => void;
+    const saved = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    const onSave = vi.fn(() => saved);
+    render(lintSurface({ docId: "a", filename: "a.dart", path: "C:/p/a.dart", value: "void main() {}", onSave }));
+    const v = await mountedView();
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.dart"));
+    analyze.mockClear();
+
+    pressKey(v.contentDOM, { key: "s", code: "KeyS", keyCode: 83, ctrlKey: true });
+    expect(onSave).toHaveBeenCalledTimes(1);
+    await delay(20);
+    expect(analyze).not.toHaveBeenCalled();
+
+    await act(async () => {
+      finishSave();
+      await saved;
+    });
+    await waitFor(() => expect(analyze).toHaveBeenCalledTimes(1));
+    expect(analyze).toHaveBeenCalledWith("C:/p/a.dart");
+  });
+
+  it("R3/A2: a save that changes the file's path does not start a second analyzer run", async () => {
+    let finishSave!: () => void;
+    const saved = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    const onSave = vi.fn(() => saved);
+    const { rerender } = render(
+      lintSurface({ docId: "a", filename: "a.dart", path: "C:/p/a.dart", value: "void main() {}", onSave }),
+    );
+    const v = await mountedView();
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.dart"));
+    analyze.mockClear();
+
+    pressKey(v.contentDOM, { key: "s", code: "KeyS", keyCode: 83, ctrlKey: true });
+    expect(onSave).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finishSave();
+      await saved;
+    });
+
+    rerender(
+      lintSurface({ docId: "a", filename: "b.dart", path: "C:/p/b.dart", value: "void main() {}", onSave }),
+    );
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/b.dart"));
+    await delay(30);
+    expect(analyze).toHaveBeenCalledTimes(1);
+  });
+
+  it("R3/A2: a first save that sets the path starts one analyzer run for the new file", async () => {
+    const onSave = vi.fn(async () => true);
+    const { rerender } = render(lintSurface({ docId: "a", filename: "Untitled", path: null, value: "void main() {}", onSave }));
+    const v = await mountedView();
+    await delay(20);
+    expect(analyze).not.toHaveBeenCalled();
+
+    pressKey(v.contentDOM, { key: "s", code: "KeyS", keyCode: 83, ctrlKey: true });
+    expect(onSave).toHaveBeenCalledTimes(1);
+    await delay(10);
+    rerender(lintSurface({ docId: "a", filename: "a.dart", path: "C:/p/a.dart", value: "void main() {}", onSave }));
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.dart"));
+    await delay(80);
+    expect(analyze).toHaveBeenCalledTimes(1);
+  });
+
+  it("R3/A2: a Save As completion that arrives before the new path renders still checks only the new path once", async () => {
+    const onSave = vi.fn(async () => true);
+    const { rerender } = render(lintSurface({ docId: "a", filename: "a.dart", path: "C:/p/a.dart", value: "void a() {}", onSave }));
+    const v = await mountedView();
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.dart"));
+    analyze.mockClear();
+
+    pressKey(v.contentDOM, { key: "s", code: "KeyS", keyCode: 83, ctrlKey: true });
+    expect(onSave).toHaveBeenCalledTimes(1);
+    await delay(10);
+    expect(analyze).not.toHaveBeenCalled();
+
+    rerender(lintSurface({ docId: "a", filename: "b.dart", path: "C:/p/b.dart", value: "void a() {}", onSave }));
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/b.dart"));
+    await delay(80);
+    expect(analyze).toHaveBeenCalledTimes(1);
+  });
+
+  it("R3/A2: a save that completes after switching tabs does not analyze the other tab", async () => {
+    let finishSave!: () => void;
+    const saved = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    const onSave = vi.fn(() => saved);
+    const { rerender } = render(
+      lintSurface({ docId: "a", filename: "a.dart", path: "C:/p/a.dart", value: "void a() {}", onSave }),
+    );
+    const v = await mountedView();
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.dart"));
+    analyze.mockClear();
+
+    pressKey(v.contentDOM, { key: "s", code: "KeyS", keyCode: 83, ctrlKey: true });
+    expect(onSave).toHaveBeenCalledTimes(1);
+
+    rerender(
+      lintSurface({
+        docId: "b",
+        filename: "b.dart",
+        path: "C:/p/b.dart",
+        liveIds: ["a", "b"],
+        value: "void b() {}",
+        onSave,
+      }),
+    );
+    await waitFor(() => expect(v.state.doc.toString()).toBe("void b() {}"));
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/b.dart"));
+    analyze.mockClear();
+
+    await act(async () => {
+      finishSave();
+      await saved;
+    });
+    await delay(30);
+    expect(analyze).not.toHaveBeenCalled();
+  });
+
+  it("R3: an unrelated extension, SQL and unsaved files do not call the analyzer", async () => {
+    const { rerender } = render(lintSurface({ filename: "a.txt", path: "C:/p/a.txt", value: "hello" }));
+    await mountedView();
+    rerender(lintSurface({ docId: "b", filename: "b.sql", path: "C:/p/b.sql", value: "SELECT 1;", liveIds: ["a", "b"] }));
+    await waitFor(() => expect(analyze).not.toHaveBeenCalled());
+    rerender(lintSurface({ docId: "c", filename: "c.dart", path: null, value: "", liveIds: ["a", "b", "c"] }));
+    await waitFor(() => expect(analyze).not.toHaveBeenCalled());
+  });
+
+  it("R3: regaining focus of the whole app window does not start an analyzer run", async () => {
+    const v = await mountAndLoad("a.dart", "void main() {}\n", "C:/p/a.dart");
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.dart"));
+    analyze.mockClear();
+
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+      fireEvent.focus(v.contentDOM);
+    });
+    await delay(30);
+
+    expect(analyze).not.toHaveBeenCalled();
+  });
+
+  it("R3/A2: an older analyzer result that finishes later does not replace the newer diagnostics", async () => {
+    const first = defer<AnalyzerDiagnostic[]>();
+    const second = defer<AnalyzerDiagnostic[]>();
+    analyze.mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise);
+    const commands: { current: EditorCommandBridge | null } = { current: null };
+    render(lintSurface({ filename: "a.dart", path: "C:/p/a.dart", value: "void main() {}\n", commandsRef: commands }));
+    const v = await mountedView();
+    await waitFor(() => expect(analyze).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(commands.current).not.toBeNull());
+
+    act(() => {
+      commands.current?.analyze();
+    });
+    await waitFor(() => expect(analyze).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      second.resolve([analyzerError({ message: "newer" })]);
+    });
+    await waitFor(() => expect(diagnosticsOf(v).some((d) => d.message === "newer")).toBe(true));
+
+    await act(async () => {
+      first.resolve([analyzerError({ message: "older" })]);
+    });
+    await delay(20);
+    expect(diagnosticsOf(v).map((d) => d.message)).toEqual(["newer"]);
+  });
+
+  it("R3/A2: a result for a tab that is no longer active is ignored", async () => {
+    const first = defer<AnalyzerDiagnostic[]>();
+    analyze.mockImplementationOnce(() => first.promise).mockResolvedValue([]);
+    const { rerender } = render(lintSurface({ filename: "a.dart", path: "C:/p/a.dart", value: "void a() {}" }));
+    const v = await mountedView();
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.dart"));
+
+    rerender(lintSurface({ docId: "b", filename: "b.dart", path: "C:/p/b.dart", liveIds: ["a", "b"], value: "void b() {}" }));
+    await waitFor(() => expect(v.state.doc.toString()).toBe("void b() {}"));
+
+    await act(async () => {
+      first.resolve([analyzerError({ message: "from tab a" })]);
+    });
+    await delay(20);
+    expect(diagnosticsOf(v).some((d) => d.message === "from tab a")).toBe(false);
+  });
+
+  it("R2/R3: a failed or missing SDK analyzer shows no diagnostics and no notice", async () => {
+    analyze.mockRejectedValue(new Error("dart SDK not found"));
+    const v = await mountAndLoad("a.dart", "void main() {}\n", "C:/p/a.dart");
+    await delay(30);
+    expect(diagnosticCount(v.state)).toBe(0);
+    expect(document.body.textContent).not.toContain("dart SDK not found");
+  });
+
+  it("R4/A3: analyzer diagnostics with a location appear mapped, and warning diagnostics do not", async () => {
+    analyze.mockResolvedValue([
+      analyzerError({ line: 2, column: 7, endColumn: 11, message: "compile error", source: "dart" }),
+      analyzerError({ line: 2, column: 1, endColumn: 2, message: "just a warning", severity: "warning" }),
+    ]);
+    const v = await mountAndLoad("a.dart", "void main() {\n  bad name();\n}\n", "C:/p/a.dart");
+    await waitFor(() => expect(diagnosticCount(v.state)).toBe(1));
+    const [mapped] = diagnosticsOf(v);
+    expect(mapped.message).toBe("compile error");
+    expect(mapped.source).toBe("dart");
+    expect(v.state.doc.lineAt(mapped.from).number).toBe(2);
+  });
+
+  it("R4/A3: an analyzer diagnostic past the end of the document clamps safely", async () => {
+    analyze.mockResolvedValue([analyzerError({ line: 999, column: 50, endColumn: 60, message: "far away" })]);
+    const v = await mountAndLoad("a.dart", "void main() {}\n", "C:/p/a.dart");
+    await waitFor(() => expect(diagnosticCount(v.state)).toBe(1));
+    const [mapped] = diagnosticsOf(v);
+    expect(mapped.from).toBe(v.state.doc.length);
+    expect(mapped.to).toBe(v.state.doc.length);
+  });
+
+  it("R4/A5: reports the active document's problem count, including zero, and drops a closed tab's diagnostics", async () => {
+    const counts: number[] = [];
+    analyze.mockImplementation(async (path) =>
+      path === "C:/p/a.dart" ? [analyzerError({ message: "problem in a" })] : [],
+    );
+    const { rerender } = render(
+      lintSurface({
+        filename: "a.dart",
+        path: "C:/p/a.dart",
+        value: "void a() {}",
+        liveIds: ["a", "b"],
+        onProblemCountChange: (n) => counts.push(n),
+      }),
+    );
+    const v = await mountedView();
+    await waitFor(() => expect(counts[counts.length - 1]).toBe(1));
+
+    rerender(
+      lintSurface({
+        docId: "b",
+        filename: "b.dart",
+        path: "C:/p/b.dart",
+        value: "void b() {}",
+        liveIds: ["a", "b"],
+        onProblemCountChange: (n) => counts.push(n),
+      }),
+    );
+    await waitFor(() => expect(v.state.doc.toString()).toBe("void b() {}"));
+    await waitFor(() => expect(counts[counts.length - 1]).toBe(0));
+
+    rerender(
+      lintSurface({
+        docId: "b",
+        filename: "b.dart",
+        path: "C:/p/b.dart",
+        value: "void b() {}",
+        liveIds: ["b"],
+        onProblemCountChange: (n) => counts.push(n),
+      }),
+    );
+    analyze.mockImplementation(() => new Promise<AnalyzerDiagnostic[]>(() => {}));
+    rerender(
+      lintSurface({
+        docId: "a",
+        filename: "a.dart",
+        path: "C:/p/a.dart",
+        value: "void a() {}",
+        liveIds: ["a", "b"],
+        onProblemCountChange: (n) => counts.push(n),
+      }),
+    );
+    await waitFor(() => expect(v.state.doc.toString()).toBe("void a() {}"));
+    await delay(30);
+    expect(diagnosticCount(v.state)).toBe(0);
   });
 });

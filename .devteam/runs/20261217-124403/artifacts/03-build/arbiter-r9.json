@@ -1,0 +1,6 @@
+{
+  "ruling": "escalate",
+  "reason": "R3 requires saving via Save/Save as to trigger an analyzer check, and the remaining save call sites are in src/App.tsx (workspace strip buttons at lines 672-681 and tab context menu at lines 1031-1032); its regression test belongs in existing src/App.editor.test.tsx, which already characterizes those save paths (USR-004). The change is small, reuses EditorStage's commandsRef and createSaveAnalyzer, and no house rule forbids it, but src/App.tsx is the app root shared by every feature rather than editor-feature code, so the automatic scope rule requires your approval.",
+  "whyNotAutomatic": "The two files are the main app window and one of its existing tests, not the editor's own folder. Many other parts of the app depend on that main window file, so the rules do not let me widen the allowed file list to include it on my own. The change itself is small and directly needed: the Save and Save as buttons in the workspace bar, and the save items in the tab menu, live in that main window file, and they must ask for a fresh check after saving to meet R3. I recommend allowing it.",
+  "recommended": "allow"
+}

@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-3",
+      "status": "fixed",
+      "evidence": "src/features/editor/syntaxDiagnostics.ts:30 adds MAX_SYNTAX_DIAGNOSTICS = 500 and syntaxDiagnosticsFromTree (lines 32-52) stops collecting at the limit (breaks on line 46, keeps skipping error-node children via enter=false on line 47); syntaxDiagnostics calls it with the default cap on line 58. CodeSurface.updateDiagnostics (CodeSurface.tsx:159-164) therefore combines at most 500 syntax diagnostics with the Rust analyzer result already capped at MAX_DIAGNOSTICS = 500 (src-tauri/src/features/diagnostics/mod.rs:22). Regression test 'R1: caps syntax diagnostics for a large malformed file and stops collecting at the limit' (src/features/editor/diagnostics.test.ts:110-118) asserts 500 diagnostics for 700 malformed statements and honours an explicit limit of 3."
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src/features/editor/syntaxDiagnostics.ts",
+      "line": 38,
+      "evidence": "syntaxDiagnosticsFromTree (src/features/editor/syntaxDiagnostics.ts:31-42) iterates the whole Lezer tree and pushes one Diagnostic per error node with no cap, and CodeSurface.updateDiagnostics (src/features/editor/CodeSurface.tsx:159-164) passes the entire array into setDiagnostics on every debounce, language load and analyzer result. Unlike the Rust analyzer path, which caps at MAX_DIAGNOSTICS = 500 (src-tauri/src/features/diagnostics/mod.rs:22), the parser path is unbounded: a scratch probe with javascriptLanguage on 360 KB of `const a = ;` repeated 30,000 times produced 30,000 error nodes, and a ~1 MB file can produce ~83,000, each becoming a lint diagnostic/squiggle re-created on each typing pause (CodeSurface.tsx:255-263) and dispatched while typing.",
+      "description": "In-editor parse diagnostics are unbounded: a malformed large file produces tens of thousands of diagnostics, exhausting memory/CPU and freezing the editor on low-spec machines (resource-exhaustion/DoS). Cap the number of syntax diagnostics (as the SDK analyzer path already does) and/or stop collecting after a fixed limit."
+    }
+  ],
+  "verifications": []
+}

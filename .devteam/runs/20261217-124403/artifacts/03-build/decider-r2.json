@@ -1,0 +1,11 @@
+{
+  "option": "extra-round",
+  "reason": "The security finding SEC-2 is a real regression against the project's resource-use rule: analyzer runs can pile up without limit and a path-changing save fires twice. One more build round lets the developer add a concurrency cap/deduplication and remove the duplicate trigger so the requirement holds.",
+  "reversible": true,
+  "undo": "The extra round only asks the developer to change code; if the resulting change is wrong it can be reverted or corrected in the next review without affecting any external state.",
+  "evidence": [
+    "USR-003 (blocking house rule) forbids resource hogs and slow inefficient code and requires optimizing for low-spec machines, which SEC-2 violates with unbounded analyzer runs.",
+    "Earlier decision in .devteam/decisions.jsonl to 'Give one more round' after finding the single blocking problem followed the same pattern of allowing a fix round when a single blocking problem remains.",
+    "src-tauri/src/features/diagnostics/analyze.rs already bounds individual runs with ANALYZER_TIMEOUT, and src/features/editor/analyzerTrigger.ts already schedules post-save checks, so adding a concurrency limit/dedupe there is a small, in-scope change."
+  ]
+}

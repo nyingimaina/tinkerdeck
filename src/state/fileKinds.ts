@@ -26,6 +26,7 @@ const DEFS: Record<string, Def> = {
   go: { label: "Go", icon: "🐹", ext: "go", exts: ["go"] },
   java: { label: "Java", icon: "☕", ext: "java", exts: ["java"] },
   csharp: { label: "C#", icon: "🟣", ext: "cs", exts: ["cs", "csx"] },
+  dart: { label: "Dart", icon: "🎯", ext: "dart", exts: ["dart"] },
   cpp: { label: "C/C++", icon: "🛠️", ext: "cpp", exts: ["c", "h", "cpp", "hpp", "cc", "cxx"] },
   shell: { label: "Shell", icon: "🐚", ext: "sh", exts: ["sh", "bash", "zsh"] },
   powershell: { label: "PowerShell", icon: "🪟", ext: "ps1", exts: ["ps1", "psm1", "psd1"] },

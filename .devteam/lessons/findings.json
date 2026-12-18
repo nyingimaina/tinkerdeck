@@ -2,7 +2,7 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 35,
+      "count": 37,
       "runs": [
         "20261126-075013",
         "20261126-163957",
@@ -20,10 +20,11 @@
         "20261208-124426",
         "20261213-200625",
         "20261214-080036",
-        "20261214-120610"
+        "20261214-120610",
+        "20261217-124403"
       ],
-      "lastDescription": "Confirming Discard on one changed file can silently discard unconfirmed changes in a sibling file whose name matches the path as a glob (e.g. discarding \u0060a[1].txt\u0060 also reverts \u0060a1.txt\u0060), causing data loss and modifying a file the developer",
-      "lastFile": "src-tauri/src/git.rs"
+      "lastDescription": "In-editor parse diagnostics are unbounded: a malformed large file produces tens of thousands of diagnostics, exhausting memory/CPU and freezing the editor on low-spec machines (resource-exhaustion/DoS). Cap the number of syntax diagnostics ",
+      "lastFile": "src/features/editor/syntaxDiagnostics.ts"
     },
     {
       "rule": "USR-006",
@@ -141,7 +142,7 @@
   "files": [
     {
       "path": "src/App.tsx",
-      "count": 23,
+      "count": 24,
       "runs": [
         "20261125-153618",
         "20261125-202512",
@@ -152,9 +153,10 @@
         "20261208-124426",
         "20261214-120610",
         "20261214-233456",
-        "20261216-130608"
+        "20261216-130608",
+        "20261217-124403"
       ],
-      "lastDescription": "A2 acceptance requires the window to flush pending snapshots before exiting when neither terminals nor unsaved editors block the close; that flush is unproven by a test.",
+      "lastDescription": "Saving a Dart, C# or TypeScript file via the workspace Save/Save as buttons, the workspace tab context menu, or Ctrl\u002BS while focus is outside CodeMirror never starts a check for that file, so R3\u0027s acceptance \u0027Saving ... via Mod-s or the Sav",
       "lastRule": "A2"
     },
     {
@@ -914,6 +916,60 @@
       ],
       "lastDescription": "The full UI test suite does not pass because the app-version test still pins the superseded 3.4.0 version; update the assertion to the current 3.5.0 so R6\u0027s full-suite-pass criterion is met.",
       "lastRule": ""
+    },
+    {
+      "path": "src-tauri/src/features/diagnostics/analyze.rs",
+      "count": 2,
+      "runs": [
+        "20261217-124403"
+      ],
+      "lastDescription": "Analyzer process work is unbounded under rapid logical events: runs are neither limited in concurrency nor cancelled/deduplicated when superseded, and a path-changing save starts two runs. This is a resource-exhaustion risk on low-spec mach",
+      "lastRule": "USR-003"
+    },
+    {
+      "path": "src-tauri/src/features/diagnostics/parse.rs",
+      "count": 1,
+      "runs": [
+        "20261217-124403"
+      ],
+      "lastDescription": "Actual \u0060dart analyze\u0060 output is never parsed, so Dart syntax/compile errors are discarded even when the SDK is found, failing R1/R2 for Dart.",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/editor/CodeSurface.tsx",
+      "count": 1,
+      "runs": [
+        "20261217-124403"
+      ],
+      "lastDescription": "Save As / first save starts two analyzer runs for one save event, violating the performance acceptance \u0027saving one file starts at most one analyzer run for that save event\u0027.",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/editor/CodeSurface.test.tsx",
+      "count": 1,
+      "runs": [
+        "20261217-124403"
+      ],
+      "lastDescription": "The R3 edge case \u0027Regaining focus of the whole app window does not by itself start an analyzer run\u0027 is not actually covered: the test cannot fail if the window-refocus suppression is broken. Add a test that dispatches window focus and then ",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/editor/diagnostics.test.ts",
+      "count": 1,
+      "runs": [
+        "20261217-124403"
+      ],
+      "lastDescription": "The privacy acceptance \u0027Checking a file produces no network requests and creates no new stored files\u0027 is not proven by any test that exercises the real checking path, and the dotnet build invocation itself creates project build artifacts an",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/editor/syntaxDiagnostics.ts",
+      "count": 1,
+      "runs": [
+        "20261217-124403"
+      ],
+      "lastDescription": "In-editor parse diagnostics are unbounded: a malformed large file produces tens of thousands of diagnostics, exhausting memory/CPU and freezing the editor on low-spec machines (resource-exhaustion/DoS). Cap the number of syntax diagnostics ",
+      "lastRule": "USR-003"
     }
   ],
   "absorbed": [
@@ -967,7 +1023,8 @@
     "20261217-062948",
     "20261217-085830",
     "20261217-094638",
-    "20261217-114859"
+    "20261217-114859",
+    "20261217-124403"
   ],
   "promotionAsked": {}
 }

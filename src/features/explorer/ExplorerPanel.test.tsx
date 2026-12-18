@@ -632,6 +632,65 @@ describe("live external updates (R1, R2, R5, R8, A2)", () => {
     expect(lastWatchList()).toEqual([ROOT, "C:\\proj\\keep"]);
   });
 
+  it("R5 an external rename removes the old expanded row and shows the new name as a fresh collapsed row", async () => {
+    const lib = "C:\\proj\\lib";
+    const renamed = "C:\\proj\\renamed";
+    let rootEntries = [folder("lib")];
+    api.list.mockImplementation(async (path: string) => {
+      if (path === ROOT) return listing(ROOT, rootEntries);
+      if (path === lib) return listing(lib, [file("old.ts", lib)]);
+      if (path === renamed) return listing(renamed, [file("fresh.ts", renamed)]);
+      return listing(path);
+    });
+    renderPanel();
+    await flush();
+    await userEvent.click(screen.getByTitle(lib));
+    await flush();
+    expect(screen.getByText("old.ts")).toBeInTheDocument();
+
+    rootEntries = [folder("renamed")];
+    await emitFs([{ path: ROOT, gone: false }]);
+    expect(screen.queryByTitle(lib)).toBeNull();
+    expect(screen.queryByText("old.ts")).toBeNull();
+    expect(screen.getByTitle(renamed)).toHaveAttribute("aria-expanded", "false");
+    expect(lastWatchList()).toEqual([ROOT]);
+
+    await userEvent.click(screen.getByTitle(renamed));
+    await flush();
+    expect(screen.getByText("fresh.ts")).toBeInTheDocument();
+  });
+
+  it("R8 an automatic re-read keeps the rows already shown until the replacement listing arrives", async () => {
+    const src = "C:\\proj\\src";
+    api.list.mockImplementation(async (path: string) =>
+      path === ROOT ? listing(ROOT, [folder("src")]) : listing(src, [file("old.ts", src)]),
+    );
+    renderPanel();
+    await flush();
+    await userEvent.click(screen.getByTitle(src));
+    await flush();
+
+    let release: (value: ExplorerListing) => void = () => {};
+    const pending = new Promise<ExplorerListing>((resolve) => {
+      release = resolve;
+    });
+    api.list.mockImplementation((path: string) => (path === src ? pending : Promise.resolve(listing(path))));
+    await emitFs([{ path: src, gone: false }]);
+
+    expect(screen.getByText("old.ts")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByTitle(src)).toHaveAttribute("aria-expanded", "true");
+
+    await act(async () => {
+      release(listing(src, [file("new.ts", src)]));
+      await pending;
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("old.ts")).toBeNull();
+    expect(screen.getByText("new.ts")).toBeInTheDocument();
+  });
+
   it("R5 a gone root keeps its configured path and shows the locked state", async () => {
     api.list.mockImplementation(async (path: string) =>
       path === ROOT ? listing(ROOT, [file("a.txt")]) : listing(path),

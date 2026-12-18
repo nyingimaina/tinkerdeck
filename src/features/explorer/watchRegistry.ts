@@ -21,6 +21,7 @@ export function createWatchRegistry(send: WatchSender): WatchRegistry {
   const contributions = new Map<string, string[]>();
   let lastKeys: string[] = [];
   let lastPaths: string[] = [];
+  let inFlight = false;
 
   const union = (): { keys: string[]; paths: string[] } => {
     const byKey = new Map<string, string>();
@@ -34,19 +35,30 @@ export function createWatchRegistry(send: WatchSender): WatchRegistry {
     return { keys, paths: keys.map((key) => byKey.get(key)!) };
   };
 
+  // Sends one watch set at a time and always recomputes the current union once the in-flight
+  // request settles, so a newer shown set can never be overtaken by an older one and superseded
+  // intermediate sets produce no extra requests (A1).
   const flush = () => {
+    if (inFlight) return;
     const { keys, paths } = union();
     const unchanged = keys.length === lastKeys.length && keys.every((key, i) => key === lastKeys[i]);
     if (unchanged) return;
     lastKeys = keys;
     lastPaths = paths;
+    let result: void | Promise<void>;
     try {
-      const result = send(paths);
-      if (result && typeof (result as Promise<void>).then === "function") {
-        void (result as Promise<void>).catch(() => {});
-      }
+      result = send(paths);
     } catch {
       // Watching is unavailable; the explorer degrades silently to manual Refresh (R8).
+      return;
+    }
+    if (result && typeof (result as Promise<void>).then === "function") {
+      inFlight = true;
+      const settle = () => {
+        inFlight = false;
+        flush();
+      };
+      Promise.resolve(result).then(settle, settle);
     }
   };
 

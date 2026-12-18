@@ -468,4 +468,138 @@ describe("useExplorer", () => {
     expect(result.current.levelOf("C:\\proj\\src").listing?.entries.map((e) => e.name)).toEqual(["fresh.ts"]);
     expect(callsTo("C:\\proj\\src")).toHaveLength(2);
   });
+
+  it("R8/R7 an older in-flight level reply is discarded when a newer notice is already pending", async () => {
+    const root = "C:\\proj";
+    const src = `${root}\\src`;
+    api.list.mockImplementation(async (path: string) =>
+      path === root ? listing(root, [folder(src)]) : listing(src, [file(`${src}\\old.ts`)]),
+    );
+    const { result } = await mount({ root, source: "workspace" });
+    act(() => result.current.toggleFolder(src));
+    act(() => result.current.ensure(src));
+    await flush();
+
+    const pending: Array<(value: ExplorerListing) => void> = [];
+    api.list.mockImplementation(
+      (path: string) =>
+        new Promise<ExplorerListing>((resolve) => {
+          if (path === src) pending.push(resolve);
+        }),
+    );
+    await act(async () => {
+      result.current.applyExternalChange(src);
+      await Promise.resolve();
+    });
+    expect(pending).toHaveLength(1);
+
+    act(() => result.current.applyExternalChange(src)); // newer notice while first read runs
+    expect(pending).toHaveLength(1);
+
+    await act(async () => {
+      pending[0](listing(src, [file(`${src}\\stale.ts`)]));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.levelOf(src).listing?.entries.map((e) => e.name)).toEqual(["old.ts"]);
+    expect(pending).toHaveLength(2);
+
+    await act(async () => {
+      pending[1](listing(src, [file(`${src}\\fresh.ts`)]));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.levelOf(src).listing?.entries.map((e) => e.name)).toEqual(["fresh.ts"]);
+  });
+
+  it("R8 an older in-flight root reply is discarded when a newer notice is already pending", async () => {
+    const root = "C:\\proj";
+    api.list.mockImplementation(async () => listing(root, [file(`${root}\\old.ts`)]));
+    const { result } = await mount({ root, source: "workspace" });
+    expect(result.current.rootLevel.listing?.entries.map((e) => e.name)).toEqual(["old.ts"]);
+
+    const pending: Array<(value: ExplorerListing) => void> = [];
+    api.list.mockImplementation(
+      () =>
+        new Promise<ExplorerListing>((resolve) => {
+          pending.push(resolve);
+        }),
+    );
+    await act(async () => {
+      result.current.applyExternalChange(root);
+      await Promise.resolve();
+    });
+    expect(pending).toHaveLength(1);
+
+    act(() => result.current.applyExternalChange(root));
+    await act(async () => {
+      pending[0](listing(root, [file(`${root}\\stale.ts`)]));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.rootLevel.listing?.entries.map((e) => e.name)).toEqual(["old.ts"]);
+    expect(pending).toHaveLength(2);
+
+    await act(async () => {
+      pending[1](listing(root, [file(`${root}\\fresh.ts`)]));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.rootLevel.listing?.entries.map((e) => e.name)).toEqual(["fresh.ts"]);
+  });
+
+  it("R5/R8 a change under a folder reported gone in the same batch is never re-listed", async () => {
+    const root = "C:\\proj";
+    const lib = `${root}\\lib`;
+    const sub = `${lib}\\sub`;
+    api.list.mockImplementation(async (path: string) => {
+      if (path === root) return listing(root, [folder(lib)]);
+      if (path === lib) return listing(lib, [folder(sub)]);
+      return listing(sub, [file(`${sub}\\a.ts`)]);
+    });
+    const { result } = await mount({ root, source: "workspace" });
+    for (const path of [lib, sub]) {
+      act(() => result.current.toggleFolder(path));
+      act(() => result.current.ensure(path));
+    }
+    await flush();
+    expect(result.current.isExpanded(sub)).toBe(true);
+
+    api.list.mockClear();
+    api.list.mockImplementation(async (path: string) => listing(path, []));
+    await act(async () => {
+      result.current.applyExternalChanges([
+        { path: lib, gone: true },
+        { path: sub, gone: false },
+      ]);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(callsTo(root)).toHaveLength(1);
+    expect(callsTo(lib)).toHaveLength(0);
+    expect(callsTo(sub)).toHaveLength(0);
+    expect(result.current.isExpanded(lib)).toBe(false);
+    expect(result.current.isExpanded(sub)).toBe(false);
+  });
+
+  it("R7 a notice or re-read after unmount starts no listing", async () => {
+    const root = "C:\\proj";
+    const src = `${root}\\src`;
+    api.list.mockImplementation(async (path: string) =>
+      path === root ? listing(root, [folder(src)]) : listing(src, [file(`${src}\\a.ts`)]),
+    );
+    const view = await mount({ root, source: "workspace" });
+    view.unmount();
+    await flush();
+    api.list.mockClear();
+
+    await act(async () => {
+      view.result.current.applyExternalChanges([{ path: root, gone: false }]);
+      view.result.current.ensure(src);
+      await Promise.resolve();
+    });
+    expect(api.list).not.toHaveBeenCalled();
+  });
 });

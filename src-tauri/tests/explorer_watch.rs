@@ -11,8 +11,9 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use tempfile::tempdir;
 use tinkerdeck_lib::features::explorer::watch::{
-    notify_change_kind, ExplorerFolderChange, ExplorerFsChanged, FolderWatcher, RawSink,
-    RawWatchEvent, WatchBackend, WatchBackendFactory, WatchKind,
+    notify_change_kind, validate_watch_paths, ExplorerFolderChange, ExplorerFsChanged,
+    FolderWatcher, RawSink, RawWatchEvent, WatchBackend, WatchBackendFactory, WatchKind,
+    MAX_WATCHED_FOLDERS,
 };
 
 #[derive(Default)]
@@ -217,7 +218,7 @@ fn a1_duplicate_paths_in_case_and_slash_style_create_one_watch() {
 }
 
 #[test]
-fn a1_no_fixed_count_cap_watches_every_shown_folder() {
+fn a1_large_shown_folder_set_within_cap_watches_every_folder() {
     let (watcher, _factory, state, _rx) = fake_watcher();
     let dir = tempdir().expect("temp dir");
     let base = dir.path().to_string_lossy().to_string();
@@ -232,6 +233,47 @@ fn a1_no_fixed_count_cap_watches_every_shown_folder() {
     let state = state.lock().expect("fake state");
     assert_eq!(state.active.len(), 206);
     assert_eq!(state.watches.len(), 206);
+}
+
+#[test]
+fn a1_too_many_folders_is_refused_and_keeps_current_watches() {
+    let (watcher, _factory, state, _rx) = fake_watcher();
+    let root = "C:\\watch\\root".to_string();
+    watcher.reconfigure(&[root.clone()]).expect("valid root");
+    wait_watched(&watcher, &[root.clone()]);
+
+    let mut at_cap: Vec<String> = Vec::with_capacity(MAX_WATCHED_FOLDERS + 1);
+    at_cap.push(root.clone());
+    for i in 1..MAX_WATCHED_FOLDERS {
+        at_cap.push(format!("C:\\watch\\cap\\folder{i:05}"));
+    }
+    assert!(
+        validate_watch_paths(&at_cap).is_ok(),
+        "a set exactly at the cap is accepted"
+    );
+
+    let mut over_cap = at_cap;
+    over_cap.push("C:\\watch\\cap\\one-too-many".to_string());
+    assert!(
+        watcher.reconfigure(&over_cap).is_err(),
+        "a list over the watch cap is refused as a whole"
+    );
+
+    let duplicates = vec![root.clone(); MAX_WATCHED_FOLDERS + 1];
+    assert!(
+        watcher.reconfigure(&duplicates).is_err(),
+        "an oversized duplicate list is refused before deduplication work"
+    );
+
+    std::thread::sleep(Duration::from_millis(60));
+    assert_eq!(watcher.watched_paths(), vec![root]);
+    let state = state.lock().expect("fake state");
+    assert_eq!(
+        state.watches.len(),
+        1,
+        "refused requests never touch the watcher"
+    );
+    assert!(state.unwatches.is_empty());
 }
 
 #[test]
@@ -365,6 +407,78 @@ fn r2_r7_pending_event_for_removed_folder_is_discarded() {
     assert!(
         rx.try_recv().is_err(),
         "events for a folder no longer shown are ignored"
+    );
+}
+
+#[test]
+fn r7_a1_reconfigure_cancels_a_pending_timer_and_ignores_raw_events_before_unwatch_finishes() {
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (gate_tx, gate_rx) = mpsc::channel::<()>();
+    let gate = Arc::new(Mutex::new(gate_rx));
+    let (tx, rx) = mpsc::channel();
+    let emitter = Arc::new(move |changed: ExplorerFsChanged| {
+        let _ = entered_tx.send(());
+        if let Ok(gate) = gate.lock() {
+            let _ = gate.recv();
+        }
+        let _ = tx.send(changed);
+    });
+    let (factory, state) = FakeFactory::new();
+    let watcher = FolderWatcher::with_factory(emitter, factory);
+
+    let dir = tempdir().expect("temp dir");
+    let root_path = dir.path().to_path_buf();
+    let sub_path = root_path.join("sub");
+    fs::create_dir_all(&sub_path).expect("sub folder");
+    let root = root_path.to_string_lossy().to_string();
+    let sub = sub_path.to_string_lossy().to_string();
+
+    watcher
+        .reconfigure(&[root.clone(), sub.clone()])
+        .expect("watch root and sub");
+    wait_watched(&watcher, &[root.clone(), sub.clone()]);
+
+    fire(&state, WatchKind::Create, &sub_path.join("one.txt"));
+    entered_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("worker reaches the emitter and blocks there");
+
+    // While the worker is still busy emitting, a change in the root is pending.
+    fire(&state, WatchKind::Create, &root_path.join("pending.txt"));
+    assert_eq!(watcher.pending_count(), 1);
+
+    // Removing the root from the desired set cancels its pending timer immediately, even though
+    // the worker has not yet processed the reconfigure.
+    watcher
+        .reconfigure(&[sub.clone()])
+        .expect("root no longer shown");
+    assert_eq!(
+        watcher.pending_count(),
+        0,
+        "a pending debounce timer for a folder no longer shown is cancelled synchronously"
+    );
+
+    // A raw event for the root is ignored even though the worker has not unwatched it yet.
+    fire(&state, WatchKind::Create, &root_path.join("late.txt"));
+    assert_eq!(
+        watcher.pending_count(),
+        0,
+        "raw events for a folder removed from the desired set are ignored"
+    );
+
+    gate_tx.send(()).expect("release the blocked emitter");
+    let batch = rx.recv_timeout(Duration::from_secs(1)).expect("sub batch");
+    assert!(
+        batch
+            .changes
+            .iter()
+            .all(|change| change.path.eq_ignore_ascii_case(&sub)),
+        "the blocked batch names only the still-shown sub folder"
+    );
+    wait_watched(&watcher, &[sub.clone()]);
+    assert!(
+        rx.recv_timeout(Duration::from_millis(400)).is_err(),
+        "the cancelled root timer and its late raw events never emit a notice"
     );
 }
 
@@ -898,4 +1012,36 @@ fn r6_r9_explorer_notices_target_only_the_main_webview() {
             "a browser child webview must never receive explorer-fs-changed: found {wrong_target}"
         );
     }
+}
+
+#[test]
+fn r6_module_docs_describe_watched_scope_and_lifecycle() {
+    let docs = include_str!("../src/features/explorer/mod.rs");
+    let header = docs
+        .lines()
+        .take_while(|line| line.starts_with("//!"))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .to_lowercase();
+    assert!(
+        !header.contains("unwatched") && !header.contains("not watched"),
+        "the explorer module docs must no longer claim the module is unwatched"
+    );
+    assert!(
+        header.contains("folders currently shown") && header.contains("root"),
+        "the module docs describe the watched scope: the root and shown expanded folders"
+    );
+    assert!(
+        header.contains("bursts are coalesced") && header.contains("change notices"),
+        "the module docs describe coalesced change notices to the main window"
+    );
+    assert!(
+        header.contains("released when folders stop being shown")
+            && header.contains("window closes"),
+        "the module docs describe the watcher and timer lifecycle release rules"
+    );
+    assert!(
+        header.contains("existing listing path"),
+        "the module docs describe that the window re-reads through the existing listing path"
+    );
 }

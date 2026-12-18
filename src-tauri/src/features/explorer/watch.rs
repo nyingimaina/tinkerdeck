@@ -1,8 +1,9 @@
 //! Live filesystem watching for the Files explorer core (R1, R2, R3, R6, R7, A1).
 //!
 //! The window sends the folders currently shown. Every distinct absolute folder is watched once,
-//! non-recursively, with no fixed count cap; a folder the OS refuses to watch is skipped without
-//! failing the rest and is tried again only on the next reconfigure. Only create, remove and name
+//! non-recursively, up to a generous cap on the number of requested folders; a folder the OS
+//! refuses to watch is skipped without failing the rest and is tried again only on the next
+//! reconfigure. Only create, remove and name
 //! events matter (in-place content and metadata writes are ignored). Bursts in one folder are
 //! coalesced behind a short trailing debounce by a single worker thread, which emits one batch
 //! naming only each affected folder and whether it is gone. Watchers, pending timers and the
@@ -21,6 +22,11 @@ pub const DEBOUNCE: Duration = Duration::from_millis(150);
 
 /// The longest folder path the core accepts from the window (A1).
 pub const MAX_PATH_CHARS: usize = 32_767;
+
+/// The most folders the core accepts in one watch request (SEC-1). This bounds OS watch handles,
+/// worker time and watcher state on low-spec machines while leaving room for every folder a user
+/// can practically keep expanded.
+pub const MAX_WATCHED_FOLDERS: usize = 1024;
 
 /// One folder whose level may have changed externally.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -135,10 +141,15 @@ pub fn watch_key(path: &str) -> String {
 
 /// Validate and deduplicate a folder list from the window (A1).
 ///
-/// Any empty, relative, over-long or `..`-containing path refuses the whole request before the
-/// watcher is touched. Duplicate paths (including case and slash-style variants) keep only their
-/// first occurrence, and there is no count cap.
+/// Any empty, relative, over-long or `..`-containing path, or a request naming more than
+/// [`MAX_WATCHED_FOLDERS`] folders, refuses the whole request before the watcher is touched.
+/// Duplicate paths (including case and slash-style variants) keep only their first occurrence.
 pub fn validate_watch_paths(requested: &[String]) -> Result<Vec<String>, String> {
+    if requested.len() > MAX_WATCHED_FOLDERS {
+        return Err(format!(
+            "Too many folders to watch at once (limit {MAX_WATCHED_FOLDERS})."
+        ));
+    }
     let mut seen = HashSet::new();
     let mut unique = Vec::new();
     for raw in requested {
@@ -177,6 +188,7 @@ struct State {
     watched: BTreeMap<String, String>,
     pending: BTreeMap<String, Instant>,
     desired: Vec<String>,
+    desired_keys: HashSet<String>,
     desired_seq: u64,
     shutdown: bool,
 }
@@ -208,6 +220,7 @@ impl FolderWatcher {
                 watched: BTreeMap::new(),
                 pending: BTreeMap::new(),
                 desired: Vec::new(),
+                desired_keys: HashSet::new(),
                 desired_seq: 0,
                 shutdown: false,
             }),
@@ -229,11 +242,16 @@ impl FolderWatcher {
     /// an error and leaves the current watches unchanged.
     pub fn reconfigure(&self, paths: &[String]) -> Result<(), String> {
         let unique = validate_watch_paths(paths)?;
+        let desired_keys: HashSet<String> = unique.iter().map(|path| watch_key(path)).collect();
         let mut state = self.inner.state.lock();
         if state.shutdown {
             return Ok(());
         }
+        // Cancel pending debounce deadlines for folders that are no longer shown before the worker
+        // even applies the new set, so a removed folder can never emit a late notice (R5, R7, A1).
+        state.pending.retain(|key, _| desired_keys.contains(key));
         state.desired = unique;
+        state.desired_keys = desired_keys;
         state.desired_seq = state.desired_seq.wrapping_add(1);
         self.inner.cv.notify_all();
         Ok(())
@@ -300,17 +318,18 @@ fn handle_raw_event(inner: &Inner, event: RawWatchEvent) {
     }
     marked.sort();
     marked.dedup();
+    // Raw events for a folder removed from the desired set are ignored even before the worker
+    // has finished unwatching it (R5, R7, A1).
+    marked.retain(|key| state.desired_keys.contains(key) && state.watched.contains_key(key));
     if marked.is_empty() {
         return;
     }
     let mut notify = false;
     for key in marked {
-        if state.watched.contains_key(&key) {
-            if !state.pending.contains_key(&key) {
-                notify = true;
-            }
-            state.pending.insert(key, deadline);
+        if !state.pending.contains_key(&key) {
+            notify = true;
         }
+        state.pending.insert(key, deadline);
     }
     if notify {
         inner.cv.notify_all();
@@ -364,6 +383,9 @@ fn worker_loop(inner: Arc<Inner>, factory: Arc<dyn WatchBackendFactory>, sink: R
             {
                 let state = inner.state.lock();
                 for key in &due {
+                    if !state.desired_keys.contains(key) {
+                        continue;
+                    }
                     if let Some(path) = state.watched.get(key) {
                         changes.push(ExplorerFolderChange {
                             path: path.clone(),

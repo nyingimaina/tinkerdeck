@@ -456,22 +456,6 @@
       ]
     },
     {
-      "id": "A1",
-      "text": "Validate and deduplicate the folder list the window asks the core to watch, watching every shown folder. The window is not a trusted caller: a malformed, relative or traversal path could make the core watch the wrong place, duplicate entries could open duplicate handles, and shown folders must all be watched without any count limit.",
-      "acceptance": [
-        "A watch request containing an empty, relative, over-long or \u0027..\u0027 path is refused with an Err and changes nothing in the watcher.",
-        "Duplicate paths (including differing only by case or slash style) produce one watch, and every distinct shown folder in the request is watched: there is no count cap, so a tree with more than 200 expanded folders has all of its root and expanded folders watched.",
-        "Each new request replaces the previous set: folders no longer listed are unwatched, so repeating expands, root changes and Show hidden toggles never accumulates duplicate watchers.",
-        "A valid shown folder that the OS refuses to watch (for example one that was just deleted or cannot be read) is skipped without failing the rest of the set and is attempted again only on the next reconfigure; it never enters a retry loop."
-      ],
-      "rationale": "The window is not a trusted caller: a malformed, relative or traversal path could make the core watch the wrong place, duplicate entries could open duplicate handles, and shown folders must all be watched without any count limit.",
-      "derivedFrom": "R2",
-      "edgeCases": [],
-      "pitfalls": [],
-      "rules": [],
-      "facts": []
-    },
-    {
       "id": "A2",
       "text": "Keep existing rows and expanded folders mounted during an automatic root or level re-read. A background update must not blank the tree, collapse expanded children, reset scroll or steal focus just because a folder changed on disk.",
       "acceptance": [
@@ -511,6 +495,21 @@
       ],
       "rationale": "Several workspace Files rows and the Home row can be expanded at once, and one core watcher must watch every folder that is actually on screen without duplicated handles or one panel cancelling another\u0027s watch.",
       "derivedFrom": "R2",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A1",
+      "text": "Deliver shown-folder watch updates to the core in order and coalesce intermediate sets. Rapid hide/show, panel unmount, root or Show hidden changes can send several watch sets at once; without ordering the core could end up watching a folder that is no longer shown, or stop watching one that is still shown.",
+      "acceptance": [
+        "When several shown-folder sets are produced while a watch update is still in flight, the core receives only the latest set after the in-flight update settles, never an older set last.",
+        "Releasing the last visible Files panel always sends the empty set after any earlier non-empty set, even if a send is pending or a previous send failed.",
+        "Intermediate sets that are superseded before they are sent produce no extra explorer_watch request."
+      ],
+      "rationale": "Rapid hide/show, panel unmount, root or Show hidden changes can send several watch sets at once; without ordering the core could end up watching a folder that is no longer shown, or stop watching one that is still shown.",
+      "derivedFrom": "R7",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],

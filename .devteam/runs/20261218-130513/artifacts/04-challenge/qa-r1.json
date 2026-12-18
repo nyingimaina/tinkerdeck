@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "R5",
+      "severity": "blocking",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "line": 500,
+      "evidence": "The only tests exercising an external item move out of one watched folder into another are titled \"R4 a change notice naming a source and destination folder reloads both watched levels\" (src/features/explorer/useExplorerWatch.test.tsx:500) and \"R4 moving between two watched folders and a watcher notice update both levels with no duplicate\" (src/features/explorer/ExplorerPanel.test.tsx:976). No test named R5 covers the R5 edge case \"If an external rename moves an item out of one watched folder into another, the source parent loses the row and the destination parent updates if it is shown\"; the developer build report contains no R5 test for it either.",
+      "description": "The R5 edge case for an external rename moving an item from one watched folder into another is not covered by a test naming R5. Add an R5-named test that moves an item between two shown watched folders and asserts the source parent loses the row while the destination parent gains it."
+    },
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/explorer/mod.rs",
+      "line": 1,
+      "evidence": "The module docs in src-tauri/src/features/explorer/mod.rs:1-9 were rewritten to describe live watching and lifecycle, but no test anywhere in src-tauri/tests or src inspects those docs or asserts the module no longer says it is unwatched (grep for mod.rs/unwatched/module documentation finds only src-tauri/tests/explorer_watch.rs:260,264,419 about unwatched folders). No R6-named test would fail if the module documentation reverted to the old unwatched wording.",
+      "description": "R6 acceptance criterion 5 (the explorer module documentation no longer says the module is unwatched and accurately describes the watched scope and lifecycle) has no test at all. Add a source-level assertion in src-tauri/tests/explorer_watch.rs that reads src-tauri/src/features/explorer/mod.rs and checks the documentation describes the watched scope and lifecycle and no longer claims the module is unwatched."
+    }
+  ],
+  "verifications": []
+}

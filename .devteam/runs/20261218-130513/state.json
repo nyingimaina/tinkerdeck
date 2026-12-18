@@ -7,34 +7,460 @@
     "referenceFolders": [],
     "grantedFolders": []
   },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "E0D6C25160D00BC1AF876163F05DD34D0C370194E9A2E02140C755CF5464989C",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
   "isVerification": false,
-  "stageSeconds": {},
+  "stageSeconds": {
+    "define": 0.0077905,
+    "design": 555.337696,
+    "build": 2962.9955987999992,
+    "challenge": 2461.8444987000003
+  },
   "timeCapExtensions": {},
-  "stageClockStart": {},
+  "stageClockStart": {
+    "design": 0,
+    "build": 2714.4377276999994,
+    "challenge": 1436.8038096000002,
+    "prove": 0
+  },
   "featureRequest": "This is revision 2 of 2 of a larger feature. Build only this revision.\r\n\r\nThe whole feature, as the person asked for it:\r\n# Live-watch shown folder levels in the Files explorer and update the tree on external filesystem changes\r\n\r\nThis request comes from a conversation with the developer about their app.\r\n\r\n## What this is about\r\nThe Files explorer never notices changes made to the filesystem outside the app: each folder level is read once and cached, and no watcher or polling exists, so external creates, deletes and renames stay invisible until the user picks Refresh, toggles Show hidden, or changes root. The developer wants the shown folders (root plus every expanded folder) watched live so the tree updates automatically when anything changes on disk in them, reusing the existing listing logic so sorting, hidden-name filtering and row caps are unchanged. External changes to already-open editor tabs are a separate issue and are not part of this work.\r\n\r\n## What to build or fix\r\n\r\n### 1. Live-watch shown folder levels in the Files explorer and update the tree on external filesystem changes (confirmed)\r\nAdd a filesystem watcher for the folders the explorer currently shows (the root plus every expanded folder) and push change notices to the window so the frontend re-reads the affected folder level automatically. Requirements: (1) Actions to take are create, delete and rename of files or folders (all three, treated the same). (2) On an external change in a watched folder, re-read just that folder\u0027s level via the existing explorer_list command/list_level so hidden-name filtering, folders-first name sorting and the 1000/10000 caps stay identical (see src-tauri/src/features/explorer/mod.rs:65-143, commands.rs:186-191). (3) Coalesce short bursts of events into a single re-read (debounce) to avoid repeated listings during e.g. a multi-file copy. (4) If an expanded folder is itself deleted or renamed externally, remove it from the tree and drop its cached subtree; if a watched folder\u0027s parent level changes, re-reading the parent reflects the rename. (5) Stop watching folders that are no longer shown: when a folder is collapsed, or when the root, showHidden or workspace/view/tab changes (root changes currently trigger a full reload). (6) Implement the watcher in the Rust explorer module and emit change events to the window via Tauri emit, following the existing backend-to-frontend event pattern (src-tauri/src/lib.rs:103, src-tauri/src/lib.rs:158, src-tauri/src/commands.rs:720); do not poll from the window. Add the \u0060notify\u0060 crate (which uses Windows ReadDirectoryChangesW on Windows) to src-tauri/Cargo.toml (currently no filesystem-watching dependency, src-tauri/Cargo.toml:28-57). (7) Keep existing behaviour intact: the context-menu Refresh item (clears all cached levels and re-reads them, src/features/explorer/useExplorer.ts:258-277, ExplorerContextMenu.tsx:136), Show hidden toggle refresh, and the explorer\u0027s own create/rename/delete/move operations (useExplorerOps.ts:101-158, which call reloadFolder/reloadShown in useExplorer.ts:279-292) must keep working as they do today; avoid redundant double re-reads where the watcher also fires for the app\u0027s own operations if that is straightforward, but correctness of the existing paths is the requirement. (8) The watcher should be started/stopped/reconfigured as the set of watched folders changes and stopped/disposed cleanly when the explorer or window goes away. The existing cache in useExplorer.ts (ensure() early-returns on cached listing at lines 228-234; toggleFolder keeps cached levels at 239-256) remains the read path; the watcher just triggers a targeted re-read of the changed folder\u0027s level (or a reload of that level) rather than wiping the whole tree. Note the explorer module currently documents \u0027Nothing here is recursive, cached or watched\u0027 (src-tauri/src/features/explorer/mod.rs:4); update that documentation to match.\r\n\r\nEvidence:\r\n- src-tauri/src/features/explorer/mod.rs:4 (\u0022Nothing here is recursive, cached or watched. A level is read once...\u0022)\r\n- src-tauri/Cargo.toml:28-57 (no notify/filesystem-watcher crate)\r\n- src-tauri/src/features/explorer/mod.rs:65-143 (list_level: hidden-name filtering, folders-first sorting, 1000/10000 caps)\r\n- src-tauri/src/features/explorer/commands.rs:186-191 (explorer_list calls list_level)\r\n- src/features/explorer/useExplorer.ts:168-185 (root read only on root path, showHidden, atDrives or reloadToken change; no interval/focus/visibility trigger)\r\n- src/features/explorer/useExplorer.ts:206-226 (loadChildren)\r\n- src/features/explorer/useExplorer.ts:228-234 (ensure early-returns when a listing is cached)\r\n- src/features/explorer/useExplorer.ts:239-256 (toggleFolder keeps existing cached level)\r\n- src/features/explorer/useExplorer.ts:258-277 (reloadShown/refresh, manual refresh only)\r\n- src/features/explorer/useExplorer.ts:279-292 (reloadFolder/forgetUnder only called by explorer ops)\r\n- src/features/explorer/ExplorerContextMenu.tsx:136 (Refresh item is the only manual refresh)\r\n- src/features/explorer/useExplorerOps.ts:101-158 (app\u0027s own explorer ops call reloadFolder/reloadShown)\r\n- src/features/explorer/ExplorerPanel.tsx:356-358 (active only restores scroll, does not re-read)\r\n- src-tauri/src/lib.rs:103 and src-tauri/src/lib.rs:158 (existing Tauri emit event paths)\r\n- src-tauri/src/commands.rs:720 (update-progress emit example)\r\n- src-tauri/src/features/explorer/commands.rs:56-130 (explorer_rename/move/delete repath/close tabs only for explorer ops)\r\n\r\n## Not part of this\r\n- External changes (delete/modify/rename) to files already open in editor tabs: these are not part of the explorer cache and the explorer watcher change events currently only drive tab repath/close from explorer_rename/move/delete (src-tauri/src/features/explorer/commands.rs:56-130, src/features/explorer/useExplorer.ts:279-292). Separate issue, noted for later.\r\n- Recursive watching of folders that are not expanded/shown (only root plus expanded folders are watched).\r\n- Polling or window focus/visibility/interval-based refresh as an alternative to the filesystem watcher; developer chose live watching.\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: The Files explorer reflects changes made on disk outside the app \u2014 files and folders being created, deleted or renamed \u2014 without the user clicking Refresh.\r\n  - Done when: A folder created by another app inside a folder that is visible in the Files explorer appears there without the user clicking Refresh.\r\n  - Done when: A file created, deleted or renamed by another app is reflected in the Files explorer without the user clicking Refresh.\r\n  - Done when: A folder that is expanded, collapsed and expanded again shows its current on-disk contents rather than the listing cached when it was first opened.\r\n- **R2**: The explorer watches only the folders currently shown: the root folder and every expanded folder. Collapsing a folder or changing the root stops watching folders that are no longer shown.\r\n  - Done when: An external change in the root folder or in an expanded folder updates the tree automatically.\r\n  - Done when: After a folder is collapsed, external changes inside it do not update the tree until the folder is expanded again, at which point the current on-disk contents are shown.\r\n  - Done when: After the root changes, external changes in the old root no longer update the tree.\r\n- **R3**: A change in a watched folder re-reads that folder\u0027s level and updates the tree using the same listing rules as a normal read: folders-first name sorting, hidden-name filtering and the existing row caps.\r\n  - Done when: A folder updated by an external change keeps the same folder-first name ordering as a manual refresh.\r\n  - Done when: Hidden-name filtering and the row caps still apply after an automatic update.\r\n  - Done when: A burst of external changes in the same folder results in a single re-read of that folder\u0027s level.\r\n- **R4**: The existing Refresh action, the Show hidden files toggle, and the app\u0027s own create, rename, delete and move actions keep working as before and agree with the automatically updated listing.\r\n  - Done when: Clicking Refresh still reloads the expanded folders and the root and shows the current on-disk contents.\r\n  - Done when: Toggling Show hidden files still refreshes the listing and the result matches what an automatic update would show.\r\n  - Done when: Files or folders created, renamed, deleted or moved by the app appear correctly in the automatically updated tree.\r\n\r\nNot part of this: Updating open editor tabs when a file is deleted or changed externally\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiS2VlcCB0aGUgRmlsZXMgZXhwbG9yZXIgaW4gc3luYyB3aXRoIHRoZSBsb2NhbCBmaWxlc3lzdGVtIHNvIHRoYXQgdGhlIGFwcCB1c2VyIHNlZXMgZm9sZGVycyBhbmQgZmlsZXMgY3JlYXRlZCwgZGVsZXRlZCBvciByZW5hbWVkIGJ5IGFub3RoZXIgYXBwIHdpdGhvdXQgaGF2aW5nIHRvIGNsaWNrIFJlZnJlc2guIFRvZGF5IHRoZSBleHBsb3JlciByZWFkcyBhIGZvbGRlciBvbmx5IHdoZW4gdGhlIHJvb3QgY2hhbmdlcywgd2hlbiBhIGZvbGRlciBpcyBmaXJzdCBleHBhbmRlZCwgb3Igd2hlbiB0aGUgdXNlciBjbGlja3MgUmVmcmVzaCwgc28gZXh0ZXJuYWwgY2hhbmdlcyBsZWF2ZSBzdGFsZSBlbnRyaWVzIG9uIHNjcmVlbjsgdGhlIGRldmVsb3BlciByZXBvcnRlZCB0aGlzIGFmdGVyIGEgbmV3IGZvbGRlciBjcmVhdGVkIGVsc2V3aGVyZSBkaWQgbm90IGFwcGVhci4gVGhlIGRldmVsb3BlciBjaG9zZSBsaXZlIHVwZGF0ZXM6IHRoZSBleHBsb3JlciB3YXRjaGVzIHRoZSBmb2xkZXJzIGN1cnJlbnRseSBvbiBzY3JlZW4gKHRoZSByb290IHBsdXMgZXZlcnkgZXhwYW5kZWQgZm9sZGVyKSBhbmQgdXBkYXRlcyB0aGUgdHJlZSBhdXRvbWF0aWNhbGx5IHdoZW4gc29tZXRoaW5nIGNoYW5nZXMgb24gZGlzay4iLCJyZXF1aXJlbWVudHMiOlt7ImlkIjoiUjEiLCJ0ZXh0IjoiVGhlIEZpbGVzIGV4cGxvcmVyIHJlZmxlY3RzIGNoYW5nZXMgbWFkZSBvbiBkaXNrIG91dHNpZGUgdGhlIGFwcCBcdTIwMTQgZmlsZXMgYW5kIGZvbGRlcnMgYmVpbmcgY3JlYXRlZCwgZGVsZXRlZCBvciByZW5hbWVkIFx1MjAxNCB3aXRob3V0IHRoZSB1c2VyIGNsaWNraW5nIFJlZnJlc2guIiwiYWNjZXB0YW5jZSI6WyJBIGZvbGRlciBjcmVhdGVkIGJ5IGFub3RoZXIgYXBwIGluc2lkZSBhIGZvbGRlciB0aGF0IGlzIHZpc2libGUgaW4gdGhlIEZpbGVzIGV4cGxvcmVyIGFwcGVhcnMgdGhlcmUgd2l0aG91dCB0aGUgdXNlciBjbGlja2luZyBSZWZyZXNoLiIsIkEgZmlsZSBjcmVhdGVkLCBkZWxldGVkIG9yIHJlbmFtZWQgYnkgYW5vdGhlciBhcHAgaXMgcmVmbGVjdGVkIGluIHRoZSBGaWxlcyBleHBsb3JlciB3aXRob3V0IHRoZSB1c2VyIGNsaWNraW5nIFJlZnJlc2guIiwiQSBmb2xkZXIgdGhhdCBpcyBleHBhbmRlZCwgY29sbGFwc2VkIGFuZCBleHBhbmRlZCBhZ2FpbiBzaG93cyBpdHMgY3VycmVudCBvbi1kaXNrIGNvbnRlbnRzIHJhdGhlciB0aGFuIHRoZSBsaXN0aW5nIGNhY2hlZCB3aGVuIGl0IHdhcyBmaXJzdCBvcGVuZWQuIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgcmVwb3J0ZWQgdGhhdCBhIGZvbGRlciBjcmVhdGVkIGJ5IGFub3RoZXIgYXBwIGRvZXMgbm90IHNob3cgdXAgaW4gdGhlIEZpbGVzIGV4cGxvcmVyLCBhbmQgdGhlIGFzc2lzdGFudCBjb25maXJtZWQgZnJvbSB0aGUgY29kZSB0aGF0IHRoZSBleHBsb3JlciBvbmx5IHJlYWRzIGZvbGRlcnMgb24gcm9vdCBjaGFuZ2UsIGZpcnN0IGV4cGFuc2lvbiBvciBtYW51YWwgcmVmcmVzaC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJBbiBleHRlcm5hbCBjaGFuZ2UgdG8gYSBmb2xkZXIgdGhhdCBpcyBjdXJyZW50bHkgZGlzcGxheWVkIGlzIHJlZmxlY3RlZCB3aXRob3V0IHRoZSB1c2VyIG5hdmlnYXRpbmcgYXdheSwgY29sbGFwc2luZyB0aGUgZm9sZGVyIG9yIHN3aXRjaGluZyB0YWJzLiIsIkFuIGV4dGVybmFsIGNoYW5nZSB0byBhIHByZXZpb3VzbHkgZXhwYW5kZWQgZm9sZGVyIGlzIHZpc2libGUgd2hlbiB0aGUgdXNlciByZXR1cm5zIHRvIHRoYXQgZm9sZGVyIGV2ZW4gaWYgaXRzIHBhcmVudCBsaXN0aW5nIGRpZCBub3QgY2hhbmdlLiIsIkEgZGVsZXRlZCBmaWxlIG9yIGZvbGRlciBkb2VzIG5vdCByZW1haW4gbGlzdGVkIGFmdGVyIHRoZSBleHRlcm5hbCBkZWxldGlvbiBpcyBwaWNrZWQgdXAuIl0sInBpdGZhbGxzIjpbIk1hbnVhbCBSZWZyZXNoIGFuZCB0aGUgU2hvdyBoaWRkZW4gZmlsZXMgdG9nZ2xlIG11c3Qga2VlcCB3b3JraW5nIGFuZCBhZ3JlZSB3aXRoIHRoZSBhdXRvbWF0aWNhbGx5IHVwZGF0ZWQgbGlzdGluZy4iLCJQaWNraW5nIHVwIGFuIGV4dGVybmFsIGNoYW5nZSBtdXN0IG5vdCBkcm9wIG9yIGR1cGxpY2F0ZSB1bmNoYW5nZWQgaXRlbXMgaW4gdGhlIGxpc3RpbmcuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjIiLCJ0ZXh0IjoiVGhlIGV4cGxvcmVyIHdhdGNoZXMgb25seSB0aGUgZm9sZGVycyBjdXJyZW50bHkgc2hvd246IHRoZSByb290IGZvbGRlciBhbmQgZXZlcnkgZXhwYW5kZWQgZm9sZGVyLiBDb2xsYXBzaW5nIGEgZm9sZGVyIG9yIGNoYW5naW5nIHRoZSByb290IHN0b3BzIHdhdGNoaW5nIGZvbGRlcnMgdGhhdCBhcmUgbm8gbG9uZ2VyIHNob3duLiIsImFjY2VwdGFuY2UiOlsiQW4gZXh0ZXJuYWwgY2hhbmdlIGluIHRoZSByb290IGZvbGRlciBvciBpbiBhbiBleHBhbmRlZCBmb2xkZXIgdXBkYXRlcyB0aGUgdHJlZSBhdXRvbWF0aWNhbGx5LiIsIkFmdGVyIGEgZm9sZGVyIGlzIGNvbGxhcHNlZCwgZXh0ZXJuYWwgY2hhbmdlcyBpbnNpZGUgaXQgZG8gbm90IHVwZGF0ZSB0aGUgdHJlZSB1bnRpbCB0aGUgZm9sZGVyIGlzIGV4cGFuZGVkIGFnYWluLCBhdCB3aGljaCBwb2ludCB0aGUgY3VycmVudCBvbi1kaXNrIGNvbnRlbnRzIGFyZSBzaG93bi4iLCJBZnRlciB0aGUgcm9vdCBjaGFuZ2VzLCBleHRlcm5hbCBjaGFuZ2VzIGluIHRoZSBvbGQgcm9vdCBubyBsb25nZXIgdXBkYXRlIHRoZSB0cmVlLiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIGNob3NlIGxpdmUgdXBkYXRlcyBzY29wZWQgdG8gdGhlIGZvbGRlcnMgY3VycmVudGx5IHNob3duIHJhdGhlciB0aGFuIHdhdGNoaW5nIHRoZSB3aG9sZSBmaWxlc3lzdGVtLiIsImRlcml2ZWRGcm9tIjoiUjEiLCJlZGdlQ2FzZXMiOlsiSWYgYW4gZXhwYW5kZWQgZm9sZGVyIGlzIGRlbGV0ZWQgb3IgcmVuYW1lZCBleHRlcm5hbGx5LCBpdCBkaXNhcHBlYXJzIGZyb20gdGhlIHRyZWUgYW5kIGl0cyBjYWNoZWQgc3VidHJlZSBpcyBkcm9wcGVkLiIsIkEgZm9sZGVyIHRoYXQgaXMgY29sbGFwc2VkIGJlZm9yZSBhbiBleHRlcm5hbCBjaGFuZ2UgYW5kIGV4cGFuZGVkIGFmdGVyd2FyZHMgc2hvd3MgdGhlIG5ld2VyIGNvbnRlbnRzIHJhdGhlciB0aGFuIGl0cyBjYWNoZWQgbGlzdGluZy4iXSwicGl0ZmFsbHMiOlsiQSB3YXRjaGVyIGxlZnQgYmVoaW5kIGZvciBhIGNvbGxhcHNlZCBmb2xkZXIgb3IgYW4gb2xkIHJvb3QgbXVzdCBub3QgcmVmcmVzaCBhIGZvbGRlciB0aGF0IGlzIG5vIGxvbmdlciBzaG93bi4iLCJUaGUgd2F0Y2hlciBtdXN0IG5vdCBtYWtlIGEgY29sbGFwc2VkIGZvbGRlciByZWFwcGVhciBvciBleHBhbmQgb24gaXRzIG93bi4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSMyIsInRleHQiOiJBIGNoYW5nZSBpbiBhIHdhdGNoZWQgZm9sZGVyIHJlLXJlYWRzIHRoYXQgZm9sZGVyXHUwMDI3cyBsZXZlbCBhbmQgdXBkYXRlcyB0aGUgdHJlZSB1c2luZyB0aGUgc2FtZSBsaXN0aW5nIHJ1bGVzIGFzIGEgbm9ybWFsIHJlYWQ6IGZvbGRlcnMtZmlyc3QgbmFtZSBzb3J0aW5nLCBoaWRkZW4tbmFtZSBmaWx0ZXJpbmcgYW5kIHRoZSBleGlzdGluZyByb3cgY2Fwcy4iLCJhY2NlcHRhbmNlIjpbIkEgZm9sZGVyIHVwZGF0ZWQgYnkgYW4gZXh0ZXJuYWwgY2hhbmdlIGtlZXBzIHRoZSBzYW1lIGZvbGRlci1maXJzdCBuYW1lIG9yZGVyaW5nIGFzIGEgbWFudWFsIHJlZnJlc2guIiwiSGlkZGVuLW5hbWUgZmlsdGVyaW5nIGFuZCB0aGUgcm93IGNhcHMgc3RpbGwgYXBwbHkgYWZ0ZXIgYW4gYXV0b21hdGljIHVwZGF0ZS4iLCJBIGJ1cnN0IG9mIGV4dGVybmFsIGNoYW5nZXMgaW4gdGhlIHNhbWUgZm9sZGVyIHJlc3VsdHMgaW4gYSBzaW5nbGUgcmUtcmVhZCBvZiB0aGF0IGZvbGRlclx1MDAyN3MgbGV2ZWwuIl0sInJhdGlvbmFsZSI6IlRoZSBhc3Npc3RhbnQgZXhwbGFpbmVkIHRoYXQgcmUtcmVhZGluZyBvbmx5IHRoZSBjaGFuZ2VkIGZvbGRlclx1MDAyN3MgbGV2ZWwgdGhyb3VnaCB0aGUgc2FtZSBsaXN0aW5nIGNhbGwga2VlcHMgc29ydGluZywgaGlkZGVuLW5hbWUgZmlsdGVyaW5nIGFuZCByb3cgY2FwcyBpZGVudGljYWwgdG8gdGhlIGV4aXN0aW5nIGV4cGxvcmVyLiIsImRlcml2ZWRGcm9tIjoiUjEiLCJlZGdlQ2FzZXMiOlsiU2V2ZXJhbCBmaWxlcyBjcmVhdGVkIG9yIHJlbmFtZWQgaW4gcXVpY2sgc3VjY2Vzc2lvbiB3aXRoaW4gb25lIHdhdGNoZWQgZm9sZGVyIGFsbCBhcHBlYXIgYWZ0ZXIgdGhlIGJ1cnN0IHNldHRsZXMuIiwiQW4gZXh0ZXJuYWwgY2hhbmdlIHRvIGEgZmlsZSB3aG9zZSBuYW1lIGlzIGV4Y2x1ZGVkIGJ5IHRoZSBTaG93IGhpZGRlbiBmaWxlcyBzZXR0aW5nIGRvZXMgbm90IG1ha2UgaXQgYXBwZWFyIHdoZW4gaGlkZGVuIGZpbGVzIGFyZSBvZmYuIl0sInBpdGZhbGxzIjpbIkFuIGF1dG9tYXRpYyB1cGRhdGUgbXVzdCBub3QgY2hhbmdlIHRoZSBleHBsb3Jlclx1MDAyN3Mgc29ydCBvcmRlciwgaGlkZGVuLW5hbWUgZmlsdGVyaW5nIG9yIHJvdyBjYXBzIGNvbXBhcmVkIHdpdGggYSBtYW51YWwgcmVmcmVzaC4iLCJVbmNoYW5nZWQgaXRlbXMgbXVzdCBub3QgYmUgZHJvcHBlZCBvciBkdXBsaWNhdGVkIHdoZW4gb25seSBvbmUgZm9sZGVyXHUwMDI3cyBsZXZlbCBpcyByZS1yZWFkLiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI0IiwidGV4dCI6IlRoZSBleGlzdGluZyBSZWZyZXNoIGFjdGlvbiwgdGhlIFNob3cgaGlkZGVuIGZpbGVzIHRvZ2dsZSwgYW5kIHRoZSBhcHBcdTAwMjdzIG93biBjcmVhdGUsIHJlbmFtZSwgZGVsZXRlIGFuZCBtb3ZlIGFjdGlvbnMga2VlcCB3b3JraW5nIGFzIGJlZm9yZSBhbmQgYWdyZWUgd2l0aCB0aGUgYXV0b21hdGljYWxseSB1cGRhdGVkIGxpc3RpbmcuIiwiYWNjZXB0YW5jZSI6WyJDbGlja2luZyBSZWZyZXNoIHN0aWxsIHJlbG9hZHMgdGhlIGV4cGFuZGVkIGZvbGRlcnMgYW5kIHRoZSByb290IGFuZCBzaG93cyB0aGUgY3VycmVudCBvbi1kaXNrIGNvbnRlbnRzLiIsIlRvZ2dsaW5nIFNob3cgaGlkZGVuIGZpbGVzIHN0aWxsIHJlZnJlc2hlcyB0aGUgbGlzdGluZyBhbmQgdGhlIHJlc3VsdCBtYXRjaGVzIHdoYXQgYW4gYXV0b21hdGljIHVwZGF0ZSB3b3VsZCBzaG93LiIsIkZpbGVzIG9yIGZvbGRlcnMgY3JlYXRlZCwgcmVuYW1lZCwgZGVsZXRlZCBvciBtb3ZlZCBieSB0aGUgYXBwIGFwcGVhciBjb3JyZWN0bHkgaW4gdGhlIGF1dG9tYXRpY2FsbHkgdXBkYXRlZCB0cmVlLiJdLCJyYXRpb25hbGUiOiJUaGUgYXNzaXN0YW50IHN0YXRlZCB0aGF0IHRoZSBleGlzdGluZyBSZWZyZXNoIGl0ZW0gYW5kIHRoZSBhcHBcdTAwMjdzIG93biBmaWxlIG9wZXJhdGlvbnMga2VlcCB3b3JraW5nIGFzIHRoZXkgZG8gbm93LiIsImRlcml2ZWRGcm9tIjoiUjEiLCJlZGdlQ2FzZXMiOlsiQW4gb3BlcmF0aW9uIHBlcmZvcm1lZCBpbnNpZGUgdGhlIGFwcCB3aGlsZSBhbiBleHRlcm5hbCBjaGFuZ2UgaXMgYXJyaXZpbmcgZG9lcyBub3QgbGVhdmUgYSBzdGFsZSBvciBkdXBsaWNhdGVkIGVudHJ5IGluIHRoZSB0cmVlLiJdLCJwaXRmYWxscyI6WyJBdXRvbWF0aWMgdXBkYXRlcyBtdXN0IG5vdCBicmVhayBvciBvdmVycmlkZSB0aGUgbWFudWFsIFJlZnJlc2ggYW5kIFNob3cgaGlkZGVuIGZpbGVzIGJlaGF2aW91ci4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119XSwicXVlc3Rpb25zIjpbXSwiY292ZXJhZ2UiOlt7InRvcGljIjoidXNlcnMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IldobyB1c2VzIHRoZSBGaWxlcyBleHBsb3JlciBhbmQgd2hldGhlciBhbnkgcm9sZXMgb3IgcmVzdHJpY3Rpb25zIGFwcGx5IHdhcyBub3QgZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJkYXRhIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiVGhlIGNoYW5nZSBhZGRzIG5vIHN0b3JlZCBhcHBsaWNhdGlvbiBkYXRhOyB0aGUgZXhwbG9yZXIgY29udGludWVzIHRvIGRpc3BsYXkgdGhlIGxvY2FsIGZpbGVzeXN0ZW0uIn0seyJ0b3BpYyI6InBlcm1pc3Npb25zIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiTm8gcmVjb3JkLWxldmVsIHBlcm1pc3Npb25zIGFyZSBpbnRyb2R1Y2VkOyB0aGUgdXNlclx1MDAyN3MgYWNjZXNzIHRvIGZpbGVzIHN0YXlzIGdvdmVybmVkIGJ5IHRoZSBvcGVyYXRpbmcgc3lzdGVtLiJ9LHsidG9waWMiOiJ2YWxpZGF0aW9uIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiTm8gbmV3IHVzZXIgaW5wdXQgaXMgaW50cm9kdWNlZCBieSByZWZsZWN0aW5nIGV4dGVybmFsIGZpbGVzeXN0ZW0gY2hhbmdlcy4ifSx7InRvcGljIjoic3RhdGVzIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJMb2FkaW5nLCBlbXB0eSBhbmQgZXJyb3IgYmVoYXZpb3VyIHdoaWxlIGV4dGVybmFsIGNoYW5nZXMgYXJyaXZlIG9yIHdoaWxlIGEgd2F0Y2hlZCBmb2xkZXIgY2Fubm90IGJlIHJlYWQgd2FzIG5vdCBkaXNjdXNzZWQuIn0seyJ0b3BpYyI6ImR1cGxpY2F0ZXMiLCJzdGF0dXMiOiJhc3N1bWVkIiwibm90ZSI6IlNob3J0IGJ1cnN0cyBvZiBmaWxlc3lzdGVtIGV2ZW50cyBhcmUgY29hbGVzY2VkIGludG8gb25lIHJlLXJlYWQgb2YgdGhlIGFmZmVjdGVkIGZvbGRlciwgYXMgdGhlIGFzc2lzdGFudCBwcm9wb3NlZCBhbmQgdGhlIGRldmVsb3BlciBhY2NlcHRlZCBieSBjaG9vc2luZyBsaXZlIHdhdGNoaW5nLiJ9LHsidG9waWMiOiJ2b2x1bWUiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IkV4cGVjdGVkIGZvbGRlciBzaXplcyBhbmQgdXBkYXRlIHBlcmZvcm1hbmNlIHdlcmUgbm90IGRpc2N1c3NlZDsgb25seSBzaG9ydCBidXJzdHMgaW4gb25lIGZvbGRlciB3ZXJlIGFkZHJlc3NlZCBieSBjb2FsZXNjaW5nLiJ9LHsidG9waWMiOiJkZWxldGlvbiIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiRXh0ZXJuYWwgZGVsZXRpb25zIGFyZSBpbiBzY29wZSwgaW5jbHVkaW5nIGFuIGV4cGFuZGVkIGZvbGRlciBkZWxldGVkIG9yIHJlbmFtZWQgZXh0ZXJuYWxseSBiZWluZyByZW1vdmVkIHdpdGggaXRzIGNhY2hlZCBzdWJ0cmVlLCBidXQgd2hldGhlciB0aGUgZXhwbG9yZXIgaXRzZWxmIGRlbGV0ZXMgaXRlbXMgYW5kIGhvdyB3YXMgbm90IGRpc2N1c3NlZC4ifSx7InRvcGljIjoicHJpdmFjeSIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6IlRoZSBjaGFuZ2UgY29sbGVjdHMgYW5kIHN0b3JlcyBubyBuZXcgcGVyc29uYWwgZGF0YS4ifSx7InRvcGljIjoicXVhbGl0eSIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiVGhlIGRldmVsb3BlciBjaG9zZSBsaXZlIHVwZGF0ZXMsIGJ1dCB1cGRhdGUgbGF0ZW5jeSwgcmVzb3VyY2UgdXNlIGFuZCByZWxpYWJpbGl0eSBleHBlY3RhdGlvbnMgd2VyZSBub3QgZGVjaWRlZC4ifV0sImFzc3VtcHRpb25zIjpbXSwicm9sZXMiOlsiQXBwIHVzZXIgYnJvd3NpbmcgZmlsZXMgYW5kIGZvbGRlcnMgaW4gdGhlIEZpbGVzIGV4cGxvcmVyIl0sIm91dE9mU2NvcGUiOlsiVXBkYXRpbmcgb3BlbiBlZGl0b3IgdGFicyB3aGVuIGEgZmlsZSBpcyBkZWxldGVkIG9yIGNoYW5nZWQgZXh0ZXJuYWxseSJdLCJub25GdW5jdGlvbmFsIjpbXSwicmlza3MiOlsiVGhlIGFzc2lzdGFudFx1MDAyN3MgZGlhZ25vc2lzIGNvbWVzIGZyb20gcmVhZGluZyB0aGUgY29kZSBiZWNhdXNlIHRoZSBhcHAgd2FzIG5vdCBydW4sIGFuZCB0aGUgZGV2ZWxvcGVyIGhhcyBub3QgdGVzdGVkIGZpbGVzLCBkZWxldGlvbnMgb3IgcmVuYW1lczsgdGhlIHJlcG9ydGVkIGJlaGF2aW91ciBoYXMgbm90IHlldCBiZWVuIHJlcHJvZHVjZWQuIiwiTm8gZGVjaXNpb24gaGFzIGJlZW4gbWFkZSBvbiB0aGUgYWNjZXB0YWJsZSBkZWxheSBiZWZvcmUgYW4gZXh0ZXJuYWwgY2hhbmdlIGFwcGVhcnMuIiwiTGl2ZSB3YXRjaGluZyBkZXBlbmRzIG9uIGZpbGVzeXN0ZW0gY2hhbmdlIG5vdGlmaWNhdGlvbnMsIHdoaWNoIG1heSBtaXNzIG9yIGNvYWxlc2NlIGV2ZW50cyB1bmRlciBzb21lIGNvbmRpdGlvbnM7IHRoZSBhc3Npc3RhbnQgbm90ZWQgV2luZG93cyBSZWFkRGlyZWN0b3J5Q2hhbmdlc1cgc3VwcG9ydCB3b3VsZCBiZSB1c2VkLCBidXQgbm8gdGVzdHMgd2VyZSBydW4uIl0sInRlbnNpb25zIjpbXSwiZ2xvc3NhcnkiOlsiRmlsZXMgZXhwbG9yZXI6IHRoZSBhcHAgdmlldyB0aGF0IGxpc3RzIGZvbGRlcnMgYW5kIGZpbGVzIGluIHRoZSBsb2NhbCBmaWxlc3lzdGVtLiIsIkV4dGVybmFsIGNoYW5nZTogYSBmaWxlIG9yIGZvbGRlciBjcmVhdGVkLCBkZWxldGVkIG9yIHJlbmFtZWQgYnkgYW5vdGhlciBhcHAgb3IgcHJvY2VzcyBvbiBkaXNrLCBvdXRzaWRlIHRoZSBhcHAuIiwiV2F0Y2hlZCBmb2xkZXI6IGEgZm9sZGVyIGN1cnJlbnRseSBzaG93biBpbiB0aGUgZXhwbG9yZXIgXHUyMDE0IHRoZSByb290IG9yIGFuIGV4cGFuZGVkIGZvbGRlciBcdTIwMTQgd2hvc2UgY2hhbmdlcyB1cGRhdGUgdGhlIHRyZWUgYXV0b21hdGljYWxseS4iXX0=--\u003E\r\n\r\nThese parts are already built and committed on this branch (use them, do not rebuild them):\r\n- Revision 1: R1 to R4 (commit a6cab0d)\r\n\r\nThis revision builds exactly these requirements (R5 to R8):\r\n- R5: If an expanded folder is deleted or renamed externally, the explorer removes that folder or its old-name row from the tree, drops its cached level and all cached descendant levels, and stops watching the removed path. The parent\u0027s refreshed listing shows the deletion or the new name. An externally renamed folder returns as a fresh collapsed row at its new path, not with the old expansion or stale children.\r\n- R6: Filesystem change detection runs in the Rust core, which watches shown folders using operating-system filesystem change notifications (with the developer-requested notify dependency) and emits a change notice for the affected folder to the main window. The window reacts by re-reading that level through the existing explorer listing API and does not poll on a timer. Change notices carry only the affected folder path and change kind needed to trigger the re-read, never file contents, and are not delivered to browser child webviews.\r\n- R7: The core watchers and any debounce timers are reconfigured as the set of shown folders changes, and are stopped and released when a folder stops being shown or when the Files explorer or its window closes. After a folder, explorer, or window is gone, no queued notice, timer, or in-flight listing may update the tree or keep a watcher or timer alive. Watcher state is not persisted across app restarts: reopening the explorer reads current on-disk contents and watches the then-shown folders.\r\n- R8: Automatic updates preserve the explorer\u0027s loading, empty, locked, truncated, and error states and never let an older read overwrite a newer one. While an automatic re-read runs, rows already shown in that folder remain visible until the replacement listing arrives; an empty folder shows the existing empty message; an unreadable folder shows the existing locked message; and the change appears within 1 second after activity in that folder settles. If watching is unavailable, the explorer remains usable and manual Refresh still shows current contents.",
   "packId": "tauri-desktop-app",
   "status": "running",
-  "currentStage": "define",
+  "currentStage": "prove",
   "stages": {
-    "define": "pending",
-    "design": "pending",
-    "build": "pending",
-    "challenge": "pending",
-    "prove": "pending"
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "running"
   },
   "defineRound": 1,
   "designRound": 1,
-  "buildRound": 1,
-  "slicesDone": 0,
-  "sliceReports": [],
-  "revisionsUsed": 0,
+  "buildRound": 5,
+  "sliceHash": "CAAD0CEC3E15712B",
+  "slicesDone": 2,
+  "sliceReports": [
+    {
+      "summary": "Revision 2 hardened the live-watch pipeline: FolderWatcher now cancels pending debounce timers synchronously when reconfigure removes a folder from the desired set, ignores raw events for folders no longer desired before the worker unwatches them, and skips removed folders when emitting due notices. useExplorer discards an older in-flight child or root listing when a newer notice is already pending, ignores notices/re-reads after unmount, and never re-lists a path under a folder reported gone in the same batch. useExplorerWatch ignores notices after unmount and clears its shown-folder set. WatchSetRegistry now sends one watch request at a time and recomputes the latest union after it settles so superseded intermediate sets produce no extra requests and the newest set (including the empty release set after a pending or failed send) always reaches the core last. Added focused tests for all of these in the in-scope test files; all explorer tests, the full Rust suite, lint, build, fmt check and clippy pass (the only full-JS-suite failure is the pre-existing out-of-scope App.version.test expecting 3.5.0 on a 4.0.0 repo).",
+      "tests": [
+        {
+          "name": "r7_a1_reconfigure_cancels_a_pending_timer_and_ignores_raw_events_before_unwatch_finishes",
+          "file": "src-tauri/tests/explorer_watch.rs",
+          "requirements": [
+            "R7",
+            "A1"
+          ]
+        },
+        {
+          "name": "R8/R7 an older in-flight level reply is discarded when a newer notice is already pending",
+          "file": "src/features/explorer/useExplorer.test.tsx",
+          "requirements": [
+            "R8",
+            "R7"
+          ]
+        },
+        {
+          "name": "R8 an older in-flight root reply is discarded when a newer notice is already pending",
+          "file": "src/features/explorer/useExplorer.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R5/R8 a change under a folder reported gone in the same batch is never re-listed",
+          "file": "src/features/explorer/useExplorer.test.tsx",
+          "requirements": [
+            "R5",
+            "R8"
+          ]
+        },
+        {
+          "name": "R7 a notice or re-read after unmount starts no listing",
+          "file": "src/features/explorer/useExplorer.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 a notice delivered after unmount is ignored by the watch bridge",
+          "file": "src/features/explorer/useExplorerWatch.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "A1 sends one watch set at a time and only the newest superseded set after the in-flight send settles",
+          "file": "src/features/explorer/watchRegistry.test.ts",
+          "requirements": [
+            "A1"
+          ]
+        },
+        {
+          "name": "A1/R7 releasing the last panel while a send is pending always sends the empty set last",
+          "file": "src/features/explorer/watchRegistry.test.ts",
+          "requirements": [
+            "A1",
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 releasing after a failed in-flight send still sends the empty set",
+          "file": "src/features/explorer/watchRegistry.test.ts",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r6_change_notice_carries_only_folder_path_and_gone_flag",
+          "file": "src-tauri/tests/explorer_watch.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_r9_explorer_notices_target_only_the_main_webview",
+          "file": "src-tauri/tests/explorer_watch.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_r9_watch_dependency_and_adapter_are_where_the_design_puts_them",
+          "file": "src-tauri/tests/explorer_watch.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r5_r6_removed_watched_folder_is_reported_gone",
+          "file": "src-tauri/tests/explorer_watch.rs",
+          "requirements": [
+            "R5",
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 repeated notices for one folder never start overlapping reloads",
+          "file": "src/features/explorer/useExplorerWatch.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6 idle explorers issue no listing requests on a timer",
+          "file": "src/features/explorer/useExplorerWatch.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6/R8 a failing or missing watcher API leaves listing and manual Refresh usable",
+          "file": "src/features/explorer/useExplorerWatch.test.tsx",
+          "requirements": [
+            "R6",
+            "R8"
+          ]
+        },
+        {
+          "name": "R6 a failed or missing watch request is ignored and later union changes are still sent",
+          "file": "src/features/explorer/watchRegistry.test.ts",
+          "requirements": [
+            "R6",
+            "R8"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Completed revision 2 (R5-R8) slice 2 by verifying and keeping the existing watcher lifecycle, superseded-read discard, gone-subtree filtering, unmount guards and serialized/coalesced watch-set registry, then adding ExplorerPanel tests proving an external rename returns a fresh collapsed row without stale expansion/watch and that an automatic re-read keeps shown rows visible until the replacement listing arrives. Verified lint, build, clippy, Rust tests and targeted Vitest suites; the only full-suite Vitest failure is the pre-existing out-of-scope App.version.test.tsx expecting 3.5.0 against the 4.0.0 version triple.",
+      "tests": [
+        {
+          "name": "A1 sends one watch set at a time and only the newest superseded set after the in-flight send settles",
+          "file": "src/features/explorer/watchRegistry.test.ts",
+          "requirements": [
+            "A1"
+          ]
+        },
+        {
+          "name": "A1/R7 releasing the last panel while a send is pending always sends the empty set last",
+          "file": "src/features/explorer/watchRegistry.test.ts",
+          "requirements": [
+            "A1",
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 releasing after a failed in-flight send still sends the empty set",
+          "file": "src/features/explorer/watchRegistry.test.ts",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7 releasing every panel returns the core watch set to empty and repeats safely",
+          "file": "src/features/explorer/watchRegistry.test.ts",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R6 a failed or missing watch request is ignored and later union changes are still sent",
+          "file": "src/features/explorer/watchRegistry.test.ts",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R8: a locked or truncated automatic listing keeps expanded children and their cached levels",
+          "file": "src/features/explorer/useExplorer.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R8/R7 an older in-flight level reply is discarded when a newer notice is already pending",
+          "file": "src/features/explorer/useExplorer.test.tsx",
+          "requirements": [
+            "R8",
+            "R7"
+          ]
+        },
+        {
+          "name": "R8 an older in-flight root reply is discarded when a newer notice is already pending",
+          "file": "src/features/explorer/useExplorer.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R5/R8 a change under a folder reported gone in the same batch is never re-listed",
+          "file": "src/features/explorer/useExplorer.test.tsx",
+          "requirements": [
+            "R5",
+            "R8"
+          ]
+        },
+        {
+          "name": "R7 a notice or re-read after unmount starts no listing",
+          "file": "src/features/explorer/useExplorer.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R5 an external delete of a deep expanded folder drops its subtree, its rows and its watch",
+          "file": "src/features/explorer/useExplorerWatch.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 a case-only external rename leaves one fresh collapsed row and drops the old expansion",
+          "file": "src/features/explorer/useExplorerWatch.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 a gone root keeps its configured path and shows the locked state on the next read",
+          "file": "src/features/explorer/useExplorerWatch.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R8 an automatic re-read that becomes empty or unreadable shows that state without disturbing siblings",
+          "file": "src/features/explorer/useExplorerWatch.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R4/R8 a manual Refresh during an automatic read is not overwritten by the older reply",
+          "file": "src/features/explorer/useExplorerWatch.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "A2/R8 an automatic level re-read keeps its previous rows until the replacement arrives",
+          "file": "src/features/explorer/useExplorerWatch.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R6/R8 a failing or missing watcher API leaves listing and manual Refresh usable",
+          "file": "src/features/explorer/useExplorerWatch.test.tsx",
+          "requirements": [
+            "R6",
+            "R8"
+          ]
+        },
+        {
+          "name": "R7 unmounting releases the listener and watchers and ignores a pending reply",
+          "file": "src/features/explorer/useExplorerWatch.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R2/R7 resource lifecycle: 100 expanded folders collapse to root-only and root switches, drive list and close release watches and timers",
+          "file": "src/features/explorer/useExplorerWatch.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R3/R8 a window batch of 1000 changes in one folder causes exactly one re-read of that folder",
+          "file": "src/features/explorer/useExplorerWatch.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R7 a notice delivered after unmount is ignored by the watch bridge",
+          "file": "src/features/explorer/useExplorerWatch.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a1_reconfigure_cancels_a_pending_timer_and_ignores_raw_events_before_unwatch_finishes",
+          "file": "src-tauri/tests/explorer_watch.rs",
+          "requirements": [
+            "R7",
+            "A1"
+          ]
+        },
+        {
+          "name": "r2_r7_pending_event_for_removed_folder_is_discarded",
+          "file": "src-tauri/tests/explorer_watch.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_dropping_watcher_releases_watches_and_stops_worker_quickly",
+          "file": "src-tauri/tests/explorer_watch.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r8_r9_watcher_start_failure_degrades_without_retry_loop",
+          "file": "src-tauri/tests/explorer_watch.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r5_r6_removed_watched_folder_is_reported_gone",
+          "file": "src-tauri/tests/explorer_watch.rs",
+          "requirements": [
+            "R5",
+            "R6"
+          ]
+        },
+        {
+          "name": "r8_continuous_burst_across_debounce_interval_emits_one_batch_after_pause",
+          "file": "src-tauri/tests/explorer_watch.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r2_r7_real_reconfigure_and_empty_set_release_removed_watches",
+          "file": "src-tauri/tests/explorer_watch.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "a1_reconfigure_replaces_previous_set_without_duplicate_watchers",
+          "file": "src-tauri/tests/explorer_watch.rs",
+          "requirements": [
+            "A1"
+          ]
+        },
+        {
+          "name": "a1_refused_folder_is_skipped_and_retried_only_on_next_reconfigure",
+          "file": "src-tauri/tests/explorer_watch.rs",
+          "requirements": [
+            "A1"
+          ]
+        },
+        {
+          "name": "r3_r8_real_change_after_activity_appears_within_one_second",
+          "file": "src-tauri/tests/explorer_watch.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R8 an automatic re-read shows the empty and locked states without stale rows or disturbing siblings",
+          "file": "src/features/explorer/ExplorerPanel.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R2/R5 an external delete drops an expanded folder and its nested rows and stops watching it",
+          "file": "src/features/explorer/ExplorerPanel.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5 an external rename removes the old expanded row and shows the new name as a fresh collapsed row",
+          "file": "src/features/explorer/ExplorerPanel.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R8 an automatic re-read keeps the rows already shown until the replacement listing arrives",
+          "file": "src/features/explorer/ExplorerPanel.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R5 a gone root keeps its configured path and shows the locked state",
+          "file": "src/features/explorer/ExplorerPanel.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        }
+      ],
+      "kickbacks": []
+    }
+  ],
+  "revisionsUsed": 4,
   "requirementKickbacks": 0,
   "planReviewRounds": 0,
   "planConflictHashes": [],
   "sizeApproved": false,
   "lastPlanConflicts": [],
-  "planRounds": [],
-  "planCheck": "notChecked",
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2026-12-18T13:13:44.4330136+00:00",
+      "outcome": "consistent",
+      "conflicts": [],
+      "resolution": ""
+    }
+  ],
+  "planCheck": "consistent",
   "planWaivedRules": [],
   "setAsideRequirements": [],
   "reusedChecks": {},
@@ -44,16 +470,52 @@
   "specialistsDone": [],
   "specialistCallbacks": 0,
   "specialistHashes": {},
-  "ran": [],
-  "accepted": {},
-  "extraRounds": 0,
-  "queueIds": [],
-  "itemShift": 0,
-  "passStamps": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r1-add1.json",
+    "design/architect": "artifacts/02-design/architect-r1.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r1.json",
+    "design/arbiter": "artifacts/02-design/arbiter-r1.json",
+    "build/developer": "artifacts/03-build/developer-r5.json",
+    "challenge/security": "artifacts/04-challenge/security-r5.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r1.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r5.json"
+  },
+  "extraRounds": 4,
+  "queueIds": [
+    "SEC-1",
+    "QA-1",
+    "QA-2",
+    "CHK-tauri-rust-format"
+  ],
+  "focusFindingId": "QA-2",
+  "itemShift": 3,
+  "passStamps": {
+    "src-tauri/src/features/explorer/watch.rs": "17723:639331995238399191",
+    "src-tauri/tests/explorer_watch.rs": "35437:639332007846151347",
+    "src/features/explorer/ExplorerPanel.test.tsx": "52559:639331979290737969",
+    "src/features/explorer/useExplorer.test.tsx": "27274:639331968223360365",
+    "src/features/explorer/useExplorer.ts": "23773:639331967134502254",
+    "src/features/explorer/useExplorerWatch.test.tsx": "35453:639332003378713455",
+    "src/features/explorer/useExplorerWatch.ts": "4053:639331967220855603",
+    "src/features/explorer/watchRegistry.test.ts": "5870:639331967981578158",
+    "src/features/explorer/watchRegistry.ts": "3353:639331967339493607"
+  },
   "scopeRestored": [],
+  "configStamp": "639329179509371823",
   "scopePush": false,
   "acceptCut": false,
-  "hostStamps": {},
+  "hostStamps": {
+    "QA-1": "33519:639331968306705230",
+    "QA-2": "17595:639331796258678352",
+    "SEC-1": "17201:639331966950824142"
+  },
   "verifying": [],
   "settled": 0,
   "confirmedSettles": 0,
@@ -67,31 +529,592 @@
   "scopedFiles": 0,
   "provedChecks": [],
   "buildRanSincePass": false,
-  "fixFiles": {},
+  "fixFiles": {
+    "SEC-1": [
+      "src-tauri/tests/explorer_watch.rs"
+    ],
+    "CHK-tauri-rust-format": [
+      "src-tauri/tests/explorer_watch.rs"
+    ],
+    "QA-1": [
+      "src/features/explorer/useExplorerWatch.test.tsx"
+    ],
+    "QA-2": [
+      "src-tauri/tests/explorer_watch.rs"
+    ]
+  },
   "acceptedByYou": [],
-  "appAcceptsLoaded": false,
+  "appAcceptsLoaded": true,
   "claimedBuilt": [],
   "confirmedBuilt": 0,
   "builtWrong": 0,
-  "canaryPasses": 0,
+  "canaryPasses": 2,
   "parked": [],
-  "reviewPasses": 0,
-  "costUsd": 0,
+  "reviewPasses": 4,
+  "costUsd": 0.265974882,
   "budgetUsd": 10,
-  "agentCalls": 0,
-  "modelCalls": {},
+  "agentCalls": 17,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 17
+  },
   "startedAt": "2026-12-18T13:05:13.7133839+00:00",
-  "updatedAt": "2026-12-18T13:05:13.7216694+00:00",
-  "findings": [],
-  "lastChecks": [],
-  "checkPassedOn": {},
-  "checkFailedOn": {},
+  "updatedAt": "2026-12-18T14:46:33.1458548+00:00",
+  "findings": [
+    {
+      "id": "CHK-tauri-web-tests",
+      "source": "check:tauri-web-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Window: tests, with coverage\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\n    }\r\n  }\r\n}\r\n\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E can be set per terminal and are saved trimmed\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 3.5.0\r\nAssertionError: expected \u00274.0.0\u0027 to be \u00273.5.0\u0027 // Object.is equality\r\n\r\nExpected: \u00223.5.0\u0022\r\nReceived: \u00224.0.0\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00223.5.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "blocking",
+      "description": "The R5 edge case for an external rename moving an item from one watched folder into another is not covered by a test naming R5. Add an R5-named test that moves an item between two shown watched folders and asserts the source parent loses the row while the destination parent gains it.",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "line": 500,
+      "evidence": "The only tests exercising an external item move out of one watched folder into another are titled \u0022R4 a change notice naming a source and destination folder reloads both watched levels\u0022 (src/features/explorer/useExplorerWatch.test.tsx:500) and \u0022R4 moving between two watched folders and a watcher notice update both levels with no duplicate\u0022 (src/features/explorer/ExplorerPanel.test.tsx:976). No test named R5 covers the R5 edge case \u0022If an external rename moves an item out of one watched folder into another, the source parent loses the row and the destination parent updates if it is shown\u0022; the developer build report contains no R5 test for it either.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 4,
+      "note": "src/features/explorer/useExplorerWatch.test.tsx:533 adds \u0027R5 an external move between two shown watched folders drops the row from the source parent and adds it to the destination parent\u0027 covering an external move between two shown watched folders, asserting source loses the row, destination gains it, and both stay expanded/watched. Ran the test and it passed.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-2",
+      "source": "qa",
+      "cites": "R6",
+      "severity": "blocking",
+      "description": "R6 acceptance criterion 5 (the explorer module documentation no longer says the module is unwatched and accurately describes the watched scope and lifecycle) has no test at all. Add a source-level assertion in src-tauri/tests/explorer_watch.rs that reads src-tauri/src/features/explorer/mod.rs and checks the documentation describes the watched scope and lifecycle and no longer claims the module is unwatched.",
+      "file": "src-tauri/src/features/explorer/mod.rs",
+      "line": 1,
+      "evidence": "The module docs in src-tauri/src/features/explorer/mod.rs:1-9 were rewritten to describe live watching and lifecycle, but no test anywhere in src-tauri/tests or src inspects those docs or asserts the module no longer says it is unwatched (grep for mod.rs/unwatched/module documentation finds only src-tauri/tests/explorer_watch.rs:260,264,419 about unwatched folders). No R6-named test would fail if the module documentation reverted to the old unwatched wording.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 5,
+      "note": "src-tauri/tests/explorer_watch.rs:1018 adds r6_module_docs_describe_watched_scope_and_lifecycle, which reads src-tauri/src/features/explorer/mod.rs via include_str! and asserts the module docs no longer say \u0027unwatched\u0027 or \u0027not watched\u0027 and describe the watched scope (root and folders currently shown), coalesced change notices to the main window, watcher/timer release when folders stop being shown or the window closes, and re-reading through the existing listing path. Ran \u0060cargo test --manifest-path src-tauri/Cargo.toml --test explorer_watch r6_module_docs_describe_watched_scope_and_lifecycle\u0060; it passed (1 passed, 0 failed). Reverting mod.rs to the old unwatched wording would fail the test.",
+      "repeats": 0
+    },
+    {
+      "id": "SEC-1",
+      "source": "security",
+      "cites": "USR-003",
+      "severity": "blocking",
+      "description": "The window-facing explorer_watch command accepts an unbounded list of folders and registers one OS filesystem watch plus state entry per folder, so a corrupted/compromised main webview or a pathological list can exhaust OS watch handles, memory and CPU on low-spec machines (denial of service). A generous upper bound on the number of watched folders is needed while keeping the normal shown-folder behaviour.",
+      "file": "src-tauri/src/features/explorer/watch.rs",
+      "line": 141,
+      "evidence": "validate_watch_paths caps only each path\u0027s length (MAX_PATH_CHARS) and explicitly has \u0022no count cap\u0022 (comment line 140; loop lines 144-173); explorer_watch accepts an unbounded Vec\u003CString\u003E (src-tauri/src/features/explorer/watch_commands.rs:12-15); reconfigure stores every deduplicated path in state.desired/state.desired_keys (watch.rs:232-245) and apply_set creates one OS watcher registration via notify for every entry (watch.rs:450-469), growing desired/watched/pending maps without bound. Nothing limits the number of folders, the size of the requested list, or the total work on the worker thread.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 3,
+      "note": "validate_watch_paths now rejects any request with more than MAX_WATCHED_FOLDERS (1024) entries before the watcher/state is touched (src-tauri/src/features/explorer/watch.rs:29, 147-152), bounding OS watcher handles, desired/watched/pending maps and worker time; tests a1_large_shown_folder_set_within_cap_watches_every_folder and a1_too_many_folders_is_refused_and_keeps_current_watches in src-tauri/tests/explorer_watch.rs:221-262 cover the boundary, oversized and duplicate-flood requests.",
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-rust-format",
+      "source": "check:tauri-rust-format",
+      "cites": "TAU-001",
+      "severity": "blocking",
+      "description": "Automated check \u0027Core: formatting\u0027 failed.",
+      "file": "",
+      "evidence": "Failed twice in a row, so this is not a one-off.\n1 new unformatted file(s):\r\n  src-tauri/tests/explorer_watch.rs (run: cargo fmt)",
+      "status": "fixed",
+      "raisedRound": 2,
+      "fixedRound": 3,
+      "note": "check now passes",
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-rust-tests",
+      "source": "check:tauri-rust-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Core: tests\u0027 is failing.",
+      "file": "",
+      "evidence": "Failed twice in a row, so this is not a one-off.\n\u2026\ntest themes::tests::a_choice_with_no_imports_is_fine ... ok\r\ntest themes::tests::a_damaged_file_starts_fresh_and_is_kept_aside ... ok\r\ntest themes::tests::nonsense_is_refused_and_the_old_file_is_kept ... ok\r\ntest themes::tests::nothing_saved_means_the_defaults ... ok\r\ntest themes::tests::the_chosen_theme_and_imported_themes_survive_a_restart ... ok\r\ntest update::tests::a_download_that_does_not_match_is_discarded_and_nothing_is_kept ... ok\r\ntest runtime::tests::shell_exit_reaps_leftover_children ... ok\r\ntest runtime::tests::empty_command_opens_interactive_shell_that_accepts_input ... ok\r\ntest update::tests::a_release_published_hours_after_the_last_check_is_found_without_a_restart ... ok\r\ntest update::tests::a_valid_manifest_is_accepted_and_the_checksum_normalised ... ok\r\ntest update::tests::a_manifest_changed_after_signing_or_signed_by_someone_else_is_refused ... ok\r\ntest update::tests::auto_checks_are_rate_limited_and_respect_the_setting ... ok\r\ntest update::tests::download_refuses_urls_outside_the_allowed_prefixes_before_any_request ... ok\r\ntest update::tests::an_oversized_manifest_is_refused ... ok\r\ntest update::tests::installers_listed_under_the_old_project_name_are_still_accepted ... ok\r\ntest update::tests::manifests_that_could_lead_somewhere_else_are_refused ... ok\r\ntest themes::tests::there_is_a_limit_on_how_much_can_be_stored ... ok\r\ntest update::tests::a_newer_signed_release_is_found ... ok\r\ntest update::tests::download_verifies_reports_progress_and_leaves_one_clean_file ... ok\r\ntest update::tests::the_cache_holds_the_latest_found_update ... ok\r\ntest update::tests::the_embedded_public_key_is_a_valid_ed25519_key ... ok\r\ntest update::tests::the_installer_runs_silently_closes_the_app_and_asks_to_relaunch ... ok\r\ntest update::tests::the_official_base_and_prefix_point_at_this_projects_releases ... ok\r\ntest update::tests::redirects_are_followed_like_github_release_downloads ... ok\r\ntest update::tests::verify_file_catches_truncation_and_corruption ... ok\r\ntest update::tests::versions_parse_and_compare ... ok\r\ntest runtime::tests::stop_kills_the_whole_tree_and_ends_stopped_not_red ... ok\r\ntest update::tests::signatures_verify_only_for_the_right_key_and_the_exact_bytes ... ok\r\ntest runtime::tests::exit_zero_with_stop_command_is_detached_and_stop_runs_the_command ... ok\r\ntest git::tests::push_sets_upstream_for_a_new_branch_and_the_remote_receives_it ... ok\r\ntest git::tests::fetch_then_pull_brings_a_teammates_commit ... ok\r\ntest runtime::tests::the_terminal_shell_overrides_the_default_and_a_missing_shell_fails_clearly ... ok\r\ntest runtime::tests::git_bash_runs_commands_in_the_project_folder_with_real_exit_codes ... ok\r\ntest runtime::tests::t4_unknown_command_is_nonzero_and_error_visible ... ok\r\ntest update::tests::missing_and_unreachable_servers_give_plain_messages ... ok\r\ntest git::tests::pull_never_merges_when_branches_diverged_and_changes_nothing ... ok\r\ntest git::tests::push_is_rejected_when_behind_with_a_helpful_message_and_never_forces ... ok\r\ntest git::tests::sync_on_a_branch_without_upstream_just_pushes_it ... ok\r\ntest git::tests::sync_stops_at_the_pull_when_diverged ... ok\r\ntest git::tests::sync_pulls_then_pushes ... ok\r\n\r\nfailures:\r\n\r\n---- engine::tests::up_with_wait_times_out_and_names_who_is_not_ready stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_times_out_and_names_who_is_not_ready\u0027 (23168) panicked at src\\engine.rs:1405:18:\r\ncalled \u0060Option::unwrap()\u0060 on a \u0060None\u0060 value\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    engine::tests::up_with_wait_times_out_and_names_who_is_not_ready\r\n\r\ntest result: FAILED. 296 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 65.11s\r\n\r\n\n   Compiling tinkerdeck v4.0.0 (D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri)\r\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 32.72s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ed2cc6dae445cc1a\\out\\tinkerdeck_lib-ed2cc6dae445cc1a.exe)\r\nerror: test failed, to rerun pass \u0060--lib\u0060",
+      "status": "advisory",
+      "raisedRound": 5,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.4576628,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1544598,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1157908,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.120994,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.1055774,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0848388,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.2085656,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 2.3512886,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 4.0.0 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 19.5948295,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@4.0.0 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.8626351,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 143.3544829,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E can be set per terminal and are saved trimmed\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 2 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.explorer.test.tsx \u003E the ten Files explorers in the whole window (R12) \u003E R12: an eleventh expand evicts the least recently used, which re-reads only when re-expanded and never changes a file\r\nError: Test timed out in 20000ms.\r\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \u0022testTimeout\u0022.\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/2]\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 3.5.0\r\nAssertionError: expected \u00274.0.0\u0027 to be \u00273.5.0\u0027 // Object.is equality\r\n\r\nExpected: \u00223.5.0\u0022\r\nReceived: \u00224.0.0\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00223.5.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[2/2]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 35.4581461,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\ndist/assets/vbscript-BuJXcnF6.js               5.82 kB \u2502 gzip:   2.57 kB\r\ndist/assets/mirc-CjQqDB4T.js                   5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/cobol-CWcv1MsR.js                  6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/WorkspaceBrowser-BF_bWv7n.js       6.20 kB \u2502 gzip:   2.51 kB\r\ndist/assets/scheme-C41bIUwD.js                 6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js                 6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js                 6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                    6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js                6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                   7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js                  7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/CommandPalette-BTnT5LWH.js         7.47 kB \u2502 gzip:   2.86 kB\r\ndist/assets/powershell-CFHJl5sT.js             7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                   7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js                7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js                 8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js                8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-P4DYjZb8.js                  8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                    9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                   9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-DeQ3U2Fe.js              10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/clojure-BMjYHr_A.js               10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js                   11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-C1lTfidm.js                  12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-Bjpn3w5e.js                  14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-Ckd9MwKR.js                  16.34 kB \u2502 gzip:   7.46 kB\r\ndist/assets/javascript-qCveANmP.js            17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/SettingsDialog-COEk9oZ3.js        18.70 kB \u2502 gzip:   5.78 kB\r\ndist/assets/dist-BLRZ9_K6.js                  20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-BeUyMyZp.js                  22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js                 22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-y7Y-wcfZ.js                  23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js                25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-tXkLrBlp.js                 26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/GitTab-CaI9k_3R.js                27.08 kB \u2502 gzip:   8.56 kB\r\ndist/assets/css-BnMrqG3P.js                   27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-CMhf1T7v.js                  28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-Bm49kuT_.js                  28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-DgfJwfcY.js                  30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js             31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-Du1s2Uct.js                  32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-iETHabj0.js                 36.58 kB \u2502 gzip:  12.60 kB\r\ndist/assets/sql-D0XecflT.js                   37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-BWNwyfh4.js                  45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-DuM_oUHM.js                  45.17 kB \u2502 gzip:  19.19 kB\r\ndist/assets/dist-D9kZBGcx.js                  50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js            55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-BpJBxwRC.js                  83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-igs1QcDc.js                  87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-D_Ibbbz8.js                  98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-D7T1syO7.js                 103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-B4nfPww4.js          398.90 kB \u2502 gzip: 128.82 kB\r\ndist/assets/index-6vEJFQlB.js              1,044.53 kB \u2502 gzip: 311.00 kB\r\n\u2713 built in 16.04s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 6.1911633,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 2.1717569,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.84s",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 151.6225485,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\n    }\r\n  }\r\n}\r\n\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E can be set per terminal and are saved trimmed\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 3.5.0\r\nAssertionError: expected \u00274.0.0\u0027 to be \u00273.5.0\u0027 // Object.is equality\r\n\r\nExpected: \u00223.5.0\u0022\r\nReceived: \u00224.0.0\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00223.5.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 132.8910287,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failed twice in a row, so this is not a one-off.\n\u2026\ntest themes::tests::a_choice_with_no_imports_is_fine ... ok\r\ntest themes::tests::a_damaged_file_starts_fresh_and_is_kept_aside ... ok\r\ntest themes::tests::nonsense_is_refused_and_the_old_file_is_kept ... ok\r\ntest themes::tests::nothing_saved_means_the_defaults ... ok\r\ntest themes::tests::the_chosen_theme_and_imported_themes_survive_a_restart ... ok\r\ntest update::tests::a_download_that_does_not_match_is_discarded_and_nothing_is_kept ... ok\r\ntest runtime::tests::shell_exit_reaps_leftover_children ... ok\r\ntest runtime::tests::empty_command_opens_interactive_shell_that_accepts_input ... ok\r\ntest update::tests::a_release_published_hours_after_the_last_check_is_found_without_a_restart ... ok\r\ntest update::tests::a_valid_manifest_is_accepted_and_the_checksum_normalised ... ok\r\ntest update::tests::a_manifest_changed_after_signing_or_signed_by_someone_else_is_refused ... ok\r\ntest update::tests::auto_checks_are_rate_limited_and_respect_the_setting ... ok\r\ntest update::tests::download_refuses_urls_outside_the_allowed_prefixes_before_any_request ... ok\r\ntest update::tests::an_oversized_manifest_is_refused ... ok\r\ntest update::tests::installers_listed_under_the_old_project_name_are_still_accepted ... ok\r\ntest update::tests::manifests_that_could_lead_somewhere_else_are_refused ... ok\r\ntest themes::tests::there_is_a_limit_on_how_much_can_be_stored ... ok\r\ntest update::tests::a_newer_signed_release_is_found ... ok\r\ntest update::tests::download_verifies_reports_progress_and_leaves_one_clean_file ... ok\r\ntest update::tests::the_cache_holds_the_latest_found_update ... ok\r\ntest update::tests::the_embedded_public_key_is_a_valid_ed25519_key ... ok\r\ntest update::tests::the_installer_runs_silently_closes_the_app_and_asks_to_relaunch ... ok\r\ntest update::tests::the_official_base_and_prefix_point_at_this_projects_releases ... ok\r\ntest update::tests::redirects_are_followed_like_github_release_downloads ... ok\r\ntest update::tests::verify_file_catches_truncation_and_corruption ... ok\r\ntest update::tests::versions_parse_and_compare ... ok\r\ntest runtime::tests::stop_kills_the_whole_tree_and_ends_stopped_not_red ... ok\r\ntest update::tests::signatures_verify_only_for_the_right_key_and_the_exact_bytes ... ok\r\ntest runtime::tests::exit_zero_with_stop_command_is_detached_and_stop_runs_the_command ... ok\r\ntest git::tests::push_sets_upstream_for_a_new_branch_and_the_remote_receives_it ... ok\r\ntest git::tests::fetch_then_pull_brings_a_teammates_commit ... ok\r\ntest runtime::tests::the_terminal_shell_overrides_the_default_and_a_missing_shell_fails_clearly ... ok\r\ntest runtime::tests::git_bash_runs_commands_in_the_project_folder_with_real_exit_codes ... ok\r\ntest runtime::tests::t4_unknown_command_is_nonzero_and_error_visible ... ok\r\ntest update::tests::missing_and_unreachable_servers_give_plain_messages ... ok\r\ntest git::tests::pull_never_merges_when_branches_diverged_and_changes_nothing ... ok\r\ntest git::tests::push_is_rejected_when_behind_with_a_helpful_message_and_never_forces ... ok\r\ntest git::tests::sync_on_a_branch_without_upstream_just_pushes_it ... ok\r\ntest git::tests::sync_stops_at_the_pull_when_diverged ... ok\r\ntest git::tests::sync_pulls_then_pushes ... ok\r\n\r\nfailures:\r\n\r\n---- engine::tests::up_with_wait_times_out_and_names_who_is_not_ready stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_times_out_and_names_who_is_not_ready\u0027 (23168) panicked at src\\engine.rs:1405:18:\r\ncalled \u0060Option::unwrap()\u0060 on a \u0060None\u0060 value\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    engine::tests::up_with_wait_times_out_and_names_who_is_not_ready\r\n\r\ntest result: FAILED. 296 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 65.11s\r\n\r\n\n   Compiling tinkerdeck v4.0.0 (D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri)\r\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 32.72s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ed2cc6dae445cc1a\\out\\tinkerdeck_lib-ed2cc6dae445cc1a.exe)\r\nerror: test failed, to rerun pass \u0060--lib\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "fullGreenHash": "E0D6C25160D00BC1AF876163F05DD34D0C370194E9A2E02140C755CF5464989C",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.5871161,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1531503,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1343018,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1053435,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.1015748,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.094125,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.193086,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2026-12-18 12:56.\nVersion 4.0.0 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2026-12-18 12:56.\n\u003E tinkerdeck@4.0.0 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2026-12-18 12:56.\nNo unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-18 13:04.\n src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 3.5.0\r\nAssertionError: expected \u00274.0.0\u0027 to be \u00273.5.0\u0027 // Object.is equality\r\n\r\nExpected: \u00223.5.0\u0022\r\nReceived: \u00224.0.0\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00223.5.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-18 13:04.\n\u2502 gzip:   2.51 kB\r\ndist/assets/scheme-C41bIUwD.js                 6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js                 6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js                 6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                    6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js                6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                   7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js                  7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/CommandPalette-B_R23poG.js         7.47 kB \u2502 gzip:   2.86 kB\r\ndist/assets/powershell-CFHJl5sT.js             7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                   7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js                7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js                 8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js                8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-d0YxrPGv.js                  8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                    9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                   9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-DaokMBcA.js              10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/clojure-BMjYHr_A.js               10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js                   11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-COHujEwW.js                  12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-eppy5jWb.js                  14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-DAwblWJx.js                  16.34 kB \u2502 gzip:   7.46 kB\r\ndist/assets/javascript-qCveANmP.js            17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/SettingsDialog-B0atGKzs.js        18.70 kB \u2502 gzip:   5.78 kB\r\ndist/assets/dist-o-Q5Wh0d.js                  20.98 kB \u2502 gzip:   9.37 kB\r\ndist/assets/dist-EnDg32B1.js                  22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js                 22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-CjXJleoc.js                  23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js                25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-Bop7cnjC.js                 26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/GitTab-0WP8sM7Y.js                27.08 kB \u2502 gzip:   8.56 kB\r\ndist/assets/css-BnMrqG3P.js                   27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-DAWcoWIS.js                  28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-CKcHFEdr.js                  28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-DUSHDDQ1.js                  30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js             31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-CXvDSYPm.js                  32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-CLTCmmUm.js                 36.58 kB \u2502 gzip:  12.60 kB\r\ndist/assets/sql-D0XecflT.js                   37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-CUzbss9v.js                  45.12 kB \u2502 gzip:  15.63 kB\r\ndist/assets/dist-DDBEsCAG.js                  45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/dist-D_AvzRk4.js                  50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js            55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-Bk2r0G9O.js                  83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-DHrr7C9k.js                  87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-R7INy_0R.js                  98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-4uFHnFMj.js                 103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-Dgo2EYiB.js          398.90 kB \u2502 gzip: 128.83 kB\r\ndist/assets/index-BGXPbqwJ.js              1,044.16 kB \u2502 gzip: 310.91 kB\r\n\u2713 built in 16.22s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-18 12:56.\nNo clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-18 12:56.\nFinished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.58s",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Failing on the code as it was before this change.\nrunning 298 tests\r\ntest ansi::tests::tail_keeps_the_end_and_reports_cuts ... ok\r\ntest ansi::tests::crlf_lines_and_backspace ... ok\r\ntest ansi::tests::trailing_spaces_are_trimmed_and_tabs_kept ... ok\r\ntest ansi::tests::plain_text_passes_through ... ok\r\ntest ansi::tests::utf8_and_split_sequences_survive ... ok\r\ntest ansi::tests::colours_and_cursor_codes_are_removed ... ok\r\ntest brief::tests::errors_only_keeps_error_looking_lines_with_a_line_of_context ... ok\r\ntest ansi::tests::carriage_return_progress_bars_collapse_to_the_last_state ... ok\r\ntest brief::tests::grep_keeps_matching_lines_with_context_and_separators ... ok\r\ntest ansi::tests::osc_titles_are_removed_with_bel_or_st ... ok\r\ntest ansi::tests::terminal_reset_forgets_earlier_output ... ok\r\ntest commands::tests::r9_the_window_receives_the_workspace_list_under_the_workspaces_key ... ok\r\ntest brief::tests::brief_caps_the_number_of_failures_it_lists ... ok\r\ntest brief::tests::a_nonzero_exit_with_a_green_summary_is_not_hidden ... ok\r\ntest config::tests::favourite_and_touch_reject_unknown_workspaces_and_respect_the_lock ... ok\r\ntest brief::tests::no_options_returns_the_text_unchanged_and_filters_combine ... ok\r\ntest brief::tests::brief_is_tiny_compared_to_the_raw_output ... ok\r\ntest config::tests::missing_file_starts_empty_and_unlocked ... ok\r\ntest config::tests::a3_saving_the_selection_leaves_a_saved_commit_message_model_and_other_fields_intact ... ok\r\ntest config::tests::invalid_json_without_bak_starts_empty_locked_and_untouched ... ok\r\ntest config::tests::favourite_and_touch_update_only_that_workspace_and_persist ... ok\r\ntest config::tests::newer_version_is_refused_forever ... ok\r\ntest config::tests::invalid_workspaces_are_rejected_and_file_untouched ... ok\r\ntest config::tests::missing_theme_in_file_loads_as_dark ... ok\r\ntest config::tests::r10_a_long_model_is_length_capped_and_saving_respects_the_lock ... ok\r\ntest brief::tests::vitest_failures_are_named_with_their_message ... ok\r\ntest brief::tests::unrecognised_output_returns_none_rather_than_guessing ... ok\r\ntest config::tests::r10_a_blank_choice_clears_the_model_and_writes_no_model_key ... ok\r\ntest config::tests::invalid_json_with_valid_bak_loads_bak_but_stays_locked ... ok\r\ntest config::tests::r7_the_saved_file_messages_say_workspaces_and_never_apps ... ok\r\ntest config::tests::a2_a_file_written_before_this_feature_still_loads_and_saves_the_model ... ok\r\ntest config::tests::r5_a_blank_tool_and_model_clear_them_and_write_no_keys ... ok\r\ntest config::tests::r9_a_version_2_file_loads_without_migrating_again_and_round_trips ... ok\r\ntest config::tests::r9_a_version_1_file_without_an_apps_key_loads_with_no_workspaces_and_saves_v2 ... ok\r\ntest config::tests::r9_a_failed_save_leaves_the_existing_configuration_untouched ... ok\r\ntest brief::tests::without_a_known_runner_failures_show_error_lines_and_successes_the_tail ... ok\r\ntest config::tests::r9_a_version_1_file_migrates_every_workspace_and_saves_version_2_with_a_bak ... ok\r\ntest config::tests::r9_a_version_3_file_is_refused_as_too_new_with_the_newer_version_message ... ok\r\ntest brief::tests::compiler_errors_become_file_line_message ... ok\r\ntest config::tests::acknowledge_keeps_corrupt_copy_and_protects_good_bak ... ok\r\ntest config::tests::unknown_theme_in_file_loads_as_dark ... ok\r\ntest config::tests::r5_the_tool_and_model_are_saved_together_and_survive_a_reload ... ok\r\ntest detect::tests::missing_root_gives_empty_results ... ok\r\ntest config::tests::update_settings_respect_the_lock ... ok\r\ntest detect::tests::docker_compose_gets_a_stop_command ... ok\r\ntest config::tests::touching_a_workspace_only_moves_forward_in_time ... ok\r\ntest config::tests::save_then_load_round_trips ... ok\r\ntest config::tests::second_save_keeps_previous_version_as_bak_and_leaves_no_tmp ... ok\r\ntest detect::tests::node_scripts_dev_first_and_package_manager_from_lock_file ... ok\r\ntest detect::tests::dotnet_library_is_not_suggested ... ok\r\ntest detect::tests::dotnet_web_project_suggests_watch_run ... ok\r\ntest editor::tests::bom_and_utf16_and_latin1_round_trip_byte_for_byte ... ok\r\ntest config::tests::r10_saving_a_model_persists_it_without_touching_other_fields_or_the_version ... ok\r\ntest detect::tests::broken_package_json_is_ignored_not_fatal ... ok\r\ntest brief::tests::jest_dotnet_cargo_pytest_go_are_recognised ... ok\r\ntest editor::tests::explorer_launches_name_their_files_after_edit ... ok\r\ntest config::tests::update_settings_persist_without_touching_anything_else ... ok\r\ntest detect::tests::detect_respects_depth_limit ... ok\r\ntest editor::tests::a_damaged_index_starts_empty_and_is_kept_aside ... ok\r\ntest editor::tests::binary_and_huge_files_are_refused_in_plain_words ... ok\r\ntest editor::tests::preview_bytes_only_for_previewable_files_and_within_the_cap ... ok\r\ntest editor::tests::a_clean_editor_reads_the_file_fresh_each_time ... ok\r\ntest detect::tests::rust_go_python_are_recognised ... ok\r\ntest detect::tests::npm_start_has_no_run ... ok\r\ntest editor::tests::opening_the_same_file_twice_gives_the_same_editor ... ok\r\ntest detect::tests::detect_workspace_finds_the_qonsol_layout_and_skips_noise ... ok\r\ntest config::tests::setters_do_not_clobber_other_fields ... ok\r\ntest editor::tests::utf8_with_lf_or_crlf_keeps_its_line_endings ... ok\r\ntest editor::tests::which_files_are_preview_only ... ok\r\ntest editor::tests::save_as_gives_an_untitled_document_its_file_and_name ... ok\r\ntest editor::tests::opening_a_binned_file_brings_it_back_and_discard_removes_it_for_good ... ok\r\ntest editor::tests::using_an_editor_resets_its_seven_days ... ok\r\ntest detect::tests::subfolders_are_relative_sorted_and_skip_noise ... ok\r\ntest editor::tests::images_and_pdfs_open_as_preview_only_without_being_read_as_text ... ok\r\ntest editor::tests::untitled_documents_are_kept_too ... ok\r\ntest editor::tests::the_bin_is_forgotten_after_thirty_days_and_its_files_deleted ... ok\r\ntest detect::tests::vite_and_aspnet_get_a_ready_pattern_and_others_do_not ... ok\r\ntest editor::tests::editors_idle_for_seven_days_move_to_the_bin_with_their_text ... ok\r\ntest editor::tests::closing_a_clean_editor_forgets_it_but_a_dirty_one_goes_to_the_bin ... ok\r\ntest editor::tests::text_files_go_through_open_any_exactly_as_before ... ok\r\ntest editor::tests::unsaved_typing_survives_a_restart ... ok\r\ntest editor::tests::save_writes_the_file_clears_the_snapshot_and_keeps_encoding_and_eol ... ok\r\ntest engine::tests::app_add_detects_the_project_saves_it_and_is_idempotent ... ok\r\ntest engine::tests::ping_reports_the_version ... ok\r\ntest brief::tests::dedupe_collapses_lines_that_differ_only_in_numbers ... ok\r\ntest engine::tests::shells_lists_what_is_installed ... ok\r\ntest engine::tests::state_strings_are_stable_and_short ... ok\r\ntest engine::tests::a_console_can_use_another_shell_by_name ... ok\r\ntest engine::tests::status_is_compact_and_reflects_state ... ok\r\ntest engine::tests::terminals_resolve_by_name_prefix_and_list_choices_on_a_miss ... ok\r\ntest engine::tests::quit_calls_the_hook_after_replying ... ok\r\ntest engine::tests::unknown_methods_and_missing_params_are_clear_errors ... ok\r\ntest engine::tests::r7_engine_methods_and_parameters_say_workspace ... ok\r\ntest engine::tests::app_up_without_wait_is_unchanged ... ok\r\ntest engine::tests::app_up_starts_everything_in_order_and_down_stops_it_all ... ok\r\ntest engine::tests::run_kills_the_whole_tree_on_timeout_and_reports_it ... ok\r\ntest engine::tests::start_wait_and_logs_give_clean_text_and_an_incremental_cursor ... ok\r\ntest engine::tests::update_apply_needs_an_explicit_yes_then_downloads_verifies_and_hands_over ... ok\r\ntest engine::tests::update_apply_when_already_current_says_so ... ok\r\ntest engine::tests::update_check_finds_a_signed_newer_release_and_reports_none_when_current ... ok\r\ntest engine::tests::update_check_refuses_a_tampered_manifest_and_remembers_when_it_looked ... ok\r\ntest engine::tests::run_output_is_capped_so_a_model_never_pays_for_a_flood ... ok\r\ntest engine::tests::workspaces_resolve_by_id_name_or_unique_prefix_with_helpful_misses ... ok\r\ntest features::explorer::walk_commands::tests::sec2_cancels_stay_bounded_and_are_honoured_before_begin ... ok\r\ntest features::shell_integration::tests::r6_bash_interactive_console_gets_osc_133_env_hooks ... ok\r\ntest features::shell_integration::tests::r6_cmd_and_commands_are_not_changed ... ok\r\ntest features::shell_integration::tests::r6_powershell_interactive_console_gets_osc_633 ... ok\r\ntest gallery::tests::a_bad_name_never_reaches_the_network ... ok\r\ntest gallery::tests::a_byte_order_mark_in_the_manifest_is_fine ... ok\r\ntest engine::tests::a_failing_command_waits_to_ok_false_with_its_exit_code ... ok\r\ntest gallery::tests::a_download_that_does_not_match_its_checksum_is_refused ... ok\r\ntest gallery::tests::a_package_without_themes_or_without_a_manifest_is_refused_plainly ... ok\r\ntest gallery::tests::a_verified_download_gives_its_themes ... ok\r\ntest gallery::tests::a_vsix_yields_its_themes_and_the_theme_files_beside_them ... ok\r\ntest gallery::tests::a_local_extension_is_read_from_disk_but_only_inside_the_known_folders ... ok\r\ntest gallery::tests::live_registry_search_download_and_read ... ignored\r\ntest gallery::tests::only_plain_publisher_and_extension_names_are_accepted ... ok\r\ntest gallery::tests::only_the_registry_over_https_is_ever_contacted ... ok\r\ntest gallery::tests::search_results_become_entries ... ok\r\ntest gallery::tests::searching_goes_through_the_same_checked_path ... ok\r\ntest gallery::tests::the_places_themes_are_installed_cover_vs_code_and_its_relatives ... ok\r\ntest gallery::tests::the_search_asks_for_themes_and_escapes_what_was_typed ... ok\r\ntest gallery::tests::theme_paths_that_climb_out_of_the_package_are_dropped ... ok\r\ntest gallery::tests::installed_extensions_with_themes_are_listed_and_the_rest_ignored ... ok\r\ntest engine::tests::logs_can_grep_filter_errors_dedupe_and_summarise_on_the_server ... ok\r\ntest engine::tests::status_with_since_answers_unchanged_until_something_changes ... ok\r\ntest git::tests::authentication_failures_point_to_the_console ... ok\r\ntest engine::tests::a_terminal_that_has_printed_nothing_has_no_tail_in_the_not_ready_report ... ok\r\ntest engine::tests::up_with_wait_returns_when_every_terminal_is_ready ... ok\r\ntest engine::tests::up_with_wait_honours_a_local_ready_url_and_never_calls_other_hosts ... ok\r\ntest engine::tests::the_console_takes_input_through_send ... ok\r\ntest engine::tests::up_with_wait_times_out_and_names_who_is_not_ready ... FAILED\r\ntest engine::tests::run_uses_the_project_folder_a_subfolder_and_other_shells ... ok\r\ntest git::tests::a_plain_folder_is_not_a_repository ... ok\r\ntest engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails ... FAILED\r\ntest engine::tests::wait_for_a_pattern_detects_readiness_without_the_process_ending ... ok\r\ntest engine::tests::run_brief_turns_a_failing_test_run_into_counts_and_the_failures_only ... ok\r\ntest engine::tests::run_returns_exit_code_and_output_without_a_terminal ... ok\r\ntest engine::tests::wait_reports_timeout_and_ended_before_match ... ok\r\ntest git::tests::commit_files_rejects_non_hex_ids ... ok\r\ntest git::tests::clean_repository_reports_branch_head_and_not_dirty ... ok\r\ntest git::tests::dangerous_or_invalid_branch_names_are_rejected_before_git_runs ... ok\r\ntest git::tests::commit_needs_a_message_and_files_and_a_repository ... ok\r\ntest git::tests::only_one_writing_operation_per_repository ... ok\r\ntest git::tests::parse_status_handles_headers_and_conflicts ... ok\r\ntest git::tests::branches_lists_local_sorted_and_marks_current ... ok\r\ntest git::tests::detached_head_shows_the_short_hash ... ok\r\ntest engine::tests::git_methods_work_through_the_engine has been running for over 60 seconds\r\ntest git::tests::a_failing_pre_commit_hook_is_reported_with_its_output_and_nothing_is_committed ... ok\r\ntest git::tests::commit_message_keeps_quotes_unicode_and_multiple_lines ... ok\r\ntest git::tests::changes_list_modified_untracked_deleted_and_staged ... ok\r\ntest git::tests::ahead_behind_and_remote_only_branches_with_a_real_remote has been running for over 60 seconds\r\ntest git::tests::commit_handles_deleted_and_space_and_unicode_paths has been running for over 60 seconds\r\ntest git::tests::commit_ignores_other_already_staged_files ... ok\r\ntest git::tests::commit_handles_deleted_and_space_and_unicode_paths ... ok\r\ntest git::tests::commit_only_the_selected_files_and_keep_the_rest_changed ... ok\r\ntest git::tests::ahead_behind_and_remote_only_branches_with_a_real_remote ... ok\r\ntest git::tests::repository_without_commits_is_handled ... ok\r\ntest engine::tests::git_methods_work_through_the_engine ... ok\r\ntest git::tests::log_is_newest_first_with_parents_refs_and_subjects ... ok\r\ntest git::tests::network_operations_explain_missing_remote_upstream_and_branch ... ok\r\ntest git::tests::renames_are_one_entry_with_the_new_path ... ok\r\ntest git::tests::log_includes_other_branches_and_respects_the_limit ... ok\r\ntest ipc::tests::engine_errors_come_back_as_ok_false_not_a_dropped_connection ... ok\r\ntest ipc::tests::it_only_listens_on_loopback_and_cleanup_removes_the_file ... ok\r\ntest ipc::tests::requests_need_the_token_and_a_method_and_valid_json ... ok\r\ntest ipc::tests::the_server_publishes_its_endpoint_and_serves_several_requests_on_one_connection ... ok\r\ntest ipc::tests::two_servers_get_different_ports_and_tokens ... ok\r\ntest git::tests::merge_commits_list_their_files_once_per_parent_without_failing ... ok\r\ntest git::tests::push_prefers_origin_when_there_are_several_remotes ... ok\r\ntest git::tests::switching_to_a_missing_branch_returns_gits_message ... ok\r\ntest git::tests::untracked_files_are_listed_individually_inside_folders ... ok\r\ntest git::tests::switch_is_refused_by_git_when_local_changes_would_be_lost_and_nothing_is_lost ... ok\r\ntest git::tests::switching_branches_works_and_updates_the_pill ... ok\r\ntest legacy::tests::a_fresh_install_with_no_old_data_does_nothing ... ok\r\ntest legacy::tests::editor_files_are_carried_over_even_when_there_are_no_saved_apps ... ok\r\ntest legacy::tests::finds_the_old_folder_next_to_the_new_one ... ok\r\ntest legacy::tests::nothing_is_overwritten_once_the_new_folder_has_its_own_workspaces ... ok\r\ntest legacy::tests::running_it_twice_is_harmless ... ok\r\ntest git::tests::works_from_a_subfolder_of_the_repository ... ok\r\ntest legacy::tests::saved_apps_backup_and_editor_store_are_copied_under_the_new_names ... ok\r\ntest model::tests::console_defs_carry_their_number_and_shell ... ok\r\ntest model::tests::console_ids_round_trip_and_never_collide_with_uuid_terminal_ids ... ok\r\ntest model::tests::default_config_is_dark_powershell_empty ... ok\r\ntest legacy::tests::the_old_folder_is_left_exactly_as_it_was ... ok\r\ntest model::tests::missing_fields_get_defaults ... ok\r\ntest model::tests::favourite_and_last_opened_are_optional_additive_fields ... ok\r\ntest model::tests::normalize_fixes_unknown_theme_shell_and_stale_last_running ... ok\r\ntest model::tests::r10_a_fourth_console_id_segment_carries_the_start_folder ... ok\r\ntest model::tests::r10_a_file_written_before_the_feature_loads_with_no_commit_message_model ... ok\r\ntest model::tests::r10_the_model_is_saved_under_hakiri_commit_message_model_and_only_when_chosen ... ok\r\ntest model::tests::r11_executable_defaults_true_and_a_saved_terminal_without_it_loads_true ... ok\r\ntest model::tests::r5_a_file_written_before_the_tool_existed_loads_with_no_tool ... ok\r\ntest model::tests::r5_the_tool_is_saved_beside_the_model_under_hakiri_commit_message_and_only_when_chosen ... ok\r\ntest model::tests::r9_a_version_1_file_without_an_apps_key_loads_with_no_workspaces ... ok\r\ntest model::tests::unknown_terminal_shells_fall_back_to_the_default_and_known_ones_stay ... ok\r\ntest model::tests::r9_workspaces_serialize_under_the_workspaces_key_and_v1_apps_still_reads ... ok\r\ntest model::tests::update_settings_default_to_checking_and_are_additive ... ok\r\ntest model::tests::validate_accepts_good_apps ... ok\r\ntest model::tests::validate_rejects_bad_env_names ... ok\r\ntest model::tests::validate_rejects_duplicate_ids_but_allows_duplicate_names ... ok\r\ntest model::tests::validate_rejects_empty_and_long_names ... ok\r\ntest model::tests::window_title_carries_the_version_and_the_build_version_is_semver ... ok\r\ntest paths::tests::dot_means_root ... ok\r\ntest paths::tests::absolute_cwd_wins_over_root ... ok\r\ntest paths::tests::forward_slashes_are_normalised ... ok\r\ntest paths::tests::message_names_the_folder ... ok\r\ntest paths::tests::quotes_and_spaces_are_trimmed ... ok\r\ntest paths::tests::relative_is_joined_to_root_not_launcher_folder ... ok\r\ntest ready::tests::only_loopback_urls_are_allowed ... ok\r\ntest ready::tests::output_matching_is_a_case_insensitive_substring ... ok\r\ntest ring::tests::attach_replays_ring_then_streams_without_loss_or_duplication ... ok\r\ntest ring::tests::bus_streams_nothing_until_attached ... ok\r\ntest ring::tests::clear_empties_ring_and_pending ... ok\r\ntest ring::tests::keeps_everything_under_cap ... ok\r\ntest ring::tests::overflow_cuts_forward_to_next_newline ... ok\r\ntest ring::tests::overflow_without_newline_does_not_split_utf8 ... ok\r\ntest ring::tests::pending_is_capped_oldest_dropped ... ok\r\ntest ring::tests::reattach_replays_full_history_again ... ok\r\ntest ring::tests::since_reports_truncation_when_the_cursor_fell_out_of_the_ring ... ok\r\ntest ring::tests::since_returns_only_new_bytes_and_a_monotonic_cursor ... ok\r\ntest ring::tests::the_cursor_survives_a_clear_so_a_restarted_terminal_is_detected ... ok\r\ntest job::tests::job_also_reaps_leftovers_after_the_shell_exited_by_itself ... ok\r\ntest job::tests::closing_the_outer_launcher_job_kills_terminals_inside_nested_jobs ... ok\r\ntest job::tests::dropping_a_kill_on_close_job_kills_its_members ... ok\r\ntest runtime::tests::crlf_converts_lone_newlines_only ... ok\r\ntest ready::tests::a_local_server_that_answers_is_ready_even_with_a_404_but_a_500_or_nothing_is_not ... ok\r\ntest job::tests::is_alive_is_false_for_a_dead_pid ... ok\r\ntest runtime::tests::a_console_shell_that_exits_ends_in_exited_so_the_ui_can_guard_it ... ok\r\ntest job::tests::terminating_the_job_kills_parent_and_grandchild ... ok\r\ntest runtime::tests::attach_replays_history_then_streams_via_the_sink ... ok\r\ntest runtime::tests::cmd_runs_a_command_and_reports_its_exit_code ... ok\r\ntest job::tests::taskkill_fallback_kills_the_tree ... ok\r\ntest runtime::tests::empty_command_opens_interactive_shell_that_accepts_input ... ok\r\ntest runtime::tests::exit_zero_with_stop_command_is_detached_and_stop_runs_the_command ... ok\r\ntest runtime::tests::t3_exit_code_is_reported ... ok\r\ntest runtime::tests::shell_exit_reaps_leftover_children ... ok\r\ntest runtime::tests::t5_missing_folder_fails_to_start_naming_the_folder ... ok\r\ntest runtime::tests::unknown_terminal_ids_return_errors_not_panics ... ok\r\ntest runtime::tests::wrap_command_keeps_the_user_text_first_and_reports_exit_codes ... ok\r\ntest shells::tests::an_empty_command_is_an_interactive_shell_for_every_shell ... ok\r\ntest shells::tests::cmd_passes_the_command_after_slash_c ... ok\r\ntest shells::tests::git_bash_is_never_the_wsl_launcher ... ok\r\ntest shells::tests::git_bash_uses_a_login_shell_and_stays_in_the_project_folder ... ok\r\ntest git::tests::plain_push_sends_new_commits ... ok\r\ntest shells::tests::known_ids_are_exactly_the_supported_shells ... ok\r\ntest shells::tests::powershell_runs_the_command_whole_with_the_exit_code_wrapper ... ok\r\ntest shells::tests::resolve_rejects_unknown_ids ... ok\r\ntest shells::tests::unknown_ids_fall_back_to_powershell_rules ... ok\r\ntest shells::tests::this_machine_has_powershell_and_cmd_and_they_are_real_files ... ok\r\ntest state::tests::can_stop_and_up_flags ... ok\r\ntest shells::tests::wsl_changes_directory_with_the_windows_path_and_runs_through_bash ... ok\r\ntest state::tests::exit_zero_with_stop_command_is_detached ... ok\r\ntest state::tests::happy_path_start_run_stop ... ok\r\ntest state::tests::rollup_rules ... ok\r\ntest state::tests::spawn_failure_gives_failed_with_reason ... ok\r\ntest state::tests::start_is_allowed_from_stopped_exited_failed_only ... ok\r\ntest state::tests::stop_from_detached_goes_through_stopping ... ok\r\ntest state::tests::stop_is_ignored_when_not_running ... ok\r\ntest state::tests::exit_codes ... ok\r\ntest state::tests::user_stop_never_ends_red_even_if_process_exits_nonzero ... ok\r\ntest themes::tests::a_choice_with_no_imports_is_fine ... ok\r\ntest themes::tests::nonsense_is_refused_and_the_old_file_is_kept ... ok\r\ntest themes::tests::a_damaged_file_starts_fresh_and_is_kept_aside ... ok\r\ntest themes::tests::nothing_saved_means_the_defaults ... ok\r\ntest runtime::tests::t2_echo_hello_exits_zero_and_shows_output ... ok\r\ntest themes::tests::the_chosen_theme_and_imported_themes_survive_a_restart ... ok\r\ntest update::tests::a_download_that_does_not_match_is_discarded_and_nothing_is_kept ... ok\r\ntest update::tests::a_manifest_changed_after_signing_or_signed_by_someone_else_is_refused ... ok\r\ntest update::tests::a_release_published_hours_after_the_last_check_is_found_without_a_restart ... ok\r\ntest update::tests::a_valid_manifest_is_accepted_and_the_checksum_normalised ... ok\r\ntest update::tests::a_newer_signed_release_is_found ... ok\r\ntest update::tests::auto_checks_are_rate_limited_and_respect_the_setting ... ok\r\ntest update::tests::download_refuses_urls_outside_the_allowed_prefixes_before_any_request ... ok\r\ntest update::tests::an_oversized_manifest_is_refused ... ok\r\ntest update::tests::installers_listed_under_the_old_project_name_are_still_accepted ... ok\r\ntest update::tests::manifests_that_could_lead_somewhere_else_are_refused ... ok\r\ntest themes::tests::there_is_a_limit_on_how_much_can_be_stored ... ok\r\ntest update::tests::redirects_are_followed_like_github_release_downloads ... ok\r\ntest update::tests::download_verifies_reports_progress_and_leaves_one_clean_file ... ok\r\ntest update::tests::the_cache_holds_the_latest_found_update ... ok\r\ntest update::tests::the_embedded_public_key_is_a_valid_ed25519_key ... ok\r\ntest update::tests::the_installer_runs_silently_closes_the_app_and_asks_to_relaunch ... ok\r\ntest update::tests::signatures_verify_only_for_the_right_key_and_the_exact_bytes ... ok\r\ntest update::tests::the_official_base_and_prefix_point_at_this_projects_releases ... ok\r\ntest update::tests::versions_parse_and_compare ... ok\r\ntest update::tests::verify_file_catches_truncation_and_corruption ... ok\r\ntest runtime::tests::git_bash_runs_commands_in_the_project_folder_with_real_exit_codes ... ok\r\ntest runtime::tests::stopping_a_git_bash_terminal_kills_its_whole_tree ... ok\r\ntest runtime::tests::the_terminal_shell_overrides_the_default_and_a_missing_shell_fails_clearly ... ok\r\ntest runtime::tests::stop_kills_the_whole_tree_and_ends_stopped_not_red ... ok\r\ntest git::tests::fetch_then_pull_brings_a_teammates_commit ... ok\r\ntest git::tests::push_sets_upstream_for_a_new_branch_and_the_remote_receives_it ... ok\r\ntest runtime::tests::t4_unknown_command_is_nonzero_and_error_visible ... ok\r\ntest runtime::tests::t7_double_start_runs_one_process ... ok\r\ntest update::tests::missing_and_unreachable_servers_give_plain_messages ... ok\r\ntest git::tests::push_is_rejected_when_behind_with_a_helpful_message_and_never_forces ... ok\r\ntest git::tests::pull_never_merges_when_branches_diverged_and_changes_nothing ... ok\r\ntest git::tests::sync_on_a_branch_without_upstream_just_pushes_it ... ok\r\ntest git::tests::sync_stops_at_the_pull_when_diverged ... ok\r\ntest git::tests::sync_pulls_then_pushes ... ok\r\n\r\nfailures:\r\n\r\n---- engine::tests::up_with_wait_times_out_and_names_who_is_not_ready stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_times_out_and_names_who_is_not_ready\u0027 (29908) panicked at src\\engine.rs:1405:18:\r\ncalled \u0060Option::unwrap()\u0060 on a \u0060None\u0060 value\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n---- engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails stdout ----\r\n\r\nthread \u0027engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\u0027 (24480) panicked at src\\engine.rs:1359:9:\r\nmust not wait out the timeout\r\n\r\n\r\nfailures:\r\n    engine::tests::up_with_wait_stops_early_and_explains_when_a_terminal_fails\r\n    engine::tests::up_with_wait_times_out_and_names_who_is_not_ready\r\n\r\ntest result: FAILED. 295 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 99.57s\r\n\r\n\n   Compiling proc-macro2 v1.0.107\r\n   Compiling quote v1.0.47\r\n   Compiling unicode-ident v1.0.27\r\n   Compiling windows-link v0.2.1\r\n   Compiling cfg-if v1.0.5\r\n   Compiling serde_core v1.0.229\r\n   Compiling smallvec v1.16.6\r\n   Compiling siphasher v1.0.4\r\n   Compiling litemap v0.8.3\r\n   Compiling writeable v0.6.4\r\n   Compiling utf_types v1.0.0\r\n   Compiling memchr v2.8.3\r\n   Compiling fastrand v2.5.0\r\n   Compiling icu_normalizer_data v2.4.0\r\n   Compiling stable_deref_trait v1.2.1\r\n   Compiling icu_properties_data v2.4.0\r\n   Compiling itoa v1.0.19\r\n   Compiling log v0.4.35\r\n   Compiling phf_shared v0.13.1\r\n   Compiling utf8_iter v1.1.0\r\n   Compiling thiserror v2.0.21\r\n   Compiling zmij v1.0.23\r\n   Compiling serde v1.0.229\r\n   Compiling parking_lot_core v0.9.12\r\n   Compiling time-core v0.1.9\r\n   Compiling num-conv v0.2.2\r\n   Compiling typeid v1.0.3\r\n   Compiling phf_generator v0.13.1\r\n   Compiling ident_case v1.0.1\r\n   Compiling winnow v1.0.5\r\n   Compiling autocfg v1.5.1\r\n   Compiling powerfmt v0.2.1\r\n   Compiling strsim v0.11.1\r\n   Compiling phf_codegen v0.13.1\r\n   Compiling windows-sys v0.61.2\r\n   Compiling erased-serde v0.4.11\r\n   Compiling toml_writer v1.2.0\u002Bspec-1.1.0\r\n   Compiling aho-corasick v1.1.5\r\n   Compiling toml_parser v1.1.6\u002Bspec-1.1.0\r\n   Compiling hashbrown v0.17.2\r\n   Compiling regex-syntax v0.8.12\r\n   Compiling new_debug_unreachable v1.0.6\r\n   Compiling fnv v1.0.7\r\n   Compiling web-time v1.1.0\r\n   Compiling scopeguard v1.2.0\r\n   Compiling equivalent v1.0.3\r\n   Compiling precomputed-hash v0.1.1\r\n   Compiling alloc-no-stdlib v3.0.0\r\n   Compiling lock_api v0.4.14\r\n   Compiling getrandom v0.4.3\r\n   Compiling serde_json v1.0.154\r\n   Compiling anyhow v1.0.105\r\n   Compiling bytes v1.12.2\r\n   Compiling alloc-stdlib v0.3.0\r\n   Compiling indexmap v2.14.2\r\n   Compiling syn v3.0.10\r\n   Compiling syn v2.0.119\r\n   Compiling string_cache_codegen v0.6.1\r\n   Compiling parking_lot v0.12.5\r\n   Compiling quick-xml v0.42.0\r\n   Compiling base64 v0.23.1\r\n   Compiling dunce v1.0.5\r\n   Compiling http v1.5.0\r\n   Compiling web_atoms v0.2.6\r\n   Compiling string_cache v0.9.0\r\n   Compiling brotli-decompressor v6.3.2\r\n   Compiling percent-encoding v2.3.2\r\n   Compiling dtoa v1.0.11\r\n   Compiling bitflags v2.13.2\r\n   Compiling form_urlencoded v1.2.3\r\n   Compiling tendril v0.5.1\r\n   Compiling indexmap v1.9.3\r\n   Compiling dtoa-short v0.3.5\r\n   Compiling semver v1.0.28\r\n   Compiling toml_datetime v1.1.3\u002Bspec-1.1.0\r\n   Compiling serde_spanned v1.1.3\r\n   Compiling uuid v1.29.3\r\n   Compiling selectors v0.38.0\r\n   Compiling regex-automata v0.4.19\r\n   Compiling ctor v1.0.14\r\n   Compiling toml v1.2.2\u002Bspec-1.1.0\r\n   Compiling camino v1.2.6\r\n   Compiling glob v0.3.4\r\n   Compiling servo_arc v0.4.3\r\n   Compiling bit-vec v0.8.0\r\n   Compiling brotli v9.1.3\r\n   Compiling hashbrown v0.12.3\r\n   Compiling rustc-hash v2.1.3\r\n   Compiling schemars v0.8.22\r\n   Compiling deranged v0.5.9\r\n   Compiling bit-set v0.8.0\r\n   Compiling cfb v0.14.0\r\n   Compiling dyn-clone v1.0.20\r\n   Compiling tauri-utils v2.10.4\r\n   Compiling foldhash v0.2.0\r\n   Compiling version_check v0.9.5\r\n   Compiling windows-strings v0.5.1\r\n   Compiling windows-result v0.4.1\r\n   Compiling shlex v2.0.1\r\n   Compiling winapi-util v0.1.11\r\n   Compiling serde-untagged v0.1.9\r\n   Compiling libc v0.2.191\r\n   Compiling find-msvc-tools v0.1.15\r\n   Compiling serde_derive_internals v0.29.1\r\n   Compiling time v0.3.55\r\n   Compiling same-file v1.0.6\r\n   Compiling infer v0.22.0\r\n   Compiling windows-threading v0.2.1\r\n   Compiling crc32fast v1.5.5\r\n   Compiling adler2 v2.0.1\r\n   Compiling synstructure v0.14.0\r\n   Compiling darling_core v0.24.1\r\n   Compiling walkdir v2.5.1\r\n   Compiling cc v1.11.3\r\n   Compiling regex v1.13.2\r\n   Compiling rand_core v0.10.1\r\n   Compiling heck v0.5.0\r\n   Compiling once_cell v1.21.4\r\n   Compiling simd-adler32 v0.3.10\r\n   Compiling time-macros v0.2.32\r\n   Compiling raw-window-handle v0.6.2\r\n   Compiling typenum v1.20.1\r\n   Compiling option-ext v0.2.0\r\n   Compiling windows-version v0.1.7\r\n   Compiling crossbeam-utils v0.8.23\r\n   Compiling miniz_oxide v0.9.1\r\n   Compiling cookie v0.18.3\r\n   Compiling phf_macros v0.13.1\r\n   Compiling derive_more-impl v2.1.1\r\n   Compiling schemars_derive v0.8.22\r\n   Compiling windows-interface v0.59.3\r\n   Compiling windows-implement v0.60.2\r\n   Compiling cpufeatures v0.3.1\r\n   Compiling zerofrom-derive v0.1.8\r\n   Compiling yoke-derive v0.8.4\r\n   Compiling zerovec-derive v0.11.7\r\n   Compiling displaydoc v0.2.7\r\n   Compiling serde_derive v1.0.229\r\n   Compiling thiserror-impl v2.0.21\r\n   Compiling phf v0.13.1\r\n   Compiling cssparser-macros v0.7.1\r\n   Compiling windows-core v0.62.2\r\n   Compiling hybrid-array v0.4.15\r\n   Compiling derive_more v2.1.1\r\n   Compiling flate2 v1.1.11\r\n   Compiling cssparser v0.37.0\r\n   Compiling block-buffer v0.12.1\r\n   Compiling crypto-common v0.2.2\r\n   Compiling zerofrom v0.1.8\r\n   Compiling darling_macro v0.24.1\r\n   Compiling webview2-com-macros v0.8.1\r\n   Compiling fdeflate v0.3.7\r\n   Compiling markup5ever v0.39.0\r\n   Compiling yoke v0.8.4\r\n   Compiling miniz_oxide v0.8.9\r\n   Compiling windows-numerics v0.3.1\r\n   Compiling darling v0.24.1\r\n   Compiling windows-future v0.3.2\r\n   Compiling windows-collections v0.3.2\r\n   Compiling rustc_version v0.4.1\r\n   Compiling html5ever v0.39.0\r\n   Compiling webview2-com-sys v0.39.1\r\n   Compiling zerovec v0.11.9\r\n   Compiling zerotrie v0.2.5\r\n   Compiling serde_with_macros v3.25.0\r\n   Compiling windows v0.62.2\r\n   Compiling pin-project-lite v0.2.18\r\n   Compiling const-oid v0.10.3\r\n   Compiling png v0.18.1\r\n   Compiling digest v0.11.3\r\n   Compiling dom_query v0.28.0\r\n   Compiling crossbeam-channel v0.5.17\r\n   Compiling tinystr v0.8.5\r\n   Compiling potential_utf v0.1.6\r\n   Compiling serde_with v3.25.0\r\n   Compiling icu_collections v2.4.0\r\n   Compiling cargo-platform v0.1.9\r\n   Compiling jsonptr v0.7.1\r\n   Compiling plist v1.10.4\r\n   Compiling icu_locale_core v2.4.0\r\n   Compiling dpi v0.1.2\r\n   Compiling cargo_metadata v0.19.2\r\n   Compiling json-patch v4.2.0\r\n   Compiling vswhom-sys v0.1.3\r\n   Compiling tracing-attributes v0.1.31\r\n   Compiling tracing-core v0.1.36\r\n   Compiling generic-array v0.14.7\r\n   Compiling tauri-runtime v2.12.4\r\n   Compiling wry v0.57.3\r\n   Compiling zeroize v1.9.2\r\n   Compiling byteorder v1.5.0\r\n   Compiling ico v0.6.0\r\n   Compiling sha2 v0.11.1\r\n   Compiling getrandom v0.3.4\r\n   Compiling muda v0.20.0\r\n   Compiling tauri-runtime-wry v2.12.5\r\n   Compiling unicode-segmentation v1.13.3\r\n   Compiling keyboard-types v0.8.3\r\n   Compiling mio v1.2.5\r\n   Compiling socket2 v0.6.5\r\n   Compiling dirs-sys v0.5.0\r\n   Compiling ring v0.17.14\r\n   Compiling serialize-to-javascript-impl v0.1.2\r\n   Compiling tracing v0.1.44\r\n   Compiling icu_provider v2.4.0\r\n   Compiling dirs v7.0.0\r\n   Compiling rustls-pki-types v1.16.0\r\n   Compiling window-vibrancy v0.8.1\r\n   Compiling softbuffer v0.4.8\r\n   Compiling serialize-to-javascript v0.1.2\r\n   Compiling icu_normalizer v2.4.0\r\n   Compiling icu_properties v2.4.0\r\n   Compiling tokio v1.54.1\r\n   Compiling serde_repr v0.1.21\r\n   Compiling vswhom v0.1.0\r\n   Compiling winreg v0.56.0\r\n   Compiling mime v0.3.18\r\n   Compiling winapi v0.3.9\r\n   Compiling block-buffer v0.10.4\r\n   Compiling crypto-common v0.1.7\r\n   Compiling embed-resource v3.0.12\r\n   Compiling memoffset v0.6.5\r\n   Compiling getrandom v0.2.17\r\n   Compiling windows_x86_64_msvc v0.52.6\r\n   Compiling thiserror v1.0.69\r\n   Compiling subtle v2.6.1\r\n   Compiling untrusted v0.9.0\r\n   Compiling tauri-winres v0.3.7\r\n   Compiling digest v0.10.7\r\n   Compiling cargo_toml v1.0.1\r\n   Compiling curve25519-dalek v4.1.3\r\n   Compiling thiserror-impl v1.0.69\r\n   Compiling serial-core v0.4.0\r\n   Compiling rustls v0.23.46\r\n   Compiling idna_adapter v1.2.2\r\n   Compiling winreg v0.10.1\r\n   Compiling rfd v0.17.2\r\n   Compiling cpufeatures v0.2.17\r\n   Compiling static_vcruntime v3.0.0\r\n   Compiling idna v1.1.0\r\n   Compiling serial-windows v0.4.0\r\n   Compiling webpki-roots v1.0.12\r\n   Compiling chacha20 v0.10.2\r\n   Compiling curve25519-dalek-derive v0.1.1\r\n   Compiling bumpalo v3.20.4\r\n   Compiling zip v2.6.1\r\n   Compiling pin-utils v0.1.1\r\n   Compiling url v2.5.9\r\n   Compiling signature v2.2.0\r\n   Compiling lazy_static v1.5.1\r\n   Compiling notify v9.0.0\r\n   Compiling bitflags v1.3.2\r\n   Compiling nix v0.25.1\r\n   Compiling shared_library v0.1.9\r\n   Compiling ed25519 v2.2.3\r\n   Compiling zopfli v0.8.4\r\n   Compiling rand v0.10.4\r\n   Compiling windows-targets v0.52.6\r\n   Compiling webpki-roots v0.26.11\r\n   Compiling serial v0.4.0\r\n   Compiling urlpattern v0.6.0\r\n   Compiling sha2 v0.10.9\r\n   Compiling notify-types v2.3.1\r\n   Compiling filedescriptor v0.8.3\r\n   Compiling xxhash-rust v0.8.21\r\n   Compiling base64 v0.22.1\r\n   Compiling shell-words v1.1.1\r\n   Compiling downcast-rs v1.2.1\r\n   Compiling windows-sys v0.59.0\r\n   Compiling portable-pty v0.8.1\r\n   Compiling tempfile v3.27.0\r\n   Compiling ed25519-dalek v2.2.0\r\n   Compiling rustls-webpki v0.103.17\r\n   Compiling ureq v2.12.1\r\n   Compiling tauri-plugin v2.7.4\r\n   Compiling tauri-codegen v2.7.6\r\n   Compiling tauri-build v2.7.6\r\n   Compiling tauri v2.12.7\r\n   Compiling tauri-macros v2.7.6\r\n   Compiling tauri-plugin-fs v2.7.1\r\n   Compiling tauri-plugin-dialog v2.8.4\r\n   Compiling tauri-plugin-notification v2.8.1\r\n   Compiling tinkerdeck v4.0.0 (D:\\work\\nyingi\\code\\systems\\lite-commander\\.devteam\\basecheck\\src-tauri)\r\n   Compiling tao v0.37.3\r\n   Compiling tauri-winrt-notification v0.8.1\r\n   Compiling trash v5.4.0\r\n   Compiling notify-rust v4.19.0\r\n   Compiling webview2-com v0.39.1\r\n   Compiling tauri-plugin-single-instance v2.5.5\r\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 3m 23s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ed2cc6dae445cc1a\\out\\tinkerdeck_lib-ed2cc6dae445cc1a.exe)\r\nerror: test failed, to rerun pass \u0060--lib\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "D957F6522431E092581D8D5DAE2A27EC60360406B1B924A204F4214E6134B58C",
+    "tauri-web-typecheck": "22CD124D89622A6526BD57050377DE6122844C73962DE7CC43C9A9B7A4E937CB",
+    "tauri-rust-format": "4622DBF4D029DBA349BAD574E3CC9AEA596F3EE43FCDBA241D8384F4C23C7918",
+    "tauri-web-build": "CDF2893C7ECC05DEFF11782C897F6F9AFCBC90D1820E99C501B3C845109FA63E",
+    "tauri-rust-lints": "F32E4C31AF60F69EDD12CA00A636FABBFD54001EE39A7B91A40C436FB2802A59",
+    "tauri-rust-build": "55AA3DBF9355516EC95DF6CB4454E02ABBB8371F0B766CEC3BC2749768701BFA"
+  },
+  "checkFailedOn": {
+    "tauri-rust-tests": "2A1C74CEB64F840E7735741C4261BF6CAC2CC188EBD26494F983D5805863AADB"
+  },
   "generatedByChecks": [],
   "ignoredPaths": [],
   "acceptedGaps": [],
   "convertedFindings": [],
   "scopeExtensions": [],
-  "rulings": [],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    }
+  ],
   "shortcuts": 0,
   "routeHistory": [],
   "amendments": [],
@@ -101,20 +1124,41 @@
   "skippedFiles": [],
   "skippedWhy": [],
   "blockerRepeats": 0,
+  "additionsJudgedFor": "CAAD0CEC3E15712B",
   "pendingAdditionIds": [],
-  "acceptedAdditions": [],
+  "acceptedAdditions": [
+    {
+      "id": "A1",
+      "title": "Deliver shown-folder watch updates to the core in order and coalesce intermediate sets",
+      "parent": "R7",
+      "why": "Rapid hide/show, panel unmount, root or Show hidden changes can send several watch sets at once; without ordering the core could end up watching a folder that is no longer shown, or stop watching one that is still shown.",
+      "decidedBy": "arbiter",
+      "reason": "A1: It only makes sure the core ends up watching exactly the folders currently shown, which the requirement already asks for, and the user sees nothing different beyond watchers being released reliably."
+    }
+  ],
   "designSeeded": false,
   "preflightAnswered": false,
   "analystQuestions": 0,
-  "analysisClosed": false,
+  "analysisClosed": true,
   "youDecided": 0,
-  "requirementsApproved": false,
-  "seriesProposed": false,
+  "requirementsApproved": true,
+  "seriesProposed": true,
   "seriesDeclined": false,
-  "revisionNumber": 0,
-  "title": "",
-  "subtitle": "",
+  "seriesId": "5e55df2f",
+  "revisionNumber": 2,
+  "title": "If an expanded folder is deleted or renamed externally, the explorer removes\u2026 (and 3 more)",
+  "subtitle": "Revision 2 of 2 \u00B7 part of: Live-watch shown folder levels in the Files explorer and update the tree on external\u2026",
   "seriesBoundaryAnswered": false,
   "signOffRounds": 0,
-  "changedFiles": []
+  "changedFiles": [
+    "src-tauri/src/features/explorer/watch.rs",
+    "src-tauri/tests/explorer_watch.rs",
+    "src/features/explorer/ExplorerPanel.test.tsx",
+    "src/features/explorer/useExplorer.test.tsx",
+    "src/features/explorer/useExplorer.ts",
+    "src/features/explorer/useExplorerWatch.test.tsx",
+    "src/features/explorer/useExplorerWatch.ts",
+    "src/features/explorer/watchRegistry.test.ts",
+    "src/features/explorer/watchRegistry.ts"
+  ]
 }

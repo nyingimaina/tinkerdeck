@@ -1,0 +1,300 @@
+{
+  "summary": "Revision 2 hardened the live-watch pipeline: FolderWatcher now cancels pending debounce timers synchronously when reconfigure removes a folder from the desired set, ignores raw events for folders no longer desired before the worker unwatches them, and skips removed folders when emitting due notices. useExplorer discards an older in-flight child or root listing when a newer notice is already pending, ignores notices/re-reads after unmount, and never re-lists a path under a folder reported gone in the same batch. useExplorerWatch ignores notices after unmount and clears its shown-folder set. WatchSetRegistry now sends one watch request at a time and recomputes the latest union after it settles so superseded intermediate sets produce no extra requests and the newest set (including the empty release set after a pending or failed send) always reaches the core last. Added focused tests for all of these in the in-scope test files; all explorer tests, the full Rust suite, lint, build, fmt check and clippy pass (the only full-JS-suite failure is the pre-existing out-of-scope App.version.test expecting 3.5.0 on a 4.0.0 repo). Completed revision 2 (R5-R8) slice 2 by verifying and keeping the existing watcher lifecycle, superseded-read discard, gone-subtree filtering, unmount guards and serialized/coalesced watch-set registry, then adding ExplorerPanel tests proving an external rename returns a fresh collapsed row without stale expansion/watch and that an automatic re-read keeps shown rows visible until the replacement listing arrives. Verified lint, build, clippy, Rust tests and targeted Vitest suites; the only full-suite Vitest failure is the pre-existing out-of-scope App.version.test.tsx expecting 3.5.0 against the 4.0.0 version triple.",
+  "tests": [
+    {
+      "name": "r7_a1_reconfigure_cancels_a_pending_timer_and_ignores_raw_events_before_unwatch_finishes",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "requirements": [
+        "R7",
+        "A1"
+      ]
+    },
+    {
+      "name": "R8/R7 an older in-flight level reply is discarded when a newer notice is already pending",
+      "file": "src/features/explorer/useExplorer.test.tsx",
+      "requirements": [
+        "R8",
+        "R7"
+      ]
+    },
+    {
+      "name": "R8 an older in-flight root reply is discarded when a newer notice is already pending",
+      "file": "src/features/explorer/useExplorer.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R5/R8 a change under a folder reported gone in the same batch is never re-listed",
+      "file": "src/features/explorer/useExplorer.test.tsx",
+      "requirements": [
+        "R5",
+        "R8"
+      ]
+    },
+    {
+      "name": "R7 a notice or re-read after unmount starts no listing",
+      "file": "src/features/explorer/useExplorer.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 a notice delivered after unmount is ignored by the watch bridge",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "A1 sends one watch set at a time and only the newest superseded set after the in-flight send settles",
+      "file": "src/features/explorer/watchRegistry.test.ts",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "A1/R7 releasing the last panel while a send is pending always sends the empty set last",
+      "file": "src/features/explorer/watchRegistry.test.ts",
+      "requirements": [
+        "A1",
+        "R7"
+      ]
+    },
+    {
+      "name": "R7 releasing after a failed in-flight send still sends the empty set",
+      "file": "src/features/explorer/watchRegistry.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r6_change_notice_carries_only_folder_path_and_gone_flag",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r6_r9_explorer_notices_target_only_the_main_webview",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r6_r9_watch_dependency_and_adapter_are_where_the_design_puts_them",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r5_r6_removed_watched_folder_is_reported_gone",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "requirements": [
+        "R5",
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 repeated notices for one folder never start overlapping reloads",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6 idle explorers issue no listing requests on a timer",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6/R8 a failing or missing watcher API leaves listing and manual Refresh usable",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "requirements": [
+        "R6",
+        "R8"
+      ]
+    },
+    {
+      "name": "R6 a failed or missing watch request is ignored and later union changes are still sent",
+      "file": "src/features/explorer/watchRegistry.test.ts",
+      "requirements": [
+        "R6",
+        "R8"
+      ]
+    },
+    {
+      "name": "R7 releasing every panel returns the core watch set to empty and repeats safely",
+      "file": "src/features/explorer/watchRegistry.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R8: a locked or truncated automatic listing keeps expanded children and their cached levels",
+      "file": "src/features/explorer/useExplorer.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R5 an external delete of a deep expanded folder drops its subtree, its rows and its watch",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 a case-only external rename leaves one fresh collapsed row and drops the old expansion",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 a gone root keeps its configured path and shows the locked state on the next read",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R8 an automatic re-read that becomes empty or unreadable shows that state without disturbing siblings",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R4/R8 a manual Refresh during an automatic read is not overwritten by the older reply",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "A2/R8 an automatic level re-read keeps its previous rows until the replacement arrives",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R7 unmounting releases the listener and watchers and ignores a pending reply",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R2/R7 resource lifecycle: 100 expanded folders collapse to root-only and root switches, drive list and close release watches and timers",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R3/R8 a window batch of 1000 changes in one folder causes exactly one re-read of that folder",
+      "file": "src/features/explorer/useExplorerWatch.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "r2_r7_pending_event_for_removed_folder_is_discarded",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_dropping_watcher_releases_watches_and_stops_worker_quickly",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r8_r9_watcher_start_failure_degrades_without_retry_loop",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "r8_continuous_burst_across_debounce_interval_emits_one_batch_after_pause",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "r2_r7_real_reconfigure_and_empty_set_release_removed_watches",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "a1_reconfigure_replaces_previous_set_without_duplicate_watchers",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "a1_refused_folder_is_skipped_and_retried_only_on_next_reconfigure",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "r3_r8_real_change_after_activity_appears_within_one_second",
+      "file": "src-tauri/tests/explorer_watch.rs",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8 an automatic re-read shows the empty and locked states without stale rows or disturbing siblings",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R2/R5 an external delete drops an expanded folder and its nested rows and stops watching it",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 an external rename removes the old expanded row and shows the new name as a fresh collapsed row",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R8 an automatic re-read keeps the rows already shown until the replacement listing arrives",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R5 a gone root keeps its configured path and shows the locked state",
+      "file": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

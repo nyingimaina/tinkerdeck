@@ -280,6 +280,8 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
 
   const loadChildren = useCallback(
     (path: string, show: boolean, background = false) => {
+      if (!alive.current) return;
+      pendingChild.current.delete(path);
       const token = ++childSeq.current;
       childReq.current.set(path, token);
       childInFlight.current.set(path, token);
@@ -298,6 +300,10 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
         .list(path, show)
         .then((listing) => {
           if (!alive.current || childReq.current.get(path) !== token) return;
+          if (pendingChild.current.has(path)) {
+            finishChildLoad(path, token);
+            return;
+          }
           touch(path);
           setLevels((prev) =>
             prev[path]
@@ -309,6 +315,10 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
         })
         .catch(() => {
           if (!alive.current || childReq.current.get(path) !== token) return;
+          if (pendingChild.current.has(path)) {
+            finishChildLoad(path, token);
+            return;
+          }
           touch(path);
           setLevels((prev) => prune({ ...prev, [path]: { listing: null, loading: false, locked: true } }));
           finishChildLoad(path, token);
@@ -330,6 +340,7 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
 
   const startRootLoad = useCallback(
     (rootPath: string, show: boolean, background: boolean) => {
+      if (!alive.current) return;
       const token = ++rootReq.current;
       rootInFlight.current = true;
       if (!background) setRootLevel({ listing: null, loading: true, locked: false });
@@ -339,6 +350,10 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
           if (token !== rootReq.current) return;
           rootInFlight.current = false;
           if (!alive.current) return;
+          if (rootPending.current) {
+            continueRootLoad();
+            return;
+          }
           setRootLevel({ listing, loading: false, locked: listing.locked });
           pruneMissingChildren(rootPath, listing);
           continueRootLoad();
@@ -347,6 +362,10 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
           if (token !== rootReq.current) return;
           rootInFlight.current = false;
           if (!alive.current) return;
+          if (rootPending.current) {
+            continueRootLoad();
+            return;
+          }
           setRootLevel({ listing: null, loading: false, locked: true });
           continueRootLoad();
         });
@@ -485,7 +504,7 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
   );
 
   const reexplore = useCallback(() => {
-    if (atDrivesRef.current) return;
+    if (!alive.current || atDrivesRef.current) return;
     const rootNow = currentRootRef.current;
     if (!rootNow) return;
     if (rootInFlight.current) rootPending.current = true;
@@ -502,7 +521,7 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
 
   const applyExternalChanges = useCallback(
     (changes: readonly ExplorerChange[]) => {
-      if (atDrivesRef.current) return;
+      if (!alive.current || atDrivesRef.current) return;
       const rootNow = currentRootRef.current;
       if (!rootNow) return;
       const shown = watchPathsRef.current;
@@ -543,6 +562,9 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
       }
       for (const path of forgets) forgetUnder(path);
       for (const path of reloads) {
+        // A folder reported gone in this batch already dropped its cached subtree; never re-list
+        // a path inside it (R5, R8).
+        if (forgets.some((gone) => !samePath(path, gone) && withinPath(path, gone))) continue;
         if (samePath(path, rootNow)) {
           if (rootInFlight.current) rootPending.current = true;
           else {

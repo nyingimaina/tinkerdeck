@@ -213,454 +213,6 @@
       ]
     },
     {
-      "text": "commit() always runs \u0060git commit -F - -- \u003Cpaths\u003E\u0060, and git refuses any path-limited commit while MERGE_HEAD exists (\u0022fatal: cannot do a partial commit during a merge\u0022), so the panel\u0027s Commit cannot finish a merge (R9 acceptance 4).",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "da5209935056fa25b322"
-        }
-      ],
-      "at": "2026-12-14T10:18:52.7006108+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "the merge notice lists conflicted paths from git.changes and loads that one read when the drawer opens on History during a merge; it shows \u0022All conflicts are resolved\u0022 whenever changes is non-null and has no conflict rows.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/GitDrawer.tsx",
-          "hash": "29991ab6a6a9fea6d46b"
-        }
-      ],
-      "at": "2026-12-14T10:18:52.7181166+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "135 lines; Props include active/onTab/onRequest; history view receives detached/head from git.info.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/GitDrawer.tsx",
-          "hash": "29991ab6a6a9fea6d46b"
-        }
-      ],
-      "at": "2026-12-14T10:18:52.7443059+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "the merge notice lists conflicted paths from git.changes (FileChange.conflict) and loads that one status read when History opens during a merge; no new command or poll.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/GitDrawer.tsx",
-          "hash": "29991ab6a6a9fea6d46b"
-        }
-      ],
-      "at": "2026-12-14T10:25:35.2558798+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "commit() path-limits every commit (\u0060git commit -F - -- \u003Cpaths\u003E\u0060), which git 2.46 refuses during a merge (\u0022fatal: cannot do a partial commit during a merge\u0022); finishing a merge needs commit() to drop the pathspec while repo_info.merge_in_progress is true.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "da5209935056fa25b322"
-        }
-      ],
-      "at": "2026-12-14T10:25:35.2730521+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "commit() (git.rs:735) always runs \u0060git commit -F - -- \u003Cpaths\u003E\u0060 (git.rs:754-756); git refuses any path-limited commit while MERGE_HEAD exists, so finishing a merge needs commit() to drop the pathspec when RepoInfo.merge_in_progress is true.",
-      "role": "arbiter",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "da5209935056fa25b322"
-        }
-      ],
-      "at": "2026-12-14T10:28:59.2034131+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "the r9_* real-git tests cover conflict-left-in-progress and refusal but do NOT commit the resolved result, so R9 acceptance 4 is currently untested and unmet.",
-      "role": "arbiter",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/git_merge.rs",
-          "hash": "5bf09022f93aee91e88f"
-        }
-      ],
-      "at": "2026-12-14T10:28:59.2201347+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "merge() stops with MergeOutcome::Conflicted when MERGE_HEAD remains, and its in-progress message already says to finish or abort in the Console tab.",
-      "role": "arbiter",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "da5209935056fa25b322"
-        }
-      ],
-      "at": "2026-12-14T10:28:59.2444928+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "commit() drops the -- \u003Cpaths\u003E pathspec when info.merge_in_progress is true, because git refuses any path-limited commit while MERGE_HEAD exists; that is how the panel finishes a merge (R9).",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "02ea4cdcd6b9b6cabce3"
-        }
-      ],
-      "at": "2026-12-14T10:37:19.1561804+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "commit() (git.rs:735) passes caller paths straight to \u0027git add -A -- \u003Cpaths\u003E\u0027/\u0027git commit -F - -- \u003Cpaths\u003E\u0027 with no require_change_path/resolve_inside (unlike stage_file/unstage_file/discard_file), so a junction path or \u0027:(glob)*\u0027 pathspec reaches git (reached from commands.rs:408 and engine.rs:822-\u2026",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "02ea4cdcd6b9b6cabce3"
-        }
-      ],
-      "at": "2026-12-14T10:47:45.4466537+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "commit() drops the \u0060-- \u003Cpaths\u003E\u0060 pathspec only when repo_info.merge_in_progress, so a resolved conflict commits as one merge commit; ordinary commits still limit to the selected paths (REV-1 fixed).",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "02ea4cdcd6b9b6cabce3"
-        }
-      ],
-      "at": "2026-12-14T10:48:36.673578+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "commit() validates each path with require_change_path, refuses a leading \u0027:\u0027 (pathspec magic) and calls resolve_inside before git add/commit, unlike before SEC-1.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "960fecc6cfc900d7c0f8"
-        }
-      ],
-      "at": "2026-12-14T10:55:08.0174034+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "commit() (git.rs:735) now checks require_change_path, a leading \u0027:\u0027 and resolve_inside per path, but sets no GIT_LITERAL_PATHSPECS/--literal-pathspecs, so a caller path \u0027*\u0027 still expands to every file (SEC-1 open).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "960fecc6cfc900d7c0f8"
-        }
-      ],
-      "at": "2026-12-14T11:04:11.5189539+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "merge()/checkout_commit() validate target/commit (valid_start_point, 4-40 hex) and commands pass them as argv, not through a shell.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "960fecc6cfc900d7c0f8"
-        }
-      ],
-      "at": "2026-12-14T11:04:11.5362465+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "commit() (git.rs:735) validates each path with require_change_path \u002B leading-\u0027:\u0027 refusal \u002B resolve_inside, but never runs git with literal pathspecs, so a caller path of \u0027*\u0027 passes and git expands it - git add -A -- \u0027*\u0027 stages the whole tree (confirmed in scratch).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "960fecc6cfc900d7c0f8"
-        }
-      ],
-      "at": "2026-12-14T11:08:26.9642774+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "commit() rejects \u0027:\u0027-prefixed and junction-escaped paths (git.rs:750-758) but never sets GIT_LITERAL_PATHSPECS and passes paths to git add -A --/git commit -F - -- (git.rs:760-775), so a plain \u0027*\u0027 path still glob-expands; run() sets only GIT_TERMINAL_PROMPT/GIT_EDITOR (git.rs:91-92).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "960fecc6cfc900d7c0f8"
-        }
-      ],
-      "at": "2026-12-14T11:13:12.933215+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "stage_file (847), unstage_file (866) and discard_file (887) run require_change_path\u002Bresolve_inside but no \u0027:\u0027 check and no literal pathspecs, so \u0027:(glob)*\u0027 / \u0027*\u0027 are still expanded by git for stage/unstage.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "960fecc6cfc900d7c0f8"
-        }
-      ],
-      "at": "2026-12-14T11:13:12.9478945+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "merge() validates target with valid_start_point (branch name or 4-40 hex) before git merge --no-edit (git.rs:540-567); checkout_commit() requires valid_commit_id hex (git.rs:600-616).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "960fecc6cfc900d7c0f8"
-        }
-      ],
-      "at": "2026-12-14T11:13:12.9685082+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "commit() runs git --literal-pathspecs add -A -- and git --literal-pathspecs commit -F - -- so a selected path is an exact file name and a bare \u0027*\u0027 glob cannot expand to the whole tree (SEC-1).",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "8994973dc1a6b2ecd069"
-        }
-      ],
-      "at": "2026-12-14T11:20:22.1518342+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "commit() now uses git --literal-pathspecs (762,772) and refuses a plain \u0027*\u0027 (verified: fatal pathspec did not match), but stage_file (856) and unstage_file (875) still run git add/restore without literal pathspecs, so a caller path \u0027*\u0027 stages/unstages the whole tree (SEC-1 still open).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "8994973dc1a6b2ecd069"
-        }
-      ],
-      "at": "2026-12-14T11:32:45.9441176+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "stage_file and unstage_file also run git with --literal-pathspecs (add / restore --staged), so a caller path \u0027*\u0027 cannot stage or unstage the whole tree (SEC-1).",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "844f3b5e59db3a28d286"
-        }
-      ],
-      "at": "2026-12-14T11:53:47.3482859+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "commit() validates every path (require_change_path \u002B leading-\u0027:\u0027 refusal \u002B resolve_inside) and runs add/commit with --literal-pathspecs; stage_file/unstage_file also use --literal-pathspecs (SEC-1 closed).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "844f3b5e59db3a28d286"
-        }
-      ],
-      "at": "2026-12-14T12:05:42.9554086+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "while merge_in_progress commit() omits the pathspec and commits the index (finishing the merge); paths still validated first.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "844f3b5e59db3a28d286"
-        }
-      ],
-      "at": "2026-12-14T12:05:42.9807578+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "merge() rejects invalid targets via valid_start_point (rejects \u0027-\u0027, \u0027..\u0027, control chars), refuses when already merging, and refuses target == checked-out branch.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "844f3b5e59db3a28d286"
-        }
-      ],
-      "at": "2026-12-14T12:05:43.0085137+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "checkout_commit() only accepts 4-40 hex chars and runs git switch --detach.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "844f3b5e59db3a28d286"
-        }
-      ],
-      "at": "2026-12-14T12:05:43.023593+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "conflicted paths come from git.changes rows (result.conflict) and render as escaped React text; no HTML injection.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/GitDrawer.tsx",
-          "hash": "29991ab6a6a9fea6d46b"
-        }
-      ],
-      "at": "2026-12-14T12:05:43.0458473+00:00",
-      "runs": [
-        "20261214-080036"
-      ]
-    },
-    {
-      "text": "file rows and the checkbox already carry data-git-kind=\u0022file\u0022/data-git-name; the Ask Hakiri button is disabled only by busy or proposal.status === \u0022asking\u0022; conflict rows show a status letter badge, no explicit \u0022conflict\u0022 text.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/ChangesView.tsx",
-          "hash": "b282d81256d235b52ff8"
-        }
-      ],
-      "at": "2026-12-14T12:17:32.7328398+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "passes git.busy to ChangesView only; HistoryView gets no busy prop; merge notice lists conflicted paths from git.changes and says \u0022All conflicts are resolved\u0022 when changes has no conflict rows.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/GitDrawer.tsx",
-          "hash": "29991ab6a6a9fea6d46b"
-        }
-      ],
-      "at": "2026-12-14T12:17:32.7586288+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
       "text": "menu items are built in itemsFor and GitMenuItem already supports disabled; there is no busy prop, so Merge/Checkout/Tag/Branch items stay clickable while a Git operation runs.",
       "role": "architect",
       "stage": "Design",
@@ -6061,12 +5613,13 @@
       "anchors": [
         {
           "path": "src/features/explorer/useExplorer.ts",
-          "hash": "a3ef1bd4ae6054c63c0c"
+          "hash": "df9cd8f039151707d856"
         }
       ],
-      "at": "2026-12-18T08:22:25.5289835+00:00",
+      "at": "2026-12-18T13:13:41.7221603+00:00",
       "runs": [
-        "20261218-074538"
+        "20261218-074538",
+        "20261218-130513"
       ]
     },
     {
@@ -6435,6 +5988,454 @@
       "at": "2026-12-18T13:00:40.2481712+00:00",
       "runs": [
         "20261218-074538"
+      ]
+    },
+    {
+      "text": "revision 1 already has the notify-backed FolderWatcher (150ms debounce, path\u002Bgone notices, path validation/dedupe, no count cap); revision 2 gaps are synchronous pending-timer pruning on reconfigure and ignoring raw events for folders no longer in the desired set.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/explorer/watch.rs",
+          "hash": "5ee9995685959cddb13a"
+        }
+      ],
+      "at": "2026-12-18T13:12:24.3269583+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "explorer_watch is a thin async shell calling FolderWatcher::reconfigure on spawn_blocking; no signature change needed.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/explorer/watch_commands.rs",
+          "hash": "07c3716f9e08f97f33ec"
+        }
+      ],
+      "at": "2026-12-18T13:12:24.352062+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "emits explorer-fs-changed to EventTarget::webview(\u0022main\u0022) only (lines ~185-198) and calls watcher.reconfigure(\u0026[]) on main window Destroyed (~224-234); no lib.rs change needed if reconfigure prunes pending timers.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "21a189c871bda44b00ba"
+        }
+      ],
+      "at": "2026-12-18T13:12:24.3771455+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "child loads dedupe via childReq/childInFlight/pendingChild and roots via rootReq/rootInFlight/rootPending; pending in-flight results are currently still applied before the queued re-read, and applyExternalChanges/loadChildren can still run after unmount.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorer.ts",
+          "hash": "df9cd8f039151707d856"
+        }
+      ],
+      "at": "2026-12-18T13:12:24.3968229+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "one main-window listener per panel, filters by watchSetRef, releases registry on hide/unmount; handler does not check a cancelled flag and watchSetRef is not cleared on unmount.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorerWatch.ts",
+          "hash": "312f0156751ebaf1054b"
+        }
+      ],
+      "at": "2026-12-18T13:12:24.4187386+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "shared module singleton union of visible panels; sends invoke without serializing, so two rapid set/release calls can reach the core out of order; dedupes by lastKeys and ignores send failures.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/watchRegistry.ts",
+          "hash": "01c1a1b8a0ef1b8b00a5"
+        }
+      ],
+      "at": "2026-12-18T13:12:24.4367698+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "pure watchPathsFor already returns root plus visible expanded folders, excluding hidden names, collapsed ancestors, old roots, and drive-list state; reuse unchanged.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/watchScope.ts",
+          "hash": "768b5a0c4d37b1d22a83"
+        }
+      ],
+      "at": "2026-12-18T13:12:24.4535135+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "typed ExplorerFsChanged { changes: [{ path, gone }] }, watch(paths), onFsChanged(listener) already exist; reuse unchanged.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/api/explorer.ts",
+          "hash": "17a1f7068d38fcd84e15"
+        }
+      ],
+      "at": "2026-12-18T13:12:24.468416+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "shown state derived via useShownActive (closest(\u0027[hidden]\u0027)) and passed to useExplorerWatch; no change needed for revision 2.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.tsx",
+          "hash": "dffa0874a07e8d14c435"
+        }
+      ],
+      "at": "2026-12-18T13:12:24.4861294+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "notify = \u00229\u0022 already present; revision 2 adds no dependency and must not bump the 4.0.0 version triple.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/Cargo.toml",
+          "hash": "645f58c135c2820fc51e"
+        }
+      ],
+      "at": "2026-12-18T13:12:24.5049369+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "The design puts FolderWatcher at src-tauri/src/features/explorer/watch.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/explorer/watch.rs",
+          "hash": "5ee9995685959cddb13a"
+        }
+      ],
+      "at": "2026-12-18T13:13:41.6818218+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "The design puts ExplorerWatchCommand at src-tauri/src/features/explorer/watch_commands.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/explorer/watch_commands.rs",
+          "hash": "07c3716f9e08f97f33ec"
+        }
+      ],
+      "at": "2026-12-18T13:13:41.6949294+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "The design puts ExplorerWatchBridge at src/features/explorer/useExplorerWatch.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorerWatch.ts",
+          "hash": "312f0156751ebaf1054b"
+        }
+      ],
+      "at": "2026-12-18T13:13:41.7251698+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "The design puts WatchSetRegistry at src/features/explorer/watchRegistry.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/explorer/watchRegistry.ts",
+          "hash": "01c1a1b8a0ef1b8b00a5"
+        }
+      ],
+      "at": "2026-12-18T13:13:41.7426069+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "The design puts WatcherCoreTests at src-tauri/tests/explorer_watch.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/explorer_watch.rs",
+          "hash": "1251eef2aa7d60dddcdc"
+        }
+      ],
+      "at": "2026-12-18T13:13:41.7605827+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "The design puts ExplorerStateTests at src/features/explorer/useExplorer.test.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorer.test.tsx",
+          "hash": "fbfafbd5938b2969c2d8"
+        }
+      ],
+      "at": "2026-12-18T13:13:41.7794717+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "The design puts ExplorerWatchBridgeTests at src/features/explorer/useExplorerWatch.test.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorerWatch.test.tsx",
+          "hash": "105f78d74f0f15271546"
+        }
+      ],
+      "at": "2026-12-18T13:13:41.7958972+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "The design puts WatchSetRegistryTests at src/features/explorer/watchRegistry.test.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/explorer/watchRegistry.test.ts",
+          "hash": "08a8ae4aff7d625266d7"
+        }
+      ],
+      "at": "2026-12-18T13:13:41.8143852+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "The design puts ExplorerPanelWatchTests at src/features/explorer/ExplorerPanel.test.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.test.tsx",
+          "hash": "47b15107a1a0f564cc58"
+        }
+      ],
+      "at": "2026-12-18T13:13:41.8316472+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "flush() sends one watch set at a time; inFlight defers and recomputes union on settle, so superseded intermediate sets produce no request and last send always matches newest union (A1).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/watchRegistry.ts",
+          "hash": "b6ce7f90895e79107067"
+        }
+      ],
+      "at": "2026-12-18T13:49:49.8465068+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "applyExternalChanges reloads only shown levels once per batch, forgets gone subtrees, and skips paths inside a folder reported gone in the same batch; pendingChild/rootPending cause superseded in-flight replies to be discarded and re-read.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorer.ts",
+          "hash": "3d938cd44c87fc2b357b"
+        }
+      ],
+      "at": "2026-12-18T13:49:49.8613501+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "listener handler ignores notices after cancelled/unmount and clears watchSetRef on cleanup.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorerWatch.ts",
+          "hash": "899e0e5f06bd7aa2e7d3"
+        }
+      ],
+      "at": "2026-12-18T13:49:49.890418+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "uses useShownActive \u002B useExplorerWatch; existing R5/R8 panel tests live in the \u0027live external updates\u0027 describe.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.tsx",
+          "hash": "dffa0874a07e8d14c435"
+        }
+      ],
+      "at": "2026-12-18T13:49:49.9054394+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "reconfigure prunes pending timers against desired_keys synchronously; handle_raw_event filters events to desired\u002Bwatched; worker skips due keys not in desired_keys.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/explorer/watch.rs",
+          "hash": "327e11ce5d1af991cee4"
+        }
+      ],
+      "at": "2026-12-18T13:49:49.9227537+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "FolderWatcher.reconfigure prunes pending deadlines synchronously against desired_keys; handle_raw_event retains only desired\u002Bwatched keys; worker due loop re-checks desired_keys before emitting.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/explorer/watch.rs",
+          "hash": "327e11ce5d1af991cee4"
+        }
+      ],
+      "at": "2026-12-18T13:58:20.2163593+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "superseded child/root replies are discarded via pendingChild/rootPending and re-read in background; applyExternalChanges skips reloads under paths reported gone in the same batch.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/useExplorer.ts",
+          "hash": "3d938cd44c87fc2b357b"
+        }
+      ],
+      "at": "2026-12-18T13:58:20.2332759+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "flush serializes sends (inFlight), recomputes the union on settle, and updates lastKeys before sending; only explorerApi.watch calls explorer_watch.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/watchRegistry.ts",
+          "hash": "b6ce7f90895e79107067"
+        }
+      ],
+      "at": "2026-12-18T13:58:20.2563355+00:00",
+      "runs": [
+        "20261218-130513"
+      ]
+    },
+    {
+      "text": "validate_watch_paths caps watch requests at MAX_WATCHED_FOLDERS = 1024 before touching watcher state (SEC-1 fixed); src-tauri/src/features/explorer/mod.rs:7 still says \u0027no fixed count cap\u0027 in module docs.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/explorer/watch.rs",
+          "hash": "fcdaf4c3771fdf3110b7"
+        }
+      ],
+      "at": "2026-12-18T14:40:12.3744731+00:00",
+      "runs": [
+        "20261218-130513"
       ]
     }
   ]

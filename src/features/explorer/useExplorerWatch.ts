@@ -40,6 +40,7 @@ export function useExplorerWatch({ explorer, active }: ExplorerWatchOptions): vo
     if (typeof subscribe !== "function") return;
 
     const handle = (changed: ExplorerFsChanged) => {
+      if (cancelled) return;
       const set = watchSetRef.current;
       if (set.size === 0) return;
       const changes = changed && Array.isArray(changed.changes) ? changed.changes : [];
@@ -69,6 +70,7 @@ export function useExplorerWatch({ explorer, active }: ExplorerWatchOptions): vo
     }
     return () => {
       cancelled = true;
+      watchSetRef.current = new Set();
       if (typeof unlisten === "function") {
         try {
           unlisten();

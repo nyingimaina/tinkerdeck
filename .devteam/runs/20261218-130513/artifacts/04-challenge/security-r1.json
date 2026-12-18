@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/explorer/watch.rs",
+      "line": 141,
+      "evidence": "validate_watch_paths caps only each path's length (MAX_PATH_CHARS) and explicitly has \"no count cap\" (comment line 140; loop lines 144-173); explorer_watch accepts an unbounded Vec<String> (src-tauri/src/features/explorer/watch_commands.rs:12-15); reconfigure stores every deduplicated path in state.desired/state.desired_keys (watch.rs:232-245) and apply_set creates one OS watcher registration via notify for every entry (watch.rs:450-469), growing desired/watched/pending maps without bound. Nothing limits the number of folders, the size of the requested list, or the total work on the worker thread.",
+      "description": "The window-facing explorer_watch command accepts an unbounded list of folders and registers one OS filesystem watch plus state entry per folder, so a corrupted/compromised main webview or a pathological list can exhaust OS watch handles, memory and CPU on low-spec machines (denial of service). A generous upper bound on the number of watched folders is needed while keeping the normal shown-folder behaviour."
+    }
+  ],
+  "verifications": []
+}

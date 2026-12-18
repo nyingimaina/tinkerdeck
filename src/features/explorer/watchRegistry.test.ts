@@ -68,6 +68,77 @@ describe("watchRegistry", () => {
     expect(() => throwing.release("one")).not.toThrow();
   });
 
+  it("A1 sends one watch set at a time and only the newest superseded set after the in-flight send settles", async () => {
+    let resolveFirst!: () => void;
+    const send = vi
+      .fn<WatchSender>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValue(undefined);
+    const registry = createWatchRegistry(send);
+
+    registry.set("one", ["C:\\a"]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenLastCalledWith(["C:\\a"]);
+
+    registry.set("one", ["C:\\a", "C:\\b"]); // superseded before it is sent
+    registry.set("one", ["C:\\a", "C:\\b", "C:\\c"]);
+    registry.set("two", ["C:\\d"]);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    resolveFirst();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith(["C:\\a", "C:\\b", "C:\\c", "C:\\d"]);
+    expect(registry.watched()).toEqual(["C:\\a", "C:\\b", "C:\\c", "C:\\d"]);
+  });
+
+  it("A1/R7 releasing the last panel while a send is pending always sends the empty set last", async () => {
+    let resolveFirst!: () => void;
+    const send = vi
+      .fn<WatchSender>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValue(undefined);
+    const registry = createWatchRegistry(send);
+
+    registry.set("one", ["C:\\a"]);
+    registry.release("one");
+    expect(send).toHaveBeenCalledTimes(1);
+
+    resolveFirst();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith([]);
+    expect(registry.watched()).toEqual([]);
+  });
+
+  it("R7 releasing after a failed in-flight send still sends the empty set", async () => {
+    const send = vi
+      .fn<WatchSender>()
+      .mockRejectedValueOnce(new Error("watch failed"))
+      .mockResolvedValue(undefined);
+    const registry = createWatchRegistry(send);
+
+    registry.set("one", ["C:\\a"]);
+    registry.release("one");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith([]);
+    expect(registry.watched()).toEqual([]);
+  });
+
   it("R7 releasing every panel returns the core watch set to empty and repeats safely", () => {
     const send = vi.fn<WatchSender>();
     const registry = createWatchRegistry(send);

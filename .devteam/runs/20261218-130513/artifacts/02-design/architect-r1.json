@@ -1,0 +1,112 @@
+{
+  "summary": "Revision 2 hardens the Files explorer's existing live-watch implementation from revision 1 instead of adding a new subsystem. The notify-backed Rust watcher, the thin explorer_watch command, the typed src/api/explorer boundary, the main-window-only explorer-fs-changed event, the pure shown-folder scope, the shared watch registry, the shown-active panel logic and the existing explorer_list/list_level path are all reused. The changes close the remaining lifecycle and race gaps for R5 to R8: the core drops debounce deadlines immediately and ignores late events for folders removed from the desired set; the window discards an older in-flight listing when a newer notice or manual read is already pending, ignores notices and replies after unmount, and never re-lists a path under a folder reported gone in the same batch; and watch-set sends are serialized and coalesced so the core's last configured set always matches the folders currently shown. No new crate, npm package, Tauri permission, persisted state, polling or CSP change is introduced, and the 4.0.0 version triple is left untouched.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/features/explorer/watch.rs",
+      "src/features/explorer/useExplorer.ts",
+      "src/features/explorer/useExplorerWatch.ts",
+      "src/features/explorer/watchRegistry.ts",
+      "src-tauri/tests/explorer_watch.rs",
+      "src/features/explorer/useExplorer.test.tsx",
+      "src/features/explorer/useExplorerWatch.test.tsx",
+      "src/features/explorer/watchRegistry.test.ts",
+      "src/features/explorer/ExplorerPanel.test.tsx"
+    ],
+    "reuses": [
+      "src-tauri/src/features/explorer/watch.rs notify = \"9\" backend, WatchBackendFactory seam, validate_watch_paths and watch_key from revision 1",
+      "src-tauri/src/features/explorer/watch_commands.rs thin explorer_watch command (unchanged contract, still spawn_blocking)",
+      "src-tauri/src/features/explorer/mod.rs list_level/Listing and src-tauri/src/features/explorer/commands.rs explorer_list as the single listing path",
+      "src-tauri/src/lib.rs existing explorer-fs-changed emit_to(EventTarget::webview(\"main\")) and reconfigure(&[]) on main window Destroyed",
+      "src/api/explorer.ts ExplorerChange/ExplorerFsChanged types, explorerApi.list, explorerApi.watch and explorerApi.onFsChanged",
+      "src/features/explorer/watchScope.ts watchPathsFor and isHiddenName for the shown-folder set",
+      "src/features/explorer/useExplorer.ts existing level cache (MAX_CACHED_LEVELS), ensure/toggleFolder/reloadFolder/forgetUnder/pruneMissingChildren and token-based request ordering",
+      "src/features/explorer/ExplorerPanel.tsx useShownActive (hidden-ancestor detection) and existing loading/empty/locked/truncated rendering",
+      "existing tests that already name R5-R8, kept and extended rather than replaced"
+    ],
+    "adds": [
+      "synchronous pending-deadline pruning and desired-set filtering of raw events in FolderWatcher.reconfigure/handle_raw_event",
+      "superseded in-flight listing discard in useExplorer so a pending newer read replaces an older one without showing the stale result",
+      "gone-subtree filtering for reloads within one notice batch in useExplorer.applyExternalChanges and unmount guards in useExplorerWatch",
+      "serialized, coalesced watch-set send queue in watchRegistry so the newest shown set always reaches the core last"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/features/explorer/watch.rs",
+    "src-tauri/src/features/explorer/watch_commands.rs",
+    "src-tauri/tests/explorer_watch.rs",
+    "src/features/explorer/useExplorer.ts",
+    "src/features/explorer/useExplorerWatch.ts",
+    "src/features/explorer/watchRegistry.ts",
+    "src/features/explorer/useExplorer.test.tsx",
+    "src/features/explorer/useExplorerWatch.test.tsx",
+    "src/features/explorer/watchRegistry.test.ts",
+    "src/features/explorer/ExplorerPanel.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "FolderWatcher",
+      "path": "src-tauri/src/features/explorer/watch.rs",
+      "requirements": ["R5", "R6", "R7", "R8", "A1"]
+    },
+    {
+      "name": "ExplorerWatchCommand",
+      "path": "src-tauri/src/features/explorer/watch_commands.rs",
+      "requirements": ["R6", "R7", "A1"]
+    },
+    {
+      "name": "ExplorerState",
+      "path": "src/features/explorer/useExplorer.ts",
+      "requirements": ["R5", "R7", "R8"]
+    },
+    {
+      "name": "ExplorerWatchBridge",
+      "path": "src/features/explorer/useExplorerWatch.ts",
+      "requirements": ["R6", "R7", "R8"]
+    },
+    {
+      "name": "WatchSetRegistry",
+      "path": "src/features/explorer/watchRegistry.ts",
+      "requirements": ["R7", "A1"]
+    },
+    {
+      "name": "WatcherCoreTests",
+      "path": "src-tauri/tests/explorer_watch.rs",
+      "requirements": ["R5", "R6", "R7", "R8", "A1"]
+    },
+    {
+      "name": "ExplorerStateTests",
+      "path": "src/features/explorer/useExplorer.test.tsx",
+      "requirements": ["R5", "R7", "R8"]
+    },
+    {
+      "name": "ExplorerWatchBridgeTests",
+      "path": "src/features/explorer/useExplorerWatch.test.tsx",
+      "requirements": ["R5", "R6", "R7", "R8"]
+    },
+    {
+      "name": "WatchSetRegistryTests",
+      "path": "src/features/explorer/watchRegistry.test.ts",
+      "requirements": ["R7", "A1"]
+    },
+    {
+      "name": "ExplorerPanelWatchTests",
+      "path": "src/features/explorer/ExplorerPanel.test.tsx",
+      "requirements": ["R5", "R8"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Deliver shown-folder watch updates to the core in order and coalesce intermediate sets",
+      "why": "Rapid hide/show, panel unmount, root or Show hidden changes can send several watch sets at once; without ordering the core could end up watching a folder that is no longer shown, or stop watching one that is still shown.",
+      "parent": "R7",
+      "kind": "enabling",
+      "touches": ["api"],
+      "acceptance": [
+        "When several shown-folder sets are produced while a watch update is still in flight, the core receives only the latest set after the in-flight update settles, never an older set last.",
+        "Releasing the last visible Files panel always sends the empty set after any earlier non-empty set, even if a send is pending or a previous send failed.",
+        "Intermediate sets that are superseded before they are sent produce no extra explorer_watch request."
+      ]
+    }
+  ]
+}

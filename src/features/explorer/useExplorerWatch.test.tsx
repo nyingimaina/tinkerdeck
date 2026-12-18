@@ -530,6 +530,51 @@ describe("useExplorerWatch", () => {
     expect(result.current.levelOf(dest).listing?.entries.map((e) => e.name)).toEqual(["a.txt"]);
   });
 
+  it("R5 an external move between two shown watched folders drops the row from the source parent and adds it to the destination parent", async () => {
+    const root = "C:\\proj";
+    const src = `${root}\\src`;
+    const dest = `${root}\\dest`;
+    let srcEntries = [folder(`${src}\\moved`), file(`${src}\\stay.txt`)];
+    let destEntries: ExplorerEntry[] = [file(`${dest}\\existing.txt`)];
+    api.list.mockImplementation(async (path: string) => {
+      if (path === root) return listing(root, [folder(src), folder(dest)]);
+      if (path === src) return listing(src, srcEntries);
+      if (path === dest) return listing(dest, destEntries);
+      return listing(path);
+    });
+    const { result } = await mount(root);
+    for (const path of [src, dest]) {
+      act(() => result.current.toggleFolder(path));
+      act(() => result.current.ensure(path));
+    }
+    await flush();
+    expect([...(lastWatched() ?? [])].sort()).toEqual([root, src, dest].sort());
+    expect(result.current.levelOf(src).listing?.entries.map((e) => e.path)).toEqual([
+      `${src}\\moved`,
+      `${src}\\stay.txt`,
+    ]);
+
+    srcEntries = [file(`${src}\\stay.txt`)];
+    destEntries = [file(`${dest}\\existing.txt`), folder(`${dest}\\moved`)];
+    api.list.mockClear();
+    await emit([
+      { path: src, gone: false },
+      { path: dest, gone: false },
+    ]);
+
+    expect(callsTo(src)).toHaveLength(1);
+    expect(callsTo(dest)).toHaveLength(1);
+    expect(callsTo(root)).toHaveLength(0);
+    expect(result.current.levelOf(src).listing?.entries.map((e) => e.path)).toEqual([`${src}\\stay.txt`]);
+    expect(result.current.levelOf(dest).listing?.entries.map((e) => e.path)).toEqual([
+      `${dest}\\existing.txt`,
+      `${dest}\\moved`,
+    ]);
+    expect(result.current.isExpanded(src)).toBe(true);
+    expect(result.current.isExpanded(dest)).toBe(true);
+    expect([...(lastWatched() ?? [])].sort()).toEqual([root, src, dest].sort());
+  });
+
   it("R6 repeated notices for one folder never start overlapping reloads", async () => {
     const root = "C:\\proj";
     const src = `${root}\\src`;
@@ -869,5 +914,29 @@ describe("useExplorerWatch", () => {
     });
     expect(callsTo(secret)).toHaveLength(listCalls);
     expect(api.watch.mock.calls.length).toBe(watchCalls);
+  });
+
+  it("R7 a notice delivered after unmount is ignored by the watch bridge", async () => {
+    const root = "C:\\proj";
+    const applyExternalChanges = vi.fn();
+    const explorer = {
+      watchPaths: [root],
+      applyExternalChanges,
+      reexplore: vi.fn(),
+    } as unknown as Parameters<typeof useExplorerWatch>[0]["explorer"];
+    const { unmount } = renderHook(() => useExplorerWatch({ explorer, active: true }));
+    await flush();
+    const captured = [...handlers];
+    expect(captured).toHaveLength(1);
+
+    unmount();
+    await flush();
+    expect(unlisten).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      for (const handler of captured) handler({ changes: [{ path: root, gone: false }] });
+      await Promise.resolve();
+    });
+    expect(applyExternalChanges).not.toHaveBeenCalled();
   });
 });

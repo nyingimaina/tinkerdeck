@@ -20,6 +20,7 @@ type SurfaceProps = {
   path?: string | null;
   commandsRef?: { current: unknown };
   onProblemCountChange?: (count: number) => void;
+  reloadRevision?: number;
 };
 const surfaceProps = vi.hoisted(() => ({ current: null as SurfaceProps | null }));
 const explorer = vi.hoisted(() => ({ reveal: vi.fn(async () => {}) }));
@@ -39,8 +40,8 @@ vi.mock("./CodeSurface", () => {
   };
 });
 vi.mock("./PreviewPane", () => ({
-  default: (p: { kind: string; content: string; path: string | null }) => (
-    <div data-testid="preview">
+  default: (p: { kind: string; content: string; path: string | null; reloadRevision?: number }) => (
+    <div data-testid="preview" data-reload={String(p.reloadRevision ?? 0)}>
       {p.kind}:{p.content}:{p.path ?? "-"}
     </div>
   ),
@@ -132,6 +133,21 @@ describe("EditorSurface", () => {
     expect(screen.queryByTestId("surface")).toBeNull();
     expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Save as…" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("R5/A2: passes the active document's reload revision to the text surface and the preview", async () => {
+    const c = controller({
+      tabs: [tab("a", { title: "a.md", path: "C:/x/a.md" })],
+      activeId: "a",
+      active: { content: "# Hi", loaded: true, error: null, reloadRevision: 2 },
+    });
+    render(<EditorSurface editor={c} theme="light" />);
+    await waitFor(() => expect(screen.getByTestId("surface")).toBeTruthy());
+    expect(surfaceProps.current?.reloadRevision).toBe(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    const preview = await screen.findByTestId("preview");
+    expect(preview).toHaveAttribute("data-reload", "2");
   });
 
   it("R5: the surface draws no editor tab list and no owner grouping", () => {

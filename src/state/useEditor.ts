@@ -23,6 +23,8 @@ export interface ActiveDoc {
   content: string;
   loaded: boolean;
   error: string | null;
+  /** Bumped by a successful clean disk reload, so the surface replaces only this document (R5, A2). */
+  reloadRevision?: number;
 }
 /** A file that was just opened, so the window can route it to the strip that owns it (R1, R2). */
 export interface OpenedFile {
@@ -45,6 +47,8 @@ export interface EditorController {
   saveError: { id: string; message: string } | null;
   select: (id: string) => void;
   setContent: (id: string, text: string) => void;
+  /** Re-read one clean saved document from disk; no-op for missing, untitled or dirty docs (R5, R6, A1). */
+  reload: (id: string) => Promise<void>;
   openPath: (path: string) => Promise<void>;
   /** Open a file and land on a matched line, shown in Raw (R2, A3). */
   openAt: (path: string, line: number) => Promise<void>;
@@ -94,6 +98,7 @@ function withinPath(child: string, parent: string): boolean {
 interface DocState extends EditorTab {
   content?: string;
   error?: string | null;
+  revision?: number;
 }
 
 const tabOf = (e: { id: string; title: string; path: string | null; dirty: boolean; eol: string; encoding: string; homeWorkspaceId?: string | null }): EditorTab => ({
@@ -169,6 +174,7 @@ export function useEditor({
   openFailed.current = onOpenFailed;
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const latest = useRef<Record<string, string>>({});
+  const reloadSeq = useRef<Record<string, number>>({});
 
   const fail = (e: unknown) => setError(errorText(e));
 
@@ -191,6 +197,7 @@ export function useEditor({
 
   const close = useCallback(
     async (id: string) => {
+      reloadSeq.current[id] = (reloadSeq.current[id] ?? 0) + 1;
       flush(id);
       try {
         await api.close(id);
@@ -336,7 +343,9 @@ export function useEditor({
       .then((d) => {
         if (!live) return;
         latest.current[d.id] = d.content;
-        setDocs((prev) => (prev[d.id] ? { ...prev, [d.id]: { ...tabOf(d), content: d.content, error: null } } : prev));
+        setDocs((prev) =>
+          prev[d.id] ? { ...prev, [d.id]: { ...prev[d.id], ...tabOf(d), content: d.content, error: null } } : prev,
+        );
       })
       .catch((e) => live && setDocs((prev) => (prev[activeId] ? { ...prev, [activeId]: { ...prev[activeId], error: errorText(e) } } : prev)));
     return () => {
@@ -409,7 +418,10 @@ export function useEditor({
         docsRef.current = next;
         return next;
       });
-      for (const id of ids) delete latest.current[id];
+      for (const id of ids) {
+        reloadSeq.current[id] = (reloadSeq.current[id] ?? 0) + 1;
+        delete latest.current[id];
+      }
       setActiveId((cur) => (cur !== null && gone.has(cur) ? (rest[0] ?? null) : cur));
       void refreshBin();
     },
@@ -450,6 +462,49 @@ export function useEditor({
       delete timers.current[id];
       void Promise.resolve(api.snapshot(id, latest.current[id] ?? text)).catch(fail);
     }, QUIET_MS);
+  }, []);
+
+  // Re-read one clean saved document from disk (R5, R6, A1). A missing, untitled or dirty document
+  // is left alone; a reply is ignored when a newer reload started, the tab closed or the file
+  // became dirty while the disk read was in flight.
+  const reload = useCallback(async (id: string) => {
+    const before = docsRef.current[id];
+    if (!before || !before.path || before.dirty) return;
+    const seq = (reloadSeq.current[id] ?? 0) + 1;
+    reloadSeq.current[id] = seq;
+    try {
+      const fresh = await api.load(id);
+      const now = docsRef.current[id];
+      if (!now || reloadSeq.current[id] !== seq || now.dirty) return;
+      latest.current[id] = fresh.content;
+      setDocs((prev) => {
+        const cur = prev[id];
+        if (!cur || cur.dirty || reloadSeq.current[id] !== seq) return prev;
+        const next = {
+          ...prev,
+          [id]: {
+            ...cur,
+            ...tabOf(fresh),
+            content: fresh.content,
+            error: null,
+            revision: (cur.revision ?? 0) + 1,
+          },
+        };
+        docsRef.current = next;
+        return next;
+      });
+    } catch (e) {
+      const now = docsRef.current[id];
+      if (!now || reloadSeq.current[id] !== seq || now.dirty) return;
+      const message = errorText(e);
+      setDocs((prev) => {
+        const cur = prev[id];
+        if (!cur || cur.dirty || reloadSeq.current[id] !== seq) return prev;
+        const next = { ...prev, [id]: { ...cur, error: message } };
+        docsRef.current = next;
+        return next;
+      });
+    }
   }, []);
 
   const doSave = useCallback(
@@ -552,12 +607,20 @@ export function useEditor({
     ready,
     tabs: order.map((id) => docs[id]).filter(Boolean).map(tabOf),
     activeId,
-    active: front ? { content: front.content ?? "", loaded: front.content !== undefined || !!front.error, error: front.error ?? null } : null,
+    active: front
+      ? {
+          content: front.content ?? "",
+          loaded: front.content !== undefined || !!front.error,
+          error: front.error ?? null,
+          reloadRevision: front.revision ?? 0,
+        }
+      : null,
     bin,
     error,
     saveError,
     select,
     setContent,
+    reload,
     openPath,
     openAt,
     reveal,

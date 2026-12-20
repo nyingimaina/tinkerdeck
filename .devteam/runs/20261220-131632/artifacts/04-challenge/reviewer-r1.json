@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "R5",
+      "severity": "blocking",
+      "file": "src/features/terminals/tabRefresh.ts",
+      "line": 34,
+      "evidence": "The Browser branch (lines 32-36) catches and discards a rejected browserApi.reload; the Browser tab's normal error state is only set by useWorkspaceBrowser.apply (src/features/browser/useWorkspaceBrowser.ts:201-209) and rendered at src/features/browser/WorkspaceBrowser.tsx:97-101. The new path bypasses apply and tabRefresh.test.ts:41-51 pins the silent swallow.",
+      "description": "Choosing Refresh on a Browser tab whose reload fails shows no error state, contradicting R5's edge case that a failed per-tab refresh shows the tab's normal error state while leaving selection and other tabs unchanged."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src/features/terminals/tabMenu.ts",
+      "line": 222,
+      "evidence": "BROWSER_ITEMS (lines 222-229) and GIT_ITEMS (lines 231-238) are identical copies of the same Refresh item definition, and EDITOR_ITEMS repeats the same label/onSelect shape at lines 260-268; any change to the Refresh item now has to be made in three places that can drift.",
+      "description": "The Refresh menu item is duplicated per tab kind instead of sharing one definition, which USR-003 forbids as code duplication."
+    }
+  ],
+  "verifications": []
+}

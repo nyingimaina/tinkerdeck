@@ -1,0 +1,130 @@
+{
+  "summary": "This is revision 2 of 2 of a larger feature (R4 to R6). After a refresh, full reload or app restart, the Tinkerdeck window remembers the workspace, view and per-workspace selected tab the user was on instead of dropping back to Home with the first workspace and its first tab, while the refresh still re-reads current app data. Separately, each Browser, Git and editor tab gains a Refresh item in its existing right-click tab menu that refreshes only that tab; Terminal and Console tabs keep their current menus, and Refresh is hidden on an editor tab while its file has unsaved edits so unsaved work can never be discarded by a refresh. This is a single-local-user feature: all changes are on the window side and reuse existing tab APIs and local storage, with no new core permissions, dependencies or file locations.",
+  "requirements": [
+    {
+      "id": "R4",
+      "text": "Refresh still refreshes the app\u0027s data; preserving the selected workspace, view and tab must not stop or skip the refresh itself.",
+      "acceptance": [
+        "Triggering a refresh still re-reads the app\u0027s current data (such as workspace configuration, terminal states and shells) while the selected workspace, view and tab remain in place.",
+        "A refresh that finds external changes updates the displayed data without sending the user back to Home or to a different workspace or tab."
+      ],
+      "rationale": "The developer asked that the selection survive while the refresh still happens, so remembering the selection is an addition to normal refresh behaviour rather than a replacement for it.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A refresh that finds no data changes leaves the selection unchanged and does not move the user.",
+        "If refreshed data removes the currently selected workspace or tab, the normal fallback to a valid default applies rather than showing stale content."
+      ],
+      "pitfalls": [
+        "Remembering selection must not be implemented by suppressing or delaying the data refresh; both the data refresh and the selection restore must happen."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "data refresh",
+          "attribute": "behaviour",
+          "op": "must",
+          "value": "re-read current app data while selection is restored",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Right-clicking a Browser, Git or editor tab shows a Refresh item in the shared tab context menu; choosing it refreshes only that tab\u0027s own content (the Browser tab reloads its page, the Git tab re-reads repository status, the editor tab re-reads the file from disk) and leaves other tabs, other workspaces and the selected workspace, view and tab unchanged.",
+      "acceptance": [
+        "Right-clicking a Browser, Git or editor tab opens the existing context menu with a Refresh item.",
+        "Choosing Refresh on a Browser tab reloads only that browser tab\u0027s page, on a Git tab re-reads only that repository\u0027s status, and on an editor tab re-reads only that file from disk.",
+        "Refreshing one tab leaves all other tabs, including tabs in other workspaces, unchanged and keeps the selected workspace, view and tab the same."
+      ],
+      "rationale": "The developer wants a single tab to be refreshed on its own instead of relying only on the global Refresh everything action that affects the whole app.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Refreshing a tab that is not the currently selected tab works on that tab without selecting it or changing the selected tab.",
+        "If a tab\u0027s refresh fails (for example the file was deleted or the browser page cannot be reached), the tab shows its normal error state while the selected workspace, view and tab and all other tabs stay as they were.",
+        "Repeatedly choosing Refresh on the same tab simply refreshes that tab again and does not duplicate tabs or selection state."
+      ],
+      "pitfalls": [
+        "A per-tab refresh must not be implemented by triggering the global Refresh everything action, which affects every workspace and tab.",
+        "A failed per-tab refresh must not close the tab, clear other tabs\u0027 content or change the selection."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-003",
+        "USR-004",
+        "USR-006",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "per-tab Refresh",
+          "attribute": "scope",
+          "op": "equals",
+          "value": "only the right-clicked tab",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "The Refresh item appears only on Browser, Git and editor tabs: Terminal and Console tab menus keep their existing items unchanged, and an editor tab whose file has unsaved edits hides Refresh so a refresh can never discard unsaved work.",
+      "acceptance": [
+        "Right-clicking a Terminal or Console tab shows its existing context menu with no Refresh item.",
+        "Right-clicking an editor tab with no unsaved edits shows Refresh; after the first unsaved change the same tab\u0027s menu no longer shows Refresh; after saving, Refresh appears again.",
+        "Choosing Refresh on a clean editor tab reloads the file from disk; while the file has unsaved edits Refresh is not offered, so no unsaved changes are discarded and no confirmation prompt is needed."
+      ],
+      "rationale": "Terminals and the Console have no page or file to reload and already have their own start/stop/restart actions, while an editor tab reloading from disk would discard unsaved edits; hiding Refresh on dirty editor tabs prevents data loss without adding a confirmation dialog.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If an editor file becomes dirty while its context menu is open, choosing Refresh must not discard the unsaved changes.",
+        "If the file on disk changed externally while the editor tab has unsaved edits, Refresh stays hidden until the user saves.",
+        "If an editor tab is dirty when the app is refreshed or restarted, unsaved edits are not silently saved or discarded as a side effect of restoring the selected tab."
+      ],
+      "pitfalls": [
+        "Hiding Refresh on a dirty editor tab must not remove or reorder the tab\u0027s other menu items or discard its unsaved edits.",
+        "Terminal and Console menus must not gain a Refresh item or change behaviour as part of this change."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-003",
+        "USR-004",
+        "USR-006",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "tab Refresh item",
+          "attribute": "shown on tab kinds",
+          "op": "one-of",
+          "value": "Browser, Git, editor",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "editor tab Refresh item",
+          "attribute": "visibility when file has unsaved edits",
+          "op": "equals",
+          "value": "hidden",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

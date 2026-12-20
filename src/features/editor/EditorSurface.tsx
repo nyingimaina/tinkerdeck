@@ -52,6 +52,7 @@ export function EditorSurface({ editor, theme, palette, hidden = false, showActi
   const [problemCounts, setProblemCounts] = useState<Record<string, number>>({});
   const activeTab = editor.tabs.find((t) => t.id === editor.activeId) ?? null;
   const a = editor.active;
+  const reloadRevision = a?.reloadRevision ?? 0;
   const kind = detectKind(activeTab?.title ?? "", a?.content);
   const problemOwnerId = editor.activeId;
   const activeProblemCount = problemOwnerId ? problemCounts[problemOwnerId] ?? 0 : 0;
@@ -102,7 +103,13 @@ export function EditorSurface({ editor, theme, palette, hidden = false, showActi
   const preview =
     pk && activeTab ? (
       <Suspense fallback={<div className={styles.loading}>Loading preview…</div>}>
-        <PreviewPane kind={pk} title={activeTab.title} path={activeTab.path} content={a?.content ?? ""} />
+        <PreviewPane
+          kind={pk}
+          title={activeTab.title}
+          path={activeTab.path}
+          content={a?.content ?? ""}
+          reloadRevision={reloadRevision}
+        />
       </Suspense>
     ) : null;
 
@@ -242,6 +249,7 @@ export function EditorSurface({ editor, theme, palette, hidden = false, showActi
                     onRevealDone={() => reveal && editor.clearReveal(reveal.nonce)}
                     commandsRef={commandsRef}
                     onProblemCountChange={reportProblemCount}
+                    reloadRevision={reloadRevision}
                   />
                 </Suspense>
               </div>

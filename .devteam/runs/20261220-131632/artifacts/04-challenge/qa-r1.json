@@ -1,0 +1,37 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src/App.tabs.test.tsx",
+      "line": 593,
+      "evidence": "R6 acceptance 2 requires Refresh to appear on a clean editor tab, disappear after the first unsaved change, and return after saving, and the R6 edge case requires a file that becomes dirty while its context menu is open to keep its unsaved text when Refresh is chosen. Every dirty-editor test starts from an already-dirty document restored from disk or listed as dirty (App.tabs.test.tsx:593 uses entry(..., true); App.session.test.tsx:698 uses dirty:true; tabMenu.test.tsx:230 passes editorInfo({dirty:true})) or invokes useEditor.reload directly on a pre-dirty doc (useEditor.test.tsx:791). No test edits a clean tab in-session (setContent/onChange -> dirty) and asserts Refresh disappears, and no test opens the context menu on a clean tab, makes it dirty while open, then chooses Refresh and asserts the unsaved text survives. A regression where the clean-to-dirty transition leaves Refresh in the menu, or where a stale menu action discards edits, would pass all current tests.",
+      "description": "The clean-to-dirty transition that must hide Refresh on an editor tab (including while its context menu is open) has no test; only already-dirty tabs are exercised."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/App.session.test.tsx",
+      "line": 540,
+      "evidence": "The R4 edge-case test removes the selected workspace/tab by unmounting and re-rendering App with a changed config view, never by triggering Refresh; the R4 refresh test at line 512 asserts terminalStates and listShells re-read but not workspace configuration, and App.refreshAll in src/App.tsx:384 never calls getConfig.",
+      "description": "R4 proof is indirect: refresh-time removal fallback is tested through a remount, and the acceptance example of re-reading workspace configuration is neither implemented by refreshAll nor asserted."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src/App.session.test.tsx",
+      "line": 594,
+      "evidence": "Non-selected-tab Refresh is tested at App level for Browser (line 564) and editor (line 660), but not for an open non-selected Git tab; repeated Refresh is asserted only at coordinator level (tabRefresh.test.ts:114) without checking tab/selection duplication in the window.",
+      "description": "R5 edge-case proof for a non-selected Git tab and UI-level repeated Refresh is thinner than for the other kinds."
+    },
+    {
+      "cites": "A1",
+      "severity": "advisory",
+      "file": "src/state/useEditor.test.tsx",
+      "line": 791,
+      "evidence": "The dirty no-op reload test asserts content, dirty flag, reloadRevision and no snapshot/save, but not that tab order and active selection remain unchanged as A1 acceptance 1 lists.",
+      "description": "A1 acceptance 1's tab order and selection invariants are not directly asserted on the dirty no-op path."
+    }
+  ],
+  "verifications": []
+}

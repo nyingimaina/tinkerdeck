@@ -21,6 +21,7 @@ export interface TabEditorInfo {
 
 export interface TabMenuActions {
   copyTabName: (target: TabMenuTarget) => void;
+  refreshTab: (target: TabMenuTarget) => void;
   closeTab: (target: TabMenuTarget) => void;
   closeOthers: (target: TabMenuTarget) => void;
   closeAll: () => void;
@@ -158,6 +159,7 @@ export interface TerminalSessionActions {
 
 const NOOP_TAB_ACTIONS: TabMenuActions = {
   copyTabName: () => {},
+  refreshTab: () => {},
   closeTab: () => {},
   closeOthers: () => {},
   closeAll: () => {},
@@ -217,6 +219,15 @@ const CONSOLE_ITEMS: readonly TabMenuItemDefinition[] = [
   },
 ];
 
+const REFRESH_TAB_ITEM: TabMenuItemDefinition = {
+  id: "refresh",
+  label: "Refresh",
+  separator: true,
+  onSelect: (target, ctx) => ctx.actions.refreshTab(target),
+};
+
+const REFRESH_ONLY_ITEMS: readonly TabMenuItemDefinition[] = [REFRESH_TAB_ITEM];
+
 const EDITOR_ITEMS: readonly TabMenuItemDefinition[] = [
   {
     id: "save",
@@ -236,6 +247,13 @@ const EDITOR_ITEMS: readonly TabMenuItemDefinition[] = [
       return !info || info.binary;
     },
     onSelect: (target, ctx) => ctx.actions.saveAsEditor(target.id),
+  },
+  {
+    ...REFRESH_TAB_ITEM,
+    hidden: (target, ctx) => {
+      const info = ctx.editorInfo(target.id);
+      return !info || info.dirty;
+    },
   },
   {
     id: "rawPreview",
@@ -289,7 +307,8 @@ const KIND_DEFINITIONS: Record<string, TabKindDefinition> = {
     },
   },
   editor: { items: EDITOR_ITEMS },
-  browser: { items: [] },
+  browser: { items: REFRESH_ONLY_ITEMS },
+  git: { items: REFRESH_ONLY_ITEMS },
 };
 
 const UNKNOWN_KIND: TabKindDefinition = { items: [] };

@@ -2,7 +2,7 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 39,
+      "count": 40,
       "runs": [
         "20261126-075013",
         "20261126-163957",
@@ -23,10 +23,11 @@
         "20261214-120610",
         "20261217-124403",
         "20261218-130513",
-        "20261220-092757"
+        "20261220-092757",
+        "20261220-131632"
       ],
-      "lastDescription": "Restoring a workspace\u0027s remembered tab duplicates the existing workspace-tab selection transition logic inside src/App.tsx instead of reusing it, introducing code duplication and drift risk that USR-003 forbids; extract a shared selection-a",
-      "lastFile": "src/App.tsx"
+      "lastDescription": "The Refresh menu item is duplicated per tab kind instead of sharing one definition, which USR-003 forbids as code duplication.",
+      "lastFile": "src/features/terminals/tabMenu.ts"
     },
     {
       "rule": "USR-006",
@@ -830,11 +831,12 @@
     },
     {
       "path": "src/App.tabs.test.tsx",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261215-061831"
+        "20261215-061831",
+        "20261220-131632"
       ],
-      "lastDescription": "The openApp calm-start fallback requirement has no test that can fail when the fallback is broken; the visible selection asserted comes from the launcher\u0027s selectedTerminalId filter, not from openApp choosing a visible terminal. Prove openA",
+      "lastDescription": "The clean-to-dirty transition that must hide Refresh on an editor tab (including while its context menu is open) has no test; only already-dirty tabs are exercised.",
       "lastRule": ""
     },
     {
@@ -1036,6 +1038,24 @@
       ],
       "lastDescription": "Refreshing while on the editor view with no configured workspaces and an open loose file falls back to Home instead of reopening the editor view, although that view can still be shown.",
       "lastRule": ""
+    },
+    {
+      "path": "src/features/terminals/tabRefresh.ts",
+      "count": 1,
+      "runs": [
+        "20261220-131632"
+      ],
+      "lastDescription": "Choosing Refresh on a Browser tab whose reload fails shows no error state, contradicting R5\u0027s edge case that a failed per-tab refresh shows the tab\u0027s normal error state while leaving selection and other tabs unchanged.",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/terminals/tabMenu.ts",
+      "count": 1,
+      "runs": [
+        "20261220-131632"
+      ],
+      "lastDescription": "The Refresh menu item is duplicated per tab kind instead of sharing one definition, which USR-003 forbids as code duplication.",
+      "lastRule": "USR-003"
     }
   ],
   "absorbed": [
@@ -1093,7 +1113,8 @@
     "20261217-124403",
     "20261218-074538",
     "20261218-130513",
-    "20261220-092757"
+    "20261220-092757",
+    "20261220-131632"
   ],
   "promotionAsked": {}
 }

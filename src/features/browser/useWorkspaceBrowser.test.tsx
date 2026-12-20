@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrowserState } from "../../api/browser";
-import { SKELETON_FALLBACK_MS, useWorkspaceBrowser } from "./useWorkspaceBrowser";
+import { SKELETON_FALLBACK_MS, refreshWorkspaceBrowser, useWorkspaceBrowser } from "./useWorkspaceBrowser";
 
 const { api, listeners } = vi.hoisted(() => ({
   api: {
@@ -264,6 +264,47 @@ describe("workspace browser hook", () => {
     emit(stateOf("a", { url: "https://example.com", live: true, loading: false }));
     expect(screen.getByTestId("skeleton")).toHaveTextContent("false");
     expect(api.setVisible).toHaveBeenLastCalledWith("a", true);
+  });
+
+  it("REV-1/R5: a failed per-tab refresh shows the mounted tab's error state and a later success clears it", async () => {
+    render(<Harness workspaceId="a" active />);
+    await waitFor(() => expect(api.open).toHaveBeenCalledTimes(1));
+
+    api.reload.mockRejectedValueOnce(new Error("page unreachable"));
+    await act(async () => {
+      await refreshWorkspaceBrowser("a");
+    });
+    expect(api.reload).toHaveBeenCalledWith("a");
+    await waitFor(() => expect(screen.getByTestId("error")).toHaveTextContent("page unreachable"));
+
+    api.reload.mockResolvedValueOnce(stateOf("a", { url: "https://example.com/", live: true }));
+    await act(async () => {
+      await refreshWorkspaceBrowser("a");
+    });
+    await waitFor(() => expect(screen.getByTestId("error")).toHaveTextContent(""));
+    expect(screen.getByTestId("url")).toHaveTextContent("https://example.com/");
+  });
+
+  it("REV-1/R5: a failed per-tab refresh for an unmounted Browser tab shows its error state when mounted", async () => {
+    api.reload.mockRejectedValueOnce(new Error("page unreachable"));
+    await refreshWorkspaceBrowser("pending-ws");
+    expect(api.reload).toHaveBeenCalledWith("pending-ws");
+
+    render(<Harness workspaceId="pending-ws" active />);
+    await waitFor(() => expect(screen.getByTestId("error")).toHaveTextContent("page unreachable"));
+    expect(api.open).toHaveBeenCalledWith("pending-ws", expect.anything());
+  });
+
+  it("REV-1/R5: a successful per-tab refresh for an unmounted Browser tab clears an earlier pending error", async () => {
+    api.reload.mockRejectedValueOnce(new Error("page unreachable"));
+    await refreshWorkspaceBrowser("pending-ok");
+    api.reload.mockResolvedValueOnce(stateOf("pending-ok"));
+
+    await refreshWorkspaceBrowser("pending-ok");
+
+    render(<Harness workspaceId="pending-ok" active />);
+    await waitFor(() => expect(api.open).toHaveBeenCalledWith("pending-ok", expect.anything()));
+    expect(screen.getByTestId("error")).toHaveTextContent("");
   });
 
   it("R3: a load that never finishes is revealed after a bounded fallback", async () => {

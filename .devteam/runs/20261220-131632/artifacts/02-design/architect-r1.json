@@ -1,0 +1,144 @@
+{
+  "summary": "Revision 2 only (R4-R6), on top of revision 1's session restore/persist module (src/features/apps/sessionSelection.ts, App.tsx, useLauncher.ts). All work is in the window (React/TypeScript); the Rust core and every typed boundary already exist, so there are no new commands, crates, npm packages, capabilities, CSP changes, persisted keys or version bumps. R4: the existing App refreshAll path (bump refreshKey, resync terminal states, re-read listShells) stays untouched; revision 1 already persists selection independently of re-renders, so a refresh still re-reads data while the restored workspace, view and per-workspace tab stay in place. Add regression tests proving this, and make sure per-tab Refresh never calls refreshAll or bumps refreshKey. R5/R6: extend the existing shared tab-menu registry instead of adding another menu. Add refreshTab to TabMenuActions and NOOP_TAB_ACTIONS; add a Refresh item only to the Browser, Git and editor kind definitions (Git currently has no KIND_DEFINITIONS entry, so add GIT_ITEMS and KIND_DEFINITIONS.git). Browser and Git each get one own item Refresh; editor gets Refresh after Save as... hidden whenever editorInfo is missing or dirty, so a dirty editor tab shows exactly its existing items in the existing order and a clean one shows Refresh; Terminal and Console definitions and the blank-strip menu are untouched. Add a small new coordinator src/features/terminals/tabRefresh.ts (unit-tested) that App's menuContext.actions.refreshTab calls with the current workspace id, git controller, git tab remembered view and editor controller. It validates target ids and dispatches to exactly one existing path: Browser -> existing browserApi.reload(workspaceId) (errors swallowed; no open/select/visibility change); Git -> existing git.refresh() plus loadChanges() for the Changes view or loadHistory()+loadBranches() for the History view, never refreshKey/resync/other workspaces; editor -> new editor.reload(id) and nothing when the target is not a clean open document; Terminal/Console/unknown -> no-op. Failures stay in each tab's existing error/message state and never select, close or alter another tab. For editor Refresh, extend useEditor/EditorController with reload(id) reusing editorApi.load(id) (the existing editor_load_any command, which for a clean entry re-reads disk). reload is a no-op for missing, untitled or dirty documents, uses a per-document request sequence to ignore stale replies, re-checks the document is still clean after the await (so edits made while a request is in flight are never discarded), replaces that document's content/meta/error without touching tab order, activeId, or selection, records failures in that document's existing error field, and bumps a per-document revision. Expose that revision on the active document; EditorSurface passes it to CodeSurface and PreviewPane. CodeSurface applies a changed revision by replacing only the current document's EditorState from the new disk text without firing onChange (so it never turns clean text dirty) and refreshes diagnostics; PreviewPane includes the revision in its file-blob dependencies so image/PDF preview-only editor tabs re-read bytes from disk too. Other tabs' cached editor states are untouched. Scale and cost: each menu render is O(1) over a fixed item list; each Refresh does one bounded action for the right-clicked tab only (one browser reload, one git info read plus the one visible git view, one editor load) with no polling, timer, listener, storage write, or unbounded scan added; workspace/config size, startup time, memory and persisted data are unchanged. Before editing old files (App.tsx, useEditor.ts, EditorSurface/CodeSurface/PreviewPane) run the existing characterization suite and keep it green; then update exact tab-menu list assertions for editor/browser while keeping Terminal/Console lists byte-for-byte unchanged, and add focused tests for per-tab dispatch, dirty hiding/race, reload display, and global refresh preservation.",
+  "impact": {
+    "touches": [
+      "src/App.tsx - wire menuContext.actions.refreshTab to the new per-tab coordinator with the active workspace controllers; keep refreshAll and the Git tab's own Refresh button unchanged",
+      "src/features/terminals/tabMenu.ts - add refreshTab to TabMenuActions/NOOP_TAB_ACTIONS and Refresh items only for browser, git and editor kinds (editor hidden when missing or dirty)",
+      "src/features/terminals/tabRefresh.ts - new per-tab Refresh dispatcher over existing browser/git/editor controller paths",
+      "src/state/useEditor.ts - add clean-file reload(id) using existing editorApi.load and a per-document revision, with stale/dirty-race guards and per-document error",
+      "src/features/editor/EditorSurface.tsx - pass the active document's reload revision to CodeSurface and PreviewPane",
+      "src/features/editor/CodeSurface.tsx - apply a reload revision by replacing the current document's text/state programmatically without emitting onChange",
+      "src/features/editor/PreviewPane.tsx - re-read image/PDF bytes when the reload revision changes",
+      "src/features/terminals/tabMenu.test.ts - add refreshTab to the actions fixture and cover Refresh visibility/gating per kind",
+      "src/features/terminals/tabRefresh.test.ts - new tests for browser/git/editor dispatch, id validation and no global actions",
+      "src/state/useEditor.ts tests (src/state/useEditor.test.tsx, plus characterization baseline) - cover clean reload, dirty/no-path no-op, dirty race and failure error",
+      "src/features/editor/CodeSurface.test.tsx, EditorSurface.test.tsx, PreviewPane.test.tsx - cover revision-driven text/preview reload without dirtying or changing other state",
+      "src/App*.test.tsx - update exact editor/browser tab-menu list expectations, keep terminal/console menu expectations unchanged, and add R4/R5/R6 App-level tests"
+    ],
+    "reuses": [
+      "Revision 1 session restore/persist in src/features/apps/sessionSelection.ts and src/App.tsx - selection already survives re-renders and remounts for R4",
+      "Existing TabContextMenu shared Radix context menu and TabStrip data-value targets (right-click still does not select a tab)",
+      "Existing tabMenu registry, shared item ordering/overrides/hidden resolution and tab id helpers (browserTabId, gitTabId, isBrowserTabId, isGitTabId, consoleId)",
+      "Existing browserApi.reload(workspaceId) and useWorkspaceBrowser browser-state event listener",
+      "Existing useGit refresh(), loadChanges(), loadHistory(), loadBranches() and useWorkspaceGitTab remembered Changes/History view",
+      "Existing editorApi.load(id) / editor_load_any command and useEditor per-document docs/order/error state",
+      "Existing EditorSurface, CodeSurface and PreviewPane document rendering and per-document error display",
+      "Existing App refreshAll (refreshKey, L.resync, api.listShells) left unchanged"
+    ],
+    "adds": [
+      "Refresh tab-menu definition for Browser, Git (new GIT_ITEMS + KIND_DEFINITIONS.git entry) and editor kinds, plus refreshTab action/no-op",
+      "src/features/terminals/tabRefresh.ts per-tab Refresh coordinator and src/features/terminals/tabRefresh.test.ts",
+      "useEditor.reload(id) and a per-document reload revision on ActiveDoc for the existing editor surface/preview",
+      "Revision-aware display handling in CodeSurface and PreviewPane so reloaded disk content appears without marking the document dirty",
+      "Focused tests and updated exact-menu assertions for R4, R5, R6"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App*.test.tsx",
+    "src/features/terminals/tabMenu.ts",
+    "src/features/terminals/tabMenu.test.ts",
+    "src/features/terminals/tabRefresh.ts",
+    "src/features/terminals/tabRefresh.test.ts",
+    "src/state/useEditor.ts",
+    "src/state/useEditor*.test.tsx",
+    "src/features/editor/EditorSurface.tsx",
+    "src/features/editor/EditorSurface.test.tsx",
+    "src/features/editor/CodeSurface.tsx",
+    "src/features/editor/CodeSurface.test.tsx",
+    "src/features/editor/PreviewPane.tsx",
+    "src/features/editor/PreviewPane.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "TabMenuRegistry",
+      "path": "src/features/terminals/tabMenu.ts",
+      "requirements": [
+        "R5",
+        "R6"
+      ]
+    },
+    {
+      "name": "PerTabRefresh",
+      "path": "src/features/terminals/tabRefresh.ts",
+      "requirements": [
+        "R5",
+        "R6",
+        "A1"
+      ]
+    },
+    {
+      "name": "AppTabRefreshWiring",
+      "path": "src/App.tsx",
+      "requirements": [
+        "R4",
+        "R5",
+        "R6"
+      ]
+    },
+    {
+      "name": "EditorTabReload",
+      "path": "src/state/useEditor.ts",
+      "requirements": [
+        "R5",
+        "R6",
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "name": "EditorSurfaceReloadBridge",
+      "path": "src/features/editor/EditorSurface.tsx",
+      "requirements": [
+        "R5",
+        "A2"
+      ]
+    },
+    {
+      "name": "EditorTextReload",
+      "path": "src/features/editor/CodeSurface.tsx",
+      "requirements": [
+        "R5",
+        "A2"
+      ]
+    },
+    {
+      "name": "EditorPreviewReload",
+      "path": "src/features/editor/PreviewPane.tsx",
+      "requirements": [
+        "R5",
+        "A2"
+      ]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Refuse an editor-tab refresh that could discard unsaved edits",
+      "why": "A file could become dirty after its menu opened or while the disk read is in flight, and the reload must then leave the unsaved text untouched instead of replacing it.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": [
+        "ui"
+      ],
+      "acceptance": [
+        "If an editor tab has unsaved edits, its context menu hides Refresh, and invoking the refresh path directly anyway leaves its text, dirty mark, tab order and selection unchanged.",
+        "If text is typed while a clean editor-tab reload is still reading from disk, the returned disk content is ignored and the typed text stays dirty and intact."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Show reloaded disk content in the already-open editor surface",
+      "why": "The editor surface and image/PDF preview keep per-document state built when a tab was first shown, so a reload needs to replace just that document's displayed content without dirtying it or disturbing other tabs.",
+      "parent": "R5",
+      "kind": "enabling",
+      "touches": [
+        "ui"
+      ],
+      "acceptance": [
+        "After Refresh on a clean editor tab, the displayed text reflects the file's current disk contents, has no unsaved mark, does not call the editor's change/snapshot path, and other tabs' cached editor state is untouched.",
+        "After Refresh on a clean image or PDF preview-only editor tab, the preview re-reads the file bytes and shows the updated file without changing selection or other tabs."
+      ]
+    }
+  ]
+}

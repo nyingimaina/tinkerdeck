@@ -16,6 +16,7 @@ const running: TermState = { kind: "running" };
 
 const actions = (): TabMenuActions => ({
   copyTabName: vi.fn(),
+  refreshTab: vi.fn(),
   closeTab: vi.fn(),
   closeOthers: vi.fn(),
   closeAll: vi.fn(),
@@ -141,6 +142,7 @@ describe("tabMenuItems kind-specific items (R3)", () => {
     expect(base.map((i) => i.label).slice(sharedLabels.length)).toEqual([
       "Save",
       "Save as...",
+      "Refresh",
       "Copy path",
       "Copy relative path",
       "Reveal in File Explorer",
@@ -183,6 +185,72 @@ describe("tabMenuItems kind-specific items (R3)", () => {
     for (const id of ["copyPath", "copyRelativePath", "reveal"]) {
       expect(unsaved.find((i) => i.id === id)?.disabled).toBe(true);
     }
+  });
+
+  it("R5: Browser and Git each add Refresh after the shared items and act on the right-clicked tab only", () => {
+    for (const [kind, id] of [
+      ["browser", "browser:a1"],
+      ["git", "git:a1"],
+    ] as const) {
+      const acts = actions();
+      const items = tabMenuItems(target(kind, id), ctx({ actions: acts }));
+      expect(items.map((i) => i.label).slice(sharedLabels.length)).toEqual(["Refresh"]);
+      expect(items.find((i) => i.id === "refresh")?.disabled).toBe(false);
+      items.find((i) => i.id === "refresh")?.onSelect();
+      expect(acts.refreshTab).toHaveBeenCalledWith({ kind, id });
+      expect(acts.refreshTab).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("R6: Terminal and Console menus gain no Refresh item", () => {
+    for (const [kind, id] of [
+      ["terminal", "t1"],
+      ["console", "console-a"],
+    ] as const) {
+      const labels = tabMenuItems(target(kind, id), ctx()).map((i) => i.label);
+      expect(labels).not.toContain("Refresh");
+    }
+  });
+
+  it("R6: a clean editor tab shows Refresh after Save as... and a dirty or missing one hides it in place", () => {
+    const cleanActs = actions();
+    const clean = tabMenuItems(target("editor", "e1"), ctx({ actions: cleanActs }));
+    const cleanLabels = clean.map((i) => i.label).slice(sharedLabels.length);
+    expect(cleanLabels).toEqual([
+      "Save",
+      "Save as...",
+      "Refresh",
+      "Copy path",
+      "Copy relative path",
+      "Reveal in File Explorer",
+    ]);
+    clean.find((i) => i.id === "refresh")?.onSelect();
+    expect(cleanActs.refreshTab).toHaveBeenCalledWith({ kind: "editor", id: "e1" });
+
+    const dirty = tabMenuItems(
+      target("editor", "e1"),
+      ctx({ editorInfo: () => editorInfo({ dirty: true }) }),
+    );
+    expect(dirty.map((i) => i.label).slice(sharedLabels.length)).toEqual([
+      "Save",
+      "Save as...",
+      "Copy path",
+      "Copy relative path",
+      "Reveal in File Explorer",
+    ]);
+    expect(dirty.find((i) => i.id === "refresh")).toBeUndefined();
+    expect(dirty.map((i) => i.id)).toEqual([
+      ...SHARED_TAB_MENU_ITEMS.map((i) => i.id),
+      "save",
+      "saveAs",
+      "copyPath",
+      "copyRelativePath",
+      "reveal",
+    ]);
+
+    const missing = tabMenuItems(target("editor", "e1"), ctx({ editorInfo: () => null }));
+    expect(missing.find((i) => i.id === "refresh")).toBeUndefined();
+    expect(missing.map((i) => i.id).filter((id) => id !== "rawPreview")).toEqual(dirty.map((i) => i.id));
   });
 
   it("R3: every action carries the right-clicked target rather than another selected tab", () => {

@@ -29,6 +29,25 @@ function initial(workspaceId: string): BrowserState {
   };
 }
 
+// Per-tab Refresh from the tab menu (R5) reuses the mounted tab's reload path so a failure lands
+// in its normal error state; when the Browser tab is not on screen the failure waits for mount.
+const mountedRefresh = new Map<string, () => Promise<void>>();
+const pendingRefreshErrors = new Map<string, string>();
+
+export async function refreshWorkspaceBrowser(workspaceId: string): Promise<void> {
+  const refresh = mountedRefresh.get(workspaceId);
+  if (refresh) {
+    await refresh();
+    return;
+  }
+  try {
+    await browserApi.reload(workspaceId);
+    pendingRefreshErrors.delete(workspaceId);
+  } catch (e) {
+    pendingRefreshErrors.set(workspaceId, errorText(e));
+  }
+}
+
 export interface WorkspaceBrowserOptions {
   /** The workspace whose one browser this is (R1). */
   workspaceId: string;
@@ -225,6 +244,30 @@ export function useWorkspaceBrowser({
     [apply, workspaceId],
   );
   const reload = useCallback(() => apply(browserApi.reload(workspaceId)), [apply, workspaceId]);
+
+  const refreshFromMenu = useCallback(async () => {
+    const reply = browserApi.reload(workspaceId);
+    apply(reply);
+    try {
+      await reply;
+    } catch {
+      /* apply has recorded the failure in this tab's error state */
+    }
+  }, [apply, workspaceId]);
+
+  useEffect(() => {
+    mountedRefresh.set(workspaceId, refreshFromMenu);
+    return () => {
+      if (mountedRefresh.get(workspaceId) === refreshFromMenu) mountedRefresh.delete(workspaceId);
+    };
+  }, [refreshFromMenu, workspaceId]);
+
+  useEffect(() => {
+    const pending = pendingRefreshErrors.get(workspaceId);
+    if (pending === undefined) return;
+    pendingRefreshErrors.delete(workspaceId);
+    setError(pending);
+  }, [workspaceId]);
 
   return {
     state,

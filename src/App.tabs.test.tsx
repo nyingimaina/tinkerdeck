@@ -89,7 +89,25 @@ vi.mock("./api/browser", () => {
 
 vi.mock("./features/explorer/clipboard", () => ({ copyText: h.clip.copyText }));
 vi.mock("./features/editor/CodeSurface", () => ({
-  default: ({ value }: { value: string }) => <div data-testid="surface">{value}</div>,
+  default: ({
+    docId,
+    value,
+    onChange,
+  }: {
+    docId: string;
+    value: string;
+    onChange: (id: string, text: string) => void;
+  }) => (
+    <div>
+      <div data-testid="surface">{value}</div>
+      <textarea
+        data-testid="surface-editor"
+        aria-label="surface editor"
+        value={value}
+        onChange={(e) => onChange(docId, e.target.value)}
+      />
+    </div>
+  ),
 }));
 vi.mock("./state/useLauncher", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./state/useLauncher")>();
@@ -442,6 +460,7 @@ describe("tab context menus (R3, R4, A1, A3)", () => {
       "Reopen Console",
       "Save",
       "Save as...",
+      "Refresh",
       "Show preview",
       "Copy path",
       "Copy relative path",
@@ -462,6 +481,7 @@ describe("tab context menus (R3, R4, A1, A3)", () => {
       "Close to the left",
       "Close to the right",
       "Reopen Console",
+      "Refresh",
     ]);
     await userEvent.keyboard("{Escape}");
   });
@@ -587,6 +607,165 @@ describe("tab context menus (R3, R4, A1, A3)", () => {
     await userEvent.click(menuItem("Save as..."));
     await waitFor(() => expect(h.ed.pickSavePath).toHaveBeenCalledWith("a.txt"));
   }, 20_000);
+
+  it("R6: a dirty editor tab shows its existing items in order without Refresh, and Refresh returns after saving", async () => {
+    h.ed.list.mockResolvedValue({
+      open: [entry("e1", "E:\\q\\a.txt", "a.txt", true)],
+      bin: [],
+    });
+    h.ed.load.mockImplementation(async () =>
+      doc("e1", "E:\\q\\a.txt", "a.txt", "dirty text", true),
+    );
+    render(<App />);
+    await openWorkspace();
+    await userEvent.click(await screen.findByRole("tab", { name: /a\.txt/ }));
+    await waitFor(() => expect(screen.getByTestId("surface")).toHaveTextContent("dirty text"));
+
+    const dirtyMenu = await openTabMenu(tab(/a\.txt/));
+    expect(within(dirtyMenu).queryByRole("menuitem", { name: "Refresh" })).toBeNull();
+    expect(within(dirtyMenu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Copy tab name",
+      "Close",
+      "Close others",
+      "Close all",
+      "Close to the left",
+      "Close to the right",
+      "Reopen Console",
+      "Save",
+      "Save as...",
+      "Copy path",
+      "Copy relative path",
+      "Reveal in File Explorer",
+    ]);
+    expect(h.ed.discard).not.toHaveBeenCalled();
+    expect(screen.getByTestId("surface")).toHaveTextContent("dirty text");
+
+    await userEvent.click(within(dirtyMenu).getByRole("menuitem", { name: "Save" }));
+    await waitFor(() => expect(h.ed.save).toHaveBeenCalledWith("e1", "dirty text", null));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const cleanMenu = await openTabMenu(tab(/a\.txt/));
+    await waitFor(() => expect(within(cleanMenu).getByRole("menuitem", { name: "Refresh" })).toBeInTheDocument());
+    expect(within(cleanMenu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Copy tab name",
+      "Close",
+      "Close others",
+      "Close all",
+      "Close to the left",
+      "Close to the right",
+      "Reopen Console",
+      "Save",
+      "Save as...",
+      "Refresh",
+      "Copy path",
+      "Copy relative path",
+      "Reveal in File Explorer",
+    ]);
+  });
+
+  it("R6: a clean editor tab shows Refresh, hides it after the first in-session edit and shows it again after saving", async () => {
+    h.ed.list.mockResolvedValue({
+      open: [entry("e1", "E:\\q\\a.txt", "a.txt", false)],
+      bin: [],
+    });
+    h.ed.load.mockImplementation(async () =>
+      doc("e1", "E:\\q\\a.txt", "a.txt", "clean text", false),
+    );
+    render(<App />);
+    await openWorkspace();
+    await userEvent.click(await screen.findByRole("tab", { name: /a\.txt/ }));
+    await waitFor(() => expect(screen.getByTestId("surface")).toHaveTextContent("clean text"));
+
+    const cleanMenu = await openTabMenu(tab(/a\.txt/));
+    expect(within(cleanMenu).getByRole("menuitem", { name: "Refresh" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Tab actions" })).toBeNull());
+
+    fireEvent.change(screen.getByRole("textbox", { name: "surface editor" }), {
+      target: { value: "unsaved edit" },
+    });
+    await waitFor(() => expect(screen.getByTestId("surface")).toHaveTextContent("unsaved edit"));
+    expect(h.ed.save).not.toHaveBeenCalled();
+
+    const dirtyMenu = await openTabMenu(tab(/a\.txt/));
+    expect(within(dirtyMenu).queryByRole("menuitem", { name: "Refresh" })).toBeNull();
+    expect(within(dirtyMenu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Copy tab name",
+      "Close",
+      "Close others",
+      "Close all",
+      "Close to the left",
+      "Close to the right",
+      "Reopen Console",
+      "Save",
+      "Save as...",
+      "Copy path",
+      "Copy relative path",
+      "Reveal in File Explorer",
+    ]);
+    expect(h.ed.discard).not.toHaveBeenCalled();
+
+    await userEvent.click(within(dirtyMenu).getByRole("menuitem", { name: "Save" }));
+    await waitFor(() => expect(h.ed.save).toHaveBeenCalledWith("e1", "unsaved edit", null));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const savedMenu = await openTabMenu(tab(/a\.txt/));
+    await waitFor(() => expect(within(savedMenu).getByRole("menuitem", { name: "Refresh" })).toBeInTheDocument());
+  });
+
+  it("R6: a clean editor tab that becomes dirty while its context menu is open keeps its unsaved text and hides Refresh", async () => {
+    h.ed.list.mockResolvedValue({
+      open: [entry("e1", "E:\\q\\a.txt", "a.txt", false)],
+      bin: [],
+    });
+    h.ed.load.mockImplementation(async () =>
+      doc("e1", "E:\\q\\a.txt", "a.txt", "clean text", false),
+    );
+    render(<App />);
+    await openWorkspace();
+    await userEvent.click(await screen.findByRole("tab", { name: /a\.txt/ }));
+    await waitFor(() => expect(screen.getByTestId("surface")).toHaveTextContent("clean text"));
+
+    const openMenu = await openTabMenu(tab(/a\.txt/));
+    const staleRefresh = within(openMenu).getByRole("menuitem", { name: "Refresh" });
+    const loadsBefore = h.ed.load.mock.calls.length;
+
+    fireEvent.change(screen.getByTestId("surface-editor"), {
+      target: { value: "unsaved while menu open" },
+    });
+    await waitFor(() => expect(screen.getByTestId("surface")).toHaveTextContent("unsaved while menu open"));
+    await waitFor(() => expect(within(openMenu).queryByRole("menuitem", { name: "Refresh" })).toBeNull());
+    expect(within(openMenu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Copy tab name",
+      "Close",
+      "Close others",
+      "Close all",
+      "Close to the left",
+      "Close to the right",
+      "Reopen Console",
+      "Save",
+      "Save as...",
+      "Copy path",
+      "Copy relative path",
+      "Reveal in File Explorer",
+    ]);
+
+    fireEvent.click(staleRefresh);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(h.ed.load.mock.calls.length).toBe(loadsBefore);
+    expect(h.ed.save).not.toHaveBeenCalled();
+    expect(h.ed.discard).not.toHaveBeenCalled();
+    expect(screen.getByTestId("surface")).toHaveTextContent("unsaved while menu open");
+    expect(screen.getByTestId("surface-editor")).toHaveValue("unsaved while menu open");
+    expect(tabNode("e1")).toHaveAttribute("aria-selected", "true");
+  });
 
   it("R3/A2: Close to the right, Close to the left and Close others follow each tab kind's close meaning and move selection", async () => {
     h.ed.list.mockResolvedValue({ open: [entry("e1", "E:\\q\\a.txt", "a.txt")], bin: [] });

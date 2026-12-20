@@ -232,6 +232,34 @@
           "scope": ""
         }
       ]
+    },
+    {
+      "id": "A1",
+      "text": "Refuse an editor-tab refresh that could discard unsaved edits. A file could become dirty after its menu opened or while the disk read is in flight, and the reload must then leave the unsaved text untouched instead of replacing it.",
+      "acceptance": [
+        "If an editor tab has unsaved edits, its context menu hides Refresh, and invoking the refresh path directly anyway leaves its text, dirty mark, tab order and selection unchanged.",
+        "If text is typed while a clean editor-tab reload is still reading from disk, the returned disk content is ignored and the typed text stays dirty and intact."
+      ],
+      "rationale": "A file could become dirty after its menu opened or while the disk read is in flight, and the reload must then leave the unsaved text untouched instead of replacing it.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Show reloaded disk content in the already-open editor surface. The editor surface and image/PDF preview keep per-document state built when a tab was first shown, so a reload needs to replace just that document\u0027s displayed content without dirtying it or disturbing other tabs.",
+      "acceptance": [
+        "After Refresh on a clean editor tab, the displayed text reflects the file\u0027s current disk contents, has no unsaved mark, does not call the editor\u0027s change/snapshot path, and other tabs\u0027 cached editor state is untouched.",
+        "After Refresh on a clean image or PDF preview-only editor tab, the preview re-reads the file bytes and shows the updated file without changing selection or other tabs."
+      ],
+      "rationale": "The editor surface and image/PDF preview keep per-document state built when a tab was first shown, so a reload needs to replace just that document\u0027s displayed content without dirtying it or disturbing other tabs.",
+      "derivedFrom": "R5",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
     }
   ],
   "questions": [],

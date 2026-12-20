@@ -110,6 +110,79 @@ describe("CodeSurface per-document state (R6, A4)", () => {
   });
 });
 
+describe("CodeSurface clean reload display (R5, A2, A1)", () => {
+  const make = (docId: string, value: string, onChange: (id: string, text: string) => void, reloadRevision: number) => (
+    <CodeSurface
+      docId={docId}
+      value={value}
+      filename={`${docId}.txt`}
+      dark={false}
+      liveIds={["a", "b"]}
+      onChange={onChange}
+      onSave={vi.fn()}
+      reloadRevision={reloadRevision}
+    />
+  );
+
+  it("A2/R5: a changed revision replaces only this document's text with no onChange and leaves the other tab's cached state", async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(make("a", "alpha", onChange, 0));
+    const v = await mountedView();
+    act(() => {
+      v.dispatch({ changes: { from: 5, insert: "A" } });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 220));
+    expect(onChange).toHaveBeenLastCalledWith("a", "alphaA");
+    onChange.mockClear();
+
+    rerender(make("b", "beta", onChange, 0));
+    await waitFor(() => expect(v.state.doc.toString()).toBe("beta"));
+    act(() => {
+      v.dispatch({ changes: { from: 4, insert: "B" } });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 220));
+    expect(onChange).toHaveBeenLastCalledWith("b", "betaB");
+    onChange.mockClear();
+
+    rerender(make("a", "alphaA", onChange, 0));
+    await waitFor(() => expect(v.state.doc.toString()).toBe("alphaA"));
+
+    rerender(make("a", "disk alpha", onChange, 1));
+    await waitFor(() => expect(v.state.doc.toString()).toBe("disk alpha"));
+    expect(onChange).not.toHaveBeenCalled();
+
+    rerender(make("b", "betaB", onChange, 0));
+    await waitFor(() => expect(v.state.doc.toString()).toBe("betaB"));
+  });
+
+  it("A2/R5: selecting a document reloaded while another tab was shown displays its new disk text", async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(make("a", "alpha", onChange, 0));
+    const v = await mountedView();
+    rerender(make("b", "beta", onChange, 0));
+    await waitFor(() => expect(v.state.doc.toString()).toBe("beta"));
+    rerender(make("a", "alpha", onChange, 0));
+    await waitFor(() => expect(v.state.doc.toString()).toBe("alpha"));
+
+    rerender(make("b", "beta from disk", onChange, 1));
+    await waitFor(() => expect(v.state.doc.toString()).toBe("beta from disk"));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("A1: a revision arriving while typing is still unreported keeps the typed text and reports it", async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(make("a", "alpha", onChange, 0));
+    const v = await mountedView();
+    act(() => {
+      v.dispatch({ changes: { from: 5, insert: "!" } });
+    });
+
+    rerender(make("a", "disk alpha", onChange, 1));
+    expect(v.state.doc.toString()).toBe("alpha!");
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("a", "alpha!"), { timeout: 1000 });
+  });
+});
+
 describe("CodeSurface command bridge (A1, R2)", () => {
   const mount = async (value = "alpha") => {
     const commands: { current: EditorCommandBridge | null } = { current: null };

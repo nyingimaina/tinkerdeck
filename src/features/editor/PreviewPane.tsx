@@ -13,6 +13,8 @@ interface Props {
   path: string | null;
   /** The live text (html, markdown, svg). Images and PDFs are read from their file instead. */
   content: string;
+  /** Bumped by a clean disk reload, so image/PDF bytes are read again (R5, A2). */
+  reloadRevision?: number;
 }
 
 /** An object URL for a blob, released when no longer needed. */
@@ -68,12 +70,22 @@ function Markdown({ content }: { content: string }) {
   );
 }
 
-function FileBlob({ kind, title, path }: { kind: "image" | "pdf"; title: string; path: string | null }) {
+function FileBlob({
+  kind,
+  title,
+  path,
+  reloadRevision,
+}: {
+  kind: "image" | "pdf";
+  title: string;
+  path: string | null;
+  reloadRevision: number;
+}) {
   const { url, error } = useBlobUrl(async () => {
     if (!path) throw new Error("This file has not been saved yet.");
     const bytes = await editorApi.readBytes(path);
     return new Blob([bytes as BlobPart], { type: mimeOf(title) });
-  }, [path, title]);
+  }, [path, title, reloadRevision]);
   if (error) {
     return (
       <div className={styles.error} role="alert">
@@ -108,13 +120,15 @@ function Svg({ title, content }: { title: string; content: string }) {
   );
 }
 
-export default function PreviewPane({ kind, title, path, content }: Props) {
+export default function PreviewPane({ kind, title, path, content, reloadRevision = 0 }: Props) {
   return (
     <div className={styles.root}>
       {kind === "markdown" && <Markdown content={content} />}
       {kind === "html" && <iframe className={styles.frame} title={`Preview of ${title}`} sandbox="" srcDoc={content} />}
       {kind === "svg" && <Svg title={title} content={content} />}
-      {(kind === "image" || kind === "pdf") && <FileBlob kind={kind} title={title} path={path} />}
+      {(kind === "image" || kind === "pdf") && (
+        <FileBlob kind={kind} title={title} path={path} reloadRevision={reloadRevision} />
+      )}
     </div>
   );
 }

@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "src/features/terminals/tabRefresh.ts:30-37 now routes the Browser branch through refreshWorkspaceBrowser(workspaceId) instead of calling browserApi.reload directly. src/features/browser/useWorkspaceBrowser.ts:37-49 delegates to the mounted hook's refreshFromMenu (lines 248-256, registered in mountedRefresh at lines 258-263) which goes through apply() and sets the same error state; an unmounted Browser tab's failure is stored in pendingRefreshErrors (lines 46-47) and applied on mount (lines 265-270). Tests assert the visible error: useWorkspaceBrowser.test.tsx:269-307 (mounted failure shows error text, later success clears it; unmounted failure shows on mount; unmounted success clears pending error) and App.session.test.tsx assertion that the Browser tab's alert renders on failed Refresh."
+    },
+    {
+      "id": "REV-2",
+      "status": "open",
+      "evidence": "src/features/terminals/tabMenu.ts:222-238 still defines BROWSER_ITEMS and GIT_ITEMS as two identical copies of the Refresh item ({ id: \"refresh\", label: \"Refresh\", separator: true, onSelect: (target, ctx) => ctx.actions.refreshTab(target) }), and EDITOR_ITEMS lines 260-268 repeats the same label/onSelect definition. The three definitions can still drift."
+    }
+  ]
+}

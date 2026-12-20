@@ -1,0 +1,15 @@
+{
+  "summary": "No code changed: REV-1 cannot be fixed inside the declared scope. A failed per-tab Browser Refresh must show the Browser tab's normal error state (R5), which lives only inside src/features/browser/useWorkspaceBrowser.ts (local error state set by apply and rendered by WorkspaceBrowser.tsx:97-101); tabRefresh.ts calls browserApi.reload directly and cannot reach that state, and App.tsx cannot set it without duplicating the Browser error UI. Requesting scope for the Browser hook and its test.",
+  "tests": [],
+  "kickbacks": [
+    {
+      "type": "scope",
+      "files": [
+        "src/features/browser/useWorkspaceBrowser.ts",
+        "src/features/browser/useWorkspaceBrowser.test.tsx"
+      ],
+      "cites": ["R5"],
+      "reason": "REV-1 requires a failed per-tab Browser Refresh to show the Browser tab's normal error state, but that state is hook-local in src/features/browser/useWorkspaceBrowser.ts: the error is set only by apply (lines 201-209) and rendered at WorkspaceBrowser.tsx:97-101. src/features/terminals/tabRefresh.ts can only call browserApi.reload and has no way to set or clear that hook state without editing useWorkspaceBrowser.ts to expose a refresh entry point that routes through apply/error handling (including preserving a pending failure when the Browser tab is not mounted), with its companion test in src/features/browser/useWorkspaceBrowser.test.tsx. This cannot be done from App.tsx or tabRefresh.ts alone without duplicating the existing Browser error presentation and state, which the house rules forbid."
+    }
+  ]
+}

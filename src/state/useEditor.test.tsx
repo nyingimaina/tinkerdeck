@@ -729,6 +729,173 @@ describe("first-save extension prompt for untitled documents (R10, A1)", () => {
   });
 });
 
+describe("clean editor tab reload (R5, R6, A1, A2)", () => {
+  const deferred = <T,>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  };
+
+  const openTwo = async () => {
+    m.list.mockResolvedValue({ open: [entry("a"), entry("b")], bin: [] });
+    m.load.mockImplementation(async (id: string) => doc(id, id === "a" ? "alpha" : "beta"));
+    await mount();
+  };
+
+  it("R5/A2: a clean reload re-reads disk, replaces that document only and never snapshots or reorders", async () => {
+    await openTwo();
+    expect(ctl.current.active?.content).toBe("alpha");
+    m.load.mockClear();
+    m.load.mockResolvedValueOnce(doc("a", "alpha from disk", { eol: "crlf", encoding: "utf-8-bom" }));
+
+    await act(async () => {
+      await ctl.current.reload("a");
+    });
+
+    expect(m.load).toHaveBeenCalledWith("a");
+    expect(ctl.current.active?.content).toBe("alpha from disk");
+    expect(ctl.current.active?.loaded).toBe(true);
+    expect(ctl.current.active?.error).toBeNull();
+    expect(ctl.current.active?.reloadRevision).toBe(1);
+    expect(ctl.current.tabs.find((t) => t.id === "a")).toMatchObject({ dirty: false, eol: "crlf", encoding: "utf-8-bom" });
+    expect(ctl.current.tabs.map((t) => t.id)).toEqual(["a", "b"]);
+    expect(ctl.current.activeId).toBe("a");
+    expect(m.snapshot).not.toHaveBeenCalled();
+    expect(m.save).not.toHaveBeenCalled();
+  });
+
+  it("R5/A2: reloading a clean non-active tab does not move the selection or the active content", async () => {
+    await openTwo();
+    await act(async () => ctl.current.select("b"));
+    await flush();
+    expect(ctl.current.activeId).toBe("b");
+    m.load.mockClear();
+    m.load.mockResolvedValueOnce(doc("a", "alpha from disk"));
+
+    await act(async () => {
+      await ctl.current.reload("a");
+    });
+
+    expect(ctl.current.activeId).toBe("b");
+    expect(ctl.current.active?.content).toBe("beta");
+    expect(ctl.current.tabs.map((t) => t.id)).toEqual(["b", "a"]);
+    await act(async () => ctl.current.select("a"));
+    expect(ctl.current.active?.content).toBe("alpha from disk");
+    expect(ctl.current.active?.reloadRevision).toBe(1);
+  });
+
+  it("R6/A1: reload is a no-op for missing, untitled and dirty documents", async () => {
+    await openTwo();
+    m.load.mockClear();
+
+    await ctl.current.reload("missing");
+    expect(m.load).not.toHaveBeenCalled();
+
+    m.newDoc.mockResolvedValue(doc("n", "", { path: null, title: "new 1" }));
+    await act(async () => {
+      await ctl.current.newDoc();
+    });
+    await ctl.current.reload("n");
+    expect(m.load).not.toHaveBeenCalled();
+    expect(ctl.current.active?.content).toBe("");
+    expect(ctl.current.active?.reloadRevision).toBe(0);
+
+    act(() => ctl.current.setContent("n", "unsaved typing"));
+    await ctl.current.reload("n");
+    expect(m.load).not.toHaveBeenCalled();
+    expect(ctl.current.active?.content).toBe("unsaved typing");
+    expect(ctl.current.tabs.find((t) => t.id === "n")?.dirty).toBe(true);
+    expect(ctl.current.active?.reloadRevision).toBe(0);
+    expect(m.snapshot).not.toHaveBeenCalled();
+    expect(m.save).not.toHaveBeenCalled();
+  });
+
+  it("R5/A1: a reload that is overtaken by a newer one ignores the stale reply", async () => {
+    await openTwo();
+    m.load.mockClear();
+    const first = deferred<ReturnType<typeof doc>>();
+    const second = deferred<ReturnType<typeof doc>>();
+    m.load.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    let firstRun!: Promise<void>;
+    let secondRun!: Promise<void>;
+    act(() => {
+      firstRun = ctl.current.reload("a");
+      secondRun = ctl.current.reload("a");
+    });
+
+    await act(async () => {
+      second.resolve(doc("a", "newer disk text"));
+      await secondRun;
+    });
+    expect(ctl.current.active?.content).toBe("newer disk text");
+    expect(ctl.current.active?.reloadRevision).toBe(1);
+
+    await act(async () => {
+      first.resolve(doc("a", "older disk text"));
+      await firstRun;
+    });
+    expect(ctl.current.active?.content).toBe("newer disk text");
+    expect(ctl.current.active?.reloadRevision).toBe(1);
+  });
+
+  it("A1: text typed while a reload is in flight keeps the typed text dirty and ignores the disk result", async () => {
+    await openTwo();
+    m.load.mockClear();
+    const pending = deferred<ReturnType<typeof doc>>();
+    m.load.mockReturnValueOnce(pending.promise);
+    let run!: Promise<void>;
+    act(() => {
+      run = ctl.current.reload("a");
+    });
+    act(() => ctl.current.setContent("a", "typed while loading"));
+
+    await act(async () => {
+      pending.resolve(doc("a", "disk changed"));
+      await run;
+    });
+
+    expect(ctl.current.active?.content).toBe("typed while loading");
+    expect(ctl.current.tabs.find((t) => t.id === "a")?.dirty).toBe(true);
+    expect(ctl.current.active?.reloadRevision).toBe(0);
+  });
+
+  it("R5: a failed reload records that document's error without moving or closing tabs", async () => {
+    await openTwo();
+    m.load.mockClear();
+    m.load.mockRejectedValueOnce(new Error("The file was not found."));
+
+    await act(async () => {
+      await ctl.current.reload("a");
+    });
+
+    expect(ctl.current.active?.error).toContain("not found");
+    expect(ctl.current.error).toBeNull();
+    expect(ctl.current.activeId).toBe("a");
+    expect(ctl.current.tabs.map((t) => t.id)).toEqual(["a", "b"]);
+    expect(m.close).not.toHaveBeenCalled();
+  });
+
+  it("R6: restoring a dirty tab keeps its unsaved text without saving, snapshotting or discarding it", async () => {
+    m.list.mockResolvedValue({ open: [entry("a", { dirty: true })], bin: [] });
+    m.load.mockResolvedValue(doc("a", "draft kept", { dirty: true }));
+    await mount();
+
+    expect(ctl.current.tabs[0]).toMatchObject({ id: "a", dirty: true });
+    expect(ctl.current.active?.content).toBe("draft kept");
+    await ctl.current.reload("a");
+    expect(m.load).toHaveBeenCalledTimes(1);
+    expect(ctl.current.active?.content).toBe("draft kept");
+    expect(ctl.current.tabs[0]).toMatchObject({ id: "a", dirty: true });
+    expect(m.snapshot).not.toHaveBeenCalled();
+    expect(m.save).not.toHaveBeenCalled();
+    expect(m.discard).not.toHaveBeenCalled();
+  });
+});
+
 describe("the editor api boundary (A2, QA-1)", () => {
   it("A2: newDoc calls editor_new_in with the home workspace id and returns the created document", async () => {
     const { editorApi: real } = await realEditorApi();

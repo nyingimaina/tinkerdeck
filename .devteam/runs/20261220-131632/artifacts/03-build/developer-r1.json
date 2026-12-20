@@ -1,0 +1,171 @@
+{
+  "summary": "Implemented revision 2 (R4-R6, A1, A2): kept refreshAll unchanged while regression-testing that selection survives refresh and removed data falls back; added Refresh only to Browser, Git and clean editor tab menus, hidden on dirty/missing editor tabs with other items unchanged; added per-tab refresh coordinator dispatching Browser reload, Git status/list refresh by remembered view, and clean editor disk reload; added useEditor.reload with stale-reply and dirty-race guards, per-document error/revision, and revision-aware CodeSurface/PreviewPane display without dirtying or disturbing other tabs. npm run build passed; focused tests passed. Full vitest passed 2064/2065 with one pre-existing out-of-scope failure in src/App.version.test.tsx (expects 3.5.0 while app is 4.0.1).",
+  "tests": [
+    {
+      "name": "R5: Browser and Git each add Refresh after the shared items and act on the right-clicked tab only",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R6: Terminal and Console menus gain no Refresh item",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: a clean editor tab shows Refresh after Save as... and a dirty or missing one hides it in place",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R5: Browser Refresh reloads only that workspace's page",
+      "file": "src/features/terminals/tabRefresh.test.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5: Browser Refresh swallows a reload failure and still touches nothing else",
+      "file": "src/features/terminals/tabRefresh.test.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5: Git Changes Refresh rereads repository status and only the Changes list",
+      "file": "src/features/terminals/tabRefresh.test.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5: Git History Refresh rereads repository status, History and branches",
+      "file": "src/features/terminals/tabRefresh.test.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5: Git Refresh rejects another workspace's id or a missing controller without calling git",
+      "file": "src/features/terminals/tabRefresh.test.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5/R6/A1: editor Refresh asks the editor to reload exactly that document id",
+      "file": "src/features/terminals/tabRefresh.test.ts",
+      "requirements": ["R5", "R6", "A1"]
+    },
+    {
+      "name": "R5: Git, editor and unknown failures never reject out of the coordinator",
+      "file": "src/features/terminals/tabRefresh.test.ts",
+      "requirements": ["R5", "R6"]
+    },
+    {
+      "name": "R5: choosing Refresh twice simply refreshes that tab twice with no extra calls",
+      "file": "src/features/terminals/tabRefresh.test.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5/A2: a clean reload re-reads disk, replaces that document only and never snapshots or reorders",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": ["R5", "A2"]
+    },
+    {
+      "name": "R5/A2: reloading a clean non-active tab does not move the selection or the active content",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": ["R5", "A2"]
+    },
+    {
+      "name": "R6/A1: reload is a no-op for missing, untitled and dirty documents",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": ["R6", "A1"]
+    },
+    {
+      "name": "R5/A1: a reload that is overtaken by a newer one ignores the stale reply",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": ["R5", "A1"]
+    },
+    {
+      "name": "A1: text typed while a reload is in flight keeps the typed text dirty and ignores the disk result",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "R5: a failed reload records that document's error without moving or closing tabs",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R6: restoring a dirty tab keeps its unsaved text without saving, snapshotting or discarding it",
+      "file": "src/state/useEditor.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "A2/R5: a changed revision replaces only this document's text with no onChange and leaves the other tab's cached state",
+      "file": "src/features/editor/CodeSurface.test.tsx",
+      "requirements": ["R5", "A2"]
+    },
+    {
+      "name": "A2/R5: selecting a document reloaded while another tab was shown displays its new disk text",
+      "file": "src/features/editor/CodeSurface.test.tsx",
+      "requirements": ["R5", "A2"]
+    },
+    {
+      "name": "A1: a revision arriving while typing is still unreported keeps the typed text and reports it",
+      "file": "src/features/editor/CodeSurface.test.tsx",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "R5/A2: passes the active document's reload revision to the text surface and the preview",
+      "file": "src/features/editor/EditorSurface.test.tsx",
+      "requirements": ["R5", "A2"]
+    },
+    {
+      "name": "R5/A2: a reload revision re-reads the image bytes and releases the old blob",
+      "file": "src/features/editor/PreviewPane.test.tsx",
+      "requirements": ["R5", "A2"]
+    },
+    {
+      "name": "R5/A2: a reload revision re-reads PDF bytes too",
+      "file": "src/features/editor/PreviewPane.test.tsx",
+      "requirements": ["R5", "A2"]
+    },
+    {
+      "name": "R4: Refresh everything re-reads terminal states and shells while keeping the restored workspace, view and tab",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "R4: refreshed data that removes the selected workspace or its tab falls back to a valid default",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "R5: Browser tab Refresh reloads only that browser and keeps selection, tabs and other data",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5: Git tab Refresh re-reads only that repository and keeps the Git tab selected and other tabs untouched",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5/A2: clean editor tab Refresh re-reads only that file and shows the new disk content without dirtying it",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R5", "A2"]
+    },
+    {
+      "name": "R5: refreshing an editor tab that is not selected works on it without selecting it",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5: a failed editor refresh shows that tab's error state while tabs and selection stay unchanged",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R6: a dirty editor tab restored and refreshed keeps its unsaved edits and hides Refresh",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: a dirty editor tab shows its existing items in order without Refresh, and Refresh returns after saving",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R6"]
+    }
+  ],
+  "kickbacks": []
+}

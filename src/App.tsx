@@ -58,6 +58,7 @@ import {
   type TabMenuContext,
   type TabMenuTarget,
 } from "./features/terminals/tabMenu";
+import { refreshTab } from "./features/terminals/tabRefresh";
 import { orderTabs, pruneRecencies, touchRecency, type WorkspaceTabRecency } from "./features/terminals/tabRecency";
 import { NewTabChooser, chooserTerminal, type NewTabKind } from "./features/terminals/NewTabChooser";
 import { copyText } from "./features/explorer/clipboard";
@@ -1160,6 +1161,15 @@ export function App() {
     editorInfo: (id) => editorInfoFor(id),
     actions: {
       copyTabName: (target) => void copyText(tabNameFor(target)),
+      refreshTab: (target) => {
+        if (!app) return;
+        void refreshTab(target, {
+          workspaceId: app.id,
+          git,
+          gitView: gitTabState.view,
+          editor,
+        });
+      },
       closeTab: (target) => closeWorkspaceTabs([target]),
       closeOthers: (target) =>
         closeWorkspaceTabs(closableTabOrder.filter((id) => id !== target.id).map(menuTargetFor)),

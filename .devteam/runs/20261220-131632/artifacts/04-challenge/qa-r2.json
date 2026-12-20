@@ -1,0 +1,35 @@
+{
+  "findings": [
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src/features/terminals/tabRefresh.ts",
+      "line": 34,
+      "evidence": "The Browser branch catches browserApi.reload rejection in a bare try/catch and never routes through useWorkspaceBrowser.apply (src/features/browser/useWorkspaceBrowser.ts:201-209), which is the only path that sets the Browser error alert rendered at src/features/browser/WorkspaceBrowser.tsx:97-101. src/App.session.test.tsx:564 mocks reloadRejected at line 585 but only asserts selection/tabs, and src/features/terminals/tabRefresh.test.ts:41 only asserts the coordinator resolves; no test asserts the Browser error state after a failed refresh.",
+      "description": "R5 failure edge case: when a Browser tab refresh fails (page unreachable), the tab does not show its normal error state because the per-tab path swallows the rejection and bypasses the existing error handling."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/App.session.test.tsx",
+      "line": 512,
+      "evidence": "The R4 refresh test changes h.states from stopped to running before refreshing; the storage-denied refresh at src/App.session.test.tsx:218 leaves data unchanged but only asserts the Edit Other button, not the selected workspace, view, tab or session storage. No test asserts that a refresh returning identical data leaves the selection unchanged and does not move the user.",
+      "description": "R4 edge case 'A refresh that finds no data changes leaves the selection unchanged and does not move the user' is not covered by a test."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src/App.tabs.test.tsx",
+      "line": 668,
+      "evidence": "Dirty-editor tests (src/App.tabs.test.tsx:611, :668, :720; src/App.session.test.tsx:698) make the document dirty without changing the content a disk read would return, and no test changes the external disk content while the editor is dirty and asserts Refresh stays hidden until Save. The menu hides Refresh on dirty alone, so the external-change case is untested.",
+      "description": "R6 edge case 'If the file on disk changed externally while the editor tab has unsaved edits, Refresh stays hidden until the user saves' is not covered by a test."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src/App.tabs.test.tsx:668 now opens a clean editor tab (Refresh present), makes the first in-session edit through the mocked CodeSurface textarea's real onChange at :91-111, asserts Refresh disappears while other items keep order, then saves and asserts Refresh returns. src/App.tabs.test.tsx:720 opens the context menu on a clean tab, makes it dirty while the menu is open, asserts Refresh disappears live in place and clicking the stale Refresh leaves the unsaved text, dirty state, and selection intact. The dirty-to-save test at :611 also verifies item order and Refresh returning after Save. src/App.tabs.test.tsx passed 36/36 and the relevant suite passed 211/211; npm run lint passed."
+    }
+  ]
+}

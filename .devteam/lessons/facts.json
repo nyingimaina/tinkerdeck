@@ -18,550 +18,6 @@
       ]
     },
     {
-      "text": "shared focus-visible and disabled rules for row/drawer/menu/notice/proposal buttons.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/Git.module.css",
-          "hash": "417c9b425aa44a8ca5ff"
-        }
-      ],
-      "at": "2026-12-14T13:03:20.688186+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "one module-level gate per controller.info.toplevel; begin() is a synchronous single-slot claim returning a release fn; resetOperationGates is tests-only.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/operationGate.ts",
-          "hash": "07765114e6e115e5fb59"
-        }
-      ],
-      "at": "2026-12-14T13:20:06.0568239+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "gated() returns a refused value (null/false/undefined) when the gate is held, so a caller that treats null/false as \u0022did nothing\u0022 (e.g. DeleteBranchDialog) silently no-ops.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/useGitOperations.ts",
-          "hash": "576f61f237b551de74cc"
-        }
-      ],
-      "at": "2026-12-14T13:20:06.0750583+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "itemsFor sets disabled:busy only for Switch/Check out/Merge; Rename/Delete/New branch/New tag/tag push-delete items stay enabled while busy.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/HistoryView.tsx",
-          "hash": "d5c927bf271b76d3e8f4"
-        }
-      ],
-      "at": "2026-12-14T13:20:06.1019062+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "askProposal stores whatever the core returns after only checking requestId/appId; it never re-checks that the file is still conflicted, and only merge-end/workspace-change clear a proposal (R15 stale edge).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useGit.ts",
-          "hash": "867bc424c2a7dc71b6f4"
-        }
-      ],
-      "at": "2026-12-14T13:23:24.3345887+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "the command palette\u0027s Git fetch/pull/push/sync (869-872), the post-commit SyncOffer (663) and the raw switchBranch paths call the raw useGit controller, bypassing useGitOperations/operationGate.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "14ab6c315a595e29c941"
-        }
-      ],
-      "at": "2026-12-14T13:23:24.3488021+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "accept_resolution writes the file (1052) before running \u0060git add\u0060 (1053), so a failed add returns Err (1061) with the proposed content already on disk.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "844f3b5e59db3a28d286"
-        }
-      ],
-      "at": "2026-12-14T13:23:24.3655787+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "one synchronous single-slot gate per repository toplevel; begin() refused synchronously, release idempotent and stale-safe; \u0060gates\u0060 Map is per-repo and only cleared by tests.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/operationGate.ts",
-          "hash": "07765114e6e115e5fb59"
-        }
-      ],
-      "at": "2026-12-14T13:27:52.9410207+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "routes every mutating GitController method plus askProposal/acceptProposal through the shared gate; reads and dismiss/cancel stay ungated; label is always a fixed string (no user/file data).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/useGitOperations.ts",
-          "hash": "576f61f237b551de74cc"
-        }
-      ],
-      "at": "2026-12-14T13:27:52.9551875+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "menu target read from closest(\u0027[data-git-kind]\u0027) \u002B dataset, never a CSS selector built from a file name, so a crafted filename cannot inject into DOM/selector.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/GitContextMenu.tsx",
-          "hash": "0bbc71d081b9c8c6df11"
-        }
-      ],
-      "at": "2026-12-14T13:27:52.9736004+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "an effect on [appId] (lines ~108-114) clears proposalRequest and proposal, so an accept cannot carry a proposal into another workspace\u0027s repo.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useGit.ts",
-          "hash": "867bc424c2a7dc71b6f4"
-        }
-      ],
-      "at": "2026-12-14T13:27:52.992244+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "accept_resolution re-checks require_change_path, require_conflicted, 2MB cap and the digest before writing; the write happens before \u0060git add -- \u003Cpath\u003E\u0060.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "844f3b5e59db3a28d286"
-        }
-      ],
-      "at": "2026-12-14T13:27:53.01422+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "needs_confirmation returns only fixed SecretKind labels and never the matched value; accept_secrets=true skips the scan entirely and sends the file.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/conflict.rs",
-          "hash": "2a7e0dc2b5046ed31443"
-        }
-      ],
-      "at": "2026-12-14T13:27:53.0408485+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "propose_conflict_with authorizes repo against configured workspace roots, then takes generation_gate and refuses a second request; sidecar calls have a 30s timeout and kill-on-close job.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/commands.rs",
-          "hash": "3078835b6010447db608"
-        }
-      ],
-      "at": "2026-12-14T13:27:53.0634883+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "the R13 two-file accept test (351) mocks onAcceptProposal/onStage, so it proves the window never applies another file but not the core write/stage of accept_resolution (git.rs:1026) with a second conflicted file.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/ChangesView.conflict.test.tsx",
-          "hash": "dc5d842866a6265825ea"
-        }
-      ],
-      "at": "2026-12-14T13:38:01.4609401+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "accept_resolution reads the current bytes at 1043, writes at 1052 then runs \u0027git add -- \u003Cpath\u003E\u0027 at 1053; if add fails it returns Err at 1061 with the proposal already on disk (R13 staging-failure edge), and the fix needs this file plus a real-git test in src-tauri/tests/git_merge.rs.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "844f3b5e59db3a28d286"
-        }
-      ],
-      "at": "2026-12-14T13:44:55.999184+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "accept_resolution (1026) reads current at 1043, writes at 1052, runs git add at 1053 and returns Err at 1061 leaving proposed bytes on disk; reached only via commands.rs:592.",
-      "role": "arbiter",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "844f3b5e59db3a28d286"
-        }
-      ],
-      "at": "2026-12-14T13:47:26.6370529+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "r7 tests at 773 (accept success) and 819 (changed-on-disk) already characterize accept_resolution; add the failed-stage rollback test alongside them.",
-      "role": "arbiter",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/git_merge.rs",
-          "hash": "c2e567b13deb6f6f52f8"
-        }
-      ],
-      "at": "2026-12-14T13:47:26.6572333+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "accept_resolution restores the already-read current bytes when the write or git add fails, then returns the error (R13); success message unchanged.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "b685469131146420b976"
-        }
-      ],
-      "at": "2026-12-14T13:54:58.6180835+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "a pre-created .git/index.lock makes git status still succeed but git add fail, which is how the failed-stage rollback is exercised.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/git_merge.rs",
-          "hash": "b89fe46544a05800e63d"
-        }
-      ],
-      "at": "2026-12-14T13:54:58.6369378+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "one synchronous single-slot gate per repo toplevel; begin(label) returns a release fn or null.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/operationGate.ts",
-          "hash": "07765114e6e115e5fb59"
-        }
-      ],
-      "at": "2026-12-14T14:07:03.1939001+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "wraps every mutating controller method (incl askProposal/acceptProposal) in the shared gate; reads and cancel/dismiss stay ungated.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/useGitOperations.ts",
-          "hash": "576f61f237b551de74cc"
-        }
-      ],
-      "at": "2026-12-14T14:07:03.2118237+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "renders ConflictProposal whenever the proposal prop is non-null, with no check that the file is still conflicted.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/ChangesView.tsx",
-          "hash": "5202ef6aeda8b1af21ab"
-        }
-      ],
-      "at": "2026-12-14T14:07:03.2351048+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "askProposal only re-checks requestId and appId on return, never whether the file is still conflicted; guarded() reads the busy state, not a ref.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useGit.ts",
-          "hash": "867bc424c2a7dc71b6f4"
-        }
-      ],
-      "at": "2026-12-14T14:07:03.2522676+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "still uses raw useGit; palette git.fetch/pull/push/sync (869-872), runOfferedSync (661) and switchBranch (764/772/1359) bypass the gate and have no busy disabled state.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "14ab6c315a595e29c941"
-        }
-      ],
-      "at": "2026-12-14T14:07:03.2741396+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "accept_resolution restores the already-read \u0060current\u0060 bytes on both write and \u0060git add\u0060 failure and returns the error (R13).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "b685469131146420b976"
-        }
-      ],
-      "at": "2026-12-14T14:07:03.2934926+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "R13/R16 tests stub onAcceptProposal, so they assert delegation, not the core write/stage.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/ChangesView.conflict.test.tsx",
-          "hash": "dc5d842866a6265825ea"
-        }
-      ],
-      "at": "2026-12-14T14:07:03.3272588+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "renders ConflictProposal only when proposal.status===\u0027asking\u0027 or files has the path with conflict=true, and an effect calls onDismissProposal when a non-asking proposal\u0027s file is no longer a conflicted row (R15 stale discard).",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/ChangesView.tsx",
-          "hash": "3b7a8de4b3b7d12c2c55"
-        }
-      ],
-      "at": "2026-12-14T14:27:49.4899837+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "calls useGit directly at 164 (never useGitOperations); palette Git fetch/pull/push/sync at 869-872, runOfferedSync at 661-663 and switchBranch at 764/772/1359 bypass operationGate and have no disabled state (QA-4/R15).",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "14ab6c315a595e29c941"
-        }
-      ],
-      "at": "2026-12-14T14:35:04.8277354+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "accept_resolution rolls back the previously read conflicted bytes when std::fs::write or git add fails, reports the error, and never commits; path is constrained by require_change_path, require_conflicted and resolve_inside.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "b685469131146420b976"
-        }
-      ],
-      "at": "2026-12-14T15:00:42.3944798+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "every mutating GitController method (including askProposal/acceptProposal) is gated per repository root via operationGateFor(controller.info?.toplevel); reads and cancel/dismiss stay ungated.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/useGitOperations.ts",
-          "hash": "576f61f237b551de74cc"
-        }
-      ],
-      "at": "2026-12-14T15:00:42.4267225+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "proposal is only rendered while asking or while the path is still a conflicted row; a non-asking proposal whose file is no longer conflicted is dismissed.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/ChangesView.tsx",
-          "hash": "3b7a8de4b3b7d12c2c55"
-        }
-      ],
-      "at": "2026-12-14T15:00:42.4750438+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "accept_resolution (line 1062) runs \u0060git add -- path\u0060 without --literal-pathspecs; a conflicted filename containing glob chars (e.g. a[1].txt) stages another matching file (verified in scratch repo: git add -- a[1].txt staged a1.txt) instead of the conflicted file.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "b685469131146420b976"
-        }
-      ],
-      "at": "2026-12-14T15:29:04.1708384+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
-      "text": "accept_resolution refuses a path starting with \u0027:\u0027 and stages with git --literal-pathspecs add -- \u003Cpath\u003E, so a glob-named conflicted file stages only itself (R13).",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/git.rs",
-          "hash": "7d7de76a769144897153"
-        }
-      ],
-      "at": "2026-12-14T15:36:45.3260271+00:00",
-      "runs": [
-        "20261214-120610"
-      ]
-    },
-    {
       "text": "r13_accepting_a_resolution_stages_only_the_literal_path_with_glob_characters uses a[1].txt next to a1.txt to prove literal staging.",
       "role": "developer",
       "stage": "Build",
@@ -6417,6 +5873,550 @@
       "at": "2026-12-20T12:51:42.1850152+00:00",
       "runs": [
         "20261220-092757"
+      ]
+    },
+    {
+      "text": "KIND_DEFINITIONS has no \u0027git\u0027 entry, so git tabs currently fall back to UNKNOWN_KIND; add GIT_ITEMS \u002B git entry.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/tabMenu.ts",
+          "hash": "e4f3353c11adfaae5b8f"
+        }
+      ],
+      "at": "2026-12-20T13:23:06.7776945+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "EditorState is created from \u000Balue only when a doc id is first shown (effect deps docId/filename/path), so changed value alone does not refresh visible text; programmatic replace must avoid onChange/dirty.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/editor/CodeSurface.tsx",
+          "hash": "68565b5f9af2b602edf1"
+        }
+      ],
+      "at": "2026-12-20T13:23:06.8052498+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "FileBlob reads image/PDF bytes via editorApi.readBytes with deps [path,title]; needs a reload revision in deps to re-read.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/editor/PreviewPane.tsx",
+          "hash": "6967d460f014579c4093"
+        }
+      ],
+      "at": "2026-12-20T13:23:06.820835+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "active doc is editor.active; doc load errors show as a?.error inside the surface.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/editor/EditorSurface.tsx",
+          "hash": "dc4a5d9aba8085066b90"
+        }
+      ],
+      "at": "2026-12-20T13:23:06.8379678+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "editorApi.load(id) -\u003E editor_load_any; for clean entries load_doc reads disk and updates eol/encoding, for dirty entries it returns snapshot.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/useEditor.ts",
+          "hash": "4f9ebf52b138817b297c"
+        }
+      ],
+      "at": "2026-12-20T13:23:06.8617882+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "refresh() reloads info only; loadChanges/loadHistory/loadBranches load lists and catch errors into git.message.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/useGit.ts",
+          "hash": "867bc424c2a7dc71b6f4"
+        }
+      ],
+      "at": "2026-12-20T13:23:06.8788275+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "menuContext actions at ~1155; tab kind resolver tabKindForId ~1074; GitTab onRefresh={refreshAll} ~1823 stays unchanged; refreshAll ~383.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "b70d44cb636682080f4e"
+        }
+      ],
+      "at": "2026-12-20T13:23:06.8981049+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "mounted only while Browser tab is active; browserApi.reload(workspaceId) publishes state and works on live hidden page, no-op when page is offloaded.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/useWorkspaceBrowser.ts",
+          "hash": "5ecf06cf01f87e5a7dab"
+        }
+      ],
+      "at": "2026-12-20T13:23:06.9154011+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "right-click never selects the tab; items recompute from itemsFor(target) while open.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/TabContextMenu.tsx",
+          "hash": "b0a2929b81960954c4cf"
+        }
+      ],
+      "at": "2026-12-20T13:23:06.9319971+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "stateOf(appId).view remembers Changes/History view even when Git tab not selected.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/useWorkspaceGitTab.ts",
+          "hash": "8fb18d9b2c1dcf33f303"
+        }
+      ],
+      "at": "2026-12-20T13:23:06.9484915+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "The design puts TabMenuRegistry at src/features/terminals/tabMenu.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/terminals/tabMenu.ts",
+          "hash": "e4f3353c11adfaae5b8f"
+        }
+      ],
+      "at": "2026-12-20T13:24:52.0112105+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "The design puts AppTabRefreshWiring at src/App.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "b70d44cb636682080f4e"
+        }
+      ],
+      "at": "2026-12-20T13:24:52.0410973+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "The design puts EditorTabReload at src/state/useEditor.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/state/useEditor.ts",
+          "hash": "4f9ebf52b138817b297c"
+        }
+      ],
+      "at": "2026-12-20T13:24:52.0554338+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "The design puts EditorSurfaceReloadBridge at src/features/editor/EditorSurface.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/editor/EditorSurface.tsx",
+          "hash": "dc4a5d9aba8085066b90"
+        }
+      ],
+      "at": "2026-12-20T13:24:52.0710357+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "The design puts EditorTextReload at src/features/editor/CodeSurface.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/editor/CodeSurface.tsx",
+          "hash": "68565b5f9af2b602edf1"
+        }
+      ],
+      "at": "2026-12-20T13:24:52.0913104+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "The design puts EditorPreviewReload at src/features/editor/PreviewPane.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/editor/PreviewPane.tsx",
+          "hash": "6967d460f014579c4093"
+        }
+      ],
+      "at": "2026-12-20T13:24:52.1103228+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "refreshTab(target, ctx) validates browser/git ids against current workspaceId; browser reloads via browserApi.reload, git refreshes info then loadChanges or loadHistory\u002BloadBranches by gitView, editor delegates to editor.reload(id), all failures swallowed into tab state.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/tabRefresh.ts",
+          "hash": "f145071c6bfb0ac311e7"
+        }
+      ],
+      "at": "2026-12-20T13:40:57.5791834+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "reload(id) no-ops missing/untitled/dirty docs, uses reloadSeq per doc to drop stale replies and re-checks dirty after await; failure writes docs[id].error, success bumps docs[id].revision exposed as active.reloadRevision.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/useEditor.ts",
+          "hash": "1907d97ad64f6f13db67"
+        }
+      ],
+      "at": "2026-12-20T13:40:57.5951029+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "appliedRevisions tracks per-doc revision; same-doc revision change replaces EditorState via setState(makeState(value)) with applyingReload guard and skips while pending typing exists; stale cached state bypassed when switching to a reloaded doc.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/editor/CodeSurface.tsx",
+          "hash": "568f2d816351cbca6f3c"
+        }
+      ],
+      "at": "2026-12-20T13:40:57.6106753+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "FileBlob\u0027s useBlobUrl deps include reloadRevision so image/PDF bytes re-read.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/editor/PreviewPane.tsx",
+          "hash": "d1b0b2b7ad31b5c4e206"
+        }
+      ],
+      "at": "2026-12-20T13:40:57.6291926+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "per-tab refresh validates browser/git workspace ids and dispatches only to existing controller paths; editor reload only touches already-open doc ids via existing editor_load_any, no new core command, path input or capability.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/tabRefresh.ts",
+          "hash": "f145071c6bfb0ac311e7"
+        }
+      ],
+      "at": "2026-12-20T13:47:47.8009542+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "refreshTab validates browser/git tab ids against the active workspace, reloads browser via browserApi.reload, git via refresh()\u002BloadChanges or loadHistory()\u002BloadBranches by gitView, editor via editor.reload(id); all failures swallowed.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/tabRefresh.ts",
+          "hash": "f145071c6bfb0ac311e7"
+        }
+      ],
+      "at": "2026-12-20T13:50:59.4224123+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "menuContext.actions.refreshTab wires the active workspace\u0027s git controller, gitTabState.view, and editor; refreshAll still only bumps refreshKey, resyncs terminal states and re-lists shells (never getConfig).",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "8ab9f8e22e78fdc26dbe"
+        }
+      ],
+      "at": "2026-12-20T13:50:59.4406774+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "items are recomputed via itemsFor(target) each render, so menu-open dirty changes refresh the item list.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/TabContextMenu.tsx",
+          "hash": "b0a2929b81960954c4cf"
+        }
+      ],
+      "at": "2026-12-20T13:50:59.4613688+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "reload(id) no-ops for missing/untitled/dirty docs, guards stale replies with reloadSeq and re-checks dirty after await; success bumps per-doc revision surfaced as active.reloadRevision.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/useEditor.ts",
+          "hash": "1907d97ad64f6f13db67"
+        }
+      ],
+      "at": "2026-12-20T13:50:59.4922779+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "reloadRevision replaces only that doc\u0027s EditorState via setState(makeState(value)) without onChange; skips while pending typing exists.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/editor/CodeSurface.tsx",
+          "hash": "568f2d816351cbca6f3c"
+        }
+      ],
+      "at": "2026-12-20T13:50:59.5188938+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "Browser refresh calls browserApi.reload directly and swallows rejections, so the Browser tab\u0027s existing error state (useWorkspaceBrowser.apply -\u003E WorkspaceBrowser error alert) is never set.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/tabRefresh.ts",
+          "hash": "f145071c6bfb0ac311e7"
+        }
+      ],
+      "at": "2026-12-20T13:54:51.1724061+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "mount is only when browser tab is selected; apply() is the only path that sets browser error state.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/browser/useWorkspaceBrowser.ts",
+          "hash": "5ecf06cf01f87e5a7dab"
+        }
+      ],
+      "at": "2026-12-20T13:54:51.1884412+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "reload(id) bumps per-doc revision only on success, uses reloadSeq \u002B dirty checks, and records failures on docs[id].error.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/useEditor.ts",
+          "hash": "1907d97ad64f6f13db67"
+        }
+      ],
+      "at": "2026-12-20T13:54:51.2070283+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "appliedRevisions map \u002B pending typing guard controls revision-driven setState without onChange; stale cached state is bypassed when revision differs.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/editor/CodeSurface.tsx",
+          "hash": "568f2d816351cbca6f3c"
+        }
+      ],
+      "at": "2026-12-20T13:54:51.2266551+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "BROWSER_ITEMS and GIT_ITEMS are duplicate Refresh item definitions; editor adds a conditional hidden Refresh item.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/tabMenu.ts",
+          "hash": "8b9d7b01adc6224789ef"
+        }
+      ],
+      "at": "2026-12-20T13:54:51.248446+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "per-tab Browser Refresh calls browserApi.reload directly and swallows rejection, bypassing useWorkspaceBrowser.apply so the Browser error alert never shows on a failed reload.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/tabRefresh.ts",
+          "hash": "f145071c6bfb0ac311e7"
+        }
+      ],
+      "at": "2026-12-20T14:08:05.2174186+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "per-tab Refresh validates browser/git target ids against the active workspace and reuses existing browserApi.reload, git refresh/loadChanges/loadHistory/loadBranches and editor.reload; no new core commands, paths, URLs or packages.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/tabRefresh.ts",
+          "hash": "361caef61bbd8ebba4a5"
+        }
+      ],
+      "at": "2026-12-20T14:32:25.6608888+00:00",
+      "runs": [
+        "20261220-131632"
+      ]
+    },
+    {
+      "text": "editor doc ids are UUID v4 (never reused); editor_load_any/load_doc only re-reads disk for clean entries and is the existing command behind editorApi.load(id).",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/editor.rs",
+          "hash": "d04fd3f62fe261fb953c"
+        }
+      ],
+      "at": "2026-12-20T14:32:25.6768057+00:00",
+      "runs": [
+        "20261220-131632"
       ]
     }
   ]

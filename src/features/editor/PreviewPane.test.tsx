@@ -63,6 +63,37 @@ describe("PreviewPane", () => {
     expect(created[0].type).toBe("application/pdf");
   });
 
+  it("R5/A2: a reload revision re-reads the image bytes and releases the old blob", async () => {
+    h.readBytes.mockResolvedValueOnce(new Uint8Array([1, 2, 3])).mockResolvedValueOnce(new Uint8Array([4, 5]));
+    const { rerender } = render(
+      <PreviewPane kind="image" title="p.png" path="C:/x/p.png" content="" reloadRevision={0} />,
+    );
+    const first = (await screen.findByAltText("Preview of p.png")) as HTMLImageElement;
+    expect(first.getAttribute("src")).toBe("blob:test/1");
+    expect(revoked).not.toContain("blob:test/1");
+
+    rerender(<PreviewPane kind="image" title="p.png" path="C:/x/p.png" content="" reloadRevision={1} />);
+    const second = (await screen.findByAltText("Preview of p.png")) as HTMLImageElement;
+    await waitFor(() => expect(second.getAttribute("src")).toBe("blob:test/2"));
+    expect(h.readBytes).toHaveBeenCalledTimes(2);
+    expect(h.readBytes).toHaveBeenLastCalledWith("C:/x/p.png");
+    expect(revoked).toContain("blob:test/1");
+  });
+
+  it("R5/A2: a reload revision re-reads PDF bytes too", async () => {
+    h.readBytes.mockResolvedValueOnce(new Uint8Array([37, 80, 68, 70])).mockResolvedValueOnce(new Uint8Array([37, 80, 68, 70, 1]));
+    const { rerender } = render(
+      <PreviewPane kind="pdf" title="m.pdf" path="C:/x/m.pdf" content="" reloadRevision={0} />,
+    );
+    const first = (await screen.findByTitle("Preview of m.pdf")) as HTMLIFrameElement;
+    expect(first.getAttribute("src")).toBe("blob:test/1");
+
+    rerender(<PreviewPane kind="pdf" title="m.pdf" path="C:/x/m.pdf" content="" reloadRevision={1} />);
+    const second = (await screen.findByTitle("Preview of m.pdf")) as HTMLIFrameElement;
+    await waitFor(() => expect(second.getAttribute("src")).toBe("blob:test/2"));
+    expect(h.readBytes).toHaveBeenCalledTimes(2);
+  });
+
   it("says plainly when the file cannot be loaded", async () => {
     h.readBytes.mockRejectedValue("The file was not found: C:/x/gone.png");
     render(<PreviewPane kind="image" title="gone.png" path="C:/x/gone.png" content="" />);

@@ -86,6 +86,8 @@ interface Props {
   /** Receives the CodeMirror command handle while this surface is mounted (A1, R2). */
   commandsRef?: MutableRefObject<EditorCommandBridge | null>;
   onProblemCountChange?: (count: number) => void;
+  /** Bumped when this document's clean disk contents were reloaded (R5, A2). */
+  reloadRevision?: number;
 }
 
 const TYPING_MS = 150;
@@ -105,6 +107,7 @@ export default function CodeSurface({
   onRevealDone,
   commandsRef,
   onProblemCountChange,
+  reloadRevision = 0,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -131,6 +134,8 @@ export default function CodeSurface({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSaves = useRef(new Map<string, PendingSave>());
   const lastEffectDocId = useRef<string | null>(null);
+  const appliedRevisions = useRef(new Map<string, number>());
+  const applyingReload = useRef(false);
 
   const targetSignature = () => `${meta.current.filename}\n${meta.current.path ?? ""}`;
 
@@ -326,7 +331,7 @@ export default function CodeSurface({
         lang.current.of([]),
         theme.current.of(themeExt()),
         EditorView.updateListener.of((u) => {
-          if (u.docChanged && current.current) {
+          if (u.docChanged && current.current && !applyingReload.current) {
             pending.current = { id: current.current, doc: u.state.doc };
             if (timer.current) clearTimeout(timer.current);
             timer.current = setTimeout(emit, TYPING_MS);
@@ -461,11 +466,32 @@ export default function CodeSurface({
       v.destroy();
       view.current = null;
       saved.clear();
+      appliedRevisions.current.clear();
+      applyingReload.current = false;
       current.current = null;
       if (commandsRef && commandsRef.current === bridge) commandsRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const configureLanguage = (target: EditorView, expectedId: string, alive: () => boolean) => {
+    const d = LanguageDescription.matchFilename(languages, meta.current.filename);
+    if (d) {
+      void d
+        .load()
+        .then((support) => {
+          if (!alive() || !view.current || current.current !== expectedId) return;
+          view.current.dispatch({ effects: lang.current.reconfigure(support) });
+          updateDiagnostics(view.current);
+        })
+        .catch(() => {
+          if (alive() && view.current && current.current === expectedId) updateDiagnostics(view.current);
+        });
+    } else {
+      target.dispatch({ effects: lang.current.reconfigure([]) });
+      updateDiagnostics(target);
+    }
+  };
 
   // switching editors keeps each one's own undo history and cursor
   useEffect(() => {
@@ -480,29 +506,17 @@ export default function CodeSurface({
       }
       emit();
       if (current.current) states.current.set(current.current, v.state);
-      v.setState(states.current.get(docId) ?? makeState(value));
+      const stale = appliedRevisions.current.has(docId) && appliedRevisions.current.get(docId) !== reloadRevision;
+      const saved = stale ? undefined : states.current.get(docId);
+      v.setState(saved ?? makeState(value));
       current.current = docId;
+      appliedRevisions.current.set(docId, reloadRevision);
       v.dispatch({ effects: theme.current.reconfigure(themeExt()) });
       focusEditor(v);
       reportCount(v);
     }
     let live = true;
-    const d = LanguageDescription.matchFilename(languages, filename);
-    if (d) {
-      void d
-        .load()
-        .then((support) => {
-          if (!live || !view.current || current.current !== docId) return;
-          view.current.dispatch({ effects: lang.current.reconfigure(support) });
-          updateDiagnostics(view.current);
-        })
-        .catch(() => {
-          if (live && view.current && current.current === docId) updateDiagnostics(view.current);
-        });
-    } else {
-      v.dispatch({ effects: lang.current.reconfigure([]) });
-      updateDiagnostics(v);
-    }
+    configureLanguage(v, docId, () => live);
     const pending = pendingSaves.current.get(docId);
     if (!switched) {
       const sig = targetSignature();
@@ -524,6 +538,31 @@ export default function CodeSurface({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId, filename, path]);
+
+  // A clean disk reload replaces only this document's EditorState with the new text, without an
+  // editing transaction, so it never marks the document dirty (R5, A2). Unsent typing wins instead.
+  useEffect(() => {
+    const v = view.current;
+    if (!v || current.current !== docId) return;
+    const applied = appliedRevisions.current.get(docId);
+    if (applied === undefined) {
+      appliedRevisions.current.set(docId, reloadRevision);
+      return;
+    }
+    if (applied === reloadRevision) return;
+    appliedRevisions.current.set(docId, reloadRevision);
+    if (pending.current || timer.current) return;
+    applyingReload.current = true;
+    try {
+      v.setState(makeState(value));
+    } finally {
+      applyingReload.current = false;
+    }
+    updateDiagnostics(v);
+    configureLanguage(v, docId, () => true);
+    runAnalyzer(docId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docId, reloadRevision]);
 
   // A save that may change the file's path re-runs the analyzer once its new target has rendered.
   useLayoutEffect(() => {
@@ -549,6 +588,7 @@ export default function CodeSurface({
   useEffect(() => {
     const keep = new Set(live.split("|"));
     for (const id of [...states.current.keys()]) if (!keep.has(id)) states.current.delete(id);
+    for (const id of [...appliedRevisions.current.keys()]) if (!keep.has(id)) appliedRevisions.current.delete(id);
     for (const [id, state] of pendingSaves.current) {
       if (keep.has(id)) continue;
       clearSaveTimer(state);

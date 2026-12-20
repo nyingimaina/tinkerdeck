@@ -157,6 +157,17 @@ async function openApp(name: string) {
 const selectedTabs = () =>
   [...document.querySelectorAll<HTMLElement>('[role="tab"][aria-selected="true"]')].map((t) => t.dataset.value ?? "");
 
+async function openTabMenu(el: Element) {
+  fireEvent.contextMenu(el, { clientX: 10, clientY: 10 });
+  return screen.findByRole("menu", { name: "Tab actions" });
+}
+
+async function refreshEverything() {
+  fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true });
+  const palette = await screen.findByRole("dialog", { name: "Command palette" });
+  await userEvent.click(within(palette).getByRole("button", { name: /Refresh everything/ }));
+}
+
 describe("session selection restore and persist (R1, R2, R3)", () => {
   it("R1/R2/R3: restores the saved workspace, view and selected tab with no extra core request and no writes", async () => {
     localStorage.setItem("td.session.workspace", "a2");
@@ -496,5 +507,239 @@ describe("session selection restore and persist (R1, R2, R3)", () => {
     await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalled());
     expect(JSON.parse(localStorage.getItem("td.session.tabs") ?? "null")).toEqual({ a2: "t4" });
     await screen.findByRole("heading", { name: "Home", level: 2 });
+  });
+
+  it("R4: Refresh everything re-reads terminal states and shells while keeping the restored workspace, view and tab", async () => {
+    localStorage.setItem("td.session.workspace", "a2");
+    localStorage.setItem("td.session.view", "app");
+    localStorage.setItem("td.session.tabs", JSON.stringify({ a2: "t4" }));
+    h.states = [{ terminalId: "t4", state: { kind: "stopped" } }];
+    render(<App />);
+    await screen.findByRole("button", { name: "Edit Other" });
+    expect(screen.getByRole("tab", { name: /logs/ })).toHaveAttribute("aria-selected", "true");
+    const actions = screen.getByRole("group", { name: "Tab actions" });
+    expect(within(actions).getByRole("button", { name: /Stop/ })).toBeDisabled();
+
+    const statesBefore = h.api.terminalStates.mock.calls.length;
+    const shellsBefore = h.api.listShells.mock.calls.length;
+    h.states = [{ terminalId: "t4", state: { kind: "running" } }];
+    await refreshEverything();
+
+    await waitFor(() => expect(h.api.terminalStates.mock.calls.length).toBeGreaterThan(statesBefore));
+    expect(h.api.listShells.mock.calls.length).toBeGreaterThan(shellsBefore);
+    expect(screen.getByRole("button", { name: "Edit Other" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /logs/ })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() =>
+      expect(within(screen.getByRole("group", { name: "Tab actions" })).getByRole("button", { name: /Stop/ })).toBeEnabled(),
+    );
+    expect(localStorage.getItem("td.session.workspace")).toBe("a2");
+    expect(localStorage.getItem("td.session.view")).toBe("app");
+    expect(JSON.parse(localStorage.getItem("td.session.tabs") ?? "null")).toEqual({ a2: "t4" });
+  });
+
+  it("R4: refreshed data that removes the selected workspace or its tab falls back to a valid default", async () => {
+    localStorage.setItem("td.session.workspace", "a2");
+    localStorage.setItem("td.session.view", "app");
+    localStorage.setItem("td.session.tabs", JSON.stringify({ a2: "t4" }));
+    const first = render(<App />);
+    await screen.findByRole("button", { name: "Edit Other" });
+    expect(screen.getByRole("tab", { name: /logs/ })).toHaveAttribute("aria-selected", "true");
+    first.unmount();
+
+    h.view = view([{ id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api"), T("t2", "web")] }]);
+    const second = render(<App />);
+    await screen.findByRole("heading", { name: "Home", level: 2 });
+    expect(screen.queryByRole("tab", { name: /logs/ })).toBeNull();
+    second.unmount();
+
+    localStorage.setItem("td.session.workspace", "a1");
+    localStorage.setItem("td.session.view", "app");
+    localStorage.setItem("td.session.tabs", JSON.stringify({ a1: "removed-tab" }));
+    render(<App />);
+    await screen.findByRole("button", { name: "Edit Qonsol" });
+    expect(screen.getByRole("tab", { name: /api/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: /removed-tab/ })).toBeNull();
+  });
+
+  it("R5: Browser tab Refresh reloads only that browser and keeps selection, tabs and other data", async () => {
+    h.browser.reload.mockResolvedValue({
+      workspaceId: "a1", url: "https://example.com", canBack: false, canForward: false, live: true, loading: false,
+    });
+    render(<App />);
+    await openApp("Qonsol");
+    await userEvent.click(screen.getByRole("tab", { name: /web/ }));
+    expect(selectedTabs()).toEqual(["t2"]);
+    const statesBefore = h.api.terminalStates.mock.calls.length;
+    h.browser.reload.mockClear();
+
+    const menu = await openTabMenu(screen.getByRole("tab", { name: "Browser" }));
+    expect(within(menu).getByRole("menuitem", { name: "Refresh" })).toBeInTheDocument();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Refresh" }));
+    await waitFor(() => expect(h.browser.reload).toHaveBeenCalledWith("a1"));
+    expect(h.browser.reload).toHaveBeenCalledTimes(1);
+    expect(selectedTabs()).toEqual(["t2"]);
+    expect(screen.getByRole("tab", { name: "Browser" })).toHaveAttribute("aria-selected", "false");
+    expect(h.api.terminalStates.mock.calls.length).toBe(statesBefore);
+
+    h.browser.reload.mockClear();
+    h.browser.reload.mockRejectedValueOnce(new Error("page unreachable"));
+    const again = await openTabMenu(screen.getByRole("tab", { name: "Browser" }));
+    await userEvent.click(within(again).getByRole("menuitem", { name: "Refresh" }));
+    await waitFor(() => expect(h.browser.reload).toHaveBeenCalledWith("a1"));
+    expect(selectedTabs()).toEqual(["t2"]);
+    expect(screen.getByRole("tab", { name: "Browser" })).toBeInTheDocument();
+    expect(h.api.terminalStates.mock.calls.length).toBe(statesBefore);
+  });
+
+  it("REV-1/R5: a failed Browser tab Refresh shows that tab's error alert while selection and other tabs stay unchanged", async () => {
+    await import("./features/browser/WorkspaceBrowser");
+    render(<App />);
+    await openApp("Qonsol");
+    await userEvent.click(screen.getByRole("tab", { name: /web/ }));
+    expect(selectedTabs()).toEqual(["t2"]);
+    const statesBefore = h.api.terminalStates.mock.calls.length;
+
+    h.browser.reload.mockRejectedValueOnce(new Error("page unreachable"));
+    const menu = await openTabMenu(screen.getByRole("tab", { name: "Browser" }));
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Refresh" }));
+    await waitFor(() => expect(h.browser.reload).toHaveBeenCalledWith("a1"));
+    expect(selectedTabs()).toEqual(["t2"]);
+    expect(screen.getByRole("tab", { name: "Browser" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("tab", { name: "Browser" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("page unreachable");
+    expect(h.api.terminalStates.mock.calls.length).toBe(statesBefore);
+  });
+
+  it("R5: Git tab Refresh re-reads only that repository and keeps the Git tab selected and other tabs untouched", async () => {
+    h.api.gitInfo.mockImplementation(async () => repo());
+    h.api.gitChanges.mockImplementation(async () => []);
+    h.api.gitLog.mockImplementation(async () => []);
+    h.api.gitBranches.mockImplementation(async () => ({ current: "main", local: ["main"], remote: [] }));
+    render(<App />);
+    await openApp("Qonsol");
+    await userEvent.click(screen.getByRole("button", { name: "Git" }));
+    await screen.findByRole("region", { name: "Git" }, { timeout: 5000 });
+    await waitFor(() => expect(h.api.gitInfo).toHaveBeenCalledWith("a1"));
+    expect(selectedTabs().filter(Boolean)).toEqual(["git:a1"]);
+
+    h.api.gitInfo.mockClear();
+    h.api.gitChanges.mockClear();
+    h.api.gitLog.mockClear();
+    h.api.gitBranches.mockClear();
+    const statesBefore = h.api.terminalStates.mock.calls.length;
+    const menu = await openTabMenu(screen.getByRole("tab", { name: "Git" }));
+    expect(within(menu).getByRole("menuitem", { name: "Refresh" })).toBeInTheDocument();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Refresh" }));
+
+    await waitFor(() => expect(h.api.gitInfo).toHaveBeenCalledWith("a1"));
+    await waitFor(() => expect(h.api.gitChanges).toHaveBeenCalledWith("a1"));
+    expect(h.api.gitInfo.mock.calls.every((c) => c[0] === "a1")).toBe(true);
+    expect(h.api.gitChanges.mock.calls.every((c) => c[0] === "a1")).toBe(true);
+    expect(selectedTabs().filter(Boolean)).toEqual(["git:a1"]);
+    expect(screen.getByRole("region", { name: "Git" })).toBeInTheDocument();
+    expect(h.api.terminalStates.mock.calls.length).toBe(statesBefore);
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+  });
+
+  it("R5/A2: clean editor tab Refresh re-reads only that file and shows the new disk content without dirtying it", async () => {
+    h.ed.list.mockResolvedValue({ open: [entry("e1", "E:\\q\\notes.md", "notes.md")], bin: [] });
+    let reads = 0;
+    h.ed.load.mockImplementation(async (id: string) => ({
+      id,
+      path: "E:\\q\\notes.md",
+      title: "notes.md",
+      content: ++reads === 1 ? "# old disk" : "# new disk",
+      dirty: false,
+      eol: "lf",
+      encoding: "utf-8",
+    }));
+    render(<App />);
+    await openApp("Qonsol");
+    await userEvent.click(await screen.findByRole("tab", { name: /notes\.md/ }));
+    await waitFor(() => expect(screen.getByTestId("surface")).toHaveTextContent("# old disk"));
+
+    h.ed.load.mockClear();
+    h.ed.snapshot.mockClear();
+    h.ed.save.mockClear();
+    const statesBefore = h.api.terminalStates.mock.calls.length;
+    const menu = await openTabMenu(screen.getByRole("tab", { name: /notes\.md/ }));
+    expect(within(menu).getByRole("menuitem", { name: "Refresh" })).toBeInTheDocument();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Refresh" }));
+
+    await waitFor(() => expect(h.ed.load).toHaveBeenCalledWith("e1"));
+    await waitFor(() => expect(screen.getByTestId("surface")).toHaveTextContent("# new disk"));
+    expect(h.ed.snapshot).not.toHaveBeenCalled();
+    expect(h.ed.save).not.toHaveBeenCalled();
+    expect(selectedTabs()).toEqual(["e1"]);
+    expect(screen.getByRole("tab", { name: /api/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /web/ })).toBeInTheDocument();
+    expect(h.api.terminalStates.mock.calls.length).toBe(statesBefore);
+  });
+
+  it("R5: refreshing an editor tab that is not selected works on it without selecting it", async () => {
+    h.ed.list.mockResolvedValue({ open: [entry("e1", "E:\\q\\notes.md", "notes.md")], bin: [] });
+    h.ed.load.mockResolvedValue({
+      id: "e1", path: "E:\\q\\notes.md", title: "notes.md", content: "# notes", dirty: false, eol: "lf", encoding: "utf-8",
+    });
+    render(<App />);
+    await openApp("Qonsol");
+    await userEvent.click(screen.getByRole("tab", { name: /web/ }));
+    expect(selectedTabs()).toEqual(["t2"]);
+    h.ed.load.mockClear();
+
+    const menu = await openTabMenu(await screen.findByRole("tab", { name: /notes\.md/ }));
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Refresh" }));
+    await waitFor(() => expect(h.ed.load).toHaveBeenCalledWith("e1"));
+    expect(selectedTabs()).toEqual(["t2"]);
+    expect(screen.getByRole("tab", { name: /notes\.md/ })).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("R5: a failed editor refresh shows that tab's error state while tabs and selection stay unchanged", async () => {
+    h.ed.list.mockResolvedValue({ open: [entry("e1", "E:\\q\\notes.md", "notes.md")], bin: [] });
+    h.ed.load.mockResolvedValueOnce({
+      id: "e1", path: "E:\\q\\notes.md", title: "notes.md", content: "# notes", dirty: false, eol: "lf", encoding: "utf-8",
+    });
+    render(<App />);
+    await openApp("Qonsol");
+    await userEvent.click(await screen.findByRole("tab", { name: /notes\.md/ }));
+    await waitFor(() => expect(screen.getByTestId("surface")).toHaveTextContent("# notes"));
+    h.ed.load.mockRejectedValueOnce(new Error("The file was not found: E:\\q\\notes.md"));
+
+    const menu = await openTabMenu(screen.getByRole("tab", { name: /notes\.md/ }));
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Refresh" }));
+    await waitFor(() => expect(h.ed.load).toHaveBeenCalledWith("e1"));
+    await waitFor(() => expect(screen.getAllByText(/not found/).length).toBeGreaterThan(0));
+    expect(selectedTabs()).toEqual(["e1"]);
+    expect(screen.getByRole("tab", { name: /api/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /web/ })).toBeInTheDocument();
+  });
+
+  it("R6: a dirty editor tab restored and refreshed keeps its unsaved edits and hides Refresh", async () => {
+    h.ed.list.mockResolvedValue({
+      open: [{ ...entry("e1", "E:\\q\\notes.md", "notes.md"), dirty: true }],
+      bin: [],
+    });
+    h.ed.load.mockResolvedValue({
+      id: "e1", path: "E:\\q\\notes.md", title: "notes.md", content: "# draft kept", dirty: true, eol: "lf", encoding: "utf-8",
+    });
+    localStorage.setItem("td.session.workspace", "a1");
+    localStorage.setItem("td.session.view", "app");
+    localStorage.setItem("td.session.tabs", JSON.stringify({ a1: "e1" }));
+    render(<App />);
+    await screen.findByRole("button", { name: "Edit Qonsol" });
+    await waitFor(() => expect(screen.getByTestId("surface")).toHaveTextContent("# draft kept"));
+    expect(selectedTabs()).toEqual(["e1"]);
+    const statesBefore = h.api.terminalStates.mock.calls.length;
+    await refreshEverything();
+    await waitFor(() => expect(h.api.terminalStates.mock.calls.length).toBeGreaterThan(statesBefore));
+
+    expect(screen.getByTestId("surface")).toHaveTextContent("# draft kept");
+    expect(selectedTabs()).toEqual(["e1"]);
+    expect(h.ed.save).not.toHaveBeenCalled();
+    expect(h.ed.snapshot).not.toHaveBeenCalled();
+    expect(h.ed.discard).not.toHaveBeenCalled();
+    const menu = await openTabMenu(screen.getByRole("tab", { name: /notes\.md/ }));
+    expect(within(menu).queryByRole("menuitem", { name: "Refresh" })).toBeNull();
   });
 });

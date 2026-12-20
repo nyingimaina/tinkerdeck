@@ -7,34 +7,63 @@
     "referenceFolders": [],
     "grantedFolders": []
   },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "7C8BAC7C9F04DB6F87E9F323926077D237FFDD1BDBB1FD48EC4C0669972E6B42",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
   "isVerification": false,
-  "stageSeconds": {},
+  "stageSeconds": {
+    "define": 0.0126528,
+    "design": 494.6443716,
+    "build": 2162.8660498,
+    "challenge": 1854.3958148,
+    "prove": 1.1396232
+  },
   "timeCapExtensions": {},
-  "stageClockStart": {},
+  "stageClockStart": {
+    "design": 0,
+    "build": 2056.6329731,
+    "challenge": 1492.2786835,
+    "prove": 0
+  },
   "featureRequest": "This is revision 2 of 2 of a larger feature. Build only this revision.\r\n\r\nThe whole feature, as the person asked for it:\r\n# Persist selected workspace, view and selected tab across reloads (and 1 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nAfter a refresh (a full webview reload or app restart), the app forgets which workspace, view and tab the user had selected: it returns to Home with the first workspace and its first terminal, because these selections live only in React memory. The developer wants the selected workspace, the view and the selected tab per workspace to be restored on start, and separately wants a right-click Refresh item on each tab so a single tab can be refreshed on its own.\r\n\r\n## What to build or fix\r\n\r\n### 1. Persist selected workspace, view and selected tab across reloads (confirmed)\r\nRemember the in-app view (home, app workspace, or editor), the selected workspace/app id, and each workspace\u0027s selected terminal/Console/editor tab across a reload/restart and restore them on mount. Today the view always starts as \u0022home\u0022 (src/App.tsx:129) and the workspace always resets to config.apps[0] (src/state/useLauncher.ts:81,115-116). The per-workspace selected terminal/console id (selectedByApp in useLauncher.ts) and selected editor tab (editorSelection in App.tsx:130-132) are session-only React state. Only the active editor tab is already persisted, in localStorage under the key td.editor.active (src/state/useEditor.ts:10,299-305,347-354). Store the new selections alongside that (same localStorage mechanism), and on load validate restored ids against the current config/files and fall back to today\u0027s defaults (Home / first app / first visible terminal / first editor) when an id no longer exists or is hidden. Existing tests deliberately assert the current session-only behaviour (src/App.explorer.test.tsx:832-845; src/App.layout.test.tsx:602-615,372-373) and must be updated to assert restore-on-mount instead.\r\n\r\nEvidence:\r\n- src/App.tsx:129\r\n- src/App.tsx:130-132\r\n- src/state/useLauncher.ts:81\r\n- src/state/useLauncher.ts:115-116\r\n- src/state/useLauncher.ts:145-153\r\n- src/state/useEditor.ts:10,299-305,347-354\r\n- src/App.explorer.test.tsx:832-845\r\n- src/App.layout.test.tsx:602-615,372-373\r\n\r\n### 2. Right-click Refresh item on individual tabs (confirmed)\r\nAdd a per-tab Refresh action to the existing shared tab right-click menu. The menu is already one shared Radix context menu around the tab strip (src/features/terminals/TabContextMenu.tsx:39-45,107-129), with per-kind items defined in the shared registry in src/features/terminals/tabMenu.ts (SHARED_TAB_MENU_ITEMS 82-125, TERMINAL_ITEMS 127-150, CONSOLE_ITEMS 211-218, EDITOR_ITEMS 220-280, KIND_DEFINITIONS 282-293, actions interface NOOP_TAB_ACTIONS 159-177), rendered from src/App.tsx:1641-1646. Add a refresh action to TabMenuActions and the per-kind definitions so it refreshes only the right-clicked tab, not the whole app. Per-kind paths that exist today: browser tab reload (src/features/browser/useWorkspaceBrowser.ts:227, src/api/browser.ts:44-45); git tab refresh (src/state/useGit.ts:92,225) \u2014 the git tab\u0027s own Refresh button currently calls the global action (src/App.tsx:1691); editor re-read from disk via editorApi.open/load (src/api/editor.ts:9,11 \u2014 there is no dedicated reload API). The existing global \u0027Refresh everything\u0027 (src/App.tsx:360-364,1389) bumps refreshKey and resyncs terminal states/shells and should stay unchanged. Behaviour for terminal, Console and dirty editor tabs is not yet decided (see openQuestions).\r\n\r\nEvidence:\r\n- src/features/terminals/TabContextMenu.tsx:39-45,107-129\r\n- src/features/terminals/tabMenu.ts:82-125,127-150,159-177,211-293\r\n- src/App.tsx:1641-1646\r\n- src/App.tsx:360-364,1389,1691\r\n- src/features/browser/useWorkspaceBrowser.ts:227\r\n- src/api/browser.ts:44-45\r\n- src/state/useGit.ts:92,225\r\n- src/api/editor.ts:9,11\r\n\r\n## Not part of this\r\n- Changing the global \u0027Refresh everything\u0027 action itself (src/App.tsx:360-364): it only bumps refreshKey and resyncs terminal states/shells; it does not unmount the app or reset selection, so it is not what loses the selected workspace or tab. Whether the developer\u0027s observed loss came from the button or a full webview reload/app restart is still unverified, but the persistence feature restores selection on any remount.\r\n- Making the app restart terminals/shells or restore scrollback on reload; this is only about remembering UI selection.\r\n- Persisting states beyond selection (such as editor preview/raw mode, browser closed-tab ids, or tab recency); only keep them out unless asked.\r\n\r\n## Not settled yet (do not treat as fact)\r\n- What should per-tab Refresh do on a terminal tab? A terminal has no page to reload and already has Start/Stop/Restart in its menu; options are to omit Refresh there, or resync that terminal\u0027s state only.\r\n- What should per-tab Refresh do on a Console tab? Same question: omit the item or resync only.\r\n- What should per-tab Refresh do on an editor tab that has unsaved edits? Re-reading from disk would discard the edits; options are to omit/disable the item when dirty, prompt before discarding, or reload only clean files.\r\n- Which tab kinds should show the Refresh item: only browser, git and editor, or every kind with per-kind behaviour.\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: Refreshing or reloading the app restores the workspace that was selected before the refresh.\r\n  - Done when: With a workspace other than the first configured workspace selected, refreshing the app leaves that same workspace selected instead of falling back to the first workspace.\r\n  - Done when: The workspace restored is the one that was active at the moment the refresh happened.\r\n- **R2**: Refreshing or reloading the app keeps the user on the view they were on rather than always returning to Home.\r\n  - Done when: If the user is inside a workspace view and refreshes, the app reopens on that view rather than on Home.\r\n  - Done when: If the user was on the workspace list (Home) and refreshes, the app stays on the workspace list.\r\n- **R3**: Refreshing or reloading the app restores the selected tab in the current workspace, and each workspace remembers its own selected tab.\r\n  - Done when: After selecting a tab other than the default in a workspace and refreshing, that same tab is selected in that workspace.\r\n  - Done when: When workspace A has tab X selected and workspace B has tab Y selected, refreshing while on workspace B restores workspace B with tab Y selected, not workspace A\u0027s tab.\r\n- **R4**: Refresh still refreshes the app\u0027s data; preserving the selected workspace, view and tab must not stop or skip the refresh itself.\r\n  - Done when: Triggering a refresh still re-reads the app\u0027s current data (such as terminal states and shells) while the selected workspace, view and tab remain in place.\r\n  - Done when: A refresh that finds external changes updates the displayed data without sending the user back to Home or to a different workspace or tab.\r\n- **R5**: Each tab has a right-click Refresh action that refreshes that tab individually.\r\n  - Done when: Right-clicking a tab opens a context menu containing a Refresh item.\r\n  - Done when: Choosing Refresh on a tab refreshes only that tab\u0027s own content, leaving other tabs and the selected workspace, view and tab unchanged.\r\n\r\nNot part of this: Remembering other UI state beyond the selected workspace, view and selected tab (for example scroll positions or unsaved form input).; Changing what the Refresh everything action does to app data beyond keeping the selection intact.; Syncing selection between devices or user accounts.\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiQWZ0ZXIgcmVmcmVzaGluZyBvciByZWxvYWRpbmcgdGhlIGFwcCwgdGhlIHVzZXIga2VlcHMgdGhlIHdvcmtzcGFjZSwgdmlldyBhbmQgdGFiIHRoZXkgd2VyZSB1c2luZyBpbnN0ZWFkIG9mIGJlaW5nIGRyb3BwZWQgYmFjayB0byBIb21lIHdpdGggdGhlIGZpcnN0IHdvcmtzcGFjZSBhbmQgaXRzIGZpcnN0IHRhYi4gUmVmcmVzaCBtdXN0IHN0aWxsIHJlZnJlc2ggdGhlIGFwcFx1MDAyN3MgZGF0YTsgcmVtZW1iZXJpbmcgdGhlIHNlbGVjdGlvbiBpcyBhZGRlZCB0byB0aGF0IGJlaGF2aW91ciwgbm90IGEgcmVwbGFjZW1lbnQgZm9yIGl0LiBTZXBhcmF0ZWx5LCBlYWNoIHRhYiBoYXMgYSByaWdodC1jbGljayBSZWZyZXNoIGFjdGlvbiBzbyB0aGF0IGEgc2luZ2xlIHRhYiBjYW4gYmUgcmVmcmVzaGVkIGluZGl2aWR1YWxseSByYXRoZXIgdGhhbiBvbmx5IHRocm91Z2ggdGhlIGdsb2JhbCBSZWZyZXNoIGV2ZXJ5dGhpbmcgYWN0aW9uLiIsInJlcXVpcmVtZW50cyI6W3siaWQiOiJSMSIsInRleHQiOiJSZWZyZXNoaW5nIG9yIHJlbG9hZGluZyB0aGUgYXBwIHJlc3RvcmVzIHRoZSB3b3Jrc3BhY2UgdGhhdCB3YXMgc2VsZWN0ZWQgYmVmb3JlIHRoZSByZWZyZXNoLiIsImFjY2VwdGFuY2UiOlsiV2l0aCBhIHdvcmtzcGFjZSBvdGhlciB0aGFuIHRoZSBmaXJzdCBjb25maWd1cmVkIHdvcmtzcGFjZSBzZWxlY3RlZCwgcmVmcmVzaGluZyB0aGUgYXBwIGxlYXZlcyB0aGF0IHNhbWUgd29ya3NwYWNlIHNlbGVjdGVkIGluc3RlYWQgb2YgZmFsbGluZyBiYWNrIHRvIHRoZSBmaXJzdCB3b3Jrc3BhY2UuIiwiVGhlIHdvcmtzcGFjZSByZXN0b3JlZCBpcyB0aGUgb25lIHRoYXQgd2FzIGFjdGl2ZSBhdCB0aGUgbW9tZW50IHRoZSByZWZyZXNoIGhhcHBlbmVkLiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHJlcG9ydGVkIHRoYXQgcmVmcmVzaGluZyBsb3NlcyB0aGUgc3RhdGUgb2YgdGhlIGFwcCBhbmQgYXNrZWQgZm9yIHRoZSBzZWxlY3RlZCB3b3Jrc3BhY2UgdG8gYmUgcmVtZW1iZXJlZDsgdGhlIHNlbGVjdGVkIHdvcmtzcGFjZSBpcyBjdXJyZW50bHkgaW4tbWVtb3J5IG9ubHkgYW5kIHJlc2V0cyB0byB0aGUgZmlyc3Qgd29ya3NwYWNlIGluIGNvbmZpZyBvbiBsb2FkLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIklmIHRoZSBwcmV2aW91c2x5IHNlbGVjdGVkIHdvcmtzcGFjZSBubyBsb25nZXIgZXhpc3RzIGFmdGVyIHRoZSByZWZyZXNoIChmb3IgZXhhbXBsZSBpdCB3YXMgcmVtb3ZlZCBmcm9tIGNvbmZpZyksIHRoZSBhcHAgZmFsbHMgYmFjayB0byBhIHZhbGlkIHdvcmtzcGFjZSBpbnN0ZWFkIG9mIGZhaWxpbmcgb3Igc2hvd2luZyBhbiBlbXB0eSBzZWxlY3Rpb24uIl0sInBpdGZhbGxzIjpbIkEgcmVmcmVzaCBtdXN0IG5vdCByZXNldCB0aGUgc2VsZWN0aW9uIGJlZm9yZSB0aGUgc2F2ZWQgc2VsZWN0aW9uIGhhcyBhIGNoYW5jZSB0byBiZSByZXN0b3JlZC4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSMiIsInRleHQiOiJSZWZyZXNoaW5nIG9yIHJlbG9hZGluZyB0aGUgYXBwIGtlZXBzIHRoZSB1c2VyIG9uIHRoZSB2aWV3IHRoZXkgd2VyZSBvbiByYXRoZXIgdGhhbiBhbHdheXMgcmV0dXJuaW5nIHRvIEhvbWUuIiwiYWNjZXB0YW5jZSI6WyJJZiB0aGUgdXNlciBpcyBpbnNpZGUgYSB3b3Jrc3BhY2UgdmlldyBhbmQgcmVmcmVzaGVzLCB0aGUgYXBwIHJlb3BlbnMgb24gdGhhdCB2aWV3IHJhdGhlciB0aGFuIG9uIEhvbWUuIiwiSWYgdGhlIHVzZXIgd2FzIG9uIHRoZSB3b3Jrc3BhY2UgbGlzdCAoSG9tZSkgYW5kIHJlZnJlc2hlcywgdGhlIGFwcCBzdGF5cyBvbiB0aGUgd29ya3NwYWNlIGxpc3QuIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgc2FpZCB0aGUgcmVmcmVzaCBsb3NlcyB0aGUgc3RhdGUgb2YgdGhlIGFwcDsgdGhlIHZpZXcgY3VycmVudGx5IHN0YXJ0cyBhdCBIb21lIG9uIGV2ZXJ5IG1vdW50IGFuZCBpcyBuZXZlciBwZXJzaXN0ZWQsIHNvIGEgcmVsb2FkIGFsd2F5cyBsYW5kcyBvbiBIb21lIGV2ZW4gd2hlbiB0aGUgdXNlciB3YXMgaW5zaWRlIGEgd29ya3NwYWNlLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIklmIHRoZSByZW1lbWJlcmVkIHZpZXcgY2FuIG5vIGxvbmdlciBiZSBzaG93biBhZnRlciB0aGUgcmVmcmVzaCAoZm9yIGV4YW1wbGUgaXRzIHdvcmtzcGFjZSBpcyBnb25lKSwgdGhlIGFwcCBmYWxscyBiYWNrIHRvIEhvbWUgaW5zdGVhZCBvZiBmYWlsaW5nIG9yIHNob3dpbmcgYSBibGFuayBzY3JlZW4uIl0sInBpdGZhbGxzIjpbIlJlc3RvcmluZyB0aGUgdmlldyBtdXN0IGJlIGNvbnNpc3RlbnQgd2l0aCB0aGUgcmVzdG9yZWQgd29ya3NwYWNlOiB0aGUgYXBwIG11c3Qgbm90IHJlc3RvcmUgYSB3b3Jrc3BhY2UgdmlldyB3aGlsZSBzaG93aW5nIGEgZGlmZmVyZW50IHdvcmtzcGFjZVx1MDAyN3MgY29udGVudC4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSMyIsInRleHQiOiJSZWZyZXNoaW5nIG9yIHJlbG9hZGluZyB0aGUgYXBwIHJlc3RvcmVzIHRoZSBzZWxlY3RlZCB0YWIgaW4gdGhlIGN1cnJlbnQgd29ya3NwYWNlLCBhbmQgZWFjaCB3b3Jrc3BhY2UgcmVtZW1iZXJzIGl0cyBvd24gc2VsZWN0ZWQgdGFiLiIsImFjY2VwdGFuY2UiOlsiQWZ0ZXIgc2VsZWN0aW5nIGEgdGFiIG90aGVyIHRoYW4gdGhlIGRlZmF1bHQgaW4gYSB3b3Jrc3BhY2UgYW5kIHJlZnJlc2hpbmcsIHRoYXQgc2FtZSB0YWIgaXMgc2VsZWN0ZWQgaW4gdGhhdCB3b3Jrc3BhY2UuIiwiV2hlbiB3b3Jrc3BhY2UgQSBoYXMgdGFiIFggc2VsZWN0ZWQgYW5kIHdvcmtzcGFjZSBCIGhhcyB0YWIgWSBzZWxlY3RlZCwgcmVmcmVzaGluZyB3aGlsZSBvbiB3b3Jrc3BhY2UgQiByZXN0b3JlcyB3b3Jrc3BhY2UgQiB3aXRoIHRhYiBZIHNlbGVjdGVkLCBub3Qgd29ya3NwYWNlIEFcdTAwMjdzIHRhYi4iXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBhc2tlZCB0aGF0IHRoZSBzZWxlY3RlZCB0YWIgYmUgcmVtZW1iZXJlZCBhY3Jvc3MgYSByZWZyZXNoOyBwZXItd29ya3NwYWNlIHRlcm1pbmFsL2NvbnNvbGUgYW5kIGVkaXRvciB0YWIgc2VsZWN0aW9uIGlzIGN1cnJlbnRseSBzZXNzaW9uLW9ubHkgYW5kIGlzIGxvc3Qgb24gcmVsb2FkLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIklmIHRoZSByZW1lbWJlcmVkIHRhYiBubyBsb25nZXIgZXhpc3RzIGFmdGVyIHRoZSByZWZyZXNoIChmb3IgZXhhbXBsZSB0aGUgdGVybWluYWwgb3Igc2Vzc2lvbiBiZWhpbmQgaXQgd2FzIGNsb3NlZCksIHRoZSBhcHAgc2VsZWN0cyBhIHZhbGlkIGRlZmF1bHQgdGFiIGZvciB0aGF0IHdvcmtzcGFjZSBpbnN0ZWFkIG9mIHNob3dpbmcgbm90aGluZy4iLCJBIHdvcmtzcGFjZSB0aGF0IGhhcyBuZXZlciBoYWQgYSB0YWIgZXhwbGljaXRseSBzZWxlY3RlZCBmYWxscyBiYWNrIHRvIGl0cyBleGlzdGluZyBkZWZhdWx0IHRhYi4iXSwicGl0ZmFsbHMiOlsiUmVzdG9yaW5nIG9uZSB3b3Jrc3BhY2VcdTAwMjdzIHRhYiBtdXN0IG5vdCBvdmVyd3JpdGUgb3IgYXBwbHkgdG8gYW5vdGhlciB3b3Jrc3BhY2VcdTAwMjdzIHNlbGVjdGVkIHRhYi4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNCIsInRleHQiOiJSZWZyZXNoIHN0aWxsIHJlZnJlc2hlcyB0aGUgYXBwXHUwMDI3cyBkYXRhOyBwcmVzZXJ2aW5nIHRoZSBzZWxlY3RlZCB3b3Jrc3BhY2UsIHZpZXcgYW5kIHRhYiBtdXN0IG5vdCBzdG9wIG9yIHNraXAgdGhlIHJlZnJlc2ggaXRzZWxmLiIsImFjY2VwdGFuY2UiOlsiVHJpZ2dlcmluZyBhIHJlZnJlc2ggc3RpbGwgcmUtcmVhZHMgdGhlIGFwcFx1MDAyN3MgY3VycmVudCBkYXRhIChzdWNoIGFzIHRlcm1pbmFsIHN0YXRlcyBhbmQgc2hlbGxzKSB3aGlsZSB0aGUgc2VsZWN0ZWQgd29ya3NwYWNlLCB2aWV3IGFuZCB0YWIgcmVtYWluIGluIHBsYWNlLiIsIkEgcmVmcmVzaCB0aGF0IGZpbmRzIGV4dGVybmFsIGNoYW5nZXMgdXBkYXRlcyB0aGUgZGlzcGxheWVkIGRhdGEgd2l0aG91dCBzZW5kaW5nIHRoZSB1c2VyIGJhY2sgdG8gSG9tZSBvciB0byBhIGRpZmZlcmVudCB3b3Jrc3BhY2Ugb3IgdGFiLiJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHNhaWQgXHUwMDI3d2hpbGUgaXQgc2hvdWxkIHllcyByZWZyZXNoXHUwMDI3LCBtZWFuaW5nIHJlbWVtYmVyaW5nIHRoZSBzZWxlY3Rpb24gaXMgYW4gYWRkaXRpb24gdG8gbm9ybWFsIHJlZnJlc2ggYmVoYXZpb3VyIHJhdGhlciB0aGFuIGEgcmVhc29uIHRvIGF2b2lkIHJlZnJlc2hpbmcuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQSByZWZyZXNoIHRoYXQgZmluZHMgbm8gZGF0YSBjaGFuZ2VzIGxlYXZlcyB0aGUgc2VsZWN0aW9uIHVuY2hhbmdlZCBhbmQgZG9lcyBub3QgbW92ZSB0aGUgdXNlci4iXSwicGl0ZmFsbHMiOlsiUmVtZW1iZXJpbmcgc2VsZWN0aW9uIG11c3Qgbm90IGJlIGltcGxlbWVudGVkIGJ5IHN1cHByZXNzaW5nIHRoZSByZWZyZXNoOyBib3RoIHRoZSBkYXRhIHJlZnJlc2ggYW5kIHRoZSBzZWxlY3Rpb24gcmVzdG9yZSBtdXN0IGhhcHBlbi4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNSIsInRleHQiOiJFYWNoIHRhYiBoYXMgYSByaWdodC1jbGljayBSZWZyZXNoIGFjdGlvbiB0aGF0IHJlZnJlc2hlcyB0aGF0IHRhYiBpbmRpdmlkdWFsbHkuIiwiYWNjZXB0YW5jZSI6WyJSaWdodC1jbGlja2luZyBhIHRhYiBvcGVucyBhIGNvbnRleHQgbWVudSBjb250YWluaW5nIGEgUmVmcmVzaCBpdGVtLiIsIkNob29zaW5nIFJlZnJlc2ggb24gYSB0YWIgcmVmcmVzaGVzIG9ubHkgdGhhdCB0YWJcdTAwMjdzIG93biBjb250ZW50LCBsZWF2aW5nIG90aGVyIHRhYnMgYW5kIHRoZSBzZWxlY3RlZCB3b3Jrc3BhY2UsIHZpZXcgYW5kIHRhYiB1bmNoYW5nZWQuIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgYXNrZWQgZm9yIGEgcmlnaHQtY2xpY2sgcmVmcmVzaCBzbyBlYWNoIHRhYiBjYW4gYmUgcmVmcmVzaGVkIGluZGl2aWR1YWxseSBpbnN0ZWFkIG9mIHJlbHlpbmcgb25seSBvbiB0aGUgZ2xvYmFsIFJlZnJlc2ggZXZlcnl0aGluZyBhY3Rpb24uIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiUmVmcmVzaGluZyBvbmUgdGFiIG11c3Qgbm90IHJlZnJlc2ggb3IgcmVzZXQgdGhlIG90aGVyIHRhYnMgaW4gdGhlIHNhbWUgd29ya3NwYWNlLiIsIklmIHJlZnJlc2hpbmcgb25lIHRhYiBmYWlscywgdGhlIHNlbGVjdGVkIHdvcmtzcGFjZSwgdmlldyBhbmQgdGFiIHN0YXkgYXMgdGhleSB3ZXJlIGFuZCBvdGhlciB0YWJzIGFyZSB1bmFmZmVjdGVkLiJdLCJwaXRmYWxscyI6WyJBIHBlci10YWIgcmVmcmVzaCBtdXN0IG5vdCBiZSBpbXBsZW1lbnRlZCBieSB0cmlnZ2VyaW5nIHRoZSBnbG9iYWwgUmVmcmVzaCBldmVyeXRoaW5nIGFjdGlvbiwgd2hpY2ggd291bGQgYWZmZWN0IGV2ZXJ5IHdvcmtzcGFjZSBhbmQgdGFiLiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX1dLCJxdWVzdGlvbnMiOltdLCJjb3ZlcmFnZSI6W3sidG9waWMiOiJ1c2VycyIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6Ik5vIHVzZXIgYWNjb3VudHMsIHJvbGVzIG9yIHBlcm1pc3Npb25zIGFyZSBpbnZvbHZlZDsgdGhlIGZlYXR1cmUgb25seSByZXN0b3JlcyBsb2NhbCBVSSBzZWxlY3Rpb24gYW5kIHJlZnJlc2hlcyBhIHRhYiBmb3IgdGhlIHBlcnNvbiB1c2luZyB0aGUgYXBwLiJ9LHsidG9waWMiOiJkYXRhIiwic3RhdHVzIjoiYXNzdW1lZCIsIm5vdGUiOiJUaGUgYXBwIGxvY2FsbHkgcmVtZW1iZXJzIHRoZSBzZWxlY3RlZCB3b3Jrc3BhY2UsIHRoZSBjdXJyZW50IHZpZXcgYW5kIHRoZSBzZWxlY3RlZCB0YWIgcGVyIHdvcmtzcGFjZSBhY3Jvc3MgYSByZWxvYWQgb3IgcmVzdGFydC4gVGFiIGNvbnRlbnRzIHRoZW1zZWx2ZXMgYXJlIG5vdCBzdG9yZWQgYXMgbmV3IGRhdGE7IGEgcGVyLXRhYiBSZWZyZXNoIHJlLXJlYWRzIHRoZW0gZnJvbSB0aGVpciBleGlzdGluZyBzb3VyY2UuIn0seyJ0b3BpYyI6InBlcm1pc3Npb25zIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiU2luZ2xlIGxvY2FsIHVzZXIgd2l0aCBubyBzaGFyaW5nIG9yIG93bmVyc2hpcCBydWxlczsgc2VsZWN0aW9uIHN0YXRlIGlzIG9ubHkgdXNlZCBieSB0aGF0IHVzZXJcdTAwMjdzIGFwcCB3aW5kb3cgYW5kIHRhYiByZWZyZXNoIGFjdHMgb24gdGhhdCB1c2VyXHUwMDI3cyBvd24gdGFiLiJ9LHsidG9waWMiOiJ2YWxpZGF0aW9uIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiVGhlIHVzZXIgZG9lcyBub3QgZW50ZXIgYW55IGRhdGEgZm9yIHRoaXMgZmVhdHVyZTsgdGhlcmUgaXMgbm8gaW5wdXQgdG8gdmFsaWRhdGUuIn0seyJ0b3BpYyI6InN0YXRlcyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiU2VsZWN0aW9uIHJlc3RvcmUgb24gcmVsb2FkIGlzIGFncmVlZDogdGhlIHByZXZpb3VzIHdvcmtzcGFjZSwgdmlldyBhbmQgdGFiIGFyZSByZXN0b3JlZCwgd2l0aCBmYWxsYmFjayB0byBkZWZhdWx0cyB3aGVuIHNhdmVkIHN0YXRlIGlzIG1pc3Npbmcgb3Igc3RhbGUuIEZvciB0aGUgcGVyLXRhYiBSZWZyZXNoLCBpdCBpcyBzdGlsbCBiZWluZyBjbGFyaWZpZWQgd2hpY2ggdGFiIGtpbmRzIHNob3cgUmVmcmVzaCBhbmQgd2hhdCBpdCBkb2VzIG9uIGEgdGVybWluYWwgb3IgQ29uc29sZSB0YWIgYW5kIG9uIGFuIGVkaXRvciB0YWIgd2l0aCB1bnNhdmVkIGVkaXRzLiJ9LHsidG9waWMiOiJkdXBsaWNhdGVzIiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiTm8gcmVjb3JkcyBhcmUgY3JlYXRlZDsgcmVwZWF0ZWQgcmVmcmVzaGVzIG9yIHJlcGVhdGVkIHBlci10YWIgUmVmcmVzaCBhY3Rpb25zIHNpbXBseSByZWZyZXNoIG9yIHJlc3RvcmUgdGhlIHNhbWUgY29udGVudCBhbmQgc2VsZWN0aW9uLiJ9LHsidG9waWMiOiJ2b2x1bWUiLCJzdGF0dXMiOiJub3QtYXBwbGljYWJsZSIsIm5vdGUiOiJPbmx5IG9uZSBzZWxlY3RlZCB3b3Jrc3BhY2UsIG9uZSB2aWV3IGFuZCBvbmUgc2VsZWN0ZWQgdGFiIHBlciB3b3Jrc3BhY2UgYXJlIHJlbWVtYmVyZWQsIGFuZCBhIHBlci10YWIgUmVmcmVzaCBhY3RzIG9uIG9uZSB0YWIsIHNvIGxpc3Qgc2l6ZSwgc2VhcmNoLCBzb3J0aW5nIGFuZCBwYWdpbmcgZG8gbm90IGFwcGx5LiJ9LHsidG9waWMiOiJkZWxldGlvbiIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6IlRoZSBmZWF0dXJlIGNyZWF0ZXMgbm8gcmVjb3Jkczsgd2hlbiBhIHJlbWVtYmVyZWQgd29ya3NwYWNlIG9yIHRhYiBkaXNhcHBlYXJzLCB0aGUgYXBwIGZhbGxzIGJhY2sgdG8gYSB2YWxpZCBkZWZhdWx0LiJ9LHsidG9waWMiOiJwcml2YWN5Iiwic3RhdHVzIjoibm90LWFwcGxpY2FibGUiLCJub3RlIjoiT25seSBsb2NhbCBVSSBzZWxlY3Rpb24gaWRlbnRpZmllcnMgYXJlIHJlbWVtYmVyZWQ7IG5vIHBlcnNvbmFsIG9yIHNlbnNpdGl2ZSBkYXRhIGlzIGNvbGxlY3RlZCBieSB0aGlzIGZlYXR1cmUsIGFuZCBhIHBlci10YWIgUmVmcmVzaCBvbmx5IHJlLXJlYWRzIHRoYXQgdGFiXHUwMDI3cyBleGlzdGluZyBjb250ZW50LiJ9LHsidG9waWMiOiJxdWFsaXR5Iiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJObyBwZXJmb3JtYW5jZSwgYWNjZXNzaWJpbGl0eSBvciBzZWN1cml0eSB0YXJnZXRzIHdlcmUgc3RhdGVkIGJleW9uZCBzZWxlY3Rpb24gc3Vydml2aW5nIGEgcmVsb2FkLCBwZXItdGFiIHJlZnJlc2ggYWZmZWN0aW5nIG9ubHkgdGhlIGNob3NlbiB0YWIsIGFuZCBmYWxsaW5nIGJhY2sgc2FmZWx5IHdoZW4gc2F2ZWQgc3RhdGUgaXMgaW52YWxpZC4ifV0sImFzc3VtcHRpb25zIjpbIlNlbGVjdGlvbiBtZW1vcnkgaXMgbG9jYWwgdG8gdGhlIG1hY2hpbmUgYW5kIHN1cnZpdmVzIGEgd2luZG93IHJlbG9hZCBvciByZXN0YXJ0OyBubyBzZXJ2ZXItc2lkZSBvciBhY2NvdW50LWJhc2VkIHN0YXRlIGlzIGludHJvZHVjZWQuIiwiVGhlIHZpZXcgdGhlIHVzZXIgd2FzIG9uIChmb3IgZXhhbXBsZSBIb21lIG9yIGEgc3BlY2lmaWMgd29ya3NwYWNlKSBjb3VudHMgYXMgcGFydCBvZiB0aGUgYXBwIHN0YXRlIHRoYXQgbXVzdCBzdXJ2aXZlIGEgcmVmcmVzaCwgYWxvbmdzaWRlIHRoZSBzZWxlY3RlZCB3b3Jrc3BhY2UgYW5kIHNlbGVjdGVkIHRhYi4iLCJXaGVuIHNhdmVkIHNlbGVjdGlvbiBpcyBtaXNzaW5nIG9yIHBvaW50cyBhdCBzb21ldGhpbmcgdGhhdCBubyBsb25nZXIgZXhpc3RzLCB0aGUgYXBwIHVzZXMgaXRzIGV4aXN0aW5nIGRlZmF1bHQgd29ya3NwYWNlLCB2aWV3IGFuZCB0YWIuIl0sInJvbGVzIjpbIkxvY2FsIGFwcCB1c2VyOiBzZWxlY3RzIHdvcmtzcGFjZXMgYW5kIHRhYnMgaW4gdGhlIGRlc2t0b3AgYXBwIGFuZCBleHBlY3RzIGEgcmVmcmVzaCBub3QgdG8gbG9zZSB3aGVyZSB0aGV5IHdlcmUsIGFuZCBleHBlY3RzIHRvIHJlZnJlc2ggYSBzaW5nbGUgdGFiIGZyb20gaXRzIHJpZ2h0LWNsaWNrIG1lbnUuIl0sIm91dE9mU2NvcGUiOlsiUmVtZW1iZXJpbmcgb3RoZXIgVUkgc3RhdGUgYmV5b25kIHRoZSBzZWxlY3RlZCB3b3Jrc3BhY2UsIHZpZXcgYW5kIHNlbGVjdGVkIHRhYiAoZm9yIGV4YW1wbGUgc2Nyb2xsIHBvc2l0aW9ucyBvciB1bnNhdmVkIGZvcm0gaW5wdXQpLiIsIkNoYW5naW5nIHdoYXQgdGhlIFJlZnJlc2ggZXZlcnl0aGluZyBhY3Rpb24gZG9lcyB0byBhcHAgZGF0YSBiZXlvbmQga2VlcGluZyB0aGUgc2VsZWN0aW9uIGludGFjdC4iLCJTeW5jaW5nIHNlbGVjdGlvbiBiZXR3ZWVuIGRldmljZXMgb3IgdXNlciBhY2NvdW50cy4iXSwibm9uRnVuY3Rpb25hbCI6W3siYXJlYSI6InJlbGlhYmlsaXR5Iiwic3RhdGVtZW50IjoiUmVzdG9yaW5nIHNhdmVkIHNlbGVjdGlvbiBtdXN0IG5vdCBwcmV2ZW50IHRoZSBhcHAgZnJvbSBzdGFydGluZyBvciByZWZyZXNoaW5nIHdoZW4gc2F2ZWQgc3RhdGUgaXMgbWlzc2luZywgaW52YWxpZCBvciBvdXQgb2YgZGF0ZTsgaXQgZmFsbHMgYmFjayB0byB0aGUgbm9ybWFsIGRlZmF1bHQgc2VsZWN0aW9uLiBBIHBlci10YWIgUmVmcmVzaCBtdXN0IG5vdCBkaXN0dXJiIHNlbGVjdGlvbiBvciBvdGhlciB0YWJzIGlmIGl0IGZhaWxzLiIsImFjY2VwdGFuY2UiOiJXaXRoIG1pc3Npbmcgb3IgY29ycnVwdCBzYXZlZCBzZWxlY3Rpb24sIHRoZSBhcHAgb3BlbnMgYW5kIHJlZnJlc2hlcyBub3JtYWxseSB1c2luZyBpdHMgZGVmYXVsdCB3b3Jrc3BhY2UsIHZpZXcgYW5kIHRhYi4gV2hlbiBhIHNpbmdsZS10YWIgUmVmcmVzaCBmYWlscywgb3RoZXIgdGFicyBhbmQgdGhlIHNlbGVjdGVkIHdvcmtzcGFjZSwgdmlldyBhbmQgdGFiIHJlbWFpbiB1bmNoYW5nZWQuIn1dLCJyaXNrcyI6WyJJdCBpcyBub3QgeWV0IGNvbmZpcm1lZCB3aGV0aGVyIHRoZSByZXBvcnRlZCByZWZyZXNoIHdhcyBhIGZ1bGwgd2luZG93IHJlbG9hZCwgYSByZXN0YXJ0IGFmdGVyIGFuIHVwZGF0ZSwgb3IgdGhlIGluLWFwcCBSZWZyZXNoIGV2ZXJ5dGhpbmcgYnV0dG9uOyBjb2RlIHJldmlldyBzaG93cyB0aGUgUmVmcmVzaCBidXR0b24gZG9lcyBub3QgY3VycmVudGx5IHJlc2V0IHNlbGVjdGlvbiwgc28gdGhlc2UgcmVxdWlyZW1lbnRzIGNvdmVyIHJlbG9hZC9yZW1vdW50IGFuZCB0aGF0IGFzc3VtcHRpb24gbWF5IG5lZWQgcmV2aXNpdGluZy4iLCJSZXN0b3JpbmcgYnkgYSByZW1lbWJlcmVkIGlkZW50aWZpZXIgY2FuIHNlbGVjdCBhIHdvcmtzcGFjZSBvciB0YWIgdGhhdCBubyBsb25nZXIgZXhpc3RzIGFmdGVyIGEgcmVmcmVzaCB1bmxlc3MgdGhlIGZhbGxiYWNrIHRvIGEgdmFsaWQgZGVmYXVsdCBpcyBlbmZvcmNlZC4iLCJJdCBpcyBub3QgeWV0IGNvbmZpcm1lZCB3aGF0IGEgdGFiXHUwMDI3cyBpbmRpdmlkdWFsIFJlZnJlc2ggc2hvdWxkIGRvIGZvciBhIHRlcm1pbmFsIG9yIENvbnNvbGUgdGFiICh3aGljaCBoYXMgUmVzdGFydCByYXRoZXIgdGhhbiBhIHBhZ2UgdG8gcmVsb2FkKSBvciBmb3IgYW4gZWRpdG9yIHRhYiB3aXRoIHVuc2F2ZWQgZWRpdHMsIG5vciB3aGV0aGVyIFJlZnJlc2ggc2hvdWxkIGFwcGVhciBvbiBldmVyeSB0YWIga2luZCBvciBvbmx5IGJyb3dzZXIsIEdpdCBhbmQgZWRpdG9yIHRhYnMuIl0sInRlbnNpb25zIjpbeyJyZXF1aXJlbWVudHMiOlsiUjMiLCJSNCJdLCJzY2VuYXJpbyI6IkEgd29ya3NwYWNlXHUwMDI3cyByZW1lbWJlcmVkIHRhYiByZWZlcnMgdG8gYSB0ZXJtaW5hbCB0aGF0IHdhcyBjbG9zZWQgd2hpbGUgdGhlIGFwcCB3YXMgcnVubmluZy4gUmVzdG9yaW5nIHRoZSByZW1lbWJlcmVkIHRhYiBrZWVwcyB0aGUgdXNlclx1MDAyN3MgbGFzdCBzZWxlY3Rpb24sIHdoaWxlIHJlZnJlc2hpbmcgdG8gY3VycmVudCBkYXRhIHdvdWxkIGluc3RlYWQgc2hvdyB0aGF0IHRoZSB0YWIgaXMgZ29uZSBhbmQgYSBkaWZmZXJlbnQgZGVmYXVsdCB0YWIgaXMgbm93IHZhbGlkLiJ9XSwiZ2xvc3NhcnkiOlsiV29ya3NwYWNlOiBhIGNvbmZpZ3VyZWQgYXBwIG9yIHRlcm1pbmFsIGVudHJ5IGluIHRoZSBhcHAgdGhhdCBoYXMgaXRzIG93biB0YWJzLiIsIlNlbGVjdGVkIHRhYjogdGhlIGFjdGl2ZSB0ZXJtaW5hbC9jb25zb2xlIG9yIGVkaXRvciB0YWIgd2l0aGluIGEgd29ya3NwYWNlLiIsIlZpZXc6IHRoZSBzY3JlZW4gdGhlIGFwcCBpcyBjdXJyZW50bHkgc2hvd2luZywgc3VjaCBhcyBIb21lICh0aGUgd29ya3NwYWNlIGxpc3QpIG9yIGEgd29ya3NwYWNlLiIsIlRhYiBSZWZyZXNoOiB0aGUgcmlnaHQtY2xpY2sgbWVudSBhY3Rpb24gb24gYSBzaW5nbGUgdGFiIHRoYXQgcmVmcmVzaGVzIG9ubHkgdGhhdCB0YWJcdTAwMjdzIGNvbnRlbnQuIl19--\u003E\r\n\r\nThese parts are already built and committed on this branch (use them, do not rebuild them):\r\n- Revision 1: R1 to R3\r\n\r\nThis revision builds exactly these requirements (R4 to R6):\r\n- R4: Refresh still refreshes the app\u0027s data; preserving the selected workspace, view and tab must not stop or skip the refresh itself.\r\n- R5: Right-clicking a Browser, Git or editor tab shows a Refresh item in the shared tab context menu; choosing it refreshes only that tab\u0027s own content (the Browser tab reloads its page, the Git tab re-reads repository status, the editor tab re-reads the file from disk) and leaves other tabs, other workspaces and the selected workspace, view and tab unchanged.\r\n- R6: The Refresh item appears only on Browser, Git and editor tabs: Terminal and Console tab menus keep their existing items unchanged, and an editor tab whose file has unsaved edits hides Refresh so a refresh can never discard unsaved work.",
   "packId": "tauri-desktop-app",
-  "status": "running",
-  "currentStage": "define",
+  "status": "completed",
+  "currentStage": "prove",
   "stages": {
-    "define": "pending",
-    "design": "pending",
-    "build": "pending",
-    "challenge": "pending",
-    "prove": "pending"
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "done"
   },
   "defineRound": 1,
   "designRound": 1,
-  "buildRound": 1,
+  "buildRound": 5,
   "slicesDone": 0,
   "sliceReports": [],
-  "revisionsUsed": 0,
+  "revisionsUsed": 3,
   "requirementKickbacks": 0,
   "planReviewRounds": 0,
   "planConflictHashes": [],
   "sizeApproved": false,
   "lastPlanConflicts": [],
-  "planRounds": [],
-  "planCheck": "notChecked",
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2026-12-20T13:24:54.7739569+00:00",
+      "outcome": "consistent",
+      "conflicts": [],
+      "resolution": ""
+    }
+  ],
+  "planCheck": "consistent",
   "planWaivedRules": [],
   "setAsideRequirements": [],
   "reusedChecks": {},
@@ -44,16 +73,59 @@
   "specialistsDone": [],
   "specialistCallbacks": 0,
   "specialistHashes": {},
-  "ran": [],
-  "accepted": {},
-  "extraRounds": 0,
-  "queueIds": [],
-  "itemShift": 0,
-  "passStamps": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r1-add2.json",
+    "design/architect": "artifacts/02-design/architect-r1.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r1.json",
+    "build/developer": "artifacts/03-build/developer-r5.json",
+    "challenge/security": "artifacts/04-challenge/security-r5.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r2.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r5.json",
+    "build/arbiter": "artifacts/03-build/arbiter-r3.json"
+  },
+  "extraRounds": 2,
+  "queueIds": [
+    "QA-1",
+    "REV-1",
+    "REV-2"
+  ],
+  "focusFindingId": "REV-2",
+  "itemShift": 2,
+  "passStamps": {
+    "src/App.session.test.tsx": "38015:639333729456225105",
+    "src/App.tabs.test.tsx": "67411:639333719492222009",
+    "src/App.tsx": "100617:639333702335545363",
+    "src/features/browser/useWorkspaceBrowser.test.tsx": "14460:639333728878119250",
+    "src/features/browser/useWorkspaceBrowser.ts": "10390:639333728650421083",
+    "src/features/editor/CodeSurface.test.tsx": "32958:639333703326930425",
+    "src/features/editor/CodeSurface.tsx": "22576:639333701928299951",
+    "src/features/editor/EditorSurface.test.tsx": "29059:639333703504178773",
+    "src/features/editor/EditorSurface.tsx": "13102:639333702098957630",
+    "src/features/editor/PreviewPane.test.tsx": "5116:639333703477069616",
+    "src/features/editor/PreviewPane.tsx": "4453:639333702030177661",
+    "src/features/terminals/tabMenu.test.ts": "16083:639333702665350934",
+    "src/features/terminals/tabMenu.ts": "11810:639333735375131049",
+    "src/features/terminals/tabRefresh.test.ts": "5511:639333703154957204",
+    "src/features/terminals/tabRefresh.ts": "1992:639333728711437409",
+    "src/state/useEditor.test.tsx": "37200:639333703008959336",
+    "src/state/useEditor.ts": "22552:639333701354549249"
+  },
   "scopeRestored": [],
+  "configStamp": "639329179509371823",
   "scopePush": false,
   "acceptCut": false,
-  "hostStamps": {},
+  "hostStamps": {
+    "REV-1": "1958:639333702210523154",
+    "REV-2": "12021:639333701015380513",
+    "QA-1": "62766:639333704739848971"
+  },
   "verifying": [],
   "settled": 0,
   "confirmedSettles": 0,
@@ -67,54 +139,679 @@
   "scopedFiles": 0,
   "provedChecks": [],
   "buildRanSincePass": false,
-  "fixFiles": {},
+  "fixFiles": {
+    "QA-1": [
+      "src/App.tabs.test.tsx"
+    ],
+    "REV-1": [
+      "src/App.session.test.tsx",
+      "src/features/browser/useWorkspaceBrowser.test.tsx",
+      "src/features/browser/useWorkspaceBrowser.ts",
+      "src/features/terminals/tabRefresh.ts"
+    ],
+    "REV-2": [
+      "src/features/terminals/tabMenu.ts"
+    ]
+  },
   "acceptedByYou": [],
-  "appAcceptsLoaded": false,
+  "appAcceptsLoaded": true,
   "claimedBuilt": [],
   "confirmedBuilt": 0,
   "builtWrong": 0,
-  "canaryPasses": 0,
+  "canaryPasses": 2,
   "parked": [],
-  "reviewPasses": 0,
-  "costUsd": 0,
+  "reviewPasses": 4,
+  "costUsd": 0.3320146260000001,
   "budgetUsd": 10,
-  "agentCalls": 0,
-  "modelCalls": {},
+  "agentCalls": 15,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 15
+  },
   "startedAt": "2026-12-20T13:16:32.3066281+00:00",
-  "updatedAt": "2026-12-20T13:16:32.3178239+00:00",
-  "findings": [],
-  "lastChecks": [],
-  "checkPassedOn": {},
+  "updatedAt": "2026-12-20T14:32:55.3903667+00:00",
+  "completedAt": "2026-12-20T14:32:54.0480636+00:00",
+  "findings": [
+    {
+      "id": "CHK-tauri-web-tests",
+      "source": "check:tauri-web-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Window: tests, with coverage\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\n    }\r\n  }\r\n}\r\n\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E can be set per terminal and are saved trimmed\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 3.5.0\r\nAssertionError: expected \u00274.0.1\u0027 to be \u00273.5.0\u0027 // Object.is equality\r\n\r\nExpected: \u00223.5.0\u0022\r\nReceived: \u00224.0.1\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00223.5.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-rust-tests",
+      "source": "check:tauri-rust-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Core: tests\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest a5_the_two_capabilities_are_narrowed_not_widened ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (2104) panicked at tests\\browser.rs:641:5:\r\nCargo.toml keeps the 4.0.0 version: version = \u00224.0.1\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.19s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/f6ce883b1a0f8770\\out\\tinkerdeck_lib-f6ce883b1a0f8770.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/bfd1dc375b085f77\\out\\tdk-bfd1dc375b085f77.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/c75be3ce9efcb0a2\\out\\tinkerdeck-c75be3ce9efcb0a2.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e386a60d59e2b430\\out\\browser-e386a60d59e2b430.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "REV-1",
+      "source": "reviewer",
+      "cites": "R5",
+      "severity": "blocking",
+      "description": "Choosing Refresh on a Browser tab whose reload fails shows no error state, contradicting R5\u0027s edge case that a failed per-tab refresh shows the tab\u0027s normal error state while leaving selection and other tabs unchanged.",
+      "file": "src/features/terminals/tabRefresh.ts",
+      "line": 34,
+      "evidence": "The Browser branch (lines 32-36) catches and discards a rejected browserApi.reload; the Browser tab\u0027s normal error state is only set by useWorkspaceBrowser.apply (src/features/browser/useWorkspaceBrowser.ts:201-209) and rendered at src/features/browser/WorkspaceBrowser.tsx:97-101. The new path bypasses apply and tabRefresh.test.ts:41-51 pins the silent swallow.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 4,
+      "note": "src/features/terminals/tabRefresh.ts:30-37 now routes the Browser branch through refreshWorkspaceBrowser(workspaceId) instead of calling browserApi.reload directly. src/features/browser/useWorkspaceBrowser.ts:37-49 delegates to the mounted hook\u0027s refreshFromMenu (lines 248-256, registered in mountedRefresh at lines 258-263) which goes through apply() and sets the same error state; an unmounted Browser tab\u0027s failure is stored in pendingRefreshErrors (lines 46-47) and applied on mount (lines 265-270). Tests assert the visible error: useWorkspaceBrowser.test.tsx:269-307 (mounted failure shows error text, later success clears it; unmounted failure shows on mount; unmounted success clears pending error) and App.session.test.tsx assertion that the Browser tab\u0027s alert renders on failed Refresh.",
+      "repeats": 0
+    },
+    {
+      "id": "REV-2",
+      "source": "reviewer",
+      "cites": "USR-003",
+      "severity": "blocking",
+      "description": "The Refresh menu item is duplicated per tab kind instead of sharing one definition, which USR-003 forbids as code duplication.",
+      "file": "src/features/terminals/tabMenu.ts",
+      "line": 222,
+      "evidence": "BROWSER_ITEMS (lines 222-229) and GIT_ITEMS (lines 231-238) are identical copies of the same Refresh item definition, and EDITOR_ITEMS repeats the same label/onSelect shape at lines 260-268; any change to the Refresh item now has to be made in three places that can drift.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 5,
+      "note": "src/features/terminals/tabMenu.ts:222-229 defines one shared REFRESH_TAB_ITEM and REFRESH_ONLY_ITEMS; KIND_DEFINITIONS.browser and .git both use REFRESH_ONLY_ITEMS (lines 310-311) and the editor entry spreads the same REFRESH_TAB_ITEM adding only its hidden predicate (lines 251-257). No duplicated Refresh definitions remain; tabMenu.test.ts passes 19/19.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "R6",
+      "severity": "blocking",
+      "description": "The clean-to-dirty transition that must hide Refresh on an editor tab (including while its context menu is open) has no test; only already-dirty tabs are exercised.",
+      "file": "src/App.tabs.test.tsx",
+      "line": 593,
+      "evidence": "R6 acceptance 2 requires Refresh to appear on a clean editor tab, disappear after the first unsaved change, and return after saving, and the R6 edge case requires a file that becomes dirty while its context menu is open to keep its unsaved text when Refresh is chosen. Every dirty-editor test starts from an already-dirty document restored from disk or listed as dirty (App.tabs.test.tsx:593 uses entry(..., true); App.session.test.tsx:698 uses dirty:true; tabMenu.test.tsx:230 passes editorInfo({dirty:true})) or invokes useEditor.reload directly on a pre-dirty doc (useEditor.test.tsx:791). No test edits a clean tab in-session (setContent/onChange -\u003E dirty) and asserts Refresh disappears, and no test opens the context menu on a clean tab, makes it dirty while open, then chooses Refresh and asserts the unsaved text survives. A regression where the clean-to-dirty transition leaves Refresh in the menu, or where a stale menu action discards edits, would pass all current tests.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 2,
+      "note": "src/App.tabs.test.tsx:668 now opens a clean editor tab (Refresh present), makes the first in-session edit through the mocked CodeSurface textarea\u0027s real onChange at :91-111, asserts Refresh disappears while other items keep order, then saves and asserts Refresh returns. src/App.tabs.test.tsx:720 opens the context menu on a clean tab, makes it dirty while the menu is open, asserts Refresh disappears live in place and clicking the stale Refresh leaves the unsaved text, dirty state, and selection intact. The dirty-to-save test at :611 also verifies item order and Refresh returning after Save. src/App.tabs.test.tsx passed 36/36 and the relevant suite passed 211/211; npm run lint passed.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-2",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "advisory",
+      "description": "R4 proof is indirect: refresh-time removal fallback is tested through a remount, and the acceptance example of re-reading workspace configuration is neither implemented by refreshAll nor asserted.",
+      "file": "src/App.session.test.tsx",
+      "line": 540,
+      "evidence": "The R4 edge-case test removes the selected workspace/tab by unmounting and re-rendering App with a changed config view, never by triggering Refresh; the R4 refresh test at line 512 asserts terminalStates and listShells re-read but not workspace configuration, and App.refreshAll in src/App.tsx:384 never calls getConfig.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-3",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "advisory",
+      "description": "R5 edge-case proof for a non-selected Git tab and UI-level repeated Refresh is thinner than for the other kinds.",
+      "file": "src/App.session.test.tsx",
+      "line": 594,
+      "evidence": "Non-selected-tab Refresh is tested at App level for Browser (line 564) and editor (line 660), but not for an open non-selected Git tab; repeated Refresh is asserted only at coordinator level (tabRefresh.test.ts:114) without checking tab/selection duplication in the window.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-4",
+      "source": "qa",
+      "cites": "A1",
+      "severity": "advisory",
+      "description": "A1 acceptance 1\u0027s tab order and selection invariants are not directly asserted on the dirty no-op path.",
+      "file": "src/state/useEditor.test.tsx",
+      "line": 791,
+      "evidence": "The dirty no-op reload test asserts content, dirty flag, reloadRevision and no snapshot/save, but not that tab order and active selection remain unchanged as A1 acceptance 1 lists.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-5",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "advisory",
+      "description": "R5 failure edge case: when a Browser tab refresh fails (page unreachable), the tab does not show its normal error state because the per-tab path swallows the rejection and bypasses the existing error handling.",
+      "file": "src/features/terminals/tabRefresh.ts",
+      "line": 34,
+      "evidence": "The Browser branch catches browserApi.reload rejection in a bare try/catch and never routes through useWorkspaceBrowser.apply (src/features/browser/useWorkspaceBrowser.ts:201-209), which is the only path that sets the Browser error alert rendered at src/features/browser/WorkspaceBrowser.tsx:97-101. src/App.session.test.tsx:564 mocks reloadRejected at line 585 but only asserts selection/tabs, and src/features/terminals/tabRefresh.test.ts:41 only asserts the coordinator resolves; no test asserts the Browser error state after a failed refresh.",
+      "status": "advisory",
+      "raisedRound": 2,
+      "repeats": 0
+    },
+    {
+      "id": "QA-6",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "advisory",
+      "description": "R4 edge case \u0027A refresh that finds no data changes leaves the selection unchanged and does not move the user\u0027 is not covered by a test.",
+      "file": "src/App.session.test.tsx",
+      "line": 512,
+      "evidence": "The R4 refresh test changes h.states from stopped to running before refreshing; the storage-denied refresh at src/App.session.test.tsx:218 leaves data unchanged but only asserts the Edit Other button, not the selected workspace, view, tab or session storage. No test asserts that a refresh returning identical data leaves the selection unchanged and does not move the user.",
+      "status": "advisory",
+      "raisedRound": 2,
+      "repeats": 0
+    },
+    {
+      "id": "QA-7",
+      "source": "qa",
+      "cites": "R6",
+      "severity": "advisory",
+      "description": "R6 edge case \u0027If the file on disk changed externally while the editor tab has unsaved edits, Refresh stays hidden until the user saves\u0027 is not covered by a test.",
+      "file": "src/App.tabs.test.tsx",
+      "line": 668,
+      "evidence": "Dirty-editor tests (src/App.tabs.test.tsx:611, :668, :720; src/App.session.test.tsx:698) make the document dirty without changing the content a disk read would return, and no test changes the external disk content while the editor is dirty and asserts Refresh stays hidden until Save. The menu hides Refresh on dirty alone, so the external-change case is untested.",
+      "status": "advisory",
+      "raisedRound": 2,
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.3920181,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1012412,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.0843278,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.0897534,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.1055045,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.1093397,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.1846731,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.2415205,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 4.0.1 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 14.9586716,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@4.0.1 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.3909317,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 29.4926327,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\ndist/assets/julia-DuME0IfC.js                  5.39 kB \u2502 gzip:   2.14 kB\r\ndist/assets/vbscript-BuJXcnF6.js               5.82 kB \u2502 gzip:   2.57 kB\r\ndist/assets/mirc-CjQqDB4T.js                   5.92 kB \u2502 gzip:   2.68 kB\r\ndist/assets/cobol-CWcv1MsR.js                  6.20 kB \u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js                 6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js                 6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js                 6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                    6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js                6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                   7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js                  7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/CommandPalette-B546inyL.js         7.47 kB \u2502 gzip:   2.86 kB\r\ndist/assets/powershell-CFHJl5sT.js             7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                   7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js                7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js                 8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js                8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-B1qN9e4k.js                  8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                    9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                   9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-CVIYeVjb.js              10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/clojure-BMjYHr_A.js               10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js                   11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-Nhr1EhB2.js                  12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-BzbR573n.js                  14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-CsOOGNB3.js                  16.34 kB \u2502 gzip:   7.46 kB\r\ndist/assets/javascript-qCveANmP.js            17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/SettingsDialog-DnoCMYMs.js        18.70 kB \u2502 gzip:   5.78 kB\r\ndist/assets/dist-BuhyGp7-.js                  20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-2eAoxjdw.js                  22.01 kB \u2502 gzip:  10.17 kB\r\ndist/assets/clike-B9uivgTg.js                 22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-MuuQ909-.js                  23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js                25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-D7paRTPQ.js                 26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/GitTab-BXact4c3.js                27.08 kB \u2502 gzip:   8.56 kB\r\ndist/assets/css-BnMrqG3P.js                   27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-QyUrDjC9.js                  28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-CLEQOORc.js                  28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-DJEeDGpD.js                  30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js             31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-DMsevFjo.js                  32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-D_jxcNrt.js                 36.58 kB \u2502 gzip:  12.60 kB\r\ndist/assets/sql-D0XecflT.js                   37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-DFqcpZ81.js                  45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-CqC1ac9s.js                  45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/dist-RG728HG7.js                  50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js            55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-D5amgcqt.js                  83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-BmPt7cR3.js                  87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-BcjSpCXH.js                  98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-lcrQZKMs.js                 103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-BrPMKD7C.js          399.50 kB \u2502 gzip: 128.97 kB\r\ndist/assets/index-Qaref7JG.js              1,053.63 kB \u2502 gzip: 314.18 kB\r\n\u2713 built in 13.33s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 1.9180535,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 17.8475063,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest a5_the_two_capabilities_are_narrowed_not_widened ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (2104) panicked at tests\\browser.rs:641:5:\r\nCargo.toml keeps the 4.0.0 version: version = \u00224.0.1\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.19s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/f6ce883b1a0f8770\\out\\tinkerdeck_lib-f6ce883b1a0f8770.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/bfd1dc375b085f77\\out\\tdk-bfd1dc375b085f77.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/c75be3ce9efcb0a2\\out\\tinkerdeck-c75be3ce9efcb0a2.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e386a60d59e2b430\\out\\browser-e386a60d59e2b430.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 1.4370576,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.17s",
+      "rules": []
+    }
+  ],
+  "fullGreenHash": "F91F1CB75643BA2BF50D0581A164390459F28171993005326BB1B1D57B66C646",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.498129,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1526679,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1292897,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1080339,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0902709,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0943802,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.2268328,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2026-12-20 13:04.\nVersion 4.0.1 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2026-12-20 13:04.\n\u003E tinkerdeck@4.0.1 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2026-12-20 13:04.\nNo unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-20 13:06.\n src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 3.5.0\r\nAssertionError: expected \u00274.0.1\u0027 to be \u00273.5.0\u0027 // Object.is equality\r\n\r\nExpected: \u00223.5.0\u0022\r\nReceived: \u00224.0.1\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00223.5.0\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-20 13:06.\n\u2502 gzip:   2.51 kB\r\ndist/assets/scheme-C41bIUwD.js                 6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js                 6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js                 6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                    6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js                6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                   7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js                  7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/CommandPalette-BfyZFqD_.js         7.47 kB \u2502 gzip:   2.86 kB\r\ndist/assets/powershell-CFHJl5sT.js             7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                   7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js                7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js                 8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js                8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-nT-2MF4G.js                  8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                    9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                   9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/EditPane-CuAFZay3.js              10.48 kB \u2502 gzip:   3.84 kB\r\ndist/assets/clojure-BMjYHr_A.js               10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js                   11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-CT9A7jkv.js                  12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-CjBmtb0o.js                  14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-DpZn4RuR.js                  16.34 kB \u2502 gzip:   7.47 kB\r\ndist/assets/javascript-qCveANmP.js            17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/SettingsDialog-B5t6f90N.js        18.70 kB \u2502 gzip:   5.78 kB\r\ndist/assets/dist-BiSj1sp9.js                  20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-DLD17uyY.js                  22.01 kB \u2502 gzip:  10.17 kB\r\ndist/assets/clike-B9uivgTg.js                 22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-QLNGcV9y.js                  23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js                25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-RICahZAe.js                 26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/GitTab-sYS-74xw.js                27.08 kB \u2502 gzip:   8.56 kB\r\ndist/assets/css-BnMrqG3P.js                   27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-BAWfgSvj.js                  28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-CBewVild.js                  28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-DM7D-5ri.js                  30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js             31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-_z9Oi4_O.js                  32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-BfLWJLPy.js                 36.58 kB \u2502 gzip:  12.60 kB\r\ndist/assets/sql-D0XecflT.js                   37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-BK7rTVdI.js                  45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-BTPp3aTD.js                  45.17 kB \u2502 gzip:  19.19 kB\r\ndist/assets/dist-Bf1Yd02I.js                  50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js            55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-BdZTGW09.js                  83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-CIc3IqaI.js                  87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-Oo8b2OSn.js                  98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-P9hfIJKP.js                 103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-CP6rBz3Y.js          398.90 kB \u2502 gzip: 128.82 kB\r\ndist/assets/index-BZHp3myy.js              1,047.96 kB \u2502 gzip: 312.16 kB\r\n\u2713 built in 16.75s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-20 13:04.\nNo clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-20 13:04.\n\u2026\n\r\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest a5_the_two_capabilities_are_narrowed_not_widened ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (34516) panicked at tests\\browser.rs:641:5:\r\nCargo.toml keeps the 4.0.0 version: version = \u00224.0.1\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.45s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/f6ce883b1a0f8770\\out\\tinkerdeck_lib-f6ce883b1a0f8770.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/bfd1dc375b085f77\\out\\tdk-bfd1dc375b085f77.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/c75be3ce9efcb0a2\\out\\tinkerdeck-c75be3ce9efcb0a2.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e386a60d59e2b430\\out\\browser-e386a60d59e2b430.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-20 13:04.\nFinished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.22s",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "DF6D4385DFF37B47F8DDA5D01F3168E7E02FA8814AEA46D15A109F206FF83FA3",
+    "tauri-web-typecheck": "D86D30063807BAFDAE8F01AACFB1F688E643A88EFCF7F3619A68D6D1FB5E3AB7",
+    "tauri-rust-format": "41FA04A3EA82D3444BE5663B02F4C3230E260976B65EDBF00CD26745720CB2D0",
+    "tauri-web-build": "A0284E89811F23E76C7453610F6CD48A11A01A1009E3B4E94AA4CCDCAB0F10E7",
+    "tauri-rust-lints": "21AC048B4CF111187C7FD92BA293F6718ADF86B8CD2C4D9D452D00984B7D0B1D",
+    "tauri-rust-build": "409E7F0C374BC2FD92EA042FAAA57575EF5634C4DCAD1B0FA041FED203C33EB0"
+  },
   "checkFailedOn": {},
   "generatedByChecks": [],
   "ignoredPaths": [],
   "acceptedGaps": [],
   "convertedFindings": [],
-  "scopeExtensions": [],
-  "rulings": [],
+  "scopeExtensions": [
+    "src/features/browser/useWorkspaceBrowser.ts",
+    "src/features/browser/useWorkspaceBrowser.test.tsx"
+  ],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    }
+  ],
   "shortcuts": 0,
   "routeHistory": [],
   "amendments": [],
   "scopeSeen": {},
-  "scopeRequestsMade": 0,
+  "scopeRequestsMade": 1,
   "skippedFolders": [],
   "skippedFiles": [],
   "skippedWhy": [],
-  "blockerRepeats": 0,
+  "blockerKey": "scope|rev-1 requires a failed per-tab browser refresh to show the browser tab\u0027s normal error state, but that state is hook-local in src/features/browser/useworkspacebrowser.ts: the error is set only by apply (lines 201-209) and rendered at workspacebrowser.tsx:97-101. src/features/terminals/tabrefresh.ts can only call browserapi.reload and has no way to set or clear that hook state without editing useworkspacebrowser.ts to expose a refresh entry point that routes through apply/error handling (including preserving a pending failure when the browser tab is not mounted), with its companion test in src/features/browser/useworkspacebrowser.test.tsx. this cannot be done from app.tsx or tabrefresh.ts alone without duplicating the existing browser error presentation and state, which the house rules forbid.|src/features/browser/useWorkspaceBrowser.test.tsx,src/features/browser/useWorkspaceBrowser.ts|0|0|0",
+  "blockerRepeats": 1,
+  "additionsJudgedFor": "6A44C7BB63B78168",
   "pendingAdditionIds": [],
-  "acceptedAdditions": [],
+  "acceptedAdditions": [
+    {
+      "id": "A1",
+      "title": "Refuse an editor-tab refresh that could discard unsaved edits",
+      "parent": "R6",
+      "why": "A file could become dirty after its menu opened or while the disk read is in flight, and the reload must then leave the unsaved text untouched instead of replacing it.",
+      "decidedBy": "engine",
+      "reason": "an enabling addition that touches nothing sensitive"
+    },
+    {
+      "id": "A2",
+      "title": "Show reloaded disk content in the already-open editor surface",
+      "parent": "R5",
+      "why": "The editor surface and image/PDF preview keep per-document state built when a tab was first shown, so a reload needs to replace just that document\u0027s displayed content without dirtying it or disturbing other tabs.",
+      "decidedBy": "engine",
+      "reason": "an enabling addition that touches nothing sensitive"
+    }
+  ],
   "designSeeded": false,
   "preflightAnswered": false,
   "analystQuestions": 0,
-  "analysisClosed": false,
+  "analysisClosed": true,
   "youDecided": 0,
-  "requirementsApproved": false,
-  "seriesProposed": false,
+  "requirementsApproved": true,
+  "seriesProposed": true,
   "seriesDeclined": false,
-  "revisionNumber": 0,
-  "title": "",
-  "subtitle": "",
-  "seriesBoundaryAnswered": false,
+  "seriesId": "981668a8",
+  "revisionNumber": 2,
+  "title": "Refresh still refreshes the app\u0027s data; preserving the selected workspace, view\u2026 (and 2 more)",
+  "subtitle": "Revision 2 of 2 \u00B7 part of: Persist selected workspace, view and selected tab across reloads (and 1 more)",
+  "seriesBoundaryAnswered": true,
   "signOffRounds": 0,
-  "changedFiles": []
+  "changedFiles": [
+    "src/App.session.test.tsx",
+    "src/App.tabs.test.tsx",
+    "src/App.tsx",
+    "src/features/browser/useWorkspaceBrowser.test.tsx",
+    "src/features/browser/useWorkspaceBrowser.ts",
+    "src/features/editor/CodeSurface.test.tsx",
+    "src/features/editor/CodeSurface.tsx",
+    "src/features/editor/EditorSurface.test.tsx",
+    "src/features/editor/EditorSurface.tsx",
+    "src/features/editor/PreviewPane.test.tsx",
+    "src/features/editor/PreviewPane.tsx",
+    "src/features/terminals/tabMenu.test.ts",
+    "src/features/terminals/tabMenu.ts",
+    "src/features/terminals/tabRefresh.test.ts",
+    "src/features/terminals/tabRefresh.ts",
+    "src/state/useEditor.test.tsx",
+    "src/state/useEditor.ts"
+  ]
 }

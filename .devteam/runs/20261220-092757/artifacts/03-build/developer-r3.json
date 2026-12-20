@@ -1,0 +1,191 @@
+{
+  "summary": "Fixed REV-1 (R2): src/App.tsx computes the restore state once per render and, while a remembered editor view or workspace editor-owned/stale tab still awaits the editor's open-file list (editor.ready false), shows the existing Loading screen instead of rendering Home, so Home is never painted before the restored view. The two R2 tests in src/App.session.test.tsx use a deferred editorApi.list and assert no Home heading/workspace view while loading and the correct restored editor view or editor-selected workspace tab afterwards. Revision 1 work (R1-R3 session selection module and minimal adapters) is unchanged. Verification: npm run lint, npm run build, src/App.session.test.tsx (21/21) pass; full npm test 2028/2030 with only the pre-existing src/App.version.test.tsx 3.5.0 vs 4.0.1 failure and an unrelated timing-sensitive src/features/editor/CodeSurface.test.tsx save-analysis test failing.",
+  "tests": [
+    {
+      "name": "R1: reads and writes the selected workspace, falling back to null when missing or unreadable",
+      "file": "src/features/apps/sessionSelection.test.ts",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R1: keeps writes working for the session when storage refuses them",
+      "file": "src/features/apps/sessionSelection.test.ts",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R2: accepts only known views and treats malformed saved views as absent",
+      "file": "src/features/apps/sessionSelection.test.ts",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "R3: parses only non-empty string tab entries and ignores malformed maps",
+      "file": "src/features/apps/sessionSelection.test.ts",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: updates one workspace's entry while preserving every other entry",
+      "file": "src/features/apps/sessionSelection.test.ts",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R1: restores the saved workspace when present and otherwise the first configured one",
+      "file": "src/features/apps/sessionSelection.test.ts",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R2: restores the saved view only when it can still be shown, else Home",
+      "file": "src/features/apps/sessionSelection.test.ts",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "R3: restores a saved tab only when it belongs to this workspace and still exists",
+      "file": "src/features/apps/sessionSelection.test.ts",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: skips hidden terminals and falls back to the workspace default, or no tab for a zero-terminal workspace",
+      "file": "src/features/apps/sessionSelection.test.ts",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: recognises terminal, Console, Browser and Git ids without the editor list",
+      "file": "src/features/apps/sessionSelection.test.ts",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R1: restores the saved workspace on mount without writing anything",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R1: falls back to the first configured workspace when the saved one is missing, stale or unreadable",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R1: a configuration with no workspaces opens normally with no selected workspace",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R1: selecting a workspace, terminal or console persists only the workspace id",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R1: storage refusing writes does not break switching workspace or selecting a tab",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R1/R2/R3: restores the saved workspace, view and selected tab with no extra core request and no writes",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "R1/R2: a fresh mount opens Home with the first workspace and writes no selection keys",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "R1: a saved workspace that no longer exists falls back to the first configured workspace",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R1: a configuration with no workspaces opens Home in its normal empty state",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R1/R2/R3: with storage throwing the app opens, switches workspace and tab, and refreshes",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "R2: restores the editor view when an unowned editor tab is open and falls back to Home when none is",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "R2: a restored editor view paints no Home flash while the editor's open files load",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "R2: a workspace view with a remembered editor tab paints no Home flash while open files load",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "R2: a saved workspace view whose workspace was removed opens Home, not another workspace",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "R2: an unknown or malformed saved view opens Home",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "R3: restores a selected non-default terminal tab",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: restores a selected Console tab as a fresh console session without starting other terminals",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: restores a selected Browser tab without duplicating it",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: restores a selected Git tab without duplicating it",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: restores a workspace-owned editor tab before selecting it, after validating open files",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: each workspace remembers its own selected tab and refreshing on B restores B's tab",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: a stale or removed remembered tab falls back to the workspace default",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: a stale editor tab falls back to the default terminal once files are checked",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: a malformed tab map or non-string entry is ignored and other workspaces' entries do not leak",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: a zero-terminal workspace with no remembered tab restores no selected tab",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: deleting a workspace removes only its stored tab entry",
+      "file": "src/App.session.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: a console selected at close is restored as a fresh console session without old output",
+      "file": "src/App.layout.test.tsx",
+      "requirements": ["R3"]
+    }
+  ],
+  "kickbacks": []
+}

@@ -66,6 +66,7 @@ const view = (): ConfigView => ({
 });
 
 beforeEach(() => {
+  localStorage.clear();
   Object.values(h.api).forEach((f) => f.mockClear());
   h.view = view();
   h.info = null;

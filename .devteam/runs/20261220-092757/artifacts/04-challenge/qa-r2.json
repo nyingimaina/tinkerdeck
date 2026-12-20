@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src/App.tsx:520-546 computes restoreState once per render and sets restoreWaitingOnEditor when the remembered editor view or workspace-owned/stale editor tab still awaits editor.ready; the loading gate at src/App.tsx:1006 returns the existing Loading… screen while restoreWaitingOnEditor is true, so HomeScreen never renders during the wait. Two new R2 tests cover it: src/App.session.test.tsx:253 'a restored editor view paints no Home flash while the editor's open files load' and :275 'a workspace view with a remembered editor tab paints no Home flash while open files load' use a deferred editorApi.list, assert Loading… is shown with no Home heading (and no workspace view button) before resolution, then assert the restored editor view / selected editor tab appears with no Home heading. Removing restoreWaitingOnEditor would render Home at that point and fail both tests (behaviour observed: npm test src/App.session.test.tsx 21/21 passed)."
+    }
+  ]
+}

@@ -266,7 +266,7 @@ describe("revision 1 window integration (R2, R3, R4, R5, A1, A2)", () => {
     h.ed.list.mockResolvedValue({ open: [entry("e1", "E:\\q\\logo.png", "logo.png")], bin: [] });
     h.ed.load.mockImplementation(async () => doc("e1", "E:\\q\\logo.png", "logo.png", ""));
     render(<App />);
-    await openApp();
+    await screen.findByRole("button", { name: "Edit Qonsol" });
     await userEvent.click(await screen.findByRole("tab", { name: /logo\.png/ }));
     const toolbar = await screen.findByRole("toolbar", { name: "Editor actions" });
     expect(within(toolbar).getByRole("button", { name: "Save" })).toBeDisabled();
@@ -413,7 +413,7 @@ describe("revision 1 window integration (R2, R3, R4, R5, A1, A2)", () => {
 
     h.repo = repo({ branch: "main" });
     render(<App />);
-    await openApp();
+    await screen.findByRole("button", { name: "Edit Qonsol" });
     footer = screen.getByRole("contentinfo", { name: "Status" });
     const branch = within(footer).getByRole("button", { name: /main/ });
     await userEvent.click(branch);
@@ -488,7 +488,7 @@ describe("revision 1 window integration (R2, R3, R4, R5, A1, A2)", () => {
     first.unmount();
 
     render(<App />);
-    await openApp();
+    await screen.findByRole("button", { name: "Edit Qonsol" });
     await openGitTab();
     const browserTab = tab("Browser");
     const gitTab = tab("Git");

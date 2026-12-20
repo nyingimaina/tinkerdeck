@@ -1,0 +1,298 @@
+{
+  "summary": "This is revision 1 of 2 of a larger feature (requirements R1 to R3). After a refresh, full reload or app restart, the Tinkerdeck window remembers the workspace, view and per-workspace selected tab the user was on instead of dropping back to Home with the first workspace and its first tab. The remembered values are session-selection identifiers only (workspace id, view and one selected tab per workspace), stored in the existing local storage: they are not layout state, so no new layout key or per-app layout field is added and td.sidebarCollapsed remains the only saved layout value, consistent with the earlier accepted requirement 20261125-202512:A2. Restoring a selected Console tab behaves like selecting the Console tab today, opening a fresh console session through the existing Console path (which may start a new console shell), and never restores previous Console output, scrollback or restarts already-running terminals or shells. The change is built as new code in the standard window feature area (src/features/apps, with tests beside it), with only a minimal, characterization-tested adapter in the old-area files that own the session selection state (src/App.tsx and src/state/useLauncher.ts). This is a single-local-user feature: all changes are on the window side and add no new core permissions, dependencies or file locations. The right-click per-tab Refresh (series requirements R4 to R6) is revision 2 and is not part of this revision.",
+  "roles": [
+    "Local app user: selects a workspace, view and tab in the Tinkerdeck window and expects a refresh or restart to keep them there."
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "In the window, refreshing or restarting the app restores the workspace that was selected at the moment of the refresh instead of falling back to the first configured workspace. The saved workspace id is session-selection state stored in the app's existing local storage, separate from UI layout: no layout key or per-app layout field is written, and td.sidebarCollapsed remains the only saved layout value (consistent with 20261125-202512:A2). The persistence and restore logic is delivered as new code in the standard window feature area (src/features/apps, with tests beside it); the old-area files src/App.tsx and src/state/useLauncher.ts own the view and workspace selection in internal React state that new code cannot seed or observe from outside, so they are changed only through a small adapter, in their existing style, and only after characterization tests freeze their current session-only behaviour.",
+      "rationale": "The selected workspace currently lives only in memory, so every reload or restart sends the user back to the first workspace in config even when they were working in another one. The compatibility layer requires old-area files to change only when a requirement cannot be met otherwise and only after characterization tests freeze their current behaviour; the old files own the selection state, so a minimal adapter there is unavoidable, while all persistence, validation and fallback logic belongs in the new module. Storing selection as a distinct session-selection value instead of a layout key keeps it compatible with the earlier decision that td.sidebarCollapsed is the only saved layout value.",
+      "acceptance": [
+        "With a workspace other than the first configured workspace selected, reloading the window leaves that same workspace selected.",
+        "After quitting and reopening the app, the previously selected workspace is selected again.",
+        "The saved workspace id is stored as session-selection state only; no new layout key or per-app layout field is written and td.sidebarCollapsed remains the only saved layout value.",
+        "Before src/App.tsx or src/state/useLauncher.ts is changed, characterization tests pin their current session-only behaviour (a fresh mount starts on Home with the first workspace and first tab; selection resets on remount; only td.editor.active is persisted) and pass against the unmodified files.",
+        "The persistence, validation and fallback logic lives in new code under src/features/apps with tests beside it; src/App.tsx and src/state/useLauncher.ts contain only the minimal adapter wiring needed to read the saved selection on load and write it when the user changes selection.",
+        "No other old-area file is modified for this feature, and src/App.tsx and src/state/useLauncher.ts are not reformatted, reorganised or rewritten.",
+        "New tests prove restore-on-mount for the selected workspace, view and per-workspace selected tab; existing session-only assertions are updated only for the deliberate restore-on-mount change, after the characterization baseline passes."
+      ],
+      "edgeCases": [
+        "If the saved workspace no longer exists in the configuration (for example it was removed or renamed externally), the app selects the first configured workspace instead of showing an empty or broken selection.",
+        "If the configuration has no workspaces at all, the app opens normally on Home with its normal empty state and does not fail.",
+        "If the saved workspace value is missing, malformed, not a string, or storage cannot be read, the app falls back to the first configured workspace and starts normally.",
+        "If storage refuses writes (for example it is full or blocked), selecting a workspace still works for the current session and the app does not fail."
+      ],
+      "pitfalls": [
+        "A refresh must not reset the selection before the saved selection has had a chance to be restored.",
+        "Startup must not overwrite the saved workspace with the default workspace before restoration has finished.",
+        "The old files must not receive persistence, validation or fallback logic beyond the minimal adapter; that logic belongs in the new module.",
+        "Updating the existing session-only tests must not replace the characterization tests that freeze the old behaviour before the old files change.",
+        "Opening the app without changing selection must not rewrite or clear the saved selection, so a restore does not lose what was saved.",
+        "Session selection must not be stored as a layout key or per-app layout field; it stays distinct from layout preferences so td.sidebarCollapsed remains the only saved layout value."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        {
+          "subject": "selected workspace",
+          "attribute": "restored on reload or restart",
+          "op": "must",
+          "value": "the workspace selected before the refresh"
+        },
+        {
+          "subject": "selected workspace",
+          "attribute": "fallback when saved workspace is unavailable",
+          "op": "equals",
+          "value": "first configured workspace"
+        },
+        {
+          "subject": "session selection persistence and restore logic",
+          "attribute": "location",
+          "op": "equals",
+          "value": "new code under src/features/apps with tests beside it"
+        },
+        {
+          "subject": "legacy session files src/App.tsx and src/state/useLauncher.ts",
+          "attribute": "change scope",
+          "op": "must",
+          "value": "minimal adapter wiring only, in their existing style, after characterization tests freeze their current session-only behaviour"
+        },
+        {
+          "subject": "legacy session files src/App.tsx and src/state/useLauncher.ts",
+          "attribute": "reformatting or restructuring",
+          "op": "must-not",
+          "value": "occur for this feature"
+        },
+        {
+          "subject": "session selection storage",
+          "attribute": "stored values",
+          "op": "equals",
+          "value": "session-selection identifiers only (workspace id, view and one selected tab id per workspace), distinct from layout state"
+        },
+        {
+          "subject": "layout state",
+          "attribute": "new saved layout value",
+          "op": "must-not",
+          "value": "be added; td.sidebarCollapsed remains the only saved layout value"
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Refreshing or restarting the app keeps the user on the view they were on (Home, a workspace view, or the editor view) rather than always returning to Home. The remembered view is session-selection state stored beside the other selection values, not a layout key or per-app layout field. As with R1, the view restore logic and its validation live in new code under src/features/apps, and the old-area file that owns the view (src/App.tsx) is changed only through the same minimal characterization-tested adapter.",
+      "rationale": "The view currently starts as Home on every mount and is never remembered, so a reload always lands on Home even when the user was inside a workspace or the editor. The compatibility layer requires the new module to own the restore and validation logic and the old file to change only minimally after characterization tests, and storing the view as session-selection state keeps the earlier layout guarantee intact.",
+      "acceptance": [
+        "If the user is inside a workspace view and refreshes, the app reopens on that workspace view rather than on Home.",
+        "If the user was on the workspace list (Home) and refreshes, the app stays on the workspace list.",
+        "If the user was on the editor view and refreshes, the app reopens on the editor view.",
+        "The remembered view is session-selection state only; no layout key or per-app layout field is added.",
+        "The remembered view is validated by the new session-selection code against the current configuration and open files before use, and src/App.tsx contains only the minimal adapter wiring needed to restore and persist it."
+      ],
+      "edgeCases": [
+        "If the remembered view can no longer be shown after the refresh (for example its workspace is gone or the editor view has no open file), the app falls back to Home instead of failing or showing a blank screen.",
+        "If the remembered view is a workspace view and the remembered workspace was removed, the app opens Home rather than showing a different workspace's content under the old view.",
+        "If the saved view value is missing, unknown or malformed, the app opens on Home as it does today.",
+        "If a saved workspace view has no selected workspace in the configuration, the app opens Home rather than showing a workspace shell with no workspace."
+      ],
+      "pitfalls": [
+        "Restoring the view must be consistent with the restored workspace: the app must not restore a workspace view while showing a different workspace's content.",
+        "The old file must not be rewritten or given view-persistence logic beyond the minimal adapter; validation and fallback belong in the new module.",
+        "Restoring the view must not overwrite the saved view with Home while the initial configuration is still loading.",
+        "Remembering the view must not add a layout key or per-app layout field; td.sidebarCollapsed remains the only saved layout value."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        {
+          "subject": "view",
+          "attribute": "restored on reload or restart",
+          "op": "must",
+          "value": "the view active before the refresh"
+        },
+        {
+          "subject": "view",
+          "attribute": "fallback when remembered view cannot be shown",
+          "op": "equals",
+          "value": "Home"
+        },
+        {
+          "subject": "view restore logic",
+          "attribute": "location",
+          "op": "equals",
+          "value": "new code under src/features/apps with tests beside it"
+        },
+        {
+          "subject": "remembered view",
+          "attribute": "storage category",
+          "op": "equals",
+          "value": "session-selection state, not a layout key or per-app layout field"
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Refreshing or restarting the app restores the selected tab (terminal, Console, Git, Browser or editor) in the current workspace, and each workspace remembers its own selected tab independently. Remembered tab selections are session-selection state stored per workspace, not layout keys or per-app layout fields. Restoring a selected Console tab behaves like selecting the Console tab today: it opens a fresh console session through the existing Console path and may start a new console shell, and it never restores previous Console output or scrollback. Saved tab identifiers are validated and resolved to a current valid tab in new code under src/features/apps, and the old-area files that hold session tab selection are changed only through the same minimal characterization-tested adapter.",
+      "rationale": "The per-workspace selected terminal/Console tab and the selected editor tab are session-only, so a reload loses the tab the user had selected; each workspace needs its own remembered choice so switching workspaces then refreshing lands on the right tab for that workspace. The compatibility layer requires the new module to own validation and fallback and the old files to change only minimally after characterization tests. The Console has no persisted shell, so restoring its tab uses the existing Console path to open a fresh session (which may start a new console shell) while never restoring old output, which resolves the prior conflict between requiring a Console restore and forbidding any shell to start on restore.",
+      "acceptance": [
+        "After selecting a tab other than the default in a workspace and refreshing, that same tab is selected in that workspace.",
+        "When workspace A has tab X selected and workspace B has tab Y selected, refreshing while on workspace B restores workspace B with tab Y selected, not workspace A's tab.",
+        "After refreshing with the Console tab selected, that Console tab is selected and a fresh console session is created using the existing Console path; no previous Console output or scrollback appears.",
+        "Saved tab identifiers are checked by the new session-selection code against the current configuration, hidden tabs and open files before use, and stale or hidden tabs are never shown as selected.",
+        "Remembered tab selections are stored as per-workspace session-selection values, not as layout keys or per-app layout fields.",
+        "src/App.tsx and src/state/useLauncher.ts contain only the minimal adapter wiring needed to restore and persist per-workspace tab selection; no persistence or validation logic is added to them beyond that adapter."
+      ],
+      "edgeCases": [
+        "If the remembered tab no longer exists after the refresh (for example the terminal or editor file behind it was closed or removed), the app selects that workspace's existing default tab instead of showing nothing.",
+        "A workspace that has never had a tab explicitly selected falls back to its existing default tab.",
+        "If the remembered tab is the Console tab, restoring it opens a fresh console session (which may start a new console shell) through the existing Console path instead of leaving it unselected or restoring old output.",
+        "Saved tab identifiers are checked against the current configuration and files before use, so a stale or hidden tab is never shown as selected.",
+        "If the saved per-workspace tab map is malformed, contains a non-string id, or has entries for workspaces that no longer exist, those entries are ignored and a deleted workspace's entry does not affect any other workspace's tab.",
+        "If a workspace has no terminals and no other open tab, restoring it leaves it with no selected tab as it does today instead of showing an invalid tab."
+      ],
+      "pitfalls": [
+        "Restoring one workspace's tab must not overwrite or apply to another workspace's selected tab.",
+        "A stale remembered tab must not leave the workspace with no selected tab or a blank content area when a valid default exists.",
+        "The old files must not be given tab-persistence logic beyond the minimal adapter; saved tab ids must be validated in the new module before use.",
+        "Restoring a selected tab must not create duplicate tabs, restore closed Console output, or restart already-running terminals or shells; restoring a selected Console tab may open a fresh console session and start a new console shell through the existing Console behaviour.",
+        "Remembering tab selection must not add a layout key or per-app layout field; td.sidebarCollapsed remains the only saved layout value."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        {
+          "subject": "selected tab",
+          "attribute": "persistence scope",
+          "op": "equals",
+          "value": "one remembered selected tab per workspace as session-selection state, not a layout key or per-app layout field"
+        },
+        {
+          "subject": "selected tab",
+          "attribute": "fallback when saved tab is unavailable",
+          "op": "equals",
+          "value": "the workspace's existing default tab (first visible terminal), or no selected tab for a zero-terminal workspace"
+        },
+        {
+          "subject": "tab restore and validation logic",
+          "attribute": "location",
+          "op": "equals",
+          "value": "new code under src/features/apps with tests beside it"
+        },
+        {
+          "subject": "selected Console tab",
+          "attribute": "behaviour on restore",
+          "op": "equals",
+          "value": "opens a fresh console session through the existing Console path and may start a new console shell, never restoring previous Console output or scrollback"
+        },
+        {
+          "subject": "already-running terminals and shells",
+          "attribute": "restart on restore",
+          "op": "must-not",
+          "value": "occur when restoring selection"
+        }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Per-tab Refresh and its tab-menu rules (series requirements R4 to R6): built in revision 2 of this series, not this revision.",
+    "Remembering other UI state beyond the selected workspace, view and selected tab (for example scroll positions, sidebar fold state beyond what already persists, or unsaved form input).",
+    "Persisting editor preview/raw mode, browser closed-tab ids, tab recency, zen mode, or hidden/removed tab marks.",
+    "Restarting already-running terminals or shells, or restoring terminal scrollback or previous Console output, on reload; only UI selection is remembered, and restoring a selected Console tab may open a fresh console session through the existing Console path.",
+    "Adding new layout keys or per-app layout fields: selection memory is session-selection state only, and td.sidebarCollapsed remains the only saved layout value.",
+    "Changing what the global Refresh everything action does to app data beyond keeping the selection intact.",
+    "Syncing selection between devices or user accounts.",
+    "Moving or refactoring the old-area files src/App.tsx and src/state/useLauncher.ts into the standard feature layout as a side effect."
+  ],
+  "nonFunctional": [
+    {
+      "area": "reliability",
+      "statement": "Restoring saved selection must never prevent the app from starting or refreshing when saved state is missing, corrupt, unreadable, invalid or out of date; the app falls back to its existing default workspace, view and tab. Failing to write saved selection (for example when storage is blocked or full) must not break switching workspaces or tabs.",
+      "acceptance": "With missing, corrupt, non-string or unreadable saved selection, the app opens and refreshes normally using the default workspace, view and tab. With localStorage reads and writes throwing, the app still opens, switches workspace and tab, and refreshes without an unhandled error."
+    },
+    {
+      "area": "performance",
+      "statement": "Restoring selection reads only locally saved state, adds no extra core requests, does not visibly delay the window appearing or show a flash of Home before the restored view, and writes only the small selection entries when the user changes selection.",
+      "acceptance": "Opening the app with saved selections shows the restored workspace, view and tab directly with no additional core request for selection and no visible Home flash; a fresh mount with no selection change writes no new selection keys; selecting a workspace or tab updates only the selection entries."
+    },
+    {
+      "area": "privacy",
+      "statement": "Only local UI selection identifiers (workspace id, view name and selected tab id per workspace) are stored as session-selection values in the window's existing local storage; no layout key or per-app layout field is added, and no file contents, terminal output, personal data or network transmission are added.",
+      "acceptance": "Inspecting local storage after selecting workspaces and tabs shows only selection identifiers alongside the existing keys, with td.sidebarCollapsed still the only saved layout value and no file content or terminal output; a capability and network check shows no new Tauri permission, dependency, file location or outbound request."
+    }
+  ],
+  "risks": [
+    "It is not confirmed whether the developer's reported selection loss came from a full window reload, an app restart, or the in-app Refresh everything button; code review shows Refresh everything does not reset selection, so these requirements cover reload/remount and that assumption may need revisiting.",
+    "Restoring by remembered identifiers can select a workspace or tab that no longer exists unless validation and fallback to a valid default are enforced.",
+    "Restoring a selected Console tab starts a fresh console session and may start a new console shell through existing Console behaviour; this is intended and never restores old output or restarts already-running terminals or shells.",
+    "The old-area files src/App.tsx and src/state/useLauncher.ts own the selection state and expose no way for new code to seed it, so a minimal adapter edit there is unavoidable; changing them carelessly could regress existing session behaviour, which is why characterization tests must precede the edit.",
+    "Existing tests deliberately assert the current session-only behaviour; they form the characterization baseline and must pass before the old files change, then be updated only for the deliberate restore-on-mount change."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Workspace: a configured app or terminal entry in the app that has its own tabs.",
+    "Selected tab: the active terminal, Console, Git, Browser or editor tab within a workspace.",
+    "View: the screen the app is currently showing, such as Home (the workspace list), a workspace view, or the editor view.",
+    "Session selection: the remembered workspace id, view and per-workspace selected tab id, stored separately from UI layout preferences (such as td.sidebarCollapsed).",
+    "Old-area files: files outside src/features, src/shared and src/api that predate the project's standard feature layout; here src/App.tsx and src/state/useLauncher.ts own the current session selection state.",
+    "Characterization tests: tests that pin down an old file's current behaviour and pass before that file is changed."
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "not-applicable",
+      "note": "Single local user; the app has no accounts, roles or sign-in."
+    },
+    {
+      "topic": "data",
+      "status": "assumed",
+      "note": "The window remembers the selected workspace, current view and one selected tab per workspace across a reload or restart using the app's existing local storage as session-selection values, distinct from layout keys; only UI selection identifiers are stored, not tab contents, and no new layout key or per-app layout field is added."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "No sharing or ownership; only the local user's own window sees the selection. No new core permission is needed."
+    },
+    {
+      "topic": "validation",
+      "status": "not-applicable",
+      "note": "The user enters no data for this feature; invalid or stale saved selection is an app-state fallback covered under states."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "Missing, corrupt or stale saved selection falls back to today's defaults (Home / first configured workspace / first visible terminal or existing workspace default tab); an empty configuration opens Home normally. Restoring a selected Console tab opens a fresh console session through the existing Console path (which may start a new console shell) and never restores previous output. The builder's decision that only Browser, Git and editor tabs show Refresh and that Refresh is hidden on dirty editor tabs belongs to revision 2 (R4 to R6)."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "No records are created; repeated refreshes or reloads simply restore the same selection and do not duplicate workspaces, tabs or selection state; restoring a Console tab uses the existing single-session Console path rather than duplicating tabs."
+    },
+    {
+      "topic": "volume",
+      "status": "not-applicable",
+      "note": "Only one selected workspace, one view and one selected tab per workspace are remembered, so list size, search, sorting and paging do not apply."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "The feature creates no records; when a remembered workspace or tab disappears the app falls back to a valid default and a removed workspace's stored entry is ignored."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "Only local UI selection identifiers are stored; no personal or sensitive data is collected by this feature, and no layout state beyond td.sidebarCollapsed is saved."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "Sensible defaults chosen: restore never blocks startup and falls back safely when saved state is missing, invalid or unreadable; only local state is read with no extra core calls or Home flash; writes are small and happen only on selection change; old-area files change only through a minimal adapter after characterization tests; restoring a Console tab opens a fresh console session without restoring old output or restarting already-running terminals or shells."
+    }
+  ],
+  "assumptions": [
+    "Selection memory is local to the machine and survives a window reload or app restart using the app's existing local storage; no server-side or account-based state is added.",
+    "Selection memory is stored as session-selection values distinct from UI layout preferences: no new layout key or per-app layout field is written and td.sidebarCollapsed remains the only saved layout value, consistent with the earlier accepted requirement 20261125-202512:A2.",
+    "Only the selected workspace, view and one selected tab per workspace are remembered; tab content itself is not persisted.",
+    "Restoring a selected Console tab opens a fresh console session through the existing Console path and may start a new console shell; it never restores previous Console output or scrollback and does not restart already-running terminals or shells.",
+    "Restoring selection reads only local state, does not block the window from appearing and never prevents a refresh from bringing in new data.",
+    "The existing tests that assert session-only/reset-on-remount behaviour are the characterization baseline for the old files and must pass before those files are edited; the new restore behaviour is proven by new tests beside the new module and updated assertions only for the deliberate change.",
+    "The per-tab Refresh feature (series R4 to R6) is revision 2 and reuses existing window-side tab APIs with no new core permission, dependency or file location."
+  ]
+}

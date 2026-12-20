@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText, onCloseRequested, onTerminalState, type CloseRequestedPayload } from "../api/tauri";
 import { consoleInstanceId, nextConsoleNumber, parseConsoleId, type ConsoleEntry } from "./console";
 import {
+  readSessionWorkspace,
+  resolveWorkspaceId,
+  writeSessionWorkspace,
+} from "../features/apps/sessionSelection";
+import {
   canStop,
   isUp,
   type AppDef,
@@ -91,6 +96,7 @@ export function useLauncher(): Launcher {
   const [restoreAppIds, setRestoreAppIds] = useState<string[]>([]);
   const statesRef = useRef(states);
   statesRef.current = states;
+  const storedWorkspace = useRef<string | null>(null);
 
   const guard = useCallback(async (p: Promise<unknown>) => {
     try {
@@ -98,6 +104,12 @@ export function useLauncher(): Launcher {
     } catch (e) {
       setError(errorText(e));
     }
+  }, []);
+
+  const persistWorkspace = useCallback((appId: string | null) => {
+    if (!appId || storedWorkspace.current === appId) return;
+    storedWorkspace.current = appId;
+    writeSessionWorkspace(appId);
   }, []);
 
   // initial load + events
@@ -112,8 +124,10 @@ export function useLauncher(): Launcher {
         setStatus(view.status);
         setJobWarning(view.jobWarning);
         setStates(Object.fromEntries(st.map((s) => [s.terminalId, s.state])));
-        const first = view.config.apps[0];
-        if (first) setSelectedAppId(first.id);
+        const savedWorkspace = readSessionWorkspace();
+        storedWorkspace.current = savedWorkspace;
+        const restoredId = resolveWorkspaceId(view.config.apps, savedWorkspace);
+        if (restoredId) setSelectedAppId(restoredId);
         const alive = st.some((s) => isUp(s.state));
         if (!view.status.locked && !alive) {
           const ids = view.config.lastRunning.filter((id) => view.config.apps.some((a) => a.id === id));
@@ -159,6 +173,7 @@ export function useLauncher(): Launcher {
     if (existing) {
       setSelectedAppId(appId);
       setSelectedByApp((m) => ({ ...m, [appId]: existing.id }));
+      persistWorkspace(appId);
       return existing.id;
     }
     return addConsole(appId, null);
@@ -172,6 +187,7 @@ export function useLauncher(): Launcher {
     setLastConsole((m) => ({ ...m, [appId]: id }));
     setSelectedAppId(appId);
     setSelectedByApp((m) => ({ ...m, [appId]: id }));
+    persistWorkspace(appId);
     return id;
   };
 
@@ -191,6 +207,7 @@ export function useLauncher(): Launcher {
     setLastConsole((m) => ({ ...m, [appId]: id }));
     setSelectedAppId(appId);
     setSelectedByApp((m) => ({ ...m, [appId]: id }));
+    persistWorkspace(appId);
   };
 
   const hideTerminalTab = useCallback((appId: string, terminalId: string) => {
@@ -241,14 +258,18 @@ export function useLauncher(): Launcher {
       try {
         await api.saveWorkspaces(apps);
         setConfig((c) => (c ? { ...c, apps } : c));
-        if (!apps.some((a) => a.id === selectedAppId)) setSelectedAppId(apps[0]?.id ?? null);
+        if (!apps.some((a) => a.id === selectedAppId)) {
+          const next = apps[0]?.id ?? null;
+          setSelectedAppId(next);
+          persistWorkspace(next);
+        }
         return true;
       } catch (e) {
         setError(errorText(e));
         return false;
       }
     },
-    [selectedAppId],
+    [selectedAppId, persistWorkspace],
   );
 
   const stopAndWait = useCallback(
@@ -282,10 +303,14 @@ export function useLauncher(): Launcher {
     closeRequest,
     restoreAppIds,
     stateOf,
-    selectApp: setSelectedAppId,
+    selectApp: (appId) => {
+      setSelectedAppId(appId);
+      persistWorkspace(appId);
+    },
     selectTerminal: (appId, terminalId) => {
       setSelectedAppId(appId);
       setSelectedByApp((m) => ({ ...m, [appId]: terminalId }));
+      persistWorkspace(appId);
     },
     saveWorkspaces,
     setTheme: async (t) => {

@@ -1,0 +1,130 @@
+{
+  "summary": "This is revision 1 of 2 of a larger feature (R1 to R3). After a refresh, full reload or app restart, the Tinkerdeck window remembers the workspace, view and per-workspace selected tab the user was on instead of dropping back to Home with the first workspace and its first tab, while the refresh still re-reads current app data. Separately, each Browser, Git and editor tab gains a Refresh item in its existing right-click tab menu that refreshes only that tab; Terminal and Console tabs keep their current menus, and Refresh is hidden on an editor tab while its file has unsaved edits so unsaved work can never be discarded by a refresh. This is a single-local-user feature: all changes are on the window side and reuse existing tab APIs and local storage, with no new core permissions, dependencies or file locations.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "In the window, refreshing or restarting the app restores the workspace that was selected at the moment of the refresh instead of falling back to the first configured workspace.",
+      "acceptance": [
+        "With a workspace other than the first configured workspace selected, reloading the window leaves that same workspace selected.",
+        "After quitting and reopening the app, the previously selected workspace is selected again."
+      ],
+      "rationale": "The selected workspace currently lives only in memory, so every reload or restart sends the user back to the first workspace in config even when they were working in another one.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If the saved workspace no longer exists in the configuration (for example it was removed or renamed externally), the app selects the first configured workspace instead of showing an empty or broken selection.",
+        "If the configuration has no workspaces at all, the app opens normally on Home with its normal empty state and does not fail."
+      ],
+      "pitfalls": [
+        "A refresh must not reset the selection before the saved selection has had a chance to be restored.",
+        "Startup must not overwrite the saved workspace with the default workspace before restoration has finished."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "selected workspace",
+          "attribute": "restored on reload or restart",
+          "op": "must",
+          "value": "the workspace selected before the refresh",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "selected workspace",
+          "attribute": "fallback when saved workspace is unavailable",
+          "op": "equals",
+          "value": "first configured workspace",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Refreshing or restarting the app keeps the user on the view they were on (Home, a workspace view, or the editor view) rather than always returning to Home.",
+      "acceptance": [
+        "If the user is inside a workspace view and refreshes, the app reopens on that workspace view rather than on Home.",
+        "If the user was on the workspace list (Home) and refreshes, the app stays on the workspace list.",
+        "If the user was on the editor view and refreshes, the app reopens on the editor view."
+      ],
+      "rationale": "The view currently starts as Home on every mount and is never remembered, so a reload always lands on Home even when the user was inside a workspace or the editor.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If the remembered view can no longer be shown after the refresh (for example its workspace is gone or the editor view has no open file), the app falls back to Home instead of failing or showing a blank screen.",
+        "If the remembered view is a workspace view and the remembered workspace was removed, the app opens Home rather than showing a different workspace\u0027s content under the old view."
+      ],
+      "pitfalls": [
+        "Restoring the view must be consistent with the restored workspace: the app must not restore a workspace view while showing a different workspace\u0027s content."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "view",
+          "attribute": "restored on reload or restart",
+          "op": "must",
+          "value": "the view active before the refresh",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "view",
+          "attribute": "fallback when remembered view cannot be shown",
+          "op": "equals",
+          "value": "Home",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Refreshing or restarting the app restores the selected tab (terminal, Console, Git, Browser or editor) in the current workspace, and each workspace remembers its own selected tab independently.",
+      "acceptance": [
+        "After selecting a tab other than the default in a workspace and refreshing, that same tab is selected in that workspace.",
+        "When workspace A has tab X selected and workspace B has tab Y selected, refreshing while on workspace B restores workspace B with tab Y selected, not workspace A\u0027s tab."
+      ],
+      "rationale": "The per-workspace selected terminal/Console tab and the selected editor tab are session-only, so a reload loses the tab the user had selected; each workspace needs its own remembered choice so switching workspaces then refreshing lands on the right tab for that workspace.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If the remembered tab no longer exists after the refresh (for example the terminal or editor file behind it was closed or removed), the app selects that workspace\u0027s existing default tab instead of showing nothing.",
+        "A workspace that has never had a tab explicitly selected falls back to its existing default tab.",
+        "Saved tab identifiers are checked against the current configuration and files before use, so a stale or hidden tab is never shown as selected."
+      ],
+      "pitfalls": [
+        "Restoring one workspace\u0027s tab must not overwrite or apply to another workspace\u0027s selected tab.",
+        "A stale remembered tab must not leave the workspace with no selected tab or a blank content area."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "selected tab",
+          "attribute": "persistence scope",
+          "op": "equals",
+          "value": "one remembered selected tab per workspace",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

@@ -74,6 +74,7 @@ const view = (update?: { autoCheck: boolean; skippedVersion?: string; lastChecke
 });
 
 beforeEach(() => {
+  localStorage.clear();
   Object.values(h.api).forEach((f) => f.mockClear());
   h.api.downloadUpdate.mockResolvedValue("C:\\x.exe");
   h.api.applyUpdate.mockResolvedValue(undefined);

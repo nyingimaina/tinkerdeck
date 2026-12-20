@@ -68,6 +68,7 @@ const view = (theme: "dark" | "light" = "dark"): ConfigView => ({
 const imported: Theme = { ...BUILTIN_THEMES[0], id: "vsc-owl", name: "Night Owl", source: "vscode", ui: { ...BUILTIN_THEMES[0].ui, accent: "#7e57c2", bg: "#011627" } };
 
 beforeEach(() => {
+  localStorage.clear();
   h.view = view();
   h.store = { active: null, imported: [] };
   document.documentElement.removeAttribute("style");

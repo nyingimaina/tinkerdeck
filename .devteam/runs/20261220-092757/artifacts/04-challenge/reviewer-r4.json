@@ -1,0 +1,20 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "src/App.tsx:520-546 computes restoreState per render and restoreWaitingOnEditor (needsEditor && !editor.ready); src/App.tsx:1006 gates the whole shell behind the existing Loading… div while restoreWaitingOnEditor is true, so HomeScreen cannot paint before the restored editor view or editor-owned workspace tab. src/App.session.test.tsx:253-294 uses a deferred editorApi.list and asserts Loading… is shown and no Home heading / workspace view is painted until the list resolves, then the restored view/tab appears."
+    },
+    {
+      "id": "REV-2",
+      "status": "open",
+      "evidence": "src/features/apps/sessionSelection.ts:145 still returns \"home\" whenever apps.length === 0, even for savedView \"editor\" with an open unowned file; src/App.tsx:531 also sets viewNeedsEditor = savedSession.view === \"editor\" && apps.length > 0. GlobalEditorView is renderable with no workspaces (src/App.tsx:1726-1727, EditorView.tsx:18 apps defaults to []), and src/features/apps/sessionSelection.test.ts:130-132 still pins the wrong \"home\" expectation."
+    },
+    {
+      "id": "REV-3",
+      "status": "open",
+      "evidence": "src/App.tsx:527-536 still duplicates view/tab validation inline in the old-area file: savedViewApp re-implements resolveSessionView's app-view validation (sessionSelection.ts:146-148) as `savedSession.view === \"app\" && savedWorkspaceId !== null && apps.some((a) => a.id === savedWorkspaceId)`, and viewNeedsEditor/tabNeedsEditor add inline validation decisions, so validation has not been moved solely into src/features/apps/sessionSelection.ts."
+    }
+  ]
+}

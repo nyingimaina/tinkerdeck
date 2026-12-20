@@ -1,0 +1,94 @@
+{
+  "summary": "Revision 1 (R1-R3) only; per-tab Refresh (R4-R6) is revision 2 and is not built here. Selection state today is private React state: App owns view and editorSelection, useLauncher owns selectedAppId and selectedByApp, useBrowserSessions/useWorkspaceGitTab own Browser/Git tab selection, and useEditor already persists the active editor tab under td.editor.active. Add one small pure module src/features/apps/sessionSelection.ts (tests beside it) following the defensive localStorage pattern of sidebarFolds.ts/useSidebarWidth.ts. It defines three keys beside td.editor.active: td.session.view (home|app|editor), td.session.workspace (workspace id) and td.session.tabs (JSON map workspaceId -> canonical selected tab id: terminal id, console-<workspaceId>, browser:<workspaceId>, git:<workspaceId>, or owned editor tab id). Reads validate types/shape and fall back to today's defaults; writes swallow storage errors. Pure helpers resolve the saved workspace against config (saved id if present else first), resolve the view (home/app/editor, with Home fallback when the saved workspace is absent or the editor view has no showable open unowned editor tab), and resolve a saved tab id against current workspace terminal ids minus hidden ids, the workspace's console/browser/git tab ids and the editor tabs owned by that workspace (valid saved id, else the existing default first visible terminal, else no selected tab for zero-terminal workspaces). All parsing, validation and fallback live in this new module. No core calls, permissions, CSP changes or dependencies are added.\n\nWhy the two old-area files must change: view, editorSelection, selectedAppId and selectedByApp are private useState values inside App and useLauncher with no exported initializer or observer, and App renders view directly, so new code under src/features/apps cannot seed or observe them without a minimal adapter in those two files. USR-004 order: before either old file is edited, run the existing characterization baseline (src/state/useLauncher.characterization.test.tsx, src/App.layout.test.tsx, src/App.explorer.test.tsx, src/App.revision1.test.tsx, src/App.test.tsx) and confirm it passes on the unmodified files; it pins fresh mount = Home + first workspace + first visible terminal, reset on remount, and only td.editor.active/td.sidebarCollapsed persisted. Only then add the minimal adapter in the old files' own style, without reformatting or restructuring them; update existing assertions only for the deliberate restore-on-mount change.\n\nRestore flow: useLauncher reads the saved workspace id in its existing initial load effect before loaded becomes true, choosing it if it exists in config.apps and otherwise config.apps[0]; it does not write during restore or when config has no workspaces. All user/action workspace selections (selectApp, selectTerminal, addConsole/selectConsole/openConsoleTab, saveWorkspaces fallback) persist td.session.workspace through one internal helper, so a reload or reopen restores the workspace active at that moment. App snapshots the saved session once before any writes. When config is loaded (and the already-running editor list reports ready when an editor tab or editor view needs validating), it restores the validated view and, only for the restored workspace and only in the workspace view, its saved tab through existing selection paths: terminal -> L.selectTerminal, Console group -> L.openConsoleTab, owned editor tab -> setEditorSelection + editor.select, Browser -> browserSessions.selectBrowserTab, Git -> gitTabs.open. Stale, hidden or other-workspace ids are rejected so the existing default stays; the workspace view never renders a different workspace's content than the restored one; a saved editor view restores only when an unowned open editor document exists (otherwise Home); td.editor.active remains the active-editor-tab mechanism.\n\nPersistence after restore: App writes td.session.view only when view changes from the restored/baseline value, and whenever the current workspace view's effective workspaceTabId changes, writes only that workspace's canonical id into td.session.tabs, preserving entries for other workspaces from the saved snapshot. Nothing is written on a fresh default mount or by restoration itself, and restoration never overwrites saved values with defaults before applying them. Deleting a workspace removes its tab entry (A1). Global Refresh everything is untouched: refreshKey/resync/listShells still run and selection survives because nothing is remounted; per-tab Refresh (R4-R6) is a separate later step and is not built here. Restoring a selected Console tab uses existing openConsoleTab, creating a fresh console session as clicking Console always does and never restoring old scrollback (A2).\n\nScale and cost: storage holds one view string, one workspace id and one small tab id per workspace, read once at mount and written only on selection change; there is no polling, no extra core request, no added startup work beyond a synchronous localStorage read, and stale per-workspace entries are pruned on workspace delete (A1).\n\nTests: add src/features/apps/sessionSelection.test.ts for read/write defaults, malformed storage, resolve fallbacks and per-workspace isolation; add launcher restore/persist cases in src/state/useLauncher.test.tsx; add focused App restore tests in src/App.session.test.tsx (workspace, view, each tab kind, stale/hidden ids, per-workspace independence, corrupt storage, no extra getConfig call, no writes on fresh Home). After the characterization baseline passes, update existing session-only/restart assertions only for the deliberate change: src/App.layout.test.tsx (372-373 written keys, 279-296 console restart expectation, 298-334 restart-after-openApp), src/App.explorer.test.tsx 832-845, and src/App.revision1.test.tsx unmount-after-openApp cases (263, 412, 488); keep src/App.test.tsx:503 passing by not writing defaults on mount.",
+  "impact": {
+    "touches": [
+      "src/App.tsx — minimal adapter: restore and persist view and per-workspace selected tab",
+      "src/state/useLauncher.ts — minimal adapter: restore and persist selected workspace",
+      "src/App.layout.test.tsx — characterization baseline, then update deliberate session-only/restart and localStorage assertions",
+      "src/App.explorer.test.tsx — characterization baseline, then update deliberate reload/session-only assertions",
+      "src/App.revision1.test.tsx — characterization baseline, then update unmount-after-openApp restart tests",
+      "src/App.test.tsx — verify no new storage keys on fresh Home mount",
+      "src/state/useLauncher.test.tsx — add workspace restore/persist coverage and clean storage between cases",
+      "src/state/useLauncher.characterization.test.tsx — keep characterization passing as baseline before edits"
+    ],
+    "reuses": [
+      "localStorage defensive read/write pattern from src/features/apps/sidebarFolds.ts and src/features/apps/useSidebarWidth.ts",
+      "td.editor.active active editor tab persistence in src/state/useEditor.ts and its ready flag",
+      "existing workspace tab selection paths in src/App.tsx (applySelectWorkspaceTab, applyOpenApp, selectGitTabNow, openConsoleTab, hideConsole, resetLayout)",
+      "useLauncher selected workspace/terminal/console selection, useEditor open-tab list, useBrowserSessions, useWorkspaceGitTab, workspaceTabs/console helpers",
+      "existing refreshAll path unchanged (refreshKey, resync, listShells)"
+    ],
+    "adds": [
+      "src/features/apps/sessionSelection.ts pure persisted-selection module",
+      "src/features/apps/sessionSelection.ts — defines localStorage keys td.session.view, td.session.workspace and td.session.tabs",
+      "src/features/apps/sessionSelection.test.ts unit tests",
+      "src/App.session.test.tsx focused App session restore tests",
+      "src/state/useLauncher.test.tsx workspace restore and persist tests"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/state/useLauncher.ts",
+    "src/features/apps/sessionSelection.ts",
+    "src/features/apps/sessionSelection.test.ts",
+    "src/App*.test.tsx",
+    "src/state/useLauncher*.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "SessionSelection",
+      "path": "src/features/apps/sessionSelection.ts",
+      "requirements": [
+        "R1",
+        "R2",
+        "R3"
+      ]
+    },
+    {
+      "name": "LauncherWorkspaceSelection",
+      "path": "src/state/useLauncher.ts",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "AppSessionRestore",
+      "path": "src/App.tsx",
+      "requirements": [
+        "R1",
+        "R2",
+        "R3",
+        "A1",
+        "A2"
+      ]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Remove a deleted workspace's stored tab entry",
+      "why": "Keeps the saved per-workspace tab map from growing forever with workspaces that no longer exist.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": [
+        "data"
+      ],
+      "acceptance": [
+        "After deleting a workspace, its entry is removed from the stored per-workspace tab map and every other workspace's entry is unchanged."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Reopen a selected Console tab as a fresh console session",
+      "why": "The Console has no persisted shell, so restoring its selected tab behaves like selecting the Console tab today: the existing Console path creates a new console session and never restores previous output or scrollback.",
+      "parent": "R3",
+      "kind": "behaviour",
+      "touches": [
+        "ui"
+      ],
+      "acceptance": [
+        "After reloading with the Console tab selected, the Console tab is selected and a fresh console session is created using existing Console behavior; no previous console output or scrollback appears."
+      ]
+    }
+  ]
+}

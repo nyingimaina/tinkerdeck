@@ -1,0 +1,13 @@
+{
+  "summary": "One design gap: the design restores a saved tab only for the restored workspace and only when the restored view is a workspace view, so the other workspaces' remembered tabs (and the current workspace's tab when the saved view is Home) are never restored after a reload.",
+  "conflicts": [
+    {
+      "requirement": "R3",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "R3 requires each workspace to remember its own selected tab independently across a refresh/reload (and a workspace with an explicitly selected tab to get that tab back rather than its default). The design stores a per-workspace map but restores from it only for the restored workspace and only when the restored view is the workspace view; after a reload while on workspace B, opening workspace A falls back to its default tab instead of the saved tab X, and when the saved view is Home the selected workspace's saved tab is discarded on open.",
+      "evidence": "R3: \"Refreshing or restarting the app restores the selected tab (terminal, Console, Git, Browser or editor) in the current workspace, and each workspace remembers its own selected tab independently.\" and R3 edge: \"A workspace that has never had a tab explicitly selected falls back to its existing default tab.\" Design: \"restores the validated view and, only for the restored workspace and only in the workspace view, its saved tab through existing selection paths\" and \"Stale, hidden or other-workspace ids are rejected so the existing default stays\"."
+    }
+  ]
+}

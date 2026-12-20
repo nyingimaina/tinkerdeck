@@ -1,0 +1,21 @@
+{
+  "summary": "Two conflicts: the new session keys collide with an earlier accepted requirement that only td.sidebarCollapsed is persisted, and the design restores a selected Console tab by creating a fresh console session while R3 forbids restarting shells on restore.",
+  "conflicts": [
+    {
+      "requirement": "R1",
+      "against": "20261125-202512:A2",
+      "kind": "regression",
+      "owner": "requirements",
+      "why": "R1 (with R2 and R3) requires the selected workspace, view and per-workspace selected tab to be saved in local storage, which adds new storage keys and a per-workspace map; the earlier accepted requirement 20261125-202512:A2 promised that no new layout key or per-app layout field is written and that td.sidebarCollapsed is the only saved layout value.",
+      "evidence": "R1: \"In the window, refreshing or restarting the app restores the workspace that was selected at the moment of the refresh ... The persistence and restore logic is delivered as new code in the standard window feature area (src/features/apps, with tests beside it)\". Design: \"It defines three keys beside td.editor.active: td.session.view (home|app|editor), td.session.workspace (workspace id) and td.session.tabs (JSON map workspaceId -> canonical selected tab id ...)\". 20261125-202512:A2: \"Reuse the existing sidebar preference instead of a new layout record. ... Done when: No new layout key or per-app layout field is written; the only saved layout value is the existing td.sidebarCollapsed flag.\""
+    },
+    {
+      "requirement": "R3",
+      "against": "design",
+      "kind": "design",
+      "owner": "requirements",
+      "why": "R3 requires restoring a selected Console tab but also forbids restoring a tab from restarting shells or restoring Console output; the design's addition A2 performs the Console restore by opening a fresh console session, which starts a new console shell on reload, so the constraint and the restore path cannot both hold. The builder must say whether a fresh Console session may start on restore.",
+      "evidence": "R3: \"Restoring a selected tab must not create duplicate tabs, restore closed Console output, or restart terminals or shells.\" Analyst outOfScope: \"Making the app restart terminals or shells or restore terminal scrollback or Console output on reload; only UI selection is remembered.\" Design A2: \"Reopen a selected Console tab as a fresh console session ... restoring its selected tab behaves like selecting the Console tab today: the existing Console path creates a new console session and never restores previous output or scrollback.\""
+    }
+  ]
+}

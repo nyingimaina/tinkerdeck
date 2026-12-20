@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 539,
+      "evidence": "When the saved view is 'editor' or the saved tab is an editor-owned tab, the restore layout effect returns early at lines 533-539 until editor.ready (the async editorApi.list result) while view state is still 'home'. Once config is loaded (workspacesLoaded true, apps loaded), showHome is true and HomeScreen renders at line 1719, so the browser paints Home until editor.ready arrives. The performance acceptance explicitly requires no visible Home flash before the restored view (and App.session.test.tsx only uses an immediately-resolved editor list so it does not exercise the delay).",
+      "description": "Restoring a saved editor view or a saved editor tab visibly flashes Home while waiting for the editor's open-file list, instead of showing the restored view directly."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/features/apps/sessionSelection.ts",
+      "line": 145,
+      "evidence": "resolveSessionView returns 'home' whenever apps.length === 0 (sessionSelection.ts:145), even when savedView is 'editor' and an unowned editor file is open. The editor view is renderable with no workspaces: App.tsx:1711 renders GlobalEditorView whenever view === 'editor', and routeRef sends unowned opened files to the editor view regardless of workspaces (App.tsx:326-329). App.tsx:533 also computes viewNeedsEditor as savedSession.view === 'editor' && apps.length > 0, so it would not wait for editor.ready in that case. sessionSelection.test.ts:130-132 currently pins the wrong 'home' expectation.",
+      "description": "Refreshing while on the editor view with no configured workspaces and an open loose file falls back to Home instead of reopening the editor view, although that view can still be shown."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 529,
+      "evidence": "App.tsx lines 529-532 re-implement saved-view validation inline (`savedSession.view === \"app\" && savedWorkspaceId !== null && apps.some((a) => a.id === savedWorkspaceId)`) duplicating resolveSessionView's app-view validation (sessionSelection.ts:146-148), and lines 533-538 add inline validation decisions for whether the saved tab needs editor checking. R1 acceptance 5, R2 acceptance 5 and R3 acceptance 6 require persistence, validation and fallback logic to live in src/features/apps/sessionSelection.ts, with src/App.tsx holding only the minimal adapter wiring.",
+      "description": "View/tab validation logic is duplicated in the old-area file src/App.tsx instead of living only in the new sessionSelection module, breaking the minimal-adapter requirement and risking drift from resolveSessionView."
+    }
+  ],
+  "verifications": []
+}

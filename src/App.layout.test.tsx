@@ -276,7 +276,7 @@ describe("Palette and remembered layout", () => {
     expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("R9: a console open at close is not restarted and its old output is not restored", async () => {
+  it("R3: a console selected at close is restored as a fresh console session without old output", async () => {
     h.repo = repo();
     const first = render(<App />);
     await openApp();
@@ -287,12 +287,11 @@ describe("Palette and remembered layout", () => {
     h.api.startTerminal.mockClear();
 
     render(<App />);
-    await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openApp();
-    // The console is session-only: no shell is started again and its host (scrollback) is gone.
-    expect(screen.queryByTestId("host-console-a1:1")).toBeNull();
-    expect(screen.getByTestId("host-t1")).toHaveAttribute("data-visible", "true");
-    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    await screen.findByRole("button", { name: "Edit Qonsol" });
+    await waitFor(() => expect(h.api.startTerminal).toHaveBeenCalledWith("a1", "console-a1:1"));
+    expect(screen.getByRole("tab", { name: /Console/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("host-console-a1:1")).toHaveAttribute("data-visible", "true");
+    expect(h.api.startTerminal).toHaveBeenCalledTimes(1);
   });
 
   it("R9: a dialog, branch menu, theme finder, edit form and banner open at close are not reopened on restart", async () => {
@@ -322,8 +321,7 @@ describe("Palette and remembered layout", () => {
 
     first.unmount();
     render(<App />);
-    await screen.findByRole("heading", { name: "Home", level: 2 });
-    await openApp();
+    await screen.findByRole("button", { name: "Edit Qonsol" });
 
     expect(screen.queryByRole("dialog", { name: "Switch branch" })).toBeNull();
     expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
@@ -359,7 +357,7 @@ describe("Palette and remembered layout", () => {
     expect(visible[0]).not.toBe(screen.queryByTestId("host-t1"));
   });
 
-  it("A2: opening an app reads no saved drawer or console state and only the sidebar key is written", async () => {
+  it("A2: opening an app reads no saved drawer or console state and writes only sidebar and session-selection keys", async () => {
     h.repo = repo({ dirty: true });
     localStorage.setItem("td.sidebarCollapsed", "0");
     render(<App />);
@@ -370,7 +368,15 @@ describe("Palette and remembered layout", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
     expect(localStorage.getItem("td.sidebarCollapsed")).toBe("1");
-    expect(Object.keys(localStorage).sort()).toEqual(["td.sidebarCollapsed"]);
+    expect(Object.keys(localStorage).sort()).toEqual([
+      "td.session.tabs",
+      "td.session.view",
+      "td.session.workspace",
+      "td.sidebarCollapsed",
+    ]);
+    expect(localStorage.getItem("td.session.view")).toBe("app");
+    expect(localStorage.getItem("td.session.workspace")).toBe("a1");
+    expect(JSON.parse(localStorage.getItem("td.session.tabs") ?? "null")).toEqual({ a1: "t1" });
   });
 });
 

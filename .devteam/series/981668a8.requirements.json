@@ -1,0 +1,348 @@
+{
+  "summary": "After a refresh, full reload or app restart, the Tinkerdeck window remembers the workspace, view and per-workspace selected tab the user was on instead of dropping back to Home with the first workspace and its first tab, while the refresh still re-reads current app data. Separately, each Browser, Git and editor tab gains a Refresh item in its existing right-click tab menu that refreshes only that tab; Terminal and Console tabs keep their current menus, and Refresh is hidden on an editor tab while its file has unsaved edits so unsaved work can never be discarded by a refresh. This is a single-local-user feature: all changes are on the window side and reuse existing tab APIs and local storage, with no new core permissions, dependencies or file locations.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "In the window, refreshing or restarting the app restores the workspace that was selected at the moment of the refresh instead of falling back to the first configured workspace.",
+      "acceptance": [
+        "With a workspace other than the first configured workspace selected, reloading the window leaves that same workspace selected.",
+        "After quitting and reopening the app, the previously selected workspace is selected again."
+      ],
+      "rationale": "The selected workspace currently lives only in memory, so every reload or restart sends the user back to the first workspace in config even when they were working in another one.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If the saved workspace no longer exists in the configuration (for example it was removed or renamed externally), the app selects the first configured workspace instead of showing an empty or broken selection.",
+        "If the configuration has no workspaces at all, the app opens normally on Home with its normal empty state and does not fail."
+      ],
+      "pitfalls": [
+        "A refresh must not reset the selection before the saved selection has had a chance to be restored.",
+        "Startup must not overwrite the saved workspace with the default workspace before restoration has finished."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "selected workspace",
+          "attribute": "restored on reload or restart",
+          "op": "must",
+          "value": "the workspace selected before the refresh",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "selected workspace",
+          "attribute": "fallback when saved workspace is unavailable",
+          "op": "equals",
+          "value": "first configured workspace",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Refreshing or restarting the app keeps the user on the view they were on (Home, a workspace view, or the editor view) rather than always returning to Home.",
+      "acceptance": [
+        "If the user is inside a workspace view and refreshes, the app reopens on that workspace view rather than on Home.",
+        "If the user was on the workspace list (Home) and refreshes, the app stays on the workspace list.",
+        "If the user was on the editor view and refreshes, the app reopens on the editor view."
+      ],
+      "rationale": "The view currently starts as Home on every mount and is never remembered, so a reload always lands on Home even when the user was inside a workspace or the editor.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If the remembered view can no longer be shown after the refresh (for example its workspace is gone or the editor view has no open file), the app falls back to Home instead of failing or showing a blank screen.",
+        "If the remembered view is a workspace view and the remembered workspace was removed, the app opens Home rather than showing a different workspace\u0027s content under the old view."
+      ],
+      "pitfalls": [
+        "Restoring the view must be consistent with the restored workspace: the app must not restore a workspace view while showing a different workspace\u0027s content."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "view",
+          "attribute": "restored on reload or restart",
+          "op": "must",
+          "value": "the view active before the refresh",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "view",
+          "attribute": "fallback when remembered view cannot be shown",
+          "op": "equals",
+          "value": "Home",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Refreshing or restarting the app restores the selected tab (terminal, Console, Git, Browser or editor) in the current workspace, and each workspace remembers its own selected tab independently.",
+      "acceptance": [
+        "After selecting a tab other than the default in a workspace and refreshing, that same tab is selected in that workspace.",
+        "When workspace A has tab X selected and workspace B has tab Y selected, refreshing while on workspace B restores workspace B with tab Y selected, not workspace A\u0027s tab."
+      ],
+      "rationale": "The per-workspace selected terminal/Console tab and the selected editor tab are session-only, so a reload loses the tab the user had selected; each workspace needs its own remembered choice so switching workspaces then refreshing lands on the right tab for that workspace.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If the remembered tab no longer exists after the refresh (for example the terminal or editor file behind it was closed or removed), the app selects that workspace\u0027s existing default tab instead of showing nothing.",
+        "A workspace that has never had a tab explicitly selected falls back to its existing default tab.",
+        "Saved tab identifiers are checked against the current configuration and files before use, so a stale or hidden tab is never shown as selected."
+      ],
+      "pitfalls": [
+        "Restoring one workspace\u0027s tab must not overwrite or apply to another workspace\u0027s selected tab.",
+        "A stale remembered tab must not leave the workspace with no selected tab or a blank content area."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "selected tab",
+          "attribute": "persistence scope",
+          "op": "equals",
+          "value": "one remembered selected tab per workspace",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Refresh still refreshes the app\u0027s data; preserving the selected workspace, view and tab must not stop or skip the refresh itself.",
+      "acceptance": [
+        "Triggering a refresh still re-reads the app\u0027s current data (such as workspace configuration, terminal states and shells) while the selected workspace, view and tab remain in place.",
+        "A refresh that finds external changes updates the displayed data without sending the user back to Home or to a different workspace or tab."
+      ],
+      "rationale": "The developer asked that the selection survive while the refresh still happens, so remembering the selection is an addition to normal refresh behaviour rather than a replacement for it.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A refresh that finds no data changes leaves the selection unchanged and does not move the user.",
+        "If refreshed data removes the currently selected workspace or tab, the normal fallback to a valid default applies rather than showing stale content."
+      ],
+      "pitfalls": [
+        "Remembering selection must not be implemented by suppressing or delaying the data refresh; both the data refresh and the selection restore must happen."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "data refresh",
+          "attribute": "behaviour",
+          "op": "must",
+          "value": "re-read current app data while selection is restored",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Right-clicking a Browser, Git or editor tab shows a Refresh item in the shared tab context menu; choosing it refreshes only that tab\u0027s own content (the Browser tab reloads its page, the Git tab re-reads repository status, the editor tab re-reads the file from disk) and leaves other tabs, other workspaces and the selected workspace, view and tab unchanged.",
+      "acceptance": [
+        "Right-clicking a Browser, Git or editor tab opens the existing context menu with a Refresh item.",
+        "Choosing Refresh on a Browser tab reloads only that browser tab\u0027s page, on a Git tab re-reads only that repository\u0027s status, and on an editor tab re-reads only that file from disk.",
+        "Refreshing one tab leaves all other tabs, including tabs in other workspaces, unchanged and keeps the selected workspace, view and tab the same."
+      ],
+      "rationale": "The developer wants a single tab to be refreshed on its own instead of relying only on the global Refresh everything action that affects the whole app.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Refreshing a tab that is not the currently selected tab works on that tab without selecting it or changing the selected tab.",
+        "If a tab\u0027s refresh fails (for example the file was deleted or the browser page cannot be reached), the tab shows its normal error state while the selected workspace, view and tab and all other tabs stay as they were.",
+        "Repeatedly choosing Refresh on the same tab simply refreshes that tab again and does not duplicate tabs or selection state."
+      ],
+      "pitfalls": [
+        "A per-tab refresh must not be implemented by triggering the global Refresh everything action, which affects every workspace and tab.",
+        "A failed per-tab refresh must not close the tab, clear other tabs\u0027 content or change the selection."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-003",
+        "USR-004",
+        "USR-006",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "per-tab Refresh",
+          "attribute": "scope",
+          "op": "equals",
+          "value": "only the right-clicked tab",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "The Refresh item appears only on Browser, Git and editor tabs: Terminal and Console tab menus keep their existing items unchanged, and an editor tab whose file has unsaved edits hides Refresh so a refresh can never discard unsaved work.",
+      "acceptance": [
+        "Right-clicking a Terminal or Console tab shows its existing context menu with no Refresh item.",
+        "Right-clicking an editor tab with no unsaved edits shows Refresh; after the first unsaved change the same tab\u0027s menu no longer shows Refresh; after saving, Refresh appears again.",
+        "Choosing Refresh on a clean editor tab reloads the file from disk; while the file has unsaved edits Refresh is not offered, so no unsaved changes are discarded and no confirmation prompt is needed."
+      ],
+      "rationale": "Terminals and the Console have no page or file to reload and already have their own start/stop/restart actions, while an editor tab reloading from disk would discard unsaved edits; hiding Refresh on dirty editor tabs prevents data loss without adding a confirmation dialog.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If an editor file becomes dirty while its context menu is open, choosing Refresh must not discard the unsaved changes.",
+        "If the file on disk changed externally while the editor tab has unsaved edits, Refresh stays hidden until the user saves.",
+        "If an editor tab is dirty when the app is refreshed or restarted, unsaved edits are not silently saved or discarded as a side effect of restoring the selected tab."
+      ],
+      "pitfalls": [
+        "Hiding Refresh on a dirty editor tab must not remove or reorder the tab\u0027s other menu items or discard its unsaved edits.",
+        "Terminal and Console menus must not gain a Refresh item or change behaviour as part of this change."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-003",
+        "USR-004",
+        "USR-006",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "tab Refresh item",
+          "attribute": "shown on tab kinds",
+          "op": "one-of",
+          "value": "Browser, Git, editor",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "editor tab Refresh item",
+          "attribute": "visibility when file has unsaved edits",
+          "op": "equals",
+          "value": "hidden",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "not-applicable",
+      "note": "Single local user; the app has no accounts, roles or sign-in."
+    },
+    {
+      "topic": "data",
+      "status": "assumed",
+      "note": "The window remembers the selected workspace, current view and one selected tab per workspace across a reload or restart using the app\u0027s existing local storage mechanism; only UI selection is stored, not tab contents. Per-tab Refresh re-reads the tab\u0027s existing source rather than storing new data."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "No sharing or ownership; only the local user\u0027s own window sees the selection and acts on its own tabs. No new core permission is needed."
+    },
+    {
+      "topic": "validation",
+      "status": "not-applicable",
+      "note": "The user enters no data for this feature; invalid or stale saved selection is an app-state fallback covered under states."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "Builder decided: only Browser, Git and editor tabs show Refresh; Terminal and Console menus stay unchanged; Refresh is hidden on an editor tab while its file has unsaved edits, with no discard prompt. Missing or stale saved selection falls back to today\u0027s defaults."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "No records are created; repeated refreshes or repeated per-tab Refresh actions simply re-read the same content and do not duplicate tabs or selection state."
+    },
+    {
+      "topic": "volume",
+      "status": "not-applicable",
+      "note": "One workspace, one view and one selected tab per workspace are remembered, and a per-tab Refresh acts on one tab; lists, search, sorting and paging do not apply."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "No records are created; when a remembered workspace or tab disappears the app falls back to a valid default."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "Only local UI selection identifiers are stored; no personal or sensitive data is collected by this feature."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "Sensible defaults chosen: restore never blocks startup and falls back safely when saved state is missing or invalid; only local state is read with no extra core calls or Home flash; a per-tab Refresh touches only that tab; the shared tab context menu stays keyboard and screen-reader accessible."
+    }
+  ],
+  "assumptions": [
+    "Selection memory is local to the machine and survives a window reload or app restart using the app\u0027s existing local storage; no server-side or account-based state is added.",
+    "Only the selected workspace, view and one selected tab per workspace are remembered; tab content itself is not persisted.",
+    "Restoring selection reads only local state, does not block the window from appearing and never prevents a refresh from bringing in new data.",
+    "Per-tab Refresh reuses existing window-side tab APIs (browser reload, git status read, editor file read) and requires no new core permission, dependency or file location.",
+    "The Refresh menu item remains reachable by keyboard and screen reader through the existing shared tab context menu."
+  ],
+  "roles": [
+    "Local app user: selects a workspace, view and tab in the Tinkerdeck window, expects a refresh or restart to keep them there, and right-clicks a Browser, Git or editor tab to refresh just that tab."
+  ],
+  "outOfScope": [
+    "Remembering other UI state beyond the selected workspace, view and selected tab (for example scroll positions, sidebar fold state beyond what already persists, or unsaved form input).",
+    "Changing what the global Refresh everything action does to app data beyond keeping the selection intact.",
+    "Adding a Refresh item to Terminal or Console tab menus or changing their existing actions.",
+    "Prompting to discard unsaved edits on Refresh; the chosen behaviour hides Refresh on dirty editor tabs instead.",
+    "Making the app restart terminals or shells or restore terminal scrollback on reload.",
+    "Persisting editor preview/raw mode, browser closed-tab ids, or tab recency as part of this feature.",
+    "Syncing selection between devices or user accounts."
+  ],
+  "nonFunctional": [
+    {
+      "area": "reliability",
+      "statement": "Restoring saved selection must never prevent the app from starting or refreshing when saved state is missing, corrupt, invalid or out of date; the app falls back to its existing default workspace, view and tab. A per-tab Refresh failure must not disturb the selection or other tabs.",
+      "acceptance": "With missing, unreadable or corrupt saved selection, the app opens and refreshes normally using the default workspace, view and tab. When a single-tab Refresh fails, the selected workspace, view and tab and all other tabs remain unchanged."
+    },
+    {
+      "area": "performance",
+      "statement": "Restoring selection uses only locally saved state, adds no extra core requests, and does not visibly delay the window appearing or show a flash of Home before the restored view; a per-tab Refresh does work only for the right-clicked tab.",
+      "acceptance": "Opening the app with saved selections shows the restored workspace, view and tab directly with no extra core call for selection and no visible Home flash; choosing Refresh on one tab performs only that tab\u0027s reload or re-read."
+    },
+    {
+      "area": "accessibility",
+      "statement": "The Refresh item in the shared tab context menu is reachable by keyboard and screen reader with a visible focus and a text label, consistent with the existing tab context menu.",
+      "acceptance": "The tab context menu can be opened and navigated by keyboard, the Refresh item has the accessible name \u0027Refresh\u0027, and focus is visibly shown while moving to and activating it."
+    }
+  ],
+  "risks": [
+    "It is not confirmed whether the developer\u0027s reported selection loss came from a full window reload, an app restart, or the in-app Refresh everything button; code review shows Refresh everything does not reset selection, so these requirements cover reload/remount and that assumption may need revisiting.",
+    "Restoring by remembered identifiers can select a workspace or tab that no longer exists unless validation and fallback to a valid default are enforced.",
+    "Hiding Refresh on dirty editor tabs may surprise users who expect the item; the choice was made deliberately to avoid losing unsaved edits.",
+    "Existing tests deliberately assert the current session-only selection behaviour and must be updated to assert restore-on-mount instead."
+  ],
+  "tensions": [
+    {
+      "requirements": [
+        "R3",
+        "R4"
+      ],
+      "scenario": "A workspace\u0027s remembered tab refers to a terminal that was closed while the app was running. R3 keeps the user on the tab they last selected, while R4 refreshes data that shows that tab is gone and makes a different default tab valid."
+    }
+  ],
+  "glossary": [
+    "Workspace: a configured app or terminal entry in the app that has its own tabs.",
+    "Selected tab: the active terminal, Console, Git, Browser or editor tab within a workspace.",
+    "View: the screen the app is currently showing, such as Home (the workspace list), a workspace view, or the editor view.",
+    "Tab Refresh: the right-click menu action on a single tab that refreshes only that tab\u0027s content.",
+    "Dirty editor tab: an editor tab whose file has unsaved edits."
+  ]
+}

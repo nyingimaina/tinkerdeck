@@ -130,6 +130,7 @@ async function openFromPalette() {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   h.view = view();
   h.surface.loaded = 0;
   h.hosts.mounts = 0;

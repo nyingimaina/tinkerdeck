@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, errorText, pickFolder, type ShellInfo } from "./api/tauri";
 import { explorerApi } from "./api/explorer";
 import { AppFooter } from "./features/apps/AppFooter";
@@ -11,6 +11,20 @@ import { WorkspaceSwitchLoader } from "./features/apps/WorkspaceSwitchLoader";
 import { useWorkspaceSwitchLoader } from "./features/apps/useWorkspaceSwitchLoader";
 import { useSwitchMotion } from "./features/apps/useSwitchMotion";
 import { workspaceViewKey } from "./features/apps/switchMotion";
+import {
+  readSessionSelection,
+  resolveSessionView,
+  resolveWorkspaceId,
+  resolveWorkspaceTab,
+  sessionRestoreNeedsEditor,
+  withWorkspaceTab,
+  withoutWorkspaceTab,
+  writeSessionTabs,
+  writeSessionView,
+  type SessionSelection,
+  type SessionView,
+  type StoredSessionTabs,
+} from "./features/apps/sessionSelection";
 
 type SettingsTab = "appearance" | "motion" | "git" | "updates";
 import {
@@ -127,6 +141,15 @@ const readCollapsed = () => {
 export function App() {
   const L = useLauncher();
   const [view, setView] = useState<"home" | "app" | "editor">("home");
+  // The remembered session selection is read once before any writes, so restoring a saved value
+  // never reads back a default written by this mount (R1, R2, R3).
+  const savedSessionRef = useRef<SessionSelection | null>(null);
+  const savedSession = savedSessionRef.current ?? (savedSessionRef.current = readSessionSelection());
+  const [sessionRestored, setSessionRestored] = useState(false);
+  const sessionRestoredRef = useRef(false);
+  const baselineViewRef = useRef<SessionView>("home");
+  const storedTabsRef = useRef<StoredSessionTabs>(savedSession.tabs);
+  const lastTabRef = useRef<Record<string, string | null>>({});
   // Which editor tab each workspace last selected, for the session only. Selecting a terminal or
   // Console clears it, so a workspace always shows exactly one selected tab (R1).
   const [editorSelection, setEditorSelection] = useState<Record<string, string>>({});
@@ -491,6 +514,127 @@ export function App() {
     setTabRecency((prev) => pruneRecencies(prev, openByWorkspace));
   }, [openByWorkspace]);
   const workspaceEditors = app ? editorsOf(ownership, app.id) : [];
+
+  // What still needs restoring once configuration is loaded, worked out once per render so the
+  // loading gate and the restore effect agree on whether the editor's open list must be awaited.
+  const restoreState = (() => {
+    if (sessionRestoredRef.current || !workspacesLoaded || !apps) return null;
+    const savedWorkspaceId = savedSession.workspaceId;
+    const workspaceId = resolveWorkspaceId(apps, savedWorkspaceId);
+    if (workspaceId !== null && L.selectedAppId !== workspaceId) return null;
+    const workspace = workspaceId ? apps.find((a) => a.id === workspaceId) : undefined;
+    const savedTabId = workspaceId ? (savedSession.tabs[workspaceId] ?? null) : null;
+    const needsEditor = sessionRestoreNeedsEditor({
+      savedView: savedSession.view,
+      apps,
+      savedWorkspaceId,
+      workspaceId,
+      savedTabId,
+      terminalIds: workspace?.terminals.map((t) => t.id),
+    });
+    return {
+      savedWorkspaceId,
+      workspace,
+      savedTabId,
+      needsEditor,
+    };
+  })();
+  // Keep Home from painting while a remembered editor view or editor-owned tab waits for the
+  // editor's open-file list to validate it (R2).
+  const restoreWaitingOnEditor = restoreState !== null && restoreState.needsEditor && !editor.ready;
+
+  // Apply one workspace's selected tab, shared by tab clicks and session restoration so both paths
+  // stay one transition (R1, R3).
+  const selectGitTabNow = (workspaceId: string, tabView?: GitTabView) => {
+    browserSessions.clearBrowserTab(workspaceId);
+    clearEditorSelection(workspaceId);
+    L.selectTerminal(workspaceId, "");
+    gitTabs.open(workspaceId, tabView);
+    touchTab(workspaceId, gitTabs.tabId(workspaceId));
+  };
+
+  const applyWorkspaceTabSelection = (
+    workspaceId: string,
+    tabId: string | null,
+    editorTabIds: readonly string[],
+    touch = true,
+  ) => {
+    if (!tabId) {
+      gitTabs.clear(workspaceId);
+      browserSessions.clearBrowserTab(workspaceId);
+      clearEditorSelection(workspaceId);
+      L.selectTerminal(workspaceId, "");
+      return;
+    }
+    if (isGitTabId(tabId)) {
+      selectGitTabNow(workspaceId);
+      return;
+    }
+    if (touch) touchTab(workspaceId, tabId);
+    gitTabs.clear(workspaceId);
+    if (isBrowserTabId(tabId)) {
+      browserSessions.selectBrowserTab(workspaceId);
+      return;
+    }
+    browserSessions.clearBrowserTab(workspaceId);
+    if (editorTabIds.includes(tabId)) {
+      setEditorSelection((m) => ({ ...m, [workspaceId]: tabId }));
+      editor.select(tabId);
+    } else {
+      clearEditorSelection(workspaceId);
+      if (tabId === consoleId(workspaceId)) L.openConsoleTab(workspaceId);
+      else L.selectTerminal(workspaceId, tabId);
+    }
+  };
+
+  // Restore the remembered workspace view and its selected tab once configuration is loaded and,
+  // when an editor view or editor-owned tab needs validating, the editor's open list is ready.
+  // A layout effect keeps Home from painting before the restored view; nothing is written here.
+  useLayoutEffect(() => {
+    if (sessionRestoredRef.current || restoreState === null || !apps) return;
+    const { savedWorkspaceId, workspace, savedTabId } = restoreState;
+    if (restoreState.needsEditor && !editor.ready) return;
+    const resolvedView = resolveSessionView({
+      savedView: savedSession.view,
+      apps,
+      savedWorkspaceId,
+      hasUnownedEditorTab: ownership.unowned.length > 0,
+    });
+    sessionRestoredRef.current = true;
+    baselineViewRef.current = resolvedView;
+    if (resolvedView === "app" && workspace) {
+      const ownedEditorIds = editorsOf(ownership, workspace.id).map((t) => t.id);
+      const restoredTab = resolveWorkspaceTab(savedTabId, {
+        workspaceId: workspace.id,
+        terminalIds: workspace.terminals.map((t) => t.id),
+        hiddenTerminalIds: L.hiddenTerminalIds[workspace.id] ?? [],
+        editorTabIds: ownedEditorIds,
+      });
+      if (restoredTab !== null) applyWorkspaceTabSelection(workspace.id, restoredTab, ownedEditorIds);
+      lastTabRef.current[workspace.id] = restoredTab;
+    }
+    setView(resolvedView);
+    setSessionRestored(true);
+  }, [
+    workspacesLoaded,
+    apps,
+    ownership,
+    editor.ready,
+    L,
+    gitTabs,
+    browserSessions,
+    editor,
+    restoreState,
+  ]);
+
+  // Write only a deliberate view change after restoration; a fresh default mount and restoration
+  // itself never write (R2).
+  useEffect(() => {
+    if (!sessionRestored) return;
+    if (view === baselineViewRef.current) return;
+    baselineViewRef.current = view;
+    writeSessionView(view);
+  }, [sessionRestored, view]);
   // The workspace's Browser tab is in front when it is open and that workspace's selected tab (R1, R5).
   const browserTabActive = view === "app" && !!app && browserTabOpen && browserSessions.isBrowserTab(app.id);
   // The one selected tab of the workspace on screen (R1): the Browser tab, else a still-open editor
@@ -508,6 +652,18 @@ export function App() {
           })
     : null;
   const onWorkspaceEditor = !!workspaceTabId && workspaceEditors.some((t) => t.id === workspaceTabId);
+  // Persist the selected tab of the workspace on screen whenever it changes after restoration,
+  // keeping each workspace's entry from the saved map and updating only the current one (R3, A1).
+  useEffect(() => {
+    if (!sessionRestored) return;
+    if (view !== "app" || !app || !workspaceTabId) return;
+    if (lastTabRef.current[app.id] === workspaceTabId) return;
+    const next = withWorkspaceTab(storedTabsRef.current, app.id, workspaceTabId);
+    if (next === storedTabsRef.current) return;
+    lastTabRef.current[app.id] = workspaceTabId;
+    storedTabsRef.current = next;
+    writeSessionTabs(next);
+  }, [sessionRestored, view, app, workspaceTabId]);
   // Switch motion (R6, R7, R8): live config flags and OS preference choose whether a workspace or
   // tab switch animates; the update always runs synchronously inside the transition callback.
   const currentViewKey = view === "app" && app ? workspaceViewKey(app.id) : view;
@@ -876,7 +1032,7 @@ export function App() {
     [homeRoot, apps, editor.openPath, editorBridge, openTerminalHereStable],
   );
 
-  if (!L.loaded || !L.config || !apps) {
+  if (!L.loaded || !L.config || !apps || restoreWaitingOnEditor) {
     return <div className={styles.loading}>{L.error ? L.error : "Loading…"}</div>;
   }
   const { config } = L;
@@ -924,42 +1080,9 @@ export function App() {
   };
   const menuTargetFor = (id: string): TabMenuTarget => ({ kind: tabKindForId(id) ?? "", id });
 
-  const selectGitTabNow = (workspaceId: string, tabView?: GitTabView) => {
-    browserSessions.clearBrowserTab(workspaceId);
-    clearEditorSelection(workspaceId);
-    L.selectTerminal(workspaceId, "");
-    gitTabs.open(workspaceId, tabView);
-    touchTab(workspaceId, gitTabs.tabId(workspaceId));
-  };
-
   const applySelectWorkspaceTab = (tabId: string | null, touch = true) => {
     if (!app) return;
-    if (!tabId) {
-      gitTabs.clear(app.id);
-      browserSessions.clearBrowserTab(app.id);
-      clearEditorSelection(app.id);
-      L.selectTerminal(app.id, "");
-      return;
-    }
-    if (isGitTabId(tabId)) {
-      selectGitTabNow(app.id);
-      return;
-    }
-    if (touch) touchTab(app.id, tabId);
-    gitTabs.clear(app.id);
-    if (isBrowserTabId(tabId)) {
-      browserSessions.selectBrowserTab(app.id);
-      return;
-    }
-    browserSessions.clearBrowserTab(app.id);
-    if (workspaceEditors.some((t) => t.id === tabId)) {
-      setEditorSelection((m) => ({ ...m, [app.id]: tabId }));
-      editor.select(tabId);
-    } else {
-      clearEditorSelection(app.id);
-      if (tabId === consoleId(app.id)) L.openConsoleTab(app.id);
-      else L.selectTerminal(app.id, tabId);
-    }
+    applyWorkspaceTabSelection(app.id, tabId, workspaceEditors.map((t) => t.id), touch);
   };
 
   const selectWorkspaceTab = (tabId: string | null, touch = true) => {
@@ -1269,6 +1392,14 @@ export function App() {
     }
   };
 
+  const forgetSessionTab = (workspaceId: string) => {
+    const next = withoutWorkspaceTab(storedTabsRef.current, workspaceId);
+    if (next === storedTabsRef.current) return;
+    storedTabsRef.current = next;
+    delete lastTabRef.current[workspaceId];
+    writeSessionTabs(next);
+  };
+
   const handleDelete = async (a: AppDef) => {
     const ids = [...a.terminals.map((t) => t.id), ...consoleIdsOf(a.id)].filter((id) => isUp(L.stateOf(id)));
     if (ids.length) await L.stopAndWait(ids);
@@ -1282,6 +1413,7 @@ export function App() {
       return next;
     });
     gitTabs.forget(a.id);
+    forgetSessionTab(a.id);
     await commit(apps.filter((x) => x.id !== a.id));
     runWorkspace("home", () => setView("home"));
   };

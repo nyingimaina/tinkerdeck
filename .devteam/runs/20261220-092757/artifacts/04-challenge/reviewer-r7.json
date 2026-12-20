@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-4",
+      "status": "fixed",
+      "evidence": "The duplicated per-tab-kind dispatch is now a single applyWorkspaceTabSelection helper (src/App.tsx:556-588) with one selectGitTabNow (src/App.tsx:548-554); both the click path applySelectWorkspaceTab (src/App.tsx:1083-1086) and the session restore effect (src/App.tsx:605-614) delegate to it, so the restore path uses the same touchTab/clear/selectBrowserTab/openConsoleTab/editor.select/L.selectTerminal transitions as clicks. The earlier drift (extra L.selectTerminal(workspace.id, \"\") and missing touchTab in the restore editor branch) is gone because the restore no longer reimplements the dispatch. Targeted run: src/App.session.test.tsx, src/features/apps/sessionSelection.test.ts, src/state/useLauncher.test.tsx 49/49 passed; tsc --noEmit clean; full suite 2031 passed with only the pre-existing App.version.test.tsx failure."
+    }
+  ]
+}

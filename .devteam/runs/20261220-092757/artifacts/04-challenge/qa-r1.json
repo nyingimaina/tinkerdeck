@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 539,
+      "evidence": "The restore useLayoutEffect returns early at line 539 while `editor.ready` is false (`savedView === 'editor'` with apps, or `savedView === 'app'` with a saved editor-owned/stale tab needing file validation). During that wait `view` stays 'home', so `showHome` (line 217) is true and HomeScreen renders at lines 1719-1734 until api.list resolves. The editor-view test (src/App.session.test.tsx:227-243) and owned-editor-tab test (src/App.session.test.tsx:319-332) only assert the final state after 'Open…'/the editor tab appears; no test fails if Home is painted in between, and no test asserts the 'no visible Home flash' performance acceptance.",
+      "description": "Restoring an editor view (or a workspace view whose remembered tab is an owned/stale editor tab) flashes Home while the editor's open-file list loads, and no test would catch that flash, violating R2's restore-without-Home-flash acceptance and the performance non-functional requirement."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/App.session.test.tsx",
+      "line": 227,
+      "evidence": "All view-restore tests seed `td.session.view` directly (App.session.test.tsx:183, 233, 255-270); the only test that exercises the write path through a user action is App.layout.test.tsx:368-379 for the workspace view ('app'). No test navigates from a workspace back to Home or toggles the editor view and then remounts, so a broken write of 'home'/'editor' in the effect at src/App.tsx:586-593 would not fail any test.",
+      "description": "Persistence of the Home and editor views on user navigation is only covered by seeding localStorage, not by an interaction followed by remount."
+    }
+  ],
+  "verifications": []
+}

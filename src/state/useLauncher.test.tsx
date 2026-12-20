@@ -69,6 +69,7 @@ beforeEach(() => {
   for (const fn of Object.values(h.api)) fn.mockClear();
   h.api.getConfig.mockImplementation(async () => h.view);
   h.api.terminalStates.mockResolvedValue([]);
+  localStorage.clear();
 });
 
 describe("session-only workspace tab marks (R1, A1, A2)", () => {
@@ -241,6 +242,111 @@ describe("close-requested payload and exit actions (R10, A2)", () => {
       await result.current.answerClose(true);
     });
     expect(h.api.quitApp).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe("session workspace restore and persist (R1)", () => {
+  const twoApps = (): ConfigView => ({
+    ...view(),
+    config: {
+      ...view().config,
+      apps: [
+        { id: "a1", name: "Qonsol", root: "E:\\q", terminals: [{ id: "t1", name: "api", cwd: ".", command: "", env: {} }] },
+        {
+          id: "a2",
+          name: "Other",
+          root: "E:\\o",
+          terminals: [
+            { id: "t2", name: "web", cwd: ".", command: "", env: {} },
+            { id: "t3", name: "db", cwd: ".", command: "", env: {} },
+          ],
+        },
+      ],
+    },
+  });
+
+  it("R1: restores the saved workspace on mount without writing anything", async () => {
+    h.view = twoApps();
+    localStorage.setItem("td.session.workspace", "a2");
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const { result } = renderHook(() => useLauncher());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    expect(result.current.selectedAppId).toBe("a2");
+    expect(result.current.selectedTerminalId).toBe("t2");
+    expect(setItem).not.toHaveBeenCalled();
+    setItem.mockRestore();
+  });
+
+  it("R1: falls back to the first configured workspace when the saved one is missing, stale or unreadable", async () => {
+    h.view = twoApps();
+    localStorage.setItem("td.session.workspace", "removed");
+    const first = renderHook(() => useLauncher());
+    await waitFor(() => expect(first.result.current.loaded).toBe(true));
+    expect(first.result.current.selectedAppId).toBe("a1");
+    first.unmount();
+
+    localStorage.setItem("td.session.workspace", "");
+    const second = renderHook(() => useLauncher());
+    await waitFor(() => expect(second.result.current.loaded).toBe(true));
+    expect(second.result.current.selectedAppId).toBe("a1");
+    second.unmount();
+
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    const third = renderHook(() => useLauncher());
+    await waitFor(() => expect(third.result.current.loaded).toBe(true));
+    expect(third.result.current.selectedAppId).toBe("a1");
+    expect(third.result.current.error).toBeNull();
+    getItem.mockRestore();
+  });
+
+  it("R1: a configuration with no workspaces opens normally with no selected workspace", async () => {
+    h.view = { ...twoApps(), config: { ...twoApps().config, apps: [] } };
+    const { result } = renderHook(() => useLauncher());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.selectedAppId).toBeNull();
+    expect(result.current.selectedTerminalId).toBeNull();
+    expect(result.current.error).toBeNull();
+    expect(Object.keys(localStorage)).toEqual([]);
+  });
+
+  it("R1: selecting a workspace, terminal or console persists only the workspace id", async () => {
+    h.view = twoApps();
+    const { result } = renderHook(() => useLauncher());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(Object.keys(localStorage)).toEqual([]);
+
+    act(() => result.current.selectApp("a2"));
+    expect(localStorage.getItem("td.session.workspace")).toBe("a2");
+    expect(Object.keys(localStorage)).toEqual(["td.session.workspace"]);
+
+    act(() => result.current.selectTerminal("a1", "t1"));
+    expect(localStorage.getItem("td.session.workspace")).toBe("a1");
+
+    act(() => result.current.selectApp("a2"));
+    act(() => result.current.openConsoleTab("a2"));
+    expect(localStorage.getItem("td.session.workspace")).toBe("a2");
+    expect(Object.keys(localStorage)).toEqual(["td.session.workspace"]);
+  });
+
+  it("R1: storage refusing writes does not break switching workspace or selecting a tab", async () => {
+    h.view = twoApps();
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    try {
+      const { result } = renderHook(() => useLauncher());
+      await waitFor(() => expect(result.current.loaded).toBe(true));
+      act(() => result.current.selectApp("a2"));
+      expect(result.current.selectedAppId).toBe("a2");
+      act(() => result.current.selectTerminal("a2", "t3"));
+      expect(result.current.selectedTerminalId).toBe("t3");
+      expect(result.current.error).toBeNull();
+    } finally {
+      setItem.mockRestore();
+    }
   });
 });
 

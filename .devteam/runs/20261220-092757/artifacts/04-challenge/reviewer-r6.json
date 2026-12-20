@@ -1,0 +1,24 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 561,
+      "evidence": "The restore effect (src/App.tsx:561-593) re-implements the per-tab-kind selection dispatch already present in applySelectWorkspaceTab (src/App.tsx:1060-1088) and selectGitTabNow (src/App.tsx:1052-1058): console calls L.openConsoleTab; browser clears Git then calls browserSessions.selectBrowserTab; git clears Browser, clears editor selection, calls L.selectTerminal(id, \"\") then gitTabs.open; workspace-owned editor clears Git/Browser, selects terminal \"\", sets editorSelection and calls editor.select; terminal clears Git/Browser/editorSelection and calls L.selectTerminal. The design's reuses list explicitly named applySelectWorkspaceTab/selectGitTabNow for this path. The copy has already drifted (the restore editor branch additionally calls L.selectTerminal(workspace.id, \"\") and it omits touchTab).",
+      "description": "Restoring a workspace's remembered tab duplicates the existing workspace-tab selection transition logic inside src/App.tsx instead of reusing it, introducing code duplication and drift risk that USR-003 forbids; extract a shared selection-applying helper (or reuse applySelectWorkspaceTab/selectGitTabNow) so click and restore paths stay one implementation."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "sessionSelection.ts:154-155 returns 'editor' for a saved editor view solely on hasUnownedEditorTab (no apps.length check), sessionRestoreNeedsEditor (sessionSelection.ts:182) returns true for savedView === 'editor' regardless of apps, and App.tsx:527-534/553-558 awaits editor.ready then sets the editor view even when apps is empty (hasUnownedEditorTab uses ownership.unowned). Unit test sessionSelection.test.ts:131-133 asserts apps: [] + editor -> 'editor'; App.session.test.tsx:275-295 restores editor view with no workspaces and no Home flash; targeted run passed 49/49."
+    },
+    {
+      "id": "REV-3",
+      "status": "fixed",
+      "evidence": "App.tsx restore path now delegates all saved-view/workspace/tab validation to the new module: resolveWorkspaceId (523), sessionRestoreNeedsEditor (527), resolveSessionView (553), resolveWorkspaceTab (563); no inline saved-view or app-id validation remains in App.tsx (only sessionSelection.ts:141 checks saved workspace membership), and the new sessionRestoreNeedsEditor unit tests (sessionSelection.test.ts:173-193) pass."
+    }
+  ]
+}

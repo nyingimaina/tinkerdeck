@@ -1,0 +1,90 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "Right-clicking a tab will offer Refresh. Which tabs should show it, and what should happen on an editor tab with unsaved changes — for example, should Refresh be hidden until you save, or ask before throwing the changes away?",
+    "why": "It decides which tab menus change, whether unsaved editor edits can be lost, and what the tests must prove for each tab kind.",
+    "topic": "states",
+    "options": [
+      {
+        "label": "Only Browser, Git and editor tabs; hide Refresh while an editor file has unsaved edits",
+        "consequence": "Terminal and Console menus stay unchanged, and an editor's unsaved work can never be lost by a Refresh.",
+        "recommended": true
+      },
+      {
+        "label": "Only Browser, Git and editor tabs; ask before discarding unsaved editor edits",
+        "consequence": "Terminal and Console menus stay unchanged; editor tabs always show Refresh, with a confirmation when changes would be discarded.",
+        "recommended": false
+      },
+      {
+        "label": "Every tab kind; Terminal and Console only re-check their state, and hide Refresh on dirty editor files",
+        "consequence": "All tab menus gain Refresh; Terminal and Console get a state resync, and editor edits are protected by hiding the item until saved.",
+        "recommended": false
+      },
+      {
+        "label": "Every tab kind; Terminal and Console only re-check their state, and ask before discarding unsaved editor edits",
+        "consequence": "All tab menus gain Refresh; Terminal and Console get a state resync, and dirty editor tabs ask before reloading from disk.",
+        "recommended": false
+      }
+    ]
+  },
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "not-applicable",
+      "note": "Single local user; the app has no accounts, roles or sign-in."
+    },
+    {
+      "topic": "data",
+      "status": "assumed",
+      "note": "The window remembers the selected workspace, current view and selected tab per workspace across a reload or restart; only UI selection is stored, not tab contents. Per-tab Refresh re-reads the tab's existing source rather than storing new data."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "No sharing or ownership; only the local user's own window sees the selection and acts on its own tabs."
+    },
+    {
+      "topic": "validation",
+      "status": "not-applicable",
+      "note": "The user enters no data for this feature; invalid or stale saved selection is an app-state fallback covered under states."
+    },
+    {
+      "topic": "states",
+      "status": "open",
+      "note": "Selection restore on reload is settled; which tab kinds show Refresh and what happens on a dirty editor tab are being confirmed."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "No records are created; repeated refreshes or repeated per-tab Refresh actions simply re-read the same content."
+    },
+    {
+      "topic": "volume",
+      "status": "not-applicable",
+      "note": "One workspace, one view and one selected tab per workspace are remembered, and a per-tab Refresh acts on one tab; lists, search, sorting and paging do not apply."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "No records are created; when a remembered workspace or tab disappears the app falls back to a valid default."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "Only local UI selection identifiers are stored; no personal or sensitive data is collected by this feature."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "Restore never blocks startup and falls back safely when saved state is missing or invalid; a per-tab Refresh touches only that tab; the shared tab context menu stays keyboard accessible."
+    }
+  ],
+  "assumptions": [
+    "Selection memory is local to the machine and survives a window reload or app restart; no server-side or account-based state is added.",
+    "A per-tab Refresh re-reads only the right-clicked tab's own source and never changes other tabs or the selected workspace, view or tab.",
+    "Restoring selection does not block the window from appearing and never prevents a refresh from bringing in new data.",
+    "The Refresh menu item remains reachable by keyboard and screen reader through the existing shared tab context menu."
+  ]
+}

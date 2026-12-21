@@ -1,0 +1,20 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "src/App.tsx:1832-1835 now passes style={!zen && showBackgroundFab ? { paddingRight: FAB_CLEARANCE_PX } : undefined} to <main>, where showBackgroundFab comes from the background catalog (src/App.tsx:220) and FAB_CLEARANCE_PX = 68 is exported from src/features/terminals/BackgroundTerminalMenu.tsx:16. The FAB occupies only right:16px + width:44px = 60px from the right edge (src/features/terminals/BackgroundTerminalMenu.module.css:4-10, 19-23), and 54px at the <=480px media query (lines 194-198), so the 68px right gutter keeps terminal content and the ConsoleNav 'Hide console' button completely clear of the FAB. In zen the whole chrome div containing the FAB is hidden (src/App.tsx:2086), so the gutter is not needed there. Covered by src/App.placement.test.tsx:542-558 (asserts main paddingRight is FAB_CLEARANCE_PX with a FAB terminal and empty without one) and src/features/terminals/BackgroundTerminalMenu.test.tsx:300-316 (asserts right+width <= FAB_CLEARANCE_PX); ran both files plus the placement suites: 4 files, 34 tests passed."
+    },
+    {
+      "id": "REV-2",
+      "status": "open",
+      "evidence": "src/App.tsx:1120-1131 showRestoredTerminal still repeats the workspace-terminal selection transition inline (gitTabs.clear, browserSessions.clearBrowserTab, clearEditorSelection, L.showTerminalTab, L.selectTerminal, touchTab, L.touchWorkspace, setView) instead of reusing the existing shared applyWorkspaceTabSelection at src/App.tsx:576-608. The same duplication remains in createChooserTerminal (src/App.tsx:1403-1412) and the sidebar onSelectTerminal handler (src/App.tsx:1807-1817)."
+    },
+    {
+      "id": "REV-3",
+      "status": "open",
+      "evidence": "src/features/apps/SidebarWorkspaces.tsx:148-159 still renders a row for every saved terminal including Show in FAB ones, and src/App.tsx:1807-1817 still handles its click by calling L.showTerminalTab and L.selectTerminal without changing placement to Show In Tab; src/state/useLauncher.ts:165-174 rejects any chosen terminal whose placement is not 'tab', so the clicked FAB terminal is never selected and another tab-placed terminal (or nothing) is shown instead. The zen taskbar has the same gap: src/features/zen/zenGroups.ts:29-31 lists every up terminal without checking placement, and src/App.tsx:2070-2079 calls L.selectTerminal without restoring the FAB terminal."
+    }
+  ]
+}

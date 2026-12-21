@@ -8,5 +8,6 @@ pub mod editor;
 pub mod explorer;
 pub mod hakiri;
 pub mod notifications;
+pub mod placement;
 pub mod shell_integration;
 pub mod window_close;

@@ -13,6 +13,7 @@ import {
   formatEnv,
   rollup,
   stateLabel,
+  terminalPlacement,
   validateApp,
   type Config,
   type TermState,
@@ -94,6 +95,25 @@ describe("the executable flag (R11)", () => {
     expect(isExecutable({ id: "a", name: "t", cwd: ".", command: "", env: {} })).toBe(true);
     expect(isExecutable({ id: "a", name: "t", cwd: ".", command: "", env: {}, executable: true })).toBe(true);
     expect(isExecutable({ id: "a", name: "t", cwd: ".", command: "", env: {}, executable: false })).toBe(false);
+  });
+});
+
+describe("the terminal placement (R1, R4, A1)", () => {
+  it("R4/A1: a new terminal starts Show In Tab", () => {
+    expect(terminalPlacement(newTerminal())).toBe("tab");
+    expect(newTerminal().placement).toBe("tab");
+  });
+
+  it("R4/A1: only an explicit fab is Show in FAB; missing, null, non-string and unknown values load as Show In Tab", () => {
+    expect(terminalPlacement({ placement: "fab" })).toBe("fab");
+    expect(terminalPlacement({ placement: "tab" })).toBe("tab");
+    expect(terminalPlacement({ placement: undefined })).toBe("tab");
+    expect(terminalPlacement({ placement: null })).toBe("tab");
+    expect(terminalPlacement({ placement: 1 })).toBe("tab");
+    expect(terminalPlacement({ placement: true })).toBe("tab");
+    expect(terminalPlacement({ placement: ["fab"] })).toBe("tab");
+    expect(terminalPlacement({ placement: "unexpected" })).toBe("tab");
+    expect(terminalPlacement(null)).toBe("tab");
   });
 });
 

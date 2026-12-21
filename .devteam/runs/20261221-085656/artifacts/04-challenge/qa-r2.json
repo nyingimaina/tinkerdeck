@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/App.placement.test.tsx",
+      "line": 170,
+      "evidence": "The edit-view Show in FAB tests (src/App.placement.test.tsx:170-212, 214-233, 296-328) assert the saved placement, tab/strip removal and host visibility, but never assert that the moved terminal appears in the FAB menu or the current workspace's footer background-terminal menu. Both menus are only asserted after Move to FAB from the tab menu (line 344) or a FAB-menu restore (line 465).",
+      "description": "R1 acceptance 1's menu-listing half is not directly asserted on the configure/edit-view save path. The shared catalog and Move to FAB tests cover the same mechanism, so this is proof depth rather than a missing test; adding one menu check to the R4/R1 edit-save test would close it."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "line": 292,
+      "evidence": "The tall-menu edge case is proven only by static CSS regex assertions (overflow-y: auto, max-height: min(...available-height)) on BackgroundTerminalMenu.module.css; every rendered menu in the suite has at most two entries (lines 237-255, 158-235).",
+      "description": "R3's edge case of a menu taller than the window is covered by CSS checks, but no test renders a large number of FAB terminals and asserts each entry is present and reachable. The CSS assertion would catch removal of scrolling, so existing proof is proportionate; a many-entry render test would exercise the scale case directly."
+    }
+  ],
+  "verifications": []
+}

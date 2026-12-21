@@ -1,0 +1,174 @@
+{
+  "summary": "This is revision 1 of 4 of a larger feature (R1 to R5). A single local user of Tinkerdeck can place each saved terminal either on the tab strip (Show In Tab) or in the background (Show in FAB), remembered permanently per terminal. Placement can be chosen while configuring or editing a terminal, from a terminal tab\u0027s right-click menu (Move to FAB), or by closing a terminal tab with its X or a Close action, which sends the terminal to the background without stopping its shell. A polished floating action button (FAB) lists background terminals, and a workspace footer link lists the current workspace\u0027s background terminals with semantic status icons; choosing one restores its tab, selects it and shows its output intact. Separately, programs can opt in to a typed, non-blocking side-pane form for line-based stdin prompts by printing an escape sequence on stdout; submitting sends the answer plus one newline to stdin. Console shells remain session-only, and heuristic guessing for programs that do not opt in is out of scope.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Window and core: A user can move an open terminal to the FAB (background) instead of the tab strip, either by choosing Show in FAB while configuring or editing the terminal or by choosing Move to FAB from the right-click menu of a terminal tab shown in the tab strip. The terminal\u0027s tab is removed from the tab strip and the terminal is listed in the FAB menu and in the current workspace\u0027s footer background-terminal menu, while its shell keeps running with its output and scrollback intact. The placement change is saved in the existing workspace configuration; no new file location or permission is needed.",
+      "acceptance": [
+        "Choosing Show in FAB in the terminal\u0027s configure/edit view removes its tab from the tab strip and adds it as an entry in the FAB menu and in the current workspace\u0027s footer background-terminal menu.",
+        "Choosing Move to FAB from the right-click menu of a shown-in-tab terminal tab removes its tab from the tab strip and adds it as an entry in the FAB menu.",
+        "The terminal moved to the FAB keeps its running shell and its output and scrollback, with no restart.",
+        "The placement change is saved so the terminal remains in the FAB after reload or restart as described in R6."
+      ],
+      "rationale": "Terminals nobody reads regularly still need to stay alive and reachable, but should not take tab space; placement records which terminals belong on the tab and which in the FAB.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Moving the currently selected terminal to the FAB leaves another tab-placed or Console/editor tab selected, or selects nothing if no other tab exists; the FAB terminal is never selected.",
+        "Choosing Move to FAB or Show in FAB for a terminal already placed in the FAB changes nothing and adds no duplicate entry.",
+        "A background terminal that keeps writing output remains running and stays listed in the FAB menu and footer background-terminal menu.",
+        "A stopped or never-started terminal moved to the FAB is listed in both menus and is not started by the move."
+      ],
+      "pitfalls": [
+        "Moving a terminal to the FAB must not stop, restart or kill its shell or discard its output and scrollback.",
+        "It must not leave a stale tab in the tab strip or list the terminal twice in the FAB and footer menus."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "terminal placement",
+          "attribute": "allowed values",
+          "op": "one-of",
+          "value": "tab or fab",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Window and core: Opening the FAB shows a shortcut menu listing the FAB/background terminals across all workspaces, labelled by workspace when more than one workspace has FAB terminals. Choosing one changes that terminal\u0027s placement to Show In Tab and saves it, adds its tab to the tab strip, selects it, and shows the terminal in the main area with its running shell, output and scrollback intact; if the terminal belongs to another workspace, the app switches to that workspace before restoring it. Choosing Show In Tab for a FAB terminal in its configure/edit view has the same effect within its workspace.",
+      "acceptance": [
+        "Activating the FAB opens a menu showing each FAB terminal as an entry with its terminal name, and with its workspace name when terminals from more than one workspace are listed.",
+        "Choosing a FAB terminal in the FAB menu changes its placement to Show In Tab, adds its tab to the tab strip, selects it and shows it in the main area.",
+        "Choosing a FAB terminal belonging to another workspace switches to that workspace, adds its tab there, selects it and shows it in the main area.",
+        "Changing a FAB terminal to Show In Tab in its configure/edit view adds its tab to the tab strip, selects it, shows it in the main area and saves Show In Tab."
+      ],
+      "rationale": "FAB terminals must stay quick to reach and easy to bring back, otherwise putting a terminal in the FAB would hide it; one restore behavior everywhere keeps it predictable.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Choosing the same FAB terminal twice quickly restores it once and creates only one tab.",
+        "Returning one FAB terminal to the tab strip leaves the remaining FAB terminals listed in the FAB menu and footer menu.",
+        "A FAB terminal that produced output while in the background shows that output and its earlier scrollback when restored."
+      ],
+      "pitfalls": [
+        "Restoring must not reset or restart the shell, clear its output or lose scrollback.",
+        "A restored terminal must not remain listed in the FAB menu or the footer background-terminal menu.",
+        "There must be no main-area state showing a terminal without its tab."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "terminal placement",
+          "attribute": "value after restoring a FAB terminal",
+          "op": "equals",
+          "value": "tab",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Window: The FAB and its opened shortcut menu are presented as a polished, professional floating control consistent with the rest of the application\u0027s visual design, readable in every built-in and custom theme and at narrow window widths.",
+      "acceptance": [
+        "The FAB is a floating action button over the app content that uses the application\u0027s theme colours and typography, and its opened menu looks consistent with the app\u0027s other menus.",
+        "The FAB and its open menu remain legible and usable at a narrow window width and with any built-in or custom theme.",
+        "The open menu closes on Escape or a click outside it and returns keyboard focus to the FAB."
+      ],
+      "rationale": "The developer asked for a beautiful, professional FAB so the shortcut surface feels like a first-class part of the tool rather than a workaround.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "When the menu lists enough entries to be taller than the window, it scrolls and every entry remains reachable.",
+        "With a very long terminal name, the entry stays readable without widening the menu beyond the window."
+      ],
+      "pitfalls": [
+        "The FAB must not cover or block tab-strip controls or the terminal content needed for normal work.",
+        "The FAB must not steal keyboard focus from a terminal while the user is typing."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-002",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R4",
+      "text": "Window and core: While configuring or editing a terminal, that terminal\u0027s row offers exactly two choices, Show In Tab and Show in FAB, that set its placement. Saving applies the chosen placement (Show in FAB moves it to the FAB as in R1; Show In Tab shows it in the tab strip and, if it was in the FAB, restores it as in R2), preserves the terminal\u0027s other saved settings and every other terminal\u0027s placement, and saves through the existing workspace configuration. A saved terminal with no recorded placement loads as Show In Tab.",
+      "acceptance": [
+        "The terminal configure/edit view offers Show In Tab and Show in FAB for each terminal.",
+        "Saving a terminal set to Show in FAB moves it to the FAB; saving it set to Show In Tab leaves or puts it in the tab strip.",
+        "A workspace saved before this feature, whose terminals have no placement, shows all its terminals in the tab strip.",
+        "Editing a terminal\u0027s name, command or other setting without touching placement keeps its current placement and all other terminal settings."
+      ],
+      "rationale": "Placement is part of setting up a terminal rather than an afterthought, and older saved terminals must keep working as tabs.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Re-saving a terminal\u0027s settings without changing placement leaves its placement unchanged.",
+        "Changing placement on one terminal in a multi-terminal save does not change any other terminal\u0027s placement.",
+        "A terminal with an unrecognized saved placement value loads as Show In Tab."
+      ],
+      "pitfalls": [
+        "Saving a terminal must not discard or reset its other saved fields or another terminal\u0027s placement.",
+        "A failed save must not leave the editor and the saved workspace disagreeing about placement."
+      ],
+      "rules": [
+        "USR-001",
+        "USR-003",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "terminal placement",
+          "attribute": "default when missing",
+          "op": "equals",
+          "value": "tab",
+          "unit": "",
+          "scope": "saved terminal"
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Window and core: Right-clicking a terminal tab shown in the tab strip offers a Move to FAB action in that tab\u0027s context menu; choosing it sets that terminal\u0027s placement to Show in FAB and saves the workspace, so the terminal moves to the FAB as in R1.",
+      "acceptance": [
+        "The right-click menu of a terminal tab shown in the tab strip includes Move to FAB.",
+        "Choosing Move to FAB removes that terminal\u0027s tab and adds the terminal to the FAB menu and footer background-terminal menu with its shell still running.",
+        "The context menus of Console, editor, browser and Git tabs do not include Move to FAB."
+      ],
+      "rationale": "A quick way to move an already open terminal out of the tab strip avoids opening its settings just to free a tab.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A terminal already placed in the FAB has no tab, so no tab menu offers Move to FAB for it.",
+        "The other items in a terminal tab\u0027s right-click menu (Start, Stop, Restart, Copy tab name and Close items) keep working alongside Move to FAB."
+      ],
+      "pitfalls": [
+        "Move to FAB must not close or stop the terminal; it only changes where the terminal is shown.",
+        "It must not appear on non-terminal tabs or change their menus."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

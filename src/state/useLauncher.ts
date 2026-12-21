@@ -9,6 +9,7 @@ import {
 import {
   canStop,
   isUp,
+  terminalPlacement,
   type AppDef,
   type Config,
   type ConfigStatus,
@@ -161,9 +162,16 @@ export function useLauncher(): Launcher {
     const chosen = selectedByApp[selectedApp.id];
     const hidden = new Set(hiddenTerminalIds[selectedApp.id] ?? []);
     const isConsoleInstance = !!chosen && (consoles[selectedApp.id] ?? []).some((c) => c.id === chosen);
-    const isVisibleTerminal = !!chosen && selectedApp.terminals.some((t) => t.id === chosen && !hidden.has(t.id));
+    const isVisibleTerminal =
+      !!chosen &&
+      selectedApp.terminals.some(
+        (t) => t.id === chosen && !hidden.has(t.id) && terminalPlacement(t) === "tab",
+      );
     if (chosen && ((isConsoleInstance && !consoleRemoved[selectedApp.id]) || isVisibleTerminal)) return chosen;
-    return selectedApp.terminals.find((t) => !hidden.has(t.id))?.id ?? null;
+    return (
+      selectedApp.terminals.find((t) => !hidden.has(t.id) && terminalPlacement(t) === "tab")?.id ??
+      null
+    );
   }, [selectedApp, selectedByApp, consoles, hiddenTerminalIds, consoleRemoved]);
 
   /** Select (creating the first if needed) the active console of an app; returns its id. */

@@ -1,0 +1,210 @@
+/* The FAB floats over the lower-right of the app content, clear of the tab strip and the footer
+   status bar, and uses only the app's theme tokens so every built-in and custom theme stays
+   readable (R3, USR-006). */
+.fabAnchor {
+  position: fixed;
+  right: 16px;
+  bottom: 38px;
+  z-index: 40;
+  display: inline-flex;
+  line-height: 0;
+}
+
+.fabIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fabAnchor .fabButton {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background-color: var(--panel-2, var(--panel));
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-family: var(--font-ui);
+  transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+
+.fabAnchor .fabButton:hover:not(:disabled) {
+  background-color: var(--hover, var(--panel-2, var(--panel)));
+  border-color: var(--accent, var(--border));
+  box-shadow: var(--shadow);
+  transform: translateY(-1px);
+}
+
+.fabAnchor .fabButton:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+}
+
+.fabAnchor .fabButton:focus-visible {
+  outline: 2px solid var(--accent, #4c8dff);
+  outline-offset: 2px;
+  box-shadow: var(--shadow);
+}
+
+.footerAnchor {
+  flex: 0 0 auto;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.footerAnchor .footerButton {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  min-height: 20px;
+  max-width: min(180px, 28vw);
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background-color: var(--panel-2, var(--panel));
+  color: var(--text, inherit);
+  box-shadow: none;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.footerAnchor .footerButton:hover:not(:disabled) {
+  background-color: var(--hover, var(--panel-2, var(--panel)));
+  box-shadow: none;
+  transform: none;
+}
+
+.footerAnchor .footerButton:active:not(:disabled) {
+  transform: none;
+}
+
+.footerAnchor .footerButton:focus-visible {
+  outline: 2px solid var(--accent, #4c8dff);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+.footerLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu {
+  z-index: 50;
+  box-sizing: border-box;
+  min-width: min(220px, calc(100vw - 16px));
+  max-width: min(340px, calc(100vw - 16px));
+  max-height: min(360px, var(--radix-dropdown-menu-content-available-height, calc(100vh - 16px)));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+}
+
+.menu[data-state="open"] {
+  animation: backgroundMenuIn 120ms ease-out;
+}
+
+@keyframes backgroundMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.groupLabel {
+  padding: 6px 8px 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  outline: none;
+  cursor: pointer;
+  user-select: none;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 30px;
+}
+
+.item[data-highlighted],
+.item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.item[data-disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dot {
+  flex: 0 0 auto;
+}
+
+.itemName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+@media (max-width: 480px) {
+  .fabAnchor {
+    right: 10px;
+    bottom: 34px;
+  }
+  .footerAnchor .footerButton {
+    max-width: 34vw;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fabAnchor .fabButton,
+  .menu[data-state="open"] {
+    animation: none;
+    transition: none;
+  }
+}

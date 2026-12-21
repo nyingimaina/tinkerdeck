@@ -1,0 +1,167 @@
+// The shared background-terminal menu for both the floating action button (all workspaces) and
+// the workspace footer link (current workspace) (R1, R2, R3, R5, A2). Both mounts derive their
+// entries from the one saved-placement catalog, open the app's Radix dropdown menu pattern with
+// ZestButton triggers, and restore through the caller's one handler.
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import ZestButton from "jattac.libs.web.zest-button";
+import { Fragment, useMemo, useRef, useState } from "react";
+import { stateLabel, type TermState } from "../../state/model";
+import { backgroundCatalog, type BackgroundWorkspaceSource } from "./placement";
+import { StatusDot } from "./StatusDot";
+import styles from "./BackgroundTerminalMenu.module.css";
+
+export type BackgroundTerminalMenuVariant = "fab" | "footer";
+
+/** Right gutter the main content reserves while the FAB is shown (R3). */
+export const FAB_CLEARANCE_PX = 68;
+
+export interface BackgroundTerminalMenuProps {
+  /** Saved workspaces; entries come only from their saved Show in FAB placements (A2). */
+  apps: readonly BackgroundWorkspaceSource[];
+  /** Scopes the footer menu to one workspace; omitting it lists every workspace on the FAB. */
+  workspaceId?: string;
+  /** Live terminal state, shown as a semantic status icon on each entry (R3). */
+  stateOf: (terminalId: string) => TermState;
+  /** Restore a FAB terminal to Show In Tab in its workspace (R2). */
+  onRestore: (workspaceId: string, terminalId: string) => void;
+  variant?: BackgroundTerminalMenuVariant;
+}
+
+/**
+ * One floating action button or one footer link, shown only when its scope has at least one FAB
+ * terminal. Its menu mounts while open, scrolls within the window, truncates long names with the
+ * full name kept in the accessible label/title, closes on Escape or a click outside, and returns
+ * focus to its trigger. Nothing focuses the trigger on render, so typing in a terminal is never
+ * interrupted.
+ */
+export function BackgroundTerminalMenu({
+  apps,
+  workspaceId,
+  stateOf,
+  onRestore,
+  variant = "fab",
+}: BackgroundTerminalMenuProps) {
+  const scopedApps = useMemo(() => {
+    if (variant === "fab") return apps;
+    if (!workspaceId) return [];
+    return apps.filter((a) => a.id === workspaceId);
+  }, [apps, variant, workspaceId]);
+  const catalog = useMemo(() => backgroundCatalog(scopedApps), [scopedApps]);
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLSpanElement>(null);
+
+  const count = catalog.entries.length;
+  if (count === 0) return null;
+
+  const contextual = catalog.showWorkspaceLabels;
+  const triggerLabel =
+    variant === "fab"
+      ? `Background terminals (${count})`
+      : `Background (${count}) in this workspace`;
+  const triggerTitle =
+    variant === "fab"
+      ? `Background terminals (${count})`
+      : `Background terminal shells in this workspace (${count})`;
+
+  const focusTrigger = () => {
+    anchor.current?.querySelector<HTMLButtonElement>("button")?.focus();
+  };
+
+  return (
+    <DropdownMenu.Root open={open} onOpenChange={setOpen}>
+      <DropdownMenu.Trigger asChild>
+        <span
+          ref={anchor}
+          className={variant === "fab" ? styles.fabAnchor : styles.footerAnchor}
+        >
+          <ZestButton
+            type="button"
+            className={variant === "fab" ? styles.fabButton : styles.footerButton}
+            aria-label={triggerLabel}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            title={triggerTitle}
+            zest={
+              variant === "fab"
+                ? { buttonStyle: "solid", visualOptions: { size: "md" } }
+                : { buttonStyle: "text", visualOptions: { size: "sm" } }
+            }
+          >
+            {variant === "fab" ? (
+              <span className={styles.fabIcon} aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="20"
+                  height="20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  focusable="false"
+                >
+                  <rect x="3" y="4" width="18" height="16" rx="3" />
+                  <path d="M7 9l3 3-3 3" />
+                  <path d="M12.5 15H17" />
+                </svg>
+              </span>
+            ) : (
+              <span className={styles.footerLabel}>
+                Background ({count})
+              </span>
+            )}
+          </ZestButton>
+        </span>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className={styles.menu}
+          aria-label="Background terminals"
+          aria-labelledby={undefined}
+          side="top"
+          align={variant === "fab" ? "end" : "start"}
+          sideOffset={6}
+          collisionPadding={8}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            focusTrigger();
+          }}
+        >
+          {catalog.groups.map((group, index) => (
+            <Fragment key={group.workspaceId}>
+              {contextual && index > 0 && <DropdownMenu.Separator className={styles.separator} />}
+              <DropdownMenu.Group className={styles.group} aria-label={group.workspaceName}>
+                {contextual && (
+                  <DropdownMenu.Label className={styles.groupLabel} title={group.workspaceName}>
+                    {group.workspaceName}
+                  </DropdownMenu.Label>
+                )}
+                {group.terminals.map((entry) => {
+                  const state = stateOf(entry.terminalId);
+                  return (
+                    <DropdownMenu.Item
+                      key={entry.terminalId}
+                      className={styles.item}
+                      aria-label={
+                        contextual
+                          ? `${entry.terminalName} — ${entry.workspaceName}`
+                          : entry.terminalName
+                      }
+                      title={`${entry.terminalName}${
+                        contextual ? ` (${entry.workspaceName})` : ""
+                      } — ${stateLabel(state)}`}
+                      onSelect={() => onRestore(entry.workspaceId, entry.terminalId)}
+                    >
+                      <StatusDot state={state} className={styles.dot} />
+                      <span className={styles.itemName}>{entry.terminalName}</span>
+                    </DropdownMenu.Item>
+                  );
+                })}
+              </DropdownMenu.Group>
+            </Fragment>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}

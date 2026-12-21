@@ -1,6 +1,7 @@
 import ZestTabs from "jattac.libs.web.zest-tabs";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import type { AppDef, TermState } from "../../state/model";
+import { terminalPlacement } from "../../state/model";
 import { BROWSER_TAB_LABEL } from "../browser/browserTab";
 import { GIT_TAB_LABEL } from "../git/gitTab";
 import { StatusDot } from "./StatusDot";
@@ -81,7 +82,7 @@ export function TabStrip({
   const hidden = new Set(hiddenTerminalIds);
   const items = [
     ...workspace.terminals
-      .filter((t) => !hidden.has(t.id))
+      .filter((t) => !hidden.has(t.id) && terminalPlacement(t) === "tab")
       .map((t) => ({
         value: t.id,
         label: (

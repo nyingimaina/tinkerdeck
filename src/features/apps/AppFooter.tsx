@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import styles from "./AppFooter.module.css";
 
 interface Props {
@@ -10,6 +11,8 @@ interface Props {
   branch?: string | null;
   /** Opens or selects the current workspace's Git tab from the branch control (R4). */
   onOpenGit?: () => void;
+  /** The current workspace's background-terminal menu, shown beside the branch control (R1, R5, A2). */
+  backgroundMenu?: ReactNode;
 }
 
 /**
@@ -17,7 +20,7 @@ interface Props {
  * that shares its state and handler with Ctrl+B so the two stay in step (R6). Hiding
  * optional parts never hides the footer.
  */
-export function AppFooter({ version, sidebarCollapsed = false, onToggleSidebar, branch, onOpenGit }: Props) {
+export function AppFooter({ version, sidebarCollapsed = false, onToggleSidebar, branch, onOpenGit, backgroundMenu }: Props) {
   return (
     <footer className={styles.footer} role="contentinfo" aria-label="Status">
       <span className={styles.name}>Tinkerdeck</span>
@@ -49,6 +52,7 @@ export function AppFooter({ version, sidebarCollapsed = false, onToggleSidebar, 
           <span className={styles.branchName}>{branch}</span>
         </button>
       )}
+      {backgroundMenu}
       <span className={styles.spacer} />
       <span className={styles.version} title="Tinkerdeck version">
         {version ? `v${version}` : "version unknown"}

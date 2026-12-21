@@ -1,0 +1,21 @@
+{
+  "summary": "The plan is internally coherent on placement behaviour, but it routes new UI through Radix instead of the mandated jattac menu/button components and edits several old-area files without the technical justification or characterization-first step the compatibility layer requires.",
+  "conflicts": [
+    {
+      "requirement": "R1",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "The design's scope and impact.touches include old-area files (src/state/model.ts, src/state/useLauncher.ts, src/App.tsx, src-tauri/src/model.rs) and it never states why R1-R5 cannot be met by new code in features/terminals plus an adapter, nor that characterization tests freeze those old behaviours first. The whole point of adding the controller and pure placement module in the new place is undermined by also planning in-place edits to old state/root files with no justification.",
+      "evidence": "Compatibility layer: \"Old areas stay as they are. New code goes in the new places below and reaches old code only through adapters.\" and \"Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour (characterization tests).\" Design scope includes \"src/state/model.ts\", \"src/state/useLauncher.ts\", \"src/App.tsx\", \"src/state/model.test.ts\", \"src-tauri/src/model.rs\"; impact.touches includes \"src/state/model.ts\", \"src/state/useLauncher.ts\", \"src/App.tsx\", \"src-tauri/src/model.rs\"; the design states no technical reason (no compatibility rationale, no characterization-test step) anywhere: its summary only says \"Revision 1 (R1-R5) adds one optional per-terminal value, placement: 'tab' | 'fab', to the existing saved TerminalDef in TypeScript and Rust\" and the added test list has only new placement tests, not tests that freeze old behaviour first."
+    },
+    {
+      "requirement": "R3",
+      "against": "USR-001",
+      "kind": "rule",
+      "owner": "design",
+      "why": "USR-001 requires the jattac frontend components (including zest-button, overflow-menu and zest-sidekick-menu) in preference to any other components or native elements that perform the same function. The design explicitly builds the new FAB button and its shortcut menu and the footer background-terminal menu on Radix DropdownMenu and plans no new dependency, so the new menus bypass the mandated components.",
+      "evidence": "USR-001: \"For the frontend use the following npm i jattac.libs.web.zest-responsive-layout, ... npm i jattac.libs.web.zest-sidekick-menu, npm i jattac.libs.web.zest-button, npm i jattac.libs.web.overflow-menu, ... in preference of any other components or native ui elements that may perform the same function\". Design: \"No new command, file, permission, dependency or CSP change is needed.\" and \"A new shared BackgroundTerminalMenu uses the already-installed Radix DropdownMenu for both the fixed, themed FAB (all workspaces, grouped and workspace-labelled when more than one workspace has FAB terminals) and the current workspace's footer link/menu required by R1/R5\"."
+    }
+  ]
+}

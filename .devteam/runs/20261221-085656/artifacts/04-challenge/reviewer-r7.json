@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-3",
+      "status": "fixed",
+      "evidence": "Sidebar and zen taskbar terminal selection now route through showWorkspaceTerminal (src/App.tsx:1818 sidebar, src/App.tsx:2070 zen), which checks the target's saved placement (src/App.tsx:1140-1151): for a Show in FAB terminal it calls placement.restoreToTab (src/App.tsx:1145), which saves Show In Tab through L.saveWorkspaces and clears the hidden mark before running the callback (src/features/terminals/useTerminalPlacement.ts:95-109), and only then shows/selects the terminal via showWorkspaceTerminalNow -> applyWorkspaceTabSelection -> L.showTerminalTab + L.selectTerminal (src/App.tsx:1126-1132, 606-609). Both new tests in src/App.placement.test.tsx:562-616 verify a FAB terminal clicked from the sidebar and from the zen taskbar is saved as placement 'tab', its tab is rendered and selected, its shell host is visible, and no stop/restart/start call is made; all 105 placement-related tests and tsc --noEmit pass."
+    }
+  ]
+}

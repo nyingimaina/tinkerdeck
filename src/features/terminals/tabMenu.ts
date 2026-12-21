@@ -31,6 +31,8 @@ export interface TabMenuActions {
   startTerminal: (id: string) => void;
   stopTerminal: (id: string) => void;
   restartTerminal: (id: string) => void;
+  /** Move the right-clicked terminal tab to the FAB (R1, R5). */
+  moveToFab: (id: string) => void;
   newConsole: () => void;
   saveEditor: (id: string) => void;
   saveAsEditor: (id: string) => void;
@@ -150,6 +152,17 @@ const TERMINAL_ITEMS: readonly TabMenuItemDefinition[] = [
   },
 ];
 
+/**
+ * Move to FAB belongs only to a terminal tab shown in the strip (R5): the terminal surface's own
+ * session menu still uses TERMINAL_ITEMS alone, and no other tab kind gets this item.
+ */
+const MOVE_TO_FAB_ITEM: TabMenuItemDefinition = {
+  id: "moveToFab",
+  label: "Move to FAB",
+  separator: true,
+  onSelect: (target, ctx) => ctx.actions.moveToFab(target.id),
+};
+
 /** The terminal surface's own session actions, without the tab strip's shared items (R2). */
 export interface TerminalSessionActions {
   start?: () => void;
@@ -169,6 +182,7 @@ const NOOP_TAB_ACTIONS: TabMenuActions = {
   startTerminal: () => {},
   stopTerminal: () => {},
   restartTerminal: () => {},
+  moveToFab: () => {},
   newConsole: () => {},
   saveEditor: () => {},
   saveAsEditor: () => {},
@@ -298,7 +312,7 @@ const EDITOR_ITEMS: readonly TabMenuItemDefinition[] = [
 ];
 
 const KIND_DEFINITIONS: Record<string, TabKindDefinition> = {
-  terminal: { items: TERMINAL_ITEMS },
+  terminal: { items: [...TERMINAL_ITEMS, MOVE_TO_FAB_ITEM] },
   console: {
     items: CONSOLE_ITEMS,
     overrides: {

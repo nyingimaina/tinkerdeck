@@ -1,0 +1,173 @@
+{
+  "summary": "Revision 1 (R1-R5) adds one optional saved value, placement: 'tab' | 'fab', to TerminalDef, with missing, null, non-string or unknown values decoding as 'tab' so older workspace files open unchanged and the existing corrupt-config protection is never bypassed. Compatibility rationale for the old-area edits (compat.md): R1/R4 cannot be met by new code in features/terminals plus an adapter alone, because the existing workspace-configuration shape is owned by the old Rust serde struct TerminalDef in src-tauri/src/model.rs and mirrored by the old TypeScript TerminalDef in src/state/model.ts, with no extension point for an extra serialized field, and R1 explicitly forbids a new file location; likewise old src/state/useLauncher.ts owns the loaded config, opened terminals, saveWorkspaces and selected-terminal fallback, and old src/App.tsx owns tab-strip/main-area selection and edit saving, so those two old files need thin additive wiring. All placement rules, catalog building and save/restore orchestration stay in new src/features/terminals code; old files are edited in their own style, never restructured or reformatted. Per compat.md and USR-004, characterization tests freeze the old behaviour first and pass before any old file is touched: src/state/model.characterization.test.ts, src/state/useLauncher.placement.characterization.test.tsx, src/App.placement.characterization.test.tsx and src-tauri/tests/terminal_placement_characterization.rs pin current TerminalDef defaults/validation, launcher load/selection/save-failure behaviour, App tab-strip/footer selection, and legacy Rust serde; the existing useLauncher.characterization.test.tsx stays green. Placement-aware tab eligibility is derived from terminalPlacement(t) (not a second hidden list) and the existing session-only hiddenTerminalIds list remains only for unchanged X/Close and Console behaviour in this revision. A pure placement module (src/features/terminals/placement.ts) builds immutable app updates and the grouped background-terminal catalog; a controller (useTerminalPlacement) sends every move/restore through the existing saveWorkspaces path with the complete workspace list (so the core keeps every running shell), serializes rapid actions, makes repeated actions idempotent, and changes navigation/selection only after a successful save, so a failed save shows the existing error and leaves both placement and selection untouched. Moving a terminal to FAB saves placement 'fab', clears any session hidden id, removes its tab from the strip (App/TabStrip filter on placement), advances selection with the existing selectionAfterClose rule when it was selected (never selecting a FAB terminal), and leaves its TerminalHost mounted and running with output intact. Restoring saves placement 'tab', clears hidden state, switches workspace through the existing runSwitch path when necessary, selects the terminal and shows its tab, main-area host, running shell and existing output. EditPane gets a labelled two-option Show In Tab / Show in FAB selector per terminal row, carries the normalized placement through draft so all other fields and other terminals' placements survive, and its save routes placement transitions through the same controller (moved-to-FAB terminals leave the strip; restored terminals are selected and shown). The tab menu registry adds Move to FAB only to the terminal tab kind, not the terminal surface menu or other tab kinds. USR-001: the FAB trigger and footer background-terminal trigger use the already-installed mandated jattac.libs.web.zest-button (ZestButton), not native buttons. The mandated menu packages were checked in their published tarballs: jattac.libs.web.overflow-menu@0.0.35 declares ./dist/index.css in exports but the tarball omits that CSS file, so it cannot be imported as documented; this is already the project's recorded K3 decision in src/App.test.tsx:422-465 and docs/ui-tidy-up-plan.md section 15, which chooses the in-house Radix menu pattern as the fallback. jattac.libs.web.zest-sidekick-menu@2.1.0 is a side-rail navigation drawer (its own hamburger button, rail, search, favourites and first-run hint), not an anchored shortcut popup or inline footer trigger, and adopting it would restructure the app's navigation; it cannot serve R3's FAB/footer popup. The popup panels therefore reuse the already-installed Radix DropdownMenu pattern used by TabContextMenu/UtilitiesMenu/WorkspaceContextMenu, with ZestButton triggers; no new command, file, permission, dependency or CSP change is needed, and no poller is added because state comes from existing onTerminalState events. A shared BackgroundTerminalMenu renders both mounts from the same memoized catalog (the FAB lists FAB terminals across all workspaces, grouped and workspace-labelled when more than one workspace has FAB terminals; the footer link lists the current workspace's FAB terminals), is absent when its scope has no FAB terminals, is hidden with chrome in zen, uses theme CSS variables and typography for a polished professional look at narrow widths, keeps existing hit areas and scrolls bounded menus with long names truncated plus full accessible labels, and closes on Escape/outside with focus return through the existing menu pattern. Cost is one small optional config field written only on explicit placement changes and an O(total terminals) memo on configuration changes; menu content mounts only while open, with no polling or timers.",
+  "impact": {
+    "touches": [
+      "src/state/model.ts",
+      "src/state/useLauncher.ts",
+      "src/App.tsx",
+      "src/features/terminals/TabStrip.tsx",
+      "src/features/terminals/tabMenu.ts",
+      "src/features/apps/EditPane.tsx",
+      "src/features/apps/AppFooter.tsx",
+      "src-tauri/src/model.rs",
+      "src-tauri/src/features/mod.rs",
+      "existing model, launcher, App, tab-menu and terminal test files"
+    ],
+    "reuses": [
+      "src/state/model.ts TerminalDef and existing executable-default pattern",
+      "src/features/terminals/TabStrip.tsx hiddenTerminalIds filtering and mounted TerminalHost visibility behavior",
+      "src/state/useLauncher.ts saveWorkspaces and session hidden-tab selection",
+      "src/state/workspaceTabs.ts selectionAfterClose",
+      "src/App.tsx runSwitch/openConsole/workspace tab selection and selectWorkspaceTab path",
+      "src/features/terminals/tabMenu.ts terminal item registry",
+      "installed jattac.libs.web.zest-button for the FAB and footer triggers (USR-001)",
+      "existing Radix DropdownMenu menu pattern used by TabContextMenu/UtilitiesMenu/WorkspaceContextMenu, chosen by the recorded K3 overflow-menu fallback in src/App.test.tsx:422-465 and docs/ui-tidy-up-plan.md section 15",
+      "src/features/apps/AppFooter.tsx footer slot and existing CSS theme tokens",
+      "src-tauri/src/config.rs safe workspace save and corrupt-config protection",
+      "existing workspace tab/session selection and terminal host mounting behavior",
+      "existing characterization suites src/state/useLauncher.characterization.test.tsx and src-tauri/tests/terminal_executable.rs"
+    ],
+    "adds": [
+      "src/features/terminals/placement.ts",
+      "src/features/terminals/placement.test.ts",
+      "src/features/terminals/useTerminalPlacement.ts",
+      "src/features/terminals/useTerminalPlacement.test.tsx",
+      "src/features/terminals/BackgroundTerminalMenu.tsx",
+      "src/features/terminals/BackgroundTerminalMenu.module.css",
+      "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "src-tauri/src/features/placement.rs",
+      "src/state/model.characterization.test.ts",
+      "src/state/useLauncher.placement.characterization.test.tsx",
+      "src/App.placement.characterization.test.tsx",
+      "src-tauri/tests/terminal_placement_characterization.rs",
+      "src/state/useLauncher.placement.test.tsx",
+      "src/App.placement.test.tsx",
+      "src/features/apps/EditPane.placement.test.tsx",
+      "src/features/apps/AppFooter.background.test.tsx",
+      "src/features/terminals/TabStrip.placement.test.tsx",
+      "src-tauri/tests/terminal_placement.rs"
+    ]
+  },
+  "scope": [
+    "src/state/model.ts",
+    "src/state/model.test.ts",
+    "src/state/model.characterization.test.ts",
+    "src/state/useLauncher.ts",
+    "src/state/useLauncher.test.tsx",
+    "src/state/useLauncher.placement.test.tsx",
+    "src/state/useLauncher.placement.characterization.test.tsx",
+    "src/App.tsx",
+    "src/App.placement.test.tsx",
+    "src/App.placement.characterization.test.tsx",
+    "src/features/terminals/placement.ts",
+    "src/features/terminals/placement.test.ts",
+    "src/features/terminals/useTerminalPlacement.ts",
+    "src/features/terminals/useTerminalPlacement.test.tsx",
+    "src/features/terminals/BackgroundTerminalMenu.tsx",
+    "src/features/terminals/BackgroundTerminalMenu.module.css",
+    "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+    "src/features/terminals/tabMenu.ts",
+    "src/features/terminals/tabMenu.test.ts",
+    "src/features/terminals/TabStrip.tsx",
+    "src/features/terminals/TabStrip.test.tsx",
+    "src/features/terminals/TabStrip.placement.test.tsx",
+    "src/features/apps/EditPane.tsx",
+    "src/features/apps/EditPane.placement.test.tsx",
+    "src/features/apps/AppFooter.tsx",
+    "src/features/apps/AppFooter.test.tsx",
+    "src/features/apps/AppFooter.background.test.tsx",
+    "src-tauri/src/model.rs",
+    "src-tauri/src/features/mod.rs",
+    "src-tauri/src/features/placement.rs",
+    "src-tauri/tests/terminal_placement_characterization.rs",
+    "src-tauri/tests/terminal_placement.rs"
+  ],
+  "components": [
+    {
+      "name": "Shared terminal placement model",
+      "path": "src/state/model.ts",
+      "requirements": ["R1", "R4", "A1"]
+    },
+    {
+      "name": "Rust terminal placement serialization",
+      "path": "src-tauri/src/model.rs",
+      "requirements": ["R1", "R4", "A1"]
+    },
+    {
+      "name": "Rust placement normalization",
+      "path": "src-tauri/src/features/placement.rs",
+      "requirements": ["R1", "R4", "A1"]
+    },
+    {
+      "name": "Placement rules and background catalog",
+      "path": "src/features/terminals/placement.ts",
+      "requirements": ["R1", "R2", "R4", "R5", "A2"]
+    },
+    {
+      "name": "Placement save and restore controller",
+      "path": "src/features/terminals/useTerminalPlacement.ts",
+      "requirements": ["R1", "R2", "R4", "R5", "A1", "A2"]
+    },
+    {
+      "name": "Placement-aware launcher tab selection",
+      "path": "src/state/useLauncher.ts",
+      "requirements": ["R1", "R2", "R4"]
+    },
+    {
+      "name": "Workspace placement wiring",
+      "path": "src/App.tsx",
+      "requirements": ["R1", "R2", "R4", "R5", "A2"]
+    },
+    {
+      "name": "Terminal placement editor",
+      "path": "src/features/apps/EditPane.tsx",
+      "requirements": ["R1", "R4"]
+    },
+    {
+      "name": "Move to FAB terminal tab action",
+      "path": "src/features/terminals/tabMenu.ts",
+      "requirements": ["R1", "R5"]
+    },
+    {
+      "name": "Terminal tab strip placement filter",
+      "path": "src/features/terminals/TabStrip.tsx",
+      "requirements": ["R1", "R2", "R4"]
+    },
+    {
+      "name": "FAB and background-terminal menu",
+      "path": "src/features/terminals/BackgroundTerminalMenu.tsx",
+      "requirements": ["R1", "R2", "R3", "R5", "A2"]
+    },
+    {
+      "name": "Footer background-terminal menu slot",
+      "path": "src/features/apps/AppFooter.tsx",
+      "requirements": ["R1", "R5", "A2"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Legacy-safe placement decode and save",
+      "why": "Older or hand-edited workspace files must keep opening and must not be damaged when placement is added.",
+      "parent": "R4",
+      "kind": "enabling",
+      "touches": ["data"],
+      "acceptance": [
+        "A saved terminal with no placement, or with a null, non-string or unrecognized placement value, loads as Show In Tab without locking the config.",
+        "A placement save changes only the target terminal's placement and preserves every other terminal field and workspace through the existing config-safety path."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Single background-terminal catalog for FAB and footer menus",
+      "why": "The FAB menu and the current workspace's footer background-terminal menu must always list the same saved terminals with the same restore action, without a second hidden list.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["data", "ui"],
+      "acceptance": [
+        "Both menus derive their entries from saved Show in FAB placements, with the footer scoped to the current workspace and the FAB listing all workspaces.",
+        "After a move or restore, both menus update from the same state without duplicates or stale entries."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "showRestoredTerminal was removed; the restore path now reaches showWorkspaceTerminal via applyPlacementSave (src/App.tsx:1146), the chooser calls showWorkspaceTerminal (src/App.tsx:1404) and the sidebar onSelectTerminal calls showWorkspaceTerminal (src/App.tsx:1799). showWorkspaceTerminal (src/App.tsx:1126-1132) delegates to the existing applyWorkspaceTabSelection (src/App.tsx:576-611), whose terminal branch now also calls L.showTerminalTab before L.selectTerminal (src/App.tsx:606-609), so the duplicated multi-step transitions are gone."
+    },
+    {
+      "id": "REV-3",
+      "status": "open",
+      "evidence": "SidebarWorkspaces.tsx:148-154 still renders a row for every saved terminal including Show in FAB ones, and its click handler calls showWorkspaceTerminal (src/App.tsx:1799 -> 1126-1132), which only calls applyWorkspaceTabSelection -> L.showTerminalTab and L.selectTerminal (src/App.tsx:606-609) without changing placement to tab. useLauncher.ts:165-174 still rejects any chosen terminal whose placement is not 'tab', so clicking a FAB terminal in the sidebar still selects nothing or falls back to a different tab-placed terminal; it never shows the clicked terminal. The zen taskbar is unchanged: zenGroups.ts:29-31 lists every up terminal regardless of placement and App.tsx:2051-2061 calls L.selectTerminal for it, so selecting a FAB terminal there likewise never shows it."
+    }
+  ]
+}

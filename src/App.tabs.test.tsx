@@ -429,6 +429,7 @@ describe("tab context menus (R3, R4, A1, A3)", () => {
       "Start",
       "Stop",
       "Restart",
+      "Move to FAB",
     ]);
     expect(within(terminalMenu).getByRole("menuitem", { name: "Reopen Console" })).not.toHaveAttribute("aria-disabled", "true");
     expect(tabNode("t1")).toHaveAttribute("aria-selected", "true");

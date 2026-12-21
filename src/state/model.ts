@@ -9,6 +9,9 @@ export type TermState =
   | { kind: "exited"; code: number }
   | { kind: "failedToStart"; reason: string };
 
+/** Where a terminal is shown: on the tab strip, or in the background FAB (R1, R4). */
+export type TerminalPlacement = "tab" | "fab";
+
 export interface TerminalDef {
   id: string;
   name: string;
@@ -24,6 +27,11 @@ export interface TerminalDef {
    * config from before the setting loads every terminal as executable.
    */
   executable?: boolean;
+  /**
+   * Show In Tab or Show in FAB. Missing, null, non-string or unrecognized saved values load as
+   * Show In Tab, so older workspace files open unchanged (R4, A1).
+   */
+  placement?: TerminalPlacement;
   /** `up --wait` treats the terminal as ready once its output contains this text. */
   readyPattern?: string;
   /** ...or once this local (loopback) URL answers with anything below 500. */
@@ -111,6 +119,10 @@ export const isFailed = (s: TermState) =>
 /** Bulk start/stop skips only a terminal explicitly marked non-executable (R11). */
 export const isExecutable = (t: TerminalDef) => t.executable !== false;
 
+/** The saved placement of a terminal; missing, null, non-string or unknown values are Show In Tab (R4, A1). */
+export const terminalPlacement = (t: { placement?: unknown } | null | undefined): TerminalPlacement =>
+  t?.placement === "fab" ? "fab" : "tab";
+
 export function dotKind(s: TermState): DotKind {
   switch (s.kind) {
     case "running":
@@ -173,7 +185,15 @@ export function uuid(): string {
   });
 }
 
-export const newTerminal = (): TerminalDef => ({ id: uuid(), name: "", cwd: ".", command: "", env: {}, executable: true });
+export const newTerminal = (): TerminalDef => ({
+  id: uuid(),
+  name: "",
+  cwd: ".",
+  command: "",
+  env: {},
+  executable: true,
+  placement: "tab",
+});
 export const newApp = (): AppDef => ({ id: uuid(), name: "", root: "", terminals: [] });
 
 export const MAX_NAME = 40;

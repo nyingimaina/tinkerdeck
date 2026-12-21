@@ -1,0 +1,499 @@
+{
+  "summary": "Built slice 1 of 2 of revision 1 (R1-R5, A1, A2): added the optional placement field and tolerant legacy decode on both sides (src/state/model.ts and src-tauri/src/model.rs plus src-tauri/src/features/placement.rs; tab is omitted on save, missing/null/non-string/unknown loads as tab without locking the config), a pure placement rules and single background-catalog module (src/features/terminals/placement.ts), a serialized placement save/restore controller that saves the complete workspace list through saveWorkspaces and applies selection/navigation only after success (src/features/terminals/useTerminalPlacement.ts), placement-aware launcher selection (src/state/useLauncher.ts), workspace edit-save placement wiring and selection switching in src/App.tsx, and the Show In Tab / Show in FAB radio editor in src/features/apps/EditPane.tsx. Characterization tests for the old model, launcher, App and Rust serde were written first and stay green. Slice 2 components (BackgroundTerminalMenu, TabStrip placement filter, tabMenu Move to FAB, AppFooter slot and their wiring) were intentionally not built in this step. Ran npm run lint, npm run build, the placement vitest suites (all pass), cargo test for terminal_placement and terminal_placement_characterization, cargo test --lib model::tests, and cargo clippy --all-targets -D warnings; all passed. Full npm test was run once and only two pre-existing unrelated failures remain (App.version expects 3.5.0 while repo is 4.0.3; diagnostics timing test). Slice 2 plus the scope-extended update to src/App.tabs.test.tsx: Move to FAB in the terminal tab context menu (terminal tab kind only), TabStrip placement filtering, the shared BackgroundTerminalMenu FAB and footer menus (single catalog, workspace labels, status icons, Radix menu with ZestButton triggers, bounded scroll, long-name truncation, Escape/outside close and focus return), the AppFooter background-menu slot, and App wiring for move/restore through the placement controller and existing saveWorkspaces path. Updated the one-line terminal tab menu expectation in src/App.tabs.test.tsx to include Move to FAB. Verified npm run lint, npm run build, cargo fmt --check, cargo clippy --all-targets -D warnings, cargo placement tests (7 passed), all targeted placement/tab Vitest suites (146 passed), and the full npm test suite (2201 passed; only the pre-existing App.version 3.5.0 vs 4.0.3 mismatch remains, unrelated and out of scope).",
+  "tests": [
+    {
+      "name": "R4/A1: only an explicit fab is Show in FAB; missing, null, non-string and unknown values are Show In Tab",
+      "file": "src/state/model.test.ts",
+      "requirements": [
+        "R4",
+        "A1"
+      ]
+    },
+    {
+      "name": "R4/A1: a new terminal starts Show In Tab",
+      "file": "src/state/model.test.ts",
+      "requirements": [
+        "R4",
+        "A1"
+      ]
+    },
+    {
+      "name": "R4/A1: only an explicit fab is Show in FAB; missing, null, non-string and unknown values are Show In Tab",
+      "file": "src/features/terminals/placement.test.ts",
+      "requirements": [
+        "R4",
+        "A1"
+      ]
+    },
+    {
+      "name": "R4/A1: moving one terminal changes only its placement and preserves every other field and terminal",
+      "file": "src/features/terminals/placement.test.ts",
+      "requirements": [
+        "R4",
+        "A1"
+      ]
+    },
+    {
+      "name": "R1/R2: setting the placement a terminal already has, or targeting a missing terminal, changes nothing",
+      "file": "src/features/terminals/placement.test.ts",
+      "requirements": [
+        "R1",
+        "R2"
+      ]
+    },
+    {
+      "name": "R2/R4: restoring a FAB terminal saves Show In Tab and leaves the other FAB terminals alone",
+      "file": "src/features/terminals/placement.test.ts",
+      "requirements": [
+        "R2",
+        "R4"
+      ]
+    },
+    {
+      "name": "R4/A1: a saved terminal with no recorded placement counts as Show In Tab",
+      "file": "src/features/terminals/placement.test.ts",
+      "requirements": [
+        "R4",
+        "A1"
+      ]
+    },
+    {
+      "name": "R4: changing one terminal\u0027s placement reports only that terminal, not other fields or terminals",
+      "file": "src/features/terminals/placement.test.ts",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R2: restoring a FAB terminal reports the fab-to-tab transition",
+      "file": "src/features/terminals/placement.test.ts",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "A2/R1: the FAB menu lists FAB terminals across all workspaces, grouped and labelled when more than one has them",
+      "file": "src/features/terminals/placement.test.ts",
+      "requirements": [
+        "A2",
+        "R1"
+      ]
+    },
+    {
+      "name": "A2: a single workspace with FAB terminals needs no workspace labels",
+      "file": "src/features/terminals/placement.test.ts",
+      "requirements": [
+        "A2"
+      ]
+    },
+    {
+      "name": "A2: the footer reads the same catalog scoped to the current workspace",
+      "file": "src/features/terminals/placement.test.ts",
+      "requirements": [
+        "A2"
+      ]
+    },
+    {
+      "name": "A2/R1/R2: moving or restoring updates both menus from the same state without duplicates or stale entries",
+      "file": "src/features/terminals/placement.test.ts",
+      "requirements": [
+        "A2",
+        "R1",
+        "R2"
+      ]
+    },
+    {
+      "name": "R1/R2/A1: restoring a FAB terminal saves the complete list with only its placement changed",
+      "file": "src/features/terminals/useTerminalPlacement.test.tsx",
+      "requirements": [
+        "R1",
+        "R2",
+        "A1"
+      ]
+    },
+    {
+      "name": "R1: moving a terminal to the FAB clears its session hidden mark and never changes another terminal",
+      "file": "src/features/terminals/useTerminalPlacement.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: repeating a move or showing a terminal already in the FAB changes nothing and saves nothing",
+      "file": "src/features/terminals/useTerminalPlacement.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R2: choosing the same FAB terminal twice quickly restores it once and saves once",
+      "file": "src/features/terminals/useTerminalPlacement.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R1/R2/A1: rapid actions on different terminals are serialized and each save carries the previous change",
+      "file": "src/features/terminals/useTerminalPlacement.test.tsx",
+      "requirements": [
+        "R1",
+        "R2",
+        "A1"
+      ]
+    },
+    {
+      "name": "R1/R2/R4/A1: a failed save leaves placement, hidden marks, selection and navigation untouched",
+      "file": "src/features/terminals/useTerminalPlacement.test.tsx",
+      "requirements": [
+        "R1",
+        "R2",
+        "R4",
+        "A1"
+      ]
+    },
+    {
+      "name": "R4/A1: saving edited workspaces preserves other settings and places only the changed terminals",
+      "file": "src/features/terminals/useTerminalPlacement.test.tsx",
+      "requirements": [
+        "R4",
+        "A1"
+      ]
+    },
+    {
+      "name": "R4/A1: a failed edited-workspace save reports no placement change and keeps the editor\u0027s next state out",
+      "file": "src/features/terminals/useTerminalPlacement.test.tsx",
+      "requirements": [
+        "R4",
+        "A1"
+      ]
+    },
+    {
+      "name": "R4: saving an edit with no placement change still saves and reports no transitions",
+      "file": "src/features/terminals/useTerminalPlacement.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R1/R4: a saved terminal without placement is selected as Show In Tab",
+      "file": "src/state/useLauncher.placement.test.tsx",
+      "requirements": [
+        "R1",
+        "R4"
+      ]
+    },
+    {
+      "name": "R1/R4: an unrecognized saved placement value still loads as Show In Tab",
+      "file": "src/state/useLauncher.placement.test.tsx",
+      "requirements": [
+        "R1",
+        "R4"
+      ]
+    },
+    {
+      "name": "R1: the default selection skips FAB terminals and picks the first Show In Tab terminal",
+      "file": "src/state/useLauncher.placement.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1/R2: a workspace with only FAB terminals selects nothing",
+      "file": "src/state/useLauncher.placement.test.tsx",
+      "requirements": [
+        "R1",
+        "R2"
+      ]
+    },
+    {
+      "name": "R1: moving the selected terminal to the FAB leaves another Show In Tab terminal selected, never the FAB one",
+      "file": "src/state/useLauncher.placement.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R4: each terminal row offers exactly the two choices, Show In Tab and Show in FAB",
+      "file": "src/features/apps/EditPane.placement.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4/A1: a terminal without a saved placement shows Show In Tab; a FAB terminal shows Show in FAB",
+      "file": "src/features/apps/EditPane.placement.test.tsx",
+      "requirements": [
+        "R4",
+        "A1"
+      ]
+    },
+    {
+      "name": "R4/R1: choosing Show in FAB saves only that terminal\u0027s placement and keeps its fields and the other terminal\u0027s placement",
+      "file": "src/features/apps/EditPane.placement.test.tsx",
+      "requirements": [
+        "R4",
+        "R1"
+      ]
+    },
+    {
+      "name": "R4/R2: choosing Show In Tab for a FAB terminal saves Show In Tab",
+      "file": "src/features/apps/EditPane.placement.test.tsx",
+      "requirements": [
+        "R4",
+        "R2"
+      ]
+    },
+    {
+      "name": "R4: re-saving a terminal\u0027s settings without changing placement keeps its placement and the other terminal\u0027s",
+      "file": "src/features/apps/EditPane.placement.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4/R1: saving Show in FAB moves the selected terminal off selection, keeps its shell host and leaves other placements alone",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R4",
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: moving a non-selected terminal to the FAB leaves the current terminal selected",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R2/R4: saving Show In Tab for a FAB terminal in another workspace switches there, selects it and shows it in the main area",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R2",
+        "R4"
+      ]
+    },
+    {
+      "name": "R4/A1: re-saving a terminal\u0027s other settings keeps its FAB placement and every other terminal\u0027s fields",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R4",
+        "A1"
+      ]
+    },
+    {
+      "name": "R4/R1: a failed save shows the error, leaves the editor open and selection unchanged, and a retry succeeds",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R4",
+        "R1"
+      ]
+    },
+    {
+      "name": "a1_missing_null_non_string_and_unknown_placements_load_as_tab_without_locking_the_config",
+      "file": "src-tauri/tests/terminal_placement.rs",
+      "requirements": [
+        "A1",
+        "R4"
+      ]
+    },
+    {
+      "name": "r1_r4_placement_saves_fab_and_omits_the_default_tab_so_older_files_keep_their_shape",
+      "file": "src-tauri/tests/terminal_placement.rs",
+      "requirements": [
+        "R1",
+        "R4",
+        "A1"
+      ]
+    },
+    {
+      "name": "a1_a_placement_save_changes_only_the_target_terminal_and_preserves_every_other_field_and_workspace",
+      "file": "src-tauri/tests/terminal_placement.rs",
+      "requirements": [
+        "A1",
+        "R4"
+      ]
+    },
+    {
+      "name": "a1_a_placement_save_does_not_overwrite_an_unparseable_config",
+      "file": "src-tauri/tests/terminal_placement.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "R5/R1/A2: Move to FAB moves the tab to the FAB and current workspace footer menus, keeps the shell host and selects the next tab",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R1",
+        "R2",
+        "R5",
+        "A2"
+      ]
+    },
+    {
+      "name": "R1: moving the selected terminal when only the Console tab remains selects Console, never the FAB terminal",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R2/A2: choosing a FAB terminal in another workspace restores its tab there, selects it, shows its host and updates both menus",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R2",
+        "A2"
+      ]
+    },
+    {
+      "name": "R1/A2: the FAB trigger uses ZestButton and its menu lists every FAB terminal across workspaces, labelled by workspace",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R1",
+        "A2"
+      ]
+    },
+    {
+      "name": "R2/A2: the footer menu lists only the current workspace\u0027s FAB terminals, without workspace labels, and leaves others out",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R2",
+        "A2"
+      ]
+    },
+    {
+      "name": "A2/R1: both menus are absent when their scope has no FAB terminals, and a non-FAB workspace has no footer menu",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R1",
+        "A2"
+      ]
+    },
+    {
+      "name": "R1/R2/A2: choosing a menu entry restores that terminal through the shared handler and adds no duplicates",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R1",
+        "R2",
+        "A2"
+      ]
+    },
+    {
+      "name": "R2/R5: picking a footer entry restores that current-workspace terminal",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R2",
+        "R5"
+      ]
+    },
+    {
+      "name": "R1/R2/A2: a still-writing terminal stays listed, and restoring one leaves the others in both menus",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R1",
+        "R2",
+        "A2"
+      ]
+    },
+    {
+      "name": "R1/R3: entries show a semantic status icon for each terminal, including stopped or never-started ones",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R1",
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: a long terminal name keeps its full accessible name and title while the row truncates in CSS",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: Escape and a click outside close the menu and return keyboard focus to the trigger",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: rendering and updating the FAB never steals focus from a terminal the user is typing in",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: the FAB, footer trigger and menu use theme tokens, a bounded scrollable menu and truncated long names",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R1/R2/R4: omits terminals placed in the FAB while keeping tab, missing and unknown placements in the strip",
+      "file": "src/features/terminals/TabStrip.placement.test.tsx",
+      "requirements": [
+        "R1",
+        "R2",
+        "R4"
+      ]
+    },
+    {
+      "name": "R1: a selected terminal moved to the FAB leaves no stale tab and keeps every other tab",
+      "file": "src/features/terminals/TabStrip.placement.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1/A2: renders a supplied background-terminal menu beside the existing footer controls without replacing them",
+      "file": "src/features/apps/AppFooter.background.test.tsx",
+      "requirements": [
+        "R1",
+        "A2"
+      ]
+    },
+    {
+      "name": "R5: renders no placeholder or extra control when no background-terminal menu is supplied",
+      "file": "src/features/apps/AppFooter.background.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R3/R5: terminal adds Start, Stop, Restart and Move to FAB",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R3",
+        "R5"
+      ]
+    },
+    {
+      "name": "R5: only the terminal tab kind offers Move to FAB, and choosing it acts on that tab",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5/R2: the terminal surface\u0027s own session menu does not gain Move to FAB",
+      "file": "src/features/terminals/tabMenu.test.ts",
+      "requirements": [
+        "R5",
+        "R2"
+      ]
+    },
+    {
+      "name": "R4/A1: only an explicit fab is Show in FAB; missing, null, non-string and unknown values load as Show In Tab",
+      "file": "src/state/model.test.ts",
+      "requirements": [
+        "R4",
+        "A1"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

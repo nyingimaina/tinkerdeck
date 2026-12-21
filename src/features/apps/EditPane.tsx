@@ -13,6 +13,7 @@ import {
   normalizeSlashes,
   parseEnv,
   suggestionToTerminal,
+  terminalPlacement,
   uniqueName,
   validateApp,
   type AppDef,
@@ -144,6 +145,7 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
       name: t.name.trim(),
       cwd: normalizeSlashes(t.cwd) || ".",
       executable: t.executable !== false,
+      placement: terminalPlacement(t),
       stopCommand: t.stopCommand?.trim() ? t.stopCommand : undefined,
       shell: t.shell || undefined,
       readyPattern: t.readyPattern?.trim() ? t.readyPattern.trim() : undefined,
@@ -399,6 +401,37 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
                 />
                 <span>Include in Start all / Stop all (and F5)</span>
               </label>
+
+              <div
+                className={styles.mini}
+                role="radiogroup"
+                aria-label={`Terminal ${i + 1} placement`}
+                style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 12 }}
+              >
+                <span>Show in</span>
+                <label style={{ flexDirection: "row", alignItems: "center", gap: 4, color: "inherit" }}>
+                  <input
+                    type="radio"
+                    name={`placement-${t.id}`}
+                    value="tab"
+                    checked={terminalPlacement(t) === "tab"}
+                    onChange={() => update(i, { placement: "tab" })}
+                    style={{ flex: "none", width: "auto", padding: 0 }}
+                  />
+                  <span>Show In Tab</span>
+                </label>
+                <label style={{ flexDirection: "row", alignItems: "center", gap: 4, color: "inherit" }}>
+                  <input
+                    type="radio"
+                    name={`placement-${t.id}`}
+                    value="fab"
+                    checked={terminalPlacement(t) === "fab"}
+                    onChange={() => update(i, { placement: "fab" })}
+                    style={{ flex: "none", width: "auto", padding: 0 }}
+                  />
+                  <span>Show in FAB</span>
+                </label>
+              </div>
 
               <details className={styles.advanced}>
                 <summary>Advanced: readiness and environment variables</summary>

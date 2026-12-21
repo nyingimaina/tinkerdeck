@@ -26,6 +26,7 @@ const actions = (): TabMenuActions => ({
   startTerminal: vi.fn(),
   stopTerminal: vi.fn(),
   restartTerminal: vi.fn(),
+  moveToFab: vi.fn(),
   newConsole: vi.fn(),
   saveEditor: vi.fn(),
   saveAsEditor: vi.fn(),
@@ -107,9 +108,9 @@ describe("tabMenuItems shared set (R3, R4)", () => {
 });
 
 describe("tabMenuItems kind-specific items (R3)", () => {
-  it("R3: terminal adds Start, Stop and Restart, gated by that tab's own state", () => {
+  it("R3/R5: terminal adds Start, Stop, Restart and Move to FAB", () => {
     const labels = tabMenuItems(target("terminal", "t1"), ctx()).map((i) => i.label);
-    expect(labels.slice(sharedLabels.length)).toEqual(["Start", "Stop", "Restart"]);
+    expect(labels.slice(sharedLabels.length)).toEqual(["Start", "Stop", "Restart", "Move to FAB"]);
 
     const stoppedItems = tabMenuItems(target("terminal", "t1"), ctx({ terminalState: () => stopped }));
     expect(stoppedItems.find((i) => i.id === "start")?.disabled).toBe(false);
@@ -120,6 +121,34 @@ describe("tabMenuItems kind-specific items (R3)", () => {
     expect(runningItems.find((i) => i.id === "start")?.disabled).toBe(true);
     expect(runningItems.find((i) => i.id === "stop")?.disabled).toBe(false);
     expect(runningItems.find((i) => i.id === "restart")?.disabled).toBe(false);
+  });
+
+  it("R5: only the terminal tab kind offers Move to FAB, and choosing it acts on that tab", () => {
+    const acts = actions();
+    const terminalItems = tabMenuItems(target("terminal", "t2"), ctx({ actions: acts }));
+    const move = terminalItems.find((i) => i.id === "moveToFab");
+    expect(move?.label).toBe("Move to FAB");
+    expect(move?.disabled).toBe(false);
+    move?.onSelect();
+    expect(acts.moveToFab).toHaveBeenCalledTimes(1);
+    expect(acts.moveToFab).toHaveBeenCalledWith("t2");
+    expect(acts.startTerminal).not.toHaveBeenCalled();
+
+    for (const [kind, id] of [
+      ["console", "console-a"],
+      ["editor", "e1"],
+      ["browser", "browser:a1"],
+      ["git", "git:a1"],
+    ] as const) {
+      const items = tabMenuItems(target(kind, id), ctx({ actions: actions() }));
+      expect(items.find((i) => i.id === "moveToFab")).toBeUndefined();
+    }
+  });
+
+  it("R5/R2: the terminal surface's own session menu does not gain Move to FAB", () => {
+    const items = terminalSessionMenuItems(stopped, { start: vi.fn(), stop: vi.fn(), restart: vi.fn() });
+    expect(items.map((i) => i.label)).toEqual(["Start", "Stop", "Restart"]);
+    expect(items.find((i) => i.id === "moveToFab")).toBeUndefined();
   });
 
   it("R3: Restart is shown only when Start or Stop can apply (not while starting or stopping)", () => {

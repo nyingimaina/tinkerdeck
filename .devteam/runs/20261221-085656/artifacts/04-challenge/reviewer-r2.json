@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R3",
+      "severity": "blocking",
+      "file": "src/features/terminals/BackgroundTerminalMenu.module.css",
+      "line": 4,
+      "evidence": "Lines 4-11 and 19-32 place a 44x44 fixed FAB at right:16px, bottom:38px, z-index:40 with no clearance reserved. AppFooter.module.css:6 makes the footer 26px tall, so the button covers 12-56px above the bottom of the main area at the right 16-60px. App.module.css:60-73 and TerminalHost.module.css:8-10 reserve no space there, so the button overlays the lower-right of the xterm viewport (terminal text and scrollbar). It also overlays the right part of the 190px ConsoleNav pane at the bottom right, where ConsoleNav.module.css:94-102 places the 100%-wide 28px-high 'Hide console' button (z-index:30 vs FAB 40). App.tsx:2081-2086 renders the FAB in every view whenever any workspace has a FAB terminal, so this overlap happens during normal work.",
+      "description": "The FAB sits on top of terminal content and the Console 'Hide console' control instead of keeping clear of them."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 1118,
+      "evidence": "showRestoredTerminal (src/App.tsx:1118-1128) repeats the identical 8-step workspace-terminal selection transition already written inline for the sidebar at src/App.tsx:1805-1816 (gitTabs.clear, browserSessions.clearBrowserTab, clearEditorSelection, L.showTerminalTab, L.selectTerminal, touchTab, L.touchWorkspace, setView). createChooserTerminal at src/App.tsx:1401-1410 is a third near-copy of the same sequence, and applyWorkspaceTabSelection at src/App.tsx:574-606 is the shared path they bypass.",
+      "description": "The new restore path duplicates the existing workspace-terminal selection transition in several places instead of reusing one shared helper, inviting drift between restore, sidebar and chooser selection."
+    },
+    {
+      "cites": "USR-006",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 1805,
+      "evidence": "SidebarWorkspaces.tsx:148-159 still renders a row for every saved terminal, including Show in FAB ones, and App.tsx:1805-1816 handles a click by calling L.showTerminalTab(a,t) and L.selectTerminal(a,t). useLauncher.ts:165-174 now rejects any chosen terminal whose placement is not 'tab', so clicking a FAB terminal in the sidebar selects nothing or falls back to a different tab-placed terminal; it never shows the clicked terminal. The same happens in zen mode: ZenTaskbar/zenGroups lists every running terminal and App.tsx:2065-2074 calls L.selectTerminal for it, another surface that now silently selects a different terminal for FAB entries.",
+      "description": "FAB terminals remain listed in the sidebar terminal list and zen taskbar, but selecting them there does nothing or shows a different terminal, because those existing selection paths never change placement to Show In Tab."
+    }
+  ],
+  "verifications": []
+}

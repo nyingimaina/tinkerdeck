@@ -1,5 +1,6 @@
 //! Saved data: workspaces, terminals and the config file shape (BRS 5.1, 5.2).
 
+use crate::features::placement;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -34,6 +35,15 @@ pub struct TerminalDef {
     /// field loads as executable (R11).
     #[serde(default = "yes")]
     pub executable: bool,
+    /// Where the terminal is shown: on the tab strip (`tab`) or in the background FAB (`fab`).
+    /// Missing, null, non-string or unrecognized values load as `tab`, and the default is
+    /// omitted when saving so older workspace files keep their exact shape (R1, R4, A1).
+    #[serde(
+        default = "placement::tab",
+        deserialize_with = "placement::deserialize",
+        skip_serializing_if = "placement::is_tab"
+    )]
+    pub placement: String,
 }
 
 fn dot() -> String {
@@ -53,6 +63,7 @@ impl Default for TerminalDef {
             ready_pattern: None,
             ready_url: None,
             executable: true,
+            placement: placement::tab(),
         }
     }
 }
@@ -298,6 +309,7 @@ pub fn console_def_with_id(terminal_id: &str) -> TerminalDef {
         ready_pattern: None,
         ready_url: None,
         executable: true,
+        placement: placement::tab(),
     }
 }
 

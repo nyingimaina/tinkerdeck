@@ -1,0 +1,513 @@
+{
+  "summary": "Let a user place each saved terminal either on the tab strip (Show In Tab) or in the background/FAB (Show in FAB), remembered permanently per terminal. Placement can be chosen while configuring/editing a terminal, from a terminal tab's right-click menu (Move to FAB), or by closing a terminal tab with its X or a Close action, which now sends the terminal to the background without stopping its shell. A polished floating action button (FAB) and a workspace footer link list background terminals with semantic status icons, and choosing one restores its tab and selects it. Separately, programs can opt in to a typed, non-blocking side-pane form for line-based stdin prompts by printing an escape sequence on stdout; submitting sends the answer plus Enter to stdin. Console shells remain session-only, and heuristic guessing for programs that do not opt in is out of scope.",
+  "roles": [
+    "Single local user of Tinkerdeck on their own Windows machine: sets up workspaces and terminals, chooses Show In Tab or Show in FAB, uses the FAB and workspace footer menus, and answers opt-in stdin prompts in the side pane."
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "A user can move an open terminal to the FAB (background) instead of the tab strip, either by choosing Show in FAB while configuring or editing the terminal or by choosing Move to FAB from the right-click menu of a terminal tab shown in the tab strip. The terminal's tab is removed from the tab strip and the terminal is listed in the FAB menu and in the current workspace's footer background-terminal menu, while its shell keeps running with its output and scrollback intact.",
+      "rationale": "Terminals nobody reads regularly still need to stay alive and reachable, but should not take tab space; placement records which terminals belong on the tab and which in the FAB.",
+      "acceptance": [
+        "Choosing Show in FAB in the terminal's configure/edit view removes its tab from the tab strip and adds it as an entry in the FAB menu and in the current workspace's footer background-terminal menu.",
+        "Choosing Move to FAB from the right-click menu of a shown-in-tab terminal tab removes its tab from the tab strip and adds it as an entry in the FAB menu.",
+        "The terminal moved to the FAB keeps its running shell and its output and scrollback, with no restart."
+      ],
+      "edgeCases": [
+        "Moving the currently selected terminal to the FAB leaves another tab-placed or Console/editor tab selected, or selects nothing if no other tab exists; the FAB terminal is never selected.",
+        "Choosing Move to FAB or Show in FAB for a terminal already placed in the FAB changes nothing and adds no duplicate entry.",
+        "A background terminal that keeps writing output remains running and stays listed in the FAB menu and footer background-terminal menu."
+      ],
+      "pitfalls": [
+        "Moving a terminal to the FAB must not stop, restart or kill its shell or discard its output and scrollback.",
+        "It must not leave a stale tab in the tab strip or list the terminal twice in the FAB and footer menus."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        {"subject": "terminal placement", "attribute": "allowed values", "op": "one-of", "value": "tab or fab"}
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Opening the FAB shows a shortcut menu listing the FAB/background terminals. Choosing one changes that terminal's placement to Show In Tab and saves it, adds its tab to the tab strip, selects it, and shows the terminal in the main area with its running shell, output and scrollback intact. Choosing Show In Tab for a FAB terminal in its configure/edit view has the same effect. The FAB menu lists FAB terminals across all workspaces; choosing a terminal from another workspace switches to that workspace before restoring its tab.",
+      "rationale": "FAB terminals must stay quick to reach and easy to bring back, otherwise putting a terminal in the FAB would hide it; one restore behavior everywhere keeps it predictable.",
+      "acceptance": [
+        "Activating the FAB opens a menu showing each FAB terminal as an entry with its terminal name.",
+        "Choosing a FAB terminal in the FAB menu changes its placement to Show In Tab, adds its tab to the tab strip, selects it and shows it in the main area.",
+        "Choosing a FAB terminal belonging to another workspace switches to that workspace, adds its tab there, selects it and shows it in the main area.",
+        "Changing a FAB terminal to Show In Tab in its configure/edit view adds its tab to the tab strip, selects it, shows it in the main area and saves Show In Tab."
+      ],
+      "edgeCases": [
+        "Choosing the same FAB terminal twice quickly restores it once and creates only one tab.",
+        "Returning one FAB terminal to the tab strip leaves the remaining FAB terminals listed in the FAB menu and footer menu.",
+        "A FAB terminal that produced output while in the background shows that output and its earlier scrollback when restored."
+      ],
+      "pitfalls": [
+        "Restoring must not reset or restart the shell, clear its output or lose scrollback.",
+        "A restored terminal must not remain listed in the FAB menu or the footer background-terminal menu."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        {"subject": "terminal placement", "attribute": "value after restoring a FAB terminal", "op": "equals", "value": "tab"}
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "The FAB and its opened shortcut menu are presented as a polished, professional floating control consistent with the rest of the application's visual design, readable in every built-in and custom theme and at narrow window widths.",
+      "rationale": "The developer asked for a beautiful, professional FAB so the shortcut surface feels like a first-class part of the tool rather than a workaround.",
+      "acceptance": [
+        "The FAB is a floating action button over the app content that uses the application's theme colours and typography, and its opened menu looks consistent with the app's other menus.",
+        "The FAB and its open menu remain legible and usable at a narrow window width and with any built-in or custom theme.",
+        "The open menu closes on Escape or a click outside it and returns keyboard focus to the FAB."
+      ],
+      "edgeCases": [
+        "When the menu lists enough entries to be taller than the window, it scrolls and every entry remains reachable.",
+        "With a very long terminal name, the entry stays readable without widening the menu beyond the window."
+      ],
+      "pitfalls": [
+        "The FAB must not cover or block tab-strip controls or the terminal content needed for normal work.",
+        "The FAB must not steal keyboard focus from a terminal while the user is typing."
+      ],
+      "rules": ["TAU-012", "USR-001", "USR-002", "USR-005", "USR-006"],
+      "facts": []
+    },
+    {
+      "id": "R4",
+      "text": "While configuring or editing a terminal, that terminal's row offers a choice between Show In Tab and Show in FAB that sets its placement. Saving applies the chosen placement (Show in FAB moves it to the FAB as in R1; Show In Tab shows it in the tab strip and, if it was in the FAB, restores it as in R2) and preserves the terminal's other saved settings and every other terminal's placement. A saved terminal with no recorded placement loads as Show In Tab.",
+      "rationale": "Placement is part of setting up a terminal rather than an afterthought, and older saved terminals must keep working as tabs.",
+      "acceptance": [
+        "The terminal configure/edit view offers Show In Tab and Show in FAB for each terminal.",
+        "Saving a terminal set to Show in FAB moves it to the FAB; saving it set to Show In Tab leaves or puts it in the tab strip.",
+        "A workspace saved before this feature, whose terminals have no placement, shows all its terminals in the tab strip.",
+        "Editing a terminal's name, command or other setting without touching placement keeps its current placement and all other terminal settings."
+      ],
+      "edgeCases": [
+        "Re-saving a terminal's settings without changing placement leaves its placement unchanged.",
+        "Changing placement on one terminal in a multi-terminal save does not change any other terminal's placement.",
+        "A terminal with an unrecognized saved placement value loads as Show In Tab."
+      ],
+      "pitfalls": [
+        "Saving a terminal must not discard or reset its other saved fields or another terminal's placement.",
+        "A failed save must not leave the editor and the saved workspace disagreeing about placement."
+      ],
+      "rules": ["USR-001", "USR-003", "USR-004", "USR-006"],
+      "facts": [
+        {"subject": "terminal placement", "attribute": "default when missing", "op": "equals", "value": "tab", "scope": "saved terminal"}
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Right-clicking a terminal tab shown in the tab strip offers a Move to FAB action in that tab's context menu; choosing it sets that terminal's placement to Show in FAB and saves the workspace, so the terminal moves to the FAB as in R1.",
+      "rationale": "A quick way to move an already open terminal out of the tab strip avoids opening its settings just to free a tab.",
+      "acceptance": [
+        "The right-click menu of a terminal tab shown in the tab strip includes Move to FAB.",
+        "Choosing Move to FAB removes that terminal's tab and adds the terminal to the FAB menu and footer background-terminal menu with its shell still running.",
+        "The context menus of Console, editor, browser and Git tabs do not include Move to FAB."
+      ],
+      "edgeCases": [
+        "A terminal already placed in the FAB has no tab, so no tab menu offers Move to FAB for it.",
+        "The other items in a terminal tab's right-click menu (Start, Stop, Restart, Copy tab name and Close items) keep working alongside Move to FAB."
+      ],
+      "pitfalls": [
+        "Move to FAB must not close or stop the terminal; it only changes where the terminal is shown.",
+        "It must not appear on non-terminal tabs or change their menus."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": []
+    },
+    {
+      "id": "R6",
+      "text": "Each terminal's placement (Show In Tab or Show in FAB/background) is saved permanently with that terminal in the workspace configuration, independently per terminal, so each terminal stays on the tab strip or in the FAB across reloads and app restarts. A terminal saved before placement existed loads as Show In Tab.",
+      "rationale": "The user's choice of where a terminal belongs must not be undone by closing or reopening the app.",
+      "acceptance": [
+        "A terminal moved to the FAB is still placed in the FAB after reloading the window or restarting the app, and is still listed in the FAB menu and the footer background-terminal menu.",
+        "A terminal returned from the FAB to the tab strip is still a tab after reloading the window or restarting the app.",
+        "Moving or restoring one terminal leaves every other terminal's saved placement unchanged.",
+        "A workspace saved without placement values loads all its terminals as Show In Tab."
+      ],
+      "edgeCases": [
+        "A terminal in the FAB when the app closes stays in the FAB on the next launch even if its process is not running yet.",
+        "Moving one terminal to the FAB and another back to the tab strip in the same session persists both choices.",
+        "Opening an older config file that lacks placement fields does not fail and shows its terminals in the tab strip."
+      ],
+      "pitfalls": [
+        "Persisting placement must not overwrite any other terminal field or rewrite a corrupt or unparseable config file.",
+        "Loading a terminal with no saved placement must not create a duplicate or placeholder placement entry."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        {"subject": "terminal placement", "attribute": "persistence", "op": "must", "value": "saved per terminal across reloads and restarts"},
+        {"subject": "terminal placement", "attribute": "scope", "op": "equals", "value": "one value per terminal, independent of other terminals"}
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Terminal tabs in the tab strip have an X (Close) button; activating it, or using any Close action in a terminal tab's right-click menu (Close, Close others, Close all, Close to the left, Close to the right), moves each targeted terminal to the background/FAB (placement Show in FAB, saved) instead of ending its shell, keeping its running shell, output and scrollback intact. Console and editor tabs keep their X and their existing close behavior.",
+      "rationale": "The developer wants closing a terminal tab to free tab space without killing work that may still be running, while Console and editor close keep their existing meaning.",
+      "acceptance": [
+        "Every terminal tab shown in the tab strip has an X button.",
+        "Activating the X on a terminal tab removes its tab and places that terminal in the background/FAB with its running shell and output intact, listed in the FAB menu and footer menu.",
+        "The Close, Close others, Close all, Close to the left and Close to the right actions on a terminal tab move the targeted terminals to the background/FAB without stopping them.",
+        "Console and editor tabs still show their X buttons and close exactly as before."
+      ],
+      "edgeCases": [
+        "Closing the currently selected terminal tab with X leaves another tab-placed terminal, Console or editor tab selected, or nothing selected if none remains; the backgrounded terminal is never selected.",
+        "A stopped or exited terminal closed with X is placed in the background/FAB with its status and last output rather than deleted.",
+        "If the terminal has an open side-pane stdin prompt, moving it to the background keeps the prompt available and the terminal's status icon shows it needs input until answered or dismissed.",
+        "Closing a terminal tab with X while its shell writes output keeps that output in the terminal and does not stop the shell."
+      ],
+      "pitfalls": [
+        "X on a terminal tab must not stop the shell or discard its output or scrollback.",
+        "The X must not be removed from terminal tabs, and Console or editor tabs must not be sent to the background/FAB.",
+        "Close actions on terminal tabs must not leave a separate hidden-session state that conflicts with the saved placement."
+      ],
+      "rules": ["USR-003", "USR-004"],
+      "facts": [
+        {"subject": "terminal tab close button", "attribute": "effect", "op": "equals", "value": "sets that terminal's placement to fab without stopping it"}
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "The application's footer (status bar) shows a clickable link for the terminals placed in the background/FAB in the workspace currently on screen, beside its existing workspace controls; the link is absent when that workspace has no background terminals and is hidden with the rest of the footer in zen mode. Clicking the link opens a menu listing those background terminals; choosing one moves it back to the tab strip (placement Show In Tab, saved, tab added and selected, terminal shown in the main area) with its running shell and output intact, exactly as in R2.",
+      "rationale": "Background terminals should be visible and reachable from the workspace they belong to at a glance, without opening the FAB or hunting for them.",
+      "acceptance": [
+        "The footer displays a clickable background-terminal link when the current workspace has terminals with placement Show in FAB, and no such link when it has none.",
+        "Clicking the link opens a menu listing each background terminal of the current workspace, and only those.",
+        "Choosing a terminal in that menu moves it into the tab strip: its tab appears, it is selected and shown in the main area, its placement becomes Show In Tab and is saved, and its shell and output are intact.",
+        "A terminal returned from the footer menu stays a tab, with placement Show In Tab, after a reload or restart."
+      ],
+      "edgeCases": [
+        "Background terminals exist only in another workspace: the current workspace's footer link is absent.",
+        "Opening the menu and changing terminal states does not stop, restart or alter the placement of any background terminal.",
+        "The menu closes on Escape or outside click and returns focus to the footer link.",
+        "The footer link and menu coexist with the existing sidebar toggle, Git branch link and version without displacing them."
+      ],
+      "pitfalls": [
+        "The footer link must not replace, hide or block the footer's existing workspace controls.",
+        "It must not list background terminals from other workspaces or Console shells.",
+        "Choosing a terminal must not reset its shell session or lose scrollback."
+      ],
+      "rules": ["TAU-012", "USR-001", "USR-002", "USR-003"],
+      "facts": [
+        {"subject": "footer background-terminal link", "attribute": "workspace scope", "op": "equals", "value": "current workspace"}
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Each background terminal entry in the FAB menu and the footer background-terminal menu shows its terminal name and a semantic status icon (animated where possible) reflecting its current status: error (failed to start or exited with a non-zero code), working/active (starting or running), finished (exited with code 0), stopped, or requires user input (an opt-in stdin prompt is pending for that terminal). The icon updates when the terminal's status changes, conveys status without colour alone, and never claims error, working or requires user input when that state has not been determined. Displaying or updating the icon does not change the terminal's running state, steal focus or alter its placement.",
+      "rationale": "A background terminal is out of sight, so its entry must tell the user at a glance which terminals need attention or are active without opening each one.",
+      "acceptance": [
+        "A running background terminal shows a working/active status icon and label; a terminal that failed to start or exited non-zero shows an error icon and label.",
+        "A background terminal with an opt-in stdin prompt pending shows a requires-user-input icon and label; once the prompt is submitted or dismissed the icon returns to the terminal's process status.",
+        "Status icons update when a terminal's state changes or a prompt arrives or clears, without reopening the menu and without changing the terminal's state or placement.",
+        "Each status icon has an accessible text name, and status is not conveyed by colour alone."
+      ],
+      "edgeCases": [
+        "A stopped or cleanly exited (code 0) background terminal shows a neutral finished/stopped icon, never an error or requires-user-input icon.",
+        "With reduced motion enabled, animations are replaced by a static icon and the status is still conveyed by its shape and accessible text.",
+        "A terminal whose process status is unknown and which has no pending prompt never shows a working or requires-user-input indicator.",
+        "If the terminal stops while a prompt is pending, the form closes and the entry shows the stopped/exited status, not requires user input."
+      ],
+      "pitfalls": [
+        "Showing or updating a status icon must not start, stop, focus or move the terminal.",
+        "An icon must not claim requires user input unless a prompt for that terminal has actually been detected and is pending.",
+        "Animation must not be the only way status is communicated."
+      ],
+      "rules": ["TAU-012", "USR-003", "USR-006"],
+      "facts": [
+        {"subject": "background terminal status icon", "attribute": "requires-user-input state", "op": "must", "value": "be shown only while an opt-in stdin prompt for that terminal is pending"},
+        {"subject": "background terminal status icon", "attribute": "error state", "op": "equals", "value": "failed to start or exited with a non-zero code"}
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "The app detects an opt-in stdin request written by a program on its output stream and keeps it separate from the program's ordinary output, so it can tell that the program is asking for line input; it sends the user's answer to the program's stdin through the same input path typed keystrokes take. Detection and answering do not alter, delay, duplicate or reorder the program's input or output, and the program's output before and after the request is shown as usual.",
+      "rationale": "A side-pane form can only know the question and the expected answer type if the program declares them, and handling them must not corrupt the terminal's normal input and output.",
+      "acceptance": [
+        "When a program prints the opt-in stdin request on its output, the app recognizes it as an input request rather than ordinary output.",
+        "The user's submitted answer is written to that program's stdin through the same input path typed keystrokes take.",
+        "Program output written before and after the request is displayed unchanged and in order, and the program's reads and writes are otherwise unaffected."
+      ],
+      "edgeCases": [
+        "An opt-in request split across multiple output chunks is recognized once it is complete, without losing surrounding output.",
+        "Ordinary program output that merely contains similar escape-like text but is not a valid request is displayed as output and does not open a form.",
+        "No input is written to the program until the user submits a form."
+      ],
+      "pitfalls": [
+        "Detection must not drop, duplicate, delay or reorder any program output or keystroke.",
+        "Writing a form answer must use the same input path as typing, not a side channel that bypasses or blocks normal input.",
+        "A partially received request must not appear as garbage text or leave a half-open prompt."
+      ],
+      "rules": ["USR-003"],
+      "facts": [
+        {"subject": "opt-in prompt declaration", "attribute": "medium", "op": "equals", "value": "escape sequence written to stdout"}
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "When a program asks for input on stdin with an opt-in request, a non-blocking form appears in the side pane showing the program's prompt text and a control suited to the declared answer type: a text box for text, a number input for a number, a date picker for a date, and a dropdown list of the declared options for a select. The user can keep working in the terminal and other tabs while the form is open. Submitting sends the answer followed by Enter (one newline) to that program's stdin exactly once, closes that prompt, and shows the next pending prompt in order. Cancelling or dismissing sends nothing. If the program stops (stops, exits or fails to start) while its prompt is open, the form closes without sending anything.",
+      "rationale": "The developer asked for the terminal to show the most appropriate control for the declared answer type in a non-blocking side pane and deliver answers as lines to stdin.",
+      "acceptance": [
+        "When a program prints a valid opt-in request, a non-blocking form appears in the side pane displaying its prompt text.",
+        "Text, number, date and select requests show a text box, number input, date picker and dropdown of the declared options respectively.",
+        "Submitting a valid form writes the answer followed by exactly one newline to that terminal's stdin, closes the form, and the program receives the line and can continue.",
+        "The form does not block using the terminal or other tabs while open, and Cancel or dismiss sends nothing."
+      ],
+      "edgeCases": [
+        "Several prompts from one program, or prompts from different terminals, are shown one at a time in arrival order; after a submit or dismiss the next pending prompt appears.",
+        "Pressing Submit twice quickly sends only one answer line.",
+        "A number or date field with an invalid value, or a select with no option chosen, shows an inline error next to the field and is not sent until valid; an empty text answer is allowed and sends a blank line.",
+        "If the program stops or exits while the form is open, the form closes without sending an answer.",
+        "A prompt with a very long question or many options wraps or scrolls within the pane without hiding the Submit control."
+      ],
+      "pitfalls": [
+        "The form must not send anything before the user submits, must not send an answer twice, and must not add any character other than one trailing newline.",
+        "A closed, cancelled or superseded prompt must never accept or send an answer later.",
+        "The form must not block the terminal view or steal keyboard focus from a user typing in the terminal.",
+        "Failed delivery (the terminal is no longer present) must show an error and must not silently pretend the answer was sent."
+      ],
+      "rules": ["TAU-012", "USR-001", "USR-003", "USR-005", "USR-006"],
+      "facts": [
+        {"subject": "stdin prompt field types", "attribute": "allowed values", "op": "one-of", "value": "text, number, date or select"},
+        {"subject": "stdin prompt answer", "attribute": "line terminator", "op": "equals", "value": "single newline (Enter)"},
+        {"subject": "stdin prompt cancellation", "attribute": "data sent to stdin", "op": "equals", "value": "nothing"}
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "A program opts in to the side-pane prompt form by printing one declared escape sequence on its output (stdout) that names the prompt text, the expected answer type and, for a select, its options. The app recognizes the documented opt-in sequence, does not show it as ordinary terminal text, and uses it to choose the form control; unknown, incomplete or malformed sequences are ignored without opening a form, showing stray text or changing the terminal's input or output. Programs that do not opt in get no side-pane form in this build, and no input type or options are guessed for them.",
+      "rationale": "An explicit opt-in gives the app trustworthy prompt text and answer types without per-user setup, and ignoring anything it does not recognize keeps ordinary terminals working unchanged.",
+      "acceptance": [
+        "Printing the documented opt-in escape sequence on stdout makes the side-pane form appear with the declared prompt, type and options, without the sequence appearing as ordinary terminal text.",
+        "Submitting that form sends the user's answer to the program on stdin.",
+        "An unknown, incomplete or malformed opt-in sequence opens no form, shows no stray declaration text and leaves the terminal's input and output behaviour unchanged.",
+        "A program that never prints a valid opt-in sequence never gets a side-pane prompt form."
+      ],
+      "edgeCases": [
+        "A sequence using an unknown identifier, an unsupported answer type, a select with no options, or an invalid payload is ignored as malformed.",
+        "An opt-in sequence arriving in pieces across output chunks is handled once complete; a truncated sequence is not acted on.",
+        "Two valid opt-in sequences printed in a row produce two prompts in order, not one merged prompt."
+      ],
+      "pitfalls": [
+        "Recognition must not strip or alter normal output or other escape sequences the terminal displays.",
+        "No heuristic guessing of input type, options or waiting-for-input may open a form in this build.",
+        "A malformed declaration must not crash the terminal or leave a stale form behind."
+      ],
+      "rules": ["USR-003"],
+      "facts": [
+        {"subject": "opt-in prompt declaration", "attribute": "payload", "op": "must", "value": "declare prompt text, answer type and select options"}
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Only line-based stdin prompts are supported: the submitted answer is sent to the program's stdin followed by Enter (a newline), so the program must read its input one line at a time. Full-screen raw-mode programs that read individual keystrokes are not handled by this feature.",
+      "rationale": "The developer fixed the input model as line-based answers; this sets correct expectations for what the prompt form can answer.",
+      "acceptance": [
+        "Submitting the form sends the answer followed by a newline to the program on stdin so a program reading one line at a time resumes with that answer.",
+        "A program that asks several line-based questions one after another receives each answer as its own line in order.",
+        "No support is offered or claimed for full-screen programs that read stdin keystroke by keystroke."
+      ],
+      "edgeCases": [
+        "Answers containing spaces, quotes or punctuation arrive on stdin unchanged as one line.",
+        "A program that never reads stdin leaves the submitted line unread in its input buffer; the app still sends it once and does not resend it.",
+        "Full-screen raw-mode programs remain outside this feature; the form is not expected to answer them."
+      ],
+      "pitfalls": [
+        "The answer must not be sent without the trailing newline, with extra characters, or more than once per submit.",
+        "Line-based delivery must not be assumed to drive a program that reads keystrokes rather than lines."
+      ],
+      "rules": ["USR-003"],
+      "facts": [
+        {"subject": "stdin prompt answer", "attribute": "delivery", "op": "must", "value": "answer followed by one newline"}
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "If saving a terminal's placement fails (for example the config cannot be written), the terminal keeps the placement it had before the action, the failure is reported to the user, and no other terminal's settings or placement change. A corrupt or unparseable config is never overwritten by a placement save.",
+      "rationale": "A placement change that fails to save must not make the screen and saved workspace disagree or damage existing settings.",
+      "acceptance": [
+        "When saving placement fails, an error message is shown and the terminal's tab/FAB membership remains as it was before the action.",
+        "After a failed save, reloading the workspace shows the placement the terminal had before the attempted change.",
+        "A failed placement save leaves every other terminal's saved fields and placement untouched and never overwrites an unparseable config file."
+      ],
+      "edgeCases": [
+        "A save failure while moving the selected terminal to the FAB leaves its tab in the tab strip and still selected.",
+        "A save failure while restoring a FAB terminal leaves it in the FAB and listed in the FAB and footer menus.",
+        "No shell is stopped or restarted because a placement save failed."
+      ],
+      "pitfalls": [
+        "A failed save must not leave the UI showing a placement that is not saved, or create a half-updated workspace list.",
+        "Placement saves must not bypass the existing config safety for corrupt files."
+      ],
+      "rules": ["USR-003"],
+      "facts": []
+    },
+    {
+      "id": "R15",
+      "text": "A terminal with placement Show in FAB is never shown in the tab strip and is never automatically chosen as the main-area terminal when a workspace opens, reloads or loses its selected tab; the default selection falls back to the first Show In Tab terminal, skipping FAB terminals, and if none exists the main area shows the existing no-terminal/empty state with no FAB terminal auto-displayed. The sidebar workspace tree continues to list every terminal regardless of placement, and choosing a FAB-placed terminal there returns it to the tab strip with the same behavior as choosing it from the FAB or footer menu (placement Show In Tab saved, tab added and selected, output intact).",
+      "rationale": "A FAB terminal deliberately has no tab, so it must not appear without one in the main area; the sidebar stays the complete tree, and choosing a FAB terminal there must still bring it back.",
+      "acceptance": [
+        "A workspace with both tab-placed and FAB terminals opens on a tab-placed terminal, never on a FAB terminal.",
+        "After the selected terminal tab is moved to the FAB, another tab-placed, Console or editor tab is selected, or no terminal if none remains; the FAB terminal is not selected.",
+        "A workspace whose terminals are all in the FAB opens with no terminal selected in the main area (existing empty state), while the FAB menu and footer link list those terminals.",
+        "Clicking a FAB-placed terminal in the sidebar workspace tree adds its tab, selects it, shows it in the main area with its output intact, and saves Show In Tab; the sidebar still lists FAB terminals."
+      ],
+      "edgeCases": [
+        "The workspace selected before a reload was a FAB terminal; on reload no FAB terminal is opened as the main-area terminal.",
+        "A workspace with zero terminals shows the existing empty state and no background link.",
+        "The sidebar tree still lists a FAB terminal in the same place as before it was moved."
+      ],
+      "pitfalls": [
+        "Opening or reloading a workspace must not auto-display a FAB terminal in the main area.",
+        "The main area must not show a terminal that has no tab.",
+        "A sidebar click must not silently keep the terminal in the FAB while showing it in the main area."
+      ],
+      "rules": ["TAU-012", "USR-003", "USR-004"],
+      "facts": []
+    },
+    {
+      "id": "R16",
+      "text": "Placement, prompt declarations and prompt answers stay on the local machine: placement is stored only in the local workspace config; prompt text, options and answers are held only in memory for the open form, never written to the config, logs or error messages, and never sent over the network; terminal names and status in the FAB and footer menus are shown only inside the app window.",
+      "rationale": "Prompt answers may contain sensitive values, and a local desktop tool must not persist, log or transmit them.",
+      "acceptance": [
+        "After a user submits an answer, the saved configuration contains only the placement change and no prompt text or answer.",
+        "Prompt text, options and answers do not appear in application logs or error banners.",
+        "Nothing about the form, its question or its answer is transmitted off the machine; the answer is only written to the terminal's stdin."
+      ],
+      "edgeCases": [
+        "An answer containing a password-like or secret value is not echoed into logs, config or error text.",
+        "After the app closes, an unanswered prompt's text and any entered but unsubmitted value are gone (held in memory only).",
+        "Error messages on failed delivery do not quote the answer's contents."
+      ],
+      "pitfalls": [
+        "Do not persist prompt declarations, prompt answers or entered form values to disk or logs.",
+        "Do not include answer contents in user-facing error messages or telemetry.",
+        "Do not send terminal names, prompt data or status to any network destination."
+      ],
+      "rules": ["USR-003"],
+      "facts": []
+    },
+    {
+      "id": "R17",
+      "text": "The FAB menu, footer background-terminal menu and prompt form stay usable with many terminals and large prompts: menus support at least 100 background terminals with scrolling, dropdown prompts support at least 100 options with scrolling, prompt text up to at least 1,000 characters is displayed, and each terminal queues at most 10 pending prompts in arrival order, ignoring declarations beyond that limit without crashing or unbounded memory growth. Opening a menu or updating a status icon does not poll and does not redo work for unchanged entries.",
+      "rationale": "Placement in the FAB is meant to keep many terminals out of the tab strip, so the shortcut surfaces must not break down when the list grows, and prompt handling must stay bounded.",
+      "acceptance": [
+        "With 100 background terminals, the FAB menu and footer menu list all of them in a scrollable menu and remain responsive to open and navigate.",
+        "A select prompt with 100 options is usable in a scrollable dropdown.",
+        "Prompt text of 1,000 characters is shown without breaking the form layout.",
+        "If one terminal declares more than 10 prompts before answers are given, at most 10 stay pending, shown in arrival order, and the extra declarations are ignored without crashing or growing memory without bound."
+      ],
+      "edgeCases": [
+        "Very long terminal names in a 100-entry menu are truncated visually while the full name is available to assistive technology.",
+        "A terminal declaring an 11th prompt while 10 are pending does not crash, drop earlier prompts out of order or create an 11th entry.",
+        "A status change for one background terminal updates its icon without rebuilding or slowing the rest of a 100-entry menu."
+      ],
+      "pitfalls": [
+        "Menus must not load or compute per-entry data that is not shown, poll on a timer, or hold unbounded prompt queues.",
+        "Large option lists must not push the Submit control out of reach."
+      ],
+      "rules": ["PERF-001", "TAU-012", "USR-003"],
+      "facts": [
+        {"subject": "background terminals in FAB menu", "attribute": "supported count", "op": "at-least", "value": "100", "unit": "terminals"},
+        {"subject": "dropdown prompt options", "attribute": "supported count", "op": "at-least", "value": "100", "unit": "options"},
+        {"subject": "stdin prompt text", "attribute": "supported length", "op": "at-least", "value": "1000", "unit": "characters"},
+        {"subject": "pending stdin prompts", "attribute": "queue limit per terminal", "op": "at-most", "value": "10", "unit": "prompts"}
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Heuristic fallback for programs that do not opt in: guessing waiting from quiet output, scraping the last output line into a plain text box, or per-terminal regex rules.",
+    "Full-screen raw-mode interactive programs that read stdin keystroke by keystroke rather than as lines.",
+    "A tdk/IPC ask method as the prompt mechanism; the opt-in stdout escape sequence is the chosen mechanism.",
+    "Persisted Tab/FAB placement for Console shells, listing them in the FAB or footer background-terminal menus, or changing their X or close behavior; they are session-only interactive shells, not saved terminals.",
+    "Redesigning the zen-mode taskbar or the sidebar workspace tree, or changing which terminals the sidebar lists (it still lists every terminal regardless of placement).",
+    "Detecting stdout and stderr as separate independent streams or adding separate stderr handling; programs write one terminal output stream and stderr stays part of normal terminal output as today.",
+    "Multi-user accounts, sharing, permissions or syncing of workspaces, terminal placement or prompt data.",
+    "Persisting prompt text, options, answers or entered form values to config, logs or any remote destination."
+  ],
+  "nonFunctional": [
+    {
+      "area": "accessibility",
+      "statement": "The FAB, its menu, the footer background-terminal link and popup menu, and the stdin prompt form are fully keyboard accessible with visible focus, accessible names and roles, Escape to close menus, accessible status labels, and status never conveyed by colour alone (TAU-012).",
+      "acceptance": "A keyboard-only walkthrough can reach and operate the FAB, footer link, menu entries and every form control; automated role/name assertions cover each control and status entry; each status icon has a text alternative that changes with status."
+    },
+    {
+      "area": "performance",
+      "statement": "Menus open within 200 ms with 100 background terminals, status updates are event-driven with no polling, only the affected entry re-renders on a status change, and stream parsing works in a single pass over received chunks with bounded prompt queues and text lengths (PERF-001).",
+      "acceptance": "A test with 100 background terminals measures the FAB and footer menus opening in under 200 ms; no new interval/timer is registered for menus or status icons; updating one terminal's state updates its icon without rebuilding the whole menu; prompt parsing handles a request split across chunks without reprocessing earlier chunks."
+    },
+    {
+      "area": "visual quality",
+      "statement": "The FAB, its opened shortcut menu, the footer background link and popup, and the prompt form look polished and consistent with the app's design system across built-in and custom themes (USR-005, USR-006).",
+      "acceptance": "Visual review in light and dark built-in themes and a custom theme shows consistent spacing, typography and theme colours; the FAB menu stays readable and scrollable with 100 entries and a narrow window."
+    },
+    {
+      "area": "reliability",
+      "statement": "Placement and later terminal settings survive reload and restart; terminal OSC handlers and prompt subscriptions are released when a terminal unmounts or the app closes; backgrounding or restoring a terminal never restarts its shell; quitting the app still stops running processes according to existing quit behavior.",
+      "acceptance": "Restart tests confirm FAB and tab placements persist and the other saved fields are unchanged; unmount tests confirm no OSC handlers or prompt listeners remain; a terminal backgrounded and restored produces no new process and retains its output; the existing quit/close tests remain green."
+    },
+    {
+      "area": "security",
+      "statement": "Prompt text, option labels and answers are treated as untrusted text: rendered literally in the side pane, never interpreted as HTML or code, and answers are written only to that terminal's stdin.",
+      "acceptance": "A prompt or option containing angle brackets and script-like text is displayed literally and executes nothing; a submitted answer appears only in the bytes written to that terminal's input path."
+    },
+    {
+      "area": "motion",
+      "statement": "Status animations are used only where they communicate activity and are disabled when the user prefers reduced motion, leaving a static icon and accessible text that still convey the same status.",
+      "acceptance": "With prefers-reduced-motion enabled, no looping animation runs for FAB/footer status icons, and the status remains identifiable by icon shape and accessible label."
+    }
+  ],
+  "risks": [
+    "Nothing in the existing code tracks whether a program requires user input; the requires-user-input status icon can be truthful only while an opt-in stdin prompt is pending, and programs that do not opt in cannot show it.",
+    "The single PTY stream merges stdin, stdout and stderr; the design cannot separately inspect stdout and stderr, and the opt-in request is recognized on the program's output stream.",
+    "The exact opt-in escape sequence identifier and payload schema was proposed as OSC 697 with JSON but not confirmed by the developer; it is recorded as an assumption and must be agreed at sign-off.",
+    "Placement adds a field to old config/model files; existing version-1/version-2 configs and corrupt-config protection must keep working, and older files must load as Show In Tab.",
+    "A FAB terminal persists its placement, not a running process: after an app restart it is listed in the FAB/footer menus but its shell runs only when started under existing start/restore rules.",
+    "Console shells are session-only and stay in the tab strip; users may expect to move them to the FAB, so out-of-scope behavior must be clear in the UI or release notes."
+  ],
+  "tensions": [
+    {
+      "requirements": ["R3", "R17"],
+      "scenario": "A user moves 100 terminals into the FAB. R3 asks for a polished, uncluttered floating control and menu, while R17 requires the menu to list all 100 entries, scroll, and open responsively; visual richness and density must be balanced."
+    },
+    {
+      "requirements": ["R11", "R17"],
+      "scenario": "A script prints 15 opt-in prompts before reading stdin. R11 says each prompt is shown in arrival order, while R17 keeps at most 10 pending and ignores the rest, so the last five questions would never be shown."
+    }
+  ],
+  "glossary": [
+    "FAB: floating action button; the floating control that opens the shortcut menu of terminals placed in the background.",
+    "Placement: where a saved terminal lives, either Show In Tab (a tab in the tab strip) or Show in FAB/background (no tab, reachable from the FAB and footer background-terminal menu). It is saved permanently per terminal.",
+    "Background/FAB terminal: a saved terminal whose placement is Show in FAB; it has no tab in the tab strip and is listed in the FAB menu and its workspace's footer background-terminal menu.",
+    "Tab strip: the row of tabs for the selected workspace; terminal, Console, editor, browser and Git tabs appear there according to their own rules.",
+    "Footer / status bar: the single app-wide AppFooter at the bottom showing the current workspace's controls (sidebar toggle, Git branch, version); the background-terminal link belongs there and is hidden in zen mode.",
+    "Main area: the content region showing the selected tab's terminal, editor, Console, browser or Git view, or the existing empty state when nothing is selected.",
+    "Side pane: the app's non-blocking side panel used for the stdin prompt form without blocking the terminal or other tabs.",
+    "Opt-in request / declaration: an escape sequence a program prints on stdout declaring a stdin prompt's text, answer type and select options.",
+    "Prompt form: the non-blocking side-pane form showing a program's question and the control matching the declared answer type.",
+    "Line-based stdin prompt: a prompt where the program reads its input one line at a time; the answer plus one newline (Enter) is written to stdin.",
+    "Status icon: the semantic icon (with accessible text) on a background-terminal entry showing error, working/active, finished, stopped, or requires user input.",
+    "Console shell: a session-only interactive shell tab with no saved TerminalDef; it keeps its X and is outside persisted placement."
+  ],
+  "questions": [],
+  "coverage": [
+    {"topic": "users", "status": "not-applicable", "note": "Single local user on their own Windows machine; Tinkerdeck has no accounts or roles."},
+    {"topic": "data", "status": "answered", "note": "Per-terminal placement (tab or fab) saved with the terminal and defaulting to tab for older saved terminals; prompt declarations and answers are transient in memory. Exact opt-in encoding is an assumption."},
+    {"topic": "permissions", "status": "not-applicable", "note": "Local single-user desktop app with no sharing, ownership or role rules; whoever is at the machine can use every screen."},
+    {"topic": "validation", "status": "assumed", "note": "Malformed or unknown opt-in declarations are ignored; number/date/select invalid values block submit with inline errors; empty text is allowed; failed placement saves keep the previous placement and report an error."},
+    {"topic": "states", "status": "assumed", "note": "FAB is hidden when no background terminals exist; footer link is absent when the current workspace has none; a workspace with only FAB terminals opens on the existing empty main area; the form closes without sending when its terminal stops."},
+    {"topic": "duplicates", "status": "answered", "note": "Placement is one saved value per terminal so repeated move/restore is idempotent; a double Submit sends one answer; duplicate or queued prompt declarations are shown one at a time in arrival order up to the queue limit."},
+    {"topic": "volume", "status": "assumed", "note": "At least 100 background terminals per app menu and 100 options per dropdown, prompt text up to 1,000 characters, at most 10 pending prompts queued per terminal."},
+    {"topic": "deletion", "status": "answered", "note": "Closing a terminal tab with X or a Close action backgrounds it (placement fab) rather than stopping or deleting it; Console/editor close behavior is unchanged; placement moves never delete a terminal."},
+    {"topic": "privacy", "status": "not-applicable", "note": "Feature adds no data collection or transmission: everything stays local, prompt text and answers are memory-only and never logged or saved."},
+    {"topic": "quality", "status": "answered", "note": "The request requires a polished, professional FAB and animated-where-possible status icons; accessibility, reduced motion, performance and reliability expectations are written in nonFunctional under TAU-012 and PERF-001."}
+  ],
+  "assumptions": [
+    "FAB menu scope: the FAB lists FAB/background terminals across all workspaces (labelled/grouped by workspace when more than one workspace has them); the footer background link lists only the workspace currently on screen.",
+    "Selecting a FAB-placed terminal in the sidebar workspace tree restores it to the tab strip (placement Show In Tab, saved, tab added and selected) the same way as choosing it from the FAB or footer menu; the sidebar still lists all terminals.",
+    "FAB visibility: the FAB is shown only while at least one FAB/background terminal exists and is hidden when none exist; the footer background link is absent when the current workspace has no FAB terminal; a workspace containing only FAB terminals opens with no terminal selected and the existing empty main-area state.",
+    "Opt-in declaration format: the proposed OSC 697 escape sequence carrying a JSON payload with prompt text, answer type (text, number, date or select) and an options array for select; it is treated as the agreed assumption pending confirmation and is documented for program authors.",
+    "Form defaults: empty text answers are allowed; number and date values must be valid and select must choose a declared option before submitting; Cancel/dismiss sends nothing; prompts from all terminals are shown one at a time in arrival order; a pending prompt closes without sending if its terminal stops or exits.",
+    "Limits: at most 10 pending prompts queued per terminal (further declarations ignored), prompt text supported up to 1,000 characters, dropdowns support at least 100 options, menus support at least 100 background terminals."
+  ]
+}

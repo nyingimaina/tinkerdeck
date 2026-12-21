@@ -1,0 +1,34 @@
+{
+  "turns": [
+    {
+      "who": "you",
+      "text": "For notifications, now that terminals will be running in backend, we need to standardize notifications to be passed from the terminals to the rust backend which should then ask the underlying OS to display the notifications in its idomatic way. Thoyghts? Recommendations? Gaps? Critique?",
+      "at": "2026-12-21T10:29:22.5013282+00:00"
+    },
+    {
+      "who": "devteam",
+      "text": "Good direction. The Rust core already delivers OS toasts with an in-app fallback, but Console finishes are still reported from the frontend, so triggers and duration tracking should move fully into the core. Send one neutral payload (title, body, urgency, source) and let the OS adapter format it idiomatically. Watch for duplicates, focus/quiet-hours policy, permission failures, and terminal apps sending OSC notifications. This is a new feature, separate from the placement editor.",
+      "at": "2026-12-21T10:30:16.3239024+00:00"
+    },
+    {
+      "who": "you",
+      "text": "Additionally the notificatio nshould feature icon where possible and click to bring app to front",
+      "at": "2026-12-21T10:31:22.0224999+00:00"
+    },
+    {
+      "who": "devteam",
+      "text": "Icons and click-to-focus are good defaults. Use the app icon where the OS supports it. On click, focus the window that sent the notification and its terminal. If the app is minimized, restore it first. Permission or OS limits may block icons or clicks; degrade gracefully. This is a new feature, separate from the placement editor.",
+      "at": "2026-12-21T10:31:48.7509617+00:00"
+    },
+    {
+      "who": "you",
+      "text": "ok build",
+      "at": "2026-12-21T10:32:03.6166336+00:00"
+    },
+    {
+      "who": "devteam",
+      "text": "That\u0027s a new feature: OS-native notifications with icon and click-to-focus. It\u0027s separate from this piece, the terminal placement editor, so this piece stays unchanged. The notification work needs its own spec: payload shape, deduplication, permission fallback, and focus behavior.",
+      "at": "2026-12-21T10:32:18.9077766+00:00"
+    }
+  ]
+}

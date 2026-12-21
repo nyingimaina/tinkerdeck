@@ -50,6 +50,12 @@ import { relativePath } from "./features/explorer/relative";
 import { TabStrip } from "./features/terminals/TabStrip";
 import { TerminalHost } from "./features/terminals/TerminalHost";
 import { TabContextMenu } from "./features/terminals/TabContextMenu";
+import { BackgroundTerminalMenu, FAB_CLEARANCE_PX } from "./features/terminals/BackgroundTerminalMenu";
+import { backgroundCatalog } from "./features/terminals/placement";
+import {
+  useTerminalPlacement,
+  type PlacementSaveResult,
+} from "./features/terminals/useTerminalPlacement";
 import { WorkspaceTabActions, type WorkspaceTabActionKind } from "./features/terminals/WorkspaceTabActions";
 import {
   blankTabMenuItems,
@@ -74,6 +80,7 @@ import {
   newApp,
   newTerminal,
   suggestionToTerminal,
+  terminalPlacement,
   uniqueName,
   type AppDef,
   type TermState,
@@ -161,7 +168,11 @@ export function App() {
   // it owns (R1); an unrelated editor failure is never shown as a workspace "cannot read" alert.
   const [failedOpen, setFailedOpen] = useState<{ path: string; message: string } | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [pendingSave, setPendingSave] = useState<{ apps: AppDef[]; ids: string[] } | null>(null);
+  const [pendingSave, setPendingSave] = useState<{
+    apps: AppDef[];
+    ids: string[];
+    afterPlacement?: (result: PlacementSaveResult) => void;
+  } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AppDef | null>(null);
   const [pendingSwitch, setPendingSwitch] = useState<{ branch: string; running: string[] } | null>(null);
   const [pendingCloseConsole, setPendingCloseConsole] = useState<{ appId: string; id: string; title: string } | null>(null);
@@ -206,6 +217,12 @@ export function App() {
   const homeFolderRequest = useRef<Promise<string | null> | null>(null);
 
   const apps = L.config?.apps;
+  const showBackgroundFab = useMemo(() => backgroundCatalog(apps ?? []).entries.length > 0, [apps]);
+  const placement = useTerminalPlacement({
+    apps,
+    saveWorkspaces: L.saveWorkspaces,
+    showTerminalTab: L.showTerminalTab,
+  });
   const app = apps?.find((a) => a.id === L.selectedAppId) ?? null;
   openChooserNow.current = () => {
     if (view === "app" && app) setChooserOpen(true);
@@ -502,7 +519,9 @@ export function App() {
     const map: Record<string, string[]> = {};
     for (const a of apps ?? []) {
       const hidden = new Set(L.hiddenTerminalIds[a.id] ?? []);
-      const ids = a.terminals.filter((t) => !hidden.has(t.id)).map((t) => t.id);
+      const ids = a.terminals
+        .filter((t) => !hidden.has(t.id) && terminalPlacement(t) === "tab")
+        .map((t) => t.id);
       if (!L.consoleRemoved[a.id]) ids.push(consoleId(a.id));
       for (const t of ownership.byWorkspace[a.id] ?? []) ids.push(t.id);
       if (!browserClosedIds[a.id]) ids.push(browserTabId(a.id));
@@ -584,7 +603,10 @@ export function App() {
     } else {
       clearEditorSelection(workspaceId);
       if (tabId === consoleId(workspaceId)) L.openConsoleTab(workspaceId);
-      else L.selectTerminal(workspaceId, tabId);
+      else {
+        L.showTerminalTab(workspaceId, tabId);
+        L.selectTerminal(workspaceId, tabId);
+      }
     }
   };
 
@@ -605,10 +627,14 @@ export function App() {
     baselineViewRef.current = resolvedView;
     if (resolvedView === "app" && workspace) {
       const ownedEditorIds = editorsOf(ownership, workspace.id).map((t) => t.id);
+      const hiddenForRestore = [
+        ...(L.hiddenTerminalIds[workspace.id] ?? []),
+        ...workspace.terminals.filter((t) => terminalPlacement(t) === "fab").map((t) => t.id),
+      ];
       const restoredTab = resolveWorkspaceTab(savedTabId, {
         workspaceId: workspace.id,
         terminalIds: workspace.terminals.map((t) => t.id),
-        hiddenTerminalIds: L.hiddenTerminalIds[workspace.id] ?? [],
+        hiddenTerminalIds: hiddenForRestore,
         editorTabIds: ownedEditorIds,
       });
       if (restoredTab !== null) applyWorkspaceTabSelection(workspace.id, restoredTab, ownedEditorIds);
@@ -1047,7 +1073,9 @@ export function App() {
   const hiddenIdsForApp = app ? (L.hiddenTerminalIds[app.id] ?? []) : [];
   const hiddenSetForApp = new Set(hiddenIdsForApp);
   const visibleTerminalIds = app
-    ? app.terminals.filter((t) => !hiddenSetForApp.has(t.id)).map((t) => t.id)
+    ? app.terminals
+        .filter((t) => !hiddenSetForApp.has(t.id) && terminalPlacement(t) === "tab")
+        .map((t) => t.id)
     : [];
   const consoleOpen = !!app && !L.consoleRemoved[app.id];
   const consoleTabIdNow = app && consoleOpen ? consoleId(app.id) : undefined;
@@ -1089,6 +1117,72 @@ export function App() {
   const selectWorkspaceTab = (tabId: string | null, touch = true) => {
     if (!app) return;
     runTab(tabId, () => applySelectWorkspaceTab(tabId, touch));
+  };
+
+  /**
+   * Show and select one terminal in its workspace, switching workspace if needed (R2); shared by
+   * restore, sidebar and chooser so all keep the same workspace-terminal selection transition.
+   */
+  const showWorkspaceTerminalNow = (workspaceId: string, terminalId: string, touchWorkspace = true) => {
+    runSwitch({ viewKey: workspaceViewKey(workspaceId), tabId: terminalId }, () => {
+      applyWorkspaceTabSelection(workspaceId, terminalId, []);
+      if (touchWorkspace) L.touchWorkspace(workspaceId);
+      setView("app");
+    });
+  };
+
+  /**
+   * Show and select one terminal in its workspace, switching workspace if needed (R2); shared by
+   * restore, sidebar, chooser and zen so all keep the same workspace-terminal selection transition.
+   * A terminal placed in the FAB is first restored to Show In Tab and saved, so choosing it from the
+   * sidebar or zen taskbar shows that terminal instead of silently selecting a different one (R2).
+   */
+  const showWorkspaceTerminal = (workspaceId: string, terminalId: string, touchWorkspace = true) => {
+    const target = apps
+      ?.find((a) => a.id === workspaceId)
+      ?.terminals.find((t) => t.id === terminalId);
+    if (target && terminalPlacement(target) === "fab") {
+      void placement.restoreToTab(workspaceId, terminalId, () =>
+        showWorkspaceTerminalNow(workspaceId, terminalId, touchWorkspace),
+      );
+      return;
+    }
+    showWorkspaceTerminalNow(workspaceId, terminalId, touchWorkspace);
+  };
+
+  /**
+   * Apply selection/navigation only after a placement save succeeded (R1, R2, R4): moved-to-FAB
+   * terminals advance selection with selectionAfterClose (never selecting a FAB terminal), and a
+   * restored terminal is shown and selected.
+   */
+  const applyPlacementSave = (
+    result: PlacementSaveResult,
+    before: { workspaceId: string; tabOrder: readonly string[]; selectedTabId: string | null },
+  ) => {
+    const restored = result.changes.filter((change) => change.to === "tab");
+    if (restored.length > 0) {
+      const target = restored[0];
+      if (target) showWorkspaceTerminalNow(target.workspaceId, target.terminalId);
+      return;
+    }
+    const moved = result.changes
+      .filter((change) => change.workspaceId === before.workspaceId && change.to === "fab")
+      .map((change) => change.terminalId);
+    if (before.selectedTabId !== null && moved.includes(before.selectedTabId)) {
+      const next = selectionAfterClose(before.tabOrder, before.selectedTabId, moved);
+      if (next !== before.selectedTabId) selectWorkspaceTab(next, false);
+    }
+  };
+
+  /** Restore a FAB terminal to Show In Tab from the FAB or footer menu (R2). */
+  const restoreBackgroundTerminal = (workspaceId: string, terminalId: string) => {
+    void placement.restoreToTab(workspaceId, terminalId, (result) =>
+      applyPlacementSave(result, {
+        workspaceId,
+        tabOrder: closableTabOrder,
+        selectedTabId: workspaceTabId,
+      }),
+    );
   };
 
   const reopenConsole = () => {
@@ -1188,6 +1282,15 @@ export function App() {
       startTerminal: (id) => app && L.actions.start(app.id, id),
       stopTerminal: (id) => app && L.actions.stop(app.id, id),
       restartTerminal: (id) => app && L.actions.restart(app.id, id),
+      moveToFab: (id) => {
+        if (!app) return;
+        const before = {
+          workspaceId: app.id,
+          tabOrder: closableTabOrder,
+          selectedTabId: workspaceTabId,
+        };
+        void placement.moveToFab(app.id, id, (result) => applyPlacementSave(result, before));
+      },
       newConsole: () => {
         if (app) L.addConsole(app.id, null);
       },
@@ -1268,7 +1371,9 @@ export function App() {
     }
     const target = list.find((a) => a.id === id);
     const hidden = new Set(L.hiddenTerminalIds[id] ?? []);
-    const first = target?.terminals.find((t) => !hidden.has(t.id));
+    const first = target?.terminals.find(
+      (t) => !hidden.has(t.id) && terminalPlacement(t) === "tab",
+    );
     L.selectTerminal(id, first?.id ?? "");
     setView("app");
   };
@@ -1315,16 +1420,7 @@ export function App() {
     );
     // The saved workspace must pass core validation before the new terminal is started (A3).
     if (!(await L.saveWorkspaces(next))) return;
-    runSwitch({ viewKey: workspaceViewKey(workspaceId), tabId: created.id }, () => {
-      gitTabs.clear(workspaceId);
-      browserSessions.clearBrowserTab(workspaceId);
-      clearEditorSelection(workspaceId);
-      L.showTerminalTab(workspaceId, created.id);
-      L.selectApp(workspaceId);
-      L.selectTerminal(workspaceId, created.id);
-      touchTab(workspaceId, created.id);
-      setView("app");
-    });
+    showWorkspaceTerminal(workspaceId, created.id, false);
     L.actions.start(workspaceId, created.id);
   };
 
@@ -1366,8 +1462,12 @@ export function App() {
     }
   };
 
-  const commit = async (next: AppDef[]) => {
-    if (await L.saveWorkspaces(next)) setEditing(null);
+  const commit = async (next: AppDef[], afterSave?: (result: PlacementSaveResult) => void) => {
+    if (await placement.commitWorkspaces(next, afterSave)) {
+      setEditing(null);
+      return true;
+    }
+    return false;
   };
 
   /** One step: pick a folder, detect terminals, save and open. */
@@ -1393,9 +1493,18 @@ export function App() {
     const before = apps.find((a) => a.id === saved.id);
     const removed = (before?.terminals ?? []).filter((t) => !saved.terminals.some((s) => s.id === t.id)).map((t) => t.id);
     const removedUp = removed.filter((id) => isUp(L.stateOf(id)));
-    if (removedUp.length) setPendingSave({ apps: next, ids: removedUp });
+    // Capture the pre-save tab order/selection; navigation runs only after the save succeeds (R1, R2, R4).
+    const selectedHere = view === "app" && app?.id === saved.id;
+    const placementBefore = {
+      workspaceId: saved.id,
+      tabOrder: closableTabOrder,
+      selectedTabId: selectedHere ? workspaceTabId : null,
+    };
+    const afterPlacement = (result: PlacementSaveResult) =>
+      applyPlacementSave(result, placementBefore);
+    if (removedUp.length) setPendingSave({ apps: next, ids: removedUp, afterPlacement });
     else {
-      await commit(next);
+      await commit(next, afterPlacement);
       // A newly created app opens through the same calm reset as any other app visit (R9),
       // so it never inherits the previous app's expired drawer or expanded git tools.
       if (!exists) openApp(saved.id, next);
@@ -1487,7 +1596,9 @@ export function App() {
     if (!app) return;
     const workspaceId = app.id;
     const hidden = new Set(L.hiddenTerminalIds[workspaceId] ?? []);
-    const first = app.terminals.find((t) => !hidden.has(t.id));
+    const first = app.terminals.find(
+      (t) => !hidden.has(t.id) && terminalPlacement(t) === "tab",
+    );
     runSwitch({ tabId: first?.id ?? null }, () => {
       gitTabs.clear(workspaceId);
       browserSessions.clearBrowserTab(workspaceId);
@@ -1506,7 +1617,9 @@ export function App() {
     if (app) {
       const workspaceId = app.id;
       const hidden = new Set(L.hiddenTerminalIds[workspaceId] ?? []);
-      const first = app.terminals.find((t) => !hidden.has(t.id));
+      const first = app.terminals.find(
+        (t) => !hidden.has(t.id) && terminalPlacement(t) === "tab",
+      );
       if (onConsole) {
         runSwitch({ tabId: first?.id ?? null }, () => {
           gitTabs.close(workspaceId);
@@ -1702,18 +1815,7 @@ export function App() {
           onHome={() => runWorkspace("home", () => setView("home"))}
           homeActive={showHome}
           onSelectApp={openApp}
-          onSelectTerminal={(a, t) => {
-            runSwitch({ viewKey: workspaceViewKey(a), tabId: t }, () => {
-              gitTabs.clear(a);
-              browserSessions.clearBrowserTab(a);
-              clearEditorSelection(a);
-              L.showTerminalTab(a, t);
-              L.selectTerminal(a, t);
-              touchTab(a, t);
-              L.touchWorkspace(a);
-              setView("app");
-            });
-          }}
+          onSelectTerminal={(a, t) => showWorkspaceTerminal(a, t)}
           renderExplorer={renderWorkspaceExplorer}
           renderHomeExplorer={renderHomeExplorer}
           folderExists={folderExists}
@@ -1727,7 +1829,10 @@ export function App() {
         />
         </div>
 
-        <main className={styles.main}>
+        <main
+          className={styles.main}
+          style={!zen && showBackgroundFab ? { paddingRight: FAB_CLEARANCE_PX } : undefined}
+        >
           <div ref={viewRef} className={styles.view}>
             {view === "editor" ? (
               <GlobalEditorView editor={editor} apps={apps} />
@@ -1962,29 +2067,35 @@ export function App() {
           <ZenTaskbar
             apps={apps}
             stateOf={L.stateOf}
-            onSelectTerminal={(appId, terminalId) => {
-              runSwitch({ viewKey: workspaceViewKey(appId), tabId: terminalId }, () => {
-                gitTabs.clear(appId);
-                browserSessions.clearBrowserTab(appId);
-                clearEditorSelection(appId);
-                L.selectTerminal(appId, terminalId);
-                touchTab(appId, terminalId);
-                L.touchWorkspace(appId);
-                setView("app");
-              });
-            }}
+            onSelectTerminal={(appId, terminalId) => showWorkspaceTerminal(appId, terminalId)}
             onOpenStartMenu={() => setPaletteOpen(true)}
           />
         </Suspense>
       )}
 
       <div className={styles.chrome} hidden={zen}>
+        <BackgroundTerminalMenu
+          apps={apps}
+          stateOf={L.stateOf}
+          onRestore={restoreBackgroundTerminal}
+        />
         <AppFooter
           version={typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : ""}
           sidebarCollapsed={paneCollapsed}
           onToggleSidebar={toggleSidebar}
           branch={view === "app" && app ? (git.info?.branch ?? null) : null}
           onOpenGit={workingApp ? () => openGitForApp(workingApp.id) : undefined}
+          backgroundMenu={
+            workingApp ? (
+              <BackgroundTerminalMenu
+                apps={apps}
+                workspaceId={workingApp.id}
+                stateOf={L.stateOf}
+                onRestore={restoreBackgroundTerminal}
+                variant="footer"
+              />
+            ) : undefined
+          }
         />
       </div>
 
@@ -2086,7 +2197,7 @@ export function App() {
                       const p = pendingSave;
                       setPendingSave(null);
                       await L.stopAndWait(p.ids);
-                      await commit(p.apps);
+                      await commit(p.apps, p.afterPlacement);
                     },
                     onCancel: () => setPendingSave(null),
                   }

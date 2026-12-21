@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "R5",
+      "severity": "blocking",
+      "file": "src/features/apps/Sidebar.tsx",
+      "line": 187,
+      "evidence": "The collapsed-square StatusDot is still rendered inside each workspace button (Sidebar.tsx:187), and StatusDot.tsx:18 emits title={label} on its <span role=\"img\">. Hovering the 9x9 dot area inside the square therefore shows the browser's native 'Workspace status: ...' tooltip alongside the styled label; the R5 test only asserts expect(square).not.toHaveAttribute(\"title\") on the button and never checks descendants.",
+      "description": "R5's 'Collapsed workspace squares no longer show the browser's native title tooltip ... hovering or focusing shows only the styled label' and its edge case 'Hovering a collapsed workspace square shows the styled label and never the browser's native tooltip' are not met when the pointer is over the status dot inside the square; the custom label was added without removing the dot's native title in the rail."
+    },
+    {
+      "cites": "A1",
+      "severity": "advisory",
+      "file": "src/features/apps/RailLabel.tsx",
+      "line": 67,
+      "evidence": "The window pointerdown handler (RailLabel.tsx:67-69) only sets keyboardFocus.current = false and does not clear the existing `focused` state; clicking an already keyboard-focused square fires no new focus event, so after the pointer leaves the label remains visible via the stale `focused` entry. Tests only cover a fresh mouse click from an unfocused state (Sidebar.railLabel.test.tsx:385).",
+      "description": "After tabbing to a square and then clicking that same square with the mouse, moving the pointer off leaves the label pinned. This contradicts the A1 intent that a mouse click not leave the label visible after pointer leave, although the stated 'click alone' edge case from a fresh state is covered."
+    }
+  ],
+  "verifications": []
+}

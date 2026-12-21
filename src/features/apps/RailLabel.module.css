@@ -1,0 +1,49 @@
+/* The collapsed rail's full-name label (R1, R2, R5): a fixed rectangular extension of the hovered
+   or keyboard-focused 36x36 square, portalled to the body so the 48px scrolling rail never clips
+   it. Long names wrap inside the window instead of being cut off or running off-screen. */
+.label {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
+  max-height: calc(100vh - 16px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-left-width: 2px;
+  border-left-color: var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--panel-2);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  transform-origin: left center;
+}
+
+/* The short reveal grows out of the square to the right and ends fully visible (R2). */
+.reveal {
+  animation: rail-label-reveal 160ms ease-out both;
+}
+
+@keyframes rail-label-reveal {
+  from {
+    opacity: 0;
+    transform: translateX(-6px) scaleX(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .label {
+    animation: none;
+  }
+}

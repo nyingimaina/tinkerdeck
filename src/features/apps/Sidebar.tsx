@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from "react";
-import type { AppDef, TermState } from "../../state/model";
+import type { AppDef, Rollup, TermState } from "../../state/model";
 import { StatusDot } from "../terminals/StatusDot";
+import dotStyles from "../terminals/StatusDot.module.css";
+import { RailLabel, useRailLabel } from "./RailLabel.tsx";
 import {
   expandedKey,
   HOME_EXPLORER_KEY,
@@ -119,6 +121,90 @@ function closeFilesExcept(folds: Record<string, WorkspaceFold>, keepId: string |
     }
   }
   return changed ? next : folds;
+}
+
+interface SidebarRailProps {
+  orderedApps: AppDef[];
+  selectedAppId: string | null;
+  stateOf: (terminalId: string) => TermState;
+  onSelectApp: (appId: string) => void;
+  onTogglePane?: () => void;
+  onHome?: () => void;
+  homeActive?: boolean;
+  tabRollup: Rollup;
+  /** Wraps the rail nav (not the portal) in the shared workspace context menu. */
+  wrapMenu: (content: ReactElement) => ReactElement;
+}
+
+/**
+ * The collapsed workspace rail (R1, R3, R4, R5, A1, A2). Mounted only while the pane is
+ * collapsed, so closing or expanding it removes the label portal and every listener with it.
+ */
+function SidebarRail({
+  orderedApps,
+  selectedAppId,
+  stateOf,
+  onSelectApp,
+  onTogglePane,
+  onHome,
+  homeActive,
+  tabRollup,
+  wrapMenu,
+}: SidebarRailProps) {
+  const railLabel = useRailLabel();
+  return (
+    <>
+      {wrapMenu(
+        <nav ref={railLabel.railRef} className={styles.rail} aria-label="Workspaces (collapsed)">
+          <button onClick={onTogglePane} aria-label="Expand sidebar" title="Expand sidebar (Ctrl+B)">
+            »
+          </button>
+          <button onClick={onTogglePane} aria-label="Workspaces" title="Workspaces" aria-describedby={railWorkspacesStatusId}>
+            <WorkspacesIcon />
+            {/* The same one roll-up dot, decorative so the button's name stays "Workspaces" (R7). */}
+            <span aria-hidden="true">
+              <StatusDot rollup={tabRollup} className={styles.railDot} />
+            </span>
+            {/* The roll-up is announced through the button's description, not a second status image (REV-1). */}
+            <span id={railWorkspacesStatusId} className={styles.srOnly}>
+              Workspace status: {tabRollup}
+            </span>
+          </button>
+          {onHome && (
+            <button onClick={onHome} aria-label="Home" className={homeActive ? styles.railOn : ""} title="Home">
+              ⌂
+            </button>
+          )}
+          {orderedApps.map((a) => (
+            <button
+              key={a.id}
+              data-workspace-id={a.id}
+              onClick={() => onSelectApp(a.id)}
+              aria-label={`Open ${a.name}`}
+              className={a.id === selectedAppId ? styles.railOn : ""}
+              {...railLabel.squareProps(a.id, a.name)}
+            >
+              <span className={styles.railInitial}>{a.name.trim().charAt(0).toUpperCase() || "?"}</span>
+              <RailStatusDot kind={workspaceRollup(a, stateOf)} className={styles.railDot} />
+            </button>
+          ))}
+        </nav>,
+      )}
+      <RailLabel target={railLabel.target} />
+    </>
+  );
+}
+
+/** The rail square's status dot, with the same look as StatusDot but no native title tooltip (R5). */
+function RailStatusDot({ kind, className }: { kind: Rollup; className?: string }) {
+  return (
+    <span
+      role="img"
+      aria-label={`Workspace status: ${kind}`}
+      data-kind={kind}
+      className={`${dotStyles.dot} ${dotStyles[kind] ?? ""} ${className ?? ""}`}
+    />
+  );
 }
 
 function WorkspacesIcon() {
@@ -267,41 +353,18 @@ export function Sidebar({
   );
 
   if (paneCollapsed) {
-    return workspaceMenu(
-      <nav className={styles.rail} aria-label="Workspaces (collapsed)">
-        <button onClick={onTogglePane} aria-label="Expand sidebar" title="Expand sidebar (Ctrl+B)">
-          »
-        </button>
-        <button onClick={onTogglePane} aria-label="Workspaces" title="Workspaces" aria-describedby={railWorkspacesStatusId}>
-          <WorkspacesIcon />
-          {/* The same one roll-up dot, decorative so the button's name stays "Workspaces" (R7). */}
-          <span aria-hidden="true">
-            <StatusDot rollup={tabRollup} className={styles.railDot} />
-          </span>
-          {/* The roll-up is announced through the button's description, not a second status image (REV-1). */}
-          <span id={railWorkspacesStatusId} className={styles.srOnly}>
-            Workspace status: {tabRollup}
-          </span>
-        </button>
-        {onHome && (
-          <button onClick={onHome} aria-label="Home" className={homeActive ? styles.railOn : ""} title="Home">
-            ⌂
-          </button>
-        )}
-        {orderedApps.map((a) => (
-          <button
-            key={a.id}
-            data-workspace-id={a.id}
-            onClick={() => onSelectApp(a.id)}
-            aria-label={`Open ${a.name}`}
-            title={a.name}
-            className={a.id === selectedAppId ? styles.railOn : ""}
-          >
-            <span className={styles.railInitial}>{a.name.trim().charAt(0).toUpperCase() || "?"}</span>
-            <StatusDot rollup={workspaceRollup(a, stateOf)} className={styles.railDot} />
-          </button>
-        ))}
-      </nav>,
+    return (
+      <SidebarRail
+        orderedApps={orderedApps}
+        selectedAppId={selectedAppId}
+        stateOf={stateOf}
+        onSelectApp={onSelectApp}
+        onTogglePane={onTogglePane}
+        onHome={onHome}
+        homeActive={homeActive}
+        tabRollup={tabRollup}
+        wrapMenu={workspaceMenu}
+      />
     );
   }
 

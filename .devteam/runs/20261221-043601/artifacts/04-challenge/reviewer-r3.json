@@ -1,0 +1,19 @@
+{
+  "findings": [
+    {
+      "cites": "USR-006",
+      "severity": "blocking",
+      "file": "src/features/apps/RailLabel.tsx",
+      "line": 74,
+      "evidence": "The window pointerdown handler (RailLabel.tsx:74-78) only flips keyboardFocus.current = false; it never clears the `focused` state set at RailLabel.tsx:105-109. Repro: Tab to 'Open pdfer' (keyboardFocus=true, focused={id:'a1'}, label shown), then click that same already-focused square with the pointer: pointerdown sets keyboardFocus=false, but because the element is already focused no new focus event fires, so `focused` stays {id:'a1'}. Moving the pointer off the square clears `hovered`, but activeRailLabelId(null, 'a1') returns 'a1' and the label stays pinned on screen after the pointer has left (violates R3 'label disappears when the pointer leaves that square' and A1 'a mouse click does not pin it'; also R4's predictable focus behaviour in USR-006 line 20). Sidebar.railLabel.test.tsx:417-429 only covers click-without-prior-keyboard-focus, where the initial onFocus is ignored and `focused` is null, so it misses this path. Fix root cause: clear `focused` when pointerdown switches to pointer modality (or store the focus origin alongside the focused id and ignore pointer-originated focus).",
+      "description": "A workspace square that was keyboard-focused and is then clicked with the mouse keeps its full-name label pinned after the pointer leaves, because switching to pointer input resets the modality flag but not the stored keyboard-focus state. Only pointer-originated focus should be remembered as focused."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "railLabelBox now takes labelHeight and returns a bottom-aware maxHeight/top (src/features/apps/railLabel.ts:42-59: maxTop = viewport.height - margin - height, maxHeight = viewport.height - margin - top). RailLabel measures the label's natural wrapped height in useLayoutEffect (src/features/apps/RailLabel.tsx:142-150) and re-renders with the measured height, applying inline top/maxHeight (lines 138, 160-163). For a square at top 560 in a 600px window with a 60px wrapped label, top becomes 532 and maxHeight 60 so the label ends at 592 <= 600-8; unit and integration tests assert this (railLabel.test.ts:59-77, RailLabel.test.tsx:52-72, Sidebar.railLabel.test.tsx:153-183). All 57 targeted tests pass, including Sidebar.collapse.test.tsx."
+    }
+  ]
+}

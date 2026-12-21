@@ -1,0 +1,90 @@
+{
+  "summary": "Extend the existing collapsed rail in src/features/apps/Sidebar.tsx with a small, self-contained hover/focus full-name label. A new pure module (railLabel.ts) holds the label text fallback ('?'), viewport-clamped fixed positioning from the square's getBoundingClientRect(), and the single-active precedence (hover overrides focus), a new component (RailLabel.tsx + RailLabel.module.css) owns the hover/focus/keyboard-modality state, the rail scroll listener, and renders at most one label through createPortal to document.body styled as a fixed rectangular continuation of the 36x36 square with a short clip/translate reveal keyframe that is disabled under prefers-reduced-motion. Sidebar.tsx only removes title={a.name} from the rail workspace buttons, attaches the returned handlers and a ref to the rail, and renders the portal; nothing else in the rail changes and Sidebar.module.css is untouched (all new styling lives in RailLabel.module.css). The label is unmounted while idle so the existing collapsed test's queryByText('pdfer') === null still holds, and name 'Open <name>' is untouched. Cost is one optional DOM node, one passive scroll listener on the rail while the collapsed branch is mounted, and no new dependencies, storage, or IPC; work is O(1) per hover/focus regardless of workspace count because only the active square's rect is read and only one label exists.",
+  "impact": {
+    "touches": [
+      "src/features/apps/Sidebar.tsx (collapsed rail branch: remove native title, bind hover/focus handlers, attach rail ref, render the label portal; existing Sidebar.collapse.test.tsx behaviour preserved)"
+    ],
+    "reuses": [
+      "src/features/apps/switchMotion.ts prefersReducedMotion() for live reduced-motion detection",
+      "Theme tokens from src/styles/global.css (--panel-2, --border, --text, --shadow) for the label surface",
+      "Existing Sidebar.collapse.test.tsx as characterization baseline (USR-004)",
+      "Existing CSS-Modules-beside-component and .styles.test.ts raw-CSS assertion pattern (TabStrip.styles.test.ts, WorkspaceSwitchLoader.test.tsx)"
+    ],
+    "adds": [
+      "src/features/apps/railLabel.ts pure helpers: label text, clamped fixed box, active-id precedence",
+      "src/features/apps/RailLabel.tsx React portal component and useRailLabel hook (hover/focus state, pointer-vs-keyboard focus modality, rail scroll clearing, animation replay token)",
+      "src/features/apps/RailLabel.module.css fixed label styling and reveal keyframe with reduced-motion guard",
+      "Tests: railLabel.test.ts, RailLabel.test.tsx, RailLabel.styles.test.ts, Sidebar.railLabel.test.tsx"
+    ]
+  },
+  "scope": [
+    "src/features/apps/Sidebar.tsx",
+    "src/features/apps/railLabel.ts",
+    "src/features/apps/railLabel.test.ts",
+    "src/features/apps/RailLabel.tsx",
+    "src/features/apps/RailLabel.module.css",
+    "src/features/apps/RailLabel.test.tsx",
+    "src/features/apps/RailLabel.styles.test.ts",
+    "src/features/apps/Sidebar.railLabel.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "RailLabelLogic",
+      "path": "src/features/apps/railLabel.ts",
+      "requirements": ["R1", "R2", "R3", "R4"]
+    },
+    {
+      "name": "RailLabel",
+      "path": "src/features/apps/RailLabel.tsx",
+      "requirements": ["R1", "R2", "R3", "R4", "R5", "A1", "A2"]
+    },
+    {
+      "name": "RailLabelStyles",
+      "path": "src/features/apps/RailLabel.module.css",
+      "requirements": ["R1", "R2", "R5"]
+    },
+    {
+      "name": "SidebarRail",
+      "path": "src/features/apps/Sidebar.tsx",
+      "requirements": ["R1", "R3", "R4", "R5", "A1", "A2"]
+    },
+    {
+      "name": "RailLabelTests",
+      "path": "src/features/apps/RailLabel.test.tsx",
+      "requirements": ["R1", "R2", "R3", "R4", "R5", "A1", "A2"]
+    },
+    {
+      "name": "SidebarRailLabelIntegrationTests",
+      "path": "src/features/apps/Sidebar.railLabel.test.tsx",
+      "requirements": ["R1", "R2", "R3", "R4", "R5", "A1", "A2"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Only keyboard-originated focus shows the label; a mouse click does not pin it",
+      "why": "A mouse click focuses the square, so without distinguishing keyboard focus from pointer focus the label would stay visible after the pointer leaves, which the requirement says must not happen.",
+      "parent": "R4",
+      "kind": "enabling",
+      "touches": ["ui"],
+      "acceptance": [
+        "Clicking a workspace square with the mouse and then moving the pointer off it hides the label.",
+        "Tabbing to a workspace square shows its label, and tabbing away hides it.",
+        "Hovering square A while square B has keyboard focus shows only A's label; when the pointer leaves A, B's focused label returns."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Label clears when the rail scrolls or the sidebar expands",
+      "why": "A fixed-position label would otherwise stay floating next to where the square used to be after scrolling the rail or expanding the sidebar.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "Scrolling the collapsed rail removes the label immediately.",
+        "Expanding the sidebar (paneCollapsed becomes false) renders no label and leaks no portal node or scroll listener.",
+        "The label element is removed from the DOM while idle; no listener or timer remains after unmount."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,195 @@
+{
+  "summary": "This is revision 1 of 2 of a larger feature (R1 to R5). When the left sidebar is collapsed into its narrow workspace rail, hovering or keyboard-focusing a workspace square reveals that workspace\u0027s full name in a styled rectangular label that extends from the square to its right, over the main area, with a brief reveal animation. The label is cleared when the pointer or keyboard focus leaves the square, when the rail scrolls, or when the sidebar expands, and no label or full workspace name is rendered while the rail is idle. This lets a user identify a workspace without expanding the sidebar while keeping the collapsed rail\u0027s existing squares, accessible names, and behaviour intact.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "When the left sidebar is collapsed and the pointer hovers a workspace square, that workspace\u0027s full name is shown in a styled rectangular label attached to the square and extending to its right, fully visible outside the narrow rail.",
+      "acceptance": [
+        "Hovering a collapsed workspace square that shows the initial P displays that workspace\u0027s full name in a rectangular label attached to the square and extending to its right.",
+        "Each collapsed workspace square shows its own workspace name when hovered; hovering a different square shows that workspace\u0027s name instead.",
+        "The label is rectangular and visually reads as an extension of the hovered square rather than an unrelated floating box.",
+        "The full workspace name is readable and is not clipped by the collapsed rail."
+      ],
+      "rationale": "In the collapsed rail each workspace is reduced to a 36x36 square showing only its first letter and status dot, so the user needs to see the full name to identify the workspace without expanding the sidebar.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Two workspaces whose names begin with the same letter (for example \u0027pdfer\u0027 and \u0027projects\u0027) each show their own distinct full name when hovered.",
+        "A workspace with a very long name shows its complete name; the name is not cut off at the rail edge, and it wraps inside the window instead of running off-screen.",
+        "A workspace name containing spaces, punctuation, or non-English characters is shown in full as stored.",
+        "A workspace whose stored name is blank or only whitespace shows \u0027?\u0027 in its label, matching the placeholder initial on the square, rather than an empty label."
+      ],
+      "pitfalls": [
+        "Placing the label inside the 48px-wide scrolling rail so the rail clips it or hides most of the name.",
+        "Showing only the initial, an abbreviated name, or the browser\u0027s native tooltip instead of the styled rectangular label.",
+        "Letting a long name run off the edge of the window or be truncated inside the label."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-006"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R2",
+      "text": "The rectangular label animates into view from the workspace square when the square is hovered or keyboard-focused, instead of appearing abruptly, and finishes fully visible with the full name readable.",
+      "acceptance": [
+        "Hovering a collapsed workspace square visibly animates the label into view from the square rather than showing it fully formed in a single frame.",
+        "Keyboard-focusing a collapsed workspace square uses the same animated reveal.",
+        "When the animation finishes, the label is fully visible and the workspace\u0027s complete name is readable."
+      ],
+      "rationale": "The developer explicitly asked for the label to unfold from the square so it reads as an extension of the square rather than a separate tooltip.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Moving the pointer off the square before the animation finishes hides the label rather than leaving it half-revealed.",
+        "Moving quickly across several workspace squares leaves the currently hovered square\u0027s label fully visible after its animation, not a half-open label from an earlier square.",
+        "When the operating system\u0027s reduced-motion setting is on, the label appears immediately in its final readable state without the animation."
+      ],
+      "pitfalls": [
+        "An animation that ends with the label clipped, offset, or hidden.",
+        "An animation that prevents the workspace square from being clicked while it runs.",
+        "Leaving a label half-shown after a rapid pointer leave or square change."
+      ],
+      "rules": [
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R3",
+      "text": "The label is tied to pointer hover on a workspace square: only the workspace square currently under the pointer shows its label, and the label disappears when the pointer leaves that square.",
+      "acceptance": [
+        "Only the workspace square currently under the pointer shows its label.",
+        "Moving the pointer off the hovered workspace square hides its label.",
+        "Moving the pointer directly from one workspace square to another shows only the newly hovered workspace\u0027s label.",
+        "After the pointer leaves, no stale label remains visible over the rail or main area."
+      ],
+      "rationale": "The full name is a hover affordance and must not remain on screen obscuring the sidebar or main content once the user is no longer hovering the workspace.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Moving the pointer off the square to anywhere else, including out of the sidebar entirely, hides the label.",
+        "Leaving a square and hovering the same square again replays the reveal for that workspace.",
+        "Hovering quickly across several squares and stopping on one leaves only that square\u0027s label visible."
+      ],
+      "pitfalls": [
+        "A label staying visible and covering the sidebar or main content after the pointer has left.",
+        "Two workspace labels visible at the same time.",
+        "A stuck or leftover overlay from a previously hovered workspace."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-006"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R4",
+      "text": "When a collapsed workspace square receives keyboard focus, its full-name label appears with the same attached presentation and animates into view; the label disappears when focus leaves that square, and focusing another workspace square shows only that square\u0027s label.",
+      "acceptance": [
+        "Tabbing to a collapsed workspace square shows its rectangular full-name label attached to the square.",
+        "The label stays visible while that square has keyboard focus and disappears when focus moves to another control or out of the rail.",
+        "Tabbing from one workspace square to another shows only the newly focused square\u0027s label.",
+        "A collapsed workspace square remains operable with Enter or Space while its label is shown."
+      ],
+      "rationale": "Keyboard users must be able to read the same workspace name that pointer users see on hover, and screen-reader or keyboard navigation must not be left with a label stuck on screen.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Tabbing out of the rail removes the label; Shift\u002BTab back to a workspace square shows that square\u0027s label again.",
+        "When the pointer hovers one square while a different square has keyboard focus, only one label is shown: the hovered square\u0027s label, with the focused square\u0027s label returning when the pointer leaves.",
+        "After a workspace is selected with a mouse click alone, moving the pointer off it hides the label; a mouse click alone does not keep the label visible after the pointer leaves, whereas keyboard focus does."
+      ],
+      "pitfalls": [
+        "A label that only appears for pointer hover and is missing for keyboard focus.",
+        "A label left on screen after keyboard focus has moved to another control.",
+        "The label stealing keyboard focus or adding an extra tab stop."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-006"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R5",
+      "text": "Collapsed workspace squares no longer show the browser\u0027s native title tooltip; each keeps its accessible name \u0027Open \u003Cworkspace name\u003E\u0027, and hovering or focusing shows only the styled label.",
+      "acceptance": [
+        "Collapsed workspace squares have no native title tooltip attribute.",
+        "Each collapsed workspace square has the accessible name \u0027Open \u003Cworkspace name\u003E\u0027.",
+        "Hovering or focusing a workspace square produces exactly one visible name presentation: the styled label."
+      ],
+      "rationale": "Keeping the native title would make the browser tooltip appear on top of the custom label, while the accessible name must remain so assistive technology and the existing tests can still identify each square.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Hovering a collapsed workspace square shows the styled label and never the browser\u0027s native tooltip.",
+        "A screen reader announces the square as \u0027Open \u003Cworkspace name\u003E, button\u0027; the visible label does not add a second focus stop or a duplicate announcement.",
+        "The Expand sidebar, Workspaces, and Home buttons keep their existing native titles and receive no custom label."
+      ],
+      "pitfalls": [
+        "Leaving the native title on the square so both the browser tooltip and the custom label appear at once.",
+        "Removing the accessible name along with the title, leaving the square unidentified to assistive technology.",
+        "Making the label focusable or letting it duplicate the square\u0027s announced name."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "collapsed workspace square",
+          "attribute": "native title tooltip",
+          "op": "must-not",
+          "value": "be shown",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "collapsed workspace square",
+          "attribute": "accessible name",
+          "op": "equals",
+          "value": "Open \u003Cworkspace name\u003E",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "text": "Only keyboard-originated focus shows the label; a mouse click does not pin it. A mouse click focuses the square, so without distinguishing keyboard focus from pointer focus the label would stay visible after the pointer leaves, which the requirement says must not happen.",
+      "acceptance": [
+        "Clicking a workspace square with the mouse and then moving the pointer off it hides the label.",
+        "Tabbing to a workspace square shows its label, and tabbing away hides it.",
+        "Hovering square A while square B has keyboard focus shows only A\u0027s label; when the pointer leaves A, B\u0027s focused label returns."
+      ],
+      "rationale": "A mouse click focuses the square, so without distinguishing keyboard focus from pointer focus the label would stay visible after the pointer leaves, which the requirement says must not happen.",
+      "derivedFrom": "R4",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Label clears when the rail scrolls or the sidebar expands. A fixed-position label would otherwise stay floating next to where the square used to be after scrolling the rail or expanding the sidebar.",
+      "acceptance": [
+        "Scrolling the collapsed rail removes the label immediately.",
+        "Expanding the sidebar (paneCollapsed becomes false) renders no label and leaks no portal node or scroll listener.",
+        "The label element is removed from the DOM while idle; no listener or timer remains after unmount."
+      ],
+      "rationale": "A fixed-position label would otherwise stay floating next to where the square used to be after scrolling the rail or expanding the sidebar.",
+      "derivedFrom": "R3",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

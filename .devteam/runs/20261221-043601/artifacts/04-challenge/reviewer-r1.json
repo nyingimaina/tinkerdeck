@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src/features/apps/railLabel.ts",
+      "line": 48,
+      "evidence": "railLabelBox clamps top only to viewport.height - margin (line 48) and returns no bottom-aware max height, while RailLabel.module.css:8 applies max-height: calc(100vh - 16px) regardless of top (used inline at RailLabel.tsx:131). With a 600px-high window and a square near the bottom of the rail (e.g. top 560), a long workspace name that wraps to 3 lines (~60px) renders a label extending to ~620px, cut off by the bottom edge of the window; because pointer-events is none and the label's max-height is larger than the remaining viewport, the clipped text cannot be scrolled into view. The same happens for any square in the lower part of the rail in a narrow window where names wrap. The existing tests only assert the horizontal clamp (railLabel.test.ts:36-50, Sidebar.railLabel.test.tsx:135-151), never the vertical fit.",
+      "description": "A long workspace name on a square near the bottom of the collapsed rail runs off the bottom edge of the window and is clipped instead of being fully visible/readable (R1 pitfall: letting a long name run off the edge of the window; R1 edge: long name wraps inside the window instead of running off-screen)."
+    }
+  ],
+  "verifications": []
+}

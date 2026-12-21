@@ -1,0 +1,150 @@
+{
+  "summary": "This is revision 2 of 2 of a larger feature (R6 to R9). When the left sidebar is collapsed into its narrow workspace rail, hovering or keyboard-focusing a workspace square reveals that workspace\u0027s full name in a styled rectangular label that extends from the square to its right, over the main area, with a brief reveal animation. The label is cleared when the pointer or keyboard focus leaves the square, when the rail scrolls, or when the sidebar expands, and no label or full workspace name is rendered while the rail is idle. This lets a user identify a workspace without expanding the sidebar while keeping the collapsed rail\u0027s existing squares, accessible names, and behaviour intact.",
+  "requirements": [
+    {
+      "id": "R6",
+      "text": "The label is cleared when the collapsed rail scrolls while the label is visible and when the sidebar expands; afterwards no stale label remains visible.",
+      "acceptance": [
+        "If the collapsed rail scrolls while a label is visible, the label disappears.",
+        "If the sidebar expands while a label is visible, the label disappears and the expanded sidebar is shown normally.",
+        "After either event, no label from the previous state remains visible; collapsing the sidebar again shows no label until a square is hovered or focused."
+      ],
+      "rationale": "The label is positioned against the square\u0027s location on screen, so scrolling the rail or switching away from the collapsed rail would leave it detached from its square or floating over the expanded sidebar.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Scrolling the rail with the mouse wheel or keyboard while the label is visible hides the label.",
+        "After scrolling stops with the pointer stationary over a square, the label stays hidden until the pointer enters a square again or keyboard focus enters a square.",
+        "Expanding the sidebar through the Expand sidebar control while the pointer is still over a square removes the label immediately."
+      ],
+      "pitfalls": [
+        "A label anchored to the old square position remaining on screen after the rail scrolls.",
+        "A label surviving the switch from the collapsed rail to the expanded sidebar and floating over it."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R7",
+      "text": "The existing collapsed rail and expanded sidebar keep their current appearance and behaviour: collapsed workspace squares stay 36x36 with their initial, status dot, selected highlight, and click-to-open action; only workspace squares get the label; the expanded sidebar is unchanged.",
+      "acceptance": [
+        "Collapsed workspace squares remain 36x36 and still show the first letter and status dot.",
+        "Clicking a collapsed workspace square still selects that workspace through the existing behaviour.",
+        "The Expand sidebar, Workspaces, and Home buttons do not show the new label on hover or focus and keep their current titles and behaviour.",
+        "The expanded sidebar\u0027s workspace rows and names are unchanged, and the collapsed rail still scrolls when it holds many workspaces."
+      ],
+      "rationale": "This is a hover/focus presentation addition only, so existing navigation, selection, layout, and tests must keep working as before.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Clicking a workspace square while its label is visible still selects that workspace.",
+        "Activating a workspace square with Enter or Space while its label is visible still selects that workspace.",
+        "A collapsed rail with many workspaces scrolls as before and still shows every square\u0027s initial and status dot.",
+        "The expanded sidebar continues to show workspace rows with their full names."
+      ],
+      "pitfalls": [
+        "Changing the square size, initial, status dot, selected highlight, or click behaviour as a side effect.",
+        "Adding the label to the Expand sidebar, Workspaces, or Home buttons.",
+        "Regressing the existing collapsed, fold, or workspace-order sidebar behaviour."
+      ],
+      "rules": [
+        "USR-004",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "collapsed rail",
+          "attribute": "width",
+          "op": "equals",
+          "value": "48",
+          "unit": "px",
+          "scope": ""
+        },
+        {
+          "subject": "collapsed workspace square",
+          "attribute": "width",
+          "op": "equals",
+          "value": "36",
+          "unit": "px",
+          "scope": ""
+        },
+        {
+          "subject": "collapsed workspace square",
+          "attribute": "height",
+          "op": "equals",
+          "value": "36",
+          "unit": "px",
+          "scope": ""
+        },
+        {
+          "subject": "collapsed rail full-name label",
+          "attribute": "applies to",
+          "op": "equals",
+          "value": "workspace squares only",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "The label is purely visual and never blocks interaction: it cannot receive keyboard focus, does not appear in the tab order, and pointer events aimed at the label pass through to whatever lies underneath it.",
+      "acceptance": [
+        "While the label is visible, clicking the hovered workspace square and controls elsewhere in the sidebar still works.",
+        "While the label is visible, a click aimed at the area covered by the label reaches the content underneath rather than the label.",
+        "Pressing Tab while the label is visible moves focus in the normal sidebar order and never lands on the label."
+      ],
+      "rationale": "The label overlays the main area to the right of the rail, so it must not make content unreachable or add a stray tab stop while it is shown.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "While the label extends over a control in the main area, clicking that underlying control still activates it.",
+        "The label cannot receive keyboard focus and never appears in the tab order.",
+        "Moving the pointer across the label away from the square treats it as leaving the square."
+      ],
+      "pitfalls": [
+        "The label intercepting clicks over the main content or blocking the square\u0027s click.",
+        "A focusable label creating an extra tab stop or trapping focus."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-006"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R9",
+      "text": "While no collapsed workspace square is hovered or keyboard-focused, no full-name label and no workspace full names are rendered anywhere in the collapsed sidebar.",
+      "acceptance": [
+        "With the collapsed rail rendered and nothing hovered or focused, searching the rendered page for a workspace name such as \u0027pdfer\u0027 finds nothing.",
+        "When no square is hovered or focused, each workspace square shows only its initial and status dot as before.",
+        "After the pointer or keyboard focus leaves a square, the previously shown full name is no longer present in the rendered page."
+      ],
+      "rationale": "The existing collapsed-sidebar behaviour hides workspace names at rest, and the existing collapsed test asserts that workspace names are absent from the DOM; labels must only exist while a square is hovered or focused.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "On first render of the collapsed rail, none of the workspace full names are in the DOM.",
+        "After hovering a square and then leaving it, the previously shown workspace name is removed from the DOM.",
+        "After keyboard focus leaves the rail, the previously shown workspace name is removed from the DOM."
+      ],
+      "pitfalls": [
+        "Pre-rendering hidden labels for every workspace, which leaks workspace names into the collapsed DOM and breaks the existing collapsed test.",
+        "Leaving a hidden label containing the workspace name in the DOM after the pointer or focus leaves."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-004"
+      ],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

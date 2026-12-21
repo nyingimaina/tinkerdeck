@@ -1,0 +1,62 @@
+{
+  "summary": "Revision 1 (commit 18c87ab) already implements the collapsed-rail full-name label (R1-R5) and, as its A1/A2, the clearing and accessibility behaviour R6-R9 now pin: useRailLabel clears hover and keyboard focus from the rail's passive scroll listener, SidebarRail unmounts on expand (removing the portal and every listener with it), RailLabel renders nothing while idle, and the portalled label is aria-hidden with pointer-events: none and no tabindex. This revision is therefore a small verification-and-hardening pass, not a new feature. (1) Fix the one R7 visual regression the label change introduced: RailStatusDot in Sidebar.tsx uses the same StatusDot classes but omits the '✓' glyph StatusDot renders for the greyTick kind, so that rail status dot no longer matches its pre-label appearance; RailStatusDot must render '✓' when kind is greyTick, still without title. (2) Add named acceptance tests for R6-R9 in the existing rail-label test files: rail scroll (mouse wheel and keyboard) clears both hovered and focused labels, expanding clears the label and re-collapsing renders none until hover/focus; collapsed squares keep 36x36 size, initial, status dot, railOn highlight and click-to-open, only workspace squares get the label, and the expanded sidebar is unchanged; the label has no tabindex/title, never receives Tab focus and is pointer-events: none in the stylesheet; with nothing hovered or focused no data-rail-label node and no workspace full-name text exists in the DOM, before hover and after leaving. No production behaviour beyond the dot glyph changes, and no new files, dependencies, IPC, permissions, storage or CSS rules. Cost: one inline text node per rail square, only in the collapsed rail; the label's existing O(1) hover/focus work and single passive rail scroll listener are unchanged and released on unmount, so work does not grow with workspace count.",
+  "impact": {
+    "touches": [
+      "src/features/apps/Sidebar.tsx (RailStatusDot: restore the greyTick '✓' glyph; rail buttons, sizes, handlers and titles otherwise unchanged)",
+      "src/features/apps/Sidebar.railLabel.test.tsx (add R6-R9 acceptance and regression tests)",
+      "src/features/apps/RailLabel.styles.test.ts (extend raw-CSS checks for R8 pointer transparency/no focus styling if needed)",
+      "src/features/apps/RailLabel.test.tsx (extend idle/focusability assertions for R8 and R9 if needed)"
+    ],
+    "reuses": [
+      "src/features/apps/RailLabel.tsx useRailLabel and RailLabel portal (existing R6, R8 and R9 behaviour)",
+      "src/features/apps/railLabel.ts pure helpers for label text and placement",
+      "src/features/terminals/StatusDot.module.css dot classes so the rail dot keeps identical styling",
+      "Existing Sidebar.collapse.test.tsx and Sidebar.railLabel.test.tsx as the USR-004 characterization baseline",
+      "Existing raw-stylesheet assertion pattern in RailLabel.styles.test.ts and Sidebar.tabs.test.tsx"
+    ],
+    "adds": [
+      "No new production files, dependencies, IPC commands, permissions or storage; tests extend the existing rail-label test files only"
+    ]
+  },
+  "scope": [
+    "src/features/apps/Sidebar.tsx",
+    "src/features/apps/Sidebar.railLabel.test.tsx",
+    "src/features/apps/RailLabel.tsx",
+    "src/features/apps/RailLabel.module.css",
+    "src/features/apps/RailLabel.test.tsx",
+    "src/features/apps/RailLabel.styles.test.ts"
+  ],
+  "components": [
+    {
+      "name": "SidebarRail",
+      "path": "src/features/apps/Sidebar.tsx",
+      "requirements": ["R6", "R7", "R8", "R9"]
+    },
+    {
+      "name": "RailLabel",
+      "path": "src/features/apps/RailLabel.tsx",
+      "requirements": ["R6", "R8", "R9"]
+    },
+    {
+      "name": "RailLabelStyles",
+      "path": "src/features/apps/RailLabel.module.css",
+      "requirements": ["R8"]
+    },
+    {
+      "name": "SidebarRailLabelTests",
+      "path": "src/features/apps/Sidebar.railLabel.test.tsx",
+      "requirements": ["R6", "R7", "R8", "R9"]
+    },
+    {
+      "name": "RailLabelTests",
+      "path": "src/features/apps/RailLabel.test.tsx",
+      "requirements": ["R8", "R9"]
+    },
+    {
+      "name": "RailLabelStylesTests",
+      "path": "src/features/apps/RailLabel.styles.test.ts",
+      "requirements": ["R8"]
+    }
+  ],
+  "additions": []
+}

@@ -66,4 +66,10 @@ describe("rail label styling (R1, R2, R5)", () => {
   it("R5: is pointer-transparent so it never steals clicks or extends hover", () => {
     expect(declaration(rule(".label"), "pointer-events")).toBe("none");
   });
+
+  it("R8: pointer events aimed at the label pass through to the content underneath", () => {
+    const label = rule(".label");
+    expect(declaration(label, "pointer-events")).toBe("none");
+    expect(css).not.toMatch(/pointer-events\s*:\s*(auto|all)\b/);
+  });
 });

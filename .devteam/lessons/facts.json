@@ -36,198 +36,6 @@
       ]
     },
     {
-      "text": "closableTabOrder omits browserTabId, so R3 batch close and A2 selection-after-close ignore the Browser tab.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "0f22011ec0dd4e6ff875"
-        }
-      ],
-      "at": "2026-12-15T04:47:37.2190311+00:00",
-      "runs": [
-        "20261214-233456"
-      ]
-    },
-    {
-      "text": "no \u0027No tabs open\u0027 EmptyState exists; only zero-terminals EmptyState at line 1231.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "0f22011ec0dd4e6ff875"
-        }
-      ],
-      "at": "2026-12-15T04:47:37.2466834+00:00",
-      "runs": [
-        "20261214-233456"
-      ]
-    },
-    {
-      "text": "hiddenTerminalIds/consoleRemoved are in-memory useState; showTerminalTab/hideTerminalTab/reopenConsoleTab exist; selectedTerminalId skips hidden and removed-console ids.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useLauncher.ts",
-          "hash": "9ef0891b4364d751a6d1"
-        }
-      ],
-      "at": "2026-12-15T06:25:48.6541532+00:00",
-      "runs": [
-        "20261215-061831"
-      ]
-    },
-    {
-      "text": "Sidebar onSelectTerminal handler calls L.selectTerminal without L.showTerminalTab, so a hidden terminal clicked in the tree cannot reopen its tab; call showTerminalTab(a,t) before selectTerminal.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "bb76d94b34f1cb656211"
-        }
-      ],
-      "at": "2026-12-15T06:25:48.6760742+00:00",
-      "runs": [
-        "20261215-061831"
-      ]
-    },
-    {
-      "text": "closeWorkspaceTabs hides terminals via L.hideTerminalTab, removes Console via L.removeConsoleTab, closes editors, then selectionAfterClose \u002B selectWorkspaceTab; no shell calls or save.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "bb76d94b34f1cb656211"
-        }
-      ],
-      "at": "2026-12-15T06:25:48.6913807+00:00",
-      "runs": [
-        "20261215-061831"
-      ]
-    },
-    {
-      "text": "openApp and hideConsole already skip hidden terminal ids; noTabsOpen ignores Browser tab and requires terminals.length\u003E0; zero-terminal EmptyState wins.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "bb76d94b34f1cb656211"
-        }
-      ],
-      "at": "2026-12-15T06:25:48.7071188+00:00",
-      "runs": [
-        "20261215-061831"
-      ]
-    },
-    {
-      "text": "terminal/Console/editor tabs render TabCloseButton and filter hiddenTerminalIds; onCloseTerminal goes to closeWorkspaceTabs.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/TabStrip.tsx",
-          "hash": "79c6fa180af9523139a0"
-        }
-      ],
-      "at": "2026-12-15T06:25:48.723199+00:00",
-      "runs": [
-        "20261215-061831"
-      ]
-    },
-    {
-      "text": "TerminalHost is mounted for every openedTerminalIds entry, independent of tab visibility, and attachTerminal writes output regardless of visible.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/TerminalHost.tsx",
-          "hash": "12d3db22634959babad8"
-        }
-      ],
-      "at": "2026-12-15T06:25:48.7724004+00:00",
-      "runs": [
-        "20261215-061831"
-      ]
-    },
-    {
-      "text": "tree renders every workspace.terminals row with StatusDot(stateOf(t.id)) without hidden filtering.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/SidebarWorkspaces.tsx",
-          "hash": "d7b11044487e54b1c517"
-        }
-      ],
-      "at": "2026-12-15T06:25:48.7902472+00:00",
-      "runs": [
-        "20261215-061831"
-      ]
-    },
-    {
-      "text": "Reopen Console is a shared item; only console kind overrides it disabled when consolePresent, plus Close label override Hide console.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/tabMenu.ts",
-          "hash": "6ebd7f912ad1177f2a5e"
-        }
-      ],
-      "at": "2026-12-15T06:25:48.8104361+00:00",
-      "runs": [
-        "20261215-061831"
-      ]
-    },
-    {
-      "text": "existing tests cover console x/remove, close button, context menus, no-tabs note; missing R5/R6 terminal close\u002Btree reopen/restart and session-only assertions.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tabs.test.tsx",
-          "hash": "3cd9cfd8dfc399a41f54"
-        }
-      ],
-      "at": "2026-12-15T06:25:48.8253921+00:00",
-      "runs": [
-        "20261215-061831"
-      ]
-    },
-    {
-      "text": "sidebar tree onSelectTerminal (~1164) calls L.selectTerminal without L.showTerminalTab, so clicking a hidden terminal in the tree does not reopen its tab; same at zen taskbar onSelectTerminal (~1401).",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "bb76d94b34f1cb656211"
-        }
-      ],
-      "at": "2026-12-15T06:46:56.7659273+00:00",
-      "runs": [
-        "20261215-061831"
-      ]
-    },
-    {
       "text": "hiddenTerminalIds/consoleRemoved are useState in-memory maps, so a fresh mount/restart resets all session tab marks; showTerminalTab is a no-op when id is not hidden.",
       "role": "architect",
       "stage": "Design",
@@ -6299,12 +6107,13 @@
       "anchors": [
         {
           "path": "src/features/apps/Sidebar.tsx",
-          "hash": "95b8113c340c9cb3ab5d"
+          "hash": "512a0975714de54f1802"
         }
       ],
-      "at": "2026-12-21T04:58:21.7068023+00:00",
+      "at": "2026-12-21T06:02:50.7335955+00:00",
       "runs": [
-        "20261221-043601"
+        "20261221-043601",
+        "20261221-055619"
       ]
     },
     {
@@ -6417,6 +6226,198 @@
       "at": "2026-12-21T05:20:31.0871918+00:00",
       "runs": [
         "20261221-043601"
+      ]
+    },
+    {
+      "text": "RailStatusDot replaced StatusDot in the rail to drop native title but also omits the greyTick \u0022\u2713\u0022 glyph StatusDot renders (R7 appearance regression).",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.tsx",
+          "hash": "512a0975714de54f1802"
+        }
+      ],
+      "at": "2026-12-21T06:01:51.8231208+00:00",
+      "runs": [
+        "20261221-055619"
+      ]
+    },
+    {
+      "text": "SidebarRail mounts only while paneCollapsed, so expanding unmounts the hook/listeners and the label portal.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.tsx",
+          "hash": "512a0975714de54f1802"
+        }
+      ],
+      "at": "2026-12-21T06:01:51.847671+00:00",
+      "runs": [
+        "20261221-055619"
+      ]
+    },
+    {
+      "text": "useRailLabel already clears hovered and focused on the rail\u0027s passive scroll, and RailLabel returns null while no target is active.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/RailLabel.tsx",
+          "hash": "51bfa560bbb7ff3ad0d0"
+        }
+      ],
+      "at": "2026-12-21T06:01:51.8656939+00:00",
+      "runs": [
+        "20261221-055619"
+      ]
+    },
+    {
+      "text": ".label already has pointer-events: none; RailLabel.tsx adds aria-hidden=\u0022true\u0022, no tabindex and no title.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/RailLabel.module.css",
+          "hash": "ff3e71c3f0d689513ec6"
+        }
+      ],
+      "at": "2026-12-21T06:01:51.8852559+00:00",
+      "runs": [
+        "20261221-055619"
+      ]
+    },
+    {
+      "text": "existing tests cover R1-R5 and A1/A2 (scroll/expand clearing); R6-R9 have no explicitly named acceptance tests yet.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.railLabel.test.tsx",
+          "hash": "6415d9c322dc9f0c648c"
+        }
+      ],
+      "at": "2026-12-21T06:01:51.9018115+00:00",
+      "runs": [
+        "20261221-055619"
+      ]
+    },
+    {
+      "text": "The design puts RailLabel at src/features/apps/RailLabel.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/apps/RailLabel.tsx",
+          "hash": "51bfa560bbb7ff3ad0d0"
+        }
+      ],
+      "at": "2026-12-21T06:02:50.7431983+00:00",
+      "runs": [
+        "20261221-055619"
+      ]
+    },
+    {
+      "text": "The design puts RailLabelStyles at src/features/apps/RailLabel.module.css.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/apps/RailLabel.module.css",
+          "hash": "ff3e71c3f0d689513ec6"
+        }
+      ],
+      "at": "2026-12-21T06:02:50.7557621+00:00",
+      "runs": [
+        "20261221-055619"
+      ]
+    },
+    {
+      "text": "The design puts SidebarRailLabelTests at src/features/apps/Sidebar.railLabel.test.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.railLabel.test.tsx",
+          "hash": "6415d9c322dc9f0c648c"
+        }
+      ],
+      "at": "2026-12-21T06:02:50.7724285+00:00",
+      "runs": [
+        "20261221-055619"
+      ]
+    },
+    {
+      "text": "The design puts RailLabelTests at src/features/apps/RailLabel.test.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/apps/RailLabel.test.tsx",
+          "hash": "c64bd931831951245a06"
+        }
+      ],
+      "at": "2026-12-21T06:02:50.7888546+00:00",
+      "runs": [
+        "20261221-055619"
+      ]
+    },
+    {
+      "text": "The design puts RailLabelStylesTests at src/features/apps/RailLabel.styles.test.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/apps/RailLabel.styles.test.ts",
+          "hash": "b1f9feb28fd042a33f24"
+        }
+      ],
+      "at": "2026-12-21T06:02:50.8045381+00:00",
+      "runs": [
+        "20261221-055619"
+      ]
+    },
+    {
+      "text": "user.click on another control fires pointerleave on a previously hovered square first (user-event pointer.move), so hover-based labels clear before the click handler; hold pointer stationary with fireEvent.click to test expand-clearing.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/Sidebar.railLabel.test.tsx",
+          "hash": "aab3b1b97bc4609a82e1"
+        }
+      ],
+      "at": "2026-12-21T06:21:19.17769+00:00",
+      "runs": [
+        "20261221-055619"
+      ]
+    },
+    {
+      "text": "workspaceRollup returns Rollup (grey|green|amber|red), never DotKind greyTick, so RailStatusDot\u0027s greyTick branch is only reachable when rendered directly in tests, not from the rail.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/SidebarWorkspaces.tsx",
+          "hash": "b361e5f97761eef92dd9"
+        }
+      ],
+      "at": "2026-12-21T06:22:30.5245424+00:00",
+      "runs": [
+        "20261221-055619"
       ]
     }
   ]

@@ -1,9 +1,21 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+// @ts-expect-error node:fs is available test-time only
+import { readFileSync } from "node:fs";
+// @ts-expect-error node:path is available test-time only
+import { join } from "node:path";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Sidebar } from "./Sidebar";
+import { RailStatusDot, Sidebar } from "./Sidebar";
 import type { AppDef, TermState } from "../../state/model";
+
+declare const process: { cwd(): string };
+
+const sidebarCss = readFileSync(join(process.cwd(), "src/features/apps/Sidebar.module.css"), "utf8");
+const cssBlock = (selector: string): string =>
+  new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(sidebarCss)?.[1] ?? "";
+const cssDeclaration = (source: string, property: string): string =>
+  new RegExp(`(?:^|;|\\s)${property}\\s*:\\s*([^;]+);`).exec(source)?.[1]?.trim() ?? "";
 
 const app = (id: string, name: string): AppDef => ({
   id,
@@ -497,7 +509,7 @@ describe("collapsed rail label cleanup (A2)", () => {
     expect(winAdd.mock.calls.some(([type]) => type === "pointerdown")).toBe(true);
     expect(elAdd.mock.calls.some(([type]) => type === "scroll")).toBe(true);
 
-    await user.click(screen.getByRole("button", { name: "Expand sidebar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
 
     expect(labels()).toHaveLength(0);
     expect(document.body.querySelector("[data-rail-label]")).toBeNull();
@@ -556,5 +568,349 @@ describe("collapsed rail accessible names and tooltips (R5)", () => {
       await user.hover(control);
       expect(labels()).toHaveLength(0);
     }
+  });
+});
+
+describe("collapsed rail label cleared on scroll and expand (R6)", () => {
+  it("R6: scrolling the rail with the mouse wheel or keyboard while the label is visible hides it", async () => {
+    const user = userEvent.setup();
+    renderCollapsed();
+    const navigation = screen.getByRole("navigation", { name: "Workspaces (collapsed)" });
+    const square = screen.getByRole("button", { name: "Open pdfer" });
+
+    await user.hover(square);
+    expect(labels()).toHaveLength(1);
+    fireEvent.wheel(navigation, { deltaY: 120 });
+    fireEvent.scroll(navigation);
+    expect(labels()).toHaveLength(0);
+
+    await tabTo(user, square);
+    expect(labels()).toHaveLength(1);
+    fireEvent.keyDown(navigation, { key: "PageDown" });
+    fireEvent.scroll(navigation);
+    expect(labels()).toHaveLength(0);
+  });
+
+  it("R6: after scrolling stops with the pointer stationary over a square, the label stays hidden until the pointer enters a square again or keyboard focus enters a square", async () => {
+    const user = userEvent.setup();
+    renderCollapsed();
+    const navigation = screen.getByRole("navigation", { name: "Workspaces (collapsed)" });
+    const pdfer = screen.getByRole("button", { name: "Open pdfer" });
+    const projects = screen.getByRole("button", { name: "Open projects" });
+
+    await user.hover(pdfer);
+    expect(labels()).toHaveLength(1);
+    fireEvent.scroll(navigation);
+    expect(labels()).toHaveLength(0);
+    // The pointer is still over pdfer, but no new pointerenter fires, so no label returns.
+    expect(labels()).toHaveLength(0);
+
+    await user.unhover(pdfer);
+    await user.hover(projects);
+    expect(labels()).toHaveLength(1);
+    expect(labels()[0]).toHaveTextContent("projects");
+    await user.unhover(projects);
+    expect(labels()).toHaveLength(0);
+
+    await tabTo(user, pdfer);
+    expect(labels()).toHaveLength(1);
+    expect(labels()[0]).toHaveTextContent("pdfer");
+  });
+
+  it("R6: expanding the sidebar through the Expand sidebar control while the pointer is still over a square removes the label immediately", async () => {
+    const user = userEvent.setup();
+
+    function Harness() {
+      const [collapsed, setCollapsed] = useState(true);
+      return (
+        <Sidebar
+          apps={apps}
+          selectedAppId="a1"
+          selectedTerminalId={null}
+          stateOf={stateOf}
+          homeActive={false}
+          paneCollapsed={collapsed}
+          onSelectApp={vi.fn()}
+          onSelectTerminal={vi.fn()}
+          onHome={vi.fn()}
+          onTogglePane={() => setCollapsed((value) => !value)}
+        />
+      );
+    }
+
+    render(<Harness />);
+    const square = screen.getByRole("button", { name: "Open pdfer" });
+    await user.hover(square);
+    expect(labels()).toHaveLength(1);
+    expect(labels()[0]).toHaveTextContent("pdfer");
+
+    // Activate Expand with the pointer stationary over the square, so clearing is proven to come
+    // from the expand itself and not from a pointerleave caused by moving to the Expand button.
+    fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
+    expect(labels()).toHaveLength(0);
+    expect(document.body.querySelector("[data-rail-label]")).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Workspaces" })).toBeInTheDocument();
+    expect(screen.getByText("pdfer")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(labels()).toHaveLength(0);
+    expect(screen.queryByText("pdfer")).toBeNull();
+  });
+});
+
+describe("collapsed rail appearance and behaviour preserved (R7)", () => {
+  it("R7: collapsed rail and workspace squares keep their 48px/36x36 sizing and status dot classes", () => {
+    const rail = cssBlock(".rail");
+    const railButton = cssBlock(".rail button");
+    expect(cssDeclaration(rail, "width")).toBe("48px");
+    expect(cssDeclaration(rail, "overflow-y")).toBe("auto");
+    expect(cssDeclaration(railButton, "width")).toBe("36px");
+    expect(cssDeclaration(railButton, "height")).toBe("36px");
+  });
+
+  it("R7: collapsed workspace squares keep their initial, status dot, selected highlight and click-to-open", async () => {
+    const user = userEvent.setup();
+    const { onSelectApp } = renderCollapsed();
+    const selected = screen.getByRole("button", { name: "Open pdfer" });
+    const other = screen.getByRole("button", { name: "Open projects" });
+
+    expect(selected).toHaveTextContent("P");
+    expect(selected.className).toMatch(/railOn/);
+    expect(other.className).not.toMatch(/railOn/);
+    expect(within(selected).getByRole("img", { name: "Workspace status: grey" })).toBeInTheDocument();
+
+    await user.click(other);
+    expect(onSelectApp).toHaveBeenCalledWith("a2");
+  });
+
+  it("R7: clicking a collapsed workspace square while its label is visible still selects that workspace", async () => {
+    const user = userEvent.setup();
+    const { onSelectApp } = renderCollapsed();
+    const square = screen.getByRole("button", { name: "Open projects" });
+    await user.hover(square);
+    expect(labels()).toHaveLength(1);
+    expect(labels()[0]).toHaveTextContent("projects");
+
+    await user.click(square);
+    expect(onSelectApp).toHaveBeenCalledWith("a2");
+  });
+
+  it("R7: activating a collapsed workspace square with Enter or Space while its label is visible still selects that workspace", async () => {
+    const user = userEvent.setup();
+    const { onSelectApp } = renderCollapsed();
+    const square = screen.getByRole("button", { name: "Open projects" });
+    await tabTo(user, square);
+    expect(labels()).toHaveLength(1);
+
+    await user.keyboard("{Enter}");
+    expect(onSelectApp).toHaveBeenLastCalledWith("a2");
+    await user.keyboard(" ");
+    expect(onSelectApp).toHaveBeenCalledTimes(2);
+    expect(onSelectApp).toHaveBeenLastCalledWith("a2");
+  });
+
+  it("R7: a collapsed rail with many workspaces scrolls as before and still shows every square's initial and status dot", () => {
+    const many = Array.from({ length: 20 }, (_, index) =>
+      app(`w${index}`, `Workspace ${String.fromCharCode(65 + (index % 26))}${index}`),
+    );
+    renderCollapsed(many);
+    const navigation = screen.getByRole("navigation", { name: "Workspaces (collapsed)" });
+    expect(navigation.className).toMatch(/rail/);
+    expect(navigation.querySelectorAll("button[data-workspace-id]")).toHaveLength(20);
+
+    for (const workspace of many) {
+      const square = screen.getByRole("button", { name: `Open ${workspace.name}` });
+      const initial = workspace.name.trim().charAt(0).toUpperCase();
+      expect(square.children[0]).toHaveTextContent(initial);
+      expect(within(square).getByRole("img", { name: "Workspace status: grey" })).toBeInTheDocument();
+    }
+  });
+
+  it("R7: only workspace squares get the label; the Expand sidebar, Workspaces and Home buttons never show it", async () => {
+    const user = userEvent.setup();
+    renderCollapsed();
+    for (const name of ["Expand sidebar", "Workspaces", "Home"]) {
+      const control = screen.getByRole("button", { name });
+      await user.hover(control);
+      expect(labels()).toHaveLength(0);
+      await user.unhover(control);
+      await tabTo(user, control);
+      expect(labels()).toHaveLength(0);
+    }
+  });
+
+  it("R7: the expanded sidebar keeps its workspace rows with full names and no rail label", () => {
+    render(
+      <Sidebar
+        apps={apps}
+        selectedAppId="a1"
+        selectedTerminalId={null}
+        stateOf={stateOf}
+        homeActive={false}
+        paneCollapsed={false}
+        onSelectApp={vi.fn()}
+        onSelectTerminal={vi.fn()}
+        onHome={vi.fn()}
+        onTogglePane={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("pdfer")).toBeInTheDocument();
+    expect(screen.getByText("projects")).toBeInTheDocument();
+    expect(labels()).toHaveLength(0);
+    expect(document.body.querySelector("[data-rail-label]")).toBeNull();
+  });
+
+  it("R7: the rail status dot renders the same greyTick check glyph as StatusDot without a native title", () => {
+    render(<RailStatusDot kind="greyTick" />);
+    const dot = screen.getByRole("img", { name: "Workspace status: greyTick" });
+    expect(dot).toHaveTextContent("✓");
+    expect(dot).not.toHaveAttribute("title");
+  });
+});
+
+describe("collapsed rail label is purely visual (R8)", () => {
+  it("R8: while the label extends over a control in the main area, clicking that underlying control still activates it", async () => {
+    const user = userEvent.setup();
+    const onMainClick = vi.fn();
+    render(
+      <>
+        <Sidebar
+          apps={apps}
+          selectedAppId="a1"
+          selectedTerminalId={null}
+          stateOf={stateOf}
+          homeActive={false}
+          paneCollapsed
+          onSelectApp={vi.fn()}
+          onSelectTerminal={vi.fn()}
+          onHome={vi.fn()}
+          onTogglePane={vi.fn()}
+        />
+        <main>
+          <button onClick={onMainClick}>Under label</button>
+        </main>
+      </>,
+    );
+    const square = screen.getByRole("button", { name: "Open pdfer" });
+    await user.hover(square);
+    expect(labels()).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: "Under label" }));
+    expect(onMainClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("R8: the label cannot receive keyboard focus and never appears in the tab order", async () => {
+    const user = userEvent.setup();
+    renderCollapsed();
+    const square = screen.getByRole("button", { name: "Open pdfer" });
+    await tabTo(user, square);
+    const label = labels()[0];
+    expect(label).not.toHaveAttribute("tabindex");
+    expect(label.tabIndex).toBe(-1);
+    label.focus();
+    expect(document.activeElement).toBe(square);
+    expect(document.activeElement).not.toBe(label);
+  });
+
+  it("R8: pressing Tab while the label is visible moves focus in the normal sidebar order and never lands on the label", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Sidebar
+          apps={apps}
+          selectedAppId="a1"
+          selectedTerminalId={null}
+          stateOf={stateOf}
+          homeActive={false}
+          paneCollapsed
+          onSelectApp={vi.fn()}
+          onSelectTerminal={vi.fn()}
+          onHome={vi.fn()}
+          onTogglePane={vi.fn()}
+        />
+        <button>After rail</button>
+      </>,
+    );
+    const square = screen.getByRole("button", { name: "Open pdfer" });
+    await tabTo(user, square);
+    const label = labels()[0];
+    expect(label).toHaveTextContent("pdfer");
+
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open projects" }));
+    expect(document.activeElement).not.toBe(label);
+  });
+
+  it("R8: moving the pointer across the label away from the square treats it as leaving the square", async () => {
+    const user = userEvent.setup();
+    renderCollapsed();
+    const square = screen.getByRole("button", { name: "Open pdfer" });
+    place(square, 6, 50);
+    await user.hover(square);
+    expect(labels()).toHaveLength(1);
+    const label = labels()[0];
+    expect(label.style.left).toBe("42px");
+    expect(label.style.top).toBe("50px");
+
+    await user.pointer({ target: document.body, coords: { x: 60, y: 55 } });
+    expect(labels()).toHaveLength(0);
+  });
+});
+
+describe("collapsed rail renders no workspace names at rest (R9)", () => {
+  it("R9: on first render of the collapsed rail none of the workspace full names are in the DOM", () => {
+    renderCollapsed();
+    const navigation = screen.getByRole("navigation", { name: "Workspaces (collapsed)" });
+    expect(labels()).toHaveLength(0);
+    expect(screen.queryByText("pdfer")).toBeNull();
+    expect(screen.queryByText("projects")).toBeNull();
+    expect(document.body.textContent).not.toContain("pdfer");
+    expect(document.body.textContent).not.toContain("projects");
+    for (const square of navigation.querySelectorAll<HTMLElement>("button[data-workspace-id]")) {
+      expect(square.children).toHaveLength(2);
+    }
+  });
+
+  it("R9: after hovering a square and leaving it, the previously shown workspace name is removed from the DOM", async () => {
+    const user = userEvent.setup();
+    renderCollapsed();
+    const square = screen.getByRole("button", { name: "Open pdfer" });
+    await user.hover(square);
+    expect(labels()).toHaveLength(1);
+    expect(document.body.textContent).toContain("pdfer");
+
+    await user.unhover(square);
+    expect(labels()).toHaveLength(0);
+    expect(document.body.textContent).not.toContain("pdfer");
+  });
+
+  it("R9: after keyboard focus leaves the rail, the previously shown workspace name is removed from the DOM", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Sidebar
+          apps={apps}
+          selectedAppId="a1"
+          selectedTerminalId={null}
+          stateOf={stateOf}
+          homeActive={false}
+          paneCollapsed
+          onSelectApp={vi.fn()}
+          onSelectTerminal={vi.fn()}
+          onHome={vi.fn()}
+          onTogglePane={vi.fn()}
+        />
+        <button>After rail</button>
+      </>,
+    );
+    const square = screen.getByRole("button", { name: "Open projects" });
+    await tabTo(user, square);
+    expect(labels()).toHaveLength(1);
+    expect(document.body.textContent).toContain("projects");
+
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "After rail" }));
+    expect(labels()).toHaveLength(0);
+    expect(document.body.textContent).not.toContain("projects");
   });
 });

@@ -117,4 +117,28 @@ describe("RailLabel (R1, R2, R5, A2)", () => {
     view.unmount();
     expect(document.body.querySelector("[data-rail-label]")).toBeNull();
   });
+
+  it("R8: cannot receive keyboard focus and carries no tabindex", () => {
+    render(<RailLabel target={target()} />);
+    const label = labelNode();
+    expect(label).not.toBeNull();
+    expect(label).not.toHaveAttribute("tabindex");
+    expect(label?.tabIndex).toBe(-1);
+    label?.focus();
+    expect(document.activeElement).not.toBe(label);
+  });
+
+  it("R9: renders no label node and no workspace name in the DOM while no square is hovered or focused", () => {
+    render(<RailLabel target={null} />);
+    expect(labelNode()).toBeNull();
+    expect(document.body.textContent).not.toContain("pdfer");
+  });
+
+  it("R9: removing the target removes the previously shown workspace name from the DOM", () => {
+    const view = render(<RailLabel target={target()} />);
+    expect(document.body.textContent).toContain("pdfer");
+    view.rerender(<RailLabel target={null} />);
+    expect(labelNode()).toBeNull();
+    expect(document.body.textContent).not.toContain("pdfer");
+  });
 });

@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src/features/apps/Sidebar.railLabel.test.tsx",
+      "line": 647,
+      "evidence": "The R6 expand test (lines 620-656) and the A2 expand test (lines 479-519) hover a square and then call `await user.click(screen.getByRole(\"button\", { name: \"Expand sidebar\" }))`. user-event moves the pointer to the Expand button first, firing pointerleave on the square (useRailLabel onPointerLeave sets hovered to null), so the label is already gone before the click handler runs. Both tests would still pass if expanding the sidebar never cleared the label. The edge case requires the pointer to stay over the square while Expand sidebar is activated; neither test keeps it there (e.g. fireEvent.click or a keyboard shortcut with the pointer stationary).",
+      "description": "The R6 edge case 'Expanding the sidebar through the Expand sidebar control while the pointer is still over a square removes the label immediately' is not actually exercised: the test moves the pointer off the square before expanding, so label clearing caused by pointerleave masks any failure of expand-clearing."
+    },
+    {
+      "cites": "R8",
+      "severity": "blocking",
+      "file": "src/features/apps/Sidebar.railLabel.test.tsx",
+      "line": 850,
+      "evidence": "The R8 test 'moving the pointer across the label away from the square treats it as leaving the square' (lines 842-853) calls `await user.unhover(square)` (line 850) before `await user.pointer({ target: document.body, coords: { x: 60, y: 55 } })` (line 851). The explicit unhover already fires pointerleave and removes the label, so the subsequent pointer move over the label area is never made while the label is visible, and the assertion at line 852 passes regardless of how moving across the label behaves.",
+      "description": "The R8 edge case 'Moving the pointer across the label away from the square treats it as leaving the square' has no effective test: the test destroys the visible label before moving the pointer, so it cannot fail if the requirement were broken."
+    },
+    {
+      "cites": "R8",
+      "severity": "advisory",
+      "file": "src/features/apps/Sidebar.railLabel.test.tsx",
+      "line": 796,
+      "evidence": "The R8 test 'while the label extends over a control in the main area, clicking that underlying control still activates it' (lines 770-798) never positions the label over the 'Under label' button (no place()/rect setup and no overlap assertion) and jsdom's user.click targets the button directly without hit-testing the fixed label. The pointer-events: none check in RailLabel.styles.test.ts is what actually fails if the label becomes clickable, so this behavioural test adds no protection.",
+      "description": "The underlying-control click test does not simulate the label covering the control, so it would still pass if the label were made pointer-interactive; the CSS assertion in RailLabel.styles.test.ts is the real proof for the pass-through requirement."
+    }
+  ],
+  "verifications": []
+}

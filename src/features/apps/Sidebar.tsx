@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from "react";
-import type { AppDef, Rollup, TermState } from "../../state/model";
+import type { AppDef, DotKind, Rollup, TermState } from "../../state/model";
 import { StatusDot } from "../terminals/StatusDot";
 import dotStyles from "../terminals/StatusDot.module.css";
 import { RailLabel, useRailLabel } from "./RailLabel.tsx";
@@ -195,15 +195,17 @@ function SidebarRail({
   );
 }
 
-/** The rail square's status dot, with the same look as StatusDot but no native title tooltip (R5). */
-function RailStatusDot({ kind, className }: { kind: Rollup; className?: string }) {
+/** The rail square's status dot, with the same look as StatusDot but no native title tooltip (R5, R7). */
+export function RailStatusDot({ kind, className }: { kind: DotKind; className?: string }) {
   return (
     <span
       role="img"
       aria-label={`Workspace status: ${kind}`}
       data-kind={kind}
       className={`${dotStyles.dot} ${dotStyles[kind] ?? ""} ${className ?? ""}`}
-    />
+    >
+      {kind === "greyTick" ? "✓" : null}
+    </span>
   );
 }
 

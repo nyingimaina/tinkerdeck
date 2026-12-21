@@ -138,14 +138,33 @@
     },
     {
       "rule": "USR-001",
-      "count": 4,
+      "count": 7,
       "runs": [
         "20261208-124426",
         "20261216-103445",
-        "20261217-062948"
+        "20261217-062948",
+        "20261221-141852"
       ],
-      "lastDescription": "The new Settings dialog and inline ThemePickerPanel bypass the mandated ZestButton component with native buttons and bespoke button styling.",
-      "lastFile": "src/features/settings/SettingsDialog.tsx"
+      "lastDescription": "A native input element is still used where the installed jattac.libs.web.zest-textbox component performs the same function, contrary to USR-001.",
+      "lastFile": "src/features/terminals/StdinPromptPane.tsx"
+    },
+    {
+      "rule": "A8",
+      "count": 3,
+      "runs": [
+        "20261221-141852"
+      ],
+      "lastDescription": "Modifying the shared write_input path altered deployed terminal input behaviour instead of only answering stdin prompts through it, and no characterization test froze the old behaviour before the change (A8; also conflicts with R10\u0027s requir",
+      "lastFile": "src-tauri/src/runtime.rs"
+    },
+    {
+      "rule": "A6",
+      "count": 1,
+      "runs": [
+        "20261221-141852"
+      ],
+      "lastDescription": "A6 acceptance 1 (\u0027lib.rs emits stdin-prompt with emit_to(EventTarget::webview(\u0022main\u0022), \u0022stdin-prompt\u0022, payload) and no other window receives it\u0027) has no test that could fail if the main-webview targeting were removed or changed to a broadca",
+      "lastFile": "src-tauri/src/lib.rs"
     }
   ],
   "files": [
@@ -677,22 +696,24 @@
     },
     {
       "path": "src-tauri/src/lib.rs",
-      "count": 3,
+      "count": 4,
       "runs": [
         "20261203-120656",
         "20261216-130608",
-        "20261218-074538"
+        "20261218-074538",
+        "20261221-141852"
       ],
-      "lastDescription": "R9 edge case (\u0027When the main window is destroyed, the adapter stops watchers without altering existing close-request handling or affecting other windows\u0027) and R7 window-close cleanup are unproven: deleting the Destroyed branch (or dropping ",
-      "lastRule": "A2"
+      "lastDescription": "A6 acceptance 1 (\u0027lib.rs emits stdin-prompt with emit_to(EventTarget::webview(\u0022main\u0022), \u0022stdin-prompt\u0022, payload) and no other window receives it\u0027) has no test that could fail if the main-webview targeting were removed or changed to a broadca",
+      "lastRule": "A6"
     },
     {
       "path": "src/features/terminals/TerminalHost.tsx",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261207-142415"
+        "20261207-142415",
+        "20261221-141852"
       ],
-      "lastDescription": "R2\u0027s edge case \u0027The close control can be reached and operated with the keyboard alone, not only with a mouse\u0027 is not met: the terminal swallows Tab/Shift\u002BTab, so a keyboard-only user can never move focus onto the new close control and canno",
+      "lastDescription": "The acceptance clause that the opt-in sequence \u0027does not display the declaration as terminal text\u0027 (R10 acceptance 1, R12 acceptance 1/3 and the R10/R12 edge case about similar escape-like text) rests solely on untested library behaviour; i",
       "lastRule": ""
     },
     {
@@ -1106,6 +1127,33 @@
       ],
       "lastDescription": "The semantic status of each background-terminal entry is not exposed as part of the menu item\u0027s accessible name: arrowing through the FAB or footer menu announces the terminal name but not Error/Working/Finished/Stopped/Requires user input,",
       "lastRule": ""
+    },
+    {
+      "path": "src/features/terminals/useStdinPrompts.ts",
+      "count": 2,
+      "runs": [
+        "20261221-141852"
+      ],
+      "lastDescription": "A program that exits while its prompt is open (Detached state) leaves the side-pane form and pending-input mark open instead of closing without sending, and a later Submit is silently dropped while being treated as sent (R11 edge: \u0027If the p",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/terminals/StdinPromptPane.tsx",
+      "count": 3,
+      "runs": [
+        "20261221-141852"
+      ],
+      "lastDescription": "A native input element is still used where the installed jattac.libs.web.zest-textbox component performs the same function, contrary to USR-001.",
+      "lastRule": "USR-001"
+    },
+    {
+      "path": "src-tauri/src/runtime.rs",
+      "count": 3,
+      "runs": [
+        "20261221-141852"
+      ],
+      "lastDescription": "Modifying the shared write_input path altered deployed terminal input behaviour instead of only answering stdin prompts through it, and no characterization test froze the old behaviour before the change (A8; also conflicts with R10\u0027s requir",
+      "lastRule": "A8"
     }
   ],
   "absorbed": [
@@ -1168,7 +1216,8 @@
     "20261221-043601",
     "20261221-055619",
     "20261221-085656",
-    "20261221-122628"
+    "20261221-122628",
+    "20261221-141852"
   ],
   "promotionAsked": {}
 }

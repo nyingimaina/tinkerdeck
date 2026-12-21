@@ -46,6 +46,7 @@ vi.mock("./api/tauri", () => {
   }));
   return {
     api: h.api,
+    onStdinPrompt: vi.fn(async () => () => {}),
     attachTerminal: vi.fn(async () => undefined),
     onUpdateProgress: vi.fn(async () => () => {}),
     onTerminalState: vi.fn(async () => () => {}),
@@ -414,8 +415,9 @@ describe("Workspace switch animation (R6)", () => {
       await screen.findByRole("heading", { name: "Home", level: 2 });
       const open = (await screen.findAllByRole("button", { name: "Open Qonsol" }))[0];
       const started = performance.now();
-      await userEvent.click(open);
+      fireEvent.click(open);
       // The loader is not shown at once; it waits about 150 ms before appearing.
+      // Check synchronously in the same task as the click so a slow CI event loop cannot let the timer fire first.
       expect(screen.queryByRole("status", { name: /Switching workspace/ })).toBeNull();
       const loader = await screen.findByRole("status", { name: /Switching workspace/ }, { timeout: 1200 });
       const elapsed = performance.now() - started;

@@ -159,6 +159,16 @@ pub fn run() {
                 });
             }));
             rt.spawn_flusher();
+            // Opt-in stdin prompts go to the main webview only, like browser-state and
+            // explorer-fs-changed, so a browser child never receives prompt text (A6, R10, R12).
+            let prompt_handle = app.handle().clone();
+            rt.set_prompt_emitter(Arc::new(move |event| {
+                let _ = prompt_handle.emit_to(
+                    tauri::EventTarget::webview("main"),
+                    "stdin-prompt",
+                    event,
+                );
+            }));
             let state = Arc::new(AppState { config: Mutex::new(config), rt, config_dir: dir.clone(), job_warning });
             app.manage(state.clone());
             app.manage(editor_cmds::new_state(&dir, &std::env::args().collect::<Vec<_>>()));

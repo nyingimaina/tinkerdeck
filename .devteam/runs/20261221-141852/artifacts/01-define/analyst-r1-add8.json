@@ -1,0 +1,295 @@
+{
+  "summary": "This is revision 3 of 4 of a larger feature (R10 to R13). A single local user of Tinkerdeck can place each saved terminal either on the tab strip (Show In Tab) or in the background (Show in FAB), remembered permanently per terminal. Placement can be chosen while configuring or editing a terminal, from a terminal tab\u0027s right-click menu (Move to FAB), or by closing a terminal tab with its X or a Close action, which sends the terminal to the background without stopping its shell. A polished floating action button (FAB) lists background terminals, and a workspace footer link lists the current workspace\u0027s background terminals with semantic status icons; choosing one restores its tab, selects it and shows its output intact. Separately, programs can opt in to a typed, non-blocking side-pane form for line-based stdin prompts by printing an escape sequence on stdout; submitting sends the answer plus one newline to stdin. Console shells remain session-only, and heuristic guessing for programs that do not opt in is out of scope.",
+  "requirements": [
+    {
+      "id": "R10",
+      "text": "Window and core: A terminal\u0027s child processes share one combined terminal stream, so the app does not claim separate stdout and stderr channels; the app recognizes an opt-in stdin request printed by a program on its output, keeps it out of the displayed ordinary output, and records which terminal asked, so it can tell that the program is asking for line input. It sends the user\u0027s answer to that program\u0027s stdin through the same input path typed keystrokes take. Detection and answering do not alter, delay, duplicate or reorder the program\u0027s input or output, and the program\u0027s output before and after the request is shown as usual (stderr is shown as ordinary output).",
+      "acceptance": [
+        "When a program prints the opt-in stdin request on its output, the app recognizes it as an input request rather than ordinary output and does not display the declaration as terminal text.",
+        "The app identifies which terminal printed the request.",
+        "The user\u0027s submitted answer is written to that program\u0027s stdin through the same input path typed keystrokes take.",
+        "Program output written before and after the request is displayed unchanged and in order, and the program\u0027s reads and writes are otherwise unaffected."
+      ],
+      "rationale": "A side-pane form can only know the question and the expected answer type if the program declares them, and handling them must not corrupt the terminal\u0027s normal input and output.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "An opt-in request split across multiple output chunks is recognized once it is complete, without losing surrounding output.",
+        "Ordinary program output that merely contains similar escape-like text but is not a valid request is displayed as output and does not open a form.",
+        "No input is written to the program until the user submits a form."
+      ],
+      "pitfalls": [
+        "Detection must not drop, duplicate, delay or reorder any program output or keystroke.",
+        "Writing a form answer must use the same input path as typing, not a side channel that bypasses or blocks normal input.",
+        "A partially received request must not appear as garbage text or leave a half-open prompt."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "opt-in prompt declaration",
+          "attribute": "medium",
+          "op": "equals",
+          "value": "escape sequence written to stdout",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Window and core: When a program asks for input on stdin with an opt-in request, a non-blocking form appears in the side pane showing the program\u0027s prompt text, the terminal that asked, and a control suited to the declared answer type: a text box for text, a number input for a number, a date picker for a date, and a dropdown list of the declared options for a select. The user can keep working in the terminal and other tabs while the form is open. Submitting sends the answer followed by Enter (one newline) to that program\u0027s stdin exactly once, closes that prompt, and shows the next pending prompt in arrival order up to the per-terminal queue limit in R17. Cancelling or dismissing sends nothing. If the program stops (stops, exits or fails to start) while its prompt is open, the form closes without sending anything.",
+      "acceptance": [
+        "When a program prints a valid opt-in request, a non-blocking form appears in the side pane displaying its prompt text and the terminal that asked.",
+        "Text, number, date and select requests show a text box, number input, date picker and dropdown of the declared options respectively.",
+        "Submitting a valid form writes the answer followed by exactly one newline to that terminal\u0027s stdin, closes the form, and the program receives the line and can continue.",
+        "The form does not block using the terminal or other tabs while open, and Cancel or dismiss sends nothing."
+      ],
+      "rationale": "The developer asked for the terminal to show the most appropriate control for the declared answer type in a non-blocking side pane and deliver answers as lines to stdin.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Several prompts from one program, or prompts from different terminals, are shown one at a time in arrival order; after a submit or dismiss the next pending prompt appears, up to the per-terminal limit in R17.",
+        "Pressing Submit twice quickly sends only one answer line.",
+        "A number or date field with an invalid value, or a select with no option chosen, shows an inline error next to the field and is not sent until valid; an empty text answer is allowed and sends a blank line.",
+        "If the program stops or exits while the form is open, the form closes without sending an answer.",
+        "A prompt with a very long question or many options wraps or scrolls within the pane without hiding the Submit control."
+      ],
+      "pitfalls": [
+        "The form must not send anything before the user submits, must not send an answer twice, and must not add any character other than one trailing newline.",
+        "A closed, cancelled or superseded prompt must never accept or send an answer later.",
+        "The form must not block the terminal view or steal keyboard focus from a user typing in the terminal.",
+        "Failed delivery (the terminal is no longer present) must show an error and must not silently pretend the answer was sent."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-003",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "stdin prompt field types",
+          "attribute": "allowed values",
+          "op": "one-of",
+          "value": "text, number, date or select",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "stdin prompt answer",
+          "attribute": "line terminator",
+          "op": "equals",
+          "value": "single newline (Enter)",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "stdin prompt cancellation",
+          "attribute": "data sent to stdin",
+          "op": "equals",
+          "value": "nothing",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Window and core: A program opts in to the side-pane prompt form by printing one declared escape sequence on its output (stdout) that names the prompt text, the expected answer type and, for a select, its options. The app recognizes the documented opt-in sequence, does not show it as ordinary terminal text, and uses it to choose the form control; unknown, incomplete or malformed sequences are ignored without opening a form, showing stray text or changing the terminal\u0027s input or output. Programs that do not opt in get no side-pane form in this build, and no input type or options are guessed for them.",
+      "acceptance": [
+        "Printing the documented opt-in escape sequence on stdout makes the side-pane form appear with the declared prompt, type and options, without the sequence appearing as ordinary terminal text.",
+        "Submitting that form sends the user\u0027s answer to the program on stdin.",
+        "An unknown, incomplete or malformed opt-in sequence opens no form, shows no stray declaration text and leaves the terminal\u0027s input and output behaviour unchanged.",
+        "A program that never prints a valid opt-in sequence never gets a side-pane prompt form."
+      ],
+      "rationale": "An explicit opt-in gives the app trustworthy prompt text and answer types without per-user setup, and ignoring anything it does not recognize keeps ordinary terminals working unchanged.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A sequence using an unknown identifier, an unsupported answer type, a select with no options, or an invalid payload is ignored as malformed.",
+        "An opt-in sequence arriving in pieces across output chunks is handled once complete; a truncated sequence is not acted on.",
+        "Two valid opt-in sequences printed in a row produce two prompts in order, not one merged prompt.",
+        "A program that has not opted in and simply prints ordinary text that looks similar to the escape sequence shows that text normally."
+      ],
+      "pitfalls": [
+        "Recognition must not strip or alter normal output or other escape sequences the terminal displays.",
+        "No heuristic guessing of input type, options or waiting-for-input may open a form in this build.",
+        "A malformed declaration must not crash the terminal or leave a stale form behind."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "opt-in prompt declaration",
+          "attribute": "payload",
+          "op": "must",
+          "value": "declare prompt text, answer type and select options",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Window and core: Only line-based stdin prompts are supported: the submitted answer is sent to the program\u0027s stdin followed by Enter (a newline), so the program must read its input one line at a time. Full-screen raw-mode programs that read individual keystrokes are not handled by this feature.",
+      "acceptance": [
+        "Submitting the form sends the answer followed by a newline to the program on stdin so a program reading one line at a time resumes with that answer.",
+        "A program that asks several line-based questions one after another receives each answer as its own line in order.",
+        "No support is offered or claimed for full-screen programs that read stdin keystroke by keystroke."
+      ],
+      "rationale": "The developer fixed the input model as line-based answers; this sets correct expectations for what the prompt form can answer.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Answers containing spaces, quotes or punctuation arrive on stdin unchanged as one line.",
+        "A program that never reads stdin leaves the submitted line unread in its input buffer; the app still sends it once and does not resend it.",
+        "Full-screen raw-mode programs remain outside this feature; the form is not expected to answer them."
+      ],
+      "pitfalls": [
+        "The answer must not be sent without the trailing newline, with extra characters, or more than once per submit.",
+        "Line-based delivery must not be assumed to drive a program that reads keystrokes rather than lines."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "stdin prompt answer",
+          "attribute": "delivery",
+          "op": "must",
+          "value": "answer followed by one newline",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "text": "Define and document the opt-in sequence and payload schema. Programs need one exact, documented escape sequence to print, and the app needs one strict schema so malformed requests are ignored instead of guessing input types.",
+      "acceptance": [
+        "docs/stdin-prompts.md documents OSC 697 (ESC ] 697 ; \u003CJSON\u003E BEL or ESC ] 697 ; \u003CJSON\u003E ESC \\) with prompt, type text|number|date|select, options for select, and examples of each type.",
+        "A payload with invalid JSON, a missing/blank prompt, an unknown or missing type, a select with no options, or a non-string option opens no form and leaves terminal input and output unchanged.",
+        "The same schema is encoded once in Rust (PromptRequest/PromptInputType) and mirrored as a typed TypeScript event in src/api/tauri.ts."
+      ],
+      "rationale": "Programs need one exact, documented escape sequence to print, and the app needs one strict schema so malformed requests are ignored instead of guessing input types.",
+      "derivedFrom": "R12",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Scan live output once in the core reader instead of the replayed ring or an xterm handler. Attaching or remounting a terminal replays the whole output ring again, so window-side OSC parsing would reopen answered or stale prompts; scanning live chunks records each request exactly once and records the requesting terminal.",
+      "acceptance": [
+        "Each valid OSC 697 in live terminal output produces exactly one stdin-prompt event carrying the terminal\u0027s terminalId and workspaceId, including after a TerminalHost remount or reattach replays old output.",
+        "A request split across multiple read chunks is recognized once when complete, two requests printed in a row produce two events in order, and non-697 or malformed OSC produces none.",
+        "Every output byte is still pushed to the OutputBus unchanged and in the original order, and typed input and form answers both go through the existing PTY writer and api.writeInput path."
+      ],
+      "rationale": "Attaching or remounting a terminal replays the whole output ring again, so window-side OSC parsing would reopen answered or stale prompts; scanning live chunks records each request exactly once and records the requesting terminal.",
+      "derivedFrom": "R10",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "Queue pending prompts per terminal with a fixed cap and arrival order. Several programs or several prompts from one program can wait at once; one bounded queue gives predictable order and prevents unbounded memory or stacked forms.",
+      "acceptance": [
+        "At most 8 pending prompts are kept per terminal (one shared constant for the later revision to adjust); prompts arriving beyond the cap are dropped without opening a form or disturbing other terminals\u0027 prompts.",
+        "Only one form is shown at a time, the earliest arrival across terminals; submitting or dismissing it shows the next pending prompt in arrival order.",
+        "A prompt that is answered, cancelled or pruned can never be shown or answered again, and switching prompts resets the form\u0027s input state."
+      ],
+      "rationale": "Several programs or several prompts from one program can wait at once; one bounded queue gives predictable order and prevents unbounded memory or stacked forms.",
+      "derivedFrom": "R11",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A4",
+      "text": "Validate the answer for the declared control before sending. A number, date or option answer must be valid before it reaches the program, and a line-based answer must never contain newlines that would send extra lines.",
+      "acceptance": [
+        "Number rejects empty or non-finite input, date rejects empty or invalid dates, select requires one of the declared options, and text allows an empty answer (which sends a blank line).",
+        "Any answer containing CR or LF is rejected with an inline alert; no writeInput call happens while invalid.",
+        "A failed writeInput shows an inline error on the open form and does not pretend the answer was sent; pressing Submit twice quickly performs at most one write."
+      ],
+      "rationale": "A number, date or option answer must be valid before it reaches the program, and a line-based answer must never contain newlines that would send extra lines.",
+      "derivedFrom": "R11",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A5",
+      "text": "Bound scanner buffers, payload sizes and form DOM for hostile or huge input. A program can print repeated, oversized or truncated sequences; bounded buffers and controls keep memory, CPU and the pane usable at a hundred times the data.",
+      "acceptance": [
+        "The scanner holds at most 16 KiB per OSC 697 payload and discards larger ones without emitting an event; prompts are capped at 2000 characters and select options at 100 options of 200 characters each.",
+        "Oversized, truncated or overflowing sequences open no form, show no stray declaration text and leave terminal input/output unchanged.",
+        "A very long prompt or many options wraps or scrolls inside the side pane while Submit and Cancel remain visible and usable."
+      ],
+      "rationale": "A program can print repeated, oversized or truncated sequences; bounded buffers and controls keep memory, CPU and the pane usable at a hundred times the data.",
+      "derivedFrom": "R12",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A6",
+      "text": "Deliver prompt events to the main webview only through one typed API wrapper. Prompt text can be sensitive and browser child webviews must never receive app events; the window may only reach Tauri through src/api.",
+      "acceptance": [
+        "src-tauri/src/lib.rs emits stdin-prompt with emit_to(EventTarget::webview(\u0022main\u0022), \u0022stdin-prompt\u0022, payload) and no other window receives it.",
+        "src/api/tauri.ts exports StdinPromptEvent and StdinPromptInputType plus onStdinPrompt(cb) using listen and returning the unlisten function; no feature imports invoke or listen directly.",
+        "The event field names match on both sides (terminalId, workspaceId, prompt, inputType, options) and a bridge test verifies the listen event name and payload passthrough."
+      ],
+      "rationale": "Prompt text can be sensitive and browser child webviews must never receive app events; the window may only reach Tauri through src/api.",
+      "derivedFrom": "R12",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A7",
+      "text": "Feed the existing pending-input status marks from the prompt queue. The FAB and footer already show Requires user input from pendingInputIds; deriving it from queued prompts makes the icon truthful while a prompt waits and removes the empty Revision 2 bridge.",
+      "acceptance": [
+        "pendingInputIds contains a terminal exactly when at least one prompt is queued for it, and both background menus show Requires user input only while that terminal is running.",
+        "Submitting, cancelling or dismissing a terminal\u0027s prompts, or the terminal stopping/exiting/failing, clears its pending mark without changing placement, focus or running state.",
+        "TerminalHost no longer carries the unused onPendingInputChange prop/effects and App no longer keeps the separate notePendingInput state."
+      ],
+      "rationale": "The FAB and footer already show Requires user input from pendingInputIds; deriving it from queued prompts makes the icon truthful while a prompt waits and removes the empty Revision 2 bridge.",
+      "derivedFrom": "R11",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A8",
+      "text": "Freeze existing terminal I/O and replay behaviour with characterization tests before wiring the scanner. runtime.rs and lib.rs are legacy files changed in their own style; existing output, replay, write_input and event behaviour must be protected while the scanner hook is added.",
+      "acceptance": [
+        "Characterization tests pin that output bytes (including ordinary escape sequences and stderr on the combined stream), reattach replay and write_input keep their current behaviour and pass before and after the production change.",
+        "New scanner/runtime tests cover chunk-splitting, malformed and non-697 sequences, two-in-a-row requests, no duplicate event on reattach and unchanged OutputBus bytes."
+      ],
+      "rationale": "runtime.rs and lib.rs are legacy files changed in their own style; existing output, replay, write_input and event behaviour must be protected while the scanner hook is added.",
+      "derivedFrom": "R10",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import type { StdinPromptEvent } from "../../api/tauri";
+import {
+  MAX_PENDING_PROMPTS_PER_TERMINAL,
+  acceptsStdinInput,
+  currentStdinPrompt,
+  enqueueStdinPrompt,
+  initialStdinPromptQueue,
+  pendingInputIdsOf,
+  pruneStdinPrompts,
+  removeStdinPrompt,
+  stdinAnswerBytes,
+  validateAnswer,
+} from "./stdinPrompt";
+
+const event = (terminalId: string, prompt: string, extra: Partial<StdinPromptEvent> = {}): StdinPromptEvent => ({
+  terminalId,
+  workspaceId: "a1",
+  prompt,
+  inputType: "text",
+  options: [],
+  ...extra,
+});
+
+describe("stdin prompt queue (R11, A3, A7)", () => {
+  it("A3: keeps at most 8 pending prompts per terminal and drops extras without disturbing other terminals", () => {
+    expect(MAX_PENDING_PROMPTS_PER_TERMINAL).toBe(8);
+    let queue = initialStdinPromptQueue();
+    queue = enqueueStdinPrompt(queue, event("other", "Other first"));
+    for (let i = 0; i < MAX_PENDING_PROMPTS_PER_TERMINAL + 3; i += 1) {
+      queue = enqueueStdinPrompt(queue, event("t1", `question ${i}`));
+    }
+    expect(queue.pending.filter((p) => p.terminalId === "t1")).toHaveLength(8);
+    expect(queue.pending.filter((p) => p.terminalId === "other")).toHaveLength(1);
+    expect(currentStdinPrompt(queue)?.prompt).toBe("Other first");
+    expect(queue.pending.map((p) => p.prompt)).not.toContain("question 8");
+    expect(queue.pending.map((p) => p.prompt)).not.toContain("question 10");
+  });
+
+  it("A3: shows one prompt at a time in arrival order across terminals and moves to the next after removal", () => {
+    let queue = initialStdinPromptQueue();
+    queue = enqueueStdinPrompt(queue, event("t1", "First"));
+    queue = enqueueStdinPrompt(queue, event("t2", "Second"));
+    queue = enqueueStdinPrompt(queue, event("t1", "Third"));
+    expect(queue.pending.map((p) => p.prompt)).toEqual(["First", "Second", "Third"]);
+
+    const first = currentStdinPrompt(queue)!;
+    expect(first.prompt).toBe("First");
+    expect(first.id).not.toBe("");
+
+    queue = removeStdinPrompt(queue, first.id);
+    expect(currentStdinPrompt(queue)?.prompt).toBe("Second");
+    queue = removeStdinPrompt(queue, currentStdinPrompt(queue)!.id);
+    expect(currentStdinPrompt(queue)?.prompt).toBe("Third");
+
+    // Removing an already answered or dismissed id is a no-op: it cannot remove a newer prompt.
+    const before = queue;
+    expect(removeStdinPrompt(queue, first.id)).toBe(before);
+    expect(currentStdinPrompt(queue)?.prompt).toBe("Third");
+  });
+
+  it("A7: pendingInputIds contains every terminal with a queued prompt and clears on removal or pruning", () => {
+    let queue = initialStdinPromptQueue();
+    queue = enqueueStdinPrompt(queue, event("t1", "One"));
+    queue = enqueueStdinPrompt(queue, event("t2", "Two"));
+    queue = enqueueStdinPrompt(queue, event("t1", "Three"));
+    expect([...pendingInputIdsOf(queue)].sort()).toEqual(["t1", "t2"]);
+
+    const alive = new Set(["t1", "t2"]);
+    const pruned = pruneStdinPrompts(queue, (id) => alive.has(id));
+    expect(pruned).toBe(queue);
+
+    alive.delete("t1");
+    const afterPrune = pruneStdinPrompts(queue, (id) => alive.has(id));
+    expect([...pendingInputIdsOf(afterPrune)]).toEqual(["t2"]);
+    expect(afterPrune.pending.map((p) => p.prompt)).toEqual(["Two"]);
+    expect(currentStdinPrompt(afterPrune)?.prompt).toBe("Two");
+
+    const emptied = removeStdinPrompt(afterPrune, currentStdinPrompt(afterPrune)!.id);
+    expect(pendingInputIdsOf(emptied).size).toBe(0);
+  });
+
+  it("R11/A7: only running and starting terminals can accept stdin prompts; stopped, detached, stopping, exited and failed do not", () => {
+    expect(acceptsStdinInput({ kind: "running" })).toBe(true);
+    expect(acceptsStdinInput({ kind: "starting" })).toBe(true);
+    expect(acceptsStdinInput({ kind: "stopped" })).toBe(false);
+    expect(acceptsStdinInput({ kind: "detached" })).toBe(false);
+    expect(acceptsStdinInput({ kind: "stopping" })).toBe(false);
+    expect(acceptsStdinInput({ kind: "exited", code: 0 })).toBe(false);
+    expect(acceptsStdinInput({ kind: "failedToStart", reason: "missing shell" })).toBe(false);
+  });
+});
+
+describe("stdin answer rules (R11, R13, A4)", () => {
+  it("A4: text allows an empty answer while number, date and select reject invalid or missing values", () => {
+    expect(validateAnswer("text", "")).toEqual({ ok: true });
+    expect(validateAnswer("text", "anything, even punctuation!")).toEqual({ ok: true });
+
+    expect(validateAnswer("number", "").ok).toBe(false);
+    expect(validateAnswer("number", "   ").ok).toBe(false);
+    expect(validateAnswer("number", "abc").ok).toBe(false);
+    expect(validateAnswer("number", "Infinity").ok).toBe(false);
+    expect(validateAnswer("number", "NaN").ok).toBe(false);
+    expect(validateAnswer("number", "42").ok).toBe(true);
+    expect(validateAnswer("number", "-3.5").ok).toBe(true);
+
+    expect(validateAnswer("date", "").ok).toBe(false);
+    expect(validateAnswer("date", "2024-02-30").ok).toBe(false);
+    expect(validateAnswer("date", "2023-02-29").ok).toBe(false);
+    expect(validateAnswer("date", "not-a-date").ok).toBe(false);
+    expect(validateAnswer("date", "2024-02-29").ok).toBe(true);
+
+    const options = ["staging", "production"];
+    expect(validateAnswer("select", "", options).ok).toBe(false);
+    expect(validateAnswer("select", "dev", options).ok).toBe(false);
+    expect(validateAnswer("select", "production", options).ok).toBe(true);
+  });
+
+  it("A4/R13: any answer containing CR or LF is rejected so one submission can never send extra lines", () => {
+    for (const value of ["line\nbreak", "line\rbreak", "a\r\nb"]) {
+      expect(validateAnswer("text", value).ok).toBe(false);
+      expect(validateAnswer("number", `${value}`).ok).toBe(false);
+      expect(validateAnswer("select", value, [value]).ok).toBe(false);
+      expect(validateAnswer("date", value).ok).toBe(false);
+    }
+  });
+
+  it("R13: the encoded line is the answer unchanged plus exactly one trailing Enter (CR) and no LF", () => {
+    const answer = `Ada Lovelace "quoted" ; $HOME, 100% & café`;
+    const bytes = stdinAnswerBytes(answer);
+    const decoded = new TextDecoder().decode(new Uint8Array(bytes));
+    expect(decoded).toBe(`${answer}\r`);
+    expect(bytes[bytes.length - 1]).toBe(13);
+    expect(bytes.filter((b) => b === 13)).toHaveLength(1);
+    expect(bytes.filter((b) => b === 10)).toHaveLength(0);
+    expect(new TextDecoder().decode(new Uint8Array(stdinAnswerBytes("")))).toBe("\r");
+  });
+});

@@ -1,0 +1,53 @@
+{
+  "findings": [
+    {
+      "cites": "R11",
+      "severity": "blocking",
+      "file": "src/features/terminals/useStdinPrompts.ts",
+      "line": 81,
+      "evidence": "The prune effect keeps prompts for any terminal where isUp(stateOf(id)) is true, and isUp (src/state/model.ts:115) includes kind === \"detached\". TermState::Detached is a program that exited on its own with code 0 when a stop command is configured (src-tauri/src/state.rs:67-68), and Runtime::finish_exit drops its live PTY at src-tauri/src/runtime.rs:371. Submitting then passes the isUp guard at useStdinPrompts.ts:96, calls api.writeInput, and Runtime::write_input returns Ok(()) on the live=None branch (runtime.rs:528), so the hook removes the prompt and reports success even though nothing was delivered. The only form-close test (useStdinPrompts.test.tsx:104-118) covers stopped, exited and failedToStart but not detached.",
+      "description": "A program that exits while its prompt is open (Detached state) leaves the side-pane form and pending-input mark open instead of closing without sending, and a later Submit is silently dropped while being treated as sent (R11 edge: 'If the program stops or exits while the form is open, the form closes without sending an answer'; also A7's requirement that exiting clears the pending mark)."
+    },
+    {
+      "cites": "A6",
+      "severity": "blocking",
+      "file": "src-tauri/src/lib.rs",
+      "line": 165,
+      "evidence": "lib.rs wires the prompt emitter with emit_to(EventTarget::webview(\"main\"), \"stdin-prompt\", event) at src-tauri/src/lib.rs:164-170, but no test exercises this wiring. Core tests install their own emitter with rt.set_prompt_emitter(Arc::new(move |event| ...)) (src-tauri/tests/stdin_prompt.rs:257) and never call run(); the window tests mock onStdinPrompt; and lib_wiring_characterization.rs:66 only asserts LIB.contains(\"tauri::EventTarget::webview(\\\"main\\\")\"), which is already satisfied by the browser-state and explorer-fs-changed emitters. Changing the stdin-prompt emitter to a broadcast app.emit(...) or to another target would leave every test green.",
+      "description": "A6 acceptance 1 ('lib.rs emits stdin-prompt with emit_to(EventTarget::webview(\"main\"), \"stdin-prompt\", payload) and no other window receives it') has no test that could fail if the main-webview targeting were removed or changed to a broadcast, unlike the equivalent explorer-fs-changed source check in src-tauri/tests/explorer_watch.rs:969-998."
+    },
+    {
+      "cites": "R10",
+      "severity": "blocking",
+      "file": "src/features/terminals/TerminalHost.tsx",
+      "line": 176,
+      "evidence": "TerminalHost writes every received byte straight to xterm (TerminalHost.tsx:174-176) and registers OSC handlers only for 133 and 633 (TerminalHost.tsx:193-194). No test exercises xterm's suppression of OSC 697: the core runtime test asserts the declaration bytes remain in OutputBus (src-tauri/tests/stdin_prompt.rs:371, correct for A2), App.revision3.test.tsx mocks TerminalHost entirely (lines 51-56), and TerminalHost.completion.test.tsx mocks @xterm/xterm (lines 16-24). No test feeds a declaration, malformed 697 or similar escape-like text through a terminal and asserts the declaration is not displayed while ordinary/similar text is displayed normally.",
+      "description": "The acceptance clause that the opt-in sequence 'does not display the declaration as terminal text' (R10 acceptance 1, R12 acceptance 1/3 and the R10/R12 edge case about similar escape-like text) rests solely on untested library behaviour; if a 697 handler were registered or xterm configured differently, no test would notice."
+    },
+    {
+      "cites": "USR-001",
+      "severity": "blocking",
+      "file": "src/features/terminals/StdinPromptPane.tsx",
+      "line": 122,
+      "evidence": "The number answer uses a native <input type=\"number\"> (StdinPromptPane.tsx:117-133) while text and date use the required ZestTextbox (StdinPromptPane.tsx:134-150). jattac.libs.web.zest-textbox's HtmlInputType explicitly includes \"number\" (node_modules/jattac.libs.web.zest-textbox/dist/types.d.ts), and the design chose ZestTextbox for text/number/date.",
+      "description": "A native input element is used where the installed jattac.libs.web.zest-textbox component performs the same function, contrary to USR-001."
+    },
+    {
+      "cites": "A8",
+      "severity": "blocking",
+      "file": "src-tauri/src/runtime.rs",
+      "line": 517,
+      "evidence": "Runtime::write_input now inspects and rewrites the supplied bytes: any payload ending in a bare LF has it replaced by CR before writing to the PTY (src-tauri/src/runtime.rs:515-525). Previously write_input wrote the supplied bytes verbatim for every caller (typed/pasted input, engine.rs term.send, tdk IPC). The only write_input test touching this path (src-tauri/tests/stdin_prompt.rs:397-425) asserts the new LF-to-CR behaviour and never characterises the previous pass-through behaviour, so A8's requirement that write_input 'keep their current behaviour' with characterization passing before and after the change is not met; this also alters input outside the stdin-prompt form.",
+      "description": "Legacy write_input behaviour was changed for all callers without the characterization coverage A8 requires for write_input."
+    },
+    {
+      "cites": "R13",
+      "severity": "advisory",
+      "file": "src-tauri/tests/stdin_prompt.rs",
+      "line": 397,
+      "evidence": "The only runtime test with a real reading program reads exactly one line (stdin_prompt.rs:397-425); two-in-a-row coverage is scanner-only (stdin_prompt.rs:188-214) and the UI tests submit separate prompts through mocked api.writeInput. There is also no runtime test with a program that never reads stdin to show the submitted line is sent once and never resent.",
+      "description": "R13 acceptance 2 (one program asking several line-based questions receives each answer as its own line in order) and the 'program that never reads stdin' edge case are proven only by combining unit/UI tests, not by a program-level runtime test; stronger coverage is advisable."
+    }
+  ],
+  "verifications": []
+}

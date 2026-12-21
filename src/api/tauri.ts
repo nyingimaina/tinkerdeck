@@ -215,6 +215,21 @@ export const onTerminalState = (cb: (p: StatePayload) => void): Promise<Unlisten
 export const onUpdateProgress = (cb: (p: { done: number; total: number }) => void): Promise<UnlistenFn> =>
   listen<{ done: number; total: number }>("update-progress", (e) => cb(e.payload));
 
+/** The control a program's opt-in stdin request declares (R12, A1). */
+export type StdinPromptInputType = "text" | "number" | "date" | "select";
+
+/** One validated opt-in stdin request from a running terminal (R10, R12, A6). */
+export interface StdinPromptEvent {
+  terminalId: string;
+  workspaceId: string;
+  prompt: string;
+  inputType: StdinPromptInputType;
+  options: string[];
+}
+
+export const onStdinPrompt = (cb: (p: StdinPromptEvent) => void): Promise<UnlistenFn> =>
+  listen<StdinPromptEvent>("stdin-prompt", (e) => cb(e.payload));
+
 /** What the core reports when the window is asked to close (R10, A2). */
 export interface CloseRequestedPayload {
   running: number;

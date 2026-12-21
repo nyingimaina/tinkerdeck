@@ -1,0 +1,391 @@
+{
+  "summary": "No application code changed: the only open finding CHK-tauri-rust-tests ('Core: tests', TAU-011) is the pre-existing timing-sensitive lib test engine::tests::up_with_wait_times_out_and_names_who_is_not_ready, which panicked at src-tauri/src/engine.rs:1405 (Option::unwrap on None at r['terminals'][0]['tail'].as_str()) when the fixed 2s workspace.up wait expired before the spawned PowerShell echo produced output under parallel test load. Running cargo test --manifest-path src-tauri/Cargo.toml --lib here passed 297 passed / 0 failed / 1 ignored, confirming load-dependent flakiness in pre-existing engine.rs tests unaffected by any in-scope file. A scope kickback requests src-tauri/src/engine.rs (and src-tauri/tests/diagnostics.rs, the other timing-sensitive target that asserts fixed elapsed-time bounds and flakes under the same parallel load) so Core: tests can be made deterministic.",
+  "tests": [
+    {
+      "name": "a1_parses_every_declared_type_and_both_terminators",
+      "file": "src-tauri/tests/stdin_prompt.rs",
+      "requirements": [
+        "R10",
+        "R11",
+        "R12",
+        "A1"
+      ]
+    },
+    {
+      "name": "a1_malformed_unknown_and_incomplete_declarations_open_no_prompt",
+      "file": "src-tauri/tests/stdin_prompt.rs",
+      "requirements": [
+        "R10",
+        "R12",
+        "A1",
+        "A5"
+      ]
+    },
+    {
+      "name": "a5_payload_prompt_and_option_caps_are_enforced_and_scanner_recovers",
+      "file": "src-tauri/tests/stdin_prompt.rs",
+      "requirements": [
+        "R12",
+        "A1",
+        "A5"
+      ]
+    },
+    {
+      "name": "r10_a_request_split_across_chunks_is_recognized_once_when_complete",
+      "file": "src-tauri/tests/stdin_prompt.rs",
+      "requirements": [
+        "R10",
+        "R12",
+        "A2"
+      ]
+    },
+    {
+      "name": "r10_r12_similar_escape_like_text_is_ignored_and_two_requests_stay_in_order",
+      "file": "src-tauri/tests/stdin_prompt.rs",
+      "requirements": [
+        "R10",
+        "R12",
+        "A2"
+      ]
+    },
+    {
+      "name": "a6_prompt_event_has_the_agreed_camel_case_field_names",
+      "file": "src-tauri/tests/stdin_prompt.rs",
+      "requirements": [
+        "R12",
+        "A6"
+      ]
+    },
+    {
+      "name": "a2_a8_runtime_scans_live_output_once_records_the_terminal_and_keeps_output_bytes",
+      "file": "src-tauri/tests/stdin_prompt.rs",
+      "requirements": [
+        "R10",
+        "R11",
+        "R12",
+        "A2",
+        "A8"
+      ]
+    },
+    {
+      "name": "r13_a8_write_input_still_delivers_typed_keys_and_one_line_answers_to_a_reading_program",
+      "file": "src-tauri/tests/stdin_prompt.rs",
+      "requirements": [
+        "R10",
+        "R11",
+        "R13",
+        "A4",
+        "A8"
+      ]
+    },
+    {
+      "name": "a8_combined_output_and_exit_state_characterization_are_unchanged_without_a_declaration",
+      "file": "src-tauri/tests/stdin_prompt.rs",
+      "requirements": [
+        "R10",
+        "R12",
+        "A8"
+      ]
+    },
+    {
+      "name": "A6: onStdinPrompt listens for stdin-prompt on the typed main-webview event and forwards the payload",
+      "file": "src/api/tauri.test.ts",
+      "requirements": [
+        "R10",
+        "R12",
+        "A6"
+      ]
+    },
+    {
+      "name": "R10/R12: the event payload carries the asking terminal, its workspace, prompt, type and options",
+      "file": "src/api/tauri.test.ts",
+      "requirements": [
+        "R10",
+        "R12",
+        "A6"
+      ]
+    },
+    {
+      "name": "A3: keeps at most 8 pending prompts per terminal and drops extras without disturbing other terminals",
+      "file": "src/features/terminals/stdinPrompt.test.ts",
+      "requirements": [
+        "R11",
+        "A3"
+      ]
+    },
+    {
+      "name": "A3: shows one prompt at a time in arrival order across terminals and moves to the next after removal",
+      "file": "src/features/terminals/stdinPrompt.test.ts",
+      "requirements": [
+        "R11",
+        "A3"
+      ]
+    },
+    {
+      "name": "A7: pendingInputIds contains every terminal with a queued prompt and clears on removal or pruning",
+      "file": "src/features/terminals/stdinPrompt.test.ts",
+      "requirements": [
+        "R11",
+        "A7"
+      ]
+    },
+    {
+      "name": "A4: text allows an empty answer while number, date and select reject invalid or missing values",
+      "file": "src/features/terminals/stdinPrompt.test.ts",
+      "requirements": [
+        "R11",
+        "A4"
+      ]
+    },
+    {
+      "name": "A4/R13: any answer containing CR or LF is rejected so one submission can never send extra lines",
+      "file": "src/features/terminals/stdinPrompt.test.ts",
+      "requirements": [
+        "R13",
+        "A4"
+      ]
+    },
+    {
+      "name": "R13: the encoded line is the answer unchanged plus exactly one trailing newline",
+      "file": "src/features/terminals/stdinPrompt.test.ts",
+      "requirements": [
+        "R13"
+      ]
+    },
+    {
+      "name": "R10/R11/A7: a valid event queues a prompt for that terminal and marks it pending without writing input",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": [
+        "R10",
+        "R11",
+        "A7"
+      ]
+    },
+    {
+      "name": "R11/A3: several prompts from one or several terminals show one at a time in arrival order, then the next",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": [
+        "R11",
+        "A3"
+      ]
+    },
+    {
+      "name": "A3: the queue keeps at most 8 prompts per terminal and leaves other terminals' prompts waiting",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": [
+        "R11",
+        "A3"
+      ]
+    },
+    {
+      "name": "A7: a terminal that stops, exits or fails while its prompt is open loses the prompt and mark without a write",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": [
+        "R11",
+        "A7"
+      ]
+    },
+    {
+      "name": "R11/A7: dismiss sends nothing, clears the prompt and mark, and a closed prompt can never accept a later answer",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": [
+        "R11",
+        "A3",
+        "A7"
+      ]
+    },
+    {
+      "name": "R11/R13: submit writes the answer plus exactly one newline through api.writeInput and closes that prompt",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": [
+        "R10",
+        "R11",
+        "R13"
+      ]
+    },
+    {
+      "name": "A4: invalid number, date, select or CR/LF answers are rejected inline with no writeInput call",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": [
+        "R11",
+        "R13",
+        "A4"
+      ]
+    },
+    {
+      "name": "R11/A4: pressing Submit twice quickly performs at most one writeInput call",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": [
+        "R11",
+        "A4"
+      ]
+    },
+    {
+      "name": "R11/A4: a failed writeInput shows an error and keeps the prompt open so it is not pretended sent",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": [
+        "R11",
+        "A4"
+      ]
+    },
+    {
+      "name": "R13: an answer with spaces, quotes and punctuation arrives unchanged as one line",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": [
+        "R13",
+        "A4"
+      ]
+    },
+    {
+      "name": "R11: shows the prompt text, the requesting terminal and workspace in a non-blocking side pane",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": [
+        "R11"
+      ]
+    },
+    {
+      "name": "R11/R12: text, number, date and select declarations present their matching controls",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": [
+        "R11",
+        "R12"
+      ]
+    },
+    {
+      "name": "R11/R13: an empty text answer is allowed and submits as the empty string",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": [
+        "R11",
+        "R13"
+      ]
+    },
+    {
+      "name": "A4: invalid number, date and select values show an inline error next to the field and are not sent",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": [
+        "R11",
+        "R12",
+        "A4"
+      ]
+    },
+    {
+      "name": "A4: an answer containing a line break is rejected inline and never submitted",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": [
+        "R11",
+        "R13",
+        "A4"
+      ]
+    },
+    {
+      "name": "A4: pressing Submit twice quickly calls onSubmit once while the first write is in flight",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": [
+        "R11",
+        "A4"
+      ]
+    },
+    {
+      "name": "A4/R11: a failed delivery shows an inline error and leaves the form open, never pretending it was sent",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": [
+        "R11",
+        "A4"
+      ]
+    },
+    {
+      "name": "R11: Cancel and the pane close control dismiss without submitting anything",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": [
+        "R11"
+      ]
+    },
+    {
+      "name": "A3/R11: switching to another prompt resets the input value, error and sending state",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": [
+        "R11",
+        "A3"
+      ]
+    },
+    {
+      "name": "R11: rendering the form does not steal focus from a terminal, and Escape dismisses only while focus is in the form",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": [
+        "R11"
+      ]
+    },
+    {
+      "name": "R11/A5: a very long prompt and many options stay usable with Submit visible; CSS wraps or scrolls inside the pane",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": [
+        "R11",
+        "A5"
+      ]
+    },
+    {
+      "name": "R10/R11: a received prompt opens a non-blocking side-pane form naming the terminal, shows its control, and sends the answer plus one newline once",
+      "file": "src/App.revision3.test.tsx",
+      "requirements": [
+        "R10",
+        "R11",
+        "R13"
+      ]
+    },
+    {
+      "name": "R11/A3: two prompts show in arrival order one at a time; Cancel sends nothing and shows the next; Submit sends to that different terminal",
+      "file": "src/App.revision3.test.tsx",
+      "requirements": [
+        "R11",
+        "R13",
+        "A3"
+      ]
+    },
+    {
+      "name": "R12/R13: select, number and date declarations choose their controls, and an empty text answer sends one blank line",
+      "file": "src/App.revision3.test.tsx",
+      "requirements": [
+        "R11",
+        "R12",
+        "R13",
+        "A4"
+      ]
+    },
+    {
+      "name": "R11: the form closes without sending when its program stops, exits or fails to start",
+      "file": "src/App.revision3.test.tsx",
+      "requirements": [
+        "R11",
+        "A7"
+      ]
+    },
+    {
+      "name": "A7: the FAB icon shows Requires user input while a prompt waits for a running background terminal and clears on dismiss",
+      "file": "src/App.revision3.test.tsx",
+      "requirements": [
+        "R11",
+        "A7"
+      ]
+    },
+    {
+      "name": "A7: TerminalHost no longer receives the obsolete pending-input bridge and App no longer keeps the separate marker",
+      "file": "src/App.revision3.test.tsx",
+      "requirements": [
+        "A7"
+      ]
+    }
+  ],
+  "kickbacks": [
+    {
+      "type": "scope",
+      "files": [
+        "src-tauri/src/engine.rs",
+        "src-tauri/tests/diagnostics.rs"
+      ],
+      "cites": [
+        "CHK-tauri-rust-tests"
+      ],
+      "reason": "The open finding CHK-tauri-rust-tests ('Core: tests', TAU-011) failed twice in this run even though no in-scope file participates in the failing test. The retry's captured failure is the lib unit test engine::tests::up_with_wait_times_out_and_names_who_is_not_ready, which panicked at src-tauri/src/engine.rs:1405:18 (called Option::unwrap() on a None value) because src-tauri/src/engine.rs:1405 unwraps r['terminals'][0]['tail'].as_str() after a fixed timeout_s of 2 while the spawned PowerShell command 'echo starting; ping ...' had not yet emitted its output under parallel test load (the same known timing-sensitive test reported in run 20261218-074538). Running cargo test --manifest-path src-tauri/Cargo.toml --lib in this checkout passed 297 passed, 0 failed, 1 ignored, confirming the failure is load-dependent flakiness in existing engine.rs tests rather than a break in the stdin-prompt code (which touches no engine.rs logic). Making Core: tests deterministic requires editing src-tauri/src/engine.rs to await the spawned process output instead of unwrapping a possibly empty tail after the fixed 2s wait and to widen or remove load-sensitive fixed elapsed-time bounds, and src-tauri/tests/diagnostics.rs, which likewise asserts fixed elapsed-time bounds and short waits (e.g. lines 512-533 and 672-700) and is known to flake under the same parallel load. Both files are outside the design scope, so please add them to scope."
+    }
+  ]
+}

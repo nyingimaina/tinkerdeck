@@ -51,6 +51,8 @@ import { TabStrip } from "./features/terminals/TabStrip";
 import { TerminalHost } from "./features/terminals/TerminalHost";
 import { TabContextMenu } from "./features/terminals/TabContextMenu";
 import { BackgroundTerminalMenu, FAB_CLEARANCE_PX } from "./features/terminals/BackgroundTerminalMenu";
+import { StdinPromptPane } from "./features/terminals/StdinPromptPane";
+import { useStdinPrompts } from "./features/terminals/useStdinPrompts";
 import { backgroundCatalog } from "./features/terminals/placement";
 import {
   useTerminalPlacement,
@@ -148,6 +150,8 @@ const readCollapsed = () => {
 
 export function App() {
   const L = useLauncher();
+  // Opt-in stdin prompt queue and the one side-pane form (Revision 3: R10, R11, R13, A7).
+  const stdinPrompts = useStdinPrompts({ stateOf: L.stateOf });
   const [view, setView] = useState<"home" | "app" | "editor">("home");
   // The remembered session selection is read once before any writes, so restoring a saved value
   // never reads back a default written by this mount (R1, R2, R3).
@@ -178,9 +182,6 @@ export function App() {
   const [pendingCloseConsole, setPendingCloseConsole] = useState<{ appId: string; id: string; title: string } | null>(null);
   // Browser tabs closed by a tab close action for the session; absent means the tab is open (R5).
   const [browserClosedIds, setBrowserClosedIds] = useState<Record<string, boolean>>({});
-  // Terminals whose opt-in stdin prompt is pending, session only (R9, A1). Nothing marks a
-  // terminal until the prompt exists (Revision 3); the guarded TerminalHost bridge feeds it.
-  const [pendingInputIds, setPendingInputIds] = useState<ReadonlySet<string>>(() => new Set());
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
   // One session recency list per workspace across every tab kind, newest first (R6).
@@ -288,17 +289,6 @@ export function App() {
       return { ...prev, [workspaceId]: next };
     });
   }, []);
-  /** Session-only pending-input marker for the status icon; touches no shell or placement (A1). */
-  const notePendingInput = useCallback((terminalId: string, pending: boolean) => {
-    setPendingInputIds((prev) => {
-      if (prev.has(terminalId) === pending) return prev;
-      const next = new Set(prev);
-      if (pending) next.add(terminalId);
-      else next.delete(terminalId);
-      return next;
-    });
-  }, []);
-
   // the text editor (BRS 7.14): files sent from Explorer's "Edit with Tinkerdeck" land here
   const editor = useEditor({
     onOpened: (opened) => {
@@ -521,21 +511,6 @@ export function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [L.states, L.consoles]);
-
-  // A pending-input mark is session only and clears as soon as its terminal stops being running
-  // (R9, A1), so a later restart never shows a stale Requires user input icon.
-  useEffect(() => {
-    setPendingInputIds((prev) => {
-      if (prev.size === 0) return prev;
-      let changed = false;
-      const next = new Set<string>();
-      for (const id of prev) {
-        if (L.stateOf(id).kind === "running") next.add(id);
-        else changed = true;
-      }
-      return changed ? next : prev;
-    });
-  }, [L.states, L.stateOf]);
 
   // Split the open editors by owner once per change: the workspace strips read byWorkspace and the
   // global view reads unowned, so an editor can only ever appear in one strip (R3, R4, A2).
@@ -1742,6 +1717,29 @@ export function App() {
   const selectedTabKind: WorkspaceTabActionKind =
     view === "app" && app && workspaceTabId ? tabKindForId(workspaceTabId) : null;
   const workingApp = view === "app" ? app : null;
+  // Resolve the terminal that asked from the window's loaded terminals and consoles (R11).
+  const activeStdinPrompt = stdinPrompts.current;
+  let stdinPromptTerminalName = "";
+  let stdinPromptWorkspaceName: string | undefined;
+  if (activeStdinPrompt) {
+    const workspace = apps.find((a) => a.id === activeStdinPrompt.workspaceId);
+    stdinPromptWorkspaceName = workspace?.name;
+    for (const a of apps) {
+      const terminal = a.terminals.find((t) => t.id === activeStdinPrompt.terminalId);
+      if (terminal) {
+        stdinPromptTerminalName = terminal.name;
+        stdinPromptWorkspaceName = a.name;
+        break;
+      }
+      const consoleEntry = (L.consoles[a.id] ?? []).find((c) => c.id === activeStdinPrompt.terminalId);
+      if (consoleEntry) {
+        stdinPromptTerminalName = consoleTitle(consoleEntry);
+        stdinPromptWorkspaceName = a.name;
+        break;
+      }
+    }
+    if (!stdinPromptTerminalName) stdinPromptTerminalName = activeStdinPrompt.terminalId;
+  }
 
   return (
     <div className={styles.shell}>
@@ -1999,7 +1997,6 @@ export function App() {
                             onRestart={() => L.actions.restart(a.id, t.id)}
                             onFirstOutput={() => noteFirstOutput(t.id)}
                             onStatusBannerShown={() => noteBannerShown(t.id)}
-                            onPendingInputChange={(pending) => notePendingInput(t.id, pending)}
                           />
                         )),
                       ...(L.consoles[a.id] ?? []).map((c) => (
@@ -2107,7 +2104,7 @@ export function App() {
         <BackgroundTerminalMenu
           apps={apps}
           stateOf={L.stateOf}
-          pendingInputIds={pendingInputIds}
+          pendingInputIds={stdinPrompts.pendingInputIds}
           onRestore={restoreBackgroundTerminal}
         />
         <AppFooter
@@ -2122,7 +2119,7 @@ export function App() {
                 apps={apps}
                 workspaceId={workingApp.id}
                 stateOf={L.stateOf}
-                pendingInputIds={pendingInputIds}
+                pendingInputIds={stdinPrompts.pendingInputIds}
                 onRestore={restoreBackgroundTerminal}
                 variant="footer"
               />
@@ -2343,6 +2340,17 @@ export function App() {
           title={editor.extensionPrompt.title}
           onConfirm={(extension) => editor.answerExtension(extension)}
           onCancel={() => editor.answerExtension(null)}
+        />
+      )}
+
+      {activeStdinPrompt && (
+        <StdinPromptPane
+          key={activeStdinPrompt.id}
+          prompt={activeStdinPrompt}
+          terminalName={stdinPromptTerminalName}
+          workspaceName={stdinPromptWorkspaceName}
+          onSubmit={stdinPrompts.submit}
+          onDismiss={stdinPrompts.dismiss}
         />
       )}
     </div>

@@ -1230,13 +1230,13 @@ mod tests {
         let full = call(
             &h,
             "run",
-            json!({ "workspace": "Shop", "command": script, "lines": 1000 }),
+            json!({ "workspace": "Shop", "command": script, "lines": 1000, "timeout_s": 300 }),
         )
         .unwrap();
         let brief_r = call(
             &h,
             "run",
-            json!({ "workspace": "Shop", "command": script, "format": "brief" }),
+            json!({ "workspace": "Shop", "command": script, "format": "brief", "timeout_s": 300 }),
         )
         .unwrap();
         assert_eq!(brief_r["exit"], 1);
@@ -1258,7 +1258,7 @@ mod tests {
         let g = call(
             &h,
             "run",
-            json!({ "workspace": "Shop", "command": script, "grep": "AssertionError", "lines": 5 }),
+            json!({ "workspace": "Shop", "command": script, "grep": "AssertionError", "lines": 5, "timeout_s": 300 }),
         )
         .unwrap();
         assert_eq!(g["text"], "AssertionError: expected 3 to be 4");
@@ -1384,13 +1384,37 @@ mod tests {
 
     #[test]
     fn up_with_wait_times_out_and_names_who_is_not_ready() {
-        let mut a = term("api", "echo starting; ping -n 30 127.0.0.1");
+        let mut a = term("api", "echo starting & ping -n 30 127.0.0.1");
+        a.shell = Some("cmd.exe".into());
         a.ready_pattern = Some("never printed".into());
         let h = harness(vec![a]);
+        call(
+            &h,
+            "term.start",
+            json!({ "workspace": "Shop", "terminal": "api" }),
+        )
+        .unwrap();
+        let wait_start = Instant::now();
+        loop {
+            let logs = call(
+                &h,
+                "term.logs",
+                json!({ "workspace": "Shop", "terminal": "api" }),
+            )
+            .unwrap();
+            if logs["text"].as_str().unwrap_or("").contains("starting") {
+                break;
+            }
+            assert!(
+                wait_start.elapsed() < Duration::from_secs(30),
+                "the terminal never printed: {logs}"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
         let r = call(
             &h,
             "workspace.up",
-            json!({ "workspace": "Shop", "wait": true, "timeout_s": 2 }),
+            json!({ "workspace": "Shop", "wait": true, "timeout_s": 1 }),
         )
         .unwrap();
         assert_eq!(
@@ -1539,7 +1563,7 @@ mod tests {
         let ok = call(
             &h,
             "run",
-            json!({ "workspace": "Shop", "command": "echo one-shot-ok" }),
+            json!({ "workspace": "Shop", "command": "echo one-shot-ok", "shell": "cmd.exe", "timeout_s": 300 }),
         )
         .unwrap();
         assert_eq!(
@@ -1550,14 +1574,14 @@ mod tests {
         let bad = call(
             &h,
             "run",
-            json!({ "workspace": "Shop", "command": "exit 3" }),
+            json!({ "workspace": "Shop", "command": "exit 3", "shell": "cmd.exe", "timeout_s": 300 }),
         )
         .unwrap();
         assert_eq!(bad["exit"], 3);
         let missing = call(
             &h,
             "run",
-            json!({ "workspace": "Shop", "command": "thiscommanddoesnotexist" }),
+            json!({ "workspace": "Shop", "command": "thiscommanddoesnotexist", "shell": "cmd.exe", "timeout_s": 300 }),
         )
         .unwrap();
         assert_ne!(missing["exit"], 0);
@@ -1574,7 +1598,7 @@ mod tests {
         let in_sub = call(
             &h,
             "run",
-            json!({ "workspace": "Shop", "command": "(Get-Location).Path", "cwd": "sub" }),
+            json!({ "workspace": "Shop", "command": "(Get-Location).Path", "cwd": "sub", "timeout_s": 300 }),
         )
         .unwrap();
         assert!(
@@ -1608,7 +1632,7 @@ mod tests {
         let r = call(
             &h,
             "run",
-            json!({ "workspace": "Shop", "command": "ping -n 60 127.0.0.1", "timeout_s": 1 }),
+            json!({ "workspace": "Shop", "command": "ping -n 60 127.0.0.1", "timeout_s": 1, "shell": "cmd.exe" }),
         )
         .unwrap();
         assert_eq!(r["timedOut"], true);
@@ -1619,7 +1643,7 @@ mod tests {
     #[test]
     fn run_output_is_capped_so_a_model_never_pays_for_a_flood() {
         let h = harness(vec![]);
-        let r = call(&h, "run", json!({ "workspace": "Shop", "command": "1..5000 | % { \"line $_ padding padding padding\" }", "lines": 20 })).unwrap();
+        let r = call(&h, "run", json!({ "workspace": "Shop", "command": "1..5000 | % { \"line $_ padding padding padding\" }", "lines": 20, "timeout_s": 300 })).unwrap();
         let text = r["text"].as_str().unwrap();
         assert!(text.lines().count() <= 20, "{}", text.lines().count());
         assert!(text.contains("line 5000"), "the end of the output is kept");

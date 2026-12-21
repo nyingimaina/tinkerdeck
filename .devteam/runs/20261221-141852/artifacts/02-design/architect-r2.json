@@ -1,0 +1,254 @@
+{
+  "summary": "Revision 3 adds opt-in, line-based stdin prompts without splitting the terminal's single combined PTY stream. A new pure Rust feature module (src-tauri/src/features/stdin_prompt/mod.rs) incrementally scans each live output chunk in the existing per-terminal reader thread for the documented OSC 697 JSON request, validates it (prompt, type text|number|date|select, options for select, bounded sizes), and emits one typed stdin-prompt event carrying terminalId and workspaceId to the main webview only; bytes pushed to the OutputBus are unchanged and xterm already consumes unknown OSC sequences so the declaration never appears as terminal text. Scanning live chunks rather than the replayed ring (or an xterm handler) means a reattached or remounted terminal cannot reopen old prompts and the requesting terminal is recorded exactly once. The window subscribes through one typed wrapper in src/api/tauri.ts, keeps a bounded FIFO queue of prompts per terminal, prunes a terminal's prompts when its state leaves running/starting/detached, and renders one non-blocking SidePane form at a time with the prompt text, workspace and terminal names, and a ZestTextbox or native select suited to the declared type. Submit validates inline, writes the answer plus exactly one newline through the existing api.writeInput path keystrokes use (once per prompt), closes that prompt and shows the next; Cancel/Close sends nothing. Queued prompts feed the existing pendingInputIds prop so the FAB and footer status shows Requires user input while waiting and clears on submit, dismiss or stop. Resource cost is bounded: one small scanner per live terminal, at most 16 KiB OSC buffer, prompt/option/queue caps, no polling, timers, storage, new Tauri commands, permissions, CSP tweaks or dependencies; scanning is O(bytes read) with no work when no ESC is present.",
+  "impact": {
+    "touches": [
+      "src/App.tsx (subscribe and queue hook, prompt side pane, pendingInputIds for both background menus, remove old TerminalHost pending bridge prop)",
+      "src/api/tauri.ts and src/api/tauri.test.ts (typed stdin-prompt event listener)",
+      "src/features/terminals/TerminalHost.tsx (remove obsolete Revision 2 pending-input bridge)",
+      "src-tauri/src/runtime.rs (prompt emitter setter and live-chunk scanning in the reader thread)",
+      "src-tauri/src/lib.rs (emit stdin-prompt events to the main webview only)",
+      "src-tauri/src/features/mod.rs (register the stdin_prompt module)",
+      "src/App*.test.tsx (update api/tauri mocks with the new listener stub and add Revision 3 integration tests)"
+    ],
+    "reuses": [
+      "the existing single PTY master, reader thread and OutputBus byte path in src-tauri/src/runtime.rs, and api.writeInput (same input path typed keystrokes take)",
+      "xterm's OSC parser suppressing OSC 697 from displayed text (already true for unknown OSC) and leaving the existing OSC 133/633 completion handlers untouched",
+      "the existing Tauri main-webview event pattern emit_to(EventTarget::webview(\"main\"), ...) used by browser-state and explorer-fs-changed, with a typed listen wrapper in src/api/tauri.ts",
+      "SidePane nonBlocking mode with active/onClose Escape handling, ZestTextbox (supports text/number/date) and ZestButton as used by FileExtensionPrompt and NewTabChooser",
+      "existing pendingInputIds prop and backgroundStatus mapping in BackgroundTerminalMenu and BackgroundStatusIcon for the Requires user input icon",
+      "existing TermState and isUp helpers, consoleTitle, errorText, and the pure-module-plus-hook pattern of shellMarks.ts and useConsoleCompletion.ts"
+    ],
+    "adds": [
+      "src-tauri/src/features/stdin_prompt/mod.rs (OSC 697 scanner, schema validation, typed event)",
+      "src-tauri/tests/stdin_prompt.rs",
+      "src/api/tauri.ts (StdinPromptEvent and onStdinPrompt typed bridge)",
+      "src/features/terminals/stdinPrompt.ts",
+      "src/features/terminals/stdinPrompt.test.ts",
+      "src/features/terminals/useStdinPrompts.ts",
+      "src/features/terminals/useStdinPrompts.test.tsx",
+      "src/features/terminals/StdinPromptPane.tsx",
+      "src/features/terminals/StdinPromptPane.module.css",
+      "src/features/terminals/StdinPromptPane.test.tsx",
+      "src/App.revision3.test.tsx",
+      "docs/stdin-prompts.md"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App*.test.tsx",
+    "src/api/tauri.ts",
+    "src/api/tauri.test.ts",
+    "src/features/terminals/stdinPrompt.ts",
+    "src/features/terminals/stdinPrompt.test.ts",
+    "src/features/terminals/useStdinPrompts.ts",
+    "src/features/terminals/useStdinPrompts.test.tsx",
+    "src/features/terminals/StdinPromptPane.tsx",
+    "src/features/terminals/StdinPromptPane.module.css",
+    "src/features/terminals/StdinPromptPane.test.tsx",
+    "src/features/terminals/TerminalHost.tsx",
+    "src-tauri/src/features/stdin_prompt/mod.rs",
+    "src-tauri/src/features/stdin_prompt/**",
+    "src-tauri/src/features/mod.rs",
+    "src-tauri/src/runtime.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/stdin_prompt.rs",
+    "docs/stdin-prompts.md"
+  ],
+  "components": [
+    {
+      "name": "StdinPromptScanner",
+      "path": "src-tauri/src/features/stdin_prompt/mod.rs",
+      "requirements": ["R10", "R11", "R12", "R13", "A1", "A2", "A5"]
+    },
+    {
+      "name": "StdinPromptRuntime",
+      "path": "src-tauri/src/runtime.rs",
+      "requirements": ["R10", "R12", "A2", "A8"]
+    },
+    {
+      "name": "StdinPromptEventWiring",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R10", "R12", "A6"]
+    },
+    {
+      "name": "StdinPromptCoreTests",
+      "path": "src-tauri/tests/stdin_prompt.rs",
+      "requirements": ["R10", "R11", "R12", "R13", "A1", "A2", "A5", "A8"]
+    },
+    {
+      "name": "StdinPromptBridge",
+      "path": "src/api/tauri.ts",
+      "requirements": ["R10", "R12", "A6"]
+    },
+    {
+      "name": "StdinPromptRules",
+      "path": "src/features/terminals/stdinPrompt.ts",
+      "requirements": ["R11", "R13", "A3", "A4", "A7"]
+    },
+    {
+      "name": "StdinPromptController",
+      "path": "src/features/terminals/useStdinPrompts.ts",
+      "requirements": ["R10", "R11", "R13", "A3", "A4", "A7"]
+    },
+    {
+      "name": "StdinPromptPane",
+      "path": "src/features/terminals/StdinPromptPane.tsx",
+      "requirements": ["R11", "R12", "R13", "A4"]
+    },
+    {
+      "name": "StdinPromptPaneStyles",
+      "path": "src/features/terminals/StdinPromptPane.module.css",
+      "requirements": ["R11", "A4"]
+    },
+    {
+      "name": "AppStdinPromptHost",
+      "path": "src/App.tsx",
+      "requirements": ["R10", "R11", "R13", "A7"]
+    },
+    {
+      "name": "TerminalHostPromptBridgeCleanup",
+      "path": "src/features/terminals/TerminalHost.tsx",
+      "requirements": ["A7"]
+    },
+    {
+      "name": "StdinPromptRulesTests",
+      "path": "src/features/terminals/stdinPrompt.test.ts",
+      "requirements": ["R11", "R13", "A3", "A4", "A7"]
+    },
+    {
+      "name": "StdinPromptControllerTests",
+      "path": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": ["R10", "R11", "R13", "A3", "A4", "A7"]
+    },
+    {
+      "name": "StdinPromptPaneTests",
+      "path": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R11", "R12", "R13", "A4"]
+    },
+    {
+      "name": "AppStdinPromptIntegrationTests",
+      "path": "src/App.revision3.test.tsx",
+      "requirements": ["R10", "R11", "R12", "R13", "A7"]
+    },
+    {
+      "name": "AppTestApiStubs",
+      "path": "src/App*.test.tsx",
+      "requirements": ["R10"]
+    },
+    {
+      "name": "StdinPromptApiTests",
+      "path": "src/api/tauri.test.ts",
+      "requirements": ["R10", "R12", "A6"]
+    },
+    {
+      "name": "StdinPromptDocs",
+      "path": "docs/stdin-prompts.md",
+      "requirements": ["R12", "A1", "A5"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Define and document the opt-in sequence and payload schema",
+      "why": "Programs need one exact, documented escape sequence to print, and the app needs one strict schema so malformed requests are ignored instead of guessing input types.",
+      "parent": "R12",
+      "kind": "enabling",
+      "touches": ["api", "ui", "tests"],
+      "acceptance": [
+        "docs/stdin-prompts.md documents OSC 697 (ESC ] 697 ; <JSON> BEL or ESC ] 697 ; <JSON> ESC \\) with prompt, type text|number|date|select, options for select, and examples of each type.",
+        "A payload with invalid JSON, a missing/blank prompt, an unknown or missing type, a select with no options, or a non-string option opens no form and leaves terminal input and output unchanged.",
+        "The same schema is encoded once in Rust (PromptRequest/PromptInputType) and mirrored as a typed TypeScript event in src/api/tauri.ts."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Scan live output once in the core reader instead of the replayed ring or an xterm handler",
+      "why": "Attaching or remounting a terminal replays the whole output ring again, so window-side OSC parsing would reopen answered or stale prompts; scanning live chunks records each request exactly once and records the requesting terminal.",
+      "parent": "R10",
+      "kind": "enabling",
+      "touches": ["api", "tests"],
+      "acceptance": [
+        "Each valid OSC 697 in live terminal output produces exactly one stdin-prompt event carrying the terminal's terminalId and workspaceId, including after a TerminalHost remount or reattach replays old output.",
+        "A request split across multiple read chunks is recognized once when complete, two requests printed in a row produce two events in order, and non-697 or malformed OSC produces none.",
+        "Every output byte is still pushed to the OutputBus unchanged and in the original order, and typed input and form answers both go through the existing PTY writer and api.writeInput path."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Queue pending prompts per terminal with a fixed cap and arrival order",
+      "why": "Several programs or several prompts from one program can wait at once; one bounded queue gives predictable order and prevents unbounded memory or stacked forms.",
+      "parent": "R11",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "At most 8 pending prompts are kept per terminal (one shared constant for the later revision to adjust); prompts arriving beyond the cap are dropped without opening a form or disturbing other terminals' prompts.",
+        "Only one form is shown at a time, the earliest arrival across terminals; submitting or dismissing it shows the next pending prompt in arrival order.",
+        "A prompt that is answered, cancelled or pruned can never be shown or answered again, and switching prompts resets the form's input state."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Validate the answer for the declared control before sending",
+      "why": "A number, date or option answer must be valid before it reaches the program, and a line-based answer must never contain newlines that would send extra lines.",
+      "parent": "R11",
+      "kind": "behaviour",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "Number rejects empty or non-finite input, date rejects empty or invalid dates, select requires one of the declared options, and text allows an empty answer (which sends a blank line).",
+        "Any answer containing CR or LF is rejected with an inline alert; no writeInput call happens while invalid.",
+        "A failed writeInput shows an inline error on the open form and does not pretend the answer was sent; pressing Submit twice quickly performs at most one write."
+      ]
+    },
+    {
+      "id": "A5",
+      "title": "Bound scanner buffers, payload sizes and form DOM for hostile or huge input",
+      "why": "A program can print repeated, oversized or truncated sequences; bounded buffers and controls keep memory, CPU and the pane usable at a hundred times the data.",
+      "parent": "R12",
+      "kind": "enabling",
+      "touches": ["security", "ui", "tests"],
+      "acceptance": [
+        "The scanner holds at most 16 KiB per OSC 697 payload and discards larger ones without emitting an event; prompts are capped at 2000 characters and select options at 100 options of 200 characters each.",
+        "Oversized, truncated or overflowing sequences open no form, show no stray declaration text and leave terminal input/output unchanged.",
+        "A very long prompt or many options wraps or scrolls inside the side pane while Submit and Cancel remain visible and usable."
+      ]
+    },
+    {
+      "id": "A6",
+      "title": "Deliver prompt events to the main webview only through one typed API wrapper",
+      "why": "Prompt text can be sensitive and browser child webviews must never receive app events; the window may only reach Tauri through src/api.",
+      "parent": "R12",
+      "kind": "enabling",
+      "touches": ["api", "security"],
+      "acceptance": [
+        "src-tauri/src/lib.rs emits stdin-prompt with emit_to(EventTarget::webview(\"main\"), \"stdin-prompt\", payload) and no other window receives it.",
+        "src/api/tauri.ts exports StdinPromptEvent and StdinPromptInputType plus onStdinPrompt(cb) using listen and returning the unlisten function; no feature imports invoke or listen directly.",
+        "The event field names match on both sides (terminalId, workspaceId, prompt, inputType, options) and a bridge test verifies the listen event name and payload passthrough."
+      ]
+    },
+    {
+      "id": "A7",
+      "title": "Feed the existing pending-input status marks from the prompt queue",
+      "why": "The FAB and footer already show Requires user input from pendingInputIds; deriving it from queued prompts makes the icon truthful while a prompt waits and removes the empty Revision 2 bridge.",
+      "parent": "R11",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "pendingInputIds contains a terminal exactly when at least one prompt is queued for it, and both background menus show Requires user input only while that terminal is running.",
+        "Submitting, cancelling or dismissing a terminal's prompts, or the terminal stopping/exiting/failing, clears its pending mark without changing placement, focus or running state.",
+        "TerminalHost no longer carries the unused onPendingInputChange prop/effects and App no longer keeps the separate notePendingInput state."
+      ]
+    },
+    {
+      "id": "A8",
+      "title": "Freeze existing terminal I/O and replay behaviour with characterization tests before wiring the scanner",
+      "why": "runtime.rs and lib.rs are legacy files changed in their own style; existing output, replay, write_input and event behaviour must be protected while the scanner hook is added.",
+      "parent": "R10",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Characterization tests pin that output bytes (including ordinary escape sequences and stderr on the combined stream), reattach replay and write_input keep their current behaviour and pass before and after the production change.",
+        "New scanner/runtime tests cover chunk-splitting, malformed and non-697 sequences, two-in-a-row requests, no duplicate event on reattach and unchanged OutputBus bytes."
+      ]
+    }
+  ]
+}

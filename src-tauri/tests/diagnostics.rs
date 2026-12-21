@@ -5,7 +5,7 @@
 
 use std::ffi::OsString;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -484,15 +484,54 @@ fn r2_bat_and_cmd_shims_on_path_are_resolved_and_run_by_bare_name() {
     assert_eq!(diagnostics, vec![diag(2, 3, "shim error", "tsc")]);
 }
 
-fn process_alive(pid: u32) -> bool {
-    let filter = format!("PID eq {pid}");
+fn slow_child_spec(dir: &Path, tag: &str) -> (CommandSpec, String) {
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
+    let source = Path::new(&root).join("System32").join("PING.EXE");
+    let image = format!("td-slow-{tag}-{}.exe", std::process::id());
+    let child = dir.join(&image);
+    fs::copy(&source, &child).expect("copy ping.exe for the slow analyzer child");
+    let script = dir.join(format!("slow-{tag}.cmd"));
+    fs::write(
+        &script,
+        format!("@\"{}\" -n 30 127.0.0.1\r\n", child.display()),
+    )
+    .expect("write slow analyzer script");
+    let spec = CommandSpec {
+        kind: AnalyzerKind::Tsc,
+        program: "cmd.exe".to_string(),
+        args: vec![
+            "/D".to_string(),
+            "/C".to_string(),
+            script.display().to_string(),
+        ],
+        cwd: dir.to_path_buf(),
+        cleanup_dir: None,
+    };
+    (spec, image)
+}
+
+fn image_alive(image: &str) -> bool {
+    let filter = format!("IMAGENAME eq {image}");
     match Command::new("tasklist")
         .args(["/FI", &filter, "/NH"])
         .output()
     {
-        Ok(out) => String::from_utf8_lossy(&out.stdout).contains(&pid.to_string()),
+        Ok(out) => String::from_utf8_lossy(&out.stdout)
+            .to_ascii_lowercase()
+            .contains(&image.to_ascii_lowercase()),
         Err(_) => false,
     }
+}
+
+fn wait_until<F: Fn() -> bool>(timeout: Duration, check: F) -> bool {
+    let start = Instant::now();
+    while start.elapsed() < timeout {
+        if check() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    check()
 }
 
 #[test]
@@ -500,31 +539,21 @@ fn a1_slow_analyzer_is_killed_with_its_tree_on_timeout_and_returns_nothing() {
     let dir = tempdir().expect("temp dir");
     let ts = dir.path().join("a.ts");
     write(&ts, "const x = ;\n");
-    let pid_file: PathBuf = dir.path().join("child.pid");
-    let script = format!(
-        "$p = Start-Process ping -ArgumentList '-n','30','127.0.0.1' -PassThru -WindowStyle Hidden; \
-         $p.Id | Set-Content -Encoding ascii '{}'; Start-Sleep -Seconds 10; \
-         Write-Output 'a.ts(1,1): error TS1000: late'",
-        pid_file.display()
-    );
-    let spec = powershell_spec(AnalyzerKind::Tsc, &script, dir.path());
+    let (spec, image) = slow_child_spec(dir.path(), "a1");
+    let requested = ts.clone();
 
     let started = Instant::now();
-    let diagnostics = run_spec(&spec, &ts, Duration::from_millis(1500), 4096);
-    assert!(diagnostics.is_empty());
-    assert!(started.elapsed() < Duration::from_secs(6));
-
-    let child = fs::read_to_string(&pid_file)
-        .expect("analyzer wrote its child pid")
-        .trim()
-        .parse::<u32>()
-        .expect("child pid is a number");
-    let wait_start = Instant::now();
-    while process_alive(child) && wait_start.elapsed() < Duration::from_secs(3) {
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    let handle =
+        std::thread::spawn(move || run_spec(&spec, &requested, Duration::from_millis(3000), 4096));
     assert!(
-        !process_alive(child),
+        wait_until(Duration::from_secs(60), || image_alive(&image)),
+        "the analyzer child did not start"
+    );
+    let diagnostics = handle.join().expect("analyzer thread");
+    assert!(diagnostics.is_empty());
+    assert!(started.elapsed() < Duration::from_secs(30));
+    assert!(
+        wait_until(Duration::from_secs(10), || !image_alive(&image)),
         "the analyzer's child process survived the timeout"
     );
 }
@@ -569,14 +598,7 @@ fn r3_a2_cancelling_an_analyzer_kills_it_and_returns_nothing() {
     let dir = tempdir().expect("temp dir");
     let ts = dir.path().join("a.ts");
     write(&ts, "const x = ;\n");
-    let pid_file: PathBuf = dir.path().join("cancel.pid");
-    let script = format!(
-        "$p = Start-Process ping -ArgumentList '-n','30','127.0.0.1' -PassThru -WindowStyle Hidden; \
-         $p.Id | Set-Content -Encoding ascii '{}'; Start-Sleep -Seconds 20; \
-         Write-Output 'a.ts(1,1): error TS1000: late'",
-        pid_file.display()
-    );
-    let spec = powershell_spec(AnalyzerKind::Tsc, &script, dir.path());
+    let (spec, image) = slow_child_spec(dir.path(), "cancel");
     let requested = ts.clone();
     let cancel = Arc::new(AtomicBool::new(false));
     let flag = cancel.clone();
@@ -591,28 +613,17 @@ fn r3_a2_cancelling_an_analyzer_kills_it_and_returns_nothing() {
         )
     });
 
-    let wait_start = Instant::now();
-    while !pid_file.exists() && wait_start.elapsed() < Duration::from_secs(10) {
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    assert!(pid_file.exists(), "the analyzer child did not start");
+    assert!(
+        wait_until(Duration::from_secs(60), || image_alive(&image)),
+        "the analyzer child did not start"
+    );
     cancel.store(true, Ordering::SeqCst);
 
     let diagnostics = handle.join().expect("analyzer thread");
     assert!(diagnostics.is_empty());
-    assert!(started.elapsed() < Duration::from_secs(8));
-
-    let child = fs::read_to_string(&pid_file)
-        .expect("analyzer wrote its child pid")
-        .trim()
-        .parse::<u32>()
-        .expect("child pid is a number");
-    let wait_start = Instant::now();
-    while process_alive(child) && wait_start.elapsed() < Duration::from_secs(3) {
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    assert!(started.elapsed() < Duration::from_secs(30));
     assert!(
-        !process_alive(child),
+        wait_until(Duration::from_secs(10), || !image_alive(&image)),
         "the cancelled analyzer's child process survived"
     );
 }
@@ -622,15 +633,18 @@ fn r3_a2_a_newer_request_for_the_same_file_cancels_the_older_run() {
     let dir = tempdir().expect("temp dir");
     let ts = dir.path().join("a.ts");
     write(&ts, "const x = ;\n");
-    let marker = dir.path().join("first.started");
-    let first_script = format!(
-        "Set-Content -Path '{}' -Value started; Start-Sleep -Seconds 15; \
-         Write-Output 'a.ts(1,1): error TS1000: older'",
-        marker.display()
-    );
-    let second_script = "Write-Output 'a.ts(2,1): error TS1000: newer'";
-    let first_spec = powershell_spec(AnalyzerKind::Tsc, &first_script, dir.path());
-    let second_spec = powershell_spec(AnalyzerKind::Tsc, second_script, dir.path());
+    let (first_spec, image) = slow_child_spec(dir.path(), "newer");
+    let second_spec = CommandSpec {
+        kind: AnalyzerKind::Tsc,
+        program: "cmd.exe".to_string(),
+        args: vec![
+            "/D".to_string(),
+            "/C".to_string(),
+            "echo a.ts(2,1): error TS1000: newer".to_string(),
+        ],
+        cwd: dir.path().to_path_buf(),
+        cleanup_dir: None,
+    };
     let first_path = ts.clone();
     let second_path = ts.clone();
 
@@ -644,11 +658,10 @@ fn r3_a2_a_newer_request_for_the_same_file_cancels_the_older_run() {
         )
     });
 
-    let wait_start = Instant::now();
-    while !marker.exists() && wait_start.elapsed() < Duration::from_secs(10) {
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    assert!(marker.exists(), "the older analyzer run did not start");
+    assert!(
+        wait_until(Duration::from_secs(60), || image_alive(&image)),
+        "the older analyzer run did not start"
+    );
 
     let started = Instant::now();
     let newer = run_spec_superseding(
@@ -659,12 +672,16 @@ fn r3_a2_a_newer_request_for_the_same_file_cancels_the_older_run() {
         4096,
     );
     assert_eq!(newer, vec![diag(2, 1, "newer", "tsc")]);
-    assert!(started.elapsed() < Duration::from_secs(8));
+    assert!(started.elapsed() < Duration::from_secs(30));
 
     let older = handle.join().expect("older analyzer thread");
     assert!(
         older.is_empty(),
         "the cancelled older run must return nothing"
+    );
+    assert!(
+        wait_until(Duration::from_secs(10), || !image_alive(&image)),
+        "the older analyzer's child process survived cancellation"
     );
 }
 

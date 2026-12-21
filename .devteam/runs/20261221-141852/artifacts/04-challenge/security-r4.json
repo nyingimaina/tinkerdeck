@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "src-tauri/src/runtime.rs:509-519 write_input is verbatim pass-through again (write_all(data), no LF-to-CR rewriting for any caller), and the newline for prompt answers is now appended on the answer side in src/features/terminals/stdinPrompt.ts:125-127 (answer + CR). Characterization tests pin the old behaviour: stdin_prompt.rs a8_characterization_write_input_passes_supplied_bytes_through_unchanged (bare trailing LF is not rewritten and does not submit; typed CR submits unchanged) and r13_a8_write_input_still_delivers_typed_keys_and_one_line_answers_to_a_reading_program (answer line + CR reaches the reader once). Verified by running cargo test --test stdin_prompt (10/10 pass) and vitest on stdinPrompt, useStdinPrompts, StdinPromptPane and api/tauri tests (43/43 pass). No other security issue found: scanner buffers are capped (16 KiB payload, 2000-char prompt, 100x200 options), stdin-prompt is emitted only to EventTarget::webview(\"main\") and read only through src/api/tauri.ts, prompt/option text renders as React text with no dangerouslySetInnerHTML/eval, extra JSON fields cannot spoof terminalId/workspaceId, no new commands, permissions, CSP changes, dependencies or secrets were introduced."
+    }
+  ]
+}

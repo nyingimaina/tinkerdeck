@@ -1,0 +1,268 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { StdinPromptEvent } from "../../api/tauri";
+import type { TermState } from "../../state/model";
+import { useStdinPrompts } from "./useStdinPrompts";
+
+const h = vi.hoisted(() => ({
+  writeInput: vi.fn(async (_terminalId: string, _data: number[]) => {}),
+  cb: null as null | ((event: StdinPromptEvent) => void),
+  unlisten: vi.fn(),
+}));
+
+vi.mock("../../api/tauri", () => ({
+  api: { writeInput: h.writeInput },
+  onStdinPrompt: vi.fn(async (cb: (event: StdinPromptEvent) => void) => {
+    h.cb = cb;
+    return h.unlisten;
+  }),
+  errorText: (e: unknown) => (e instanceof Error ? e.message : String(e)),
+}));
+
+const event = (
+  terminalId: string,
+  prompt: string,
+  extra: Partial<StdinPromptEvent> = {},
+): StdinPromptEvent => ({
+  terminalId,
+  workspaceId: "a1",
+  prompt,
+  inputType: "text",
+  options: [],
+  ...extra,
+});
+
+function harness(initial: Record<string, TermState> = { t1: { kind: "running" }, t2: { kind: "running" } }) {
+  const states: Record<string, TermState> = { ...initial };
+  const makeStateOf = () => (id: string): TermState => states[id] ?? { kind: "stopped" };
+  const view = renderHook(({ stateOf }: { stateOf: (id: string) => TermState }) => useStdinPrompts({ stateOf }), {
+    initialProps: { stateOf: makeStateOf() },
+  });
+  return {
+    ...view,
+    states,
+    setState(id: string, state: TermState) {
+      states[id] = state;
+      view.rerender({ stateOf: makeStateOf() });
+    },
+  };
+}
+
+async function emit(eventValue: StdinPromptEvent) {
+  await waitFor(() => expect(h.cb).toBeTypeOf("function"));
+  act(() => h.cb?.(eventValue));
+}
+
+beforeEach(() => {
+  h.writeInput.mockReset();
+  h.writeInput.mockImplementation(async () => {});
+  h.unlisten.mockReset();
+  h.cb = null;
+});
+
+describe("useStdinPrompts subscription and queue (R10, R11, A3, A7)", () => {
+  it("R10/R11/A7: a valid event queues a prompt for that terminal and marks it pending without writing input", async () => {
+    const { result } = harness();
+    await emit(event("t1", "Your name?"));
+    expect(result.current.current).toMatchObject({
+      terminalId: "t1",
+      workspaceId: "a1",
+      prompt: "Your name?",
+      inputType: "text",
+    });
+    expect([...result.current.pendingInputIds]).toEqual(["t1"]);
+    expect(h.writeInput).not.toHaveBeenCalled();
+  });
+
+  it("R11/A3: several prompts from one or several terminals show one at a time in arrival order, then the next", async () => {
+    const { result } = harness();
+    await emit(event("t1", "First"));
+    await emit(event("t2", "Second"));
+    await emit(event("t1", "Third"));
+    expect(result.current.current?.prompt).toBe("First");
+
+    act(() => result.current.dismiss(result.current.current!.id));
+    expect(result.current.current?.prompt).toBe("Second");
+    expect([...result.current.pendingInputIds].sort()).toEqual(["t1", "t2"]);
+
+    await act(async () => {
+      const error = await result.current.submit(result.current.current!.id, "");
+      expect(error).toBeNull();
+    });
+    expect(result.current.current?.prompt).toBe("Third");
+    expect([...result.current.pendingInputIds]).toEqual(["t1"]);
+  });
+
+  it("A3: the queue keeps at most 8 prompts per terminal and leaves other terminals' prompts waiting", async () => {
+    const { result } = harness();
+    await emit(event("t2", "Other"));
+    for (let i = 0; i < 10; i += 1) await emit(event("t1", `Q${i}`));
+    expect(result.current.queue.pending.filter((p) => p.terminalId === "t1")).toHaveLength(8);
+    expect(result.current.queue.pending.filter((p) => p.terminalId === "t2")).toHaveLength(1);
+    expect(result.current.current?.prompt).toBe("Other");
+  });
+
+  it("A7: a terminal that stops, exits, becomes detached or fails while its prompt is open loses the prompt and mark without a write", async () => {
+    for (const stopped of [
+      { kind: "stopped" },
+      { kind: "exited", code: 0 },
+      { kind: "detached" },
+      { kind: "failedToStart", reason: "missing shell" },
+    ] satisfies TermState[]) {
+      const { result, setState, unmount } = harness();
+      await emit(event("t1", "Give input"));
+      expect(result.current.current?.prompt).toBe("Give input");
+      setState("t1", stopped);
+      await waitFor(() => expect(result.current.current).toBeNull());
+      expect(result.current.pendingInputIds.size).toBe(0);
+      expect(h.writeInput).not.toHaveBeenCalled();
+      unmount();
+      h.writeInput.mockClear();
+    }
+  });
+
+  it("R11/A7: submitting after the program became detached closes the prompt without sending and never reports success", async () => {
+    const { result, states } = harness();
+    await emit(event("t1", "Still running?"));
+    const id = result.current.current!.id;
+    states.t1 = { kind: "detached" };
+    await act(async () => {
+      expect(await result.current.submit(id, "answer")).toBeNull();
+    });
+    expect(h.writeInput).not.toHaveBeenCalled();
+    expect(result.current.current).toBeNull();
+    expect(result.current.pendingInputIds.size).toBe(0);
+  });
+
+  it("R11/A7: an event for a detached terminal opens no form and sets no pending mark", async () => {
+    const { result } = harness({ t1: { kind: "detached" } });
+    await emit(event("t1", "Late prompt?"));
+    expect(result.current.current).toBeNull();
+    expect(result.current.pendingInputIds.size).toBe(0);
+    expect(h.writeInput).not.toHaveBeenCalled();
+  });
+
+  it("R11/A7: dismiss sends nothing, clears the prompt and mark, and a closed prompt can never accept a later answer", async () => {
+    const { result } = harness();
+    await emit(event("t1", "One"));
+    const id = result.current.current!.id;
+    act(() => result.current.dismiss(id));
+    expect(result.current.current).toBeNull();
+    expect(result.current.pendingInputIds.size).toBe(0);
+    await act(async () => {
+      expect(await result.current.submit(id, "late")).toBeNull();
+    });
+    expect(h.writeInput).not.toHaveBeenCalled();
+  });
+});
+
+describe("useStdinPrompts answer delivery (R10, R11, R13, A4)", () => {
+  it("R11/R13: submit writes the answer plus exactly one trailing Enter (CR) through api.writeInput and closes that prompt", async () => {
+    const { result } = harness();
+    await emit(event("t1", "Your name?"));
+    const id = result.current.current!.id;
+    const answer = `Ada "Countess" Lovelace; 1815`;
+    await act(async () => {
+      expect(await result.current.submit(id, answer)).toBeNull();
+    });
+    expect(h.writeInput).toHaveBeenCalledTimes(1);
+    const [terminalId, data] = h.writeInput.mock.calls[0];
+    expect(terminalId).toBe("t1");
+    expect(new TextDecoder().decode(new Uint8Array(data))).toBe(`${answer}\r`);
+    expect(result.current.current).toBeNull();
+    expect(result.current.pendingInputIds.size).toBe(0);
+  });
+
+  it("A4: invalid number, date, select or CR/LF answers are rejected inline with no writeInput call", async () => {
+    const { result } = harness();
+    await emit(event("t1", "Count?", { inputType: "number" }));
+    let id = result.current.current!.id;
+    await act(async () => {
+      expect(await result.current.submit(id, "")).toMatch(/number/i);
+      expect(await result.current.submit(id, "abc")).toMatch(/number/i);
+      expect(await result.current.submit(id, "Infinity")).toMatch(/number/i);
+      expect(await result.current.submit(id, "1\n2")).toMatch(/line breaks/i);
+    });
+    expect(h.writeInput).not.toHaveBeenCalled();
+    expect(result.current.current).not.toBeNull();
+
+    act(() => result.current.dismiss(id));
+    await emit(event("t1", "When?", { inputType: "date" }));
+    id = result.current.current!.id;
+    await act(async () => {
+      expect(await result.current.submit(id, "2024-02-30")).toMatch(/date/i);
+    });
+    expect(h.writeInput).not.toHaveBeenCalled();
+
+    act(() => result.current.dismiss(id));
+    await emit(event("t1", "Env?", { inputType: "select", options: ["staging", "production"] }));
+    id = result.current.current!.id;
+    await act(async () => {
+      expect(await result.current.submit(id, "")).toMatch(/option/i);
+      expect(await result.current.submit(id, "dev")).toMatch(/option/i);
+    });
+    expect(h.writeInput).not.toHaveBeenCalled();
+
+    await act(async () => {
+      expect(await result.current.submit(id, "production")).toBeNull();
+    });
+    expect(h.writeInput).toHaveBeenCalledTimes(1);
+  });
+
+  it("R11/A4: pressing Submit twice quickly performs at most one writeInput call", async () => {
+    let release!: () => void;
+    h.writeInput.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const { result } = harness();
+    await emit(event("t1", "Name?"));
+    const id = result.current.current!.id;
+
+    let first!: Promise<string | null>;
+    let second!: Promise<string | null>;
+    act(() => {
+      first = result.current.submit(id, "Ada");
+      second = result.current.submit(id, "Ada");
+    });
+    expect(h.writeInput).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      release();
+      expect(await first).toBeNull();
+      expect(await second).toBeNull();
+    });
+    expect(h.writeInput).toHaveBeenCalledTimes(1);
+    expect(result.current.current).toBeNull();
+  });
+
+  it("R11/A4: a failed writeInput shows an error and keeps the prompt open so it is not pretended sent", async () => {
+    h.writeInput.mockRejectedValueOnce(new Error("The terminal is gone."));
+    const { result } = harness();
+    await emit(event("t1", "Name?"));
+    const id = result.current.current!.id;
+    await act(async () => {
+      expect(await result.current.submit(id, "Ada")).toBe("The terminal is gone.");
+    });
+    expect(result.current.current?.id).toBe(id);
+    expect(result.current.pendingInputIds.has("t1")).toBe(true);
+
+    await act(async () => {
+      expect(await result.current.submit(id, "Ada")).toBeNull();
+    });
+    expect(h.writeInput).toHaveBeenCalledTimes(2);
+    expect(result.current.current).toBeNull();
+  });
+
+  it("R13: an answer with spaces, quotes and punctuation arrives unchanged as one line", async () => {
+    const { result } = harness();
+    await emit(event("t1", "Comment?"));
+    const answer = `hello, "world" & 'friends' — /path/to/file?x=1`;
+    await act(async () => {
+      expect(await result.current.submit(result.current.current!.id, answer)).toBeNull();
+    });
+    const data = h.writeInput.mock.calls[0][1];
+    expect(new TextDecoder().decode(new Uint8Array(data))).toBe(`${answer}\r`);
+  });
+});

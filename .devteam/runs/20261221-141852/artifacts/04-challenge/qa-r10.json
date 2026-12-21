@@ -1,0 +1,34 @@
+{
+  "findings": [
+    {
+      "cites": "R13",
+      "severity": "advisory",
+      "file": "src-tauri/tests/stdin_prompt.rs",
+      "line": 449,
+      "evidence": "No test names R13 for the edge case 'A program that never reads stdin leaves the submitted line unread in its input buffer; the app still sends it once and does not resend it.' The core R13 test (r13_a8_write_input_still_delivers_typed_keys_and_one_line_answers_to_a_reading_program, stdin_prompt.rs:449) uses a program that calls [Console]::ReadLine(); the only non-reading checks are a8_characterization_write_input_passes_supplied_bytes_through_unchanged (writes to a program that does read after 750 ms) and writes to an already-exited terminal (stdin_prompt.rs:484-525). Frontend tests prove the app calls api.writeInput exactly once and closes the prompt (useStdinPrompts.test.tsx:160-174, 212-236), which covers 'sends once / does not resend' but no test exercises write_input against a running program that never reads stdin and asserts the write still returns Ok and leaves the line unread in its buffer.",
+      "description": "The R13 edge case for a program that never reads stdin is only partly covered: one-shot send is proven on the window side, but the core write path to a running non-reading program is untested."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src-tauri/tests/stdin_prompt.rs:245-295 adds a6_prompt_notices_target_only_the_main_webview, which isolates the lib.rs prompt emitter block (from 'let prompt_handle = app.handle().clone();' to 'let state = Arc::new(AppState {'), requires 'rt.set_prompt_emitter(', asserts .emit_to( occurs before tauri::EventTarget::webview(\"main\") and before \"stdin-prompt\", forbids broadcast .emit( in that block, and rejects EventTarget::any/app/window/browser targets; lib.rs:164-170 matches."
+    },
+    {
+      "id": "QA-3",
+      "status": "fixed",
+      "evidence": "src/App.stdinPromptDisplay.test.tsx now drives the real @xterm/xterm Terminal (only the constructor is wrapped to record instances and registerOscHandler ids) through TerminalHost's attachTerminal sink and reads the terminal buffer: a valid OSC 697 declaration is consumed with surrounding output shown (displayedText() === 'before--after'), the ST-terminated select declaration leaves no stray text, malformed/truncated 697 leaves no stray text and later output intact, ordinary look-alike text is displayed verbatim, and h.oscIds is asserted to equal [133, 633]. The file passed in this run (5 test files, 41 tests)."
+    },
+    {
+      "id": "QA-4",
+      "status": "fixed",
+      "evidence": "src/features/terminals/StdinPromptPane.tsx:120-139 now renders ZestTextbox from jattac.libs.web.zest-textbox for number as well as text/date (type={type}, inputMode=\"decimal\" for number), and no native <input> remains in the component. StdinPromptPane.test.tsx:48-68 asserts the number control carries ZestTextbox-module_textbox, inputmode=decimal and the number placeholder; tests passed."
+    },
+    {
+      "id": "QA-9",
+      "status": "fixed",
+      "evidence": "Same fix as QA-4: StdinPromptPane.tsx uses the installed jattac.libs.web.zest-textbox component for number answers (lines 120-139) with no native number input remaining; StdinPromptPane tests passed."
+    }
+  ]
+}

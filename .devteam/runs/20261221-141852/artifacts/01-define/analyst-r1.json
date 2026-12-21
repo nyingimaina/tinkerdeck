@@ -1,0 +1,176 @@
+{
+  "summary": "This is revision 3 of 4 of a larger feature (R10 to R13). A single local user of Tinkerdeck can place each saved terminal either on the tab strip (Show In Tab) or in the background (Show in FAB), remembered permanently per terminal. Placement can be chosen while configuring or editing a terminal, from a terminal tab\u0027s right-click menu (Move to FAB), or by closing a terminal tab with its X or a Close action, which sends the terminal to the background without stopping its shell. A polished floating action button (FAB) lists background terminals, and a workspace footer link lists the current workspace\u0027s background terminals with semantic status icons; choosing one restores its tab, selects it and shows its output intact. Separately, programs can opt in to a typed, non-blocking side-pane form for line-based stdin prompts by printing an escape sequence on stdout; submitting sends the answer plus one newline to stdin. Console shells remain session-only, and heuristic guessing for programs that do not opt in is out of scope.",
+  "requirements": [
+    {
+      "id": "R10",
+      "text": "Window and core: A terminal\u0027s child processes share one combined terminal stream, so the app does not claim separate stdout and stderr channels; the app recognizes an opt-in stdin request printed by a program on its output, keeps it out of the displayed ordinary output, and records which terminal asked, so it can tell that the program is asking for line input. It sends the user\u0027s answer to that program\u0027s stdin through the same input path typed keystrokes take. Detection and answering do not alter, delay, duplicate or reorder the program\u0027s input or output, and the program\u0027s output before and after the request is shown as usual (stderr is shown as ordinary output).",
+      "acceptance": [
+        "When a program prints the opt-in stdin request on its output, the app recognizes it as an input request rather than ordinary output and does not display the declaration as terminal text.",
+        "The app identifies which terminal printed the request.",
+        "The user\u0027s submitted answer is written to that program\u0027s stdin through the same input path typed keystrokes take.",
+        "Program output written before and after the request is displayed unchanged and in order, and the program\u0027s reads and writes are otherwise unaffected."
+      ],
+      "rationale": "A side-pane form can only know the question and the expected answer type if the program declares them, and handling them must not corrupt the terminal\u0027s normal input and output.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "An opt-in request split across multiple output chunks is recognized once it is complete, without losing surrounding output.",
+        "Ordinary program output that merely contains similar escape-like text but is not a valid request is displayed as output and does not open a form.",
+        "No input is written to the program until the user submits a form."
+      ],
+      "pitfalls": [
+        "Detection must not drop, duplicate, delay or reorder any program output or keystroke.",
+        "Writing a form answer must use the same input path as typing, not a side channel that bypasses or blocks normal input.",
+        "A partially received request must not appear as garbage text or leave a half-open prompt."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "opt-in prompt declaration",
+          "attribute": "medium",
+          "op": "equals",
+          "value": "escape sequence written to stdout",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Window and core: When a program asks for input on stdin with an opt-in request, a non-blocking form appears in the side pane showing the program\u0027s prompt text, the terminal that asked, and a control suited to the declared answer type: a text box for text, a number input for a number, a date picker for a date, and a dropdown list of the declared options for a select. The user can keep working in the terminal and other tabs while the form is open. Submitting sends the answer followed by Enter (one newline) to that program\u0027s stdin exactly once, closes that prompt, and shows the next pending prompt in arrival order up to the per-terminal queue limit in R17. Cancelling or dismissing sends nothing. If the program stops (stops, exits or fails to start) while its prompt is open, the form closes without sending anything.",
+      "acceptance": [
+        "When a program prints a valid opt-in request, a non-blocking form appears in the side pane displaying its prompt text and the terminal that asked.",
+        "Text, number, date and select requests show a text box, number input, date picker and dropdown of the declared options respectively.",
+        "Submitting a valid form writes the answer followed by exactly one newline to that terminal\u0027s stdin, closes the form, and the program receives the line and can continue.",
+        "The form does not block using the terminal or other tabs while open, and Cancel or dismiss sends nothing."
+      ],
+      "rationale": "The developer asked for the terminal to show the most appropriate control for the declared answer type in a non-blocking side pane and deliver answers as lines to stdin.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Several prompts from one program, or prompts from different terminals, are shown one at a time in arrival order; after a submit or dismiss the next pending prompt appears, up to the per-terminal limit in R17.",
+        "Pressing Submit twice quickly sends only one answer line.",
+        "A number or date field with an invalid value, or a select with no option chosen, shows an inline error next to the field and is not sent until valid; an empty text answer is allowed and sends a blank line.",
+        "If the program stops or exits while the form is open, the form closes without sending an answer.",
+        "A prompt with a very long question or many options wraps or scrolls within the pane without hiding the Submit control."
+      ],
+      "pitfalls": [
+        "The form must not send anything before the user submits, must not send an answer twice, and must not add any character other than one trailing newline.",
+        "A closed, cancelled or superseded prompt must never accept or send an answer later.",
+        "The form must not block the terminal view or steal keyboard focus from a user typing in the terminal.",
+        "Failed delivery (the terminal is no longer present) must show an error and must not silently pretend the answer was sent."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-003",
+        "USR-005",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "stdin prompt field types",
+          "attribute": "allowed values",
+          "op": "one-of",
+          "value": "text, number, date or select",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "stdin prompt answer",
+          "attribute": "line terminator",
+          "op": "equals",
+          "value": "single newline (Enter)",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "stdin prompt cancellation",
+          "attribute": "data sent to stdin",
+          "op": "equals",
+          "value": "nothing",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Window and core: A program opts in to the side-pane prompt form by printing one declared escape sequence on its output (stdout) that names the prompt text, the expected answer type and, for a select, its options. The app recognizes the documented opt-in sequence, does not show it as ordinary terminal text, and uses it to choose the form control; unknown, incomplete or malformed sequences are ignored without opening a form, showing stray text or changing the terminal\u0027s input or output. Programs that do not opt in get no side-pane form in this build, and no input type or options are guessed for them.",
+      "acceptance": [
+        "Printing the documented opt-in escape sequence on stdout makes the side-pane form appear with the declared prompt, type and options, without the sequence appearing as ordinary terminal text.",
+        "Submitting that form sends the user\u0027s answer to the program on stdin.",
+        "An unknown, incomplete or malformed opt-in sequence opens no form, shows no stray declaration text and leaves the terminal\u0027s input and output behaviour unchanged.",
+        "A program that never prints a valid opt-in sequence never gets a side-pane prompt form."
+      ],
+      "rationale": "An explicit opt-in gives the app trustworthy prompt text and answer types without per-user setup, and ignoring anything it does not recognize keeps ordinary terminals working unchanged.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A sequence using an unknown identifier, an unsupported answer type, a select with no options, or an invalid payload is ignored as malformed.",
+        "An opt-in sequence arriving in pieces across output chunks is handled once complete; a truncated sequence is not acted on.",
+        "Two valid opt-in sequences printed in a row produce two prompts in order, not one merged prompt.",
+        "A program that has not opted in and simply prints ordinary text that looks similar to the escape sequence shows that text normally."
+      ],
+      "pitfalls": [
+        "Recognition must not strip or alter normal output or other escape sequences the terminal displays.",
+        "No heuristic guessing of input type, options or waiting-for-input may open a form in this build.",
+        "A malformed declaration must not crash the terminal or leave a stale form behind."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "opt-in prompt declaration",
+          "attribute": "payload",
+          "op": "must",
+          "value": "declare prompt text, answer type and select options",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Window and core: Only line-based stdin prompts are supported: the submitted answer is sent to the program\u0027s stdin followed by Enter (a newline), so the program must read its input one line at a time. Full-screen raw-mode programs that read individual keystrokes are not handled by this feature.",
+      "acceptance": [
+        "Submitting the form sends the answer followed by a newline to the program on stdin so a program reading one line at a time resumes with that answer.",
+        "A program that asks several line-based questions one after another receives each answer as its own line in order.",
+        "No support is offered or claimed for full-screen programs that read stdin keystroke by keystroke."
+      ],
+      "rationale": "The developer fixed the input model as line-based answers; this sets correct expectations for what the prompt form can answer.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Answers containing spaces, quotes or punctuation arrive on stdin unchanged as one line.",
+        "A program that never reads stdin leaves the submitted line unread in its input buffer; the app still sends it once and does not resend it.",
+        "Full-screen raw-mode programs remain outside this feature; the form is not expected to answer them."
+      ],
+      "pitfalls": [
+        "The answer must not be sent without the trailing newline, with extra characters, or more than once per submit.",
+        "Line-based delivery must not be assumed to drive a program that reads keystrokes rather than lines."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "stdin prompt answer",
+          "attribute": "delivery",
+          "op": "must",
+          "value": "answer followed by one newline",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

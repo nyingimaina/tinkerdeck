@@ -1,0 +1,24 @@
+{
+  "findings": [
+    {
+      "cites": "R11",
+      "severity": "advisory",
+      "file": "src/features/terminals/StdinPromptPane.tsx",
+      "line": 129,
+      "evidence": "The number prompt passes type=\"number\" to ZestTextbox, but ZestTextbox rewrites every numeric type to type=\"tel\" before rendering: node_modules/jattac.libs.web.zest-textbox/dist/index.esm.js sets `var inputType = isPassword && isPasswordVisible ? \"text\" : isNumericInputType ? \"tel\" : type;` and renders <input type={inputType}>. Rendering StdinPromptPane with inputType \"number\" produces <input class=\"ZestTextbox-module_textbox...\" type=\"tel\" inputmode=\"decimal\"> (verified by rendering the component in jsdom). The tests only assert the ZestTextbox class and inputmode (src/features/terminals/StdinPromptPane.test.tsx:64-66, src/App.revision3.test.tsx:264-265), never the input type.",
+      "description": "R11 acceptance requires a number input for a number declaration, but the delivered number control is an <input type=\"tel\"> (with inputMode decimal and library digit filtering), so no number input (spinner/step/numeric validation semantics) is actually rendered and the existing test does not catch it. Since USR-001 required using ZestTextbox instead of a native <input type=\"number\">, this is a real conflict between USR-001 and R11's literal 'number input' wording; resolve it explicitly (e.g. document the accepted tel+decimal numeric control or adjust the control/tests so the numeric type is verifiable)."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "The number answer control is now ZestTextbox, not a native <input>: src/features/terminals/StdinPromptPane.tsx:118-141 computes type = \"number\" for inputType \"number\" and renders <ZestTextbox type={type} inputMode=\"decimal\" ...> alongside text and date, satisfying USR-001's preference for the jattac component. Tests now assert the ZestTextbox class and inputmode (src/features/terminals/StdinPromptPane.test.tsx:64-66, src/App.revision3.test.tsx:264-265), and the related suites pass (57 tests across 6 files). Note the residual R11 DOM-type caveat is raised as an advisory finding."
+    },
+    {
+      "id": "REV-3",
+      "status": "fixed",
+      "evidence": "src-tauri/src/runtime.rs:509-519 is back to verbatim write_input: no LF-to-CR inspection or rewriting, write_all(data) then flush. Characterization of the old behaviour now exists in src-tauri/tests/stdin_prompt.rs:484-524 (a8_characterization_write_input_passes_supplied_bytes_through_unchanged), which writes bytes ending in a bare LF and asserts the program stays Running and its output contains no 'got:', then sends CR to prove typed bytes reach the PTY unchanged and a trailing bare LF is not treated as Enter."
+    }
+  ]
+}

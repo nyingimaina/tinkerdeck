@@ -5,7 +5,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class {} }));
 vi.mock("@tauri-apps/api/event", () => ({ listen }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open }));
 
-import { api, onCloseRequested, pickExecutable } from "./tauri";
+import { api, onCloseRequested, onStdinPrompt, pickExecutable } from "./tauri";
 
 beforeEach(() => {
   invoke.mockReset();
@@ -167,6 +167,62 @@ describe("Close request payload wrapper (R10, A2)", () => {
     expect(off).not.toHaveBeenCalled();
     unlisten();
     expect(off).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Opt-in stdin prompt event wrapper (R10, R12, A6)", () => {
+  it("A6: onStdinPrompt listens for stdin-prompt on the typed main-webview event and forwards the payload", async () => {
+    const captured: { cb: ((e: { payload: unknown }) => void) | null } = { cb: null };
+    const off = vi.fn();
+    listen.mockImplementation(async (event: string, cb: (e: { payload: unknown }) => void) => {
+      expect(event).toBe("stdin-prompt");
+      captured.cb = cb;
+      return off;
+    });
+    const seen: unknown[] = [];
+
+    const unlisten = await onStdinPrompt((p) => seen.push(p));
+    const payload = {
+      terminalId: "t1",
+      workspaceId: "a1",
+      prompt: "Deploy to which environment?",
+      inputType: "select",
+      options: ["staging", "production"],
+    };
+    captured.cb?.({ payload });
+
+    expect(seen).toEqual([payload]);
+    expect(listen).toHaveBeenCalledWith("stdin-prompt", expect.any(Function));
+    expect(off).not.toHaveBeenCalled();
+    unlisten();
+    expect(off).toHaveBeenCalledTimes(1);
+  });
+
+  it("R10/R12: the event payload carries the asking terminal, its workspace, prompt, type and options", async () => {
+    let payloadSeen: unknown;
+    listen.mockImplementation(async (_event: string, cb: (e: { payload: unknown }) => void) => {
+      cb({
+        payload: {
+          terminalId: "console-1",
+          workspaceId: "shop",
+          prompt: "Your name?",
+          inputType: "text",
+          options: [],
+        },
+      });
+      return () => {};
+    });
+
+    await onStdinPrompt((p) => {
+      payloadSeen = p;
+    });
+    expect(payloadSeen).toEqual({
+      terminalId: "console-1",
+      workspaceId: "shop",
+      prompt: "Your name?",
+      inputType: "text",
+      options: [],
+    });
   });
 });
 

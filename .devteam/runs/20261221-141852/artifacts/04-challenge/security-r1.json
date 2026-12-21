@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "A8",
+      "severity": "blocking",
+      "file": "src-tauri/src/runtime.rs",
+      "line": 517,
+      "evidence": "write_input now detects any data ending in a bare LF and splits it, writing the head plus b\"\\r\" instead of data (runtime.rs:517-525). This runs for every caller, so ordinary typed/pasted input ending in LF is altered too, not just stdin-prompt answers; the only write_input test added (r13_a8_write_input_still_delivers_typed_keys_and_one_line_answers_to_a_reading_program) asserts the new line-answer path and never pins the previous pass-through behaviour.",
+      "description": "Modifying the shared write_input path altered deployed terminal input behaviour instead of only answering stdin prompts through it, and no characterization test froze the old behaviour before the change (A8; also conflicts with R10's requirement that detection and answering do not alter the program's input)."
+    }
+  ],
+  "verifications": []
+}

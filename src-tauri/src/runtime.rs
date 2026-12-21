@@ -5,6 +5,7 @@
 //! "operation in progress" guard: a second Start or Stop is rejected by the
 //! state machine, so a double-click starts exactly one process.
 
+use crate::features::stdin_prompt::{PromptEvent, Scanner};
 use crate::job::{self, Job};
 use crate::logger;
 use crate::model::TerminalDef;
@@ -36,6 +37,8 @@ pub struct StatePayload {
 }
 
 pub type Emitter = Arc<dyn Fn(StatePayload) + Send + Sync>;
+/// Sends one validated stdin prompt request to the main webview (R10, R12, A2, A6).
+pub type PromptEmitter = Arc<dyn Fn(PromptEvent) + Send + Sync>;
 /// Sends bytes to the UI; returns false when the UI is gone.
 pub type Sink = Box<dyn Fn(Vec<u8>) -> bool + Send + Sync>;
 
@@ -99,6 +102,7 @@ impl Terminal {
 pub struct Runtime {
     terms: Mutex<HashMap<String, Arc<Terminal>>>,
     emit: Emitter,
+    prompt_emit: Arc<Mutex<Option<PromptEmitter>>>,
 }
 
 /// Wrap a user command so the real exit code is reported (BRS 6.3 step 3).
@@ -126,7 +130,14 @@ impl Runtime {
         Arc::new(Runtime {
             terms: Mutex::new(HashMap::new()),
             emit,
+            prompt_emit: Arc::new(Mutex::new(None)),
         })
+    }
+
+    /// Install the one prompt event emitter; the setup point calls this without changing
+    /// `Runtime::new`'s signature (A2, A6).
+    pub fn set_prompt_emitter(&self, emit: PromptEmitter) {
+        *self.prompt_emit.lock() = Some(emit);
     }
 
     pub fn get_or_create(&self, workspace_id: &str, id: &str) -> Arc<Terminal> {
@@ -290,15 +301,30 @@ impl Runtime {
         });
 
         let t2 = term.clone();
+        let prompt_emit = self.prompt_emit.clone();
         let reader = std::thread::Builder::new()
             .name(format!("reader-{}", def.name))
             .spawn(move || {
                 let mut src = reader_src;
+                let mut scanner = Scanner::new();
                 let mut buf = [0u8; 8192];
                 loop {
                     match src.read(&mut buf) {
                         Ok(0) | Err(_) => break,
-                        Ok(n) => t2.bus.lock().push(&buf[..n]),
+                        Ok(n) => {
+                            let chunk = &buf[..n];
+                            t2.bus.lock().push(chunk);
+                            for request in scanner.feed(chunk) {
+                                let emitter = prompt_emit.lock().clone();
+                                if let Some(emit) = emitter {
+                                    emit(PromptEvent::from_request(
+                                        &t2.id,
+                                        &t2.workspace_id,
+                                        request,
+                                    ));
+                                }
+                            }
+                        }
                     }
                 }
             })

@@ -10,4 +10,5 @@ pub mod hakiri;
 pub mod notifications;
 pub mod placement;
 pub mod shell_integration;
+pub mod stdin_prompt;
 pub mod window_close;

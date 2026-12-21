@@ -36,6 +36,7 @@ vi.mock("./api/tauri", () => {
   h.api.checkUpdate = vi.fn(async () => null);
   return {
     api: h.api,
+    onStdinPrompt: vi.fn(async () => () => {}),
     attachTerminal: vi.fn(async () => undefined),
     onTerminalState: vi.fn(async () => () => {}),
     onCloseRequested: vi.fn(async () => () => {}),

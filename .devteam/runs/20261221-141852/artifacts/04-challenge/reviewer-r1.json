@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R11",
+      "severity": "blocking",
+      "file": "src/features/terminals/useStdinPrompts.ts",
+      "line": 81,
+      "evidence": "The prune effect keeps prompts for any terminal where isUp(stateOf(id)) is true, and isUp (src/state/model.ts:115) returns true for kind === \"detached\". TermState::Detached is a process that exited on its own with code 0 when a stop command is configured (src-tauri/src/state.rs:67-72), so the form and its pending mark stay open after the program exits. Submitting then passes the isUp guard at useStdinPrompts.ts:96 and calls api.writeInput; Runtime::write_input takes the live=None branch (finish_exit took live at runtime.rs:371) and returns Ok(()) at src-tauri/src/runtime.rs:531-532, so the hook removes the prompt and reports success even though nothing was delivered.",
+      "description": "A program that exits into Detached while its prompt is open leaves the form open instead of closing without sending, and an answer submitted afterwards is silently dropped while being treated as sent (R11; also A7's requirement that the mark clears when the terminal exits)."
+    },
+    {
+      "cites": "USR-001",
+      "severity": "blocking",
+      "file": "src/features/terminals/StdinPromptPane.tsx",
+      "line": 119,
+      "evidence": "The number answer control is a native <input type=\"number\"> (StdinPromptPane.tsx:117-133), while text and date use ZestTextbox (StdinPromptPane.tsx:134-150). jattac.libs.web.zest-textbox explicitly supports number inputs: dist/index.d.ts HtmlInputType includes \"number\" and documents special handling for number, and the design reuses ZestTextbox for text/number/date.",
+      "description": "A native input is used where the required jattac ZestTextbox component already performs the same function (USR-001)."
+    },
+    {
+      "cites": "A8",
+      "severity": "blocking",
+      "file": "src-tauri/src/runtime.rs",
+      "line": 515,
+      "evidence": "Runtime::write_input now inspects and rewrites the data: any payload ending in a bare LF has that LF replaced by CR before being written to the PTY (src-tauri/src/runtime.rs:515-528). Previously write_input wrote the supplied bytes verbatim for every caller (typed/pasted input, engine.rs term.send, etc.). The new core test r13_a8_write_input_still_delivers_typed_keys_and_one_line_answers_to_a_reading_program only exercises this new LF-to-CR normalisation (it never characterises the old verbatim write_input behaviour), so A8's requirement to freeze write_input's current behaviour with characterization tests is not met.",
+      "description": "Existing legacy write_input behaviour was changed for all callers without the characterization coverage A8 requires for write_input."
+    }
+  ],
+  "verifications": []
+}

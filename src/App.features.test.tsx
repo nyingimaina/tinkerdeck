@@ -37,6 +37,7 @@ vi.mock("./api/tauri", () => {
   h.api.gitDeleteBranch = vi.fn(async () => ({ status: "deleted" }));
   return {
     api: h.api,
+    onStdinPrompt: vi.fn(async () => () => {}),
     attachTerminal: vi.fn(async () => undefined),
     onUpdateProgress: vi.fn(async () => () => {}),
     onTerminalState: vi.fn(async (cb: (p: unknown) => void) => ((h.stateCb = cb), () => {})),

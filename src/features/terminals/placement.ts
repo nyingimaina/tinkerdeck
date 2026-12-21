@@ -59,6 +59,27 @@ export function setTerminalPlacement(
 }
 
 /**
+ * A new workspace list with every named terminal's placement set to `placement`, touching each
+ * terminal at most once and preserving every other field, workspace and terminal (A2). Returns
+ * the same array when nothing changes.
+ */
+export function setTerminalsPlacement(
+  apps: AppDef[],
+  workspaceId: string,
+  terminalIds: readonly string[],
+  placement: TerminalPlacement,
+): AppDef[] {
+  let next = apps;
+  const seen = new Set<string>();
+  for (const terminalId of terminalIds) {
+    if (seen.has(terminalId)) continue;
+    seen.add(terminalId);
+    next = setTerminalPlacement(next, workspaceId, terminalId, placement);
+  }
+  return next;
+}
+
+/**
  * The placement transitions between two saved workspace lists, in saved workspace then terminal
  * order. A terminal with no saved placement counts as Show In Tab (R4, A1).
  */

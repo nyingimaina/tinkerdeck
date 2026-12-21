@@ -39,6 +39,12 @@ interface Props {
    * failed), since it never emits output of its own (A3, R5).
    */
   onStatusBannerShown?: () => void;
+  /**
+   * Guarded optional bridge for an opt-in stdin prompt (R9, A1): Revision 3 will report when a
+   * prompt for this terminal becomes pending or is answered or dismissed. Reporting it never
+   * changes the shell's running state, placement or focus.
+   */
+  onPendingInputChange?: (pending: boolean) => void;
 }
 
 const DARK = { background: "#070b18", foreground: "#d7defa", cursor: "#38bdf8", selectionBackground: "#2a3a78" };
@@ -63,6 +69,7 @@ export function TerminalHost({
   onRestart,
   onFirstOutput,
   onStatusBannerShown,
+  onPendingInputChange,
 }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
@@ -73,6 +80,9 @@ export function TerminalHost({
   firstOutputRef.current = onFirstOutput;
   const statusBannerRef = useRef(onStatusBannerShown);
   statusBannerRef.current = onStatusBannerShown;
+  const pendingInputRef = useRef(onPendingInputChange);
+  pendingInputRef.current = onPendingInputChange;
+  const reportedPendingInput = useRef(false);
   const reportedBanner = useRef(false);
   const termActions = useRef<{ copy: () => void; paste: () => void; clear: () => void; selectAll: () => void }>({
     copy: () => {},
@@ -235,6 +245,25 @@ export function TerminalHost({
     reportedBanner.current = true;
     statusBannerRef.current?.();
   }, [up, appId, terminalId]);
+
+  // A pending prompt belongs only to a running shell (R9, A1): once the terminal stops, exits or
+  // fails, clear the mark through the guarded bridge so its icon shows the process status instead.
+  useEffect(() => {
+    if (!reportedPendingInput.current) return;
+    if (state.kind === "running" || state.kind === "starting" || state.kind === "detached") return;
+    reportedPendingInput.current = false;
+    pendingInputRef.current?.(false);
+  }, [state]);
+
+  // Never leave a prompt mark behind when the host goes away (R9, A1).
+  useEffect(
+    () => () => {
+      if (!reportedPendingInput.current) return;
+      reportedPendingInput.current = false;
+      pendingInputRef.current?.(false);
+    },
+    [],
+  );
 
   return (
     <TerminalContextMenu

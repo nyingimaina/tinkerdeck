@@ -4,7 +4,12 @@
 // after the save succeeds, so a failed save leaves both placement and selection untouched.
 import { useCallback, useEffect, useRef } from "react";
 import { terminalPlacement, type AppDef, type TerminalPlacement } from "../../state/model";
-import { placementChanges, setTerminalPlacement, type PlacementChange } from "./placement";
+import {
+  placementChanges,
+  setTerminalPlacement,
+  setTerminalsPlacement,
+  type PlacementChange,
+} from "./placement";
 
 export interface PlacementSaveResult {
   /** The complete workspace list that was saved. */
@@ -16,8 +21,6 @@ export interface PlacementSaveResult {
 export interface TerminalPlacementOptions {
   apps: readonly AppDef[] | undefined;
   saveWorkspaces: (apps: AppDef[]) => Promise<boolean>;
-  /** Clear a terminal's session-only hidden mark so it appears in the tab strip / FAB listing. */
-  showTerminalTab: (workspaceId: string, terminalId: string) => void;
 }
 
 export interface TerminalPlacementController {
@@ -25,6 +28,15 @@ export interface TerminalPlacementController {
   moveToFab: (
     workspaceId: string,
     terminalId: string,
+    after?: (result: PlacementSaveResult) => void,
+  ) => Promise<boolean>;
+  /**
+   * Move every named terminal to Show in FAB in one workspace save (A2); resolves true only when
+   * the save succeeded.
+   */
+  moveManyToFab: (
+    workspaceId: string,
+    terminalIds: readonly string[],
     after?: (result: PlacementSaveResult) => void,
   ) => Promise<boolean>;
   /** Move one FAB terminal back to Show In Tab; resolves true only when the save succeeded. */
@@ -35,8 +47,7 @@ export interface TerminalPlacementController {
   ) => Promise<boolean>;
   /**
    * Save a complete edited workspace list (names, commands, placements and all other settings)
-   * through the same serialized path; placement transitions clear hidden marks and reach `after`
-   * only after success.
+   * through the same serialized path; placement transitions reach `after` only after success.
    */
   commitWorkspaces: (
     next: AppDef[],
@@ -47,7 +58,6 @@ export interface TerminalPlacementController {
 export function useTerminalPlacement({
   apps,
   saveWorkspaces,
-  showTerminalTab,
 }: TerminalPlacementOptions): TerminalPlacementController {
   const appsRef = useRef<AppDef[]>(apps ? [...apps] : []);
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
@@ -103,18 +113,45 @@ export function useTerminalPlacement({
         if (next === current) return false;
         if (!(await saveWorkspaces(next))) return false;
         appsRef.current = next;
-        showTerminalTab(workspaceId, terminalId);
         const change: PlacementChange = { workspaceId, terminalId, from, to: placement };
         after?.({ apps: next, changes: [change] });
         return true;
       }),
-    [enqueue, saveWorkspaces, showTerminalTab],
+    [enqueue, saveWorkspaces],
   );
 
   const moveToFab = useCallback(
     (workspaceId: string, terminalId: string, after?: (result: PlacementSaveResult) => void) =>
       runPlacement(`move:${workspaceId}:${terminalId}`, workspaceId, terminalId, "fab", after),
     [runPlacement],
+  );
+
+  const moveManyToFab = useCallback(
+    (
+      workspaceId: string,
+      terminalIds: readonly string[],
+      after?: (result: PlacementSaveResult) => void,
+    ): Promise<boolean> => {
+      const ids = [...new Set(terminalIds)];
+      if (ids.length === 0) return Promise.resolve(false);
+      const key = `move-many:${workspaceId}:${[...ids].sort().join(",")}`;
+      return enqueue(key, async () => {
+        const current = appsRef.current;
+        const workspace = current.find((a) => a.id === workspaceId);
+        if (!workspace) return false;
+        const hasTab = ids.some((id) => {
+          const terminal = workspace.terminals.find((t) => t.id === id);
+          return !!terminal && terminalPlacement(terminal) !== "fab";
+        });
+        if (!hasTab) return false;
+        const next = setTerminalsPlacement(current, workspaceId, ids, "fab");
+        if (!(await saveWorkspaces(next))) return false;
+        appsRef.current = next;
+        after?.({ apps: next, changes: placementChanges(current, next) });
+        return true;
+      });
+    },
+    [enqueue, saveWorkspaces],
   );
 
   const restoreToTab = useCallback(
@@ -129,12 +166,11 @@ export function useTerminalPlacement({
         const changes = placementChanges(appsRef.current, next);
         if (!(await saveWorkspaces(next))) return false;
         appsRef.current = next;
-        for (const change of changes) showTerminalTab(change.workspaceId, change.terminalId);
         after?.({ apps: next, changes });
         return true;
       }),
-    [enqueue, saveWorkspaces, showTerminalTab],
+    [enqueue, saveWorkspaces],
   );
 
-  return { moveToFab, restoreToTab, commitWorkspaces };
+  return { moveToFab, moveManyToFab, restoreToTab, commitWorkspaces };
 }

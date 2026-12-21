@@ -1,13 +1,15 @@
 // The shared background-terminal menu for both the floating action button (all workspaces) and
-// the workspace footer link (current workspace) (R1, R2, R3, R5, A2). Both mounts derive their
-// entries from the one saved-placement catalog, open the app's Radix dropdown menu pattern with
-// ZestButton triggers, and restore through the caller's one handler.
+// the workspace footer link (current workspace) (R1, R2, R3, R5, R8, R9, A1, A2). Both mounts
+// derive their entries from the one saved-placement catalog, open the app's Radix dropdown menu
+// pattern with ZestButton triggers, show each entry's semantic status icon, and restore through
+// the caller's one handler.
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ZestButton from "jattac.libs.web.zest-button";
 import { Fragment, useMemo, useRef, useState } from "react";
-import { stateLabel, type TermState } from "../../state/model";
+import type { TermState } from "../../state/model";
+import { backgroundStatus } from "./backgroundStatus";
+import { BackgroundStatusIcon } from "./BackgroundStatusIcon";
 import { backgroundCatalog, type BackgroundWorkspaceSource } from "./placement";
-import { StatusDot } from "./StatusDot";
 import styles from "./BackgroundTerminalMenu.module.css";
 
 export type BackgroundTerminalMenuVariant = "fab" | "footer";
@@ -20,8 +22,10 @@ export interface BackgroundTerminalMenuProps {
   apps: readonly BackgroundWorkspaceSource[];
   /** Scopes the footer menu to one workspace; omitting it lists every workspace on the FAB. */
   workspaceId?: string;
-  /** Live terminal state, shown as a semantic status icon on each entry (R3). */
+  /** Live terminal state, shown as a semantic status icon on each entry (R3, R9). */
   stateOf: (terminalId: string) => TermState;
+  /** Session-only marks for terminals with a pending opt-in stdin prompt (R9, A1). */
+  pendingInputIds?: ReadonlySet<string>;
   /** Restore a FAB terminal to Show In Tab in its workspace (R2). */
   onRestore: (workspaceId: string, terminalId: string) => void;
   variant?: BackgroundTerminalMenuVariant;
@@ -38,6 +42,7 @@ export function BackgroundTerminalMenu({
   apps,
   workspaceId,
   stateOf,
+  pendingInputIds,
   onRestore,
   variant = "fab",
 }: BackgroundTerminalMenuProps) {
@@ -138,21 +143,25 @@ export function BackgroundTerminalMenu({
                 )}
                 {group.terminals.map((entry) => {
                   const state = stateOf(entry.terminalId);
+                  const pending = pendingInputIds?.has(entry.terminalId) ?? false;
+                  const status = backgroundStatus(state, pending);
                   return (
                     <DropdownMenu.Item
                       key={entry.terminalId}
                       className={styles.item}
-                      aria-label={
-                        contextual
-                          ? `${entry.terminalName} — ${entry.workspaceName}`
-                          : entry.terminalName
-                      }
+                      aria-label={`${entry.terminalName}${
+                        contextual ? ` — ${entry.workspaceName}` : ""
+                      } — ${status.label}`}
                       title={`${entry.terminalName}${
                         contextual ? ` (${entry.workspaceName})` : ""
-                      } — ${stateLabel(state)}`}
+                      } — ${status.label}`}
                       onSelect={() => onRestore(entry.workspaceId, entry.terminalId)}
                     >
-                      <StatusDot state={state} className={styles.dot} />
+                      <BackgroundStatusIcon
+                        state={state}
+                        pendingInput={pending}
+                        className={styles.dot}
+                      />
                       <span className={styles.itemName}>{entry.terminalName}</span>
                     </DropdownMenu.Item>
                   );

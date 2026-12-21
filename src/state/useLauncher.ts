@@ -52,14 +52,8 @@ export interface Launcher {
   addConsole: (appId: string, shell: string | null, folder?: string | null) => string;
   closeConsole: (appId: string, consoleId: string) => void;
   selectConsole: (appId: string, consoleId: string) => void;
-  /** Terminal tabs hidden for this session per workspace; never saved (R1, A1). */
-  hiddenTerminalIds: Record<string, string[]>;
   /** Workspaces whose Console group tab is removed for this session (R1, A1). */
   consoleRemoved: Record<string, boolean>;
-  /** Hide a terminal tab without stopping or changing its shell; selection skips it (R1, A2). */
-  hideTerminalTab: (appId: string, terminalId: string) => void;
-  /** Show a hidden terminal tab again (R6-safe companion to hideTerminalTab). */
-  showTerminalTab: (appId: string, terminalId: string) => void;
   /** Remove the Console group tab without stopping any console (R1). */
   removeConsoleTab: (appId: string) => void;
   /** Clear the removed mark and restore/select the Console group without touching shells (R3, A1). */
@@ -89,7 +83,6 @@ export function useLauncher(): Launcher {
   const [opened, setOpened] = useState<string[]>([]);
   const [consoles, setConsoles] = useState<Record<string, ConsoleEntry[]>>({});
   const [lastConsole, setLastConsole] = useState<Record<string, string>>({});
-  const [hiddenTerminalIds, setHiddenTerminalIds] = useState<Record<string, string[]>>({});
   const [consoleRemoved, setConsoleRemoved] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -160,19 +153,13 @@ export function useLauncher(): Launcher {
   const selectedTerminalId = useMemo(() => {
     if (!selectedApp) return null;
     const chosen = selectedByApp[selectedApp.id];
-    const hidden = new Set(hiddenTerminalIds[selectedApp.id] ?? []);
     const isConsoleInstance = !!chosen && (consoles[selectedApp.id] ?? []).some((c) => c.id === chosen);
     const isVisibleTerminal =
       !!chosen &&
-      selectedApp.terminals.some(
-        (t) => t.id === chosen && !hidden.has(t.id) && terminalPlacement(t) === "tab",
-      );
+      selectedApp.terminals.some((t) => t.id === chosen && terminalPlacement(t) === "tab");
     if (chosen && ((isConsoleInstance && !consoleRemoved[selectedApp.id]) || isVisibleTerminal)) return chosen;
-    return (
-      selectedApp.terminals.find((t) => !hidden.has(t.id) && terminalPlacement(t) === "tab")?.id ??
-      null
-    );
-  }, [selectedApp, selectedByApp, consoles, hiddenTerminalIds, consoleRemoved]);
+    return selectedApp.terminals.find((t) => terminalPlacement(t) === "tab")?.id ?? null;
+  }, [selectedApp, selectedByApp, consoles, consoleRemoved]);
 
   /** Select (creating the first if needed) the active console of an app; returns its id. */
   const openConsoleTab = (appId: string): string => {
@@ -217,28 +204,6 @@ export function useLauncher(): Launcher {
     setSelectedByApp((m) => ({ ...m, [appId]: id }));
     persistWorkspace(appId);
   };
-
-  const hideTerminalTab = useCallback((appId: string, terminalId: string) => {
-    setHiddenTerminalIds((prev) => {
-      const list = prev[appId] ?? [];
-      if (list.includes(terminalId)) return prev;
-      return { ...prev, [appId]: [...list, terminalId] };
-    });
-  }, []);
-
-  const showTerminalTab = useCallback((appId: string, terminalId: string) => {
-    setHiddenTerminalIds((prev) => {
-      const list = prev[appId];
-      if (!list?.includes(terminalId)) return prev;
-      const next = list.filter((id) => id !== terminalId);
-      if (next.length === 0) {
-        const copy = { ...prev };
-        delete copy[appId];
-        return copy;
-      }
-      return { ...prev, [appId]: next };
-    });
-  }, []);
 
   const removeConsoleTab = useCallback((appId: string) => {
     setConsoleRemoved((prev) => (prev[appId] ? prev : { ...prev, [appId]: true }));
@@ -383,10 +348,7 @@ export function useLauncher(): Launcher {
     addConsole,
     closeConsole,
     selectConsole,
-    hiddenTerminalIds,
     consoleRemoved,
-    hideTerminalTab,
-    showTerminalTab,
     removeConsoleTab,
     reopenConsoleTab,
     touchWorkspace: (appId) => {

@@ -161,7 +161,7 @@ describe("App workspace tab characterization", () => {
     expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
   });
 
-  it("right-clicking a tab opens its menu without selecting it and closes it from the menu", async () => {
+  it("right-clicking a tab opens its menu without selecting it and closes it to the FAB from the menu", async () => {
     render(<App />);
     await openWorkspace();
     fireEvent.contextMenu(tab(/worker/), { clientX: 10, clientY: 10 });
@@ -173,17 +173,31 @@ describe("App workspace tab characterization", () => {
     await waitFor(() => expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull());
     expect(tabNode("t1")).toHaveAttribute("aria-selected", "true");
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    const saved = h.api.saveWorkspaces.mock.calls[0][0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>;
+    expect(saved[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", undefined],
+      ["t2", "fab"],
+    ]);
   });
 
-  it("the drawn close control hides a terminal tab without stopping it or saving", async () => {
+  it("the drawn close control moves a terminal tab to the FAB without stopping it", async () => {
     render(<App />);
     await openWorkspace();
     await userEvent.click(screen.getByRole("button", { name: "Close worker" }));
-    expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull());
     expect(tabNode("t1")).toHaveAttribute("aria-selected", "true");
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    const saved = h.api.saveWorkspaces.mock.calls[0][0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>;
+    expect(saved[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", undefined],
+      ["t2", "fab"],
+    ]);
   });
 });

@@ -78,11 +78,25 @@ describe("useLauncher placement characterization", () => {
     expect(result.current.selectedTerminalId).toBe("t1");
   });
 
-  it("skips a hidden terminal tab when choosing the selection fallback", async () => {
+  it("skips a FAB-placed terminal tab when choosing the selection fallback", async () => {
+    const base = h.view.config.apps[0];
+    h.view = {
+      ...h.view,
+      config: {
+        ...h.view.config,
+        apps: [
+          {
+            ...base,
+            terminals: [
+              { ...base.terminals[0], placement: "fab" },
+              base.terminals[1],
+            ],
+          },
+        ],
+      },
+    };
     const { result } = renderHook(() => useLauncher());
     await waitFor(() => expect(result.current.loaded).toBe(true));
-
-    act(() => result.current.hideTerminalTab("a1", "t1"));
 
     expect(result.current.selectedTerminalId).toBe("t2");
   });

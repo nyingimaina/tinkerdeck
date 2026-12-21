@@ -64,8 +64,8 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
     expect(trigger.className).toContain("ZestButton-module_button__");
 
     const menu = await openMenu(trigger);
-    expect(within(menu).getByRole("menuitem", { name: "api — Shop" })).toBeInTheDocument();
-    expect(within(menu).getByRole("menuitem", { name: "mkdocs — Docs" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "api — Shop — Working" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "mkdocs — Docs — Stopped" })).toBeInTheDocument();
     expect(within(menu).queryByRole("menuitem", { name: /web|site/ })).toBeNull();
     expect(within(menu).getByRole("group", { name: "Shop" })).toBeInTheDocument();
     expect(within(menu).getByRole("group", { name: "Docs" })).toBeInTheDocument();
@@ -110,7 +110,7 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
     let menu = await openMenu(screen.getByRole("button", { name: "Background terminals (2)" }));
     expect(within(menu).getAllByRole("menuitem")).toHaveLength(2);
 
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "api — Shop" }));
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "api — Shop — Working" }));
     expect(onRestore).toHaveBeenCalledTimes(1);
     expect(onRestore).toHaveBeenCalledWith("a1", "t1");
 
@@ -131,7 +131,7 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
     // With only one workspace left in the catalog, workspace labels are no longer needed (R2).
     expect(
       within(menu).getAllByRole("menuitem").map((item) => item.getAttribute("aria-label")),
-    ).toEqual(["mkdocs"]);
+    ).toEqual(["mkdocs — Stopped"]);
     expect(within(menu).queryByRole("menuitem", { name: /api/ })).toBeNull();
 
     // A workspace that loses its last FAB terminal has no footer menu at all.
@@ -150,7 +150,7 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
   it("R2/R5: picking a footer entry restores that current-workspace terminal", async () => {
     const { onRestore } = renderFab({ variant: "footer", workspaceId: "a1" });
     const menu = await openMenu(screen.getByRole("button", { name: "Background (1) in this workspace" }));
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "api" }));
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "api — Working" }));
     expect(onRestore).toHaveBeenCalledTimes(1);
     expect(onRestore).toHaveBeenCalledWith("a1", "t1");
   });
@@ -234,12 +234,12 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["cache"]);
   });
 
-  it("R1/R3: entries show a semantic status icon for each terminal, including stopped or never-started ones", async () => {
+  it("R9/A1: entries show a semantic status icon for each terminal, including stopped or never-started ones", async () => {
     const { onRestore } = renderFab();
     const menu = await openMenu(screen.getByRole("button", { name: "Background terminals (2)" }));
-    const apiItem = within(menu).getByRole("menuitem", { name: "api — Shop" });
-    const docsItem = within(menu).getByRole("menuitem", { name: "mkdocs — Docs" });
-    expect(within(apiItem).getByRole("img", { name: "Running" })).toBeInTheDocument();
+    const apiItem = within(menu).getByRole("menuitem", { name: "api — Shop — Working" });
+    const docsItem = within(menu).getByRole("menuitem", { name: "mkdocs — Docs — Stopped" });
+    expect(within(apiItem).getByRole("img", { name: "Working" })).toBeInTheDocument();
     expect(within(docsItem).getByRole("img", { name: "Stopped" })).toBeInTheDocument();
     // Listing a stopped FAB terminal never starts or restores it by itself.
     expect(onRestore).not.toHaveBeenCalled();
@@ -252,7 +252,7 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
     ];
     renderFab({ apps: narrow });
     const menu = await openMenu(screen.getByRole("button", { name: "Background terminals (1)" }));
-    const item = within(menu).getByRole("menuitem", { name: longName });
+    const item = within(menu).getByRole("menuitem", { name: `${longName} — Working` });
     expect(item).toHaveAttribute("title", expect.stringContaining(longName));
     expect(item.querySelector("span:last-child")).toHaveTextContent(longName);
   });
@@ -333,5 +333,243 @@ describe("BackgroundTerminalMenu: keyboard, focus and styling (R3)", () => {
     expect(itemName).toMatch(/white-space:\s*nowrap/);
 
     expect(css).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+  });
+});
+
+describe("BackgroundTerminalMenu: footer link status updates and scope (R8)", () => {
+  it("R8: a state change while the menu is open updates the entry without closing it, restoring, stopping or altering placement", async () => {
+    const onRestore = vi.fn();
+    const fixture = apps();
+    const stopped = () => ({ kind: "stopped" }) as TermState;
+    const running = (id: string): TermState =>
+      id === "t1" ? { kind: "running" } : { kind: "stopped" };
+    const { rerender } = render(
+      <BackgroundTerminalMenu
+        apps={fixture}
+        workspaceId="a1"
+        stateOf={stopped}
+        onRestore={onRestore}
+        variant="footer"
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Background (1) in this workspace" });
+    await openMenu(trigger);
+    expect(within(screen.getByRole("menu", { name: "Background terminals" })).getByRole("img", { name: "Stopped" })).toBeInTheDocument();
+
+    rerender(
+      <BackgroundTerminalMenu
+        apps={fixture}
+        workspaceId="a1"
+        stateOf={running}
+        onRestore={onRestore}
+        variant="footer"
+      />,
+    );
+    const menu = screen.getByRole("menu", { name: "Background terminals" });
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "api",
+    ]);
+    expect(within(menu).getByRole("img", { name: "Working" })).toBeInTheDocument();
+    expect(within(menu).queryByRole("img", { name: "Stopped" })).toBeNull();
+    expect(onRestore).not.toHaveBeenCalled();
+    expect(fixture[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "fab"],
+      ["t2", "tab"],
+    ]);
+    expect(trigger).toBeInTheDocument();
+  });
+
+  it("R8: a workspace with no background terminals has no footer link even when another workspace has some", () => {
+    const noFab: AppDef[] = [
+      { ...apps()[0], terminals: [T("t2", "web", "tab")] },
+      apps()[1],
+    ];
+    const { container } = render(
+      <BackgroundTerminalMenu
+        apps={noFab}
+        workspaceId="a1"
+        stateOf={stateOf}
+        onRestore={vi.fn()}
+        variant="footer"
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+describe("BackgroundTerminalMenu: semantic status icons in both menus (R9, A1)", () => {
+  it("R9: each entry shows Error, Working, Finished or Stopped from its live state and updates while open without restoring or changing placement", async () => {
+    const fixture: AppDef[] = [
+      {
+        id: "a1",
+        name: "Shop",
+        root: "E:\\shop",
+        terminals: [
+          T("t1", "api", "fab"),
+          T("t2", "web", "fab"),
+          T("t3", "db", "fab"),
+          T("t4", "cache", "fab"),
+        ],
+      },
+    ];
+    const onRestore = vi.fn();
+    const initial = (id: string): TermState => {
+      if (id === "t1") return { kind: "failedToStart", reason: "no shell" };
+      if (id === "t2") return { kind: "running" };
+      if (id === "t3") return { kind: "exited", code: 0 };
+      return { kind: "stopped" };
+    };
+    const { rerender } = render(
+      <BackgroundTerminalMenu
+        apps={fixture}
+        stateOf={initial}
+        onRestore={onRestore}
+        variant="fab"
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Background terminals (4)" });
+    const menu = await openMenu(trigger);
+    const item = (name: string) => within(menu).getByRole("menuitem", { name });
+    expect(within(item("api — Error")).getByRole("img", { name: "Error" })).toHaveAttribute(
+      "data-status",
+      "error",
+    );
+    expect(within(item("web — Working")).getByRole("img", { name: "Working" })).toHaveAttribute(
+      "data-status",
+      "working",
+    );
+    expect(within(item("db — Finished")).getByRole("img", { name: "Finished" })).toHaveAttribute(
+      "data-status",
+      "finished",
+    );
+    expect(within(item("cache — Stopped")).getByRole("img", { name: "Stopped" })).toHaveAttribute(
+      "data-status",
+      "stopped",
+    );
+
+    // Live state changes refresh the icons in place without closing the menu or touching shells.
+    const next = (id: string): TermState => {
+      if (id === "t1") return { kind: "stopped" };
+      if (id === "t2") return { kind: "detached" };
+      if (id === "t3") return { kind: "exited", code: 2 };
+      return { kind: "running" };
+    };
+    rerender(
+      <BackgroundTerminalMenu apps={fixture} stateOf={next} onRestore={onRestore} variant="fab" />,
+    );
+    expect(screen.getByRole("menu", { name: "Background terminals" })).toBeInTheDocument();
+    expect(within(item("api — Stopped")).getByRole("img", { name: "Stopped" })).toBeInTheDocument();
+    expect(within(item("web — Working")).getByRole("img", { name: "Working" })).toBeInTheDocument();
+    expect(within(item("db — Error")).getByRole("img", { name: "Error" })).toBeInTheDocument();
+    expect(within(item("cache — Working")).getByRole("img", { name: "Working" })).toBeInTheDocument();
+    expect(onRestore).not.toHaveBeenCalled();
+    expect(fixture[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "fab"],
+      ["t2", "fab"],
+      ["t3", "fab"],
+      ["t4", "fab"],
+    ]);
+  });
+
+  it("R9/A1: a pending prompt mark shows Requires user input only while that terminal is running and clears back to its process status", async () => {
+    const fixture = apps();
+    const onRestore = vi.fn();
+    const running = (id: string): TermState =>
+      id === "t1" ? { kind: "running" } : { kind: "stopped" };
+    const { rerender } = render(
+      <BackgroundTerminalMenu
+        apps={fixture}
+        workspaceId="a1"
+        stateOf={running}
+        pendingInputIds={new Set(["t1"])}
+        onRestore={onRestore}
+        variant="footer"
+      />,
+    );
+    const menu = await openMenu(
+      screen.getByRole("button", { name: "Background (1) in this workspace" }),
+    );
+    expect(within(menu).getByRole("img", { name: "Requires user input" })).toHaveAttribute(
+      "data-status",
+      "input",
+    );
+    expect(within(menu).getByRole("menuitem", { name: "api — Requires user input" })).toHaveAttribute(
+      "title",
+      expect.stringContaining("Requires user input"),
+    );
+
+    // Answering or dismissing the prompt clears the mark and returns to the process status.
+    rerender(
+      <BackgroundTerminalMenu
+        apps={fixture}
+        workspaceId="a1"
+        stateOf={running}
+        pendingInputIds={new Set()}
+        onRestore={onRestore}
+        variant="footer"
+      />,
+    );
+    expect(within(menu).queryByRole("img", { name: "Requires user input" })).toBeNull();
+    expect(within(menu).getByRole("img", { name: "Working" })).toBeInTheDocument();
+
+    // A mark left on a stopped terminal shows the process status, never Requires user input.
+    rerender(
+      <BackgroundTerminalMenu
+        apps={fixture}
+        workspaceId="a1"
+        stateOf={() => ({ kind: "stopped" })}
+        pendingInputIds={new Set(["t1"])}
+        onRestore={onRestore}
+        variant="footer"
+      />,
+    );
+    expect(within(menu).queryByRole("img", { name: "Requires user input" })).toBeNull();
+    expect(within(menu).getByRole("img", { name: "Stopped" })).toBeInTheDocument();
+    expect(onRestore).not.toHaveBeenCalled();
+    expect(fixture[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "fab"],
+      ["t2", "tab"],
+    ]);
+  });
+
+  it("R9/A1: the FAB menu also shows Requires user input for a running terminal with a pending prompt", async () => {
+    const fixture = apps();
+    const onRestore = vi.fn();
+    render(
+      <BackgroundTerminalMenu
+        apps={fixture}
+        stateOf={(id) => (id === "t1" ? { kind: "running" } : { kind: "stopped" })}
+        pendingInputIds={new Set(["t1"])}
+        onRestore={onRestore}
+        variant="fab"
+      />,
+    );
+    const menu = await openMenu(screen.getByRole("button", { name: "Background terminals (2)" }));
+    const apiItem = within(menu).getByRole("menuitem", {
+      name: "api — Shop — Requires user input",
+    });
+    const docsItem = within(menu).getByRole("menuitem", { name: "mkdocs — Docs — Stopped" });
+    expect(within(apiItem).getByRole("img", { name: "Requires user input" })).toBeInTheDocument();
+    expect(within(docsItem).getByRole("img", { name: "Stopped" })).toBeInTheDocument();
+    expect(onRestore).not.toHaveBeenCalled();
+  });
+
+  it("R9: a terminal whose process status is unknown shows Stopped and never Working or Requires user input", async () => {
+    const fixture = [{ ...apps()[0], terminals: [T("t1", "api", "fab")] }];
+    const unknown = () => ({ kind: "not-reported" }) as unknown as TermState;
+    render(
+      <BackgroundTerminalMenu
+        apps={fixture}
+        stateOf={unknown}
+        onRestore={vi.fn()}
+        variant="fab"
+      />,
+    );
+    const menu = await openMenu(screen.getByRole("button", { name: "Background terminals (1)" }));
+    expect(within(menu).getByRole("img", { name: "Stopped" })).toBeInTheDocument();
+    expect(within(menu).queryByRole("img", { name: "Working" })).toBeNull();
+    expect(within(menu).queryByRole("img", { name: "Requires user input" })).toBeNull();
   });
 });

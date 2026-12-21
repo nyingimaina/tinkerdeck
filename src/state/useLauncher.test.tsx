@@ -72,34 +72,61 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-describe("session-only workspace tab marks (R1, A1, A2)", () => {
-  it("R1/A1: hiding a terminal tab is session state only, stops nothing and skips it when selecting", async () => {
+describe("saved placement and session-only workspace tab marks (R1, A1, A2, R6)", () => {
+  it("R6/A1: a terminal saved in the FAB is skipped by selection and saving its placement writes the complete list", async () => {
     const { result } = renderHook(() => useLauncher());
     await waitFor(() => expect(result.current.loaded).toBe(true));
     expect(result.current.selectedTerminalId).toBe("t1");
+    const moved = [
+      {
+        ...h.view.config.apps[0],
+        terminals: [
+          { ...h.view.config.apps[0].terminals[0], placement: "fab" as const },
+          h.view.config.apps[0].terminals[1],
+        ],
+      },
+    ];
 
-    act(() => result.current.hideTerminalTab("a1", "t1"));
-
-    expect(result.current.hiddenTerminalIds.a1).toEqual(["t1"]);
-    expect(result.current.selectedTerminalId).toBe("t2");
-    expect(h.api.stopTerminal).not.toHaveBeenCalled();
-    expect(h.api.restartTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
-
-    act(() => result.current.showTerminalTab("a1", "t1"));
-    expect(result.current.hiddenTerminalIds.a1).toBeUndefined();
-  });
-
-  it("A2: hiding every terminal tab leaves no terminal selected", async () => {
-    const { result } = renderHook(() => useLauncher());
-    await waitFor(() => expect(result.current.loaded).toBe(true));
-
-    act(() => {
-      result.current.hideTerminalTab("a1", "t1");
-      result.current.hideTerminalTab("a1", "t2");
+    await act(async () => {
+      expect(await result.current.saveWorkspaces(moved)).toBe(true);
     });
 
+    expect(result.current.selectedTerminalId).toBe("t2");
+    expect(h.api.saveWorkspaces).toHaveBeenCalledWith(moved);
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+  });
+
+  it("A2/R6: with every terminal saved in the FAB no terminal is selected, and restoring one selects it", async () => {
+    const { result } = renderHook(() => useLauncher());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    const base = h.view.config.apps[0];
+    const allFab = [
+      {
+        ...base,
+        terminals: base.terminals.map((t) => ({ ...t, placement: "fab" as const })),
+      },
+    ];
+
+    await act(async () => {
+      await result.current.saveWorkspaces(allFab);
+    });
     expect(result.current.selectedTerminalId).toBeNull();
+
+    const oneTab = [
+      {
+        ...base,
+        terminals: [
+          { ...base.terminals[0], placement: "tab" as const },
+          { ...base.terminals[1], placement: "fab" as const },
+        ],
+      },
+    ];
+    await act(async () => {
+      await result.current.saveWorkspaces(oneTab);
+    });
+    expect(result.current.selectedTerminalId).toBe("t1");
   });
 
   it("R1/A1/A2: removing the Console tab keeps consoles running and never selects a console while removed", async () => {
@@ -130,32 +157,39 @@ describe("session-only workspace tab marks (R1, A1, A2)", () => {
 });
 
 describe("session-only tab marks and Reopen Console (R5, R6, R7, R8)", () => {
-  it("R5: hiding the same terminal tab twice is idempotent and never stops, restarts or saves", async () => {
+  it("R5/R6: saving the same FAB placement again keeps selection and never stops, restarts or starts anything", async () => {
     const { result } = renderHook(() => useLauncher());
     await waitFor(() => expect(result.current.loaded).toBe(true));
+    const base = h.view.config.apps[0];
+    const moved = [
+      {
+        ...base,
+        terminals: [
+          { ...base.terminals[0], placement: "fab" as const },
+          base.terminals[1],
+        ],
+      },
+    ];
 
-    act(() => {
-      result.current.hideTerminalTab("a1", "t1");
-      result.current.hideTerminalTab("a1", "t1");
+    await act(async () => {
+      await result.current.saveWorkspaces(moved);
+      await result.current.saveWorkspaces(moved);
     });
 
-    expect(result.current.hiddenTerminalIds.a1).toEqual(["t1"]);
+    expect(result.current.selectedTerminalId).toBe("t2");
     expect(result.current.stateOf("t1")).toEqual({ kind: "stopped" });
     expect(h.api.startTerminal).not.toHaveBeenCalled();
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
   });
 
-  it("R5/R6: closed terminal marks and a removed Console tab reset on a fresh mount and are never saved", async () => {
+  it("R5/R6: a removed Console tab resets on a fresh mount and is never saved", async () => {
     localStorage.clear();
     const first = renderHook(() => useLauncher());
     await waitFor(() => expect(first.result.current.loaded).toBe(true));
     act(() => {
-      first.result.current.hideTerminalTab("a1", "t1");
       first.result.current.removeConsoleTab("a1");
     });
-    expect(first.result.current.hiddenTerminalIds.a1).toEqual(["t1"]);
     expect(first.result.current.consoleRemoved.a1).toBe(true);
     expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
@@ -165,26 +199,8 @@ describe("session-only tab marks and Reopen Console (R5, R6, R7, R8)", () => {
 
     const second = renderHook(() => useLauncher());
     await waitFor(() => expect(second.result.current.loaded).toBe(true));
-    expect(second.result.current.hiddenTerminalIds).toEqual({});
     expect(second.result.current.consoleRemoved).toEqual({});
     expect(second.result.current.selectedTerminalId).toBe("t1");
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
-  });
-
-  it("R6: the launcher's terminals[0] fallback skips closed ids rather than reselecting a hidden terminal", async () => {
-    const { result } = renderHook(() => useLauncher());
-    await waitFor(() => expect(result.current.loaded).toBe(true));
-    expect(result.current.selectedTerminalId).toBe("t1");
-
-    act(() => result.current.hideTerminalTab("a1", "t1"));
-    expect(result.current.selectedTerminalId).toBe("t2");
-    act(() => result.current.hideTerminalTab("a1", "t2"));
-    expect(result.current.selectedTerminalId).toBeNull();
-    act(() => result.current.showTerminalTab("a1", "t1"));
-    expect(result.current.selectedTerminalId).toBe("t1");
-    expect(h.api.startTerminal).not.toHaveBeenCalled();
-    expect(h.api.stopTerminal).not.toHaveBeenCalled();
-    expect(h.api.restartTerminal).not.toHaveBeenCalled();
     expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
   });
 

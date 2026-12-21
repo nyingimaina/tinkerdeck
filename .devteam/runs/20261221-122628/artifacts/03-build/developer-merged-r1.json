@@ -1,0 +1,307 @@
+{
+  "summary": "Implemented the revision 2 slice for R6, A2 and R8: removed the session-only hidden-terminal list from the launcher and TabStrip, routed terminal tab closes and Close menu actions through a new batched moveManyToFab placement save (one saveWorkspaces write, navigation only after success, selection skipping FAB terminals), and added/adjusted tests proving saved placement persistence across reloads, old configs without placement, single-save batch close and failure behavior, and the workspace-scoped footer background-terminal link/menu (selection restore, focus, zen hiding, status updates, reload persistence). Checks run: npm run lint, npm run build, cargo fmt --check, cargo clippy -D warnings, and Vitest (2217 passed; only the pre-existing App.version 4.0.3 vs 3.5.0 test remains failing). Implemented R9/A1 on top of the existing slice 1 work: pure backgroundStatus mapper (Error/Working/Finished/Stopped/Requires user input, pending prompt only while running), BackgroundStatusIcon with distinct SVG shapes, accessible labels and reduced-motion static fallback, BackgroundTerminalMenu using it in both FAB and footer menus, session-only pending-input marks in App fed through the guarded optional TerminalHost callback and cleared on stop/exit, plus R7/A3 close characterization tests in App.tabs.test.tsx. npm run lint, npm run build and targeted tests pass; full suite: 2239 passed, only pre-existing App.version 4.0.3 vs 3.5.0 failure and the pre-existing flaky App.explorer R12 timeout (passes alone).",
+  "tests": [
+    {
+      "name": "R6: a terminal moved to the FAB stays in the FAB and both background menus after a reload even while stopped",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: a terminal returned from the FAB to the tab strip stays a tab after a reload",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: moving one terminal to the FAB and another back to the tab strip in the same session persists both choices",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: an older workspace file without placement fields loads every terminal in the tab strip without saving or adding placeholders",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6/A1: a terminal saved in the FAB is skipped by selection and saving its placement writes the complete list",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "A2/R6: with every terminal saved in the FAB no terminal is selected, and restoring one selects it",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R5/R6: saving the same FAB placement again keeps selection and never stops, restarts or starts anything",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "A2: setting several terminals to Show in FAB changes only their placement and preserves every other field and workspace",
+      "file": "src/features/terminals/placement.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "A2/R6: a batch with nothing to change or no matching workspace returns the same list; no placeholder placement is created",
+      "file": "src/features/terminals/placement.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "A2/R6: restoring several FAB terminals to Show In Tab changes only the named ones independently",
+      "file": "src/features/terminals/placement.test.ts",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "A2: moving several terminals to the FAB saves once with every targeted placement changed and every other field preserved",
+      "file": "src/features/terminals/useTerminalPlacement.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "A2: a failed batch close save changes no placement and reports no callback; a retry saves once",
+      "file": "src/features/terminals/useTerminalPlacement.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "A2: a batch with nothing left to move saves nothing",
+      "file": "src/features/terminals/useTerminalPlacement.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "A2/R7: Close others on a terminal tab saves Show in FAB for every targeted terminal in one write and keeps their hosts and other fields",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "A2: if the terminal Close placement save fails, placements stay unchanged and non-terminal Close still behaves as before",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "A2: reopening a workspace after moving its selected terminal tab to the FAB selects a visible terminal, not the FAB one",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R8: the footer link is scoped to the current workspace, sits beside existing footer controls, closes with Escape or outside click returning focus, and hides in zen",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: choosing a background terminal in the footer menu restores its tab, selection and host, saves Show In Tab, and survives a reload",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: a state change while the menu is open updates the entry without closing it, restoring, stopping or altering placement",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: a workspace with no background terminals has no footer link even when another workspace has some",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R9: starting, running, detached and stopping all show Working",
+      "file": "src/features/terminals/backgroundStatus.test.ts",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: a failed start and a non-zero exit show Error",
+      "file": "src/features/terminals/backgroundStatus.test.ts",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: a clean exit shows Finished and a stopped terminal shows Stopped",
+      "file": "src/features/terminals/backgroundStatus.test.ts",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: an unknown, absent or undetermined state shows Stopped, never Working or Requires user input",
+      "file": "src/features/terminals/backgroundStatus.test.ts",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9/A1: a pending prompt shows Requires user input only while the terminal is running",
+      "file": "src/features/terminals/backgroundStatus.test.ts",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9/A1: if the terminal stops or exits while a prompt is pending it shows its process status, not Requires user input",
+      "file": "src/features/terminals/backgroundStatus.test.ts",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9/A1: a pending mark on a starting, detached or stopping terminal still shows Working",
+      "file": "src/features/terminals/backgroundStatus.test.ts",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: shows a distinct shape and accessible text label for every status, never colour alone",
+      "file": "src/features/terminals/BackgroundStatusIcon.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9/A1: Requires user input shows only with a pending prompt on a running terminal",
+      "file": "src/features/terminals/BackgroundStatusIcon.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9/A1: a pending prompt on a terminal that stopped or exited shows its process status instead",
+      "file": "src/features/terminals/BackgroundStatusIcon.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: updates the icon and label when the state changes without taking focus or touching the terminal",
+      "file": "src/features/terminals/BackgroundStatusIcon.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: still shares the shape and accessible label when animations are replaced under reduced motion",
+      "file": "src/features/terminals/BackgroundStatusIcon.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9/A1: entries show a semantic status icon for each terminal, including stopped or never-started ones",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: each entry shows Error, Working, Finished or Stopped from its live state and updates while open without restoring or changing placement",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9/A1: a pending prompt mark shows Requires user input only while that terminal is running and clears back to its process status",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9/A1: the FAB menu also shows Requires user input for a running terminal with a pending prompt",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: a terminal whose process status is unknown shows Stopped and never Working or Requires user input",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9/A1: both background menus show the live status icon for each entry and never claim Requires user input without a pending prompt",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R7: X on a terminal tab sends it to the FAB in one save without stopping its shell, while Console and editor keep their own close behaviour",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: a stopped or exited terminal closed with X stays in the FAB with its status and last output instead of being deleted",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: Close to the right on a terminal tab moves only the targeted terminals to the FAB in one save and keeps the clicked terminal selected",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: closing the selected terminal with X selects a remaining editor, and with no tabs left selects nothing and never the backgrounded terminal",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "A3: keyboard opens the focused tab\u0027s menu and closing returns focus to it",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

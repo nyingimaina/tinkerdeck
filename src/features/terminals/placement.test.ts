@@ -4,6 +4,7 @@ import {
   backgroundCatalog,
   placementChanges,
   setTerminalPlacement,
+  setTerminalsPlacement,
   workspaceBackgroundTerminals,
 } from "./placement";
 
@@ -79,6 +80,71 @@ describe("terminal placement rules (R1, R2, R4, A1)", () => {
 
     const catalog = backgroundCatalog(restored);
     expect(catalog.entries.map((e) => e.terminalId)).toEqual(["t2"]);
+  });
+});
+
+describe("batched placement rules (R6, A2)", () => {
+  it("A2: setting several terminals to Show in FAB changes only their placement and preserves every other field and workspace", () => {
+    const api = T("t1", "api", {
+      cwd: "src",
+      command: "dotnet run",
+      stopCommand: "taskkill api",
+      env: { A: "1" },
+      shell: "pwsh",
+      executable: false,
+      readyPattern: "Listening",
+      readyUrl: "http://localhost:5000",
+    });
+    const web = T("t2", "web", { command: "npm run dev" });
+    const db = T("t3", "db", { placement: "fab" });
+    const keep = T("t4", "worker");
+    const apps = [W("a1", "Shop", [api, web, db, keep]), W("a2", "Docs", [T("t5", "docs")])];
+
+    const moved = setTerminalsPlacement(apps, "a1", ["t1", "t2", "t3", "t2", "missing"], "fab");
+
+    expect(moved).not.toBe(apps);
+    expect(moved[0].terminals.map((t) => [t.id, terminalPlacement(t)])).toEqual([
+      ["t1", "fab"],
+      ["t2", "fab"],
+      ["t3", "fab"],
+      ["t4", "tab"],
+    ]);
+    expect(moved[0].terminals[0]).toEqual({ ...api, placement: "fab" });
+    expect(moved[0].terminals[1]).toEqual({ ...web, placement: "fab" });
+    expect(moved[0].terminals[2]).toBe(db);
+    expect(moved[0].terminals[3]).toBe(keep);
+    expect(moved[1]).toBe(apps[1]);
+    expect(moved[0].terminals).toHaveLength(4);
+  });
+
+  it("A2/R6: a batch with nothing to change or no matching workspace returns the same list; no placeholder placement is created", () => {
+    const legacy = T("t1", "api");
+    const apps = [W("a1", "Shop", [legacy, T("t2", "web", { placement: "fab" })])];
+    expect(setTerminalsPlacement(apps, "a1", ["t2", "missing"], "fab")).toBe(apps);
+    expect(setTerminalsPlacement(apps, "a1", [], "fab")).toBe(apps);
+    expect(setTerminalsPlacement(apps, "missing", ["t1"], "fab")).toBe(apps);
+
+    const moved = setTerminalsPlacement(apps, "a1", ["t1"], "fab");
+    expect(moved[0].terminals[0]).toEqual({ ...legacy, placement: "fab" });
+    expect(moved[0].terminals[1]).toBe(apps[0].terminals[1]);
+  });
+
+  it("A2/R6: restoring several FAB terminals to Show In Tab changes only the named ones independently", () => {
+    const apps = [
+      W("a1", "Shop", [
+        T("t1", "api", { placement: "fab" }),
+        T("t2", "web", { placement: "fab" }),
+        T("t3", "db", { placement: "fab" }),
+        T("t4", "worker"),
+      ]),
+    ];
+    const restored = setTerminalsPlacement(apps, "a1", ["t1", "t3"], "tab");
+    expect(restored[0].terminals.map((t) => [t.id, terminalPlacement(t)])).toEqual([
+      ["t1", "tab"],
+      ["t2", "fab"],
+      ["t3", "tab"],
+      ["t4", "tab"],
+    ]);
   });
 });
 

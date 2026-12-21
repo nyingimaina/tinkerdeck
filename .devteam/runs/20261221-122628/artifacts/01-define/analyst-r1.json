@@ -1,0 +1,196 @@
+{
+  "summary": "This is revision 2 of 4 of a larger feature (R6 to R9). A single local user of Tinkerdeck can place each saved terminal either on the tab strip (Show In Tab) or in the background (Show in FAB), remembered permanently per terminal. Placement can be chosen while configuring or editing a terminal, from a terminal tab\u0027s right-click menu (Move to FAB), or by closing a terminal tab with its X or a Close action, which sends the terminal to the background without stopping its shell. A polished floating action button (FAB) lists background terminals, and a workspace footer link lists the current workspace\u0027s background terminals with semantic status icons; choosing one restores its tab, selects it and shows its output intact. Separately, programs can opt in to a typed, non-blocking side-pane form for line-based stdin prompts by printing an escape sequence on stdout; submitting sends the answer plus one newline to stdin. Console shells remain session-only, and heuristic guessing for programs that do not opt in is out of scope.",
+  "requirements": [
+    {
+      "id": "R6",
+      "text": "Window and core: Each terminal\u0027s placement (Show In Tab or Show in FAB/background) is saved permanently with that terminal in the existing workspace configuration, independently per terminal, so each terminal stays on the tab strip or in the FAB across reloads and app restarts. A terminal saved before placement existed loads as Show In Tab. No new file location, permission or dependency is needed for this.",
+      "acceptance": [
+        "A terminal moved to the FAB is still placed in the FAB after reloading the window or restarting the app, and is still listed in the FAB menu and the footer background-terminal menu.",
+        "A terminal returned from the FAB to the tab strip is still a tab after reloading the window or restarting the app.",
+        "Moving or restoring one terminal leaves every other terminal\u0027s saved placement unchanged.",
+        "A workspace saved without placement values loads all its terminals as Show In Tab."
+      ],
+      "rationale": "The user\u0027s choice of where a terminal belongs must not be undone by closing or reopening the app.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A terminal in the FAB when the app closes stays in the FAB on the next launch even if its process is not running yet.",
+        "Moving one terminal to the FAB and another back to the tab strip in the same session persists both choices.",
+        "Opening an older config file that lacks placement fields does not fail and shows its terminals in the tab strip."
+      ],
+      "pitfalls": [
+        "Persisting placement must not overwrite any other terminal field or rewrite a corrupt or unparseable config file.",
+        "Loading a terminal with no saved placement must not create a duplicate or placeholder placement entry."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "terminal placement",
+          "attribute": "persistence",
+          "op": "must",
+          "value": "saved per terminal across reloads and restarts",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "terminal placement",
+          "attribute": "scope",
+          "op": "equals",
+          "value": "one value per terminal, independent of other terminals",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Window and core: Terminal tabs in the tab strip have an X (Close) button; activating it, or using any Close action in a terminal tab\u0027s right-click menu (Close, Close others, Close all, Close to the left, Close to the right), sets each targeted terminal\u0027s placement to Show in FAB and saves it instead of ending its shell, moving it to the background/FAB with its running shell, output and scrollback intact. Console and editor tabs keep their X and their existing close behavior.",
+      "acceptance": [
+        "Every terminal tab shown in the tab strip has an X button.",
+        "Activating the X on a terminal tab removes its tab and places that terminal in the background/FAB with its running shell and output intact, listed in the FAB menu and footer menu.",
+        "The Close, Close others, Close all, Close to the left and Close to the right actions on a terminal tab move the targeted terminals to the background/FAB without stopping them.",
+        "Console and editor tabs still show their X buttons and close exactly as before."
+      ],
+      "rationale": "The developer wants closing a terminal tab to free tab space without killing work that may still be running, while Console and editor close keep their existing meaning.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Closing the currently selected terminal tab with X leaves another tab-placed terminal, Console or editor tab selected, or nothing selected if none remains; the backgrounded terminal is never selected.",
+        "A stopped or exited terminal closed with X is placed in the background/FAB with its status and last output rather than deleted.",
+        "If the terminal has an open side-pane stdin prompt, moving it to the background keeps the prompt available and the terminal\u0027s status icon shows it needs input until answered or dismissed.",
+        "Closing a terminal tab with X while its shell writes output keeps that output in the terminal and does not stop the shell."
+      ],
+      "pitfalls": [
+        "X on a terminal tab must not stop the shell or discard its output or scrollback.",
+        "The X must not be removed from terminal tabs, and Console or editor tabs must not be sent to the background/FAB.",
+        "Close actions on terminal tabs must not leave a separate hidden-session state that conflicts with the saved placement."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "terminal tab close button",
+          "attribute": "effect",
+          "op": "equals",
+          "value": "sets that terminal\u0027s placement to fab without stopping it",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Window: The application\u0027s footer (status bar) shows a clickable link for the terminals placed in the background/FAB in the workspace currently on screen, beside its existing workspace controls; the link is absent when that workspace has no background terminals and is hidden with the rest of the footer in zen mode. Clicking the link opens a menu listing those background terminals; choosing one moves it back to the tab strip (placement Show In Tab, saved, tab added and selected, terminal shown in the main area) with its running shell and output intact, exactly as in R2.",
+      "acceptance": [
+        "The footer displays a clickable background-terminal link when the current workspace has terminals with placement Show in FAB, and no such link when it has none.",
+        "Clicking the link opens a menu listing each background terminal of the current workspace, and only those.",
+        "Choosing a terminal in that menu moves it into the tab strip: its tab appears, it is selected and shown in the main area, its placement becomes Show In Tab and is saved, and its shell and output are intact.",
+        "A terminal returned from the footer menu stays a tab, with placement Show In Tab, after a reload or restart."
+      ],
+      "rationale": "Background terminals should be visible and reachable from the workspace they belong to at a glance, without opening the FAB or hunting for them.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Background terminals exist only in another workspace: the current workspace\u0027s footer link is absent.",
+        "Opening the menu and changing terminal states does not stop, restart or alter the placement of any background terminal.",
+        "The menu closes on Escape or outside click and returns focus to the footer link.",
+        "The footer link and menu coexist with the existing sidebar toggle, Git branch link and version without displacing them."
+      ],
+      "pitfalls": [
+        "The footer link must not replace, hide or block the footer\u0027s existing workspace controls.",
+        "It must not list background terminals from other workspaces or Console shells.",
+        "Choosing a terminal must not reset its shell session or lose scrollback."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-002",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "footer background-terminal link",
+          "attribute": "workspace scope",
+          "op": "equals",
+          "value": "current workspace",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Window: Each background terminal entry in the FAB menu and the footer background-terminal menu shows its terminal name and a semantic status icon (animated where possible) reflecting its current status with an accessible text label: error (failed to start or exited with a non-zero code), working/active (starting, running, detached or stopping), finished (exited with code 0), stopped, or requires user input (an opt-in stdin prompt is pending for that terminal while it is running). The icon updates when the terminal\u0027s status changes, conveys status by shape and text rather than colour alone, and never claims error, working or requires user input when that state has not been determined. Displaying or updating the icon does not change the terminal\u0027s running state, steal focus or alter its placement.",
+      "acceptance": [
+        "A running background terminal shows a working/active status icon and label; a terminal that failed to start or exited non-zero shows an error icon and label.",
+        "A stopped or cleanly exited (code 0) background terminal shows a stopped or finished icon and label, never an error or requires-user-input icon.",
+        "A background terminal with an opt-in stdin prompt pending shows a requires-user-input icon and label; once the prompt is submitted or dismissed the icon returns to the terminal\u0027s process status.",
+        "Status icons update when a terminal\u0027s state changes or a prompt arrives or clears, without reopening the menu and without changing the terminal\u0027s state or placement.",
+        "Each status icon has an accessible text name, and status is not conveyed by colour alone."
+      ],
+      "rationale": "A background terminal is out of sight, so its entry must tell the user at a glance which terminals need attention or are active without opening each one.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "With reduced motion enabled, animations are replaced by a static icon and the status is still conveyed by its shape and accessible text.",
+        "A terminal whose process status is unknown and which has no pending prompt never shows a working or requires-user-input indicator.",
+        "If the terminal stops while a prompt is pending, the form closes and the entry shows the stopped/exited status, not requires user input.",
+        "A detached terminal (a command that started something and exited) shows the working/active status, not stopped or error."
+      ],
+      "pitfalls": [
+        "Showing or updating a status icon must not start, stop, focus or move the terminal.",
+        "An icon must not claim requires user input unless a prompt for that terminal has actually been detected and is pending.",
+        "Animation must not be the only way status is communicated."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-003",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "background terminal status icon",
+          "attribute": "error state",
+          "op": "equals",
+          "value": "failed to start or exited with a non-zero code",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "background terminal status icon",
+          "attribute": "working state",
+          "op": "equals",
+          "value": "starting, running, detached or stopping",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "background terminal status icon",
+          "attribute": "finished state",
+          "op": "equals",
+          "value": "exited with code 0",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "background terminal status icon",
+          "attribute": "requires-user-input state",
+          "op": "must",
+          "value": "be shown only while an opt-in stdin prompt for that terminal is pending",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

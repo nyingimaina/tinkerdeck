@@ -1,0 +1,72 @@
+/* Semantic status icon for background terminal entries (R9, A1). Shape and text carry the
+   status; colour is only a secondary cue, using the app's theme tokens. */
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  line-height: 0;
+}
+
+.icon svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.error {
+  color: var(--red);
+}
+
+.working {
+  color: var(--amber);
+}
+
+.finished {
+  color: var(--green);
+}
+
+.stopped {
+  color: var(--muted);
+}
+
+.input {
+  color: var(--accent);
+}
+
+.working .spin {
+  transform-origin: 8px 8px;
+  animation: statusSpin 1.1s linear infinite;
+}
+
+.input .pulse {
+  animation: statusPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes statusSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes statusPulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .working .spin,
+  .input .pulse {
+    animation: none;
+    transform: none;
+    opacity: 1;
+  }
+}

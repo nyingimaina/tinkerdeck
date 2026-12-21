@@ -1,0 +1,21 @@
+{
+  "summary": "The plan mostly reuses the existing placement model, but R9's requires-user-input acceptance cannot occur in this revision because prompt pending state is deferred to Revision 3, and A3 requires new-behavior characterization tests to pass before the production change, contrary to USR-004.",
+  "conflicts": [
+    {
+      "requirement": "R9",
+      "against": "design",
+      "kind": "design",
+      "owner": "requirements",
+      "why": "R9 requires the requires-user-input icon when an opt-in stdin prompt is pending, but the design leaves the pending-input set empty until Revision 3 and only supplies a callback for Revision 3 to feed. No opt-in prompt can become pending in this revision, so the required status cannot arise or be demonstrated end to end; the builder must either defer that part of R9 or allow the prompt detection to be built now.",
+      "evidence": "R9: \"A background terminal with an opt-in stdin prompt pending shows a requires-user-input icon and label; once the prompt is submitted or dismissed the icon returns to the terminal's process status.\" Design: \"status comes only from existing process state plus a small session-only per-terminal pending-input set that stays empty until an opt-in prompt exists (Revision 3), with a guarded optional TerminalHost callback so Revision 3 can report prompts without changing menu code.\""
+    },
+    {
+      "requirement": "R7",
+      "against": "USR-004",
+      "kind": "rule",
+      "owner": "design",
+      "why": "A3 requires characterization tests to assert the new close behavior and also to pass before the production change. Tests asserting that closing terminal tabs moves them to Show in FAB cannot pass before that behavior exists, and USR-004 requires characterization tests to be created first to validate existing behavior.",
+      "evidence": "A3: \"Characterization tests cover selection fallback skipping FAB terminals and closing terminal tabs through X and every Close menu action moving them to Show in FAB without stopping hosts. All updated characterization tests pass before and after the production change.\" USR-004: \"when editing code that has already been merged into master ... characterization tests must first be created to validate existing behaviour if what we are doing is meant to add onto existing behaviour so that we don't break code already deployed to production\"."
+    }
+  ]
+}

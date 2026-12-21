@@ -3,12 +3,19 @@ import { readFileSync } from "node:fs";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { AppDef, TermState } from "../../state/model";
+import type { AppDef, TermState, TerminalDef } from "../../state/model";
 import { BROWSER_TAB_LABEL, browserTabId } from "../browser/browserTab";
 import { GIT_TAB_LABEL, gitTabId } from "../git/gitTab";
 import { TabStrip } from "./TabStrip";
 
-const T = (id: string, name: string) => ({ id, name, cwd: ".", command: "", env: {} });
+const T = (id: string, name: string, extra: Partial<TerminalDef> = {}): TerminalDef => ({
+  id,
+  name,
+  cwd: ".",
+  command: "",
+  env: {},
+  ...extra,
+});
 const workspace: AppDef = { id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api")] };
 const stopped = { kind: "stopped" } as TermState;
 
@@ -74,8 +81,13 @@ describe("TabStrip: session-close controls and hidden tabs (R1, R2, R5, A1)", ()
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it("R1/A1: hidden terminal ids are filtered from the strip and an omitted Console id removes the Console tab", () => {
-    render(base({ hiddenTerminalIds: ["t1"], consoleTabId: undefined }));
+  it("R1/A1: a FAB-placed terminal is filtered from the strip and an omitted Console id removes the Console tab", () => {
+    render(
+      base({
+        workspace: { ...workspace, terminals: [T("t1", "api", { placement: "fab" })] },
+        consoleTabId: undefined,
+      }),
+    );
     expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
     expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
   });
@@ -224,12 +236,12 @@ describe("TabStrip: supplied recency order and blank double-click (R6, R8)", () 
     ]);
   });
 
-  it("R6: hidden terminal ids are dropped from a supplied recency order without disturbing the remaining tabs", () => {
+  it("R6: FAB-placed terminals are dropped from a supplied recency order without disturbing the remaining tabs", () => {
     const ws: AppDef = {
       id: "a1",
       name: "Qonsol",
       root: "E:\\q",
-      terminals: [T("t1", "api"), T("t2", "worker"), T("t3", "db")],
+      terminals: [T("t1", "api"), T("t2", "worker", { placement: "fab" }), T("t3", "db")],
     };
     render(
       <TabStrip
@@ -239,7 +251,6 @@ describe("TabStrip: supplied recency order and blank double-click (R6, R8)", () 
         onSelect={vi.fn()}
         consoleTabId="console:a1"
         browserTabId={browserTabId("a1")}
-        hiddenTerminalIds={["t2"]}
         order={["t2", "browser:a1", "t3", "console:a1", "t1"]}
         activeTabId="t3"
       />,

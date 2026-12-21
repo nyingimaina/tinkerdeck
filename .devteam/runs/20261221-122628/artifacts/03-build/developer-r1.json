@@ -1,0 +1,126 @@
+{
+  "summary": "Implemented R9/A1 on top of the existing slice 1 work: pure backgroundStatus mapper (Error/Working/Finished/Stopped/Requires user input, pending prompt only while running), BackgroundStatusIcon with distinct SVG shapes, accessible labels and reduced-motion static fallback, BackgroundTerminalMenu using it in both FAB and footer menus, session-only pending-input marks in App fed through the guarded optional TerminalHost callback and cleared on stop/exit, plus R7/A3 close characterization tests in App.tabs.test.tsx. npm run lint, npm run build and targeted tests pass; full suite: 2239 passed, only pre-existing App.version 4.0.3 vs 3.5.0 failure and the pre-existing flaky App.explorer R12 timeout (passes alone).",
+  "tests": [
+    {
+      "name": "R9: starting, running, detached and stopping all show Working",
+      "file": "src/features/terminals/backgroundStatus.test.ts",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9: a failed start and a non-zero exit show Error",
+      "file": "src/features/terminals/backgroundStatus.test.ts",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9: a clean exit shows Finished and a stopped terminal shows Stopped",
+      "file": "src/features/terminals/backgroundStatus.test.ts",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9: an unknown, absent or undetermined state shows Stopped, never Working or Requires user input",
+      "file": "src/features/terminals/backgroundStatus.test.ts",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9/A1: a pending prompt shows Requires user input only while the terminal is running",
+      "file": "src/features/terminals/backgroundStatus.test.ts",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9/A1: if the terminal stops or exits while a prompt is pending it shows its process status, not Requires user input",
+      "file": "src/features/terminals/backgroundStatus.test.ts",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9/A1: a pending mark on a starting, detached or stopping terminal still shows Working",
+      "file": "src/features/terminals/backgroundStatus.test.ts",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9: shows a distinct shape and accessible text label for every status, never colour alone",
+      "file": "src/features/terminals/BackgroundStatusIcon.test.tsx",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9/A1: Requires user input shows only with a pending prompt on a running terminal",
+      "file": "src/features/terminals/BackgroundStatusIcon.test.tsx",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9/A1: a pending prompt on a terminal that stopped or exited shows its process status instead",
+      "file": "src/features/terminals/BackgroundStatusIcon.test.tsx",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9: updates the icon and label when the state changes without taking focus or touching the terminal",
+      "file": "src/features/terminals/BackgroundStatusIcon.test.tsx",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9: still shares the shape and accessible label when animations are replaced under reduced motion",
+      "file": "src/features/terminals/BackgroundStatusIcon.test.tsx",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9/A1: entries show a semantic status icon for each terminal, including stopped or never-started ones",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9: each entry shows Error, Working, Finished or Stopped from its live state and updates while open without restoring or changing placement",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9/A1: a pending prompt mark shows Requires user input only while that terminal is running and clears back to its process status",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9/A1: the FAB menu also shows Requires user input for a running terminal with a pending prompt",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9: a terminal whose process status is unknown shows Stopped and never Working or Requires user input",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R9/A1: both background menus show the live status icon for each entry and never claim Requires user input without a pending prompt",
+      "file": "src/App.placement.test.tsx",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "R7: X on a terminal tab sends it to the FAB in one save without stopping its shell, while Console and editor keep their own close behaviour",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "R7: a stopped or exited terminal closed with X stays in the FAB with its status and last output instead of being deleted",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "R7: Close to the right on a terminal tab moves only the targeted terminals to the FAB in one save and keeps the clicked terminal selected",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "R7: closing the selected terminal with X selects a remaining editor, and with no tabs left selects nothing and never the backgrounded terminal",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "A3: keyboard opens the focused tab's menu and closing returns focus to it",
+      "file": "src/App.tabs.test.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "A2/R7: Close others on a terminal tab saves Show in FAB for every targeted terminal in one write and keeps their hosts and other fields",
+      "file": "src/App.placement.test.tsx",
+      "requirements": ["R7"]
+    }
+  ],
+  "kickbacks": []
+}

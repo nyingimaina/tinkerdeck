@@ -45,8 +45,6 @@ interface Props {
   onCloseTerminal?: (id: string) => void;
   /** Remove the Console group tab from the strip; every console keeps running (R1, R2). */
   onCloseConsole?: () => void;
-  /** Terminal tabs hidden for this session, filtered out of the strip (R1, R5). */
-  hiddenTerminalIds?: readonly string[];
   /**
    * The workspace's visible tab order, e.g. by recency (R6). Ids not present are ignored and any
    * tab missing from the list keeps its kind-grouped place, so existing callers keep their order.
@@ -74,15 +72,13 @@ export function TabStrip({
   onCloseEditor,
   onCloseTerminal,
   onCloseConsole,
-  hiddenTerminalIds = [],
   gitTabId,
   order,
   onNewTab,
 }: Props) {
-  const hidden = new Set(hiddenTerminalIds);
   const items = [
     ...workspace.terminals
-      .filter((t) => !hidden.has(t.id) && terminalPlacement(t) === "tab")
+      .filter((t) => terminalPlacement(t) === "tab")
       .map((t) => ({
         value: t.id,
         label: (

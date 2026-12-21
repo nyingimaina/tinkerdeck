@@ -296,7 +296,11 @@ describe("Console group tab close and session marks (R1, R2, A1, A2)", () => {
     expect(screen.queryByText("This workspace has no terminals.")).toBeNull();
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1);
+    const savedClose = h.api.saveWorkspaces.mock.calls[0][0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>;
+    expect(savedClose[0].terminals.map((t) => [t.id, t.placement])).toEqual([["t1", "fab"]]);
 
     h.api.startTerminal.mockClear();
     await userEvent.click(screen.getByRole("button", { name: "Reopen Console" }));
@@ -309,7 +313,7 @@ describe("Console group tab close and session marks (R1, R2, A1, A2)", () => {
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
   });
 
-  it("A2: reopening a workspace after hiding its selected terminal tab selects a visible terminal, not the hidden one", async () => {
+  it("A2: reopening a workspace after moving its selected terminal tab to the FAB selects a visible terminal, not the FAB one", async () => {
     h.view = baseView({
       apps: [
         { id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api"), T("t2", "worker")] },
@@ -336,7 +340,14 @@ describe("Console group tab close and session marks (R1, R2, A1, A2)", () => {
     expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
     expect(tab(/worker/)).toHaveAttribute("aria-selected", "true");
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1);
+    const savedReopen = h.api.saveWorkspaces.mock.calls[0][0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>;
+    expect(savedReopen[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "fab"],
+      ["t2", undefined],
+    ]);
   });
 
   it("R1: the ConsoleNav Hide console button stays a panel-only hide and leaves the Console tab in the strip", async () => {
@@ -355,7 +366,7 @@ describe("Console group tab close and session marks (R1, R2, A1, A2)", () => {
     expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
   });
 
-  it("R1/A2: Close all on the Console menu removes the group tab, hides terminals and closes editors without stopping any shell", async () => {
+  it("R1/A2: Close all on the Console menu removes the group tab, moves terminals to the FAB and closes editors without stopping any shell", async () => {
     h.ed.list.mockResolvedValue({ open: [entry("e1", "E:\\q\\a.txt", "a.txt")], bin: [] });
     h.ed.load.mockImplementation(async () => doc("e1", "E:\\q\\a.txt", "a.txt"));
     render(<App />);
@@ -375,7 +386,14 @@ describe("Console group tab close and session marks (R1, R2, A1, A2)", () => {
     await waitFor(() => expect(h.ed.close).toHaveBeenCalledWith("e1"));
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1);
+    const savedCloseAll = h.api.saveWorkspaces.mock.calls[0][0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>;
+    expect(savedCloseAll[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "fab"],
+      ["t2", "fab"],
+    ]);
     expect(screen.getByTestId("host-console-a1:1")).toBe(host);
   });
 });
@@ -405,7 +423,14 @@ describe("shared tab close control (R2)", () => {
     expect(screen.queryByRole("tab", { name: /a\.txt/ })).toBeNull();
     expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1);
+    const savedCloseControl = h.api.saveWorkspaces.mock.calls[0][0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>;
+    expect(savedCloseControl[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", undefined],
+      ["t2", "fab"],
+    ]);
   });
 });
 
@@ -783,7 +808,14 @@ describe("tab context menus (R3, R4, A1, A3)", () => {
     expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
     await waitFor(() => expect(h.ed.close).toHaveBeenCalledWith("e1"));
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1);
+    const savedCloseRight = h.api.saveWorkspaces.mock.calls[0][0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>;
+    expect(savedCloseRight[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", undefined],
+      ["t2", "fab"],
+    ]);
   });
 
   it("R3/A2: Close others hides closed terminals and removes the Console group while selection moves to the right-clicked tab", async () => {
@@ -884,7 +916,7 @@ describe("tab context menus (R3, R4, A1, A3)", () => {
     expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
   });
 
-  it("R6: choosing a closed terminal in the sidebar tree reopens its tab without starting, restarting or stopping the shell", async () => {
+  it("R6: choosing a FAB terminal in the sidebar tree reopens its tab without starting, restarting or stopping the shell", async () => {
     h.states = [
       { terminalId: "t1", state: { kind: "running" } },
       { terminalId: "t2", state: { kind: "stopped" } },
@@ -895,7 +927,7 @@ describe("tab context menus (R3, R4, A1, A3)", () => {
     const host = await screen.findByTestId("host-t1");
     const instance = host.dataset.instance;
     await userEvent.click(screen.getByRole("button", { name: "Close api" }));
-    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /api/ })).toBeNull());
     expect(treeTerminal("api")).toBeInTheDocument();
     expect(treeDot("api")).toHaveAttribute("data-kind", "green");
     expect(host).toBe(screen.getByTestId("host-t1"));
@@ -904,7 +936,7 @@ describe("tab context menus (R3, R4, A1, A3)", () => {
 
     await userEvent.click(treeTerminal("api"));
 
-    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(tab(/api/)).toHaveAttribute("aria-selected", "true"));
     expect(treeDot("api")).toHaveAttribute("data-kind", "green");
     expect(host).toBe(screen.getByTestId("host-t1"));
     expect(host.dataset.instance).toBe(instance);
@@ -912,7 +944,20 @@ describe("tab context menus (R3, R4, A1, A3)", () => {
     expect(h.api.startTerminal).not.toHaveBeenCalled();
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(2));
+    const saves = h.api.saveWorkspaces.mock.calls.map((c) => c[0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>);
+    expect(saves[0][0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "fab"],
+      ["t2", undefined],
+    ]);
+    expect(saves[1][0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "tab"],
+      ["t2", undefined],
+    ]);
+    expect(screen.getByRole("tab", { name: /api/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("button", { name: /^Background terminals/ })).toBeNull();
   });
 
   it("A3: keyboard opens the focused tab's menu and closing returns focus to it", async () => {
@@ -938,7 +983,7 @@ describe("tab context menus (R3, R4, A1, A3)", () => {
 });
 
 describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
-  it("R5/R6: closing a terminal tab hides it without stopping, restarting, prompting or saving, keeps the host mounted and updates its tree dot while hidden", async () => {
+  it("R5/R6: closing a terminal tab moves it to the FAB without stopping, restarting or prompting, keeps the host mounted and updates its tree dot", async () => {
     h.states = [
       { terminalId: "t1", state: { kind: "running" } },
       { terminalId: "t2", state: { kind: "stopped" } },
@@ -951,12 +996,19 @@ describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Close api" }));
 
-    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /api/ })).toBeNull());
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
     expect(h.api.startTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    const savedPlaced = h.api.saveWorkspaces.mock.calls[0][0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>;
+    expect(savedPlaced[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "fab"],
+      ["t2", undefined],
+    ]);
     expect(host).toBe(screen.getByTestId("host-t1"));
     expect(host.dataset.instance).toBe(instance);
     expect(host).toHaveAttribute("data-visible", "false");
@@ -989,13 +1041,13 @@ describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
 
     h.api.startTerminal.mockClear();
     await userEvent.click(screen.getByRole("button", { name: "Close Console" }));
-    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull());
     expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
     expect(screen.getByText("No tabs open")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reopen Console" })).toBeInTheDocument();
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1);
     expect(treeDot("api")).toHaveAttribute("data-kind", "grey");
   });
 
@@ -1027,8 +1079,12 @@ describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
     await openTabMenu(tab(/run/));
     await userEvent.click(menuItem("Close all"));
 
+    await waitFor(() => {
+      for (const name of ["run", "start", "stop", "halt", "fail"]) {
+        expect(screen.queryByRole("tab", { name: new RegExp(name) })).toBeNull();
+      }
+    });
     for (const name of ["run", "start", "stop", "halt", "fail"]) {
-      expect(screen.queryByRole("tab", { name: new RegExp(name) })).toBeNull();
       expect(treeTerminal(name)).toBeInTheDocument();
     }
     expect(screen.getByText("No tabs open")).toBeInTheDocument();
@@ -1040,29 +1096,50 @@ describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
     expect(h.api.startTerminal).not.toHaveBeenCalled();
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    const savedAll = h.api.saveWorkspaces.mock.calls[0][0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>;
+    expect(savedAll[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "fab"],
+      ["t2", "fab"],
+      ["t3", "fab"],
+      ["t4", "fab"],
+      ["t5", "fab"],
+    ]);
   });
 
-  it("R6: reopening a closed stopped terminal shows it stopped in the tree and strip without starting it", async () => {
+  it("R6: reopening a FAB terminal from the sidebar tree shows it without starting it", async () => {
     render(<App />);
     await openWorkspace();
     await expandWorkspace();
     await userEvent.click(screen.getByRole("button", { name: "Close worker" }));
-    expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull());
     expect(treeDot("worker")).toHaveAttribute("data-kind", "grey");
     h.api.startTerminal.mockClear();
 
     await userEvent.click(treeTerminal("worker"));
 
-    expect(tab(/worker/)).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(tab(/worker/)).toHaveAttribute("aria-selected", "true"));
     expect(treeDot("worker")).toHaveAttribute("data-kind", "grey");
     expect(h.api.startTerminal).not.toHaveBeenCalled();
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(2));
+    const saves = h.api.saveWorkspaces.mock.calls.map((c) => c[0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>);
+    expect(saves[0][0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", undefined],
+      ["t2", "fab"],
+    ]);
+    expect(saves[1][0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", undefined],
+      ["t2", "tab"],
+    ]);
   });
 
-  it("R6: switching workspaces and back keeps closed terminal tabs and the removed Console tab for the session", async () => {
+  it("R6: switching workspaces and back keeps FAB placement saved and the removed Console tab for the session", async () => {
     h.view = baseView({
       apps: [
         { id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api"), T("t2", "worker")] },
@@ -1074,7 +1151,7 @@ describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Close Console" }));
     expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Close api" }));
-    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /api/ })).toBeNull());
 
     await userEvent.click(screen.getByTitle("E:\\o"));
     await screen.findByRole("button", { name: "Edit Other" });
@@ -1086,10 +1163,20 @@ describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
     expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
     expect(tab(/worker/)).toHaveAttribute("aria-selected", "true");
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    const savedSwitch = h.api.saveWorkspaces.mock.calls[0][0] as Array<{
+      id: string;
+      terminals: Array<{ id: string; placement?: string }>;
+    }>;
+    expect(savedSwitch.map((a) => a.id)).toEqual(["a1", "a2"]);
+    expect(savedSwitch[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "fab"],
+      ["t2", undefined],
+    ]);
+    expect(savedSwitch[1]).toEqual(h.view.config.apps[1]);
   });
 
-  it("R6: reopening a workspace skips closed terminal ids in openApp's calm-start fallback", async () => {
+  it("R6: reopening a workspace skips its FAB terminals in openApp's calm-start fallback", async () => {
     h.view = baseView({
       apps: [
         { id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api"), T("t2", "worker")] },
@@ -1101,8 +1188,8 @@ describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
     await expandWorkspace();
     await userEvent.click(screen.getByRole("button", { name: "Close api" }));
     await userEvent.click(screen.getByRole("button", { name: "Close worker" }));
-    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
-    expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /api/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull());
 
     await userEvent.click(screen.getByTitle("E:\\o"));
     await screen.findByRole("button", { name: "Edit Other" });
@@ -1119,7 +1206,20 @@ describe("terminal tab hiding and workspace tree reopen (R5, R6)", () => {
     expect(treeTerminal("api")).toBeInTheDocument();
     expect(treeTerminal("worker")).toBeInTheDocument();
     expect(h.api.startTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(2));
+    const saves = h.api.saveWorkspaces.mock.calls.map((c) => c[0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>);
+    expect(saves.map((s) => s[0].terminals.map((t) => [t.id, t.placement]))).toEqual([
+      [
+        ["t1", "fab"],
+        ["t2", undefined],
+      ],
+      [
+        ["t1", "fab"],
+        ["t2", "fab"],
+      ],
+    ]);
   });
 });
 
@@ -1192,7 +1292,7 @@ describe("No tabs open note and Reopen Console from the shared menu (R7, R8)", (
     h.api.restartTerminal.mockClear();
     await openTabMenu(tab(/Console/));
     await userEvent.click(menuItem("Close all"));
-    expect(screen.getByText("No tabs open")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("No tabs open")).toBeInTheDocument());
 
     await userEvent.click(screen.getByRole("button", { name: "Reopen Console" }));
 
@@ -1205,7 +1305,14 @@ describe("No tabs open note and Reopen Console from the shared menu (R7, R8)", (
     expect(h.api.startTerminal).not.toHaveBeenCalled();
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    const savedReopen = h.api.saveWorkspaces.mock.calls[0][0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>;
+    expect(savedReopen[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "fab"],
+      ["t2", "fab"],
+    ]);
   });
 
   it("R7: a zero-terminal workspace keeps This workspace has no terminals instead of No tabs open", async () => {
@@ -1408,6 +1515,207 @@ describe("No tabs open note and Reopen Console from the shared menu (R7, R8)", (
     expect(h.api.startTerminal).not.toHaveBeenCalled();
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
-    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(2));
+    const saves = h.api.saveWorkspaces.mock.calls.map((c) => c[0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>);
+    expect(saves.map((s) => s[0].terminals.map((t) => [t.id, t.placement]))).toEqual([
+      [
+        ["t1", "fab"],
+        ["t2", undefined],
+      ],
+      [
+        ["t1", "fab"],
+        ["t2", "fab"],
+      ],
+    ]);
+  });
+});
+
+describe("terminal tab X and Close menu actions move to background (R7, A3)", () => {
+  it("R7: X on a terminal tab sends it to the FAB in one save without stopping its shell, while Console and editor keep their own close behaviour", async () => {
+    h.view = baseView({
+      apps: [
+        {
+          id: "a1",
+          name: "Qonsol",
+          root: "E:\\q",
+          terminals: [T("t1", "api"), T("t2", "worker"), T("t3", "db")],
+        },
+      ],
+    });
+    h.ed.list.mockResolvedValue({ open: [entry("e1", "E:\\q\\a.txt", "a.txt")], bin: [] });
+    h.ed.load.mockImplementation(async () => doc("e1", "E:\\q\\a.txt", "a.txt"));
+    render(<App />);
+    await openWorkspace();
+    expect(await screen.findByRole("tab", { name: /a\.txt/ })).toBeInTheDocument();
+    const host = await screen.findByTestId("host-t1");
+    const instance = host.dataset.instance;
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+    for (const name of ["Close api", "Close worker", "Close db", "Close Console", "Close a.txt"]) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    }
+
+    await userEvent.click(screen.getByRole("button", { name: "Close api" }));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /api/ })).toBeNull());
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    const saved = h.api.saveWorkspaces.mock.calls[0][0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>;
+    expect(saved[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "fab"],
+      ["t2", undefined],
+      ["t3", undefined],
+    ]);
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(host).toBe(screen.getByTestId("host-t1"));
+    expect(host.dataset.instance).toBe(instance);
+    expect(host).toHaveAttribute("data-visible", "false");
+    const selected = screen
+      .getAllByRole("tab")
+      .filter((t) => t.getAttribute("aria-selected") === "true");
+    expect(selected).toHaveLength(1);
+    expect(selected[0]).not.toHaveTextContent("api");
+
+    // Console keeps its existing close meaning and does not write terminal placement.
+    expect(tab(/Console/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close Console" }));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull());
+    expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1);
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+
+    // Editor keeps its existing close meaning and does not write terminal placement.
+    await userEvent.click(screen.getByRole("button", { name: "Close a.txt" }));
+    await waitFor(() => expect(h.ed.close).toHaveBeenCalledWith("e1"));
+    expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1);
+  });
+
+  it("R7: a stopped or exited terminal closed with X stays in the FAB with its status and last output instead of being deleted", async () => {
+    h.states = [
+      { terminalId: "t1", state: { kind: "stopped" } },
+      { terminalId: "t2", state: { kind: "exited", code: 3 } },
+    ];
+    render(<App />);
+    await openWorkspace();
+    const host1 = await screen.findByTestId("host-t1");
+    const instance1 = host1.dataset.instance;
+
+    await userEvent.click(screen.getByRole("button", { name: "Close api" }));
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    const host2 = await screen.findByTestId("host-t2");
+    const instance2 = host2.dataset.instance;
+    await userEvent.click(screen.getByRole("button", { name: "Close worker" }));
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(2));
+    const saves = h.api.saveWorkspaces.mock.calls.map((c) => c[0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>);
+    expect(saves[1][0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "fab"],
+      ["t2", "fab"],
+    ]);
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.startTerminal).not.toHaveBeenCalledWith("a1", "t1");
+    expect(h.api.startTerminal).not.toHaveBeenCalledWith("a1", "t2");
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(host1).toBe(screen.getByTestId("host-t1"));
+    expect(host1.dataset.instance).toBe(instance1);
+    expect(host2).toBe(screen.getByTestId("host-t2"));
+    expect(host2.dataset.instance).toBe(instance2);
+
+    // Output/status updates while backgrounded keep the same mounted host and do not stop or
+    // restart its shell.
+    act(() => h.stateCb?.({ terminalId: "t1", state: { kind: "running" } }));
+    expect(host1).toBe(screen.getByTestId("host-t1"));
+    expect(host1).toHaveAttribute("data-visible", "false");
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Background terminals (2)" }));
+    const backgroundMenu = await screen.findByRole("menu", { name: "Background terminals" });
+    const item = (name: string) => within(backgroundMenu).getByRole("menuitem", { name });
+    expect(within(item("api — Working")).getByRole("img", { name: "Working" })).toBeInTheDocument();
+    expect(within(item("worker — Error")).getByRole("img", { name: "Error" })).toBeInTheDocument();
+  });
+
+  it("R7: Close to the right on a terminal tab moves only the targeted terminals to the FAB in one save and keeps the clicked terminal selected", async () => {
+    h.view = baseView({
+      apps: [
+        {
+          id: "a1",
+          name: "Qonsol",
+          root: "E:\\q",
+          terminals: [T("t1", "api"), T("t2", "worker"), T("t3", "db")],
+        },
+      ],
+    });
+    render(<App />);
+    await openWorkspace();
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+
+    await openTabMenu(tab(/api/));
+    await userEvent.click(menuItem("Close to the right"));
+
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /db/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    const saved = h.api.saveWorkspaces.mock.calls[0][0] as Array<{
+      terminals: Array<{ id: string; placement?: string }>;
+    }>;
+    expect(saved[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", undefined],
+      ["t2", "fab"],
+      ["t3", "fab"],
+    ]);
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+  });
+
+  it("R7: closing the selected terminal with X selects a remaining editor, and with no tabs left selects nothing and never the backgrounded terminal", async () => {
+    h.view = baseView({
+      apps: [{ id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api")] }],
+    });
+    h.ed.list.mockResolvedValue({ open: [entry("e1", "E:\\q\\a.txt", "a.txt")], bin: [] });
+    h.ed.load.mockImplementation(async () => doc("e1", "E:\\q\\a.txt", "a.txt"));
+    const first = render(<App />);
+    await openWorkspace();
+    expect(await screen.findByRole("tab", { name: /a\.txt/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close Console" }));
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+
+    await userEvent.click(screen.getByRole("button", { name: "Close api" }));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /api/ })).toBeNull());
+    await waitFor(() => expect(tab(/a\.txt/)).toHaveAttribute("aria-selected", "true"));
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    localStorage.clear();
+    h.view = baseView({
+      apps: [{ id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api")] }],
+    });
+    h.ed.list.mockResolvedValue({ open: [], bin: [] });
+    h.states = [];
+    h.api.saveWorkspaces.mockClear();
+    render(<App />);
+    await openWorkspace();
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Close Console" }));
+    await openTabMenu(tab("Browser"));
+    await userEvent.click(menuItem("Close"));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Browser" })).toBeNull());
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Close api" }));
+    await waitFor(() => expect(screen.queryByRole("tab")).toBeNull());
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("No tabs open")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { selected: true })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
   });
 });

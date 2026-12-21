@@ -163,6 +163,7 @@ beforeEach(() => {
   h.api.saveWorkspaces.mockImplementation(async () => undefined);
   h.api.getConfig.mockImplementation(async () => h.view);
   h.api.terminalStates.mockImplementation(async () => h.states);
+  h.api.gitInfo.mockImplementation(async () => null);
   localStorage.clear();
   document.documentElement.dataset.theme = "dark";
 });
@@ -408,7 +409,7 @@ describe("Move to FAB from the terminal tab menu and the FAB/footer menus (R1, R
     expect(within(fabMenu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "api",
     ]);
-    expect(within(fabMenu).getByRole("menuitem", { name: "api" })).toBeInTheDocument();
+    expect(within(fabMenu).getByRole("menuitem", { name: "api — Stopped" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(fabTrigger).toHaveFocus();
@@ -427,7 +428,7 @@ describe("Move to FAB from the terminal tab menu and the FAB/footer menus (R1, R
     // Restoring from the footer menu puts the same mounted terminal host back in the main area
     // with its running shell and output intact (R2), and both menus disappear again (A2).
     const restoreMenu = await openBackgroundMenu("Background (1) in this workspace");
-    await userEvent.click(within(restoreMenu).getByRole("menuitem", { name: "api" }));
+    await userEvent.click(within(restoreMenu).getByRole("menuitem", { name: "api — Stopped" }));
     await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(2));
     const restored = h.api.saveWorkspaces.mock.calls[1][0] as AppDef[];
     expect(restored[0].terminals.map((t) => [t.id, t.placement])).toEqual([
@@ -500,9 +501,11 @@ describe("Move to FAB from the terminal tab menu and the FAB/footer menus (R1, R
     expect(within(fabMenu).getByRole("group", { name: "Docs" })).toBeInTheDocument();
     expect(
       within(fabMenu).getAllByRole("menuitem").map((item) => item.getAttribute("aria-label")),
-    ).toEqual(["worker — Shop", "mkdocs — Docs"]);
+    ).toEqual(["worker — Shop — Stopped", "mkdocs — Docs — Stopped"]);
 
-    await userEvent.click(within(fabMenu).getByRole("menuitem", { name: "mkdocs — Docs" }));
+    await userEvent.click(
+      within(fabMenu).getByRole("menuitem", { name: "mkdocs — Docs — Stopped" }),
+    );
     await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
     const saved = h.api.saveWorkspaces.mock.calls[0][0] as AppDef[];
     expect(saved[0].terminals.map((t) => [t.id, t.placement])).toEqual([
@@ -602,5 +605,515 @@ describe("choosing a FAB terminal from the sidebar and zen taskbar restores it (
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
     expect(h.api.startTerminal).not.toHaveBeenCalled();
+  });
+});
+
+const savedApps = (call: number) => h.api.saveWorkspaces.mock.calls[call]?.[0] as AppDef[];
+
+describe("saved terminal placement across reloads (R6)", () => {
+  const twoTerminalView = () =>
+    view([
+      {
+        id: "a1",
+        name: "Qonsol",
+        root: "E:\\q",
+        terminals: [T("t1", "api", { command: "dotnet run" }), T("t2", "worker")],
+      },
+    ]);
+
+  it("R6: a terminal moved to the FAB stays in the FAB and both background menus after a reload even while stopped", async () => {
+    h.view = twoTerminalView();
+    const first = render(<App />);
+    await openWorkspace();
+    await userEvent.click(screen.getByRole("button", { name: "Edit Qonsol" }));
+    const pane = await screen.findByRole("complementary", { name: "Edit workspace" });
+    await userEvent.click(within(terminalRow(pane, 1)).getByRole("radio", { name: "Show in FAB" }));
+    await userEvent.click(within(pane).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    const saved = savedApps(0);
+    expect(saved[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "fab"],
+      ["t2", "tab"],
+    ]);
+    expect(saved[0].terminals[0]).toMatchObject({
+      id: "t1",
+      name: "api",
+      command: "dotnet run",
+      cwd: ".",
+      env: {},
+      placement: "fab",
+    });
+    expect(saved[0].terminals[1]).toMatchObject({ id: "t2", name: "worker", command: "" });
+    first.unmount();
+
+    h.view = view(saved);
+    h.states = [];
+    h.api.saveWorkspaces.mockClear();
+    render(<App />);
+    await screen.findByRole("button", { name: "Edit Qonsol" });
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    expect(screen.getByRole("tab", { name: /worker/ })).toHaveAttribute("aria-selected", "true");
+    const footer = screen.getByRole("contentinfo", { name: "Status" });
+    expect(
+      within(footer).getByRole("button", { name: "Background (1) in this workspace" }),
+    ).toBeInTheDocument();
+    const fabTrigger = screen.getByRole("button", { name: "Background terminals (1)" });
+    await userEvent.click(fabTrigger);
+    const fabMenu = await screen.findByRole("menu", { name: "Background terminals" });
+    expect(within(fabMenu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "api",
+    ]);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await userEvent.click(
+      within(footer).getByRole("button", { name: "Background (1) in this workspace" }),
+    );
+    const footerMenu = await screen.findByRole("menu", { name: "Background terminals" });
+    expect(within(footerMenu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "api",
+    ]);
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+  });
+
+  it("R6: a terminal returned from the FAB to the tab strip stays a tab after a reload", async () => {
+    h.view = view([
+      {
+        id: "a1",
+        name: "Qonsol",
+        root: "E:\\q",
+        terminals: [
+          T("t1", "api", { command: "dotnet run", placement: "fab" }),
+          T("t2", "worker"),
+        ],
+      },
+    ]);
+    const first = render(<App />);
+    await openWorkspace();
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    const footer = screen.getByRole("contentinfo", { name: "Status" });
+    await userEvent.click(
+      within(footer).getByRole("button", { name: "Background (1) in this workspace" }),
+    );
+    const menu = await screen.findByRole("menu", { name: "Background terminals" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "api — Stopped" }));
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    const saved = savedApps(0);
+    expect(saved[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "tab"],
+      ["t2", undefined],
+    ]);
+    expect(saved[0].terminals[0]).toMatchObject({
+      id: "t1",
+      name: "api",
+      command: "dotnet run",
+      placement: "tab",
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /api/ })).toHaveAttribute("aria-selected", "true"),
+    );
+    expect(await screen.findByTestId("host-t1")).toHaveAttribute("data-visible", "true");
+    first.unmount();
+
+    h.view = view(saved);
+    h.states = [];
+    h.api.saveWorkspaces.mockClear();
+    render(<App />);
+    await screen.findByRole("button", { name: "Edit Qonsol" });
+    expect(screen.getByRole("tab", { name: /api/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /worker/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Background terminals/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /in this workspace/ })).toBeNull();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+  });
+
+  it("R6: moving one terminal to the FAB and another back to the tab strip in the same session persists both choices", async () => {
+    h.view = view([
+      {
+        id: "a1",
+        name: "Qonsol",
+        root: "E:\\q",
+        terminals: [
+          T("t1", "api", { placement: "fab" }),
+          T("t2", "worker"),
+          T("t3", "db"),
+        ],
+      },
+    ]);
+    const first = render(<App />);
+    await openWorkspace();
+    const footer = screen.getByRole("contentinfo", { name: "Status" });
+    await userEvent.click(
+      within(footer).getByRole("button", { name: "Background (1) in this workspace" }),
+    );
+    let menu = await screen.findByRole("menu", { name: "Background terminals" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "api — Stopped" }));
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    expect(savedApps(0)[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "tab"],
+      ["t2", undefined],
+      ["t3", undefined],
+    ]);
+
+    await userEvent.click(screen.getByRole("tab", { name: /db/ }));
+    const tabMenu = await openTabMenu(screen.getByRole("tab", { name: /db/ }));
+    await userEvent.click(within(tabMenu).getByRole("menuitem", { name: "Move to FAB" }));
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(2));
+    const saved = savedApps(1);
+    expect(saved[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "tab"],
+      ["t2", undefined],
+      ["t3", "fab"],
+    ]);
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /db/ })).toBeNull());
+    first.unmount();
+
+    h.view = view(saved);
+    h.states = [];
+    h.api.saveWorkspaces.mockClear();
+    render(<App />);
+    await screen.findByRole("button", { name: "Edit Qonsol" });
+    expect(screen.getByRole("tab", { name: /api/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /worker/ })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /db/ })).toBeNull();
+    const footerAfter = screen.getByRole("contentinfo", { name: "Status" });
+    await userEvent.click(
+      within(footerAfter).getByRole("button", { name: "Background (1) in this workspace" }),
+    );
+    const menuAfter = await screen.findByRole("menu", { name: "Background terminals" });
+    expect(within(menuAfter).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "db",
+    ]);
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+  });
+
+  it("R6: an older workspace file without placement fields loads every terminal in the tab strip without saving or adding placeholders", async () => {
+    const legacy = view([
+      {
+        id: "a1",
+        name: "Qonsol",
+        root: "E:\\q",
+        terminals: [T("t1", "api", { command: "dotnet run" }), T("t2", "worker")],
+      },
+    ]);
+    h.view = legacy;
+    render(<App />);
+    await openWorkspace();
+
+    expect(screen.getByRole("tab", { name: /api/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /worker/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Background terminals/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /in this workspace/ })).toBeNull();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    expect(legacy.config.apps[0].terminals.every((t) => !("placement" in t))).toBe(true);
+    expect(Object.keys(legacy.config.apps[0].terminals[0]).sort()).toEqual([
+      "command",
+      "cwd",
+      "env",
+      "id",
+      "name",
+    ]);
+  });
+});
+
+describe("Close actions move targeted terminals to the FAB in one save (A2, R7)", () => {
+  const closeView = () =>
+    view([
+      {
+        id: "a1",
+        name: "Qonsol",
+        root: "E:\\q",
+        terminals: [
+          T("t1", "api", { command: "dotnet run", cwd: "src" }),
+          T("t2", "worker", { command: "npm run worker" }),
+          T("t3", "db", { command: "docker start db" }),
+        ],
+      },
+      {
+        id: "a2",
+        name: "Docs",
+        root: "E:\\b",
+        terminals: [T("t9", "mkdocs", { command: "mkdocs serve" })],
+      },
+    ]);
+
+  it("A2/R7: Close others on a terminal tab saves Show in FAB for every targeted terminal in one write and keeps their hosts and other fields", async () => {
+    h.view = closeView();
+    h.states = [
+      { terminalId: "t1", state: { kind: "running" } },
+      { terminalId: "t2", state: { kind: "running" } },
+      { terminalId: "t3", state: { kind: "running" } },
+    ];
+    render(<App />);
+    await openWorkspace();
+    await userEvent.click(screen.getByRole("tab", { name: /api/ }));
+    const host1 = await screen.findByTestId("host-t1");
+    const instance1 = host1.dataset.instance;
+    await userEvent.click(screen.getByRole("tab", { name: /worker/ }));
+    const host2 = await screen.findByTestId("host-t2");
+    const instance2 = host2.dataset.instance;
+    await userEvent.click(screen.getByRole("tab", { name: /db/ }));
+    const host3 = await screen.findByTestId("host-t3");
+    const instance3 = host3.dataset.instance;
+
+    const menu = await openTabMenu(screen.getByRole("tab", { name: /worker/ }));
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Close others" }));
+
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    const saved = savedApps(0);
+    expect(saved.map((a) => a.id)).toEqual(["a1", "a2"]);
+    expect(saved[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "fab"],
+      ["t2", undefined],
+      ["t3", "fab"],
+    ]);
+    expect(saved[0].terminals[0]).toEqual({
+      ...closeView().config.apps[0].terminals[0],
+      placement: "fab",
+    });
+    expect(saved[0].terminals[2]).toEqual({
+      ...closeView().config.apps[0].terminals[2],
+      placement: "fab",
+    });
+    expect(saved[0].terminals[1]).toEqual(closeView().config.apps[0].terminals[1]);
+    expect(saved[1]).toEqual(closeView().config.apps[1]);
+
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /api/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /db/ })).toBeNull());
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    expect(screen.getByRole("tab", { name: /worker/ })).toHaveAttribute("aria-selected", "true");
+    expect(host1).toBe(screen.getByTestId("host-t1"));
+    expect(host1.dataset.instance).toBe(instance1);
+    expect(host1).toHaveAttribute("data-visible", "false");
+    expect(host2).toBe(screen.getByTestId("host-t2"));
+    expect(host2.dataset.instance).toBe(instance2);
+    expect(host2).toHaveAttribute("data-visible", "true");
+    expect(host3).toBe(screen.getByTestId("host-t3"));
+    expect(host3.dataset.instance).toBe(instance3);
+    expect(host3).toHaveAttribute("data-visible", "false");
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Background terminals (2)" })).toBeInTheDocument();
+  });
+
+  it("A2: if the terminal Close placement save fails, placements stay unchanged and non-terminal Close still behaves as before", async () => {
+    h.view = closeView();
+    render(<App />);
+    await openWorkspace();
+    const host = await screen.findByTestId("host-t1");
+    const instance = host.dataset.instance;
+    h.api.saveWorkspaces.mockRejectedValueOnce(new Error("disk full"));
+
+    await userEvent.click(screen.getByRole("button", { name: "Close api" }));
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("disk full")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /api/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("host-t1")).toBe(host);
+    expect(host.dataset.instance).toBe(instance);
+    expect(host).toHaveAttribute("data-visible", "true");
+    expect(screen.queryByRole("button", { name: /^Background terminals/ })).toBeNull();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Close Console" }));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull());
+    expect(screen.getByRole("tab", { name: /api/ })).toHaveAttribute("aria-selected", "true");
+    expect(host).toHaveAttribute("data-visible", "true");
+    expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1);
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+  });
+});
+
+describe("footer background-terminal link and menu (R8)", () => {
+  it("R8: the footer link is scoped to the current workspace, sits beside existing footer controls, closes with Escape or outside click returning focus, and hides in zen", async () => {
+    h.view = view([
+      {
+        id: "a1",
+        name: "Shop",
+        root: "E:\\q",
+        terminals: [T("t1", "api"), T("t2", "worker")],
+      },
+      {
+        id: "a2",
+        name: "Docs",
+        root: "E:\\b",
+        terminals: [T("t3", "mkdocs", { placement: "fab" })],
+      },
+    ]);
+    h.api.gitInfo.mockImplementation(async () => ({
+      toplevel: "E:\\b",
+      branch: "main",
+      detached: false,
+      head: "abc1234",
+      dirty: false,
+      hasUpstream: true,
+      ahead: 0,
+      behind: 0,
+    }));
+    render(<App />);
+    await openWorkspace("Shop");
+    const footer = screen.getByRole("contentinfo", { name: "Status" });
+    expect(within(footer).getByRole("button", { name: "Toggle sidebar" })).toBeInTheDocument();
+    expect(within(footer).getByText("Tinkerdeck")).toBeInTheDocument();
+    expect(within(footer).getByTitle("Tinkerdeck version")).toBeInTheDocument();
+    expect(within(footer).queryByRole("button", { name: /in this workspace/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Background terminals (1)" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTitle("E:\\b"));
+    await screen.findByRole("button", { name: "Edit Docs" });
+    await waitFor(() =>
+      expect(within(screen.getByRole("contentinfo", { name: "Status" })).getByRole("button", { name: /main/ })).toBeInTheDocument(),
+    );
+    const docsFooter = screen.getByRole("contentinfo", { name: "Status" });
+    expect(within(docsFooter).getByRole("button", { name: "Toggle sidebar" })).toBeInTheDocument();
+    expect(within(docsFooter).getByText("Tinkerdeck")).toBeInTheDocument();
+    expect(within(docsFooter).getByTitle("Tinkerdeck version")).toBeInTheDocument();
+    const link = within(docsFooter).getByRole("button", {
+      name: "Background (1) in this workspace",
+    });
+    await userEvent.click(link);
+    const menu = await screen.findByRole("menu", { name: "Background terminals" });
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "mkdocs",
+    ]);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(link).toHaveFocus();
+
+    await userEvent.click(link);
+    await screen.findByRole("menu", { name: "Background terminals" });
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(link).toHaveFocus();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true, altKey: true });
+    expect(document.querySelector("footer")?.closest("[hidden]")).not.toBeNull();
+    expect(screen.queryByRole("contentinfo", { name: "Status" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Background (1) in this workspace" }),
+    ).toBeNull();
+  });
+
+  it("R8: choosing a background terminal in the footer menu restores its tab, selection and host, saves Show In Tab, and survives a reload", async () => {
+    h.view = view([
+      {
+        id: "a1",
+        name: "Qonsol",
+        root: "E:\\q",
+        terminals: [T("t1", "api"), T("t2", "worker", { command: "npm run worker" })],
+      },
+    ]);
+    const first = render(<App />);
+    await openWorkspace();
+    await userEvent.click(screen.getByRole("tab", { name: /worker/ }));
+    const host = await screen.findByTestId("host-t2");
+    const instance = host.dataset.instance;
+    expect(host).toHaveAttribute("data-visible", "true");
+
+    const moveMenu = await openTabMenu(screen.getByRole("tab", { name: /worker/ }));
+    await userEvent.click(within(moveMenu).getByRole("menuitem", { name: "Move to FAB" }));
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull());
+    expect(host).toBe(screen.getByTestId("host-t2"));
+    expect(host).toHaveAttribute("data-visible", "false");
+
+    const footer = screen.getByRole("contentinfo", { name: "Status" });
+    const link = within(footer).getByRole("button", {
+      name: "Background (1) in this workspace",
+    });
+    await userEvent.click(link);
+    const menu = await screen.findByRole("menu", { name: "Background terminals" });
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "worker",
+    ]);
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "worker — Stopped" }));
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(2));
+    const saved = savedApps(1);
+    expect(saved[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", undefined],
+      ["t2", "tab"],
+    ]);
+    expect(saved[0].terminals[1]).toMatchObject({
+      id: "t2",
+      name: "worker",
+      command: "npm run worker",
+      placement: "tab",
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /worker/ })).toHaveAttribute("aria-selected", "true"),
+    );
+    expect(host).toBe(screen.getByTestId("host-t2"));
+    expect(host.dataset.instance).toBe(instance);
+    expect(host).toHaveAttribute("data-visible", "true");
+    expect(within(footer).queryByRole("button", { name: /in this workspace/ })).toBeNull();
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    first.unmount();
+
+    h.view = view(saved);
+    h.states = [];
+    h.api.saveWorkspaces.mockClear();
+    render(<App />);
+    await screen.findByRole("button", { name: "Edit Qonsol" });
+    expect(screen.getByRole("tab", { name: /worker/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /in this workspace/ })).toBeNull();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+  });
+});
+
+describe("background terminal status icons in the window (R9, A1)", () => {
+  it("R9/A1: both background menus show the live status icon for each entry and never claim Requires user input without a pending prompt", async () => {
+    h.view = view([
+      {
+        id: "a1",
+        name: "Qonsol",
+        root: "E:\\q",
+        terminals: [
+          T("t1", "api"),
+          T("t3", "db", { placement: "fab" }),
+          T("t4", "cache", { placement: "fab" }),
+          T("t5", "queue", { placement: "fab" }),
+          T("t6", "unknown", { placement: "fab" }),
+        ],
+      },
+    ]);
+    h.states = [
+      { terminalId: "t3", state: { kind: "running" } },
+      { terminalId: "t4", state: { kind: "exited", code: 0 } },
+      { terminalId: "t5", state: { kind: "failedToStart", reason: "no shell" } },
+    ];
+    render(<App />);
+    await openWorkspace("Qonsol");
+    const footer = screen.getByRole("contentinfo", { name: "Status" });
+    const link = within(footer).getByRole("button", {
+      name: "Background (4) in this workspace",
+    });
+
+    for (const trigger of [link, screen.getByRole("button", { name: "Background terminals (4)" })]) {
+      await userEvent.click(trigger);
+      const menu = await screen.findByRole("menu", { name: "Background terminals" });
+      const icon = (name: string, label: string) =>
+        within(within(menu).getByRole("menuitem", { name })).getByRole("img", { name: label });
+      expect(icon("db — Working", "Working")).toHaveAttribute("data-status", "working");
+      expect(icon("cache — Finished", "Finished")).toHaveAttribute("data-status", "finished");
+      expect(icon("queue — Error", "Error")).toHaveAttribute("data-status", "error");
+      expect(icon("unknown — Stopped", "Stopped")).toHaveAttribute("data-status", "stopped");
+      expect(within(menu).queryByRole("img", { name: "Requires user input" })).toBeNull();
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+      expect(trigger).toHaveFocus();
+    }
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
   });
 });

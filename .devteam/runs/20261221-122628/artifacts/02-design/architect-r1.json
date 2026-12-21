@@ -1,0 +1,165 @@
+{
+  "summary": "Revision 2 completes the persisted Tab/FAB placement feature without adding a second state model. R6 is already satisfied by the existing saved `placement` field on TerminalDef (TypeScript and Rust serde with missing/unknown values loading as tab) and the existing saveWorkspaces path; the design keeps that unchanged and covers it with selection/persistence tests. R7 keeps the existing tab X and shared tab-menu Close items, but replaces the session-only hiddenTerminalIds/hideTerminalTab/showTerminalTab list with the saved placement: closeWorkspaceTabs partitions targets so every targeted terminal is moved to Show in FAB through useTerminalPlacement (new batched moveManyToFab built on the existing serialized queue and one saveWorkspaces call), while Console/editor/browser/git close behaviour stays exactly as today; the terminal preview host remains mounted because openedTerminalIds is unchanged; selection falls back to the first tab-placed terminal and never selects a FAB terminal. R8 reuses the already-built BackgroundTerminalMenu footer variant inside AppFooter's backgroundMenu slot (absent with zero background terminals, hidden in zen with the footer). R9 replaces the plain StatusDot in both background menus with a new pure backgroundStatus mapper plus BackgroundStatusIcon: distinct shapes and accessible text labels for Error, Working, Finished, Stopped and Requires user input, animated where possible with a reduced-motion static fallback; status comes only from existing process state plus a small session-only per-terminal pending-input set that stays empty until an opt-in prompt exists (Revision 3), with a guarded optional TerminalHost callback so Revision 3 can report prompts without changing menu code. Resource impact is bounded: status mapping is O(1) per rendered entry, the background catalog stays memoized, pending-input membership is O(1), no polling/timers/listeners/files/permissions/dependencies are added, and a multi-tab Close performs one workspace save.",
+  "impact": {
+    "touches": [
+      "src/App.tsx",
+      "src/state/useLauncher.ts",
+      "src/features/terminals/useTerminalPlacement.ts",
+      "src/features/terminals/placement.ts",
+      "src/features/terminals/TabStrip.tsx",
+      "src/features/terminals/BackgroundTerminalMenu.tsx",
+      "src/features/terminals/BackgroundTerminalMenu.module.css",
+      "src/features/terminals/TerminalHost.tsx",
+      "App, launcher and terminal tests that pin the old session-only hidden list and Close behaviour"
+    ],
+    "reuses": [
+      "src/state/model.ts TerminalPlacement, terminalPlacement, isUp, isFailed, stateLabel",
+      "src-tauri/src/model.rs TerminalDef placement serde and src-tauri/src/features/placement.rs normalization",
+      "src/api/tauri.ts api.saveWorkspaces through useLauncher.saveWorkspaces",
+      "src/features/terminals/useTerminalPlacement.ts existing serialized queue and PlacementSaveResult",
+      "src/features/terminals/placement.ts setTerminalPlacement, placementChanges, backgroundCatalog",
+      "src/features/terminals/BackgroundTerminalMenu.tsx existing FAB and footer variants, Radix menu keyboard/focus handling and CSS",
+      "src/features/apps/AppFooter.tsx existing backgroundMenu slot and zen hiding in App",
+      "src/features/terminals/TabCloseButton.tsx and existing tab-menu registry definitions",
+      "src/features/terminals/TerminalHost.tsx existing mounted-per-opened-terminal lifecycle and OSC parser registration point"
+    ],
+    "adds": [
+      "src/features/terminals/backgroundStatus.ts",
+      "src/features/terminals/backgroundStatus.test.ts",
+      "src/features/terminals/BackgroundStatusIcon.tsx",
+      "src/features/terminals/BackgroundStatusIcon.module.css",
+      "src/features/terminals/BackgroundStatusIcon.test.tsx",
+      "session-only pending-input marks in App and the optional TerminalHost callback that Revision 3 will feed"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App.*.test.tsx",
+    "src/state/model.ts",
+    "src/state/model.test.ts",
+    "src/state/useLauncher.ts",
+    "src/state/useLauncher*.test.tsx",
+    "src/features/terminals/placement.ts",
+    "src/features/terminals/placement.test.ts",
+    "src/features/terminals/useTerminalPlacement.ts",
+    "src/features/terminals/useTerminalPlacement.test.tsx",
+    "src/features/terminals/TabStrip.tsx",
+    "src/features/terminals/TabStrip.test.tsx",
+    "src/features/terminals/TabStrip.placement.test.tsx",
+    "src/features/terminals/BackgroundTerminalMenu.tsx",
+    "src/features/terminals/BackgroundTerminalMenu.module.css",
+    "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+    "src/features/terminals/backgroundStatus.ts",
+    "src/features/terminals/backgroundStatus.test.ts",
+    "src/features/terminals/BackgroundStatusIcon.tsx",
+    "src/features/terminals/BackgroundStatusIcon.module.css",
+    "src/features/terminals/BackgroundStatusIcon.test.tsx",
+    "src/features/terminals/TerminalHost.tsx"
+  ],
+  "components": [
+    {
+      "name": "PlacementPersistence",
+      "path": "src/state/model.ts",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "PlacementRules",
+      "path": "src/features/terminals/placement.ts",
+      "requirements": ["R6", "R7", "A2"]
+    },
+    {
+      "name": "PlacementController",
+      "path": "src/features/terminals/useTerminalPlacement.ts",
+      "requirements": ["R7", "A2"]
+    },
+    {
+      "name": "LauncherSelection",
+      "path": "src/state/useLauncher.ts",
+      "requirements": ["R6", "R7"]
+    },
+    {
+      "name": "TabStrip",
+      "path": "src/features/terminals/TabStrip.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "AppCloseAndBackgroundMenus",
+      "path": "src/App.tsx",
+      "requirements": ["R6", "R7", "R8", "R9", "A1"]
+    },
+    {
+      "name": "BackgroundTerminalMenu",
+      "path": "src/features/terminals/BackgroundTerminalMenu.tsx",
+      "requirements": ["R8", "R9", "A1"]
+    },
+    {
+      "name": "BackgroundMenuStyles",
+      "path": "src/features/terminals/BackgroundTerminalMenu.module.css",
+      "requirements": ["R8", "R9"]
+    },
+    {
+      "name": "BackgroundStatusRules",
+      "path": "src/features/terminals/backgroundStatus.ts",
+      "requirements": ["R9", "A1"]
+    },
+    {
+      "name": "BackgroundStatusIcon",
+      "path": "src/features/terminals/BackgroundStatusIcon.tsx",
+      "requirements": ["R9", "A1"]
+    },
+    {
+      "name": "BackgroundStatusIconStyles",
+      "path": "src/features/terminals/BackgroundStatusIcon.module.css",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "TerminalHostPromptBridge",
+      "path": "src/features/terminals/TerminalHost.tsx",
+      "requirements": ["R9", "A1"]
+    },
+    {
+      "name": "CloseCharacterization",
+      "path": "src/App.tabs.test.tsx",
+      "requirements": ["R7", "A3"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Track pending stdin prompts per terminal for the status icon",
+      "why": "So the FAB and footer can show Requires user input only when an opt-in prompt is actually waiting for a running terminal, and return to the process status when it is answered, dismissed or the terminal stops.",
+      "parent": "R9",
+      "kind": "enabling",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "A running terminal marked as having a pending prompt shows the Requires user input icon and accessible label in both the FAB and footer menus.",
+        "Clearing the pending mark, or the terminal stopping or exiting, returns the entry to its process status icon and label, never Requires user input.",
+        "The pending mark is session-only and never changes placement, focus or running state."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Save all targeted terminal placements from a Close action in one write",
+      "why": "So Close others, Close all and Close to the left/right move every targeted terminal to the FAB together with one consistent workspace save instead of several saves that could partially fail.",
+      "parent": "R7",
+      "kind": "enabling",
+      "touches": ["data", "tests"],
+      "acceptance": [
+        "A Close action targeting several terminals writes one workspace save containing Show in FAB for every targeted terminal and leaves every other terminal field and workspace unchanged.",
+        "If that save fails, no targeted terminal's saved placement changes and non-terminal close actions still behave as before."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Update characterization tests for placement-based close and selection",
+      "why": "So the existing selection and tab-close behaviour stays protected while the session-only hidden terminal list is removed and replaced by saved placement.",
+      "parent": "R7",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Characterization tests cover selection fallback skipping FAB terminals and closing terminal tabs through X and every Close menu action moving them to Show in FAB without stopping hosts.",
+        "All updated characterization tests pass before and after the production change."
+      ]
+    }
+  ]
+}

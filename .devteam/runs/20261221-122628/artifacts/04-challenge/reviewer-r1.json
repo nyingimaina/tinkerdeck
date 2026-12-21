@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R9",
+      "severity": "blocking",
+      "file": "src/features/terminals/BackgroundTerminalMenu.tsx",
+      "line": 152,
+      "evidence": "Each background-terminal menu item sets aria-label to only the terminal (and workspace) name (lines 152-156), while the status label lives only on the nested role=\"img\" icon (lines 162-166; src/features/terminals/BackgroundStatusIcon.tsx:115-120) and in the item's title tooltip (lines 157-159). Because aria-label on the menuitem supplies its accessible name, it overrides the descendant icon, so a screen reader focusing the entry announces just \"api — Shop\" with no status; the icon's shape is visual-only and its accessible text label is not part of the entry's announced name.",
+      "description": "The semantic status of each background-terminal entry is not exposed as part of the menu item's accessible name: arrowing through the FAB or footer menu announces the terminal name but not Error/Working/Finished/Stopped/Requires user input, so R9's accessible text label is effectively lost to assistive-technology users (status is then conveyed only by shape/colour or a hover tooltip). Include the mapped status label in the menuitem's aria-label (or render a visually hidden status text node inside the item)."
+    }
+  ],
+  "verifications": []
+}

@@ -178,6 +178,9 @@ export function App() {
   const [pendingCloseConsole, setPendingCloseConsole] = useState<{ appId: string; id: string; title: string } | null>(null);
   // Browser tabs closed by a tab close action for the session; absent means the tab is open (R5).
   const [browserClosedIds, setBrowserClosedIds] = useState<Record<string, boolean>>({});
+  // Terminals whose opt-in stdin prompt is pending, session only (R9, A1). Nothing marks a
+  // terminal until the prompt exists (Revision 3); the guarded TerminalHost bridge feeds it.
+  const [pendingInputIds, setPendingInputIds] = useState<ReadonlySet<string>>(() => new Set());
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
   // One session recency list per workspace across every tab kind, newest first (R6).
@@ -221,7 +224,6 @@ export function App() {
   const placement = useTerminalPlacement({
     apps,
     saveWorkspaces: L.saveWorkspaces,
-    showTerminalTab: L.showTerminalTab,
   });
   const app = apps?.find((a) => a.id === L.selectedAppId) ?? null;
   openChooserNow.current = () => {
@@ -284,6 +286,16 @@ export function App() {
       const next = touchRecency(list, tabId);
       if (list.length === next.length && list.every((id, i) => id === next[i])) return prev;
       return { ...prev, [workspaceId]: next };
+    });
+  }, []);
+  /** Session-only pending-input marker for the status icon; touches no shell or placement (A1). */
+  const notePendingInput = useCallback((terminalId: string, pending: boolean) => {
+    setPendingInputIds((prev) => {
+      if (prev.has(terminalId) === pending) return prev;
+      const next = new Set(prev);
+      if (pending) next.add(terminalId);
+      else next.delete(terminalId);
+      return next;
     });
   }, []);
 
@@ -510,6 +522,21 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [L.states, L.consoles]);
 
+  // A pending-input mark is session only and clears as soon as its terminal stops being running
+  // (R9, A1), so a later restart never shows a stale Requires user input icon.
+  useEffect(() => {
+    setPendingInputIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (L.stateOf(id).kind === "running") next.add(id);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [L.states, L.stateOf]);
+
   // Split the open editors by owner once per change: the workspace strips read byWorkspace and the
   // global view reads unowned, so an editor can only ever appear in one strip (R3, R4, A2).
   const ownership = useMemo(() => partitionTabs(editor.tabs, apps ?? []), [editor.tabs, apps]);
@@ -518,9 +545,8 @@ export function App() {
   const openByWorkspace = useMemo(() => {
     const map: Record<string, string[]> = {};
     for (const a of apps ?? []) {
-      const hidden = new Set(L.hiddenTerminalIds[a.id] ?? []);
       const ids = a.terminals
-        .filter((t) => !hidden.has(t.id) && terminalPlacement(t) === "tab")
+        .filter((t) => terminalPlacement(t) === "tab")
         .map((t) => t.id);
       if (!L.consoleRemoved[a.id]) ids.push(consoleId(a.id));
       for (const t of ownership.byWorkspace[a.id] ?? []) ids.push(t.id);
@@ -529,7 +555,7 @@ export function App() {
       map[a.id] = ids;
     }
     return map;
-  }, [apps, L.hiddenTerminalIds, L.consoleRemoved, ownership, browserClosedIds, gitTabs]);
+  }, [apps, L.consoleRemoved, ownership, browserClosedIds, gitTabs]);
   useEffect(() => {
     setTabRecency((prev) => pruneRecencies(prev, openByWorkspace));
   }, [openByWorkspace]);
@@ -603,10 +629,7 @@ export function App() {
     } else {
       clearEditorSelection(workspaceId);
       if (tabId === consoleId(workspaceId)) L.openConsoleTab(workspaceId);
-      else {
-        L.showTerminalTab(workspaceId, tabId);
-        L.selectTerminal(workspaceId, tabId);
-      }
+      else L.selectTerminal(workspaceId, tabId);
     }
   };
 
@@ -627,14 +650,13 @@ export function App() {
     baselineViewRef.current = resolvedView;
     if (resolvedView === "app" && workspace) {
       const ownedEditorIds = editorsOf(ownership, workspace.id).map((t) => t.id);
-      const hiddenForRestore = [
-        ...(L.hiddenTerminalIds[workspace.id] ?? []),
-        ...workspace.terminals.filter((t) => terminalPlacement(t) === "fab").map((t) => t.id),
-      ];
+      const fabIds = workspace.terminals
+        .filter((t) => terminalPlacement(t) === "fab")
+        .map((t) => t.id);
       const restoredTab = resolveWorkspaceTab(savedTabId, {
         workspaceId: workspace.id,
         terminalIds: workspace.terminals.map((t) => t.id),
-        hiddenTerminalIds: hiddenForRestore,
+        hiddenTerminalIds: fabIds,
         editorTabIds: ownedEditorIds,
       });
       if (restoredTab !== null) applyWorkspaceTabSelection(workspace.id, restoredTab, ownedEditorIds);
@@ -1070,11 +1092,9 @@ export function App() {
   const consoleAgg: TermState = appConsoles.some((c) => isUp(L.stateOf(c.id))) ? { kind: "running" } : { kind: "stopped" };
   const shellChoices = shells.map((s) => ({ id: s.id, name: s.name }));
 
-  const hiddenIdsForApp = app ? (L.hiddenTerminalIds[app.id] ?? []) : [];
-  const hiddenSetForApp = new Set(hiddenIdsForApp);
   const visibleTerminalIds = app
     ? app.terminals
-        .filter((t) => !hiddenSetForApp.has(t.id) && terminalPlacement(t) === "tab")
+        .filter((t) => terminalPlacement(t) === "tab")
         .map((t) => t.id)
     : [];
   const consoleOpen = !!app && !L.consoleRemoved[app.id];
@@ -1200,24 +1220,43 @@ export function App() {
   const closeWorkspaceTabs = (targets: readonly TabMenuTarget[]) => {
     if (!app) return;
     const workspaceId = app.id;
-    const closingIds = targets.map((t) => t.id);
+    const resolved = targets.map((target) => ({
+      id: target.id,
+      kind: target.kind || tabKindForId(target.id),
+    }));
+    const closingIds = resolved.map((target) => target.id);
+    const terminalIds = resolved
+      .filter((target) => target.kind === "terminal")
+      .map((target) => target.id);
     const selectedClosed = workspaceTabId !== null && closingIds.includes(workspaceTabId);
+    const selectedTerminal = workspaceTabId !== null && terminalIds.includes(workspaceTabId);
     const nextSelection = selectedClosed
       ? selectionAfterClose(closableTabOrder, workspaceTabId, closingIds)
       : undefined;
-    for (const target of targets) {
-      const kind = target.kind || tabKindForId(target.id);
-      if (kind === "terminal") L.hideTerminalTab(workspaceId, target.id);
-      else if (kind === "console") L.removeConsoleTab(workspaceId);
-      else if (kind === "editor") {
+    for (const target of resolved) {
+      if (target.kind === "terminal") continue;
+      if (target.kind === "console") L.removeConsoleTab(workspaceId);
+      else if (target.kind === "editor") {
         if (editorSelection[workspaceId] === target.id) clearEditorSelection(workspaceId);
         void editor.close(target.id);
-      }       else if (kind === "browser") {
+      } else if (target.kind === "browser") {
         browserSessions.clearBrowserTab(workspaceId);
         setBrowserClosedIds((m) => (m[workspaceId] ? m : { ...m, [workspaceId]: true }));
-      } else if (kind === "git") gitTabs.close(workspaceId);
+      } else if (target.kind === "git") gitTabs.close(workspaceId);
     }
-    if (nextSelection !== undefined && nextSelection !== workspaceTabId) selectWorkspaceTab(nextSelection, false);
+    const applySelection = () => {
+      if (nextSelection !== undefined && nextSelection !== workspaceTabId) {
+        selectWorkspaceTab(nextSelection, false);
+      }
+    };
+    if (terminalIds.length > 0) {
+      // Closing a terminal tab sends it to background/FAB with one workspace save (R7, A2); a
+      // selected terminal's replacement is chosen only after that save succeeds.
+      void placement.moveManyToFab(workspaceId, terminalIds, () => {
+        if (selectedTerminal) applySelection();
+      });
+    }
+    if (!selectedTerminal) applySelection();
   };
 
   const tabNameFor = (target: TabMenuTarget): string => {
@@ -1370,10 +1409,7 @@ export function App() {
       clearEditorSelection(id);
     }
     const target = list.find((a) => a.id === id);
-    const hidden = new Set(L.hiddenTerminalIds[id] ?? []);
-    const first = target?.terminals.find(
-      (t) => !hidden.has(t.id) && terminalPlacement(t) === "tab",
-    );
+    const first = target?.terminals.find((t) => terminalPlacement(t) === "tab");
     L.selectTerminal(id, first?.id ?? "");
     setView("app");
   };
@@ -1595,10 +1631,7 @@ export function App() {
   const hideConsole = () => {
     if (!app) return;
     const workspaceId = app.id;
-    const hidden = new Set(L.hiddenTerminalIds[workspaceId] ?? []);
-    const first = app.terminals.find(
-      (t) => !hidden.has(t.id) && terminalPlacement(t) === "tab",
-    );
+    const first = app.terminals.find((t) => terminalPlacement(t) === "tab");
     runSwitch({ tabId: first?.id ?? null }, () => {
       gitTabs.clear(workspaceId);
       browserSessions.clearBrowserTab(workspaceId);
@@ -1616,10 +1649,7 @@ export function App() {
     }
     if (app) {
       const workspaceId = app.id;
-      const hidden = new Set(L.hiddenTerminalIds[workspaceId] ?? []);
-      const first = app.terminals.find(
-        (t) => !hidden.has(t.id) && terminalPlacement(t) === "tab",
-      );
+      const first = app.terminals.find((t) => terminalPlacement(t) === "tab");
       if (onConsole) {
         runSwitch({ tabId: first?.id ?? null }, () => {
           gitTabs.close(workspaceId);
@@ -1901,7 +1931,6 @@ export function App() {
                     activeTabId={workspaceTabId}
                     browserTabId={browserTabOpen ? browserTabId(app.id) : undefined}
                     gitTabId={gitTabOpen ? gitTabs.tabId(app.id) : undefined}
-                    hiddenTerminalIds={hiddenIdsForApp}
                     order={workspaceOrder}
                     onNewTab={() => setChooserOpen(true)}
                     onCloseEditor={(id) => {
@@ -1970,6 +1999,7 @@ export function App() {
                             onRestart={() => L.actions.restart(a.id, t.id)}
                             onFirstOutput={() => noteFirstOutput(t.id)}
                             onStatusBannerShown={() => noteBannerShown(t.id)}
+                            onPendingInputChange={(pending) => notePendingInput(t.id, pending)}
                           />
                         )),
                       ...(L.consoles[a.id] ?? []).map((c) => (
@@ -2077,6 +2107,7 @@ export function App() {
         <BackgroundTerminalMenu
           apps={apps}
           stateOf={L.stateOf}
+          pendingInputIds={pendingInputIds}
           onRestore={restoreBackgroundTerminal}
         />
         <AppFooter
@@ -2091,6 +2122,7 @@ export function App() {
                 apps={apps}
                 workspaceId={workingApp.id}
                 stateOf={L.stateOf}
+                pendingInputIds={pendingInputIds}
                 onRestore={restoreBackgroundTerminal}
                 variant="footer"
               />

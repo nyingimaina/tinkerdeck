@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src/App.tabs.test.tsx",
+      "line": 1642,
+      "evidence": "The R7 tests exercise Close (App.revision2.characterization.test.tsx:164), Close others (App.placement.test.tsx:839), Close all (App.tabs.test.tsx:1079) and Close to the right (App.tabs.test.tsx:1642) on a terminal tab, while Close to the left is only exercised from editor/browser tabs (App.tabs.test.tsx:839,857). All five share closeWorkspaceTabs so the behaviour is pinned indirectly, but no test invokes Close to the left from a terminal tab's own menu.",
+      "description": "Close to the left on a terminal tab is proven only indirectly through the shared close path; adding one direct terminal-tab assertion would make the R7 action list explicit."
+    },
+    {
+      "cites": "R9",
+      "severity": "advisory",
+      "file": "src/App.tsx",
+      "line": 2002,
+      "evidence": "BackgroundTerminalMenu.test.tsx:476-555 and BackgroundStatusIcon.test.tsx:45-77 pass pendingInputIds directly to the component, so the App plumbing that feeds it (TerminalHost onPendingInputChange at App.tsx:2002 -> notePendingInput at App.tsx:292 -> pendingInputIds prop at App.tsx:2110,2125) is not covered by any App-level test. No prompt can become pending in this revision, so the component-level proof is proportionate; an App-level test with a mocked TerminalHost calling onPendingInputChange(true) would pin the wiring before Revision 3 feeds it.",
+      "description": "The Requires user input icon is proven at the menu/icon boundary but the App-to-menu pending-input plumbing is untested."
+    }
+  ],
+  "verifications": []
+}

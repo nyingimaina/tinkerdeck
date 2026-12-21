@@ -1,0 +1,79 @@
+{
+  "reply": "That is clear and it fits the code well. TerminalDef (src/state/model.ts:12-31, src-tauri/src/model.rs:11-37) is the saved per-terminal record, so a new field such as placement: \"tab\" | \"fab\" (absent = tab for old configs) lives on it and saves with the workspace list. EditPane already renders per-terminal controls and builds each row in draft() (src/features/apps/EditPane.tsx:142-153, 392-401), so a Tab/FAB selector goes there, and the tab right-click menu is a registry in src/features/terminals/tabMenu.ts:128-151, so a \"Move to FAB\" item is additive. One thing to be aware of: the existing Close on a terminal tab only sets session-only hiddenTerminalIds (src/App.tsx:1116, src/state/useLauncher.ts:213-219), so there would be two ways a terminal is out of the strip unless Close is unified with the new placement; also Console shells are not TerminalDefs (src/state/console.ts:1-17) and cannot carry a saved placement. Before building, one thing changes the whole shape: when you click a terminal in the FAB, where is it shown?",
+  "notes": [
+    {
+      "id": "N5",
+      "kind": "observation",
+      "text": "Terminals are saved records (TerminalDef) in both TS and Rust; a persisted Tab/FAB placement would be a new field there, defaulting to Tab for older configs, and EditPane already maps/saves per-terminal fields.",
+      "evidence": [
+        "src/state/model.ts:12-31 (TerminalDef)",
+        "src-tauri/src/model.rs:11-37 (serde struct, executable defaults to yes)",
+        "src/features/apps/EditPane.tsx:142-153 (draft maps each row)",
+        "src/features/apps/EditPane.tsx:392-401 (existing per-terminal checkbox)",
+        "src/App.tsx:1312-1317 and src/state/useLauncher.ts:256-273 (saving workspaces via api.saveWorkspaces)"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N6",
+      "kind": "observation",
+      "text": "The tab strip right-click menu is a shared registry with per-kind terminal items, so a Move to FAB item is additive; saving its effect needs the same saveWorkspaces call the chooser terminal uses.",
+      "evidence": [
+        "src/features/terminals/tabMenu.ts:128-151 (TERMINAL_ITEMS: Start, Stop, Restart)",
+        "src/App.tsx:1156-1164 (menuContext actions wired to App)",
+        "src/App.tsx:1312-1317 (createChooserTerminal calls L.saveWorkspaces)"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N7",
+      "kind": "observation",
+      "text": "Interactive Console shells are separate session-only instances, not TerminalDefs, so they cannot carry a persisted Tab/FAB placement.",
+      "evidence": [
+        "src/state/console.ts:1-17 (console ids, 'unsaved interactive shells per workspace')",
+        "src/App.tsx:1870-1879 (consoles rendered from L.consoles, not a.terminals)"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N8",
+      "kind": "hypothesis",
+      "text": "Persisted placement will coexist with the session-only hiddenTerminalIds used by the tab Close button, leaving two different 'not in strip' states that can disagree; refreshing the relationship is likely needed (Close becomes Move to FAB, or stays a separate temporary hide).",
+      "evidence": [
+        "src/App.tsx:1116 (terminal close calls hideTerminalTab)",
+        "src/state/useLauncher.ts:54-61, 91, 213-233 (hidden list is session state)",
+        "src/features/terminals/TabStrip.tsx:81-94 (strip filters hidden ids)"
+      ],
+      "status": "open"
+    }
+  ],
+  "needs": [
+    "Should the FAB list collapsed terminals only from the workspace on screen, or from all workspaces (the zen taskbar groups all workspaces and switches to them, src/features/zen/ZenTaskbar.tsx:8-16)?"
+  ],
+  "issue": "Give each saved terminal a persisted Tab-or-FAB placement (set in terminal config and via a tab right-click 'Move to FAB'), so a floating action button can list FAB terminals as shortcuts instead of them holding tab-strip space.",
+  "ready": true,
+  "missing": [
+    "Where a FAB terminal is displayed when clicked (main area without a tab, or pulled back into the tab strip).",
+    "FAB scope: current workspace only or all workspaces.",
+    "Whether the terminal tab's existing Close button is replaced by Move to FAB or stays as a separate session-only hide."
+  ],
+  "choice": {
+    "text": "When you click a collapsed terminal in the FAB, where should its terminal appear?",
+    "why": "It decides whether the tab strip shows it again and whether selecting another tab sends it back to the FAB.",
+    "options": [
+      {
+        "label": "In the main area, no tab",
+        "consequence": "It stays a FAB item; the FAB marks it selected and the tab strip is never touched (recommended: matches 'lives on Tab or FAB permanently').",
+        "recommended": true
+      },
+      {
+        "label": "As a normal tab until closed",
+        "consequence": "Selecting it pulls it into the tab strip; it stays there until you close it or move it back to the FAB."
+      },
+      {
+        "label": "As a temporary tab that returns to FAB",
+        "consequence": "It appears in the tab strip while selected and drops back to the FAB when you select another tab."
+      }
+    ]
+  }
+}

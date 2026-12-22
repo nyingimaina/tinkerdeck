@@ -1,6 +1,6 @@
 // @ts-expect-error -- Node's fs is available to the test runner; the window build ships no Node types.
 import { readFileSync } from "node:fs";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { AppDef, TermState } from "../../state/model";
@@ -39,17 +39,19 @@ const states: Record<string, TermState> = {
 const stateOf = (id: string): TermState => states[id] ?? { kind: "stopped" };
 
 const renderFab = (over: Partial<React.ComponentProps<typeof BackgroundTerminalMenu>> = {}) => {
+  const onStart = vi.fn();
   const onRestore = vi.fn();
   const result = render(
     <BackgroundTerminalMenu
       apps={apps()}
       stateOf={stateOf}
+      onStart={onStart}
       onRestore={onRestore}
       variant="fab"
       {...over}
     />,
   );
-  return { ...result, onRestore };
+  return { ...result, onStart, onRestore };
 };
 
 const openMenu = async (button: HTMLElement) => {
@@ -87,7 +89,13 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
   it("A2/R1: both menus are absent when their scope has no FAB terminals, and a non-FAB workspace has no footer menu", () => {
     const none = [{ ...apps()[0], terminals: [T("t2", "web", "tab")] }];
     const { rerender } = render(
-      <BackgroundTerminalMenu apps={none} stateOf={stateOf} onRestore={vi.fn()} variant="fab" />,
+      <BackgroundTerminalMenu
+        apps={none}
+        stateOf={stateOf}
+        onStart={vi.fn()}
+        onRestore={vi.fn()}
+        variant="fab"
+      />,
     );
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("menu")).toBeNull();
@@ -98,6 +106,7 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
         apps={onlyDocs}
         workspaceId="a1"
         stateOf={stateOf}
+        onStart={vi.fn()}
         onRestore={vi.fn()}
         variant="footer"
       />,
@@ -105,14 +114,22 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("R1/R2/A2: choosing a menu entry restores that terminal through the shared handler and adds no duplicates", async () => {
-    const { onRestore, rerender } = renderFab();
+  it("R1/R2/A2: clicking a row starts it, its submenu Move to tab restores it through the shared handler, and no duplicate remains", async () => {
+    const { onStart, onRestore, rerender } = renderFab();
     let menu = await openMenu(screen.getByRole("button", { name: "Background terminals (2)" }));
     expect(within(menu).getAllByRole("menuitem")).toHaveLength(2);
 
+    // Clicking the FAB row starts the terminal and leaves placement untouched; it never restores.
     await userEvent.click(within(menu).getByRole("menuitem", { name: "api — Shop — Working" }));
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onStart).toHaveBeenCalledWith("a1", "t1");
+    expect(onRestore).not.toHaveBeenCalled();
+
+    // The row's submenu holds the separate Move to tab action, which restores through onRestore.
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Move to tab" }));
     expect(onRestore).toHaveBeenCalledTimes(1);
     expect(onRestore).toHaveBeenCalledWith("a1", "t1");
+    expect(onStart).toHaveBeenCalledTimes(1);
 
     // After the restore save updates saved placements, that entry leaves both menus and the
     // remaining FAB terminals stay listed once (A2).
@@ -124,7 +141,13 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
       apps()[1],
     ];
     rerender(
-      <BackgroundTerminalMenu apps={updated} stateOf={stateOf} onRestore={onRestore} variant="fab" />,
+      <BackgroundTerminalMenu
+        apps={updated}
+        stateOf={stateOf}
+        onStart={onStart}
+        onRestore={onRestore}
+        variant="fab"
+      />,
     );
     const fabButton = screen.getByRole("button", { name: "Background terminals (1)" });
     menu = await openMenu(fabButton);
@@ -140,6 +163,7 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
         apps={[updated[1]]}
         workspaceId="a1"
         stateOf={stateOf}
+        onStart={onStart}
         onRestore={onRestore}
         variant="footer"
       />,
@@ -147,12 +171,18 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("R2/R5: picking a footer entry restores that current-workspace terminal", async () => {
-    const { onRestore } = renderFab({ variant: "footer", workspaceId: "a1" });
+  it("R2/R3/R5: clicking a footer entry starts it, and its submenu Move to tab restores it", async () => {
+    const { onStart, onRestore } = renderFab({ variant: "footer", workspaceId: "a1" });
     const menu = await openMenu(screen.getByRole("button", { name: "Background (1) in this workspace" }));
     await userEvent.click(within(menu).getByRole("menuitem", { name: "api — Working" }));
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onStart).toHaveBeenCalledWith("a1", "t1");
+    expect(onRestore).not.toHaveBeenCalled();
+
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Move to tab" }));
     expect(onRestore).toHaveBeenCalledTimes(1);
     expect(onRestore).toHaveBeenCalledWith("a1", "t1");
+    expect(onStart).toHaveBeenCalledTimes(1);
   });
 
   it("R1/R2/A2: a still-writing terminal stays listed, and restoring one leaves the others in both menus", async () => {
@@ -164,6 +194,7 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
         terminals: [T("t1", "api", "fab"), T("t5", "cache", "fab"), T("t2", "web", "tab")],
       },
     ];
+    const onStart = vi.fn();
     const onRestore = vi.fn();
     const runningState = () => ({ kind: "running" }) as TermState;
     const { rerender } = render(
@@ -171,6 +202,7 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
         apps={twoFab}
         workspaceId="a1"
         stateOf={runningState}
+        onStart={onStart}
         onRestore={onRestore}
         variant="footer"
       />,
@@ -189,6 +221,7 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
         apps={twoFab}
         workspaceId="a1"
         stateOf={runningState}
+        onStart={onStart}
         onRestore={onRestore}
         variant="footer"
       />,
@@ -213,6 +246,7 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
         apps={oneFab}
         workspaceId="a1"
         stateOf={runningState}
+        onStart={onStart}
         onRestore={onRestore}
         variant="footer"
       />,
@@ -226,6 +260,7 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
       <BackgroundTerminalMenu
         apps={oneFab}
         stateOf={runningState}
+        onStart={onStart}
         onRestore={onRestore}
         variant="fab"
       />,
@@ -235,14 +270,134 @@ describe("BackgroundTerminalMenu: one catalog for the FAB and footer menus (R1, 
   });
 
   it("R9/A1: entries show a semantic status icon for each terminal, including stopped or never-started ones", async () => {
-    const { onRestore } = renderFab();
+    const { onStart, onRestore } = renderFab();
     const menu = await openMenu(screen.getByRole("button", { name: "Background terminals (2)" }));
     const apiItem = within(menu).getByRole("menuitem", { name: "api — Shop — Working" });
     const docsItem = within(menu).getByRole("menuitem", { name: "mkdocs — Docs — Stopped" });
     expect(within(apiItem).getByRole("img", { name: "Working" })).toBeInTheDocument();
     expect(within(docsItem).getByRole("img", { name: "Stopped" })).toBeInTheDocument();
     // Listing a stopped FAB terminal never starts or restores it by itself.
+    expect(onStart).not.toHaveBeenCalled();
     expect(onRestore).not.toHaveBeenCalled();
+  });
+
+  it("R1/R3: clicking a row whose terminal is already starting or running starts it without restoring or changing placement", async () => {
+    const fixture = apps();
+    const onStart = vi.fn();
+    const onRestore = vi.fn();
+    render(
+      <BackgroundTerminalMenu
+        apps={fixture}
+        stateOf={(id) =>
+          id === "t1" ? ({ kind: "running" } as TermState) : ({ kind: "starting" } as TermState)
+        }
+        onStart={onStart}
+        onRestore={onRestore}
+        variant="footer"
+        workspaceId="a1"
+      />,
+    );
+    const menu = await openMenu(
+      screen.getByRole("button", { name: "Background (1) in this workspace" }),
+    );
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "api — Working" }));
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onStart).toHaveBeenCalledWith("a1", "t1");
+    expect(onRestore).not.toHaveBeenCalled();
+    expect(fixture[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "fab"],
+      ["t2", "tab"],
+    ]);
+  });
+
+  it("R2: every row in both variants opens a submenu with Move to tab, and moving one app leaves the others listed once", async () => {
+    const fixture: AppDef[] = [
+      {
+        id: "a1",
+        name: "Shop",
+        root: "E:\\shop",
+        terminals: [T("t1", "api", "fab"), T("t5", "cache", "fab")],
+      },
+    ];
+    const stopped = (): TermState => ({ kind: "stopped" });
+
+    for (const variant of ["fab", "footer"] as const) {
+      const onStart = vi.fn();
+      const onRestore = vi.fn();
+      const { unmount } = render(
+        <BackgroundTerminalMenu
+          apps={fixture}
+          {...(variant === "footer" ? { workspaceId: "a1" } : {})}
+          stateOf={stopped}
+          onStart={onStart}
+          onRestore={onRestore}
+          variant={variant}
+        />,
+      );
+      const triggerName =
+        variant === "fab"
+          ? "Background terminals (2)"
+          : "Background (2) in this workspace";
+      for (const rowName of ["api — Stopped", "cache — Stopped"]) {
+        const menu = await openMenu(screen.getByRole("button", { name: triggerName }));
+        await userEvent.click(within(menu).getByRole("menuitem", { name: rowName }));
+        expect(await screen.findByRole("menuitem", { name: "Move to tab" })).toBeInTheDocument();
+        await userEvent.keyboard("{Escape}");
+        await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+      }
+
+      const menu = await openMenu(screen.getByRole("button", { name: triggerName }));
+      expect(
+        within(menu)
+          .getAllByRole("menuitem")
+          .map((item) => item.getAttribute("aria-label")),
+      ).toEqual(["api — Stopped", "cache — Stopped"]);
+      await userEvent.click(within(menu).getByRole("menuitem", { name: "api — Stopped" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Move to tab" }));
+      expect(onRestore).toHaveBeenCalledTimes(1);
+      expect(onRestore).toHaveBeenCalledWith("a1", "t1");
+      unmount();
+    }
+  });
+
+  it("R1/R3: pressing Enter or Space on a row starts it in both variants without opening the submenu", async () => {
+    for (const variant of ["fab", "footer"] as const) {
+      const onStart = vi.fn();
+      const onRestore = vi.fn();
+      const { unmount } = render(
+        <BackgroundTerminalMenu
+          apps={apps()}
+          {...(variant === "footer" ? { workspaceId: "a1" } : {})}
+          stateOf={stateOf}
+          onStart={onStart}
+          onRestore={onRestore}
+          variant={variant}
+        />,
+      );
+      const triggerName =
+        variant === "fab"
+          ? "Background terminals (2)"
+          : "Background (1) in this workspace";
+      const menu = await openMenu(screen.getByRole("button", { name: triggerName }));
+      const rowName = variant === "fab" ? "api — Shop — Working" : "api — Working";
+      const row = within(menu).getByRole("menuitem", { name: rowName });
+      await act(async () => {
+        row.focus();
+      });
+
+      await userEvent.keyboard("{Enter}");
+      expect(onStart).toHaveBeenCalledTimes(1);
+      expect(onStart).toHaveBeenCalledWith("a1", "t1");
+      expect(onRestore).not.toHaveBeenCalled();
+      expect(screen.queryByRole("menuitem", { name: "Move to tab" })).toBeNull();
+
+      await userEvent.keyboard(" ");
+      expect(onStart).toHaveBeenCalledTimes(2);
+      expect(onStart).toHaveBeenLastCalledWith("a1", "t1");
+      expect(onRestore).not.toHaveBeenCalled();
+      expect(screen.queryByRole("menuitem", { name: "Move to tab" })).toBeNull();
+      unmount();
+    }
   });
 
   it("R3: a long terminal name keeps its full accessible name and title while the row truncates in CSS", async () => {
@@ -283,7 +438,13 @@ describe("BackgroundTerminalMenu: keyboard, focus and styling (R3)", () => {
     const { rerender } = renderFab();
     expect(input).toHaveFocus();
     rerender(
-      <BackgroundTerminalMenu apps={apps()} stateOf={stateOf} onRestore={vi.fn()} variant="fab" />,
+      <BackgroundTerminalMenu
+        apps={apps()}
+        stateOf={stateOf}
+        onStart={vi.fn()}
+        onRestore={vi.fn()}
+        variant="fab"
+      />,
     );
     expect(input).toHaveFocus();
     input.remove();
@@ -338,6 +499,7 @@ describe("BackgroundTerminalMenu: keyboard, focus and styling (R3)", () => {
 
 describe("BackgroundTerminalMenu: footer link status updates and scope (R8)", () => {
   it("R8: a state change while the menu is open updates the entry without closing it, restoring, stopping or altering placement", async () => {
+    const onStart = vi.fn();
     const onRestore = vi.fn();
     const fixture = apps();
     const stopped = () => ({ kind: "stopped" }) as TermState;
@@ -348,6 +510,7 @@ describe("BackgroundTerminalMenu: footer link status updates and scope (R8)", ()
         apps={fixture}
         workspaceId="a1"
         stateOf={stopped}
+        onStart={onStart}
         onRestore={onRestore}
         variant="footer"
       />,
@@ -361,6 +524,7 @@ describe("BackgroundTerminalMenu: footer link status updates and scope (R8)", ()
         apps={fixture}
         workspaceId="a1"
         stateOf={running}
+        onStart={onStart}
         onRestore={onRestore}
         variant="footer"
       />,
@@ -389,6 +553,7 @@ describe("BackgroundTerminalMenu: footer link status updates and scope (R8)", ()
         apps={noFab}
         workspaceId="a1"
         stateOf={stateOf}
+        onStart={vi.fn()}
         onRestore={vi.fn()}
         variant="footer"
       />,
@@ -414,6 +579,7 @@ describe("BackgroundTerminalMenu: semantic status icons in both menus (R9, A1)",
         ],
       },
     ];
+    const onStart = vi.fn();
     const onRestore = vi.fn();
     const initial = (id: string): TermState => {
       if (id === "t1") return { kind: "failedToStart", reason: "no shell" };
@@ -425,6 +591,7 @@ describe("BackgroundTerminalMenu: semantic status icons in both menus (R9, A1)",
       <BackgroundTerminalMenu
         apps={fixture}
         stateOf={initial}
+        onStart={onStart}
         onRestore={onRestore}
         variant="fab"
       />,
@@ -457,7 +624,13 @@ describe("BackgroundTerminalMenu: semantic status icons in both menus (R9, A1)",
       return { kind: "running" };
     };
     rerender(
-      <BackgroundTerminalMenu apps={fixture} stateOf={next} onRestore={onRestore} variant="fab" />,
+      <BackgroundTerminalMenu
+        apps={fixture}
+        stateOf={next}
+        onStart={onStart}
+        onRestore={onRestore}
+        variant="fab"
+      />,
     );
     expect(screen.getByRole("menu", { name: "Background terminals" })).toBeInTheDocument();
     expect(within(item("api — Stopped")).getByRole("img", { name: "Stopped" })).toBeInTheDocument();
@@ -475,6 +648,7 @@ describe("BackgroundTerminalMenu: semantic status icons in both menus (R9, A1)",
 
   it("R9/A1: a pending prompt mark shows Requires user input only while that terminal is running and clears back to its process status", async () => {
     const fixture = apps();
+    const onStart = vi.fn();
     const onRestore = vi.fn();
     const running = (id: string): TermState =>
       id === "t1" ? { kind: "running" } : { kind: "stopped" };
@@ -484,6 +658,7 @@ describe("BackgroundTerminalMenu: semantic status icons in both menus (R9, A1)",
         workspaceId="a1"
         stateOf={running}
         pendingInputIds={new Set(["t1"])}
+        onStart={onStart}
         onRestore={onRestore}
         variant="footer"
       />,
@@ -507,6 +682,7 @@ describe("BackgroundTerminalMenu: semantic status icons in both menus (R9, A1)",
         workspaceId="a1"
         stateOf={running}
         pendingInputIds={new Set()}
+        onStart={onStart}
         onRestore={onRestore}
         variant="footer"
       />,
@@ -521,6 +697,7 @@ describe("BackgroundTerminalMenu: semantic status icons in both menus (R9, A1)",
         workspaceId="a1"
         stateOf={() => ({ kind: "stopped" })}
         pendingInputIds={new Set(["t1"])}
+        onStart={onStart}
         onRestore={onRestore}
         variant="footer"
       />,
@@ -536,12 +713,14 @@ describe("BackgroundTerminalMenu: semantic status icons in both menus (R9, A1)",
 
   it("R9/A1: the FAB menu also shows Requires user input for a running terminal with a pending prompt", async () => {
     const fixture = apps();
+    const onStart = vi.fn();
     const onRestore = vi.fn();
     render(
       <BackgroundTerminalMenu
         apps={fixture}
         stateOf={(id) => (id === "t1" ? { kind: "running" } : { kind: "stopped" })}
         pendingInputIds={new Set(["t1"])}
+        onStart={onStart}
         onRestore={onRestore}
         variant="fab"
       />,
@@ -563,6 +742,7 @@ describe("BackgroundTerminalMenu: semantic status icons in both menus (R9, A1)",
       <BackgroundTerminalMenu
         apps={fixture}
         stateOf={unknown}
+        onStart={vi.fn()}
         onRestore={vi.fn()}
         variant="fab"
       />,
@@ -588,7 +768,13 @@ describe("BackgroundTerminalMenu: scale, status updates and privacy (R16, R17)",
   it("R17: the FAB and footer menus list 100 background terminals in a bounded scrollable menu", async () => {
     const fixture = manyFab(100);
     const { unmount } = render(
-      <BackgroundTerminalMenu apps={fixture} stateOf={stopped} onRestore={vi.fn()} variant="fab" />,
+      <BackgroundTerminalMenu
+        apps={fixture}
+        stateOf={stopped}
+        onStart={vi.fn()}
+        onRestore={vi.fn()}
+        variant="fab"
+      />,
     );
     let menu = await openMenu(screen.getByRole("button", { name: "Background terminals (100)" }));
     let items = within(menu).getAllByRole("menuitem");
@@ -602,6 +788,7 @@ describe("BackgroundTerminalMenu: scale, status updates and privacy (R16, R17)",
         apps={fixture}
         workspaceId="a1"
         stateOf={stopped}
+        onStart={vi.fn()}
         onRestore={vi.fn()}
         variant="footer"
       />,
@@ -625,7 +812,13 @@ describe("BackgroundTerminalMenu: scale, status updates and privacy (R16, R17)",
     const longName = `background-${"x".repeat(120)}-terminal`;
     const fixture = manyFab(100, (i) => (i === 7 ? longName : `bg-${i}`));
     render(
-      <BackgroundTerminalMenu apps={fixture} stateOf={stopped} onRestore={vi.fn()} variant="fab" />,
+      <BackgroundTerminalMenu
+        apps={fixture}
+        stateOf={stopped}
+        onStart={vi.fn()}
+        onRestore={vi.fn()}
+        variant="fab"
+      />,
     );
     const menu = await openMenu(screen.getByRole("button", { name: "Background terminals (100)" }));
     expect(within(menu).getAllByRole("menuitem")).toHaveLength(100);
@@ -659,9 +852,16 @@ describe("BackgroundTerminalMenu: scale, status updates and privacy (R16, R17)",
       terminals.map((t) => [t.id, makeState(t.id, "stopped")]),
     );
     const stateOf = vi.fn((id: string) => initial[id]);
+    const onStart = vi.fn();
     const onRestore = vi.fn();
     const { rerender } = render(
-      <BackgroundTerminalMenu apps={fixture} stateOf={stateOf} onRestore={onRestore} variant="fab" />,
+      <BackgroundTerminalMenu
+        apps={fixture}
+        stateOf={stateOf}
+        onStart={onStart}
+        onRestore={onRestore}
+        variant="fab"
+      />,
     );
     const menu = await openMenu(screen.getByRole("button", { name: "Background terminals (100)" }));
     expect(within(menu).getAllByRole("menuitem")).toHaveLength(100);
@@ -682,6 +882,7 @@ describe("BackgroundTerminalMenu: scale, status updates and privacy (R16, R17)",
       <BackgroundTerminalMenu
         apps={fixture}
         stateOf={nextStateOf}
+        onStart={onStart}
         onRestore={onRestore}
         variant="fab"
       />,
@@ -712,6 +913,7 @@ describe("BackgroundTerminalMenu: scale, status updates and privacy (R16, R17)",
         <BackgroundTerminalMenu
           apps={manyFab(100)}
           stateOf={(id) => (id === "t3" ? { kind: "running" } : { kind: "stopped" })}
+          onStart={vi.fn()}
           onRestore={vi.fn()}
           variant="fab"
         />,

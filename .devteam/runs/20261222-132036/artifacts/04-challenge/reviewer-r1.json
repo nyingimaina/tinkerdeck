@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-006",
+      "severity": "blocking",
+      "file": "src/features/terminals/BackgroundTerminalMenu.tsx",
+      "line": 70,
+      "evidence": "Each row is now the Radix DropdownMenu.SubTrigger with the start action attached only to onClick={() => onStart(entry.workspaceId, entry.terminalId)} (BackgroundTerminalMenu.tsx:66-71). In the installed Radix menu, MenuSubTrigger handles Enter, Space and ArrowRight in its onKeyDown by calling context.onOpenChange(true), focusing the submenu and event.preventDefault() (node_modules/@radix-ui/react-menu/dist/index.mjs:703-710); it never fires onClick (onClick is only wired at lines 648-653 for pointer/DOM click) and RovingFocusGroup does not synthesize click on Enter/Space. So a keyboard user who focuses a background-terminal row and presses Enter or Space opens the Move to tab submenu and can only restore it to the tab strip; there is no keyboard path to onStart in either the FAB or footer variant (same shared row). The new tests only use userEvent.click on rows (BackgroundTerminalMenu.test.tsx:123, 177, 303, 343, 355; App.placement.test.tsx row-click tests), so keyboard activation is untested. USR-006 section 2.1 requires support for both keyboard-driven and pointer-driven workflows and principle 8 makes accessibility a requirement.",
+      "description": "The row-click start action is pointer-only: pressing Enter or Space on a background-terminal row opens the Move to tab submenu instead of starting the app, so keyboard users cannot start console apps from the FAB or footer background-tasks menu (R1/R3). Give the row a keyboard activation handler for Enter/Space that calls onStart (without just opening the submenu) and add a keyboard test for both variants."
+    }
+  ],
+  "verifications": []
+}

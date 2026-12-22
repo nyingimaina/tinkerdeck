@@ -174,6 +174,11 @@ async function openBackgroundMenu(buttonName: string) {
   return screen.findByRole("menu", { name: "Background terminals" });
 }
 
+async function moveToTab(row: HTMLElement) {
+  fireEvent.keyDown(row, { key: "ArrowRight" });
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Move to tab" }));
+}
+
 function storedText() {
   return [
     ...Array.from({ length: localStorage.length }, (_, i) => {
@@ -326,7 +331,7 @@ describe("revision 4 placement failures and selection guarantees (R14, R15, A3, 
     h.api.saveWorkspaces.mockRejectedValueOnce(new Error(failure));
 
     const fabMenu = await openBackgroundMenu("Background terminals (1)");
-    await userEvent.click(within(fabMenu).getByRole("menuitem", { name: "worker — Stopped" }));
+    await moveToTab(within(fabMenu).getByRole("menuitem", { name: "worker — Stopped" }));
     await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
     expect(await screen.findByText(failure)).toBeInTheDocument();
     const saved = savedApps(0);

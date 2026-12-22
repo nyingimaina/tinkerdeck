@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "line": 292,
+      "evidence": "The test 'R1/R3: clicking a row whose terminal is already starting or running starts it without restoring or changing placement' renders variant=\"footer\" with workspaceId=\"a1\", so t3 (the only terminal configured as { kind: \"starting\" }, in workspace a2) is never rendered or clicked; only the running row t1 in the footer is exercised, and no FAB-variant already-running or already-starting row is clicked. The core start no-op itself is covered by src-tauri/src/runtime.rs:746 (t7_double_start_runs_one_process).",
+      "description": "The 'already starting or running' edge case is only half-covered: the starting state is dead fixture data and the FAB variant is not exercised for this state. The shared row handler has no state/variant branch and the running footer click would fail if the click restored or changed placement, so this is a proof-strength gap rather than an unmet acceptance line; consider rendering a FAB menu with a starting row (and a footer starting row) and asserting onStart is called, onRestore is not, and placement is unchanged."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src-tauri/src/runtime.rs",
+      "line": 854,
+      "evidence": "Output buffering/replay before a host attaches is covered only by the pre-existing core tests attach_replays_history_then_streams_via_the_sink (src-tauri/src/runtime.rs:854) and attach_replays_ring_then_streams_without_loss_or_duplication (src-tauri/src/ring.rs:224); neither test names R1, and no R1-named test ties starting from the FAB menu to output appearing when a host later attaches.",
+      "description": "The reliability edge case is proven at the core layer (start with no sink attached, attach later, replay observed) and the FAB start wiring is proven at the window layer (src/App.placement.test.tsx:456 asserts startTerminal is called with host-t3 never mounted), but no single requirement-named test connects the two. Proof exists so this is advisory; consider naming the existing core replay test or adding an R1-cited test for the FAB-start-then-attach replay path."
+    }
+  ],
+  "verifications": []
+}

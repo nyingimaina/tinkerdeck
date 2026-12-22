@@ -1,0 +1,61 @@
+{
+  "summary": "BackgroundTerminalMenu rows are now Radix DropdownMenu.SubTrigger rows: clicking a row calls the new required onStart prop (wired to L.actions.start on both the FAB and footer mounts in App.tsx) and leaves placement, tabs and selection unchanged, with no placement save. Each row opens a submenu rendered in a Portal whose single 'Move to tab' item calls the existing onRestore (restoreBackgroundTerminal), preserving restoreToTab -> placement 'tab' -> add/select. Both variants behave identically and keep existing status icons, long-name truncation, focus handling and 100-entry scale. CSS adds the submenu styling and a chevron cue using existing theme tokens and reduced-motion handling. Existing App-level tests that clicked rows expecting restore now use the submenu Move to tab action, and new tests cover row-click start, already-running click, submenu presence in both variants, and no duplicate entries. Note: full npm test had 2 pre-existing failures unrelated to this change (App.version expects 4.0.4 while package.json is 4.0.5; App.explorer R12 timed out under parallel load and passes standalone, 61/61). npm run lint and npm run build pass; background output replay is existing core behavior (src-tauri/src/runtime.rs attach test).",
+  "tests": [
+    {
+      "name": "R1/R2/A2: clicking a row starts it, its submenu Move to tab restores it through the shared handler, and no duplicate remains",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "R2/R3/R5: clicking a footer entry starts it, and its submenu Move to tab restores it",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": ["R2", "R3"]
+    },
+    {
+      "name": "R1/R3: clicking a row whose terminal is already starting or running starts it without restoring or changing placement",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": ["R1", "R3"]
+    },
+    {
+      "name": "R2: every row in both variants opens a submenu with Move to tab, and moving one app leaves the others listed once",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "R9/A1: entries show a semantic status icon for each terminal, including stopped or never-started ones",
+      "file": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R1: clicking a FAB menu row starts that console app, keeps it in the FAB, adds no tab and changes no selection or placement",
+      "file": "src/App.placement.test.tsx",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "R3: clicking a footer menu task starts that console app, keeps it in the menu, adds no tab and changes no selection or placement",
+      "file": "src/App.placement.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R8/R3: Move to tab in the footer menu restores its tab, selection and host, saves Show In Tab, removes its entry and survives a reload",
+      "file": "src/App.placement.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R2/A2: choosing a FAB terminal in another workspace restores its tab there, selects it, shows its host and updates both menus",
+      "file": "src/App.placement.test.tsx",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "R5/R1/A2: Move to FAB moves the tab to the FAB and current workspace footer menus, keeps the shell host and selects the next tab",
+      "file": "src/App.placement.test.tsx",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "R14/A4: a locked/corrupt saved config fails restoring a FAB terminal clearly, leaves it in the FAB and both menus, and changes nothing else",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R2"]
+    }
+  ],
+  "kickbacks": []
+}

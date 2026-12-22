@@ -2106,6 +2106,7 @@ export function App() {
           apps={apps}
           stateOf={L.stateOf}
           pendingInputIds={stdinPrompts.pendingInputIds}
+          onStart={L.actions.start}
           onRestore={restoreBackgroundTerminal}
         />
         <AppFooter
@@ -2121,6 +2122,7 @@ export function App() {
                 workspaceId={workingApp.id}
                 stateOf={L.stateOf}
                 pendingInputIds={stdinPrompts.pendingInputIds}
+                onStart={L.actions.start}
                 onRestore={restoreBackgroundTerminal}
                 variant="footer"
               />

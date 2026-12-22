@@ -1,0 +1,157 @@
+{
+  "summary": "The floating action button (FAB) menu and the statusbar/footer background tasks menu share the same BackgroundTerminalMenu component and behave the same. Clicking a row in either menu starts that console app and leaves its placement alone, so the app keeps running without being added to the tab strip or selected. Each row also opens a submenu with a separate Move to tab action that moves that console app from the menu onto the tab strip. The developer\u0027s purpose is to start console apps without putting them on the tab strip while still allowing an explicit move to a tab.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Clicking a row in the FAB menu starts that console app and leaves its placement unchanged, so the app stays in the FAB and is not added to the tab strip or selected.",
+      "acceptance": [
+        "Clicking a stopped console app row in the FAB menu starts it.",
+        "After a console app is started from the FAB, no tab for it is added to the tab strip and no tab is selected for it.",
+        "Clicking a FAB row starts the app rather than moving it to the tab strip.",
+        "If the app is already starting or running, the click leaves it running and its placement unchanged."
+      ],
+      "rationale": "The developer said the whole point of the FAB was to trigger the start of console apps without placing them on the tab strip.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A console app placed in the FAB has never been selected, so its host has never been mounted; it must still be startable from the row.",
+        "Clicking a row whose app is already starting or running does nothing to the app\u0027s state and leaves its placement unchanged.",
+        "Output produced by a console app started from the FAB before any host attaches is buffered and replayed when a host later attaches."
+      ],
+      "pitfalls": [
+        "Starting a console app from the FAB must not save its placement as a tab or select it.",
+        "Starting a FAB app must not depend on the app being selected or on a host already being mounted.",
+        "The FAB and footer menus share the BackgroundTerminalMenu component and are deliberately kept on the same behaviour; a change to row click affects both."
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R2",
+      "text": "Each row in the FAB menu and the statusbar/footer background tasks menu opens a submenu containing a separate Move to tab action that moves that console app from the menu to the tab strip.",
+      "acceptance": [
+        "Each row in both menus opens a submenu containing the Move to tab action.",
+        "Using Move to tab on a row moves that console app from the menu to the tab strip.",
+        "After the move, the app has a tab in the tab strip and is no longer an entry in the FAB or footer menu.",
+        "Starting an app from a row does not move it to the tab strip; only the submenu action does."
+      ],
+      "rationale": "The developer wants starting an app and moving it to a tab to be distinct actions, with the move action surfaced as a submenu opened from each row, so starting from the FAB does not place the app on the tab strip.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Using Move to tab affects only the chosen app; other console apps remain in the menu.",
+        "Move to tab does not leave a duplicate entry for the app in either menu."
+      ],
+      "pitfalls": [
+        "Do not make clicking the row perform the move to the tab strip.",
+        "Do not remove the separate Move to tab submenu action when changing row click to start.",
+        "Both menu mounts share the component, so the submenu applies to the FAB and footer menus alike."
+      ],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R3",
+      "text": "Clicking a row in the statusbar/footer background tasks menu behaves the same as the FAB menu: it starts that console app and leaves its placement unchanged, keeping it out of the tab strip and unselected, with the separate Move to tab submenu action to move it to the tab strip.",
+      "acceptance": [
+        "Clicking a task in the statusbar/footer background tasks menu starts that console app and leaves it in the menu.",
+        "After the click, no tab for the app is added to the tab strip and no tab is selected for it.",
+        "The statusbar/footer row\u0027s submenu Move to tab action moves the app to the tab strip and removes its entry from the menu."
+      ],
+      "rationale": "The developer confirmed both menus do the same: click starts the app and keeps it in the menu, and the submenu moves it to a tab.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Clicking a footer menu task that is already starting or running leaves it running and its placement unchanged.",
+        "Using Move to tab on a footer menu task does not leave a duplicate entry in the menu."
+      ],
+      "pitfalls": [
+        "Do not branch the footer variant to move the app to the tab strip on row click; the developer confirmed it behaves the same as the FAB.",
+        "A move to the tab strip must not leave a duplicate entry for the app in the statusbar/footer menu."
+      ],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "A single local developer using the console app window; no additional roles were discussed."
+    },
+    {
+      "topic": "data",
+      "status": "not-applicable",
+      "note": "No new stored fields or formats were discussed; placement is saved only when the Move to tab action runs."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "Single local developer, no shared records or permissions discussed."
+    },
+    {
+      "topic": "validation",
+      "status": "not-applicable",
+      "note": "The FAB/footer menu only offers existing console apps; there is no free-form input to validate."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "Stopped apps start and stay in the menu when clicked; clicking an already starting or running app is a no-op; the submenu Move to tab action moves the app to the tab strip; both menus behave the same."
+    },
+    {
+      "topic": "duplicates",
+      "status": "answered",
+      "note": "Repeated clicks on a starting or running terminal are ignored by the core start path; moving an app to the tab strip removes its menu entry so no duplicate remains."
+    },
+    {
+      "topic": "volume",
+      "status": "not-applicable",
+      "note": "No lists, searching, sorting or paging for stored records are involved."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "Moving an app to the tab strip removes it from the menu; nothing is deleted."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "No personal or sensitive data is involved."
+    },
+    {
+      "topic": "quality",
+      "status": "answered",
+      "note": "A console app started from the FAB runs without a host attached and buffers output until a host attaches; the Move to tab action lives in a per-row submenu."
+    }
+  ],
+  "assumptions": [
+    "A single local developer uses the console app window; no sharing or roles apply."
+  ],
+  "roles": [
+    "Developer using the console app window: clicks a row in the FAB or statusbar/footer background tasks menu to start a console app and keep it out of the tab strip, and uses the row\u0027s submenu Move to tab action to place an app on the tab strip."
+  ],
+  "outOfScope": [
+    "Adding a new core command to start a console app in the background (the existing core start path is sufficient and buffers output until a host attaches).",
+    "Any behaviour difference between clicking a row in the FAB menu and clicking a row in the statusbar/footer menu."
+  ],
+  "nonFunctional": [
+    {
+      "area": "reliability",
+      "statement": "A console app started from the FAB or footer menu runs without a host attached, and output produced before a host attaches is buffered and replayed once a host attaches.",
+      "acceptance": "Start a console app from the FAB whose host has never mounted; the app runs, and when a host later attaches, output from before the attach appears."
+    }
+  ],
+  "risks": [
+    "Existing built FAB requirements R1-R17 say choosing a FAB entry moves it back to the tab strip; that conflicts with revised R1 and needs revising.",
+    "A console app placed in the FAB is never selected, so its host is never mounted and the automatic start path for the selected console never runs for it; R1 must use a start path that does not depend on selection.",
+    "The FAB and footer menus share one BackgroundTerminalMenu component, so a change to row click or the new submenu applies to both mounts; the developer settled that they should behave the same."
+  ],
+  "tensions": [],
+  "glossary": [
+    "FAB: floating action button that lists console apps kept out of the tab strip.",
+    "Tab strip: the row of tabs for console apps shown in the window.",
+    "Console app: a terminal-based application managed by the window.",
+    "Host: the view that attaches to a running console app to display its output.",
+    "Move-to-tab action: the separate action on a row\u0027s submenu that moves the console app to the tab strip, opened from a submenu on the row.",
+    "Statusbar/footer background tasks menu: the BackgroundTerminalMenu mounted with variant \u0022footer\u0022 in AppFooter, scoped to the current workspace and now sharing the same row click and Move to tab submenu behaviour as the FAB menu."
+  ]
+}

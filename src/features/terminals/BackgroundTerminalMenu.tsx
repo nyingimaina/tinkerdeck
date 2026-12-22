@@ -1,8 +1,8 @@
 // The shared background-terminal menu for both the floating action button (all workspaces) and
 // the workspace footer link (current workspace) (R1, R2, R3, R5, R8, R9, A1, A2). Both mounts
 // derive their entries from the one saved-placement catalog, open the app's Radix dropdown menu
-// pattern with ZestButton triggers, show each entry's semantic status icon, and restore through
-// the caller's one handler.
+// pattern with ZestButton triggers, show each entry's semantic status icon, start a row through
+// the caller's one handler, and restore only through the row submenu's Move to tab action.
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ZestButton from "jattac.libs.web.zest-button";
 import { Fragment, memo, useCallback, useMemo, useRef, useState } from "react";
@@ -30,6 +30,8 @@ export interface BackgroundTerminalMenuProps {
   stateOf: (terminalId: string) => TermState;
   /** Session-only marks for terminals with a pending opt-in stdin prompt (R9, A1). */
   pendingInputIds?: ReadonlySet<string>;
+  /** Start a background terminal without changing its placement (R1, R3). */
+  onStart: (workspaceId: string, terminalId: string) => void;
   /** Restore a FAB terminal to Show In Tab in its workspace (R2). */
   onRestore: (workspaceId: string, terminalId: string) => void;
   variant?: BackgroundTerminalMenuVariant;
@@ -40,6 +42,7 @@ interface BackgroundTerminalRowProps {
   contextual: boolean;
   state: TermState;
   pendingInput: boolean;
+  onStart: (workspaceId: string, terminalId: string) => void;
   onRestore: (workspaceId: string, terminalId: string) => void;
 }
 
@@ -52,26 +55,64 @@ const BackgroundTerminalRow = memo(function BackgroundTerminalRow({
   contextual,
   state,
   pendingInput,
+  onStart,
   onRestore,
 }: BackgroundTerminalRowProps) {
   const status = backgroundStatus(state, pendingInput);
   const label = `${entry.terminalName}${contextual ? ` — ${entry.workspaceName}` : ""} — ${status.label}`;
   const title = `${entry.terminalName}${contextual ? ` (${entry.workspaceName})` : ""} — ${status.label}`;
   return (
-    <DropdownMenu.Item
-      className={styles.item}
-      aria-label={label}
-      title={title}
-      onSelect={() => onRestore(entry.workspaceId, entry.terminalId)}
-    >
-      <BackgroundStatusIcon
-        state={state}
-        pendingInput={pendingInput}
-        status={status}
-        className={styles.dot}
-      />
-      <span className={styles.itemName}>{entry.terminalName}</span>
-    </DropdownMenu.Item>
+    <DropdownMenu.Sub>
+      <DropdownMenu.SubTrigger
+        className={styles.item}
+        aria-label={label}
+        title={title}
+        onClick={() => onStart(entry.workspaceId, entry.terminalId)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onStart(entry.workspaceId, entry.terminalId);
+          }
+        }}
+      >
+        <BackgroundStatusIcon
+          state={state}
+          pendingInput={pendingInput}
+          status={status}
+          className={styles.dot}
+        />
+        <svg
+          className={styles.chevron}
+          viewBox="0 0 16 16"
+          width="12"
+          height="12"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M6 3l5 5-5 5" />
+        </svg>
+        <span className={styles.itemName}>{entry.terminalName}</span>
+      </DropdownMenu.SubTrigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.SubContent
+          className={styles.submenu}
+          sideOffset={4}
+          collisionPadding={8}
+        >
+          <DropdownMenu.Item
+            className={styles.item}
+            onSelect={() => onRestore(entry.workspaceId, entry.terminalId)}
+          >
+            <span className={styles.itemName}>Move to tab</span>
+          </DropdownMenu.Item>
+        </DropdownMenu.SubContent>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Sub>
   );
 });
 
@@ -87,6 +128,7 @@ export function BackgroundTerminalMenu({
   workspaceId,
   stateOf,
   pendingInputIds,
+  onStart,
   onRestore,
   variant = "fab",
 }: BackgroundTerminalMenuProps) {
@@ -98,6 +140,11 @@ export function BackgroundTerminalMenu({
   const catalog = useMemo(() => backgroundCatalog(scopedApps), [scopedApps]);
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLSpanElement>(null);
+  const startRef = useRef(onStart);
+  startRef.current = onStart;
+  const start = useCallback((workspaceId: string, terminalId: string) => {
+    startRef.current(workspaceId, terminalId);
+  }, []);
   const restoreRef = useRef(onRestore);
   restoreRef.current = onRestore;
   const restore = useCallback((workspaceId: string, terminalId: string) => {
@@ -198,6 +245,7 @@ export function BackgroundTerminalMenu({
                     contextual={contextual}
                     state={stateOf(entry.terminalId)}
                     pendingInput={pendingInputIds?.has(entry.terminalId) ?? false}
+                    onStart={start}
                     onRestore={restore}
                   />
                 ))}

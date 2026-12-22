@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "BackgroundTerminalMenu.tsx:71-76 adds onKeyDown on the row SubTrigger: for Enter or Space it calls event.preventDefault() and onStart(entry.workspaceId, entry.terminalId); Radix composeEventHandlers (node_modules/@radix-ui/react-menu/dist/index.mjs:703-711) skips the submenu-opening branch when the event is defaultPrevented, while ArrowRight still opens the submenu. BackgroundTerminalMenu.test.tsx:363-401 exercises Enter and Space in both FAB and footer variants, asserting onStart is called with (a1,t1), onRestore is not, and the Move to tab submenu stays closed. Ran npx vitest run on BackgroundTerminalMenu.test.tsx, App.placement.test.tsx and App.revision4.test.tsx: 64 passed (3 files)."
+    }
+  ]
+}

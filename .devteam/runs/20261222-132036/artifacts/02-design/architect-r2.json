@@ -1,0 +1,67 @@
+{
+  "summary": "The change is a small in-place behavioural revision to the existing shared BackgroundTerminalMenu component and its two App mounts; no new files, API, state hook, placement hook, core command or Rust change exist or are needed. Each existing row becomes a Radix DropdownMenu.Sub whose DropdownMenu.SubTrigger is the row itself (same status icon, name, aria-label and title) with an aria-hidden chevron cue; clicking it calls the added required onStart(workspaceId, terminalId) prop instead of onRestore, wired in App.tsx to L.actions.start (existing api.startTerminal -> start_terminal; the core already no-ops for starting/running/detached/stopping, so no state guard, placement save, tab add or selection change happens). The row's DropdownMenu.SubContent, rendered through DropdownMenu.Portal so the parent menu's overflow-y:auto cannot clip it, holds one DropdownMenu.Item labelled \"Move to tab\" whose onSelect calls the existing onRestore(workspaceId, terminalId), keeping today's restoreToTab -> placement \"tab\" -> add/select tab behaviour solely behind that action. Both mounts (FAB and footer) pass the same onStart and onRestore with no variant branching, so they behave identically and the submenu is present on every row regardless of state. Styling reuses existing theme tokens, bounded sizing and prefers-reduced-motion handling; the cue is an inline svg so existing span:last-child long-name assertions keep passing. At 100x entries each row adds only a closed Sub (SubContent is unmounted until opened), and row memoization is preserved by holding onStart/onRestore behind the same ref+useCallback pattern as restore so a status change re-renders only the affected row. Cost is negligible: no dependency, storage, network, polling, command or permission, and one existing IPC call per row click or Move to tab. Existing test files already in scope are edited in place: row-click expectations in BackgroundTerminalMenu.test.tsx and the App-level menu tests that clicked a row expecting restore now exercise start on row click and the submenu Move to tab action for both variants.",
+  "impact": {
+    "touches": [
+      "src/features/terminals/BackgroundTerminalMenu.tsx",
+      "src/features/terminals/BackgroundTerminalMenu.module.css",
+      "src/App.tsx",
+      "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "src/App.placement.test.tsx",
+      "src/App.revision4.test.tsx"
+    ],
+    "reuses": [
+      "@radix-ui/react-dropdown-menu (already installed; Sub, SubTrigger, SubContent and Portal come from the same package)",
+      "L.actions.start in src/state/useLauncher.ts -> api.startTerminal in src/api/tauri.ts -> start_terminal command -> Runtime::start no-op for starting/running/detached/stopping",
+      "restoreBackgroundTerminal in src/App.tsx -> placement.restoreToTab in src/features/terminals/useTerminalPlacement.ts -> applyPlacementSave",
+      "backgroundCatalog, backgroundStatus, BackgroundStatusIcon and existing row memoization in BackgroundTerminalMenu.tsx",
+      "existing BackgroundTerminalMenu.module.css theme tokens, bounded menu sizing and prefers-reduced-motion handling"
+    ],
+    "adds": [
+      "onStart callback on the existing BackgroundTerminalMenu props, passed through to each existing row",
+      "per-row submenu behaviour (Radix Sub with the row as SubTrigger and a portalled Move to tab item calling onRestore)",
+      "submenu trigger cue and submenu content styling in the existing component stylesheet",
+      "revised assertions inside the already-listed menu and App test files"
+    ]
+  },
+  "scope": [
+    "src/features/terminals/BackgroundTerminalMenu.tsx",
+    "src/features/terminals/BackgroundTerminalMenu.module.css",
+    "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+    "src/App.tsx",
+    "src/App.placement.test.tsx",
+    "src/App.revision4.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "BackgroundTerminalMenu",
+      "path": "src/features/terminals/BackgroundTerminalMenu.tsx",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "BackgroundTerminalMenuStyles",
+      "path": "src/features/terminals/BackgroundTerminalMenu.module.css",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "AppBackgroundMenuWiring",
+      "path": "src/App.tsx",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "BackgroundTerminalMenuTests",
+      "path": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "AppPlacementTests",
+      "path": "src/App.placement.test.tsx",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "AppRevision4Tests",
+      "path": "src/App.revision4.test.tsx",
+      "requirements": ["R1", "R2"]
+    }
+  ],
+  "additions": []
+}

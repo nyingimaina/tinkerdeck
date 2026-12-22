@@ -343,6 +343,11 @@ async function openBackgroundMenu(buttonName: string) {
   return screen.findByRole("menu", { name: "Background terminals" });
 }
 
+async function moveToTab(row: HTMLElement) {
+  fireEvent.keyDown(row, { key: "ArrowRight" });
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Move to tab" }));
+}
+
 describe("Move to FAB from the terminal tab menu and the FAB/footer menus (R1, R2, R3, R5, A2)", () => {
   it("R5/R1/A2: Move to FAB moves the tab to the FAB and current workspace footer menus, keeps the shell host and selects the next tab", async () => {
     h.view = view([
@@ -429,7 +434,7 @@ describe("Move to FAB from the terminal tab menu and the FAB/footer menus (R1, R
     // Restoring from the footer menu puts the same mounted terminal host back in the main area
     // with its running shell and output intact (R2), and both menus disappear again (A2).
     const restoreMenu = await openBackgroundMenu("Background (1) in this workspace");
-    await userEvent.click(within(restoreMenu).getByRole("menuitem", { name: "api — Stopped" }));
+    await moveToTab(within(restoreMenu).getByRole("menuitem", { name: "api — Stopped" }));
     await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(2));
     const restored = h.api.saveWorkspaces.mock.calls[1][0] as AppDef[];
     expect(restored[0].terminals.map((t) => [t.id, t.placement])).toEqual([
@@ -446,6 +451,53 @@ describe("Move to FAB from the terminal tab menu and the FAB/footer menus (R1, R
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
     expect(h.api.startTerminal).not.toHaveBeenCalled();
+  });
+
+  it("R1: clicking a FAB menu row starts that console app, keeps it in the FAB, adds no tab and changes no selection or placement", async () => {
+    render(<App />);
+    await openWorkspace();
+    const selected = tab(/api/);
+    expect(selected).toHaveAttribute("aria-selected", "true");
+
+    const fabMenu = await openBackgroundMenu("Background terminals (1)");
+    await userEvent.click(within(fabMenu).getByRole("menuitem", { name: "db — Stopped" }));
+    expect(h.api.startTerminal).toHaveBeenCalledTimes(1);
+    expect(h.api.startTerminal).toHaveBeenCalledWith("a1", "t3");
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    expect(screen.queryByRole("tab", { name: /db/ })).toBeNull();
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByTestId("host-t3")).toBeNull();
+    expect(screen.getByRole("button", { name: "Background terminals (1)" })).toBeInTheDocument();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+  });
+
+  it("R3: clicking a footer menu task starts that console app, keeps it in the menu, adds no tab and changes no selection or placement", async () => {
+    render(<App />);
+    await openWorkspace();
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+
+    const footerMenu = await openBackgroundMenu("Background (1) in this workspace");
+    await userEvent.click(within(footerMenu).getByRole("menuitem", { name: "db — Stopped" }));
+    expect(h.api.startTerminal).toHaveBeenCalledTimes(1);
+    expect(h.api.startTerminal).toHaveBeenCalledWith("a1", "t3");
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    expect(screen.queryByRole("tab", { name: /db/ })).toBeNull();
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByTestId("host-t3")).toBeNull();
+    const footer = screen.getByRole("contentinfo", { name: "Status" });
+    expect(
+      within(footer).getByRole("button", { name: "Background (1) in this workspace" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Background terminals (1)" })).toBeInTheDocument();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
   });
 
   it("R1: moving the selected terminal when only the Console tab remains selects Console, never the FAB terminal", async () => {
@@ -504,9 +556,7 @@ describe("Move to FAB from the terminal tab menu and the FAB/footer menus (R1, R
       within(fabMenu).getAllByRole("menuitem").map((item) => item.getAttribute("aria-label")),
     ).toEqual(["worker — Shop — Stopped", "mkdocs — Docs — Stopped"]);
 
-    await userEvent.click(
-      within(fabMenu).getByRole("menuitem", { name: "mkdocs — Docs — Stopped" }),
-    );
+    await moveToTab(within(fabMenu).getByRole("menuitem", { name: "mkdocs — Docs — Stopped" }));
     await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
     const saved = h.api.saveWorkspaces.mock.calls[0][0] as AppDef[];
     expect(saved[0].terminals.map((t) => [t.id, t.placement])).toEqual([
@@ -698,7 +748,7 @@ describe("saved terminal placement across reloads (R6)", () => {
       within(footer).getByRole("button", { name: "Background (1) in this workspace" }),
     );
     const menu = await screen.findByRole("menu", { name: "Background terminals" });
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "api — Stopped" }));
+    await moveToTab(within(menu).getByRole("menuitem", { name: "api — Stopped" }));
     await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
     const saved = savedApps(0);
     expect(saved[0].terminals.map((t) => [t.id, t.placement])).toEqual([
@@ -749,7 +799,7 @@ describe("saved terminal placement across reloads (R6)", () => {
       within(footer).getByRole("button", { name: "Background (1) in this workspace" }),
     );
     let menu = await screen.findByRole("menu", { name: "Background terminals" });
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "api — Stopped" }));
+    await moveToTab(within(menu).getByRole("menuitem", { name: "api — Stopped" }));
     await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
     expect(savedApps(0)[0].terminals.map((t) => [t.id, t.placement])).toEqual([
       ["t1", "tab"],
@@ -1000,7 +1050,7 @@ describe("footer background-terminal link and menu (R8)", () => {
     ).toBeNull();
   });
 
-  it("R8: choosing a background terminal in the footer menu restores its tab, selection and host, saves Show In Tab, and survives a reload", async () => {
+  it("R8/R3: Move to tab in the footer menu restores its tab, selection and host, saves Show In Tab, removes its entry and survives a reload", async () => {
     h.view = view([
       {
         id: "a1",
@@ -1034,7 +1084,7 @@ describe("footer background-terminal link and menu (R8)", () => {
     ]);
     expect(h.api.stopTerminal).not.toHaveBeenCalled();
     expect(h.api.restartTerminal).not.toHaveBeenCalled();
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "worker — Stopped" }));
+    await moveToTab(within(menu).getByRole("menuitem", { name: "worker — Stopped" }));
     await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(2));
     const saved = savedApps(1);
     expect(saved[0].terminals.map((t) => [t.id, t.placement])).toEqual([
@@ -1167,7 +1217,7 @@ describe("revision 4 placement failure and selection guarantees (R14, R15)", () 
     h.api.saveWorkspaces.mockRejectedValueOnce(new Error("disk full"));
 
     const fabMenu = await openBackgroundMenu("Background terminals (1)");
-    await userEvent.click(within(fabMenu).getByRole("menuitem", { name: "worker — Stopped" }));
+    await moveToTab(within(fabMenu).getByRole("menuitem", { name: "worker — Stopped" }));
 
     await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("disk full")).toBeInTheDocument();

@@ -180,6 +180,65 @@ describe("terminal placement controller (R1, R2, R4, A1)", () => {
     ]);
   });
 
+  it("R14/A3: a thrown save promise is a clean failed save that leaves placement untouched and lets the queue continue", async () => {
+    const { result, saveWorkspaces } = setup();
+    const after = vi.fn();
+
+    saveWorkspaces.mockRejectedValueOnce(new Error("disk full"));
+    let saved = true;
+    await act(async () => {
+      saved = await result.current.restoreToTab("a1", "t1", after);
+    });
+    expect(saved).toBe(false);
+    expect(after).not.toHaveBeenCalled();
+
+    // The retry still starts from the terminal's saved FAB placement, proving no state moved.
+    saveWorkspaces.mockResolvedValueOnce(true);
+    await act(async () => {
+      saved = await result.current.restoreToTab("a1", "t1", after);
+    });
+    expect(saved).toBe(true);
+    expect(after.mock.calls[0][0].changes).toEqual([
+      { workspaceId: "a1", terminalId: "t1", from: "fab", to: "tab" },
+    ]);
+  });
+
+  it("R14/A3: a thrown save promise fails move, batch close and edit saves without touching placement or the callback", async () => {
+    const initial = [W("a1", "Shop", [T("t1", "api"), T("t2", "web")])];
+    const { result, saveWorkspaces } = setup(initial);
+    const after = vi.fn();
+
+    saveWorkspaces.mockRejectedValueOnce(new Error("disk full"));
+    let saved = true;
+    await act(async () => {
+      saved = await result.current.moveToFab("a1", "t1", after);
+    });
+    expect(saved).toBe(false);
+
+    saveWorkspaces.mockRejectedValueOnce(new Error("disk full"));
+    await act(async () => {
+      saved = await result.current.moveManyToFab("a1", ["t1", "t2"], after);
+    });
+    expect(saved).toBe(false);
+
+    saveWorkspaces.mockRejectedValueOnce(new Error("disk full"));
+    const edited = [W("a1", "Shop", [T("t1", "api", { placement: "fab" }), T("t2", "web")])];
+    await act(async () => {
+      saved = await result.current.commitWorkspaces(edited, after);
+    });
+    expect(saved).toBe(false);
+    expect(after).not.toHaveBeenCalled();
+
+    saveWorkspaces.mockResolvedValueOnce(true);
+    await act(async () => {
+      saved = await result.current.moveToFab("a1", "t1", after);
+    });
+    expect(saved).toBe(true);
+    expect(after.mock.calls[0][0].changes).toEqual([
+      { workspaceId: "a1", terminalId: "t1", from: "tab", to: "fab" },
+    ]);
+  });
+
   it("R4/A1: saving edited workspaces preserves other settings and places only the changed terminals", async () => {
     const initial = [
       W("a1", "Shop", [

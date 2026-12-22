@@ -549,3 +549,89 @@ fn a8_combined_output_and_exit_state_characterization_are_unchanged_without_a_de
     assert!(text_out.contains("plain-err|"));
     assert!(text_out.contains("\x1b[32mgreen"));
 }
+
+// ---------------------------------------------------------------- R16 / R17 hardening
+
+#[test]
+fn r17_prompt_text_over_1000_chars_and_100_options_are_delivered_in_arrival_order() {
+    let prompt = format!("Question: {}", "q".repeat(1200));
+    assert!(prompt.chars().count() >= 1000);
+    let options: Vec<String> = (0..MAX_OPTIONS).map(|i| format!("choice-{i:03}")).collect();
+    assert_eq!(options.len(), 100);
+    let payload = serde_json::json!({
+        "prompt": prompt,
+        "type": "select",
+        "options": options,
+    })
+    .to_string();
+    let found = scan(&[&bel(&payload)]);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].prompt, prompt);
+    assert_eq!(found[0].input_type, PromptInputType::Select);
+    assert_eq!(found[0].options, options);
+
+    let event = PromptEvent::from_request("t1", "w1", found[0].clone());
+    let value = serde_json::to_value(&event).expect("serialize prompt event");
+    assert_eq!(value["prompt"], prompt);
+    let delivered = value["options"].as_array().expect("options array");
+    assert_eq!(delivered.len(), 100);
+    assert_eq!(delivered[0], "choice-000");
+    assert_eq!(delivered[99], "choice-099");
+}
+
+#[test]
+fn r16_prompt_text_options_and_answers_stay_in_memory_and_out_of_logs_errors_and_config() {
+    // The prompt scanner and runtime add no logging around prompt data (R16, A2).
+    for (name, source) in [
+        (
+            "stdin_prompt/mod.rs",
+            include_str!("../src/features/stdin_prompt/mod.rs"),
+        ),
+        ("runtime.rs", include_str!("../src/runtime.rs")),
+    ] {
+        for forbidden in ["println!", "eprintln!", "dbg!", "log::", "tracing::"] {
+            assert!(
+                !source.contains(forbidden),
+                "{name} must not log prompt data ({forbidden})"
+            );
+        }
+    }
+
+    // An event carries only the declaration fields: there is no field for an answer, and the
+    // option/prompt text is never written to a config or file by the core.
+    let secret_prompt = "Enter the vault password";
+    let event = PromptEvent::from_request("t1", "w1", text(secret_prompt));
+    let value = serde_json::to_value(&event).expect("serialize prompt event");
+    let object = value.as_object().expect("prompt event object");
+    assert_eq!(
+        object.len(),
+        5,
+        "event has only the agreed declaration fields"
+    );
+    for key in [
+        "terminalId",
+        "workspaceId",
+        "prompt",
+        "inputType",
+        "options",
+    ] {
+        assert!(object.contains_key(key), "missing event key {key}");
+    }
+    assert!(!value.to_string().contains("answer"));
+    assert_eq!(value["prompt"], secret_prompt);
+
+    // A failed delivery returns a generic error that never quotes the answer or prompt text.
+    let answer = "hunter2-Secret!";
+    let h = harness();
+    let missing =
+        h.rt.write_input("missing-terminal", answer.as_bytes())
+            .expect_err("unknown terminal refuses input");
+    assert!(
+        !missing.contains(answer),
+        "error must not quote the answer: {missing}"
+    );
+    assert!(
+        !missing.contains(secret_prompt),
+        "error must not quote the prompt: {missing}"
+    );
+}

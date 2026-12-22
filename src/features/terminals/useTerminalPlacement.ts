@@ -1,7 +1,8 @@
 // Saves terminal placement changes through the launcher's existing saveWorkspaces path (R1, R2,
-// R4, R5, A1, A2). Every action sends the complete workspace list, runs one at a time, ignores a
-// repeat of the same action while it is in flight or already applied, and runs navigation only
-// after the save succeeds, so a failed save leaves both placement and selection untouched.
+// R4, R5, A1, A2, R14). Every action sends the complete workspace list, runs one at a time,
+// ignores a repeat of the same action while it is in flight or already applied, and runs
+// navigation only after the save succeeds, so a failed or rejected save leaves both placement
+// and selection untouched.
 import { useCallback, useEffect, useRef } from "react";
 import { terminalPlacement, type AppDef, type TerminalPlacement } from "../../state/model";
 import {
@@ -53,6 +54,21 @@ export interface TerminalPlacementController {
     next: AppDef[],
     after?: (result: PlacementSaveResult) => void,
   ) => Promise<boolean>;
+}
+
+/**
+ * Run one save, treating a rejected promise as a clean failed save (R14). The caller keeps its
+ * previous workspaces and skips navigation; the error itself is reported by the saver.
+ */
+async function attemptSave(
+  saveWorkspaces: (apps: AppDef[]) => Promise<boolean>,
+  next: AppDef[],
+): Promise<boolean> {
+  try {
+    return await saveWorkspaces(next);
+  } catch {
+    return false;
+  }
 }
 
 export function useTerminalPlacement({
@@ -111,7 +127,7 @@ export function useTerminalPlacement({
         if (from === placement) return false;
         const next = setTerminalPlacement(current, workspaceId, terminalId, placement);
         if (next === current) return false;
-        if (!(await saveWorkspaces(next))) return false;
+        if (!(await attemptSave(saveWorkspaces, next))) return false;
         appsRef.current = next;
         const change: PlacementChange = { workspaceId, terminalId, from, to: placement };
         after?.({ apps: next, changes: [change] });
@@ -145,7 +161,7 @@ export function useTerminalPlacement({
         });
         if (!hasTab) return false;
         const next = setTerminalsPlacement(current, workspaceId, ids, "fab");
-        if (!(await saveWorkspaces(next))) return false;
+        if (!(await attemptSave(saveWorkspaces, next))) return false;
         appsRef.current = next;
         after?.({ apps: next, changes: placementChanges(current, next) });
         return true;
@@ -164,7 +180,7 @@ export function useTerminalPlacement({
     (next: AppDef[], after?: (result: PlacementSaveResult) => void): Promise<boolean> =>
       enqueue(null, async () => {
         const changes = placementChanges(appsRef.current, next);
-        if (!(await saveWorkspaces(next))) return false;
+        if (!(await attemptSave(saveWorkspaces, next))) return false;
         appsRef.current = next;
         after?.({ apps: next, changes });
         return true;

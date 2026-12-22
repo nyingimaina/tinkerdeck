@@ -1074,13 +1074,14 @@ export function App() {
     : [];
   const consoleOpen = !!app && !L.consoleRemoved[app.id];
   const consoleTabIdNow = app && consoleOpen ? consoleId(app.id) : undefined;
-  // A workspace that still has terminals but no open terminal, Console or editor tab shows the
-  // 'No tabs open' note with Reopen Console (R1/R7); the zero-terminal state below wins first.
+  // A workspace with no selectable terminal tab shows the existing empty state with Reopen Console
+  // instead of a blank main area: either every tab is closed (R1/R7) or all its terminals are in
+  // the FAB with no active Console or other tab (R15). The zero-terminal state below wins first.
   const noTabsOpen =
     !!app &&
     app.terminals.length > 0 &&
     visibleTerminalIds.length === 0 &&
-    !consoleTabIdNow &&
+    (!consoleTabIdNow || (!onConsole && workspaceTabId === null)) &&
     workspaceEditors.length === 0 &&
     !gitTabOpen;
   const openTabIds = app

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StdinPromptEvent } from "../../api/tauri";
 import {
   MAX_PENDING_PROMPTS_PER_TERMINAL,
@@ -22,19 +22,55 @@ const event = (terminalId: string, prompt: string, extra: Partial<StdinPromptEve
   ...extra,
 });
 
-describe("stdin prompt queue (R11, A3, A7)", () => {
-  it("A3: keeps at most 8 pending prompts per terminal and drops extras without disturbing other terminals", () => {
-    expect(MAX_PENDING_PROMPTS_PER_TERMINAL).toBe(8);
+describe("stdin prompt queue (R11, R17, A1, A2, A7)", () => {
+  it("R17/A1/A2: keeps at most 10 pending prompts per terminal in arrival order and ignores the 11th without disturbing other terminals", () => {
+    expect(MAX_PENDING_PROMPTS_PER_TERMINAL).toBe(10);
     let queue = initialStdinPromptQueue();
     queue = enqueueStdinPrompt(queue, event("other", "Other first"));
     for (let i = 0; i < MAX_PENDING_PROMPTS_PER_TERMINAL + 3; i += 1) {
       queue = enqueueStdinPrompt(queue, event("t1", `question ${i}`));
     }
-    expect(queue.pending.filter((p) => p.terminalId === "t1")).toHaveLength(8);
+    const forT1 = queue.pending.filter((p) => p.terminalId === "t1");
+    expect(forT1).toHaveLength(10);
+    expect(forT1.map((p) => p.prompt)).toEqual([
+      "question 0",
+      "question 1",
+      "question 2",
+      "question 3",
+      "question 4",
+      "question 5",
+      "question 6",
+      "question 7",
+      "question 8",
+      "question 9",
+    ]);
     expect(queue.pending.filter((p) => p.terminalId === "other")).toHaveLength(1);
     expect(currentStdinPrompt(queue)?.prompt).toBe("Other first");
-    expect(queue.pending.map((p) => p.prompt)).not.toContain("question 8");
     expect(queue.pending.map((p) => p.prompt)).not.toContain("question 10");
+    expect(queue.pending.map((p) => p.prompt)).not.toContain("question 12");
+
+    // Ignored declarations create no 11th entry and the full queue stays unchanged.
+    const beforeExtra = queue;
+    queue = enqueueStdinPrompt(queue, event("t1", "question 13"));
+    expect(queue).toBe(beforeExtra);
+    expect(queue.pending).toHaveLength(11);
+
+    // After dismissing the oldest t1 prompt, a new declaration fits into the freed slot at the end.
+    const firstT1 = forT1[0];
+    queue = removeStdinPrompt(queue, firstT1.id);
+    queue = enqueueStdinPrompt(queue, event("t1", "question 14"));
+    expect(queue.pending.filter((p) => p.terminalId === "t1").map((p) => p.prompt)).toEqual([
+      "question 1",
+      "question 2",
+      "question 3",
+      "question 4",
+      "question 5",
+      "question 6",
+      "question 7",
+      "question 8",
+      "question 9",
+      "question 14",
+    ]);
   });
 
   it("A3: shows one prompt at a time in arrival order across terminals and moves to the next after removal", () => {
@@ -134,5 +170,42 @@ describe("stdin answer rules (R11, R13, A4)", () => {
     expect(bytes.filter((b) => b === 13)).toHaveLength(1);
     expect(bytes.filter((b) => b === 10)).toHaveLength(0);
     expect(new TextDecoder().decode(new Uint8Array(stdinAnswerBytes("")))).toBe("\r");
+  });
+});
+
+describe("stdin prompt privacy (R16, A2)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("R16/A2: prompt text, options and a secret-like answer stay in the in-memory queue only, never storage, logs or network", () => {
+    const storageSet = vi.spyOn(Storage.prototype, "setItem");
+    const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const secretOption = "prod-token-ABC123";
+    const answer = "correct-horse-battery-staple";
+    let queue = initialStdinPromptQueue();
+    queue = enqueueStdinPrompt(
+      queue,
+      event("t1", "Paste the production token", { inputType: "select", options: [secretOption] }),
+    );
+    expect(queue.pending[0].prompt).toBe("Paste the production token");
+    expect(queue.pending[0].options).toEqual([secretOption]);
+    expect(validateAnswer("select", answer, [secretOption]).ok).toBe(false);
+    expect(validateAnswer("select", secretOption, [secretOption]).ok).toBe(true);
+    expect(new TextDecoder().decode(new Uint8Array(stdinAnswerBytes(answer)))).toBe(`${answer}\r`);
+
+    // The rules are pure: inspecting the prompt, validating and encoding the answer touches no
+    // storage, log or network destination.
+    expect(storageSet).not.toHaveBeenCalled();
+    expect(consoleLog).not.toHaveBeenCalled();
+    expect(consoleWarn).not.toHaveBeenCalled();
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

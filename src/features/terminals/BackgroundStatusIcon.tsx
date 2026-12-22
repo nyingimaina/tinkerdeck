@@ -1,14 +1,17 @@
 // The semantic status icon on every FAB and footer background-terminal entry (R9, A1). Each
 // status has its own SVG shape and accessible text label, animated where possible, so status is
 // never conveyed by colour or motion alone. Rendering it touches no terminal state.
+import { memo } from "react";
 import type { TermState } from "../../state/model";
-import { backgroundStatus, type BackgroundStatusKind } from "./backgroundStatus";
+import { backgroundStatus, type BackgroundStatus, type BackgroundStatusKind } from "./backgroundStatus";
 import styles from "./BackgroundStatusIcon.module.css";
 
 interface Props {
   state: TermState | null | undefined;
   /** True only while an opt-in stdin prompt is pending for this terminal (A1, R9). */
   pendingInput?: boolean;
+  /** Precomputed status from a memoized row, so one entry maps its status once (R17). */
+  status?: BackgroundStatus;
   className?: string;
 }
 
@@ -109,8 +112,13 @@ function Shape({ kind }: { kind: BackgroundStatusKind }) {
   }
 }
 
-export function BackgroundStatusIcon({ state, pendingInput = false, className }: Props) {
-  const status = backgroundStatus(state, pendingInput);
+export const BackgroundStatusIcon = memo(function BackgroundStatusIcon({
+  state,
+  pendingInput = false,
+  status: preset,
+  className,
+}: Props) {
+  const status = preset ?? backgroundStatus(state, pendingInput);
   return (
     <span
       role="img"
@@ -124,4 +132,4 @@ export function BackgroundStatusIcon({ state, pendingInput = false, className }:
       </svg>
     </span>
   );
-}
+});

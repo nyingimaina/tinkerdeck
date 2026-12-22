@@ -1,7 +1,7 @@
 // @ts-expect-error -- Node's fs is available to the test runner; the window build ships no Node types.
 import { readFileSync } from "node:fs";
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TermState } from "../../state/model";
 import { BackgroundStatusIcon } from "./BackgroundStatusIcon";
 
@@ -114,5 +114,72 @@ describe("BackgroundStatusIcon (R9, A1)", () => {
     const icon = screen.getByRole("img", { name: "Working" });
     expect(shapeOf(icon)).toContain("M8 2.5a5.5 5.5 0 0 1 5.5 5.5");
     expect(icon).toHaveAttribute("title", "Working");
+  });
+});
+
+describe("BackgroundStatusIcon: scale, memoization and privacy (R16, R17)", () => {
+  it("R17: re-rendering with the same terminal state and pending flag skips status work until that status changes", () => {
+    let reads = 0;
+    const state = {
+      get kind() {
+        reads += 1;
+        return "running" as const;
+      },
+    } as TermState;
+    const { rerender } = render(<BackgroundStatusIcon state={state} pendingInput={false} />);
+    expect(reads).toBe(1);
+    expect(screen.getByRole("img", { name: "Working" })).toBeInTheDocument();
+
+    // Same state object and pending flag: memoized, so the status is not recomputed.
+    rerender(<BackgroundStatusIcon state={state} pendingInput={false} />);
+    expect(reads).toBe(1);
+
+    // A pending prompt or a new state object updates only that icon's status.
+    rerender(<BackgroundStatusIcon state={state} pendingInput />);
+    expect(reads).toBe(2);
+    expect(screen.getByRole("img", { name: "Requires user input" })).toBeInTheDocument();
+
+    let nextReads = 0;
+    const next = {
+      get kind() {
+        nextReads += 1;
+        return "failedToStart" as const;
+      },
+    } as unknown as TermState;
+    rerender(<BackgroundStatusIcon state={next} pendingInput />);
+    expect(nextReads).toBe(1);
+    expect(screen.getByRole("img", { name: "Error" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Requires user input" })).toBeNull();
+  });
+
+  it("R16: status labels stay in the window, never written to storage, logs or the network", () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const logs = [
+      vi.spyOn(console, "log").mockImplementation(() => {}),
+      vi.spyOn(console, "warn").mockImplementation(() => {}),
+      vi.spyOn(console, "error").mockImplementation(() => {}),
+    ];
+    try {
+      const { rerender } = render(<BackgroundStatusIcon state={{ kind: "running" }} />);
+      expect(screen.getByRole("img", { name: "Working" })).toBeInTheDocument();
+      rerender(
+        <BackgroundStatusIcon
+          state={{ kind: "failedToStart", reason: "secret-backend-detail" }}
+        />,
+      );
+      const icon = screen.getByRole("img", { name: "Error" });
+      expect(icon).toBeInTheDocument();
+      expect(document.body.textContent).not.toContain("secret-backend-detail");
+      expect(icon).not.toHaveAttribute("title", expect.stringContaining("secret-backend-detail"));
+      expect(setItem).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      for (const log of logs) expect(log).not.toHaveBeenCalled();
+    } finally {
+      setItem.mockRestore();
+      vi.unstubAllGlobals();
+      for (const log of logs) log.mockRestore();
+    }
   });
 });

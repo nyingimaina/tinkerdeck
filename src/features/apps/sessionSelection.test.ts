@@ -169,6 +169,23 @@ describe("session selection resolution (R1, R2, R3)", () => {
     expect(resolveWorkspaceTab(null, { workspaceId: "a1", terminalIds: [], consoleOpen: false, browserOpen: false, gitOpen: false })).toBeNull();
   });
 
+  it("R15: a saved tab that is now Show in FAB is skipped and falls back to the first Show In Tab terminal", () => {
+    const base = {
+      workspaceId: "a1",
+      terminalIds: ["t1", "t2", "t3"],
+      hiddenTerminalIds: ["t1"],
+      editorTabIds: [],
+      consoleOpen: false,
+      browserOpen: false,
+      gitOpen: false,
+    };
+    expect(resolveWorkspaceTab("t1", base)).toBe("t2");
+    expect(resolveWorkspaceTab("t1", { ...base, hiddenTerminalIds: ["t1", "t2"] })).toBe("t3");
+    expect(
+      resolveWorkspaceTab("t1", { ...base, hiddenTerminalIds: ["t1", "t2", "t3"] }),
+    ).toBeNull();
+  });
+
   it("R2, R3: asks for the editor's open list only when the saved view or tab needs it", () => {
     const valid = { savedWorkspaceId: "a2", savedTabId: null, workspaceId: "a2", terminalIds: ["t1", "t2"] };
     expect(sessionRestoreNeedsEditor({ savedView: "editor", apps, ...valid })).toBe(true);

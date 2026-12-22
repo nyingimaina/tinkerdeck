@@ -1,0 +1,101 @@
+{
+  "summary": "Revision 4 fix for REV-1 (R15): an all-FAB workspace no longer opens with a blank main area. src/App.tsx noTabsOpen now also holds when every terminal is in the FAB and no Console or other tab is active (consoleTabIdNow present but onConsole false and workspaceTabId null), so the existing 'No tabs open' EmptyState with Reopen Console renders instead of a blank area while no FAB terminal is auto-displayed or auto-selected. Zero-terminal workspaces still show 'This workspace has no terminals.' first, and normal workspaces, Console-selected and other active tabs are unchanged. Strengthened the App.revision4.test.tsx all-FAB open test to assert the visible empty state and added an all-FAB saved-session restore test proving the same. Passed: npm run lint, npm run build, and targeted vitest for App.revision4, App.placement, App.tabs and App.revision2 (4 files, 102 tests). No Rust files changed.",
+  "tests": [
+    {
+      "name": "R16/A2: a secret prompt, its option and the answer stay in memory, are sent only to stdin, and touch no config, storage, log or network",
+      "file": "src/features/terminals/stdinPromptPrivacy.test.tsx",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "R16/A2: a failed delivery reports only a generic error and never quotes the answer or backend detail",
+      "file": "src/features/terminals/stdinPromptPrivacy.test.tsx",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "R16: after the window closes, an unanswered prompt and any entered but unsubmitted value are gone",
+      "file": "src/features/terminals/stdinPromptPrivacy.test.tsx",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "R17/A1/A2: 12 declarations keep only the first 10 pending in arrival order, ignoring the 11th and 12th without crash or extra entry",
+      "file": "src/features/terminals/stdinPromptPrivacy.test.tsx",
+      "requirements": ["R17"]
+    },
+    {
+      "name": "R17/A2: a 1,000+ character prompt and a 100-option dropdown render inside the form, and answering stays in memory",
+      "file": "src/features/terminals/stdinPromptPrivacy.test.tsx",
+      "requirements": ["R17"]
+    },
+    {
+      "name": "R16/A2: an entered answer is held only by the open form, never stored or logged, and a thrown delivery error never quotes it",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "R16/R11/A4: a failed writeInput reports only a generic delivery error without the answer or backend text and keeps the prompt open",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "R14/A3: a failed Move to FAB reports the error, keeps the tab selected and showed host, never touches a shell, and a retry saves only the intended change",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R14"]
+    },
+    {
+      "name": "R14/A4: a locked/corrupt saved config fails restoring a FAB terminal clearly, leaves it in the FAB and both menus, and changes nothing else",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R14"]
+    },
+    {
+      "name": "R15/A3: choosing a FAB terminal in the sidebar keeps the tree listing order, restores its tab with output host, selects it and saves Show In Tab",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R15"]
+    },
+    {
+      "name": "R15: a saved session whose selected tab is a FAB terminal reloads without showing that FAB terminal and selects the first Show In Tab terminal",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R15"]
+    },
+    {
+      "name": "R15: a zero-terminal workspace shows the existing empty state and no background link, while an all-FAB workspace displays no FAB terminal and lists them in both menus",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R15"]
+    },
+    {
+      "name": "R15: restoring an all-FAB workspace shows the existing empty state with no FAB terminal displayed while both menus list them",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R15"]
+    },
+    {
+      "name": "R16/A2: a secret answer is never echoed into config, storage, logs or error text, and the only saved change is the placement",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "R16/A2: a failed prompt delivery reports only a generic error that never quotes the answer or backend detail",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "R16/A2: after the app closes, an unanswered prompt and any entered but unsubmitted value are gone from memory and storage",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "R17/A1: a terminal declaring 12 prompts keeps only the first 10 pending in arrival order and ignores the 11th and 12th without an extra entry",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R17"]
+    },
+    {
+      "name": "R17/A2: a 1,000+ character prompt and a 100-option dropdown render in the window form and deliver the answer in memory only",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R17"]
+    },
+    {
+      "name": "R17/R16: 100 FAB terminals list in both menus with long names kept accessible, and one status change updates its icon without rebuilding the other rows or polling",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R17", "R16"]
+    }
+  ],
+  "kickbacks": []
+}

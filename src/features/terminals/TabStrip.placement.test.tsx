@@ -76,4 +76,45 @@ describe("TabStrip: saved terminal placement (R1, R2, R4)", () => {
     expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
     expect(screen.getByRole("tab", { name: /worker/ })).toHaveAttribute("aria-selected", "true");
   });
+
+  it("R15: 100 Show in FAB terminals are never rendered in the tab strip and a FAB selected id is never an active tab", () => {
+    const workspace: AppDef = {
+      id: "a1",
+      name: "Shop",
+      root: "E:\\shop",
+      terminals: [
+        ...Array.from({ length: 100 }, (_, i) =>
+          T(`bg-${i}`, `background-${i}`, { placement: "fab" }),
+        ),
+        T("tab-1", "api"),
+        T("tab-2", "db", { placement: "tab" }),
+      ],
+    };
+    const { rerender } = render(
+      <TabStrip
+        workspace={workspace}
+        selectedTerminalId="bg-0"
+        stateOf={() => stopped}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent ?? "")).toEqual([
+      expect.stringContaining("api"),
+      expect.stringContaining("db"),
+    ]);
+    expect(screen.queryByRole("tab", { name: /background-/ })).toBeNull();
+
+    rerender(
+      <TabStrip
+        workspace={workspace}
+        selectedTerminalId="bg-0"
+        activeTabId="tab-1"
+        stateOf={() => stopped}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: /api/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    expect(screen.queryByRole("tab", { name: /background-/ })).toBeNull();
+  });
 });

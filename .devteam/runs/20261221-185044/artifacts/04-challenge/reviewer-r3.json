@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R15",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 1079,
+      "evidence": "An all-FAB workspace opens with a blank main area instead of the required existing empty state. noTabsOpen (src/App.tsx:1079-1085) requires !consoleTabIdNow, but an untouched workspace always has the default Console tab (consoleOpen true, src/App.tsx:1075-1076), and the only EmptyState render (src/App.tsx:1907-1915) requires app.terminals.length === 0 or noTabsOpen. applyOpenApp selects no terminal for an all-FAB workspace (src/App.tsx:1387-1388 finds no Show In Tab terminal) and restore resolves null, so neither EmptyState branch renders; the new test at src/App.revision4.test.tsx:430-469 checks only that no terminal tab/tab selection/visible host exists and never asserts an empty state, so it passes while the main area is empty.",
+      "description": "R15 says that when no Show In Tab terminal exists the main area must show the existing no-terminal/empty state; opening or restoring a workspace whose terminals are all Show in FAB shows neither EmptyState (no 'No tabs open' because the default Console tab is still present, and no 'This workspace has no terminals.' because terminals exist) and leaves the main area blank with an unselected Console tab."
+    }
+  ],
+  "verifications": []
+}

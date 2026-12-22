@@ -88,11 +88,28 @@ $answer = [Console]::ReadLine()
 - **Cancel** or dismissing the pane sends nothing.
 - If the terminal stops, exits, or fails to start while a prompt is pending, its prompts are
   dropped without sending.
-- Up to 8 pending prompts are queued per terminal in arrival order. Prompts beyond that cap are
-  dropped without opening a form or disturbing other terminals' prompts. After a submit or
-  dismissal the next pending prompt appears; switching prompts resets the form.
+- Up to 10 pending prompts are queued per terminal in arrival order. A declaration beyond that
+  cap is ignored without crashing, opening a form, adding an 11th entry or disturbing other
+  terminals' prompts. After a submit or dismissal the next pending prompt appears; switching
+  prompts resets the form.
+- Prompt text up to the 2000-character declaration limit is shown in the form's wrapping,
+  scrollable question region, and a `select` prompt of up to 100 options is a full-width
+  scrolling dropdown; the Submit and Cancel controls stay visible and reachable below them.
+- The FAB menu and footer background-terminal menu list and scroll through 100 or more
+  background terminals; long terminal names are truncated visually while the full name stays
+  available to assistive technology.
 - While a prompt is queued for a running terminal, the FAB and footer status icons show
-  "Requires user input".
+  "Requires user input". Opening either menu or updating a status icon does no polling and
+  recomputes only entries whose state or pending mark changed.
+
+## Privacy and locality
+
+Placement is stored only in the local workspace config. Prompt text, options and answers live
+only in the window's memory while the queue or form is open: they are never written to the
+workspace config, local or session storage, logs or error messages, and never sent over the
+network. After the app closes, an unanswered prompt and any typed but unsubmitted value are
+gone. A failed delivery reports only a generic error and never quotes the answer or backend
+detail. Terminal names and status shown in the FAB and footer menus stay inside the app window.
 
 ## Ignored input and limits
 

@@ -11,8 +11,8 @@ export function acceptsStdinInput(state: TermState): boolean {
   return state.kind === "running" || state.kind === "starting";
 }
 
-/** At most this many pending prompts are kept for one terminal (A3). */
-export const MAX_PENDING_PROMPTS_PER_TERMINAL = 8;
+/** At most this many pending prompts are kept for one terminal (R17, A1). */
+export const MAX_PENDING_PROMPTS_PER_TERMINAL = 10;
 
 /** One pending prompt with its window-only arrival id (A3). */
 export interface PendingStdinPrompt extends StdinPromptEvent {

@@ -5,7 +5,6 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import ZestButton from "jattac.libs.web.zest-button";
 import ZestTextbox from "jattac.libs.web.zest-textbox";
-import { errorText } from "../../api/tauri";
 import { SidePane } from "../apps/SidePane";
 import { validateAnswer, type PendingStdinPrompt } from "./stdinPrompt";
 import styles from "./StdinPromptPane.module.css";
@@ -77,8 +76,9 @@ export function StdinPromptPane({
     let message: string | null = null;
     try {
       message = await onSubmit(id, value);
-    } catch (e) {
-      message = errorText(e) || "Could not send the answer.";
+    } catch {
+      // Only a generic message: the answer and backend detail never appear in errors (R16, A2).
+      message = "Could not send the answer.";
     }
     busyRef.current = false;
     if (!aliveRef.current || promptIdRef.current !== id) return;

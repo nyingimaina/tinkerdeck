@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StdinPromptEvent } from "../../api/tauri";
 import type { TermState } from "../../state/model";
 import { useStdinPrompts } from "./useStdinPrompts";
@@ -60,6 +60,11 @@ beforeEach(() => {
   h.cb = null;
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
 describe("useStdinPrompts subscription and queue (R10, R11, A3, A7)", () => {
   it("R10/R11/A7: a valid event queues a prompt for that terminal and marks it pending without writing input", async () => {
     const { result } = harness();
@@ -93,13 +98,29 @@ describe("useStdinPrompts subscription and queue (R10, R11, A3, A7)", () => {
     expect([...result.current.pendingInputIds]).toEqual(["t1"]);
   });
 
-  it("A3: the queue keeps at most 8 prompts per terminal and leaves other terminals' prompts waiting", async () => {
+  it("R17/A1: the queue keeps at most 10 prompts per terminal in arrival order and ignores the 11th while other terminals' prompts wait", async () => {
     const { result } = harness();
     await emit(event("t2", "Other"));
-    for (let i = 0; i < 10; i += 1) await emit(event("t1", `Q${i}`));
-    expect(result.current.queue.pending.filter((p) => p.terminalId === "t1")).toHaveLength(8);
+    for (let i = 0; i < 12; i += 1) await emit(event("t1", `Q${i}`));
+    const forT1 = result.current.queue.pending.filter((p) => p.terminalId === "t1");
+    expect(forT1).toHaveLength(10);
+    expect(forT1.map((p) => p.prompt)).toEqual([
+      "Q0",
+      "Q1",
+      "Q2",
+      "Q3",
+      "Q4",
+      "Q5",
+      "Q6",
+      "Q7",
+      "Q8",
+      "Q9",
+    ]);
     expect(result.current.queue.pending.filter((p) => p.terminalId === "t2")).toHaveLength(1);
     expect(result.current.current?.prompt).toBe("Other");
+    expect(result.current.queue.pending.map((p) => p.prompt)).not.toContain("Q10");
+    expect(result.current.queue.pending.map((p) => p.prompt)).not.toContain("Q11");
+    expect(result.current.queue.pending).toHaveLength(11);
   });
 
   it("A7: a terminal that stops, exits, becomes detached or fails while its prompt is open loses the prompt and mark without a write", async () => {
@@ -237,13 +258,18 @@ describe("useStdinPrompts answer delivery (R10, R11, R13, A4)", () => {
     expect(result.current.current).toBeNull();
   });
 
-  it("R11/A4: a failed writeInput shows an error and keeps the prompt open so it is not pretended sent", async () => {
-    h.writeInput.mockRejectedValueOnce(new Error("The terminal is gone."));
+  it("R16/R11/A4: a failed writeInput reports only a generic delivery error without the answer or backend text and keeps the prompt open", async () => {
+    const answer = "sample-answer-value";
+    h.writeInput.mockRejectedValueOnce(new Error(`write failed for ${answer} (internal detail)`));
     const { result } = harness();
-    await emit(event("t1", "Name?"));
+    await emit(event("t1", "Password?"));
     const id = result.current.current!.id;
     await act(async () => {
-      expect(await result.current.submit(id, "Ada")).toBe("The terminal is gone.");
+      const message = await result.current.submit(id, answer);
+      expect(message).toBe("Could not send the answer.");
+      expect(message).not.toContain(answer);
+      expect(message).not.toContain("internal detail");
+      expect(message).not.toContain("write failed");
     });
     expect(result.current.current?.id).toBe(id);
     expect(result.current.pendingInputIds.has("t1")).toBe(true);
@@ -264,5 +290,46 @@ describe("useStdinPrompts answer delivery (R10, R11, R13, A4)", () => {
     });
     const data = h.writeInput.mock.calls[0][1];
     expect(new TextDecoder().decode(new Uint8Array(data))).toBe(`${answer}\r`);
+  });
+});
+
+describe("useStdinPrompts privacy (R16, A2)", () => {
+  it("R16/A2: prompt text, options and answer stay only in memory; no storage, logs or network and a new session starts empty", async () => {
+    const storageSet = vi.spyOn(Storage.prototype, "setItem");
+    const logs = [
+      vi.spyOn(console, "log").mockImplementation(() => {}),
+      vi.spyOn(console, "warn").mockImplementation(() => {}),
+      vi.spyOn(console, "error").mockImplementation(() => {}),
+    ];
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const secretPrompt = "Enter the production vault password";
+    const secretOption = "s3cr3t-password-option";
+    const first = harness();
+    await emit(
+      event("t1", secretPrompt, { inputType: "select", options: [secretOption, "other"] }),
+    );
+    expect(first.result.current.current?.prompt).toBe(secretPrompt);
+    expect(first.result.current.current?.options).toEqual([secretOption, "other"]);
+
+    await act(async () => {
+      expect(await first.result.current.submit(first.result.current.current!.id, secretOption)).toBeNull();
+    });
+    expect(h.writeInput).toHaveBeenCalledTimes(1);
+    expect(new TextDecoder().decode(new Uint8Array(h.writeInput.mock.calls[0][1]))).toBe(
+      `${secretOption}\r`,
+    );
+    expect(storageSet).not.toHaveBeenCalled();
+    for (const log of logs) expect(log).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    first.unmount();
+    const second = harness();
+    expect(second.result.current.current).toBeNull();
+    expect(second.result.current.queue.pending).toEqual([]);
+    expect(document.body.textContent ?? "").not.toContain(secretPrompt);
+    expect(document.body.textContent ?? "").not.toContain(secretOption);
+    second.unmount();
   });
 });

@@ -1118,3 +1118,190 @@ describe("background terminal status icons in the window (R9, A1)", () => {
     expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
   });
 });
+
+describe("revision 4 placement failure and selection guarantees (R14, R15)", () => {
+  it("R14: a failed Move to FAB keeps the terminal's tab selected, reports the failure and leaves the FAB menus empty", async () => {
+    h.view = view([
+      {
+        id: "a1",
+        name: "Qonsol",
+        root: "E:\\q",
+        terminals: [T("t1", "api", { command: "dotnet run" }), T("t2", "worker")],
+      },
+    ]);
+    render(<App />);
+    await openWorkspace();
+    const host = await screen.findByTestId("host-t1");
+    expect(host).toHaveAttribute("data-visible", "true");
+    h.api.saveWorkspaces.mockRejectedValueOnce(new Error("disk full"));
+
+    const menu = await openTabMenu(tab(/api/));
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Move to FAB" }));
+
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("disk full")).toBeInTheDocument();
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+    expect(host).toHaveAttribute("data-visible", "true");
+    expect(screen.queryByRole("button", { name: /^Background terminals/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /in this workspace/ })).toBeNull();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+  });
+
+  it("R14: a failed restore from the background menu leaves the terminal in the FAB and in both menus, reports the failure and keeps the selection", async () => {
+    h.view = view([
+      {
+        id: "a1",
+        name: "Qonsol",
+        root: "E:\\q",
+        terminals: [
+          T("t1", "api"),
+          T("t2", "worker", { command: "npm run worker", placement: "fab" }),
+        ],
+      },
+    ]);
+    render(<App />);
+    await openWorkspace();
+    const footer = screen.getByRole("contentinfo", { name: "Status" });
+    h.api.saveWorkspaces.mockRejectedValueOnce(new Error("disk full"));
+
+    const fabMenu = await openBackgroundMenu("Background terminals (1)");
+    await userEvent.click(within(fabMenu).getByRole("menuitem", { name: "worker — Stopped" }));
+
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("disk full")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /worker/ })).toBeNull();
+    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Background terminals (1)" })).toBeInTheDocument();
+    expect(
+      within(footer).getByRole("button", { name: "Background (1) in this workspace" }),
+    ).toBeInTheDocument();
+
+    const footerMenu = await openBackgroundMenu("Background (1) in this workspace");
+    expect(within(footerMenu).getByRole("menuitem", { name: "worker — Stopped" })).toBeInTheDocument();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+  });
+
+  it("R15: a saved session whose selected tab became a FAB terminal restores the first Show In Tab terminal instead", async () => {
+    h.view = view([
+      {
+        id: "a1",
+        name: "Qonsol",
+        root: "E:\\q",
+        terminals: [
+          T("t1", "api", { placement: "fab" }),
+          T("t2", "worker"),
+          T("t3", "db"),
+        ],
+      },
+    ]);
+    localStorage.setItem("td.session.view", "app");
+    localStorage.setItem("td.session.workspace", "a1");
+    localStorage.setItem("td.session.tabs", JSON.stringify({ a1: "t1" }));
+
+    render(<App />);
+    await screen.findByRole("button", { name: "Edit Qonsol" });
+
+    expect(screen.queryByRole("tab", { name: /api/ })).toBeNull();
+    expect(tab(/worker/)).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByTestId("host-t2")).toHaveAttribute("data-visible", "true");
+    expect(document.querySelector('[data-testid="host-t1"][data-visible="true"]')).toBeNull();
+    expect(screen.getByRole("button", { name: "Background terminals (1)" })).toBeInTheDocument();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+  });
+
+  it("R15: a workspace with zero terminals shows the existing empty state and no background link", async () => {
+    h.view = view([{ id: "a1", name: "Empty", root: "E:\\e", terminals: [] }]);
+    render(<App />);
+    await openWorkspace("Empty");
+
+    expect(screen.getByText("This workspace has no terminals.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Background terminals/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /in this workspace/ })).toBeNull();
+  });
+
+  it("R15: the sidebar keeps listing a terminal in the same place after it moves to the FAB, and choosing it restores its tab and host", async () => {
+    h.view = view([
+      {
+        id: "a1",
+        name: "Qonsol",
+        root: "E:\\q",
+        terminals: [
+          T("t1", "api", { command: "dotnet run" }),
+          T("t2", "worker"),
+          T("t3", "db"),
+        ],
+      },
+    ]);
+    render(<App />);
+    await openWorkspace();
+    await userEvent.click(screen.getByRole("button", { name: "Expand Qonsol" }));
+    const nav = screen.getByRole("navigation", { name: "Workspaces" });
+    const listed = () =>
+      within(nav)
+        .getAllByRole("button")
+        .map((b) => b.textContent?.trim() ?? "")
+        .filter((name) => ["api", "worker", "db"].includes(name));
+    expect(listed()).toEqual(["api", "worker", "db"]);
+    const host = await screen.findByTestId("host-t1");
+    const instance = host.dataset.instance;
+
+    await userEvent.click(
+      within(await openTabMenu(tab(/api/))).getByRole("menuitem", { name: "Move to FAB" }),
+    );
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /api/ })).toBeNull());
+    expect(listed()).toEqual(["api", "worker", "db"]);
+    expect(host).toHaveAttribute("data-visible", "false");
+
+    await userEvent.click(within(nav).getByRole("button", { name: /api/ }));
+
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalledTimes(2));
+    const saved = h.api.saveWorkspaces.mock.calls[1][0] as AppDef[];
+    expect(saved[0].terminals.map((t) => [t.id, t.placement])).toEqual([
+      ["t1", "tab"],
+      ["t2", undefined],
+      ["t3", undefined],
+    ]);
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /api/ })).toHaveAttribute("aria-selected", "true"),
+    );
+    expect(await screen.findByTestId("host-t1")).toBe(host);
+    expect(host.dataset.instance).toBe(instance);
+    expect(host).toHaveAttribute("data-visible", "true");
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+  });
+
+  it("R15: a workspace whose terminals are all in the FAB opens with no tab or FAB terminal displayed while both menus list them", async () => {
+    h.view = view([
+      {
+        id: "a1",
+        name: "Qonsol",
+        root: "E:\\q",
+        terminals: [
+          T("t1", "api", { placement: "fab", command: "dotnet run" }),
+          T("t2", "worker", { placement: "fab" }),
+        ],
+      },
+    ]);
+    render(<App />);
+    await openWorkspace();
+
+    expect(screen.queryByRole("tab", { name: /api|worker/ })).toBeNull();
+    expect(screen.queryByRole("tab", { selected: true })).toBeNull();
+    expect(document.querySelector('[data-testid^="host-"][data-visible="true"]')).toBeNull();
+    expect(screen.getByRole("button", { name: "Background terminals (2)" })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("contentinfo", { name: "Status" })).getByRole("button", {
+        name: "Background (2) in this workspace",
+      }),
+    ).toBeInTheDocument();
+    expect(h.api.saveWorkspaces).not.toHaveBeenCalled();
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+  });
+});

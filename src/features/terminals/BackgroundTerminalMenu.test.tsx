@@ -573,3 +573,160 @@ describe("BackgroundTerminalMenu: semantic status icons in both menus (R9, A1)",
     expect(within(menu).queryByRole("img", { name: "Requires user input" })).toBeNull();
   });
 });
+
+describe("BackgroundTerminalMenu: scale, status updates and privacy (R16, R17)", () => {
+  const manyFab = (count: number, nameOf: (i: number) => string = (i) => `bg-${i}`): AppDef[] => [
+    {
+      id: "a1",
+      name: "Shop",
+      root: "E:\\shop",
+      terminals: Array.from({ length: count }, (_, i) => T(`t${i}`, nameOf(i), "fab")),
+    },
+  ];
+  const stopped = (): TermState => ({ kind: "stopped" });
+
+  it("R17: the FAB and footer menus list 100 background terminals in a bounded scrollable menu", async () => {
+    const fixture = manyFab(100);
+    const { unmount } = render(
+      <BackgroundTerminalMenu apps={fixture} stateOf={stopped} onRestore={vi.fn()} variant="fab" />,
+    );
+    let menu = await openMenu(screen.getByRole("button", { name: "Background terminals (100)" }));
+    let items = within(menu).getAllByRole("menuitem");
+    expect(items).toHaveLength(100);
+    expect(items[0]).toHaveAccessibleName("bg-0 — Stopped");
+    expect(items[99]).toHaveAccessibleName("bg-99 — Stopped");
+    unmount();
+
+    render(
+      <BackgroundTerminalMenu
+        apps={fixture}
+        workspaceId="a1"
+        stateOf={stopped}
+        onRestore={vi.fn()}
+        variant="footer"
+      />,
+    );
+    menu = await openMenu(screen.getByRole("button", { name: "Background (100) in this workspace" }));
+    items = within(menu).getAllByRole("menuitem");
+    expect(items).toHaveLength(100);
+    expect(within(menu).getAllByRole("img", { name: "Stopped" })).toHaveLength(100);
+
+    const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+    const css = readFileSync(
+      `${cwd}/src/features/terminals/BackgroundTerminalMenu.module.css`,
+      "utf8",
+    );
+    const menuRule = /\.menu\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(menuRule).toMatch(/overflow-y:\s*auto/);
+    expect(menuRule).toMatch(/max-height:\s*min\([^;]*--radix-dropdown-menu-content-available-height/);
+  });
+
+  it("R17: a very long terminal name in a 100-entry menu is truncated visually while the full name stays available to assistive technology", async () => {
+    const longName = `background-${"x".repeat(120)}-terminal`;
+    const fixture = manyFab(100, (i) => (i === 7 ? longName : `bg-${i}`));
+    render(
+      <BackgroundTerminalMenu apps={fixture} stateOf={stopped} onRestore={vi.fn()} variant="fab" />,
+    );
+    const menu = await openMenu(screen.getByRole("button", { name: "Background terminals (100)" }));
+    expect(within(menu).getAllByRole("menuitem")).toHaveLength(100);
+    const longItem = within(menu).getByRole("menuitem", { name: `${longName} — Stopped` });
+    expect(longItem).toHaveAttribute("title", `${longName} — Stopped`);
+    expect(longItem.querySelector("span:last-child")).toHaveTextContent(longName);
+
+    const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+    const css = readFileSync(
+      `${cwd}/src/features/terminals/BackgroundTerminalMenu.module.css`,
+      "utf8",
+    );
+    const itemName = /\.itemName\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(itemName).toMatch(/overflow:\s*hidden/);
+    expect(itemName).toMatch(/text-overflow:\s*ellipsis/);
+    expect(itemName).toMatch(/white-space:\s*nowrap/);
+  });
+
+  it("R17: a status change for one background terminal updates its icon without redoing the other 99 entries or polling", async () => {
+    const reads = new Map<string, number>();
+    const makeState = (id: string, kind: "stopped" | "running"): TermState =>
+      ({
+        get kind() {
+          reads.set(id, (reads.get(id) ?? 0) + 1);
+          return kind;
+        },
+      }) as TermState;
+    const fixture = manyFab(100);
+    const terminals = fixture[0].terminals;
+    const initial: Record<string, TermState> = Object.fromEntries(
+      terminals.map((t) => [t.id, makeState(t.id, "stopped")]),
+    );
+    const stateOf = vi.fn((id: string) => initial[id]);
+    const onRestore = vi.fn();
+    const { rerender } = render(
+      <BackgroundTerminalMenu apps={fixture} stateOf={stateOf} onRestore={onRestore} variant="fab" />,
+    );
+    const menu = await openMenu(screen.getByRole("button", { name: "Background terminals (100)" }));
+    expect(within(menu).getAllByRole("menuitem")).toHaveLength(100);
+    expect(reads.size).toBe(100);
+    for (const t of terminals) expect(reads.get(t.id)).toBe(1);
+    const callsAfterOpen = stateOf.mock.calls.length;
+    const readsSnapshot = new Map(reads);
+
+    // Nothing polls the terminal states while the menu sits open.
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(reads).toEqual(readsSnapshot);
+    expect(stateOf).toHaveBeenCalledTimes(callsAfterOpen);
+
+    // One terminal's state object changes: only that entry recomputes its status and icon.
+    const next: Record<string, TermState> = { ...initial, t42: makeState("t42", "running") };
+    const nextStateOf = vi.fn((id: string) => next[id]);
+    rerender(
+      <BackgroundTerminalMenu
+        apps={fixture}
+        stateOf={nextStateOf}
+        onRestore={onRestore}
+        variant="fab"
+      />,
+    );
+    expect(within(menu).getAllByRole("menuitem")).toHaveLength(100);
+    expect(within(menu).getByRole("menuitem", { name: "bg-42 — Working" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "bg-0 — Stopped" })).toBeInTheDocument();
+    expect(reads.get("t42")).toBe(2);
+    for (const t of terminals) {
+      if (t.id === "t42") continue;
+      expect(reads.get(t.id)).toBe(1);
+    }
+    expect(onRestore).not.toHaveBeenCalled();
+    expect(fixture[0].terminals.every((t) => t.placement === "fab")).toBe(true);
+  });
+
+  it("R16: FAB terminal names and status stay in the window, never storage, logs or the network", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const logs = [
+      vi.spyOn(console, "log").mockImplementation(() => {}),
+      vi.spyOn(console, "warn").mockImplementation(() => {}),
+      vi.spyOn(console, "error").mockImplementation(() => {}),
+    ];
+    try {
+      render(
+        <BackgroundTerminalMenu
+          apps={manyFab(100)}
+          stateOf={(id) => (id === "t3" ? { kind: "running" } : { kind: "stopped" })}
+          onRestore={vi.fn()}
+          variant="fab"
+        />,
+      );
+      const menu = await openMenu(screen.getByRole("button", { name: "Background terminals (100)" }));
+      expect(within(menu).getByRole("menuitem", { name: "bg-3 — Working" })).toBeInTheDocument();
+      expect(within(menu).getByText("bg-3")).toBeInTheDocument();
+      expect(document.body.textContent).toContain("bg-99");
+      expect(setItem).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      for (const log of logs) expect(log).not.toHaveBeenCalled();
+    } finally {
+      setItem.mockRestore();
+      vi.unstubAllGlobals();
+      for (const log of logs) log.mockRestore();
+    }
+  });
+});

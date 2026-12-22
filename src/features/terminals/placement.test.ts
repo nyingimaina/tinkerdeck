@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { terminalPlacement, type AppDef, type TerminalDef } from "../../state/model";
 import {
   backgroundCatalog,
@@ -244,5 +244,73 @@ describe("the single background-terminal catalog (R1, R2, A2)", () => {
       "t2",
       "t3",
     ]);
+  });
+});
+
+describe("background catalog scale and privacy (R15, R16, R17, A2)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("R15/R17: 100 Show in FAB terminals across workspaces are all listed in saved order while tab terminals stay out", () => {
+    const shopTerminals = [
+      ...Array.from({ length: 60 }, (_, i) => T(`shop-${i}`, `shop-bg-${i}`, { placement: "fab" })),
+      T("shop-tab", "shop-web"),
+    ];
+    const docsTerminals = [
+      ...Array.from({ length: 40 }, (_, i) => T(`docs-${i}`, `docs-bg-${i}`, { placement: "fab" })),
+      T("docs-tab", "docs-page", { placement: "tab" }),
+    ];
+    const many = [W("shop", "Shop", shopTerminals), W("docs", "Docs", docsTerminals)];
+    const snapshot = JSON.stringify(many);
+
+    const catalog = backgroundCatalog(many);
+    expect(catalog.entries).toHaveLength(100);
+    expect(catalog.groups.map((g) => g.terminals.length)).toEqual([60, 40]);
+    expect(catalog.showWorkspaceLabels).toBe(true);
+    expect(catalog.entries.map((e) => e.terminalId)).toEqual([
+      ...shopTerminals.slice(0, 60).map((t) => t.id),
+      ...docsTerminals.slice(0, 40).map((t) => t.id),
+    ]);
+    expect(catalog.entries.map((e) => e.terminalId)).not.toContain("shop-tab");
+    expect(catalog.entries.map((e) => e.terminalId)).not.toContain("docs-tab");
+    expect(workspaceBackgroundTerminals(many[0]).map((e) => e.terminalId)).toEqual(
+      shopTerminals.slice(0, 60).map((t) => t.id),
+    );
+    expect(workspaceBackgroundTerminals(many[1])).toHaveLength(40);
+    expect(JSON.stringify(many)).toBe(snapshot);
+  });
+
+  it("R16/A2: the catalog exposes only local workspace and terminal names, mutating nothing and touching no storage, log or network", () => {
+    const storageSet = vi.spyOn(Storage.prototype, "setItem");
+    const logs = [
+      vi.spyOn(console, "log").mockImplementation(() => {}),
+      vi.spyOn(console, "warn").mockImplementation(() => {}),
+      vi.spyOn(console, "error").mockImplementation(() => {}),
+    ];
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const local = [W("a1", "Shop", [T("t1", "api", { placement: "fab" })])];
+    const snapshot = JSON.stringify(local);
+
+    const catalog = backgroundCatalog(local);
+    expect(catalog.entries).toHaveLength(1);
+    expect(Object.keys(catalog.entries[0]).sort()).toEqual([
+      "terminalId",
+      "terminalName",
+      "workspaceId",
+      "workspaceName",
+    ]);
+    expect(catalog.entries[0]).toEqual({
+      workspaceId: "a1",
+      workspaceName: "Shop",
+      terminalId: "t1",
+      terminalName: "api",
+    });
+    expect(JSON.stringify(local)).toBe(snapshot);
+    expect(storageSet).not.toHaveBeenCalled();
+    for (const log of logs) expect(log).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

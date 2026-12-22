@@ -236,3 +236,124 @@ fn a1_a_placement_save_does_not_overwrite_an_unparseable_config() {
         "{ not valid json"
     );
 }
+
+#[test]
+fn r14_a4_a_corrupt_config_with_a_good_backup_is_never_overwritten_by_a_placement_save() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let good = r#"{
+      "version": 2,
+      "theme": "light",
+      "workspaces": [{
+        "id": "a1",
+        "name": "Shop",
+        "root": "C:\\shop",
+        "terminals": [
+          {"id": "t1", "name": "api", "command": "dotnet run"},
+          {"id": "t2", "name": "web", "command": "npm run dev"}
+        ]
+      }]
+    }"#;
+    let corrupt = "{ not valid json";
+    write_config(dir.path(), good);
+    std::fs::write(dir.path().join(format!("{FILE_NAME}.bak")), good).expect("write the backup");
+    write_config(dir.path(), corrupt);
+
+    let mut store = ConfigStore::load(dir.path());
+    assert!(store.status().locked, "a corrupt main file locks saving");
+    let before = store.config().clone();
+
+    let mut workspaces = before.workspaces.clone();
+    workspaces[0].terminals[0].placement = FAB.into();
+    let result = store.set_workspaces(workspaces);
+    let message = result.expect_err("a corrupt config refuses placement saves");
+    assert!(
+        message.contains("locked") && message.contains("Your saved workspaces"),
+        "the failure is clear and readable: {message}"
+    );
+
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join(FILE_NAME)).expect("read main"),
+        corrupt,
+        "the unparseable main file stays byte-for-byte unchanged"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join(format!("{FILE_NAME}.bak"))).expect("read bak"),
+        good,
+        "the good backup stays byte-for-byte unchanged"
+    );
+    assert_eq!(
+        store.config().workspaces,
+        before.workspaces,
+        "no terminal's saved fields or placement change"
+    );
+    assert_eq!(names(store.config()), vec![("t1", TAB), ("t2", TAB)]);
+    assert!(!dir.path().join(format!("{FILE_NAME}.tmp")).exists());
+}
+
+#[test]
+fn r14_a4_a_failed_placement_write_keeps_the_previous_placement_and_other_terminal_fields() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    write_config(
+        dir.path(),
+        r#"{
+          "version": 2,
+          "workspaces": [{
+            "id": "a1",
+            "name": "Shop",
+            "root": "C:\\shop",
+            "terminals": [
+              {"id": "t1", "name": "api", "command": "dotnet run", "cwd": "src"},
+              {"id": "t2", "name": "web", "command": "npm run dev", "stopCommand": "taskkill web"}
+            ]
+          }]
+        }"#,
+    );
+    let mut store = ConfigStore::load(dir.path());
+    let before = store.config().clone();
+    let main_before = std::fs::read(dir.path().join(FILE_NAME)).expect("read main before");
+
+    // A directory where the temp file should be makes the atomic write fail before the real file
+    // is touched, like an unwritable config folder.
+    let blocker = dir.path().join(format!("{FILE_NAME}.tmp"));
+    std::fs::create_dir(&blocker).expect("create the tmp blocker");
+
+    let mut workspaces = before.workspaces.clone();
+    workspaces[0].terminals[0].placement = FAB.into();
+    assert!(
+        store.set_workspaces(workspaces).is_err(),
+        "an unwritable config fails the placement save"
+    );
+
+    assert_eq!(
+        std::fs::read(dir.path().join(FILE_NAME)).expect("read main after"),
+        main_before,
+        "the saved file keeps the previous placement and every other field"
+    );
+    assert_eq!(
+        store.config(),
+        &before,
+        "the loaded config keeps every terminal's fields and placement"
+    );
+    assert_eq!(names(store.config()), vec![("t1", TAB), ("t2", TAB)]);
+
+    let reloaded = ConfigStore::load(dir.path());
+    assert_eq!(
+        reloaded.config().workspaces,
+        before.workspaces,
+        "a reload shows the placement the terminal had before the failed save"
+    );
+
+    std::fs::remove_dir(&blocker).expect("remove the tmp blocker");
+    let mut retry = reloaded.config().workspaces.clone();
+    retry[0].terminals[1].placement = FAB.into();
+    let mut reloaded = reloaded;
+    reloaded
+        .set_workspaces(retry)
+        .expect("the same save succeeds once the config can be written");
+    let after = ConfigStore::load(dir.path());
+    assert_eq!(names(after.config()), vec![("t1", TAB), ("t2", FAB)]);
+    assert_eq!(
+        after.config().workspaces[0].terminals[0],
+        before.workspaces[0].terminals[0]
+    );
+}

@@ -2,7 +2,7 @@
 // the typed API wrapper, keeps the bounded arrival-order queue pruned to up terminals, and
 // writes a validated answer plus one Enter (CR) through the same api.writeInput path keystrokes use.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, errorText, onStdinPrompt, type StdinPromptEvent } from "../../api/tauri";
+import { api, onStdinPrompt, type StdinPromptEvent } from "../../api/tauri";
 import type { TermState } from "../../state/model";
 import {
   acceptsStdinInput,
@@ -105,8 +105,9 @@ export function useStdinPrompts({ stateOf }: UseStdinPromptsOptions): StdinPromp
         await api.writeInput(item.terminalId, stdinAnswerBytes(answer));
         applyQueue((q) => removeStdinPrompt(q, promptId));
         return null;
-      } catch (e) {
-        return errorText(e) || "Could not send the answer.";
+      } catch {
+        // Only a generic message: no answer content or backend detail can leak (R16, A2).
+        return "Could not send the answer.";
       } finally {
         sendingRef.current.delete(promptId);
       }

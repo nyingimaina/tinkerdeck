@@ -5,11 +5,15 @@
 // the caller's one handler.
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ZestButton from "jattac.libs.web.zest-button";
-import { Fragment, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useMemo, useRef, useState } from "react";
 import type { TermState } from "../../state/model";
 import { backgroundStatus } from "./backgroundStatus";
 import { BackgroundStatusIcon } from "./BackgroundStatusIcon";
-import { backgroundCatalog, type BackgroundWorkspaceSource } from "./placement";
+import {
+  backgroundCatalog,
+  type BackgroundTerminalEntry,
+  type BackgroundWorkspaceSource,
+} from "./placement";
 import styles from "./BackgroundTerminalMenu.module.css";
 
 export type BackgroundTerminalMenuVariant = "fab" | "footer";
@@ -30,6 +34,46 @@ export interface BackgroundTerminalMenuProps {
   onRestore: (workspaceId: string, terminalId: string) => void;
   variant?: BackgroundTerminalMenuVariant;
 }
+
+interface BackgroundTerminalRowProps {
+  entry: BackgroundTerminalEntry;
+  contextual: boolean;
+  state: TermState;
+  pendingInput: boolean;
+  onRestore: (workspaceId: string, terminalId: string) => void;
+}
+
+/**
+ * One menu entry (R16, R17). Memoized on the saved entry and its terminal's state object so a
+ * status change redraws only that entry and unchanged entries skip their status work.
+ */
+const BackgroundTerminalRow = memo(function BackgroundTerminalRow({
+  entry,
+  contextual,
+  state,
+  pendingInput,
+  onRestore,
+}: BackgroundTerminalRowProps) {
+  const status = backgroundStatus(state, pendingInput);
+  const label = `${entry.terminalName}${contextual ? ` — ${entry.workspaceName}` : ""} — ${status.label}`;
+  const title = `${entry.terminalName}${contextual ? ` (${entry.workspaceName})` : ""} — ${status.label}`;
+  return (
+    <DropdownMenu.Item
+      className={styles.item}
+      aria-label={label}
+      title={title}
+      onSelect={() => onRestore(entry.workspaceId, entry.terminalId)}
+    >
+      <BackgroundStatusIcon
+        state={state}
+        pendingInput={pendingInput}
+        status={status}
+        className={styles.dot}
+      />
+      <span className={styles.itemName}>{entry.terminalName}</span>
+    </DropdownMenu.Item>
+  );
+});
 
 /**
  * One floating action button or one footer link, shown only when its scope has at least one FAB
@@ -54,6 +98,11 @@ export function BackgroundTerminalMenu({
   const catalog = useMemo(() => backgroundCatalog(scopedApps), [scopedApps]);
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLSpanElement>(null);
+  const restoreRef = useRef(onRestore);
+  restoreRef.current = onRestore;
+  const restore = useCallback((workspaceId: string, terminalId: string) => {
+    restoreRef.current(workspaceId, terminalId);
+  }, []);
 
   const count = catalog.entries.length;
   if (count === 0) return null;
@@ -132,7 +181,8 @@ export function BackgroundTerminalMenu({
             focusTrigger();
           }}
         >
-          {catalog.groups.map((group, index) => (
+          {open &&
+            catalog.groups.map((group, index) => (
             <Fragment key={group.workspaceId}>
               {contextual && index > 0 && <DropdownMenu.Separator className={styles.separator} />}
               <DropdownMenu.Group className={styles.group} aria-label={group.workspaceName}>
@@ -141,31 +191,16 @@ export function BackgroundTerminalMenu({
                     {group.workspaceName}
                   </DropdownMenu.Label>
                 )}
-                {group.terminals.map((entry) => {
-                  const state = stateOf(entry.terminalId);
-                  const pending = pendingInputIds?.has(entry.terminalId) ?? false;
-                  const status = backgroundStatus(state, pending);
-                  return (
-                    <DropdownMenu.Item
-                      key={entry.terminalId}
-                      className={styles.item}
-                      aria-label={`${entry.terminalName}${
-                        contextual ? ` — ${entry.workspaceName}` : ""
-                      } — ${status.label}`}
-                      title={`${entry.terminalName}${
-                        contextual ? ` (${entry.workspaceName})` : ""
-                      } — ${status.label}`}
-                      onSelect={() => onRestore(entry.workspaceId, entry.terminalId)}
-                    >
-                      <BackgroundStatusIcon
-                        state={state}
-                        pendingInput={pending}
-                        className={styles.dot}
-                      />
-                      <span className={styles.itemName}>{entry.terminalName}</span>
-                    </DropdownMenu.Item>
-                  );
-                })}
+                {group.terminals.map((entry) => (
+                  <BackgroundTerminalRow
+                    key={entry.terminalId}
+                    entry={entry}
+                    contextual={contextual}
+                    state={stateOf(entry.terminalId)}
+                    pendingInput={pendingInputIds?.has(entry.terminalId) ?? false}
+                    onRestore={restore}
+                  />
+                ))}
               </DropdownMenu.Group>
             </Fragment>
           ))}

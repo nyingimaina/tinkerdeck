@@ -1,0 +1,86 @@
+{
+  "summary": "Revision 4 slice 4 (of 4): completed the remaining placement/prompt hardening coverage and docs. Updated docs/stdin-prompts.md for the 10-prompt per-terminal queue cap, 1,000+-character prompt text, 100-option scrolling dropdown, 100-entry FAB/footer menus, no polling/rework of unchanged entries, and the privacy/locality guarantees. Added src/features/terminals/stdinPromptPrivacy.test.tsx (R16, R17) proving prompt text/options/answers stay in memory only, no storage/log/error/network leakage, generic failed-delivery errors, bounded 10-prompt arrival-order queue with an ignored 11th/12th, and 1,000+-character prompts with 100 options. Added src/App.revision4.test.tsx (R14, R15, R16, R17) proving failed Move to FAB and failed FAB restore/clear locked-config errors keep tab/FAB placement, selection and shell hosts untouched while a retry saves only the intended change; saved-session and all-FAB/zero-terminal selection fallbacks; sidebar listing/restore of FAB terminals; prompt/answer privacy against config, storage, logs, errors and network; 10-prompt queue bound and app-close memory-only behavior; and 100-terminal FAB/footer menus with long accessible names and single-entry status updates without rebuilding other rows or polling. Existing slice 1-3 components/tests (placement controller, TabStrip filter, background catalog, prompt queue/controller/pane, memoized menu/status icon, Rust stdin_prompt/terminal_placement tests) were verified. Passed: npm run lint, npm run build, cargo fmt --check, cargo clippy --all-targets -D warnings, cargo test --test stdin_prompt (13), --test terminal_placement (6), engine::tests::up_with_wait_times_out_and_names_who_is_not_ready, and the new/changed Vitest files. Full npx vitest run: 177 files / 2319 tests pass; only 2 failures are pre-existing out-of-scope HEAD version-bump mismatches (App.version.test.tsx expects 4.0.3 while package/Cargo/tauri say 4.0.4; App.revision1.test.tsx is timing-flaky under full parallel load and passes alone). Full cargo test stops on the same pre-existing out-of-scope version assertion in src-tauri/tests/browser.rs (a5_the_application_version_is_not_bumped expects 4.0.3 vs 4.0.4). Note: StdinPromptPane relies on its key={prompt.id} in App (and test harness) so prompt switches do not reuse a stale pane instance.",
+  "tests": [
+    {
+      "name": "R16/A2: a secret prompt, its option and the answer stay in memory, are sent only to stdin, and touch no config, storage, log or network",
+      "file": "src/features/terminals/stdinPromptPrivacy.test.tsx",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "R16/A2: a failed delivery reports only a generic error and never quotes the answer or backend detail",
+      "file": "src/features/terminals/stdinPromptPrivacy.test.tsx",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "R16: after the window closes, an unanswered prompt and any entered but unsubmitted value are gone",
+      "file": "src/features/terminals/stdinPromptPrivacy.test.tsx",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "R17/A1/A2: 12 declarations keep only the first 10 pending in arrival order, ignoring the 11th and 12th without crash or extra entry",
+      "file": "src/features/terminals/stdinPromptPrivacy.test.tsx",
+      "requirements": ["R17"]
+    },
+    {
+      "name": "R17/A2: a 1,000+ character prompt and a 100-option dropdown render inside the form, and answering stays in memory",
+      "file": "src/features/terminals/stdinPromptPrivacy.test.tsx",
+      "requirements": ["R17"]
+    },
+    {
+      "name": "R14/A3: a failed Move to FAB reports the error, keeps the tab selected and showed host, never touches a shell, and a retry saves only the intended change",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R14"]
+    },
+    {
+      "name": "R14/A4: a locked/corrupt saved config fails restoring a FAB terminal clearly, leaves it in the FAB and both menus, and changes nothing else",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R14"]
+    },
+    {
+      "name": "R15/A3: choosing a FAB terminal in the sidebar keeps the tree listing order, restores its tab with output host, selects it and saves Show In Tab",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R15"]
+    },
+    {
+      "name": "R15: a saved session whose selected tab is a FAB terminal reloads without showing that FAB terminal and selects the first Show In Tab terminal",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R15"]
+    },
+    {
+      "name": "R15: a zero-terminal workspace shows the existing empty state and no background link, while an all-FAB workspace displays no FAB terminal and lists them in both menus",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R15"]
+    },
+    {
+      "name": "R16/A2: a secret answer is never echoed into config, storage, logs or error text, and the only saved change is the placement",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "R16/A2: a failed prompt delivery reports only a generic error that never quotes the answer or backend detail",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "R16/A2: after the app closes, an unanswered prompt and any entered but unsubmitted value are gone from memory and storage",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R16"]
+    },
+    {
+      "name": "R17/A1: a terminal declaring 12 prompts keeps only the first 10 pending in arrival order and ignores the 11th and 12th without an extra entry",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R17"]
+    },
+    {
+      "name": "R17/A2: a 1,000+ character prompt and a 100-option dropdown render in the window form and deliver the answer in memory only",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R17"]
+    },
+    {
+      "name": "R17/R16: 100 FAB terminals list in both menus with long names kept accessible, and one status change updates its icon without rebuilding the other rows or polling",
+      "file": "src/App.revision4.test.tsx",
+      "requirements": ["R17", "R16"]
+    }
+  ],
+  "kickbacks": []
+}

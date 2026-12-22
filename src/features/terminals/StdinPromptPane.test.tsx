@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { StdinPromptPane } from "./StdinPromptPane";
 import type { PendingStdinPrompt } from "./stdinPrompt";
 
@@ -247,8 +247,9 @@ describe("StdinPromptPane cancellation, focus and large input (R11, A4, A5)", ()
     outside.remove();
   });
 
-  it("R11/A5: a very long prompt and many options stay usable with Submit visible; CSS wraps or scrolls inside the pane", () => {
+  it("R17/R11/A5: a 1,000+ character prompt and 100 options stay usable with scrolling and Submit visible", () => {
     const longPrompt = "Q".repeat(2000);
+    expect(longPrompt.length).toBeGreaterThanOrEqual(1000);
     const options = Array.from({ length: 100 }, (_, i) => `option-${i}-${"x".repeat(180)}`);
     renderPane({ inputType: "select", prompt: longPrompt, options });
     expect(screen.getByText(longPrompt)).toBeInTheDocument();
@@ -267,8 +268,77 @@ describe("StdinPromptPane cancellation, focus and large input (R11, A4, A5)", ()
     expect(question).toMatch(/white-space:\s*pre-wrap/);
     expect(question).toMatch(/max-height:/);
     expect(question).toMatch(/overflow-y:\s*auto/);
-    expect(block(".actions")).toMatch(/flex-wrap:\s*wrap/);
+    const actions = block(".actions");
+    expect(actions).toMatch(/flex-wrap:\s*wrap/);
+    expect(actions).toMatch(/position:\s*sticky/);
+    expect(actions).toMatch(/bottom:\s*0/);
     expect(block(".select")).toMatch(/width:\s*100%/);
     expect(css).toMatch(/@media\s*\(min-width:\s*640px\)/);
+  });
+});
+
+describe("StdinPromptPane privacy (R16, A2)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("R16/A2: an entered answer is held only by the open form, never stored or logged, and a thrown delivery error never quotes it", async () => {
+    const storageSet = vi.spyOn(Storage.prototype, "setItem");
+    const logs = [
+      vi.spyOn(console, "log").mockImplementation(() => {}),
+      vi.spyOn(console, "warn").mockImplementation(() => {}),
+      vi.spyOn(console, "error").mockImplementation(() => {}),
+    ];
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const answer = "sample-answer-42";
+
+    const onSubmit = vi.fn(async () => null);
+    const { unmount } = renderPane(
+      { inputType: "text", prompt: "Enter the secret" },
+      { onSubmit },
+    );
+    fireEvent.change(screen.getByLabelText("Answer"), { target: { value: answer } });
+    expect(screen.getByLabelText("Answer")).toHaveValue(answer);
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("stdin-prompt-1", answer));
+    expect(storageSet).not.toHaveBeenCalled();
+    expect(logs[0]).not.toHaveBeenCalled();
+    expect(logs[2]).not.toHaveBeenCalled();
+    for (const log of logs) {
+      const text = log.mock.calls.flat().map(String).join(" ");
+      expect(text).not.toContain(answer);
+      expect(text).not.toContain("Enter the secret");
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Closing the form (and the app) drops the entered value from the window.
+    unmount();
+    expect(document.body.textContent ?? "").not.toContain(answer);
+    expect(document.body.textContent ?? "").not.toContain("Enter the secret");
+
+    // A thrown failure that includes the answer in its message is replaced by a generic inline
+    // error, so no answer content reaches the error banner.
+    const failing = vi.fn(async () => {
+      throw new Error(`backend failed while sending ${answer}`);
+    });
+    renderPane({ inputType: "text", prompt: "Enter the secret again" }, { onSubmit: failing });
+    fireEvent.change(screen.getByLabelText("Answer"), { target: { value: answer } });
+    await userEvent.click(submitButton());
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Could not send the answer."),
+    );
+    expect(screen.getByRole("alert")).not.toHaveTextContent(answer);
+    expect(screen.getByRole("alert")).not.toHaveTextContent("backend failed");
+    expect(storageSet).not.toHaveBeenCalled();
+    expect(logs[0]).not.toHaveBeenCalled();
+    expect(logs[2]).not.toHaveBeenCalled();
+    for (const log of logs) {
+      const text = log.mock.calls.flat().map(String).join(" ");
+      expect(text).not.toContain(answer);
+      expect(text).not.toContain("Enter the secret");
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

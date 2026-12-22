@@ -1,0 +1,370 @@
+{
+  "summary": "Revision 4 hardens the existing placement, FAB/footer menus and side-pane stdin prompt form rather than adding a second model; it is revised from the earlier draft to the code now on disk (stdinPrompt.ts, useStdinPrompts.ts and StdinPromptPane.tsx, not the draft's promptQueue/PromptForm names). R14/R15 already exist in the serialized useTerminalPlacement save queue, App error banner, placement-aware launcher/session restore, sidebar restore path and Rust ConfigStore corrupt-config lock; this revision adds characterization/regression coverage, makes a thrown save promise behave as a clean failed save that leaves placement untouched, and proves corrupt or locked config files are never overwritten. R16 keeps prompt text, options and answers only in the in-memory prompt queue and open pane, replaces the raw write-failure text with a generic delivery error so no answer or backend detail can leak, and proves placement stays only in local workspace config while FAB/footer names and status stay in the window. R17 raises the per-terminal pending prompt cap from 8 to exactly 10 (arrival order, extras ignored), keeps the existing bounded 1000+ character prompt and 100-option form styling, and memoizes the background menu entry row, status computation and status icon so opening a menu does no polling and a status change redraws only the changed entry. Scale and resources: the background catalog remains one memoized pass over saved workspaces, each visible row does one O(1) state lookup and its status/icon work is skipped when that terminal's state object and pending flag are unchanged; menus stay bounded and scrollable at 100+ entries, prompt queues stay bounded at 10 per terminal, and Rust caps prompt payload at 16 KiB, 2000 characters and 100 options, so memory, CPU, storage, network and startup cost stay flat with large lists and no new commands, dependencies, capability permissions or CSP changes are needed. Scope also contains src-tauri/src/engine.rs and src-tauri/tests/diagnostics.rs for the flaky core tests already authorized by the run's decision.",
+  "impact": {
+    "touches": [
+      "src/features/terminals/stdinPrompt.ts",
+      "src/features/terminals/useStdinPrompts.ts",
+      "src/features/terminals/StdinPromptPane.tsx",
+      "src/features/terminals/StdinPromptPane.module.css",
+      "src/features/terminals/BackgroundTerminalMenu.tsx",
+      "src/features/terminals/BackgroundTerminalMenu.module.css",
+      "src/features/terminals/BackgroundStatusIcon.tsx",
+      "src/features/terminals/useTerminalPlacement.ts",
+      "src/features/terminals/TabStrip.tsx",
+      "src/features/terminals/placement.ts",
+      "src/state/useLauncher.ts",
+      "src/features/apps/sessionSelection.ts",
+      "src/features/apps/SidebarWorkspaces.tsx",
+      "src/App.tsx",
+      "docs/stdin-prompts.md",
+      "existing placement/FAB/sidebar/prompt tests",
+      "src-tauri/src/features/stdin_prompt/mod.rs",
+      "src-tauri/src/features/placement.rs",
+      "src-tauri/src/config.rs",
+      "src-tauri/tests/terminal_placement.rs",
+      "src-tauri/tests/stdin_prompt.rs"
+    ],
+    "reuses": [
+      "src/features/terminals/useTerminalPlacement.ts serialized save queue and PlacementSaveResult",
+      "src/features/terminals/placement.ts setTerminalPlacement, setTerminalsPlacement, placementChanges and backgroundCatalog",
+      "src/state/model.ts TerminalPlacement, terminalPlacement and Config types",
+      "src/state/useLauncher.ts saveWorkspaces, error banner state and placement-aware selectedTerminalId fallback",
+      "src/api/tauri.ts api.saveWorkspaces, api.writeInput and onStdinPrompt (the single typed core boundary)",
+      "src-tauri/src/config.rs corrupt/locked config guard, .bak rotation and atomic write",
+      "src-tauri/src/features/placement.rs placement decode/normalization",
+      "src/features/terminals/stdinPrompt.ts bounded queue, validateAnswer and stdinAnswerBytes",
+      "src/features/terminals/useStdinPrompts.ts listener, pruning and submit controller",
+      "src/features/terminals/StdinPromptPane.tsx and src/features/apps/SidePane.tsx non-blocking form pattern",
+      "src/features/terminals/BackgroundTerminalMenu.tsx Radix dropdown + ZestButton FAB/footer pattern and CSS scrolling",
+      "src/features/terminals/backgroundStatus.ts and BackgroundStatusIcon.tsx semantic status mapping",
+      "src/features/apps/sessionSelection.ts session-only selection restore and resolveWorkspaceTab",
+      "src-tauri/src/runtime.rs prompt scanner emission to the main webview only and write_input line delivery"
+    ],
+    "adds": [
+      "src/features/terminals/stdinPromptPrivacy.test.tsx (prompt/storage/log/network privacy tests)",
+      "src/App.revision4.test.tsx (window-level R14-R17 regression tests)",
+      "memoized entry row and memoized status icon inside the existing background menu components"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App.placement.test.tsx",
+    "src/App.revision4.test.tsx",
+    "src/state/useLauncher.ts",
+    "src/state/useLauncher*.test.tsx",
+    "src/features/apps/sessionSelection.ts",
+    "src/features/apps/sessionSelection.test.ts",
+    "src/features/apps/SidebarWorkspaces.tsx",
+    "src/features/apps/Sidebar*.test.tsx",
+    "src/features/terminals/**",
+    "docs/stdin-prompts.md",
+    "src-tauri/src/config.rs",
+    "src-tauri/src/features/placement.rs",
+    "src-tauri/src/features/stdin_prompt/mod.rs",
+    "src-tauri/tests/terminal_placement.rs",
+    "src-tauri/tests/stdin_prompt.rs",
+    "src-tauri/src/engine.rs",
+    "src-tauri/tests/diagnostics.rs"
+  ],
+  "components": [
+    {
+      "name": "PlacementSaveController",
+      "path": "src/features/terminals/useTerminalPlacement.ts",
+      "requirements": [
+        "R14",
+        "R15",
+        "A3"
+      ]
+    },
+    {
+      "name": "PlacementSaveErrorFeedback",
+      "path": "src/App.tsx",
+      "requirements": [
+        "R14",
+        "R15",
+        "A3"
+      ]
+    },
+    {
+      "name": "PlacementSaveCore",
+      "path": "src-tauri/src/features/placement.rs",
+      "requirements": [
+        "R14",
+        "A4"
+      ]
+    },
+    {
+      "name": "ConfigCorruptGuard",
+      "path": "src-tauri/src/config.rs",
+      "requirements": [
+        "R14",
+        "A4"
+      ]
+    },
+    {
+      "name": "PlacementCoreTests",
+      "path": "src-tauri/tests/terminal_placement.rs",
+      "requirements": [
+        "R14",
+        "R15",
+        "A4"
+      ]
+    },
+    {
+      "name": "LauncherSelectionFallback",
+      "path": "src/state/useLauncher.ts",
+      "requirements": [
+        "R15",
+        "A3"
+      ]
+    },
+    {
+      "name": "SessionRestoreSelection",
+      "path": "src/features/apps/sessionSelection.ts",
+      "requirements": [
+        "R15"
+      ]
+    },
+    {
+      "name": "SidebarFabTerminalChoice",
+      "path": "src/features/apps/SidebarWorkspaces.tsx",
+      "requirements": [
+        "R15"
+      ]
+    },
+    {
+      "name": "TabStripFabFilter",
+      "path": "src/features/terminals/TabStrip.tsx",
+      "requirements": [
+        "R15"
+      ]
+    },
+    {
+      "name": "BackgroundCatalog",
+      "path": "src/features/terminals/placement.ts",
+      "requirements": [
+        "R15",
+        "R16",
+        "R17"
+      ]
+    },
+    {
+      "name": "PromptQueue",
+      "path": "src/features/terminals/stdinPrompt.ts",
+      "requirements": [
+        "R16",
+        "R17",
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "name": "PromptQueueTests",
+      "path": "src/features/terminals/stdinPrompt.test.ts",
+      "requirements": [
+        "R16",
+        "R17",
+        "A1"
+      ]
+    },
+    {
+      "name": "PromptController",
+      "path": "src/features/terminals/useStdinPrompts.ts",
+      "requirements": [
+        "R16",
+        "R17",
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "name": "PromptControllerTests",
+      "path": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": [
+        "R16",
+        "R17",
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "name": "StdinPromptPane",
+      "path": "src/features/terminals/StdinPromptPane.tsx",
+      "requirements": [
+        "R16",
+        "R17"
+      ]
+    },
+    {
+      "name": "StdinPromptPaneStyles",
+      "path": "src/features/terminals/StdinPromptPane.module.css",
+      "requirements": [
+        "R17"
+      ]
+    },
+    {
+      "name": "StdinPromptPaneTests",
+      "path": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": [
+        "R16",
+        "R17"
+      ]
+    },
+    {
+      "name": "PromptDeclarationCore",
+      "path": "src-tauri/src/features/stdin_prompt/mod.rs",
+      "requirements": [
+        "R16",
+        "R17"
+      ]
+    },
+    {
+      "name": "PromptDeclarationCoreTests",
+      "path": "src-tauri/tests/stdin_prompt.rs",
+      "requirements": [
+        "R16",
+        "R17"
+      ]
+    },
+    {
+      "name": "BackgroundTerminalMenu",
+      "path": "src/features/terminals/BackgroundTerminalMenu.tsx",
+      "requirements": [
+        "R16",
+        "R17"
+      ]
+    },
+    {
+      "name": "BackgroundTerminalMenuStyles",
+      "path": "src/features/terminals/BackgroundTerminalMenu.module.css",
+      "requirements": [
+        "R17"
+      ]
+    },
+    {
+      "name": "BackgroundTerminalMenuTests",
+      "path": "src/features/terminals/BackgroundTerminalMenu.test.tsx",
+      "requirements": [
+        "R16",
+        "R17"
+      ]
+    },
+    {
+      "name": "BackgroundStatusIcon",
+      "path": "src/features/terminals/BackgroundStatusIcon.tsx",
+      "requirements": [
+        "R16",
+        "R17"
+      ]
+    },
+    {
+      "name": "BackgroundStatusIconTests",
+      "path": "src/features/terminals/BackgroundStatusIcon.test.tsx",
+      "requirements": [
+        "R16",
+        "R17"
+      ]
+    },
+    {
+      "name": "PromptPrivacyTests",
+      "path": "src/features/terminals/stdinPromptPrivacy.test.tsx",
+      "requirements": [
+        "R16",
+        "R17",
+        "A2"
+      ]
+    },
+    {
+      "name": "StdinPromptDocs",
+      "path": "docs/stdin-prompts.md",
+      "requirements": [
+        "R17"
+      ]
+    },
+    {
+      "name": "PlacementRegressionTests",
+      "path": "src/App.placement.test.tsx",
+      "requirements": [
+        "R14",
+        "R15",
+        "A3"
+      ]
+    },
+    {
+      "name": "Revision4WindowTests",
+      "path": "src/App.revision4.test.tsx",
+      "requirements": [
+        "R14",
+        "R15",
+        "R16",
+        "R17",
+        "A1",
+        "A2",
+        "A3",
+        "A4"
+      ]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Limit each terminal's pending prompt queue to 10 entries in memory",
+      "why": "So a program that declares prompts in a loop cannot grow memory without limit or reorder what the user answers first.",
+      "parent": "R17",
+      "kind": "enabling",
+      "touches": [
+        "data",
+        "security",
+        "tests"
+      ],
+      "acceptance": [
+        "One terminal declaring eleven or more prompts keeps the first ten pending in arrival order, with each extra declaration ignored without an error or crash.",
+        "Answering or dismissing the first pending prompt shows the next in arrival order, and the queue lives only in window memory for the open session."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Keep prompt content and terminal names/status local and out of storage, logs, errors and the network",
+      "why": "So sensitive answers typed into a prompt are never written down, reported back or transmitted anywhere, and FAB/footer information stays inside the app window.",
+      "parent": "R16",
+      "kind": "enabling",
+      "touches": [
+        "security",
+        "tests"
+      ],
+      "acceptance": [
+        "No prompt text, option label or answer appears in the saved workspace config, localStorage/sessionStorage, console or application logs, any error banner, or any network request after a successful or failed delivery.",
+        "A failed send reports only a generic delivery error and the answer is written only to that terminal's stdin; FAB and footer terminal names and status render only in the app window."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Freeze existing save-failure and selection behaviour with characterization tests",
+      "why": "So the old placement save queue, launcher, sidebar and session-restore paths keep behaving as before while the new guards are added.",
+      "parent": "R15",
+      "kind": "enabling",
+      "touches": [
+        "tests"
+      ],
+      "acceptance": [
+        "Characterization tests pin today's saveWorkspaces failure result and banner, placement queue ordering, selection fallback, session restore and sidebar choice before production code changes.",
+        "All characterization tests pass before and after the change."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Guarantee placement saves never overwrite an unparseable config",
+      "why": "So a bad workspace file is preserved exactly as before a placement action rather than replaced by a partial or defaulted list.",
+      "parent": "R14",
+      "kind": "enabling",
+      "touches": [
+        "data",
+        "tests"
+      ],
+      "acceptance": [
+        "With a corrupt or unparseable config on disk, a placement save returns a clear failure, leaves the main file and any good .bak byte-for-byte unchanged and changes no terminal's saved fields.",
+        "After the failure, the UI keeps every terminal's previous placement and every other terminal's settings and placement untouched."
+      ]
+    }
+  ]
+}

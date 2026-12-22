@@ -1,0 +1,279 @@
+{
+  "summary": "Revision 4 hardens the existing placement, FAB/footer menus and side-pane prompt form rather than adding a second model. R14 keeps the existing serialized placement queue and saveWorkspaces path but makes failure handling explicit: every placement save sends the complete validated workspace list through the existing core config safety, leaves the in-memory list untouched when the save returns false, reports the failure through the existing App banner, and never overwrites an unparseable config. R15 completes selection behavior on the existing saved placement: the launcher and session restore always fall back to the first Show In Tab terminal (or the existing empty state when none exists), never a FAB terminal, and a sidebar click on a FAB terminal calls the same restoreToTab save path as the FAB/footer menus so the tab is added, selected, saved and the mounted host keeps its output. R16/R17 constrain the Revision 3 prompt form: a new pure in-memory prompt queue module caps each terminal at 10 pending prompts in arrival order and drops extras, the form keeps prompt text/options/answers only in component memory (never storage, config, logs, error messages or network) and supports 1000-character prompts and 100-option scrollable dropdowns, while the existing FAB/footer menus scroll at 100 entries, memoize unchanged catalog/status work and use no polling. All work stays inside the existing React window and through the existing typed saveWorkspaces boundary; no new commands, permissions, CSP changes or dependencies are needed.",
+  "impact": {
+    "touches": [
+      "src/features/terminals/useTerminalPlacement.ts",
+      "src/features/terminals/BackgroundTerminalMenu.tsx",
+      "src/features/terminals/BackgroundTerminalMenu.module.css",
+      "src/features/terminals/BackgroundStatusIcon.tsx",
+      "src/features/terminals/TabStrip.tsx",
+      "src/state/useLauncher.ts",
+      "src/features/apps/sessionSelection.ts",
+      "src/features/apps/SidebarWorkspaces.tsx",
+      "src/App.tsx",
+      "src-tauri/src/config.rs",
+      "src-tauri/src/features/placement.rs",
+      "existing placement/FAB/sidebar tests"
+    ],
+    "reuses": [
+      "src/features/terminals/useTerminalPlacement.ts serialized save queue and PlacementSaveResult",
+      "src/features/terminals/placement.ts setTerminalPlacement, setTerminalsPlacement and backgroundCatalog",
+      "src/state/model.ts TerminalPlacement, terminalPlacement and Config types",
+      "src/state/useLauncher.ts saveWorkspaces and existing error/banner reporting in src/App.tsx",
+      "src/api/tauri.ts api.saveWorkspaces (the single typed core boundary)",
+      "src-tauri/src/config.rs existing corrupt-config safety and .bak/tmp write path",
+      "src-tauri/src/features/placement.rs placement normalization",
+      "src/features/apps/SidePane.tsx non-blocking side-pane pattern",
+      "src/features/terminals/BackgroundTerminalMenu.tsx existing FAB/footer menu variants and Radix menu scrolling/focus",
+      "src/features/terminals/BackgroundStatusIcon.tsx existing status mapping and accessible labels",
+      "src/features/terminals/shellMarks.ts OSC parser registration pattern in TerminalHost",
+      "src/features/apps/sessionSelection.ts session-only selection restore"
+    ],
+    "adds": [
+      "src/features/terminals/promptQueue.ts (bounded in-memory per-terminal prompt queue)",
+      "src/features/terminals/promptQueue.test.ts",
+      "src/features/terminals/PromptForm.tsx",
+      "src/features/terminals/PromptForm.module.css",
+      "src/features/terminals/PromptForm.test.tsx",
+      "src/features/terminals/PromptForm.privacy.test.tsx"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App.*.test.tsx",
+    "src/state/model.ts",
+    "src/state/model.test.ts",
+    "src/state/useLauncher.ts",
+    "src/state/useLauncher*.test.tsx",
+    "src/features/apps/sessionSelection.ts",
+    "src/features/apps/sessionSelection.test.ts",
+    "src/features/apps/Sidebar.tsx",
+    "src/features/apps/SidebarWorkspaces.tsx",
+    "src/features/apps/Sidebar.*.test.tsx",
+    "src/features/terminals/**",
+    "src/api/tauri.ts",
+    "src/api/tauri.test.ts",
+    "src-tauri/src/config.rs",
+    "src-tauri/src/commands.rs",
+    "src-tauri/src/features/placement.rs",
+    "src-tauri/src/model.rs",
+    "src-tauri/tests/terminal_placement.rs",
+    "src-tauri/tests/terminal_placement_characterization.rs",
+    "src-tauri/tests/motion_config.rs"
+  ],
+  "components": [
+    {
+      "name": "PlacementSaveController",
+      "path": "src/features/terminals/useTerminalPlacement.ts",
+      "requirements": [
+        "R14",
+        "R15",
+        "A3"
+      ]
+    },
+    {
+      "name": "PlacementSaveErrorFeedback",
+      "path": "src/App.tsx",
+      "requirements": [
+        "R14",
+        "R15",
+        "A3"
+      ]
+    },
+    {
+      "name": "PlacementSaveCore",
+      "path": "src-tauri/src/features/placement.rs",
+      "requirements": [
+        "R14",
+        "A4"
+      ]
+    },
+    {
+      "name": "ConfigCorruptGuard",
+      "path": "src-tauri/src/config.rs",
+      "requirements": [
+        "R14",
+        "A4"
+      ]
+    },
+    {
+      "name": "PlacementCoreTests",
+      "path": "src-tauri/tests/terminal_placement.rs",
+      "requirements": [
+        "R14",
+        "R15",
+        "A4"
+      ]
+    },
+    {
+      "name": "LauncherSelectionFallback",
+      "path": "src/state/useLauncher.ts",
+      "requirements": [
+        "R15",
+        "A3"
+      ]
+    },
+    {
+      "name": "SessionRestoreSelection",
+      "path": "src/features/apps/sessionSelection.ts",
+      "requirements": [
+        "R15"
+      ]
+    },
+    {
+      "name": "SidebarFabTerminalChoice",
+      "path": "src/features/apps/SidebarWorkspaces.tsx",
+      "requirements": [
+        "R15"
+      ]
+    },
+    {
+      "name": "TabStripFabFilter",
+      "path": "src/features/terminals/TabStrip.tsx",
+      "requirements": [
+        "R15"
+      ]
+    },
+    {
+      "name": "PromptQueue",
+      "path": "src/features/terminals/promptQueue.ts",
+      "requirements": [
+        "R16",
+        "R17",
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "name": "PromptQueueTests",
+      "path": "src/features/terminals/promptQueue.test.ts",
+      "requirements": [
+        "R16",
+        "R17",
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "name": "PromptForm",
+      "path": "src/features/terminals/PromptForm.tsx",
+      "requirements": [
+        "R16",
+        "R17",
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "name": "PromptFormStyles",
+      "path": "src/features/terminals/PromptForm.module.css",
+      "requirements": [
+        "R17"
+      ]
+    },
+    {
+      "name": "PromptFormPrivacyTests",
+      "path": "src/features/terminals/PromptForm.privacy.test.tsx",
+      "requirements": [
+        "R16",
+        "R17",
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "name": "BackgroundTerminalMenu",
+      "path": "src/features/terminals/BackgroundTerminalMenu.tsx",
+      "requirements": [
+        "R16",
+        "R17"
+      ]
+    },
+    {
+      "name": "BackgroundTerminalMenuStyles",
+      "path": "src/features/terminals/BackgroundTerminalMenu.module.css",
+      "requirements": [
+        "R17"
+      ]
+    },
+    {
+      "name": "BackgroundStatusIcon",
+      "path": "src/features/terminals/BackgroundStatusIcon.tsx",
+      "requirements": [
+        "R16",
+        "R17"
+      ]
+    },
+    {
+      "name": "PlacementRegressionTests",
+      "path": "src/App.placement.test.tsx",
+      "requirements": [
+        "R14",
+        "R15",
+        "A3"
+      ]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Bound each terminal\u0027s pending prompt queue to 10 entries in memory",
+      "why": "So a program that declares prompts in a loop cannot grow memory without limit or reorder what the user answers first.",
+      "parent": "R17",
+      "kind": "enabling",
+      "touches": [
+        "data",
+        "security",
+        "tests"
+      ],
+      "acceptance": [
+        "Eleven declarations for one terminal leave at most ten pending prompts, kept in arrival order, with the eleventh ignored without an error or crash.",
+        "Answering or dismissing the first pending prompt shows the next in arrival order, and the queue lives only in window memory for the open session."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Keep prompt content out of storage, logs, errors and the network",
+      "why": "So sensitive answers typed into a prompt are never written down, reported back or transmitted anywhere.",
+      "parent": "R16",
+      "kind": "enabling",
+      "touches": [
+        "security",
+        "tests"
+      ],
+      "acceptance": [
+        "No prompt text, option label or answer appears in the saved workspace config, localStorage/sessionStorage, console or application logs, or any error banner after a successful or failed delivery.",
+        "A failed send reports only a generic delivery error and the answer is sent only to the terminal\u0027s stdin, never over the network."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Freeze existing save-failure and selection behaviour with characterization tests",
+      "why": "So the old launcher, sidebar, session-restore and placement paths keep behaving as before while the new guards are added.",
+      "parent": "R15",
+      "kind": "enabling",
+      "touches": [
+        "tests"
+      ],
+      "acceptance": [
+        "Characterization tests pin today\u0027s saveWorkspaces failure result, selection fallback and sidebar selection before production code changes.",
+        "All characterization tests pass before and after the change."
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Guarantee placement saves never overwrite an unparseable config",
+      "why": "So a bad workspace file is preserved exactly as before a placement action rather than replaced by a partial or defaulted list.",
+      "parent": "R14",
+      "kind": "enabling",
+      "touches": [
+        "data",
+        "tests"
+      ],
+      "acceptance": [
+        "With a corrupt or unparseable config on disk, a placement save returns a clear failure, leaves the file byte-for-byte unchanged and changes no terminal\u0027s saved fields.",
+        "After the failure, the UI keeps the terminal\u0027s previous placement and every other terminal\u0027s settings and placement remain untouched."
+      ]
+    }
+  ]
+}

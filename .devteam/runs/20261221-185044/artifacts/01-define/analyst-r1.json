@@ -1,0 +1,153 @@
+{
+  "summary": "This is revision 4 of 4 of a larger feature (R14 to R17). A single local user of Tinkerdeck can place each saved terminal either on the tab strip (Show In Tab) or in the background (Show in FAB), remembered permanently per terminal. Placement can be chosen while configuring or editing a terminal, from a terminal tab\u0027s right-click menu (Move to FAB), or by closing a terminal tab with its X or a Close action, which sends the terminal to the background without stopping its shell. A polished floating action button (FAB) lists background terminals, and a workspace footer link lists the current workspace\u0027s background terminals with semantic status icons; choosing one restores its tab, selects it and shows its output intact. Separately, programs can opt in to a typed, non-blocking side-pane form for line-based stdin prompts by printing an escape sequence on stdout; submitting sends the answer plus one newline to stdin. Console shells remain session-only, and heuristic guessing for programs that do not opt in is out of scope.",
+  "requirements": [
+    {
+      "id": "R14",
+      "text": "Window and core: If saving a terminal\u0027s placement fails (for example the config cannot be written), the terminal keeps the placement it had before the action, the failure is reported to the user, and no other terminal\u0027s settings or placement change. A corrupt or unparseable config is never overwritten by a placement save.",
+      "acceptance": [
+        "When saving placement fails, an error message is shown and the terminal\u0027s tab/FAB membership remains as it was before the action.",
+        "After a failed save, reloading the workspace shows the placement the terminal had before the attempted change.",
+        "A failed placement save leaves every other terminal\u0027s saved fields and placement untouched and never overwrites an unparseable config file."
+      ],
+      "rationale": "A placement change that fails to save must not make the screen and saved workspace disagree or damage existing settings.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A save failure while moving the selected terminal to the FAB leaves its tab in the tab strip and still selected.",
+        "A save failure while restoring a FAB terminal leaves it in the FAB and listed in the FAB and footer menus.",
+        "No shell is stopped or restarted because a placement save failed."
+      ],
+      "pitfalls": [
+        "A failed save must not leave the UI showing a placement that is not saved, or create a half-updated workspace list.",
+        "Placement saves must not bypass the existing config safety for corrupt files."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R15",
+      "text": "Window and core: A terminal with placement Show in FAB is never shown in the tab strip and is never automatically chosen as the main-area terminal when a workspace opens, reloads, restores a saved session or loses its selected tab; the default selection falls back to the first Show In Tab terminal, skipping FAB terminals, and if none exists the main area shows the existing no-terminal/empty state with no FAB terminal auto-displayed. The sidebar workspace tree continues to list every terminal regardless of placement, and choosing a FAB-placed terminal there returns it to the tab strip with the same behavior as choosing it from the FAB or footer menu (placement Show In Tab saved, tab added and selected, output intact).",
+      "acceptance": [
+        "A workspace with both tab-placed and FAB terminals opens on a tab-placed terminal, never on a FAB terminal.",
+        "After the selected terminal tab moves to the FAB, another tab-placed, Console or editor tab is selected, or no terminal if none remains; the FAB terminal is not selected.",
+        "A workspace whose terminals are all in the FAB opens with no terminal selected in the main area (existing empty state), while the FAB menu and footer link list those terminals.",
+        "Clicking a FAB-placed terminal in the sidebar workspace tree adds its tab, selects it, shows it in the main area with its output intact, and saves Show In Tab; the sidebar still lists FAB terminals.",
+        "A saved session whose selected tab was a FAB terminal restores without opening that FAB terminal as the main-area terminal."
+      ],
+      "rationale": "A FAB terminal deliberately has no tab, so it must not appear without one in the main area; the sidebar stays the complete tree, and choosing a FAB terminal there must still bring it back.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The workspace selected before a reload was a FAB terminal; on reload no FAB terminal is opened as the main-area terminal.",
+        "A workspace with zero terminals shows the existing empty state and no background link.",
+        "The sidebar tree still lists a FAB terminal in the same place as before it was moved."
+      ],
+      "pitfalls": [
+        "Opening or reloading a workspace must not auto-display a FAB terminal in the main area.",
+        "The main area must not show a terminal that has no tab.",
+        "A sidebar click must not silently keep the terminal in the FAB while showing it in the main area.",
+        "Removing the session-only hidden list must not leave a second hidden state that conflicts with saved placement."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R16",
+      "text": "Window and core: Placement, prompt declarations and prompt answers stay on the local machine: placement is stored only in the local workspace config; prompt text, options and answers are held only in memory for the open form, never written to the workspace config, logs, error messages or local/session storage, and never sent over the network; terminal names and status in the FAB and footer menus are shown only inside the app window.",
+      "acceptance": [
+        "After a user submits an answer, the saved configuration contains only the placement change and no prompt text or answer.",
+        "Prompt text, options and answers do not appear in application logs, error banners or local/session storage.",
+        "Nothing about the form, its question or its answer is transmitted off the machine; the answer is only written to the terminal\u0027s stdin."
+      ],
+      "rationale": "Prompt answers may contain sensitive values, and a local desktop tool must not persist, log or transmit them.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "An answer containing a password-like or secret value is not echoed into logs, config, storage or error text.",
+        "After the app closes, an unanswered prompt\u0027s text and any entered but unsubmitted value are gone (held in memory only).",
+        "Error messages on failed delivery do not quote the answer\u0027s contents."
+      ],
+      "pitfalls": [
+        "Do not persist prompt declarations, prompt answers or entered form values to disk or logs.",
+        "Do not include answer contents in user-facing error messages or telemetry.",
+        "Do not send terminal names, prompt data or status to any network destination."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R17",
+      "text": "Window and core: The FAB menu, footer background-terminal menu and prompt form stay usable with many terminals and large prompts: menus support at least 100 background terminals with scrolling, dropdown prompts support at least 100 options with scrolling, prompt text up to at least 1,000 characters is displayed, and each terminal queues at most 10 pending prompts in arrival order, ignoring declarations beyond that limit without crashing or unbounded memory growth. Opening a menu or updating a status icon does not poll and does not redo work for unchanged entries.",
+      "acceptance": [
+        "With 100 background terminals, the FAB menu and footer menu list all of them in a scrollable menu and remain responsive to open and navigate.",
+        "A select prompt with 100 options is usable in a scrollable dropdown.",
+        "Prompt text of 1,000 characters is shown without breaking the form layout.",
+        "If one terminal declares more than 10 prompts before answers are given, at most 10 stay pending, shown in arrival order, and the extra declarations are ignored without crashing or growing memory without bound."
+      ],
+      "rationale": "Placement in the FAB is meant to keep many terminals out of the tab strip, so the shortcut surfaces must not break down when the list grows, and prompt handling must stay bounded.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Very long terminal names in a 100-entry menu are truncated visually while the full name is available to assistive technology.",
+        "A terminal declaring an 11th prompt while 10 are pending does not crash, drop earlier prompts out of order or create an 11th entry.",
+        "A status change for one background terminal updates its icon without rebuilding or slowing the rest of a 100-entry menu."
+      ],
+      "pitfalls": [
+        "Menus must not load or compute per-entry data that is not shown, poll on a timer, or hold unbounded prompt queues.",
+        "Large option lists must not push the Submit control out of reach."
+      ],
+      "rules": [
+        "PERF-001",
+        "TAU-012",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "background terminals in FAB menu",
+          "attribute": "supported count",
+          "op": "at-least",
+          "value": "100",
+          "unit": "terminals",
+          "scope": ""
+        },
+        {
+          "subject": "dropdown prompt options",
+          "attribute": "supported count",
+          "op": "at-least",
+          "value": "100",
+          "unit": "options",
+          "scope": ""
+        },
+        {
+          "subject": "stdin prompt text",
+          "attribute": "supported length",
+          "op": "at-least",
+          "value": "1000",
+          "unit": "characters",
+          "scope": ""
+        },
+        {
+          "subject": "pending stdin prompts",
+          "attribute": "queue limit per terminal",
+          "op": "at-most",
+          "value": "10",
+          "unit": "prompts",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

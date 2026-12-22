@@ -3,7 +3,7 @@
 ; Expects the release build at src-tauri\target\release\tinkerdeck.exe
 
 #define AppName "Tinkerdeck"
-#define AppVersion "4.0.4"
+#define AppVersion "4.0.5"
 #define AppPublisher "Nyingi"
 #define AppExe "tinkerdeck.exe"
 #define CliExe "tdk.exe"

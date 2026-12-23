@@ -5,7 +5,9 @@
 //! with one minute. A user stop raises nothing. The toast itself is best-effort: a missing or
 //! blocked notifier is logged and never changes the terminal's state.
 
+pub mod balloon;
 pub mod commands;
+pub mod prompt;
 pub mod window;
 
 use crate::logger;
@@ -58,6 +60,9 @@ pub struct FinishedTask {
 pub struct Notification {
     pub title: String,
     pub body: String,
+    /// A fixed platform identifier for a toast whose click must be recognized; `None` lets the
+    /// plugin pick one (the existing finish toasts).
+    pub id: Option<i32>,
 }
 
 /// What actually raises the OS toast. The window wires a Tauri plugin behind this; tests use a
@@ -227,6 +232,7 @@ pub fn message(task: &FinishedTask) -> Notification {
     Notification {
         title: "Tinkerdeck task finished".to_string(),
         body,
+        id: None,
     }
 }
 

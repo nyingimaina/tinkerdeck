@@ -2,7 +2,7 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 41,
+      "count": 42,
       "runs": [
         "20261126-075013",
         "20261126-163957",
@@ -25,10 +25,11 @@
         "20261218-130513",
         "20261220-092757",
         "20261220-131632",
-        "20261221-085656"
+        "20261221-085656",
+        "20261223-074656"
       ],
-      "lastDescription": "The new restore path duplicates the existing workspace-terminal selection transition in several places instead of reusing one shared helper, inviting drift between restore, sidebar and chooser selection.",
-      "lastFile": "src/App.tsx"
+      "lastDescription": "Unbounded per-event thread creation and notification flooding: every detected OSC 697 request spawns a new background thread that calls the notifier, with no bound on concurrency, rate or pending work, so terminal output can exhaust threads",
+      "lastFile": "src-tauri/src/features/notifications/prompt.rs"
     },
     {
       "rule": "USR-006",
@@ -698,14 +699,15 @@
     },
     {
       "path": "src-tauri/src/lib.rs",
-      "count": 4,
+      "count": 5,
       "runs": [
         "20261203-120656",
         "20261216-130608",
         "20261218-074538",
-        "20261221-141852"
+        "20261221-141852",
+        "20261223-074656"
       ],
-      "lastDescription": "A6 acceptance 1 (\u0027lib.rs emits stdin-prompt with emit_to(EventTarget::webview(\u0022main\u0022), \u0022stdin-prompt\u0022, payload) and no other window receives it\u0027) has no test that could fail if the main-webview targeting were removed or changed to a broadca",
+      "lastDescription": "Clicking the prompt notification after the Windows toast has moved to the Action Center (the normal outcome when the app runs in the background/minimized and the user returns later) does not bring the app window to the front, because the pl",
       "lastRule": "A6"
     },
     {
@@ -1133,11 +1135,12 @@
     },
     {
       "path": "src/features/terminals/useStdinPrompts.ts",
-      "count": 2,
+      "count": 3,
       "runs": [
-        "20261221-141852"
+        "20261221-141852",
+        "20261223-074656"
       ],
-      "lastDescription": "A program that exits while its prompt is open (Detached state) leaves the side-pane form and pending-input mark open instead of closing without sending, and a later Submit is silently dropped while being treated as sent (R11 edge: \u0027If the p",
+      "lastDescription": "When the developer answers a hooked PowerShell or Git Bash prompt by typing directly in the terminal, the script resumes but the queued pending prompt and the \u0027Requires user input\u0027 FAB/footer status never clear (they stay until the terminal",
       "lastRule": ""
     },
     {
@@ -1157,6 +1160,42 @@
       ],
       "lastDescription": "Modifying the shared write_input path altered deployed terminal input behaviour instead of only answering stdin prompts through it, and no characterization test froze the old behaviour before the change (A8; also conflicts with R10\u0027s requir",
       "lastRule": "A8"
+    },
+    {
+      "path": "src-tauri/src/features/stdin_prompt/hooks.rs",
+      "count": 1,
+      "runs": [
+        "20261223-074656"
+      ],
+      "lastDescription": "PowerShell/pwsh hooks emit no OSC 697 prompt for any script that enables strict mode (including users with it in their PowerShell profile), so a script waiting at Read-Host or Pause keeps showing Working with no side-pane form and no notifi",
+      "lastRule": ""
+    },
+    {
+      "path": "src-tauri/tests/prompt_notifications.rs",
+      "count": 1,
+      "runs": [
+        "20261223-074656"
+      ],
+      "lastDescription": "Two R2 acceptance lines have no test at all: \u0027When no input wait is pending, no prompt OS notification is raised\u0027 and \u0027A prompt OS notification is raised only for waits detected through the OSC 697 path ... native program prompts that are n",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/terminals/StdinPromptPane.test.tsx",
+      "count": 1,
+      "runs": [
+        "20261223-074656"
+      ],
+      "lastDescription": "The accessibility non-functional acceptance line (keyboard-only test verifies the prompt field can be focused, answered, submitted and cancelled; notification click produces a focused window where the prompt form is visible and reachable by",
+      "lastRule": ""
+    },
+    {
+      "path": "src-tauri/src/features/notifications/prompt.rs",
+      "count": 1,
+      "runs": [
+        "20261223-074656"
+      ],
+      "lastDescription": "Unbounded per-event thread creation and notification flooding: every detected OSC 697 request spawns a new background thread that calls the notifier, with no bound on concurrency, rate or pending work, so terminal output can exhaust threads",
+      "lastRule": "USR-003"
     }
   ],
   "absorbed": [
@@ -1222,7 +1261,8 @@
     "20261221-122628",
     "20261221-141852",
     "20261221-185044",
-    "20261222-132036"
+    "20261222-132036",
+    "20261223-074656"
   ],
   "promotionAsked": {}
 }

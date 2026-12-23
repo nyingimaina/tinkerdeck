@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "src-tauri/src/features/notifications/prompt.rs:104-248 now routes every event through one lazily started worker (global_queue/PromptQueue, single thread spawned once at prompt.rs:159-162) with a bounded pending queue (PENDING_LIMIT=32, enqueue refuses when full, prompt.rs:168-178), per-(terminal,workspace) coalescing while queued or in flight (active set), and a 100 ms minimum spacing between deliveries (MIN_SPACING, prompt.rs:209-214). No per-event thread creation remains (only thread::Builder was removed; the sole spawn is the worker and thread::sleep is in the worker). Tests in src-tauri/tests/prompt_notifications.rs:r2_prompt_notifications_share_one_worker_with_a_bounded_coalescing_queue prove a single worker, coalescing, the 32-entry bound and non-blocking enqueue."
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/notifications/prompt.rs",
+      "line": 104,
+      "evidence": "deliver_async calls std::thread::Builder::new().spawn() once per prompt event with no cap, queue or rate limit (prompt.rs:104-116); lib.rs:193 calls it for every PromptEvent; runtime.rs:317 emits one PromptEvent per OSC 697 sequence found in terminal output. Any terminal process (untrusted output, or a hooked Read-Host in a loop) can emit OSC 697 repeatedly and spawn unbounded OS threads and OS toasts.",
+      "description": "Unbounded per-event thread creation and notification flooding: every detected OSC 697 request spawns a new background thread that calls the notifier, with no bound on concurrency, rate or pending work, so terminal output can exhaust threads/handles and flood the Windows notification centre (DoS). Use a single bounded worker/coalescing queue (or drop/merge when one is already in flight) instead of spawning a thread per event."
+    }
+  ],
+  "verifications": []
+}

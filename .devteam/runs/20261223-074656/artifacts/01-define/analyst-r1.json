@@ -1,0 +1,290 @@
+{
+  "summary": "When a PowerShell, pwsh, or Git Bash script runs in a terminal started from the app (in the FAB or a tab) and waits for line input through the shell's own input built-ins, the app transparently injects small shell preludes so the existing OSC 697 scanner detects the wait. The terminal then shows 'Requires user input' in the FAB/footer status and the existing non-blocking side-pane input form opens, without editing the script or requiring it to print a marker. Because long-running scripts usually run with the app hidden or minimized, the app also raises an OS-level notification containing only the terminal and workspace name, and clicking it brings the already-running window to the front where the side-pane prompt is waiting. Native programs that prompt on their own stdin remain a known gap and are deliberately out of scope.",
+  "roles": [
+    "Developer on their own machine who starts PowerShell/pwsh or Git Bash script terminals from the app and answers input prompts, including while the app is in the background or minimized"
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Core + window: For an app terminal launched with a non-empty command, the core automatically injects transparent shell hooks — PowerShell and pwsh define global Read-Host and Pause wrappers, and Git Bash exports a terminal-only read wrapper — that emit a valid single-line OSC 697 text prompt request on stdout before delegating to the real facility, using prompt text from -Prompt/-p when supplied and otherwise the generic label 'Script is waiting for input'. When such a wait occurs the existing scanner emits the prompt, the FAB/footer row shows 'Requires user input' instead of 'Working', and the existing non-blocking side-pane input form opens; the state and pending prompt clear when the script resumes or stops, with no script edits and no opt-in marker required.",
+      "rationale": "A script paused at the shell's input built-in gives the developer no visible cue when they are not watching the FAB, and legacy or novice scripts cannot be expected to print OSC 697 themselves; transparent hooks reuse the already-working OSC 697 scanner, side-pane form, and FAB status path.",
+      "acceptance": [
+        "A PowerShell script in an app-launched terminal that stops at Read-Host shows 'Requires user input' in the FAB/footer row and opens the existing non-blocking side-pane input form.",
+        "A PowerShell script that stops at Pause shows the same waiting-for-input state and side-pane form.",
+        "A pwsh script that stops at Read-Host or Pause shows the same waiting-for-input state and side-pane form.",
+        "A Git Bash script in an app-launched terminal that stops at a terminal read shows 'Requires user input' and opens the existing side-pane form.",
+        "A script that prints no OSC 697 sequence of its own still triggers the waiting-for-input state when it uses one of the hooked facilities, because the injected hook emits the OSC 697 request.",
+        "When -Prompt (PowerShell) or -p (Git Bash read) is supplied, the side-pane form shows that prompt text; when no prompt text is supplied, it shows 'Script is waiting for input'.",
+        "Submitting an answer resumes the script and clears the waiting-for-input state; a subsequent wait in the same script raises the state again in order.",
+        "A long-running script that is not waiting on stdin keeps showing 'Working' (no waiting-for-input state).",
+        "A Git Bash read whose stdin is a pipe or file rather than the terminal does not trigger the waiting-for-input state.",
+        "An interactive empty-command Console terminal keeps its existing completion behavior and does not gain stdin prompt hooks."
+      ],
+      "edgeCases": [
+        "An absent or blank prompt text produces the generic label 'Script is waiting for input' rather than an invalid or empty prompt.",
+        "Prompt text longer than 2000 characters is capped to at most 2000 characters so the OSC 697 request remains valid and the waiting state still appears.",
+        "Prompt text or a script-supplied prompt containing quotes, backslashes, newlines, or control characters is safely escaped or cleaned so it cannot break the OSC 697 JSON sequence or corrupt terminal output.",
+        "A Git Bash read reading from a pipeline or file (for example 'echo x | read ...' or 'read ... < file') never emits the prompt sequence, while a read on a terminal with or without -p does.",
+        "A script that changes or removes shell input functions or runs in a restricted shell still executes normally; a failed hook prelude degrades to normal script behavior and never prevents the script from running or changes its exit code.",
+        "A script waits and the developer answers directly in the terminal instead of the side pane: the pending prompt and waiting-for-input state clear without resending input.",
+        "A script is stopped, exits, or its terminal fails while a prompt is pending: the pending prompt is dropped without sending an answer and the waiting state clears.",
+        "Two hooked prompts emitted back-to-back in one script produce prompts in arrival order, and the existing per-terminal queue behavior is unchanged.",
+        "Another terminal or native program prompts on its own stdin (for example git credential prompts, python input(), npm, ssh, cmd /c pause, or [Console]::ReadLine()) and is not hooked: it neither emits the waiting state nor corrupts the terminal.",
+        "The existing OSC 697 scanner's limits still hold (16 KiB payload, 2000-character prompt); a hook never emits an oversized or malformed request that would be silently dropped."
+      ],
+      "pitfalls": [
+        "Do not modify script files or the user's script text, and do not change visible script behavior, printed output, or exit codes.",
+        "Do not emit a prompt request for Git Bash reads whose stdin is not a terminal, or for commands that are not waiting on input.",
+        "Do not replace or break the existing interactive Console completion hooks (empty-command launches) or the existing OSC 697 scanner contracts and limits.",
+        "Do not make the hook depend on opt-in markers, polling, silence heuristics, or a new external program.",
+        "Do not let prompt text containing special characters produce invalid JSON or a split/truncated OSC sequence that the scanner silently ignores.",
+        "Do not regress the exact PowerShell command wrapper behavior (exit-code preservation) when prepending the prelude; update the existing exact-argument tests and add hook coverage rather than deleting assertions."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "PowerShell/pwsh hooked input facilities",
+          "attribute": "include",
+          "op": "equals",
+          "value": "Read-Host and Pause"
+        },
+        {
+          "subject": "Git Bash hooked input facility",
+          "attribute": "include",
+          "op": "equals",
+          "value": "read"
+        },
+        {
+          "subject": "Git Bash read hook",
+          "attribute": "trigger condition",
+          "op": "equals",
+          "value": "stdin is a terminal ([ -t 0 ])"
+        },
+        {
+          "subject": "hook prompt request",
+          "attribute": "type",
+          "op": "equals",
+          "value": "text"
+        },
+        {
+          "subject": "hook prompt fallback text",
+          "attribute": "value",
+          "op": "equals",
+          "value": "Script is waiting for input"
+        },
+        {
+          "subject": "hook prompt text",
+          "attribute": "length",
+          "op": "at-most",
+          "value": "2000",
+          "unit": "characters"
+        },
+        {
+          "subject": "hook prompt request",
+          "attribute": "payload size",
+          "op": "at-most",
+          "value": "16384",
+          "unit": "bytes"
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Core + window: Whenever the app receives a valid OSC 697 stdin-prompt event from a waiting terminal started by the app (whether placed in a tab or the FAB), the core raises one OS-level notification through the existing notifier even if the main window is hidden (--background) or minimized. The notification contains only the terminal name and workspace name and never the prompt text, options, answers, or terminal output. Clicking the notification brings the already-running app window to the front (unhiding and unminimizing it) with the existing side-pane prompt form and an appropriate input control visible so the answer can be submitted.",
+      "rationale": "Long-running tasks run while the app is in the background where the FAB row is not visible, so an OS-level alert that reveals only which terminal and workspace need attention is needed; clicking it should land the developer directly on the already-open side-pane form, while keeping potentially sensitive prompt content out of the OS notification history.",
+      "acceptance": [
+        "A PowerShell or Git Bash script in an app-launched terminal stops at a hooked input facility while the app was started with --background or is minimized; an OS-level notification for that waiting terminal appears.",
+        "The OS notification body shows only the terminal name and workspace name and contains no prompt text, options, or answers.",
+        "Clicking the OS notification brings the app window to the front (unhidden and unminimized) and shows the already-open side-pane with the pending prompt and an appropriate input control.",
+        "Submitting the answer in that side-pane input box resumes the script and clears the waiting-for-input state.",
+        "When no input wait is pending, no prompt OS notification is raised.",
+        "A prompt OS notification is raised only for waits detected through the OSC 697 path (the hooks in R1); native program prompts that are not detected raise no notification.",
+        "The notification is raised for a waiting terminal regardless of whether it lives in a tab or in the FAB.",
+        "A blocked, denied, or unavailable OS notification does not prevent the side-pane prompt or waiting-for-input state from appearing; the failure is only logged without prompt content.",
+        "Submitting an answer before or after clicking the notification never sends the answer twice, and clicking a notification for an already-answered or exited prompt brings the window forward without showing a stale prompt or sending any input."
+      ],
+      "edgeCases": [
+        "The app was launched hidden with --background when the prompt arrives: the notification still fires, and clicking it unhides the window with the side-pane form visible.",
+        "The app window is minimized when the prompt arrives: clicking the notification restores/unminimizes and focuses it with the side-pane form visible.",
+        "The prompt arrives while the app is already in the foreground: the OS notification is still raised (it is not suppressed based only on window focus), while the side-pane form remains the single place to answer.",
+        "The developer answers directly in the terminal before clicking the notification: the pending prompt clears, and clicking the lingering notification brings the window forward but shows no stale prompt and sends nothing.",
+        "The terminal exits or is stopped while its notification is still visible: clicking it brings the window forward without a stale prompt.",
+        "The OS notification permission is denied or unavailable: the prompt form and waiting state still work, and no prompt content appears in logs/errors.",
+        "Several app terminals wait for input at the same time: each waiting terminal gets its prompt notification labelled with its own terminal and workspace name, and the existing side-pane queue continues to show the earliest pending prompt without corrupting the others.",
+        "Terminal or workspace names are very long or contain control characters: notification text uses the existing cleaned/bounded display-name rules (trimmed, control characters dropped, whitespace collapsed, capped with an ellipsis) and still never includes prompt content.",
+        "A notification click races with submitting or dismissing the prompt: only focus/window activation happens on click, never a duplicate submit or stale prompt display."
+      ],
+      "pitfalls": [
+        "Never place prompt text, options, answers, or terminal output in the notification title, body, logs, or notification-centre history; only the terminal and workspace names may appear.",
+        "Do not assume the notification plugin's fire-and-forget show call also activates the window on Windows; the click-to-focus behavior must be verified in a real built app and explicitly handled if the plugin does not provide it.",
+        "Do not suppress the notification merely because the window has focus, and do not rely on the FAB row instead of the OS notification for background/minimized cases.",
+        "Do not let a slow, blocked, or failing notifier delay the side-pane prompt, the scanner's event delivery, or the terminal reader; notification delivery is best-effort and logged on failure.",
+        "Do not submit, resend, or re-open a stale prompt from a notification click; a click only brings the window to the front.",
+        "Do not add polling, timers, or a new notification path per terminal when the existing OSC 697 event and notification trait already provide the trigger and delivery.",
+        "Do not add a new permission or dependency without recording it for the architect; reuse the existing notifications permission and notifier abstraction unless click-to-focus genuinely requires more."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "prompt OS notification",
+          "attribute": "body content",
+          "op": "must",
+          "value": "terminal name and workspace name only"
+        },
+        {
+          "subject": "prompt OS notification",
+          "attribute": "prompt content",
+          "op": "must-not",
+          "value": "contain prompt text, options, or answers"
+        },
+        {
+          "subject": "prompt OS notification",
+          "attribute": "trigger",
+          "op": "equals",
+          "value": "each valid OSC 697 stdin-prompt event from a waiting app terminal"
+        },
+        {
+          "subject": "prompt OS notification click",
+          "attribute": "effect",
+          "op": "must",
+          "value": "bring the app window to the front with the pending side-pane prompt form visible"
+        },
+        {
+          "subject": "prompt OS notification",
+          "attribute": "frequency",
+          "op": "at-most",
+          "value": "one notification per detected prompt event"
+        }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Requiring scripts to opt in by printing OSC 697 or any other marker sequence.",
+    "Detecting an input wait by inferring it from long silence or gaps in output; that produces false positives.",
+    "Hooking or detecting native programs that prompt on their own stdin (git credential prompts, python input(), npm, ssh, cmd /c pause, [Console]::ReadLine(), and similar); they remain a known gap and raise no notification.",
+    "Editing, reformatting, or auto-fixing user scripts; hooks must remain transparent.",
+    "The optional Hakiri-assisted script review that might flag native-program prompt gaps; deferred by the developer.",
+    "FAB menu quick-view or last-output-line display and quick-reply boxes inside the FAB menu.",
+    "Changing long-task finish toast behavior; only the existing notification abstraction is reused.",
+    "New settings or UI for enabling/configuring prompt notifications."
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "Hook injection is a fixed-size prelude prepended only to the app-built command string at launch, with no new processes, timers, or polling; prompt detection stays event-driven through the existing scanner, and raising a notification never blocks the terminal output reader or window prompt display.",
+      "acceptance": "Unit tests show the prelude is added once per launch and the scanner remains allocation-free when no OSC 697 is present; a notifier that returns an error (or is slow) does not delay delivery of the existing stdin-prompt event or the side-pane form."
+    },
+    {
+      "area": "reliability",
+      "statement": "A hook that fails to install or an OS notification that cannot be shown degrades gracefully: the script runs unmodified with its normal output and exit code, and the side-pane prompt remains the reliable place to answer.",
+      "acceptance": "Tests cover a hook prelude failure leaving normal command execution and exit code intact, and a failing/missing notifier still letting the prompt event reach the window and the waiting-for-input state appear."
+    },
+    {
+      "area": "security and privacy",
+      "statement": "The prompt OS notification carries only the terminal and workspace name; prompt text, options, answers, and terminal output are never written to OS notifications, notification history, logs, config, storage, or network, and names use the existing cleaned/bounded display formatting.",
+      "acceptance": "Tests assert the notifier receives only title/body made from cleaned terminal and workspace names even when the prompt text is distinctive, and ensure error/log paths never quote prompt text, options, or answers."
+    },
+    {
+      "area": "compatibility",
+      "statement": "Existing shells, interactive Console completion hooks, the OSC 697 scanner limits, and the side-pane form behavior continue to work; new behavior reuses the existing notifier, scanner, and window prompt path and adds no new stack dependency unless click-to-focus requires it (flagged to the architect).",
+      "acceptance": "The existing Rust and UI test suites pass, updated shell-wrapper tests plus new tests cover Read-Host, Pause, terminal-only Git Bash read, prompt extraction, and fallback label, and a real Windows build confirms notification click focuses the app window from hidden and minimized states."
+    },
+    {
+      "area": "accessibility",
+      "statement": "The existing side-pane prompt remains operable by keyboard with visible focus and accessible labels, and after clicking the notification the focused window exposes the prompt with its input control reachable.",
+      "acceptance": "Keyboard-only test verifies the prompt field can be focused, answered, submitted, and cancelled, and the notification click produces a focused window where the prompt form is visible and reachable by keyboard."
+    }
+  ],
+  "risks": [
+    "Clicking a Windows toast from tauri-plugin-notification may not activate the Tauri window by itself, especially when started hidden with --background or minimized; this must be verified in a real built app and may require explicit activation handling.",
+    "Shell hooks only cover shell built-ins; native programs that prompt directly (git credentials, python input(), npm, ssh, cmd /c pause, [Console]::ReadLine()) remain undetected and unnotified.",
+    "A script that defines its own read/Read-Host function or runs in a restricted shell could shadow or skip the hook; normal execution must still be preserved even without prompt detection.",
+    "Prompt text with quotes, newlines, or control characters could break the OSC 697 JSON or leak into terminal output if escaping/cleaning is imperfect.",
+    "The existing exact-argument shell wrapper tests will fail until updated; careless edits could regress exit-code preservation or the interactive Console completion hooks.",
+    "Long or control-character terminal/workspace names could produce malformed or oversized notification text if not passed through the existing name-cleaning rules."
+  ],
+  "tensions": [
+    {
+      "requirements": [
+        "R1",
+        "R2"
+      ],
+      "scenario": "R1 opens the side-pane form as soon as a wait is detected, while R2 raises an OS notification for every detected wait, even when the app is already in the foreground. Firing them for every wait can stack notification-centre toasts while the developer is already looking at the form, while suppressing or delaying them near the window could make a genuine background alert late."
+    }
+  ],
+  "glossary": [
+    "FAB: the floating action button menu used to start and view background terminals.",
+    "OSC 697: the escape sequence the app's existing scanner uses to declare a line-based stdin prompt; the hooks emit it on the script's behalf.",
+    "Requires user input: the FAB/footer row status shown for a terminal with a pending input prompt.",
+    "Working: the FAB/footer row status for a running terminal that has no pending input prompt.",
+    "Transparent shell hooks: small function definitions injected by the app into the launched command so the shell's own input built-ins can be detected without editing the script.",
+    "OS notification: the Windows toast raised through the app's existing notification abstraction.",
+    "Console: an interactive empty-command shell terminal with existing completion integration."
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "answered",
+      "note": "The developer runs PowerShell/pwsh and Git Bash scripts from app-launched terminals and answers their prompts; a single local user receives notifications and answers prompts."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "Existing OSC 697 prompt payload is reused; prompt text/options/answers stay only in window memory, and the OS notification carries only terminal and workspace names."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "Local single-user desktop terminal feature with no shared records or per-user access rules; only the existing OS notification permission applies."
+    },
+    {
+      "topic": "validation",
+      "status": "not-applicable",
+      "note": "There is no new user-entered record; the existing OSC 697 scanner validates prompt payloads and answer validation stays unchanged."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "Waiting state shows 'Requires user input' and the non-blocking side-pane form; it clears when answered or the terminal stops; long-running scripts not reading stdin remain 'Working'; native program prompts remain a known gap."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "No persisted records; one prompt notification is raised per detected prompt event and existing per-terminal prompt queue semantics are preserved."
+    },
+    {
+      "topic": "volume",
+      "status": "not-applicable",
+      "note": "The feature tracks live per-terminal status/prompts, not a dataset or list whose size matters; existing scanner and queue limits apply."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "Nothing is persisted by this feature; pending prompts clear when answered, dismissed, or when the terminal stops/exits."
+    },
+    {
+      "topic": "privacy",
+      "status": "answered",
+      "note": "The OS notification contains only terminal and workspace names, never prompt text/options/answers; prompt content stays in window memory; Hakiri script review is deferred."
+    },
+    {
+      "topic": "quality",
+      "status": "answered",
+      "note": "Hooks are transparent and tested; notification click-to-focus (including --background and minimized) must be verified in a real built app; performance, reliability, privacy, compatibility, and accessibility requirements are stated."
+    }
+  ],
+  "assumptions": [
+    "The notification shows the configured terminal name and workspace name passed through the existing notification name-cleaning rules (trimmed, control characters removed, whitespace collapsed, capped with an ellipsis).",
+    "Hooks are injected only for app-launched PowerShell/pwsh/Git Bash terminals with a non-empty command; interactive empty-command Console launches keep their existing completion hooks unchanged.",
+    "One OS notification is raised per detected prompt event, including while the app is in the foreground, rather than being suppressed based on focus."
+  ]
+}

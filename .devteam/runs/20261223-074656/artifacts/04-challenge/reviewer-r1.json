@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/stdin_prompt/hooks.rs",
+      "line": 52,
+      "evidence": "Read-Host (line 52) and Pause (line 70) evaluate `if (-not $global:__TdkInPause)`, but `$global:__TdkInPause` is never initialised in the prelude; its only assignment is line 71, inside Pause's try after the same read. Under `Set-StrictMode -Version Latest` (or a profile that enables it) reading an unset variable throws, and the surrounding `catch { }` (lines 51-65, 69-74) swallows it, so `__TdkEmitPrompt` is never called for Read-Host or Pause. Reproduced with the exact `powershell_prelude()` string on Windows PowerShell: with piped input, `Set-StrictMode -Version Latest; $null = Read-Host -Prompt 'StrictQ'` produced 0 ESC/OSC 697 bytes (`START|hi` / `done:True`), and a minimal repro printed `CAUGHT:The variable '$global:__TdkInPause' cannot be retrieved because it has not been set.`",
+      "description": "PowerShell/pwsh hooks emit no OSC 697 prompt for any script that enables strict mode (including users with it in their PowerShell profile), so a script waiting at Read-Host or Pause keeps showing Working with no side-pane form and no notification, violating R1. Initialise `$global:__TdkInPause = $false` in the prelude (or use a safe lookup) so the guard exists before user code can enable strict mode, and add a strict-mode hook test."
+    },
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/stdin_prompt/hooks.rs",
+      "line": 169,
+      "evidence": "The Git Bash `read` wrapper parses `-u` as an option taking a value (lines 140-159, `a|d|i|n|N|t|u`) but discards that value for everything except `t` (`-t 0`); the emit condition on line 169 is hard-coded to `[ -t 0 ]`. For the standard pattern `while read -u 3 line; do echo \"$line\"; done 3<file` (or `read -u 3 x 3<file`) with stdin still the terminal, fd 0 is a terminal and fd 3 is a file, so the hook emits OSC 697 for every read even though it never waits on the terminal. The reverse (fd 0 redirected, fd 3 a terminal) emits nothing.",
+      "description": "Git Bash `read -u N` that reads from a file or pipe descriptor triggers the waiting-for-input state, side-pane form and OS notification although nothing waits on the terminal, violating R1's rule that reads from a file or non-terminal must not fire. Test the descriptor actually selected by `-u` (default 0) with `[ -t \"$__tdk_fd\" ]` instead of always testing fd 0, and add a `read -u` test."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src-tauri/src/lib.rs",
+      "line": 200,
+      "evidence": "Click-to-focus is implemented only through `app.notification().on_action(...)` (lib.rs:199-207). The locked tauri-plugin-notification 2.8.1 crate's own contract for `NotificationBuilder::show` (src/desktop.rs:110-111) states: 'Windows: a click is only reported while the toast is on screen, not once it moved to the Action Center.' Prompt toasts are shown through that plugin (`TauriNotifier::show`, lib.rs:45-57), so for the background/minimized scenario R2 targets, a toast the user comes back to and clicks in the Windows Action Center never reaches `is_prompt_click`/`bring_main_window_to_front`. The tests in src-tauri/tests/prompt_notifications.rs:332-376 only assert lib.rs source text; no real Windows build verification is recorded, although R2's compatibility acceptance requires a real Windows build confirming click-to-focus from hidden and minimized states and the pitfall says to verify and explicitly handle it if the plugin does not provide it.",
+      "description": "Clicking the prompt notification after the Windows toast has moved to the Action Center (the normal outcome when the app runs in the background/minimized and the user returns later) does not bring the app window to the front, because the plugin reports no click from Action Center. Implement/verify a Windows activation path that covers Action Center clicks (or show a mechanism that keeps activation reachable) and prove it in a real build."
+    }
+  ],
+  "verifications": []
+}

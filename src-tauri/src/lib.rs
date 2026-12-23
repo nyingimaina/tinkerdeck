@@ -44,13 +44,33 @@ struct TauriNotifier {
 
 impl notifications::Notifier for TauriNotifier {
     fn show(&self, notification: &notifications::Notification) -> Result<(), String> {
-        self.app
+        // Waiting-terminal toasts use a click callback that also fires from the Windows Action
+        // Center, where the plugin reports no click once the toast has left the screen (R2).
+        if notification.id == Some(notifications::prompt::PROMPT_NOTIFICATION_ID) {
+            if let Ok(()) = notifications::balloon::show(notification) {
+                return Ok(());
+            }
+        }
+        let mut builder = self
+            .app
             .notification()
             .builder()
             .title(&notification.title)
-            .body(&notification.body)
-            .show()
-            .map_err(|e| e.to_string())
+            .body(&notification.body);
+        if let Some(id) = notification.id {
+            builder = builder.id(id);
+        }
+        builder.show().map_err(|e| e.to_string())
+    }
+}
+
+/// Bring the already-running main window to the front: unhide it after `--background`,
+/// unminimize it and focus it (R2).
+fn bring_main_window_to_front(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
     }
 }
 
@@ -102,11 +122,7 @@ pub fn run() {
             for f in editor::files_from_args(&args) {
                 let _ = app.emit("editor-open", f);
             }
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.show();
-                let _ = w.set_focus();
-            }
+            bring_main_window_to_front(app);
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -142,6 +158,12 @@ pub fn run() {
             notifications::install_in_app_notifier(Arc::new(
                 notifications::window::WindowNotifier::new(app.handle().clone()),
             ));
+            // Waiting-terminal notifications need a click callback that also works from the
+            // Windows Action Center; the hidden window lives on the main thread (R2).
+            let balloon_click = app.handle().clone();
+            notifications::balloon::install(Arc::new(move || {
+                bring_main_window_to_front(&balloon_click);
+            }));
             let long_tasks = TaskNotifications::new();
             let handle = app.handle().clone();
             let rt = Runtime::new(Arc::new(move |payload| {
@@ -163,14 +185,43 @@ pub fn run() {
             // explorer-fs-changed, so a browser child never receives prompt text (A6, R10, R12).
             let prompt_handle = app.handle().clone();
             rt.set_prompt_emitter(Arc::new(move |event| {
+                let terminal_id = event.terminal_id.clone();
+                let workspace_id = event.workspace_id.clone();
+                let is_clear = event.is_clear();
                 let _ = prompt_handle.emit_to(
                     tauri::EventTarget::webview("main"),
                     "stdin-prompt",
                     event,
                 );
+                if is_clear {
+                    return;
+                }
+                let notice = match prompt_handle.try_state::<Arc<AppState>>() {
+                    Some(state) => {
+                        let store = state.config.lock();
+                        notifications::prompt::notice_from_config(
+                            store.config(),
+                            &terminal_id,
+                            &workspace_id,
+                        )
+                    }
+                    None => notifications::prompt::notice_for(&terminal_id, &workspace_id),
+                };
+                notifications::prompt::deliver_async(notice);
             }));
             let state = Arc::new(AppState { config: Mutex::new(config), rt, config_dir: dir.clone(), job_warning });
             app.manage(state.clone());
+            // A click on the waiting-terminal toast only brings the window forward; the form is
+            // already open at the app root and no input is ever sent from a notification.
+            let focus_handle = app.handle().clone();
+            let _ = app.notification().on_action(move |action| {
+                if notifications::prompt::is_prompt_click(
+                    action.action_id(),
+                    action.notification().map(|shown| shown.id()),
+                ) {
+                    bring_main_window_to_front(&focus_handle);
+                }
+            });
             app.manage(editor_cmds::new_state(&dir, &std::env::args().collect::<Vec<_>>()));
             // The per-workspace browser (A3): one managed controller over the native
             // child-webview surface. Every state change is a typed event to the main webview

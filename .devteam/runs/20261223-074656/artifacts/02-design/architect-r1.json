@@ -1,0 +1,113 @@
+{
+  "summary": "R1 stays in the existing launch path: new pure builders in src-tauri/src/features/stdin_prompt/hooks.rs produce fixed-size preludes that src-tauri/src/shells.rs prepends only to non-empty PowerShell/pwsh and Git Bash app commands (PowerShell prelude before runtime::wrap_command; Git Bash prelude inside the --login -c string). The PowerShell prelude defines global Read-Host and Pause wrappers (Read-Host delegates to Microsoft.PowerShell.Utility\\Read-Host with the original bound parameters and a Pause guard prevents the Pause->Read-Host chain from emitting twice), and the Git Bash prelude defines and exports a read function that emits only when [ -t 0 ] and delegates to builtin read. Each hook emits one single-line ESC ] 697 ; {\"prompt\":...,\"type\":\"text\"} BEL request, taking -Prompt/-p when present and otherwise 'Script is waiting for input', stripping control characters, capping the prompt at 2000 characters and JSON-escaping quotes/backslashes/control characters so it stays under the 16 KiB payload limit; the prelude wraps definition in try/catch or || true so a hook failure leaves the original command and its exit code untouched. The existing scanner, PromptEvent, side-pane form and FAB/footer 'Requires user input' status are reused unchanged. R2 reuses the existing Notifier: a new notifications/prompt.rs builds a Notification from cleaned terminal and workspace display names only (its input type has no prompt field, so prompt text, options and answers cannot reach the OS toast or logs), and lib.rs gets AppState after it is managed so the prompt emitter can resolve names from config; lib.rs still emits the stdin-prompt event to the main window first, then spawns one short-lived background thread per detected prompt event to show the toast best-effort, logging failures by terminal id only. Click-to-focus uses the already-locked tauri-plugin-notification 2.8.1 Rust on_action handler: register one handler in setup, give prompt toasts a fixed id in TauriNotifier, and on a tap for that id unminimize, show and set_focus the main window (the side pane already renders at app root and receives events while hidden, so no window half changes). No new crates, npm packages, permissions or CSP changes; no polling, timers, persistence or unbounded caches; preludes are O(1) per launch and name lookup is a linear config read only on rare prompt events, so at 100x data the feature stays bounded and event-driven (scanner still allocation-free without OSC 697). Cost note: registering the plugin's on_action handler makes the plugin track toasts while visible (one wait thread per visible toast until dismissed); the handler filters on the prompt notification id so finish toasts keep their existing text and behavior. Windows reports a toast click to the plugin only while the toast is on screen, so click-to-focus must be verified in a real build as the analyst requires.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/shells.rs (spec launch args for non-empty PowerShell/pwsh/Git Bash commands and inline unit tests)",
+      "src-tauri/src/lib.rs (prompt emitter wiring after AppState exists, prompt toast id in TauriNotifier, on_action click-to-focus handler)",
+      "src-tauri/src/features/stdin_prompt/mod.rs (export new hooks module)",
+      "src-tauri/src/features/notifications/mod.rs (export new prompt module)",
+      "src-tauri/tests/terminal_launch.rs (existing exact-argument assertions pinned before hooks)"
+    ],
+    "reuses": [
+      "src-tauri/src/runtime.rs wrap_command, the reader-thread Scanner loop and set_prompt_emitter",
+      "src-tauri/src/features/stdin_prompt/mod.rs Scanner, PromptRequest, PromptEvent and payload/prompt limits",
+      "src-tauri/src/features/notifications/mod.rs Notifier, installed_notifier, clean_name/display_or and Notification",
+      "tauri-plugin-notification 2.8.1 notification().on_action, builder().id() and existing notification:allow-notify capability",
+      "src/features/terminals/useStdinPrompts.ts, StdinPromptPane.tsx and the FAB/footer pendingInputIds status path (unchanged)"
+    ],
+    "adds": [
+      "src-tauri/src/features/stdin_prompt/hooks.rs (pure PowerShell/pwsh and Git Bash prelude builders, fallback label, prompt cleaning/escaping/capping)",
+      "src-tauri/src/features/notifications/prompt.rs (name-only waiting notification, fixed prompt toast id/title, best-effort async delivery and config name resolution)",
+      "src-tauri/tests/stdin_prompt_hooks.rs (hook prelude, prompt extraction/escaping/fallback and real-shell behavior tests)",
+      "src-tauri/tests/prompt_notifications.rs (notification content/privacy, notifier failure, click-to-focus decision and emitter ordering tests)",
+      "docs/stdin-prompts.md updates describing automatic hooks and prompt notifications"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/shells.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/src/features/stdin_prompt/**",
+    "src-tauri/src/features/notifications/**",
+    "src-tauri/tests/stdin_prompt_hooks.rs",
+    "src-tauri/tests/prompt_notifications.rs",
+    "src-tauri/tests/terminal_launch.rs",
+    "docs/stdin-prompts.md"
+  ],
+  "components": [
+    {
+      "name": "StdinHookPreludes",
+      "path": "src-tauri/src/features/stdin_prompt/hooks.rs",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "StdinPromptModule",
+      "path": "src-tauri/src/features/stdin_prompt/mod.rs",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "ShellLaunchRules",
+      "path": "src-tauri/src/shells.rs",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "PromptNotifications",
+      "path": "src-tauri/src/features/notifications/prompt.rs",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "NotificationsModule",
+      "path": "src-tauri/src/features/notifications/mod.rs",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "AppPromptWiring",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "StdinHookTests",
+      "path": "src-tauri/tests/stdin_prompt_hooks.rs",
+      "requirements": ["R1"]
+    },
+    {
+      "name": "PromptNotificationTests",
+      "path": "src-tauri/tests/prompt_notifications.rs",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "TerminalLaunchCharacterization",
+      "path": "src-tauri/tests/terminal_launch.rs",
+      "requirements": ["R1", "A1"]
+    },
+    {
+      "name": "StdinPromptDocs",
+      "path": "docs/stdin-prompts.md",
+      "requirements": ["R1", "R2", "A2"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Update the existing launch characterization test for the injected preludes",
+      "why": "The pre-existing test pins Git Bash and PowerShell non-interactive launch args exactly, so it must move with the intentional prelude injection while still pinning CMD, WSL, interactive shells, unknown shells and exit-code preservation.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "src-tauri/tests/terminal_launch.rs asserts the new PowerShell/pwsh and Git Bash command strings contain the hook prelude and keep the exit-code wrapper, while CMD, WSL, empty-command and unknown-shell launches remain byte-identical.",
+        "The full cargo test suite passes including shell_integration.rs and the updated inline tests in shells.rs."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Document automatic hooks and prompt notifications",
+      "why": "docs/stdin-prompts.md currently says scripts must opt in and never get guessed prompts, which would contradict the shipped automatic hooks and name-only waiting toast.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["none"],
+      "acceptance": [
+        "docs/stdin-prompts.md explains that PowerShell/pwsh Read-Host/Pause and terminal-only Git Bash read emit OSC 697 automatically for app-launched commands, that native programs remain unhooked, and that the OS notification carries only cleaned terminal and workspace names."
+      ]
+    }
+  ]
+}

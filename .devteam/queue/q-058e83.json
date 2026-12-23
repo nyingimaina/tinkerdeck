@@ -1,0 +1,10 @@
+{
+  "id": "q-058e83",
+  "title": "Git Bash \u0060read -u N\u0060 that reads from a file or pipe descriptor triggers the\u2026",
+  "request": "# Git Bash \u0060read -u N\u0060 that reads from a file or pipe descriptor triggers the\u2026\r\n\r\nThis request comes from a problem found while building \u0022Transparent PowerShell/pwsh stdin hooks emitting OSC 697 (and 4 more)\u0022 (run 20261223-074656) that could not be fixed there. The rest of that feature was kept; this is what was left.\r\n\r\n## What this is about\r\n\r\nGit Bash \u0060read -u N\u0060 that reads from a file or pipe descriptor triggers the waiting-for-input state, side-pane form and OS notification although nothing waits on the terminal, violating R1\u0027s rule that reads from a file or non-terminal must not fire. Test the descriptor actually selected by \u0060-u\u0060 (default 0) with \u0060[ -t \u0022$__tdk_fd\u0022 ]\u0060 instead of always testing fd 0, and add a \u0060read -u\u0060 test.\r\n\r\n## What was found\r\n\r\n- REV-2, found by reviewer, about R1\r\n- Where: src-tauri/src/features/stdin_prompt/hooks.rs:169\r\n\r\nWhat was seen:\r\n\r\nThe Git Bash \u0060read\u0060 wrapper parses \u0060-u\u0060 as an option taking a value (lines 140-159, \u0060a|d|i|n|N|t|u\u0060) but discards that value for everything except \u0060t\u0060 (\u0060-t 0\u0060); the emit condition on line 169 is hard-coded to \u0060[ -t 0 ]\u0060. For the standard pattern \u0060while read -u 3 line; do echo \u0022$line\u0022; done 3\u003Cfile\u0060 (or \u0060read -u 3 x 3\u003Cfile\u0060) with stdin still the terminal, fd 0 is a terminal and fd 3 is a file, so the hook emits OSC 697 for every read even though it never waits on the terminal. The reverse (fd 0 redirected, fd 3 a terminal) emits nothing.\r\n\r\n## What was tried\r\n\r\nThe developer was given 7 revision round(s) for the problems of that feature and this one was still open.",
+  "fromConversation": "run 20261223-074656",
+  "created": "2026-12-23T15:12:36.215869Z",
+  "order": 36,
+  "status": "queued",
+  "runId": ""
+}

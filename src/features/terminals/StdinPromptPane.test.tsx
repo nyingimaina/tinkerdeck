@@ -247,6 +247,35 @@ describe("StdinPromptPane cancellation, focus and large input (R11, A4, A5)", ()
     outside.remove();
   });
 
+  it("R2/A5: the prompt can be reached, answered, submitted and cancelled with the keyboard only", async () => {
+    const user = userEvent.setup();
+    const { onSubmit, unmount } = renderPane({ inputType: "text" });
+    const field = screen.getByLabelText("Answer");
+    let reachedField = false;
+    for (let i = 0; i < 6 && !reachedField; i++) {
+      await user.tab();
+      reachedField = document.activeElement === field;
+    }
+    expect(reachedField).toBe(true);
+
+    await user.keyboard("Ada{Enter}");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("stdin-prompt-1", "Ada"));
+    unmount();
+
+    const { onDismiss, onSubmit: onSubmitAgain } = renderPane({ inputType: "text" });
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    let reachedCancel = false;
+    for (let i = 0; i < 8 && !reachedCancel; i++) {
+      await user.tab();
+      reachedCancel = document.activeElement === cancel;
+    }
+    expect(reachedCancel).toBe(true);
+
+    await user.keyboard("{Enter}");
+    expect(onDismiss).toHaveBeenCalledWith("stdin-prompt-1");
+    expect(onSubmitAgain).not.toHaveBeenCalled();
+  });
+
   it("R17/R11/A5: a 1,000+ character prompt and 100 options stay usable with scrolling and Submit visible", () => {
     const longPrompt = "Q".repeat(2000);
     expect(longPrompt.length).toBeGreaterThanOrEqual(1000);

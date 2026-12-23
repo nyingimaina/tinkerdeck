@@ -1,0 +1,209 @@
+{
+  "summary": "Implemented transparent stdin hooks for app-launched PowerShell/pwsh (Read-Host and Pause wrappers, prompt extraction, control stripping, JSON escaping, 2000-character cap, generic fallback, try/catch degradation) and Git Bash (exported terminal-only read wrapper with -p/prompt extraction and safe byte-level sanitization), injected only into non-empty app commands by shells::spec. Added the waiting-terminal OS notification module using only cleaned/bounded terminal and workspace names, asynchronous best-effort delivery, fixed prompt toast id, and click-to-focus main-window handler wired in lib.rs while preserving main-webview-only stdin-prompt emission. Updated launch characterization tests and docs/stdin-prompts.md. Finished slice 2 of the build: verified/updated the launch characterization tests in src-tauri/tests/terminal_launch.rs for the injected stdin hook preludes (R1/A1), including a new a1-named test asserting PowerShell and pwsh non-empty launches contain the prelude and keep the single exit-code wrapper, Git Bash prepends the read hook once, and CMD/WSL/empty/unknown launches stay byte-identical. Verified docs/stdin-prompts.md documents the automatic PowerShell/pwsh Read-Host/Pause and terminal-only Git Bash read hooks, the native-program gap, and the name-only waiting notification (A2). Tests run: terminal_launch (3), stdin_prompt_hooks (10), prompt_notifications (12), shell_integration (14), cargo fmt --check, cargo clippy -D warnings, npm run build all clean. Full cargo test --no-fail-fast passes everything except two pre-existing unrelated failures: tests/browser.rs a5_the_application_version_is_not_bumped (expects 4.0.5, Cargo.toml is 4.0.7) and tests/diagnostics.rs a1_slow_analyzer_is_killed_with_its_tree_on_timeout_and_returns_nothing.",
+  "tests": [
+    {
+      "name": "r1_powershell_prelude_wraps_read_host_and_pause_and_delegates_original_arguments",
+      "file": "src-tauri/tests/stdin_prompt_hooks.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_git_bash_prelude_exports_a_terminal_only_read_with_prompt_extraction",
+      "file": "src-tauri/tests/stdin_prompt_hooks.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_powershell_read_host_emits_prompt_and_resumes_with_exit_code_preserved",
+      "file": "src-tauri/tests/stdin_prompt_hooks.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_powershell_pause_emits_the_generic_label_once_and_resumes",
+      "file": "src-tauri/tests/stdin_prompt_hooks.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_powershell_prompts_are_escaped_stripped_capped_and_kept_in_order",
+      "file": "src-tauri/tests/stdin_prompt_hooks.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_powershell_shadowed_or_removed_hooks_leave_execution_and_exit_code_intact",
+      "file": "src-tauri/tests/stdin_prompt_hooks.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_pwsh_read_host_and_pause_emit_in_order",
+      "file": "src-tauri/tests/stdin_prompt_hooks.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_a_long_running_powershell_script_not_reading_stdin_emits_no_prompt",
+      "file": "src-tauri/tests/stdin_prompt_hooks.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_git_bash_terminal_read_emits_and_pipeline_or_file_read_silent_with_exit_code",
+      "file": "src-tauri/tests/stdin_prompt_hooks.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_git_bash_read_prompt_is_cleaned_escaped_and_capped_in_order",
+      "file": "src-tauri/tests/stdin_prompt_hooks.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "powershell_runs_the_command_whole_with_the_exit_code_wrapper",
+      "file": "src-tauri/src/shells.rs",
+      "requirements": [
+        "R1",
+        "A1"
+      ]
+    },
+    {
+      "name": "git_bash_uses_a_login_shell_and_stays_in_the_project_folder",
+      "file": "src-tauri/src/shells.rs",
+      "requirements": [
+        "R1",
+        "A1"
+      ]
+    },
+    {
+      "name": "shell_hooks_are_added_only_for_non_empty_app_commands",
+      "file": "src-tauri/src/shells.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r6_existing_non_interactive_launch_rules_are_unchanged",
+      "file": "src-tauri/tests/terminal_launch.rs",
+      "requirements": [
+        "R1",
+        "A1"
+      ]
+    },
+    {
+      "name": "r6_the_completion_adapter_does_not_touch_an_app_command_for_any_shell",
+      "file": "src-tauri/tests/terminal_launch.rs",
+      "requirements": [
+        "R1",
+        "A1"
+      ]
+    },
+    {
+      "name": "r2_prompt_notice_carries_only_terminal_and_workspace_names",
+      "file": "src-tauri/tests/prompt_notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_prompt_notice_works_for_tab_and_fab_terminals_alike",
+      "file": "src-tauri/tests/prompt_notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_prompt_notice_uses_ids_when_display_names_are_missing_or_blank",
+      "file": "src-tauri/tests/prompt_notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_prompt_notice_cleans_bounds_and_strips_control_characters_from_names",
+      "file": "src-tauri/tests/prompt_notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_prompt_text_options_and_answers_never_reach_the_notification",
+      "file": "src-tauri/tests/prompt_notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_several_waiting_terminals_each_get_a_notice_with_their_own_names",
+      "file": "src-tauri/tests/prompt_notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_a_failing_or_missing_notifier_is_best_effort_and_logs_only_the_terminal_id",
+      "file": "src-tauri/tests/prompt_notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_async_delivery_returns_before_a_blocked_notifier_finishes",
+      "file": "src-tauri/tests/prompt_notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_prompt_emitter_delivers_to_the_window_first_and_then_raises_the_name_only_toast",
+      "file": "src-tauri/tests/prompt_notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_click_on_the_prompt_toast_focuses_the_existing_main_window_only",
+      "file": "src-tauri/tests/prompt_notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_tauri_notifier_uses_the_prompt_id_only_for_prompt_toasts",
+      "file": "src-tauri/tests/prompt_notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "a2_docs_describe_automatic_hooks_and_name_only_prompt_notifications",
+      "file": "src-tauri/tests/prompt_notifications.rs",
+      "requirements": [
+        "R1",
+        "R2",
+        "A2"
+      ]
+    },
+    {
+      "name": "a1_hook_preludes_apply_to_app_launches_only_and_keep_the_exit_code_wrapper",
+      "file": "src-tauri/tests/terminal_launch.rs",
+      "requirements": [
+        "R1",
+        "A1"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

@@ -1,0 +1,24 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/stdin_prompt_hooks.rs",
+      "line": 424,
+      "evidence": "The only runtime Git Bash read tests pass -p (r1_git_bash_terminal_read_emits_and_pipeline_or_file_read_silent_with_exit_code at line 424, r1_git_bash_read_prompt_is_cleaned_escaped_and_capped_in_order at line 464); a plain terminal `read name` (no -p) that must hit the generic-label branch and `read -p ''` are never run. The R1 edge case explicitly requires 'a read on a terminal with or without -p does' emit, and R1 acceptance requires the 'Script is waiting for input' fallback for both shells. The Git Bash prelude's fallback branch (`__tdk_has_prompt=0` -> `__tdk_emit_prompt ''`) and its restricted/overridden-function/`|| true` degradation path are also not exercised at runtime (only PowerShell has the removed-hooks/strict-mode tests at lines 304-372).",
+      "description": "Add runtime Git Bash hook tests for a terminal-only `read` with no -p and with a blank -p (generic label), and for a script that overrides/unsets `read` or has the prelude fail, asserting normal execution, exit code and no false prompt."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src-tauri/tests/prompt_notifications.rs adds r2_no_prompt_notification_is_raised_when_no_input_wait_is_pending (lines 113-165: real PowerShell and Git Bash scripts run, zero prompt events, notifier.calls()==0) and r2_native_program_prompts_outside_the_osc_path_raise_no_prompt_event_or_notification (lines 167-217: [Console]::ReadLine() stays running, no event, no notification, output before/after intact). Both pass in `cargo test --test prompt_notifications` (17 passed)."
+    },
+    {
+      "id": "QA-3",
+      "status": "fixed",
+      "evidence": "src/features/terminals/StdinPromptPane.test.tsx:231-259 adds 'R2/A5: the prompt can be reached, answered, submitted and cancelled with the keyboard only': tabs to the Answer field, types 'Ada{Enter}' and asserts onSubmit, then tabs to Cancel and presses Enter asserting onDismiss with no submit. The keyboard test passes along with the rest of StdinPromptPane.test.tsx (7 test files, 79 tests passed)."
+    }
+  ]
+}

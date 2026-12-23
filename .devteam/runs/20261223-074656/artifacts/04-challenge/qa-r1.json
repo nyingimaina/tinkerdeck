@@ -1,0 +1,45 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src/features/terminals/useStdinPrompts.ts",
+      "line": 81,
+      "evidence": "The pending prompt queue is only pruned when a terminal's TermState changes (line 81-83), on submit (line 106) or on dismiss (line 87-89). The hooks in src-tauri/src/features/stdin_prompt/hooks.rs (lines 47, 63, 72, 114, 170-175) emit OSC 697 only BEFORE delegating to Read-Host/read; nothing is emitted when the real input facility returns, and the scanner has no clear event. No test covers answering directly in the terminal (edge case R1 'answers directly in the terminal instead of the side pane') or the R2 edge case 'developer answers directly in the terminal before clicking the notification'.",
+      "description": "When the developer answers a hooked PowerShell or Git Bash prompt by typing directly in the terminal, the script resumes but the queued pending prompt and the 'Requires user input' FAB/footer status never clear (they stay until the terminal exits, the user dismisses, or another submit happens). This violates R1's requirement that 'the state and pending prompt clear when the script resumes or stops' and its explicit edge case, and it also leaves a stale prompt open when a lingering R2 notification is clicked, against the R2 acceptance that clicking an already-answered notification shows no stale prompt and sends nothing."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src-tauri/tests/prompt_notifications.rs",
+      "line": 88,
+      "evidence": "All tests in prompt_notifications.rs start from a synthetic PromptEvent or call prompt::emit directly; none asserts that the notifier is NOT called when no wait is pending or when an unhooked native program prompts. r1_a_long_running_powershell_script_not_reading_stdin_emits_no_prompt (src-tauri/tests/stdin_prompt_hooks.rs:330) only asserts the events vector is empty, not that the notifier was untouched, and no test launches [Console]::ReadLine(), python input(), cat or similar.",
+      "description": "Two R2 acceptance lines have no test at all: 'When no input wait is pending, no prompt OS notification is raised' and 'A prompt OS notification is raised only for waits detected through the OSC 697 path ... native program prompts that are not detected raise no notification' (also the R1 edge case that native program prompts neither emit the waiting state nor corrupt the terminal). Add tests with an installed recorder notifier asserting zero notifications for a long-running silent script and for a native prompt such as [Console]::ReadLine() or python input(), and zero prompt events for the native prompt."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "line": 231,
+      "evidence": "StdinPromptPane.test.tsx exercises submit with fireEvent.change + userEvent.click (lines 96-101, 161-181) and only Escape dismissal with the keyboard (lines 231-248); there is no keyboard-only test that tabs to the field, types an answer, submits with Enter, and cancels with the keyboard. r2_prompt_emitter/click tests only grep lib.rs text (src-tauri/tests/prompt_notifications.rs:287-376) to assert set_focus/unminimize/show are called.",
+      "description": "The accessibility non-functional acceptance line (keyboard-only test verifies the prompt field can be focused, answered, submitted and cancelled; notification click produces a focused window where the prompt form is visible and reachable by keyboard) has no keyboard-only test. Existing click-based tests would still pass if the form lost keyboard submit or tab reachability."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/stdin_prompt_hooks.rs",
+      "line": 350,
+      "evidence": "r1_git_bash_terminal_read_emits_and_pipeline_or_file_read_silent_with_exit_code (line 350) and r1_git_bash_read_prompt_is_cleaned_escaped_and_capped_in_order (line 388) both call read with -p; the no-prompt and blank-prompt fallback to the generic label is only asserted statically via prelude.contains(\"Script is waiting for input\") at lines 155-173. The r1_a_long_running test (line 330) only covers PowerShell and sleeps 350ms, not a genuinely long silent run.",
+      "description": "Coverage gap: no behavioral test proves a Git Bash read without -p (or with a blank -p) emits the generic 'Script is waiting for input' label, and the 'long-running script not reading stdin' test is short and PowerShell-only. Add a scripted read with no prompt and a multi-second silent run for Git Bash/PowerShell."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/stdin_prompt_hooks.rs",
+      "line": 278,
+      "evidence": "r1_powershell_shadowed_or_removed_hooks_leave_execution_and_exit_code_intact covers removing PowerShell functions only. No test covers the Git Bash prelude failing to install or running under a restricted shell, and none injects a broken prelude to prove the try/catch or '|| true' degradation leaves output and exit code intact.",
+      "description": "The R1 edge case about hooks failing to install or a restricted shell still running normally is only tested for PowerShell hook removal, not for a failed prelude or Git Bash. The reliability non-functional acceptance ('Tests cover a hook prelude failure leaving normal command execution and exit code intact') is therefore only partially proven."
+    }
+  ],
+  "verifications": []
+}

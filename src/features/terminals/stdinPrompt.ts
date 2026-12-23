@@ -48,6 +48,19 @@ export function removeStdinPrompt(queue: StdinPromptQueue, id: string): StdinPro
   return { ...queue, pending: queue.pending.filter((item) => item.id !== id) };
 }
 
+/**
+ * Close the earliest pending prompt of a terminal whose hooked input wait just ended (for
+ * example when the answer was typed directly in the terminal instead of the side-pane form).
+ */
+export function completeStdinPrompt(queue: StdinPromptQueue, terminalId: string): StdinPromptQueue {
+  const index = queue.pending.findIndex((item) => item.terminalId === terminalId);
+  if (index < 0) return queue;
+  return {
+    ...queue,
+    pending: [...queue.pending.slice(0, index), ...queue.pending.slice(index + 1)],
+  };
+}
+
 /** Drop every prompt whose terminal is no longer up (R11, A7). */
 export function pruneStdinPrompts(
   queue: StdinPromptQueue,

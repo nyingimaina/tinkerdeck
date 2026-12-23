@@ -1,0 +1,45 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/stdin_prompt_hooks.rs",
+      "line": 410,
+      "evidence": "src-tauri/src/features/stdin_prompt/hooks.rs:105-108,188-195,206 define the Git Bash generic-label branch (absent/blank -p) and the degraded-prelude path (`} 2>/dev/null || true`), but the runtime tests in stdin_prompt_hooks.rs only execute `read -p 'Git name?'` (:370-407) and two `read -p ...` calls (:410-448); the generic label is asserted only as a prelude substring (:157). There is no runtime test of a terminal `read` without -p or with a blank prompt, nor of a script that overrides/removes `read` or of a failing Git Bash prelude keeping execution and exit code intact (only PowerShell shadowing is executed at :294-312).",
+      "description": "R1 edge cases for Git Bash are unproven: absent/blank prompt must produce the generic label, terminal read must emit with or without -p, and a failed or overridden hook prelude must degrade to normal script execution with the exit code unchanged. Only -p reads are executed in tests and the prelude is only inspected as text."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src-tauri/tests/prompt_notifications.rs",
+      "line": 479,
+      "evidence": "r2_click_on_the_prompt_toast_focuses_the_existing_main_window_only reads src/lib.rs as a string and asserts the helper contains `get_webview_window(\"main\")`, `unminimize`, `show`, `set_focus`, and that the on_action callback calls `is_prompt_click`/`bring_main_window_to_front` (:486-521). No test exercises the notification plugin action callback or a real hidden/minimized window.",
+      "description": "Click-to-focus is proven only by matching source text in lib.rs and cannot fail if the notification plugin never delivers the click action or does not focus a hidden/minimized window on Windows; R2 explicitly requires verifying this in a real built app."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/stdin_prompt.rs",
+      "line": 25,
+      "evidence": "Scanner::feed (src-tauri/src/features/stdin_prompt/mod.rs:180-195) documents that it allocates nothing while no OSC 697 candidate is captured, but scanner tests at stdin_prompt.rs:43-216 only cover parsing, chunk splitting and size caps; none counts allocations or exercises the no-OSC-697 fast path, although the new hooks rely on it.",
+      "description": "The performance check's required unit test that the scanner remains allocation-free when no OSC 697 is present is missing; this is the pre-existing scanner, so the gap is advisory."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "The hooks now emit an OSC 697 {\"type\":\"clear\"} declaration when the real input facility returns: hooks.rs:51-55 (__TdkEmitClear), 74-78 (Read-Host finally), 90-95 (Pause finally), 132-134 (Git Bash __tdk_emit_clear), 198-200 (after builtin read). The scanner accepts clear only without prompt/options (mod.rs:93-106) and lib.rs:174-185 forwards it to the main webview while returning before deliver_async (r1_clear_declaration_closes_the_wait_and_never_raises_a_prompt_notification, prompt_notifications.rs:388-430). The window handles clear via completeStdinPrompt (useStdinPrompts.ts:64-69; stdinPrompt.ts:55-62), closing only that terminal's earliest pending prompt. Runtime test r1_answering_directly_in_the_terminal_emits_clear_only_when_the_input_returns (stdin_prompt_hooks.rs:451-482) proves no clear while waiting and a clear on return; TS tests useStdinPrompts.test.tsx:166-177 and stdinPrompt.test.ts:120-137 prove the queued prompt and pending mark clear without writeInput. Targeted vitest run passed (36 tests)."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "Still no test asserting zero prompt notifications when no wait is pending, and no test asserting a native program prompt raises neither a prompt event nor a notification. r1_a_long_running_powershell_script_not_reading_stdin_emits_no_prompt (stdin_prompt_hooks.rs:350-367) only checks h.events is empty and never installs/records a notifier; a8_characterization_write_input_passes_supplied_bytes_through_unchanged (stdin_prompt.rs:484-524) launches [Console]::ReadLine() but asserts nothing about prompt events or notifications. All tests in prompt_notifications.rs start from synthetic PromptEvents or call prompt::emit directly; none asserts the notifier was untouched. The two R2 acceptance lines ('When no input wait is pending, no prompt OS notification is raised' and 'A prompt OS notification is raised only for waits detected through the OSC 697 path ... native program prompts ... raise no notification') remain untested."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "StdinPromptPane.test.tsx still has no keyboard-only test: submits use fireEvent.change plus userEvent.click (lines 96-101, 161-181, 186-196, 302-305) and the only keyboard interaction is Escape dismissal after programmatic focus (lines 231-248). There is no test that reaches Answer and Submit/Cancel with Tab, types an answer, submits with Enter, or cancels with the keyboard; the notification-click tests only grep lib.rs text. The accessibility check ('Keyboard-only test verifies the prompt field can be focused, answered, submitted, and cancelled') is still unmet."
+    }
+  ]
+}

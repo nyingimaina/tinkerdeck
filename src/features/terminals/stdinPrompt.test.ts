@@ -3,6 +3,7 @@ import type { StdinPromptEvent } from "../../api/tauri";
 import {
   MAX_PENDING_PROMPTS_PER_TERMINAL,
   acceptsStdinInput,
+  completeStdinPrompt,
   currentStdinPrompt,
   enqueueStdinPrompt,
   initialStdinPromptQueue,
@@ -114,6 +115,25 @@ describe("stdin prompt queue (R11, R17, A1, A2, A7)", () => {
 
     const emptied = removeStdinPrompt(afterPrune, currentStdinPrompt(afterPrune)!.id);
     expect(pendingInputIdsOf(emptied).size).toBe(0);
+  });
+
+  it("R1: completeStdinPrompt closes only the earliest pending prompt of that terminal", () => {
+    let queue = initialStdinPromptQueue();
+    queue = enqueueStdinPrompt(queue, event("t1", "One"));
+    queue = enqueueStdinPrompt(queue, event("t2", "Two"));
+    queue = enqueueStdinPrompt(queue, event("t1", "Three"));
+
+    const before = queue;
+    expect(completeStdinPrompt(queue, "missing")).toBe(before);
+
+    const afterT1 = completeStdinPrompt(queue, "t1");
+    expect(afterT1.pending.map((p) => p.prompt)).toEqual(["Two", "Three"]);
+    expect([...pendingInputIdsOf(afterT1)].sort()).toEqual(["t1", "t2"]);
+
+    const afterT2 = completeStdinPrompt(afterT1, "t2");
+    expect(afterT2.pending.map((p) => p.prompt)).toEqual(["Three"]);
+    expect([...pendingInputIdsOf(afterT2)]).toEqual(["t1"]);
+    expect(completeStdinPrompt(afterT2, "t2")).toBe(afterT2);
   });
 
   it("R11/A7: only running and starting terminals can accept stdin prompts; stopped, detached, stopping, exited and failed do not", () => {

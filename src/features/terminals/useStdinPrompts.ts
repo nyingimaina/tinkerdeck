@@ -6,6 +6,7 @@ import { api, onStdinPrompt, type StdinPromptEvent } from "../../api/tauri";
 import type { TermState } from "../../state/model";
 import {
   acceptsStdinInput,
+  completeStdinPrompt,
   enqueueStdinPrompt,
   initialStdinPromptQueue,
   pendingInputIdsOf,
@@ -60,6 +61,12 @@ export function useStdinPrompts({ stateOf }: UseStdinPromptsOptions): StdinPromp
     try {
       onStdinPrompt((event: StdinPromptEvent) => {
         if (!live) return;
+        if (event.inputType === "clear") {
+          // A hooked input wait ended (including when answered directly in the terminal):
+          // close that terminal's earliest pending prompt and clear its status mark.
+          applyQueue((q) => completeStdinPrompt(q, event.terminalId));
+          return;
+        }
         if (!acceptsStdinInput(stateRef.current(event.terminalId))) return;
         applyQueue((q) => enqueueStdinPrompt(q, event));
       })

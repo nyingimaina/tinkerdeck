@@ -1,6 +1,7 @@
 //! Which shells exist and how to start each one (BRS 7.11). Pure launch rules live in `spec`
 //! so they can be tested without spawning anything.
 
+use crate::features::stdin_prompt::hooks;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -57,7 +58,7 @@ pub fn spec(id: &str, program: &str, command: &str, cwd: &Path) -> Spec {
             args.push("--login".into());
             if has_cmd {
                 args.push("-c".into());
-                args.push(command.to_string());
+                args.push(format!("{}\n{}", hooks::git_bash_prelude(), command));
             } else {
                 args.push("-i".into());
             }
@@ -84,7 +85,11 @@ pub fn spec(id: &str, program: &str, command: &str, cwd: &Path) -> Spec {
             args.push("-NoLogo".into());
             if has_cmd {
                 args.push("-Command".into());
-                args.push(crate::runtime::wrap_command(command));
+                args.push(format!(
+                    "{}\n{}",
+                    hooks::powershell_prelude(),
+                    crate::runtime::wrap_command(command)
+                ));
             }
         }
     }
@@ -195,11 +200,20 @@ mod tests {
         let s = spec(POWERSHELL, "P", "echo \"hello world\"; npm run dev", &cwd());
         assert_eq!(s.program, "P");
         assert_eq!(&s.args[..2], ["-NoLogo", "-Command"]);
-        assert!(s.args[2].starts_with("echo \"hello world\"; npm run dev\n"));
+        assert!(s.args[2].starts_with(hooks::powershell_prelude()));
+        assert!(s.args[2].contains(
+            "\necho \"hello world\"; npm run dev\n$__ok = $?\nif ($LASTEXITCODE -ne $null -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }"
+        ));
         assert!(s.args[2].contains("exit $LASTEXITCODE"));
+        assert_eq!(s.args[2].matches("exit $LASTEXITCODE").count(), 1);
+        assert!(
+            s.args[2].contains("__TdkEmitPrompt")
+                && s.args[2].contains("Microsoft.PowerShell.Utility\\Read-Host")
+        );
         assert_eq!(s.args.len(), 3);
         assert!(s.env.is_empty());
         assert_eq!(spec(PWSH, "P", "x", &cwd()).args[0], "-NoLogo");
+        assert!(spec(PWSH, "P", "x", &cwd()).args[2].contains("function global:Read-Host"));
     }
 
     #[test]
@@ -224,10 +238,37 @@ mod tests {
     #[test]
     fn git_bash_uses_a_login_shell_and_stays_in_the_project_folder() {
         let s = spec(GITBASH, "B", "npm test && echo ok", &cwd());
-        assert_eq!(s.args, ["--login", "-c", "npm test && echo ok"]);
+        assert_eq!(&s.args[..2], ["--login", "-c"]);
+        assert_eq!(
+            s.args[2],
+            format!("{}\nnpm test && echo ok", hooks::git_bash_prelude())
+        );
+        assert!(s.args[2].contains("builtin read"));
+        assert!(s.args[2].contains("[ -t 0 ]"));
+        assert_eq!(s.args[2].matches("export -f read").count(), 1);
         assert!(s
             .env
             .contains(&("CHERE_INVOKING".to_string(), "1".to_string())));
+    }
+
+    #[test]
+    fn shell_hooks_are_added_only_for_non_empty_app_commands() {
+        for id in [POWERSHELL, PWSH, GITBASH] {
+            let empty = spec(id, "P", "  ", &cwd());
+            assert!(
+                !empty
+                    .args
+                    .iter()
+                    .any(|a| a.contains("697") || a.contains("Read-Host")),
+                "{id} interactive launch must not get stdin hooks: {:?}",
+                empty.args
+            );
+        }
+        let cmd = spec(CMD, "C", "echo hi", &cwd());
+        assert_eq!(cmd.args, ["/D", "/C", "echo hi"]);
+        let wsl = spec(WSL, "W", "ls", &cwd());
+        assert_eq!(wsl.args[5], "ls");
+        assert!(!wsl.args[5].contains("697"));
     }
 
     #[test]

@@ -215,8 +215,8 @@ export const onTerminalState = (cb: (p: StatePayload) => void): Promise<Unlisten
 export const onUpdateProgress = (cb: (p: { done: number; total: number }) => void): Promise<UnlistenFn> =>
   listen<{ done: number; total: number }>("update-progress", (e) => cb(e.payload));
 
-/** The control a program's opt-in stdin request declares (R12, A1). */
-export type StdinPromptInputType = "text" | "number" | "date" | "select";
+/** The control a program's opt-in stdin request declares (R12, A1); `clear` ends a hooked wait. */
+export type StdinPromptInputType = "text" | "number" | "date" | "select" | "clear";
 
 /** One validated opt-in stdin request from a running terminal (R10, R12, A6). */
 export interface StdinPromptEvent {

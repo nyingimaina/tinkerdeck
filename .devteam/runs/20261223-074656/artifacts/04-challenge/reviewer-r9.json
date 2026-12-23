@@ -1,0 +1,20 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "src-tauri/src/features/stdin_prompt/hooks.rs:35 now initialises `$global:__TdkInPause = $false` in the prelude before the hook functions are defined, so the guards at lines 58, 76 and 81 no longer read an unset variable under Set-StrictMode. The added test `r1_powershell_strict_mode_still_emits_prompts_for_read_host_and_pause` (src-tauri/tests/stdin_prompt_hooks.rs:350) runs Set-StrictMode -Version Latest through Read-Host, positional Read-Host and Pause; `cargo test --test stdin_prompt_hooks` passes all 13 tests."
+    },
+    {
+      "id": "REV-2",
+      "status": "open",
+      "evidence": "Still unchanged in src-tauri/src/features/stdin_prompt/hooks.rs: the option loop at lines 159-178 captures the `-u` descriptor value into `__tdk_val` but only uses it when `__tdk_ch` is `t`; the emit condition at line 188 remains `if [ \"$__tdk_no_wait\" -eq 0 ] && [ -t 0 ]`. `read -u 3 x 3<file` with stdin still the terminal therefore still tests fd 0 (a terminal) and emits OSC 697 (side-pane form, waiting status and notification) for a read that does not wait on the terminal; the inverse (stdin redirected, `-u 3` a terminal) stays silent. No test exercises `-u` in src-tauri/tests/stdin_prompt_hooks.rs (Git Bash tests at lines 418-496 only cover `-p`, pipelines and `< file` on fd 0)."
+    },
+    {
+      "id": "REV-3",
+      "status": "fixed",
+      "evidence": "Added src-tauri/src/features/notifications/balloon.rs: `install` creates a hidden callback window on a message-pumping thread (lines 278-337), `ensure_icon` registers a Shell_NotifyIcon tray icon with NIF_MESSAGE/NIF_TIP (lines 259-274), `show` raises the balloon with NIM_MODIFY/NIF_INFO carrying only title/body names (lines 342-357), and `window_proc` handles WM_USER_CALLBACK/NIN_BALLOONUSERCLICK through `is_balloon_click` (lines 179-185, 239-252), which Windows delivers even when the balloon has moved to the Action Center. src-tauri/src/lib.rs:49-53 routes PROMPT_NOTIFICATION_ID prompt toasts through balloon::show first and keeps the plugin toast as fallback; lib.rs:163-166 installs the balloon click handler (bringing only the main window to front via bring_main_window_to_front at lines 69-75) and lib.rs:216-224 retains the plugin on_action path for the fallback. Docs/stdin-prompts.md:136-143 describe the Action Center click behaviour. `cargo test --test prompt_notifications` passes all 17 tests including `r2_action_center_click_on_the_prompt_notification_brings_the_window_to_front`. Caveat: the test proves the click predicate and wiring at source level, not a live Windows click in a built app."
+    }
+  ]
+}

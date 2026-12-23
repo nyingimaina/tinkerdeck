@@ -163,6 +163,40 @@ describe("useStdinPrompts subscription and queue (R10, R11, A3, A7)", () => {
     expect(h.writeInput).not.toHaveBeenCalled();
   });
 
+  it("R1/R2: answering a hooked prompt directly in the terminal emits a clear event that closes the queued prompt and waiting state without sending input", async () => {
+    const { result } = harness();
+    await emit(event("t1", "Typed directly?"));
+    expect(result.current.current?.prompt).toBe("Typed directly?");
+    expect([...result.current.pendingInputIds]).toEqual(["t1"]);
+
+    await emit(event("t1", "", { inputType: "clear" }));
+    expect(result.current.current).toBeNull();
+    expect(result.current.pendingInputIds.size).toBe(0);
+    expect(result.current.queue.pending).toEqual([]);
+    expect(h.writeInput).not.toHaveBeenCalled();
+  });
+
+  it("R1: a clear event closes only that terminal's earliest wait and leaves other terminals and later prompts in order", async () => {
+    const { result } = harness();
+    await emit(event("t1", "t1 first"));
+    await emit(event("t2", "t2 first"));
+    await emit(event("t1", "t1 second"));
+
+    await emit(event("t1", "", { inputType: "clear" }));
+    expect(result.current.queue.pending.map((p) => p.prompt)).toEqual(["t2 first", "t1 second"]);
+    expect(result.current.current?.prompt).toBe("t2 first");
+    expect([...result.current.pendingInputIds].sort()).toEqual(["t1", "t2"]);
+
+    await emit(event("t2", "", { inputType: "clear" }));
+    expect(result.current.current?.prompt).toBe("t1 second");
+    expect([...result.current.pendingInputIds]).toEqual(["t1"]);
+
+    await emit(event("t1", "", { inputType: "clear" }));
+    expect(result.current.current).toBeNull();
+    expect(result.current.pendingInputIds.size).toBe(0);
+    expect(h.writeInput).not.toHaveBeenCalled();
+  });
+
   it("R11/A7: dismiss sends nothing, clears the prompt and mark, and a closed prompt can never accept a later answer", async () => {
     const { result } = harness();
     await emit(event("t1", "One"));

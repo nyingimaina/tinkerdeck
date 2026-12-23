@@ -6,6 +6,8 @@
 //! the JSON strictly and returns the accepted requests. It never modifies, drops or reorders
 //! output bytes; the runtime still pushes the untouched chunk onto its output bus.
 
+pub mod hooks;
+
 use serde::{Deserialize, Serialize};
 
 /// The largest OSC 697 payload accepted, in bytes (A5).
@@ -32,6 +34,8 @@ pub enum PromptInputType {
     Number,
     Date,
     Select,
+    /// A hook's matching declaration that the input wait ended and the pending prompt can close.
+    Clear,
 }
 
 /// One validated opt-in request (A1).
@@ -64,6 +68,11 @@ impl PromptEvent {
             options: request.options,
         }
     }
+
+    /// True for the hook's end-of-wait declaration that closes the pending form and status.
+    pub fn is_clear(&self) -> bool {
+        matches!(self.input_type, PromptInputType::Clear)
+    }
 }
 
 #[derive(Deserialize)]
@@ -80,10 +89,25 @@ fn parse_request(payload: &[u8]) -> Option<PromptRequest> {
     }
     let text = std::str::from_utf8(payload).ok()?;
     let raw: RawRequest = serde_json::from_str(text).ok()?;
+    let kind = raw.input_type.as_deref();
+    if kind == Some("clear") {
+        let has_prompt = raw
+            .prompt
+            .as_deref()
+            .is_some_and(|value| !value.trim().is_empty());
+        if has_prompt || raw.options.is_some() {
+            return None;
+        }
+        return Some(PromptRequest {
+            prompt: String::new(),
+            input_type: PromptInputType::Clear,
+            options: Vec::new(),
+        });
+    }
     let prompt = raw
         .prompt
         .filter(|value| !value.trim().is_empty() && value.chars().count() <= MAX_PROMPT_CHARS)?;
-    let input_type = match raw.input_type.as_deref() {
+    let input_type = match kind {
         Some("text") => PromptInputType::Text,
         Some("number") => PromptInputType::Number,
         Some("date") => PromptInputType::Date,

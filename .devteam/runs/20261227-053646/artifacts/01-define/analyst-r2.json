@@ -1,0 +1,87 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "For SQL files, which checker should the first version use? The installed-tools choice named tsc for JavaScript/TypeScript, dart analyze for Dart and dotnet build for C#, but no installed SQL checker, while the editor already has a built-in SQL syntax parser.",
+    "why": "It decides whether SQL files show syntax errors on any machine without installing anything, or only on machines where sqlfluff is installed, and it settles what counts as a SQL error.",
+    "topic": "validation",
+    "options": [
+      {
+        "label": "Use the editor's existing SQL syntax checker",
+        "consequence": "SQL files show syntax-error markers on any machine with no extra tool to install; only syntax errors, not deeper SQL analysis or style rules.",
+        "recommended": true
+      },
+      {
+        "label": "Use sqlfluff only when installed",
+        "consequence": "SQL files show errors only where sqlfluff is installed and on PATH; without it SQL files show nothing, matching Dart, C# and TypeScript.",
+        "recommended": false
+      },
+      {
+        "label": "Both",
+        "consequence": "SQL files get built-in syntax markers plus sqlfluff errors when installed; widest coverage but two sources to keep aligned and more parts to test.",
+        "recommended": false
+      }
+    ]
+  },
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "One local developer editing their own files in the built-in editor; no accounts, roles or sharing."
+    },
+    {
+      "topic": "data",
+      "status": "assumed",
+      "note": "Diagnostics are computed for the open saved document and kept only in memory for the editor session; nothing new is stored."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "Single-user local desktop app with no accounts or sharing; file access is unchanged."
+    },
+    {
+      "topic": "validation",
+      "status": "open",
+      "note": "Installed tools are chosen for JS/TS (tsc), Dart (dart analyze) and C# (dotnet build, inside a project); only SQL is left to settle because no installed SQL checker was named."
+    },
+    {
+      "topic": "states",
+      "status": "assumed",
+      "note": "Errors appear when a check finishes; checks do not block typing; a missing tool or a C# file with no .csproj/.sln project shows no errors."
+    },
+    {
+      "topic": "duplicates",
+      "status": "assumed",
+      "note": "Repeated checks on the same file supersede the older run and at most two analyzer processes run at once, matching the existing app pattern."
+    },
+    {
+      "topic": "volume",
+      "status": "assumed",
+      "note": "Typical source files up to the editor's 5 MB limit; checks bounded in time (30 s) and returned errors capped (500)."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "No stored records; markers are transient and clear when the error is fixed, the file is re-checked or the editor tab closes."
+    },
+    {
+      "topic": "privacy",
+      "status": "assumed",
+      "note": "Checking is local only: no source is sent over the network and analyzer runs must not change files in the user's project (build output goes to a temporary folder and is removed)."
+    },
+    {
+      "topic": "quality",
+      "status": "answered",
+      "note": "The developer chose installed checker tools only; reuse existing tools, stay responsive while typing, and leave no long-running background process."
+    }
+  ],
+  "assumptions": [
+    "One local developer editing their own files in the built-in editor; no accounts, roles or sharing.",
+    "Diagnostics are computed for the open saved document and kept only in memory for the editor session; nothing new is stored.",
+    "Checks run in the core on file load, editor-tab switch/focus and save, not on every keystroke; results appear as editor markers without blocking typing.",
+    "An installed tool means its bare command is found on PATH; a missing tool, a timeout or unparsable output shows no errors rather than an error dialog.",
+    "C# is checked only when the file lies inside a folder (up to 32 levels above) containing a .csproj or .sln project; a loose .cs file shows no errors.",
+    "Checking stays local and must not send source code over the network or leave changes in the user's project; restore and telemetry are disabled, and C# build output uses a temporary folder removed afterwards."
+  ]
+}

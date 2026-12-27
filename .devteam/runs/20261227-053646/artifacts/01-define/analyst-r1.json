@@ -1,0 +1,81 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "For the first version, should the editor check Dart, JavaScript/TypeScript, C# and SQL with in-editor syntax checking only, or also run checker tools installed on the machine (tsc, dart analyze, dotnet build)?",
+    "why": "It decides whether errors appear instantly for every language on any machine without starting another program (syntax errors only), or whether type and compile errors also appear when the right tool is installed, at the cost of starting checker processes and needing a project file for C#. The editor already does live syntax checks for JavaScript/TypeScript and SQL; Dart and C# currently depend on installed tools.",
+    "topic": "validation",
+    "options": [
+      {
+        "label": "In-editor syntax checking only",
+        "consequence": "All four languages use existing parsers loaded lazily with the file (JavaScript/TypeScript and SQL already bundled; small existing grammars added for Dart and C#): instant syntax markers on any machine, no external process, no type or unresolved-name errors.",
+        "recommended": true
+      },
+      {
+        "label": "Installed checker tools only",
+        "consequence": "Runs tsc, dart analyze and dotnet build when installed on file open, tab switch/focus and save: reports syntax, type and compile errors where tools exist, shows nothing for Dart, C# or TypeScript without them, and checks C# only inside a .csproj or .sln project."
+      },
+      {
+        "label": "Both",
+        "consequence": "In-editor syntax markers for all four languages plus deeper type/compile errors from installed tools when present; most coverage but more parts and more resource use."
+      }
+    ]
+  },
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "assumed",
+      "note": "One local developer editing their own files in the built-in editor; no accounts, roles or sharing."
+    },
+    {
+      "topic": "data",
+      "status": "assumed",
+      "note": "Diagnostics are computed for the open document and kept only in memory for the open editor session; nothing new is stored."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "Single-user local desktop app with no accounts or sharing; file access is unchanged."
+    },
+    {
+      "topic": "validation",
+      "status": "open",
+      "note": "Waiting on the chosen checking approach: it decides what counts as an error and whether type/compile errors are included."
+    },
+    {
+      "topic": "states",
+      "status": "open",
+      "note": "How loading, clean, error and unavailable-tool states appear is still to be settled."
+    },
+    {
+      "topic": "duplicates",
+      "status": "open",
+      "note": "How repeated or overlapping checks on the same file are handled depends on the chosen approach."
+    },
+    {
+      "topic": "volume",
+      "status": "open",
+      "note": "File-size and error-count limits and typing-response expectations have not been agreed."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "No stored records; markers are transient and clear when the error is fixed or the editor tab closes."
+    },
+    {
+      "topic": "privacy",
+      "status": "open",
+      "note": "Whether checking stays fully local (and whether any checker may touch the network or project files) depends on the chosen approach."
+    },
+    {
+      "topic": "quality",
+      "status": "answered",
+      "note": "Resource efficiency is agreed: reuse existing parsers/tools, load per language only on first use, stay responsive while typing, and start no long-running background process in the default mode."
+    }
+  ],
+  "assumptions": [
+    "One local developer editing their own files in the built-in editor; no accounts, roles or sharing.",
+    "Diagnostics are computed for the open document and kept only in memory for the open editor session; nothing new is stored."
+  ]
+}

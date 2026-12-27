@@ -1,0 +1,45 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "line": 330,
+      "evidence": "The only pane-level dropdown/submission test renders [Y/n] (line 330) and [y/N] (line 373); the numbered/lettered acceptance case is asserted only in the pure function at stdinPrompt.test.ts:204-205, while the pane test at lines 400-427 deliberately uses mismatched detectedOptions [\"Y\",\"n\"] for the question \"Pick [1/2/3]\".",
+      "description": "No pane test shows [1/2/3] or (a/b/c) opening a 3-option dropdown in printed order and sending the picked token unchanged; the rendering path is covered generically by the yes/no case. Advisory thoroughness improvement only."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "line": 60,
+      "evidence": "Number and date prompts are rendered only with the neutral question \"Your name?\" (lines 60-90); no pane test gives a number/date prompt a choice-like question such as [Y/n]. Detection gating by type is tested only at the pure level (stdinPrompt.test.ts:242-244) and end-to-end only for a declared select prompt (StdinPromptPane.test.tsx:512).",
+      "description": "Acceptance R2 item 5 names number, date and select prompts; pane-level no-switch proof exists for select only. effectivePromptControl and detectPromptChoices gate on inputType so the risk is low. Advisory only."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src/features/terminals/StdinPromptPane.tsx",
+      "line": 36,
+      "evidence": "The edge case 'terminal output, terminal name, workspace name and any declared options never create detected choices' has a test only for declared options (stdinPrompt.test.ts:253-258). No test renders a pane with choice-like terminalName/workspaceName or terminal output; detection's only input is the question string (stdinPrompt.ts:61-62), and terminalName/workspaceName are only rendered as text (StdinPromptPane.tsx:187-190).",
+      "description": "Structurally the other inputs cannot reach detection, but the named edge case has no explicit test feeding choice-like terminal/workspace names. Advisory only."
+    },
+    {
+      "cites": "A3",
+      "severity": "advisory",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "line": 553,
+      "evidence": "The docs test asserts 'bracketed `[..]` or parenthesised `(..)` slash-separated choice list' and 'nothing is guessed from terminal output' but not the 'silence or output gaps' clause (docs/stdin-prompts.md:190) nor 'until detection is turned back on' (docs/stdin-prompts.md:172); both phrases are present in the docs.",
+      "description": "The doc content matches A3, but the test would still pass if those specific accepted clauses were deleted. Advisory assertion-strengthening suggestion."
+    },
+    {
+      "cites": "A1",
+      "severity": "advisory",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "line": 373,
+      "evidence": "Throwing storage read/write is tested at the prefs unit level (stdinDetectionPrefs.test.ts:61-78) and through the hook submit path (useStdinPrompts.test.tsx:373-387), but no pane render/toggle/dismiss test runs with a throwing localStorage to prove showing and toggling the switch stay responsive (A1 acceptance 2).",
+      "description": "The A1 hardening is covered by unit tests for read/toggle and by the hook submit test; adding one pane-level throwing-storage test would close the remaining gap. Advisory only."
+    }
+  ],
+  "verifications": []
+}

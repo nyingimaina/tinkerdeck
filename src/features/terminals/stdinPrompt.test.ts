@@ -5,6 +5,8 @@ import {
   acceptsStdinInput,
   completeStdinPrompt,
   currentStdinPrompt,
+  detectPromptChoices,
+  effectivePromptControl,
   enqueueStdinPrompt,
   initialStdinPromptQueue,
   pendingInputIdsOf,
@@ -190,6 +192,121 @@ describe("stdin answer rules (R11, R13, A4)", () => {
     expect(bytes.filter((b) => b === 13)).toHaveLength(1);
     expect(bytes.filter((b) => b === 10)).toHaveLength(0);
     expect(new TextDecoder().decode(new Uint8Array(stdinAnswerBytes("")))).toBe("\r");
+  });
+});
+
+describe("stdin prompt choice detection (R1, R2, R3, R4)", () => {
+  it("R1/R2: detects strict yes/no and numbered/lettered choice lists from text question wording and preserves printed tokens", () => {
+    expect(detectPromptChoices("text", "Overwrite? [Y/n]")).toEqual(["Y", "n"]);
+    expect(detectPromptChoices("text", "Continue? [y/N]")).toEqual(["y", "N"]);
+    expect(detectPromptChoices("text", "Deploy now? (yes/no)")).toEqual(["yes", "no"]);
+    expect(detectPromptChoices("text", "Proceed? [yes/no]")).toEqual(["yes", "no"]);
+    expect(detectPromptChoices("text", "Pick one [1/2/3]")).toEqual(["1", "2", "3"]);
+    expect(detectPromptChoices("text", "Branch? (a/b/c)")).toEqual(["a", "b", "c"]);
+    expect(detectPromptChoices("text", "Choose [A/B/C/D/E/F]")).toEqual([
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+    ]);
+
+    // The queue fills detectedOptions once for a text prompt and keeps printed order.
+    const queue = enqueueStdinPrompt(initialStdinPromptQueue(), event("t1", "Proceed? [Y/n]"));
+    expect(queue.pending[0].detectedOptions).toEqual(["Y", "n"]);
+  });
+
+  it("R2: ignores paths, units, dates, fractions, prose, spaced lists, lists over six tokens and the generic Pause question", () => {
+    const plain = [
+      "Path C:/Users/me?",
+      "Speed in km/h?",
+      "Dose in mg/dL?",
+      "Date 12/25/2026?",
+      "When (12/25/2026)?",
+      "Half ((1/2))?",
+      "Compare a/b for me",
+      "Spaced [1 / 2 / 3]?",
+      "Too many [1/2/3/4/5/6/7]?",
+      "Pairs [1/2]?",
+      "Two letters [a/b]?",
+      "Mixed [1/a/b]?",
+      "Script is waiting for input",
+    ];
+    for (const question of plain) {
+      expect(detectPromptChoices("text", question)).toEqual([]);
+    }
+  });
+
+  it("R2: inspects only text question wording, uses the first qualifying group and handles a 2000-character question", () => {
+    expect(detectPromptChoices("number", "Count? [Y/n]")).toEqual([]);
+    expect(detectPromptChoices("date", "When? [1/2/3]")).toEqual([]);
+    expect(detectPromptChoices("select", "Env? [Y/n]")).toEqual([]);
+    expect(detectPromptChoices("text", "Note (see release notes) then [y/N]?")).toEqual(["y", "N"]);
+    expect(detectPromptChoices("text", "First [1/2/3] then (a/b/c)")).toEqual(["1", "2", "3"]);
+    expect(detectPromptChoices("text", "Why (prose/words) but (a/b/c)?")).toEqual(["a", "b", "c"]);
+
+    const longQuestion = `${"x".repeat(2000 - "[Y/n]?".length)}[Y/n]?`;
+    expect(longQuestion).toHaveLength(2000);
+    expect(detectPromptChoices("text", longQuestion)).toEqual(["Y", "n"]);
+
+    // Declared options on a text prompt never create detected choices; only the question text does.
+    const withOptions = enqueueStdinPrompt(
+      initialStdinPromptQueue(),
+      event("t1", "Your name?", { options: ["Y", "n"] }),
+    );
+    expect(withOptions.pending[0].detectedOptions).toEqual([]);
+  });
+
+  it("R2/R3: stored detected options are reused without re-detection and the effective control switches on/off", () => {
+    const detected = {
+      inputType: "text" as const,
+      options: [],
+      detectedOptions: ["Y", "n"],
+    };
+    expect(effectivePromptControl(detected, true)).toEqual({
+      inputType: "select",
+      options: ["Y", "n"],
+      detected: true,
+    });
+    expect(effectivePromptControl(detected, false)).toEqual({
+      inputType: "text",
+      options: [],
+      detected: true,
+    });
+
+    // Even if the question text now looks like a different list, stored choices win.
+    const stored = { ...detected, prompt: "Pick [1/2/3]" };
+    expect(effectivePromptControl(stored, true).options).toEqual(["Y", "n"]);
+    expect(effectivePromptControl({ inputType: "text", options: [], detectedOptions: [] }, true)).toEqual({
+      inputType: "text",
+      options: [],
+      detected: false,
+    });
+  });
+
+  it("R4: declared select prompts keep their declared options and never become detected controls", () => {
+    const declared = {
+      inputType: "select" as const,
+      options: ["staging", "production"],
+      detectedOptions: ["Y", "n"],
+      prompt: "Deploy [Y/n]?",
+    };
+    expect(effectivePromptControl(declared, true)).toEqual({
+      inputType: "select",
+      options: ["staging", "production"],
+      detected: false,
+    });
+    const selectEvent = enqueueStdinPrompt(
+      initialStdinPromptQueue(),
+      event("t1", "Deploy [Y/n]?", { inputType: "select", options: ["production"] }),
+    );
+    expect(selectEvent.pending[0].detectedOptions).toEqual([]);
+    expect(effectivePromptControl(selectEvent.pending[0], false)).toEqual({
+      inputType: "select",
+      options: ["production"],
+      detected: false,
+    });
   });
 });
 

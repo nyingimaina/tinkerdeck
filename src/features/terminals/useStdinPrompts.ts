@@ -4,9 +4,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, onStdinPrompt, type StdinPromptEvent } from "../../api/tauri";
 import type { TermState } from "../../state/model";
+import { detectionOnFor } from "./stdinDetectionPrefs";
 import {
   acceptsStdinInput,
   completeStdinPrompt,
+  effectivePromptControl,
   enqueueStdinPrompt,
   initialStdinPromptQueue,
   pendingInputIdsOf,
@@ -105,7 +107,13 @@ export function useStdinPrompts({ stateOf }: UseStdinPromptsOptions): StdinPromp
         applyQueue((q) => removeStdinPrompt(q, promptId));
         return null; // program stopped: close without sending (R11)
       }
-      const checked = validateAnswer(item.inputType, answer, item.options);
+      const hasDetectedChoices =
+        item.inputType === "text" && item.detectedOptions.length > 0;
+      const control = effectivePromptControl(
+        item,
+        hasDetectedChoices ? detectionOnFor(item) : true,
+      );
+      const checked = validateAnswer(control.inputType, answer, control.options);
       if (!checked.ok) return checked.message ?? "Enter a valid answer.";
       sendingRef.current.add(promptId);
       try {

@@ -1,0 +1,43 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "When a terminal prompt's question lists yes/no choices such as [Y/n] or (yes/no), which wordings should turn that field into a dropdown, and what answer should picking an option send to the script?",
+    "why": "It decides which prompts show a dropdown instead of a text box, what exact text a picked answer sends (which the script must accept), and which wordings must be tested as staying plain text.",
+    "topic": "validation",
+    "options": [
+      {
+        "label": "Yes/no only, and send lowercase y or n",
+        "consequence": "[Y/n], [y/N], (yes/no) and [yes/no] become a two-option dropdown showing y and n, and picking one sends y or n. Paths, units and other slashes stay plain text boxes. Scripts that accept any case get a safe lowercase answer.",
+        "recommended": true
+      },
+      {
+        "label": "Yes/no only, and send the letter exactly as printed",
+        "consequence": "[Y/n] offers Y and n and sends Y or n as shown. A script that only accepts lowercase y may reject the picked Y, and the user must turn detection off for that prompt.",
+        "recommended": false
+      },
+      {
+        "label": "Also recognise numbered or lettered lists such as [1/2/3] or (a/b/c)",
+        "consequence": "[1/2/3] and (a/b/c) also become dropdowns, sending the chosen token as shown. More prompts get one-click answers, but a question containing units, dates or a path with slashes is more likely to be mistaken for choices.",
+        "recommended": false
+      }
+    ]
+  },
+  "coverage": [
+    { "topic": "users", "status": "assumed", "note": "Single local user of this desktop app answering prompts in the side pane; no separate roles." },
+    { "topic": "data", "status": "answered", "note": "Only the remembered off state is stored: the exact prompt question text, in frontend localStorage under a td.* key, app-wide across terminals and restarts. Detection is on by default and turning it back on removes the entry." },
+    { "topic": "permissions", "status": "not-applicable", "note": "Single-user local desktop app; remembered settings are private to this app on this machine and there are no shared records." },
+    { "topic": "validation", "status": "open", "note": "Which prompt wordings count as a choice list and what token a picked option sends are the question being asked now." },
+    { "topic": "states", "status": "answered", "note": "Default is dropdown when choices are detected; detection off shows a plain text box with the switch still visible; turning detection on or off swaps immediately and clears value and error; prompts declaring select never show the switch." },
+    { "topic": "duplicates", "status": "answered", "note": "Toggling the switch clears the current answer and any validation error; existing one-write-per-submit guard and per-prompt state reset remain." },
+    { "topic": "volume", "status": "open", "note": "The cap on how many detected options a prompt may offer and the expected number of remembered off entries are not settled." },
+    { "topic": "deletion", "status": "not-applicable", "note": "No stored records are deleted by the user; turning detection back on removes a remembered off entry, which is a setting change." },
+    { "topic": "privacy", "status": "answered", "note": "Only question text for prompts switched off is kept locally; answers and prompt text are never sent over the network, and turning detection back on removes the stored text." },
+    { "topic": "quality", "status": "assumed", "note": "The switch is keyboard reachable, has a visible text label and exposed on/off state per the house accessibility rule, and reuses the existing native select and text box patterns." }
+  ],
+  "assumptions": [
+    "This is a single-user local desktop app, so only one local user answers prompts and there are no roles or permissions to model.",
+    "The detection switch is keyboard operable with a visible text label and exposed on/off state, following the house accessibility rule; existing native select and text box controls are reused."
+  ]
+}

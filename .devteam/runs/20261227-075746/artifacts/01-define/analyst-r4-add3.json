@@ -1,0 +1,246 @@
+{
+  "summary": "This is revision 1 of 2 of a larger feature (R1 to R4). Hooked terminal prompts that print a yes/no or numbered/lettered choice list in their question text now open as a dropdown so the user can pick an answer in one click instead of typing it. Detection runs only in the window on prompts declared as text, reads only the question wording, and keeps strict patterns so paths, units, dates, fractions and ordinary prose stay plain text boxes. Beneath any field whose choices were auto-detected sits a small labelled switch that immediately swaps the dropdown for a free-text box and back; switching detection off is remembered for each exact question text across terminals and restarts, and switching it back on forgets that setting. Remembered texts are capped at 500, oldest evicted first, as a storage safety bound that a normal single user will not reach. Prompts the script itself declares as select keep their declared options and never show the switch. Only the question text of prompts switched off is stored locally; the core, protocol and native programs outside the hooks are unchanged.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "When a terminal prompt asks for input whose answer is limited to a known set of options (for example a yes/no prompt), the user is shown a dropdown containing those options and can pick an answer instead of typing it.",
+      "acceptance": [
+        "A terminal prompt that offers yes and no opens with a dropdown containing both answers, not a plain text box.",
+        "Picking an option and pressing Submit sends that option as the prompt\u0027s answer."
+      ],
+      "rationale": "Choosing from a known list is faster and less error-prone than typing an answer that must match one of a fixed set of values.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A prompt whose answer is not limited to known options still accepts typed text.",
+        "Every option in the known set can be reached and chosen, and no option the prompt would reject is offered."
+      ],
+      "pitfalls": [
+        "Showing a dropdown for a prompt whose options were guessed wrongly would prevent the user from giving the answer the prompt actually expects unless they can switch detection off."
+      ],
+      "rules": [
+        "TAU-012"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R2",
+      "text": "For a prompt whose declared input type is text, choices are detected from the prompt\u0027s question text only, and when a valid choice list is found the field opens as a dropdown of those choices instead of a plain text box. A choice list is recognised only as a bracketed [..] or parenthesised (..) group of slash-separated tokens in one of two forms: a two-token yes/no list where each token is y, n, yes or no in any capitalisation (for example [Y/n], [y/N], (yes/no), [yes/no]); or a numbered or lettered list of 3 to 6 tokens where each token is a single digit 1-9 (for example [1/2/3]) or a single letter a-z or A-Z (for example (a/b/c)). Options appear in printed order, and the answer sent for a picked option is that option\u0027s token exactly as printed. A list with more than 6 tokens, and any wording that is not such a bracketed or parenthesised list, stays a plain text box with no detection switch. Detection never runs on number, date or select prompts, and the choices computed when a prompt arrives are reused without re-detection when detection is turned back on.",
+      "acceptance": [
+        "Hooked text prompts with [Y/n], [y/N], (yes/no) or [yes/no] open with a two-option dropdown of the printed tokens; picking Y in [Y/n] sends Y and picking n sends n.",
+        "Text prompts with [1/2/3] or (a/b/c) open with a dropdown of three options in printed order, and the picked token is sent exactly as printed.",
+        "Text prompts whose question contains a path (for example C:/Users), a unit (for example km/h or mg/dL), a date (12/25/2026), a fraction ((1/2)) or ordinary prose with a slash open as a plain text box with no detection switch.",
+        "A question containing a bracketed list of 7 tokens such as [1/2/3/4/5/6/7], or spaces around the slashes, stays a plain text box.",
+        "A number, date or select prompt whose question text contains [Y/n] keeps its declared control and is never changed by detection.",
+        "The generic Pause question \u0027Script is waiting for input\u0027 opens as a plain text box."
+      ],
+      "rationale": "Most prompts that print a fixed choice list can be answered faster by picking, and the developer chose detection on by default so the user does not have to opt in for every prompt; the strict forms keep paths, units, dates, fractions and ordinary prose from being mistaken for choices.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Only the question text is inspected: terminal output, terminal name, workspace name and any declared options never create detected choices.",
+        "A question containing more than one qualifying bracketed or parenthesised group uses the first one in reading order.",
+        "Text outside the group, including a trailing question mark, does not prevent detection.",
+        "Token case is preserved: [Y/n] offers Y and n, not y and N.",
+        "A question at the maximum 2000-character declaration length is handled without error."
+      ],
+      "pitfalls": [
+        "A pattern that fires on paths, units, dates, fractions or arbitrary slashes would hide the text box the user needs to answer correctly; the detection switch is an escape hatch, not a substitute for strictness.",
+        "Detection must not change a prompt the script declared as select or override its options."
+      ],
+      "rules": [
+        "USR-004",
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "auto-detection",
+          "attribute": "input type",
+          "op": "equals",
+          "value": "text",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "auto-detection",
+          "attribute": "source",
+          "op": "equals",
+          "value": "prompt question text only",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "auto-detected options",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "6",
+          "unit": "options",
+          "scope": ""
+        },
+        {
+          "subject": "auto-detected yes/no options",
+          "attribute": "count",
+          "op": "equals",
+          "value": "2",
+          "unit": "options",
+          "scope": ""
+        },
+        {
+          "subject": "auto-detected numbered or lettered options",
+          "attribute": "count",
+          "op": "at-least",
+          "value": "3",
+          "unit": "options",
+          "scope": ""
+        },
+        {
+          "subject": "detected option answer",
+          "attribute": "text",
+          "op": "equals",
+          "value": "the option token exactly as printed",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Beneath the answer field of a prompt for which detection produced options, a small switch labelled \u0027Detect choices from prompt\u0027 is shown, exposed with the role of a switch and its on/off state, and it stays visible while detection is off. Turning the switch off immediately replaces a shown dropdown with a plain text box for free-text entry and switches validation to plain text; turning it on immediately replaces the text box with a dropdown populated with the prompt\u0027s stored detected options. Turning the switch either way clears the current answer and any validation error and never submits anything. Switching to a different prompt resets the field, error and switch to the state that applies to the new prompt\u0027s question text. The switch changes only the prompt it sits under; declared select prompts, number prompts and date prompts never show it.",
+      "acceptance": [
+        "The switch appears beneath the answer field only when choices were auto-detected for that prompt; a declared select prompt shows no switch.",
+        "Turning detection off while the dropdown is shown immediately replaces the field with a plain text box without the prompt being asked again.",
+        "While detection is off the switch remains visible and can be turned back on; turning it on restores the dropdown with the same detected options in the same order.",
+        "Toggling the switch in either direction clears any chosen or typed value and removes any inline validation message.",
+        "The switch exposes its accessible name \u0027Detect choices from prompt\u0027 and its on/off state, works by keyboard with a visible focus, and does not rely on colour alone.",
+        "Changing to a prompt with a different question text shows the switch state that applies to the new question, not the previous prompt\u0027s state."
+      ],
+      "rationale": "Detection reads only the printed question, so it will sometimes be wrong or incomplete; a per-field switch is the safety valve that lets the user get back to typing without turning detection off everywhere, while detection stays on by default.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Toggling the switch while a value is already selected or typed clears that value.",
+        "Toggling the switch does not send input, submit the form or dismiss the prompt.",
+        "A prompt reached by dismissing the previous one starts with the new prompt\u0027s state even when both questions look similar.",
+        "A text prompt without detected options shows no switch in either state."
+      ],
+      "pitfalls": [
+        "If the switch were hidden once detection is off, the user could not bring the dropdown back for that prompt.",
+        "If the switch is missing or hard to notice on a wrongly detected field, the user is stuck with dropdown options the prompt rejects.",
+        "A toggle must not leave a value from the previous control that the new control would silently submit."
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-002",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "detection switch",
+          "attribute": "role",
+          "op": "equals",
+          "value": "switch",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "detection switch",
+          "attribute": "label",
+          "op": "equals",
+          "value": "Detect choices from prompt",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "detection switch",
+          "attribute": "visibility while detection off",
+          "op": "equals",
+          "value": "visible",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "detection switch change",
+          "attribute": "effect on current answer",
+          "op": "must",
+          "value": "clear the current answer and validation error",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Prompts that declare their own options with the select input type keep showing the declared dropdown with those options and show no detection switch; detection never replaces, filters or reorders declared options, even when the question wording also looks like a choice list.",
+      "acceptance": [
+        "A select prompt with declared options shows exactly those options in the declared order and no switch.",
+        "A select prompt whose question text contains [Y/n] still shows only its declared options.",
+        "Picking a declared option submits it unchanged."
+      ],
+      "rationale": "Declared options are known to be correct, so they need neither detection nor an escape hatch.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A declared select prompt whose exact question text is stored as detection-off still shows its declared dropdown unchanged and no switch.",
+        "A declared select prompt with a single option still shows that option and no switch."
+      ],
+      "pitfalls": [
+        "Running detection over declared options could replace correct options with guessed ones."
+      ],
+      "rules": [
+        "USR-004"
+      ],
+      "facts": []
+    },
+    {
+      "id": "A1",
+      "text": "Bound and harden remembered detection-off texts. Stops the locally stored opt-out list growing without limit and keeps prompts working when storage is malformed or unavailable.",
+      "acceptance": [
+        "Turning detection off for a 501st distinct question text removes the oldest stored text so at most 500 are kept, newest last.",
+        "Malformed JSON, a non-array value, non-string or empty entries, a throwing read or a failing write never blocks showing a prompt, toggling the switch, submitting or dismissing; unseen texts default to detection on."
+      ],
+      "rationale": "Stops the locally stored opt-out list growing without limit and keeps prompts working when storage is malformed or unavailable.",
+      "derivedFrom": "R3",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Validate and submit against the control actually shown. A picked auto-detected option must be accepted, and free text typed after switching detection off must not be held to the hidden detected list.",
+      "acceptance": [
+        "While an auto-detected dropdown is shown, submit requires one of its detected options and writes that token unchanged followed by one CR; after switching detection off, any single-line text including empty is accepted and write unchanged.",
+        "The pane and useStdinPrompts.submit agree on the effective type/options even when the stored preference write fails, and the onSubmit(promptId, answer) two-argument contract stays unchanged."
+      ],
+      "rationale": "A picked auto-detected option must be accepted, and free text typed after switching detection off must not be held to the hidden detected list.",
+      "derivedFrom": "R3",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "Document text detection and the locally stored opt-out. The existing limits and privacy sections would otherwise state that options are never guessed from prompt text and that prompt text is never stored.",
+      "acceptance": [
+        "docs/stdin-prompts.md says detection reads only the question text of hooked text prompts while guessing from silence or output gaps remains ruled out.",
+        "The form section describes auto-detected choices and the \u0027Detect choices from prompt\u0027 switch, including that declared select, number and date prompts never show it.",
+        "The privacy section says the exact question text of prompts whose detection was turned off is kept in localStorage until detection is turned back on, while answers and all other prompt text stay in memory and never reach logs or the network."
+      ],
+      "rationale": "The existing limits and privacy sections would otherwise state that options are never guessed from prompt text and that prompt text is never stored.",
+      "derivedFrom": "R2",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

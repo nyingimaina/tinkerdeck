@@ -20,270 +20,6 @@
       ]
     },
     {
-      "text": "ConfigStore::set_switch_animations(Option\u003Cbool\u003E, Option\u003Cbool\u003E) commits through the existing lock/.bak/atomic commit path leaving version and other fields untouched; thin command set_switch_animations registered in lib.rs.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/config.rs",
-          "hash": "6c5bdb076818cf6915ec"
-        }
-      ],
-      "at": "2026-12-17T08:45:26.1200152+00:00",
-      "runs": [
-        "20261217-062948"
-      ]
-    },
-    {
-      "text": "Settings state replaces hakiriOpen and is included in browserObscured; WorkspaceSwitchLoader stays a sibling outside the viewRef/tabContentRef wrappers so R5 timing is untouched.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "36ce98f04bb3c7987dd5"
-        }
-      ],
-      "at": "2026-12-17T08:45:26.1429115+00:00",
-      "runs": [
-        "20261217-062948"
-      ]
-    },
-    {
-      "text": "new ThemePickerPanel export (line 28) is the inline Appearance-tab picker; the old ThemePicker popup stays untouched but is no longer mounted anywhere in the app.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/themes/ThemePicker.tsx",
-          "hash": "25fd7e9cf0ba03731b8a"
-        }
-      ],
-      "at": "2026-12-17T08:45:26.1610392+00:00",
-      "runs": [
-        "20261217-062948"
-      ]
-    },
-    {
-      "text": "the app version is 3.4.0 at the start of run 20261217-085830; src-tauri/tests/browser.rs:640-651 now asserts 3.4.0.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "package.json",
-          "hash": "ff58acd48bf8f2166e41"
-        },
-        {
-          "path": "src-tauri/Cargo.toml",
-          "hash": "cbf31c5e74292e7208c4"
-        },
-        {
-          "path": "src-tauri/tauri.conf.json",
-          "hash": "10908a0229cf188fcb6b"
-        }
-      ],
-      "at": "2026-12-17T09:02:12.3535829+00:00",
-      "runs": [
-        "20261217-085830"
-      ]
-    },
-    {
-      "text": "Expanded list renders SidebarWorkspaces from apps (line 321); collapsed rail renders its own workspace buttons from apps in config order at lines 264-276, and Home rail button sits above them at 259-263.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "851b9b69ec3de4dc64d8"
-        }
-      ],
-      "at": "2026-12-17T09:49:25.5760234+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
-      "text": "initialExplorerState at line 65 is { folds: {}, homeMounted: false, homeOpen: false, loaded: [] }; allCollapsed/toggleCollapseAll (187-208) derive from fold.collapsed === true; Home toggle separate (214-221).",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "851b9b69ec3de4dc64d8"
-        }
-      ],
-      "at": "2026-12-17T09:49:25.5958645+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
-      "text": "missing fold is currently treated as expanded (isCollapsed = !!fold.collapsed at line 120), so new default-collapsed logic must treat undefined as collapsed on both render and Collapse all.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/SidebarWorkspaces.tsx",
-          "hash": "f19fe88f55e5d7cc4c96"
-        }
-      ],
-      "at": "2026-12-17T09:49:25.6175561+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
-      "text": "localStorage key convention is \u0022td.sidebarWidth\u0022; read/write wrap localStorage in try/catch and validate stored values (lines 23-43).",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/useSidebarWidth.ts",
-          "hash": "46c0b72f4bf6be6823a9"
-        }
-      ],
-      "at": "2026-12-17T09:49:25.6364655+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
-      "text": "touchWorkspace (lines 359-365) updates lastOpened in memory only upward via Math.max and calls api.touchWorkspace; recency ordering can derive from AppDef.lastOpened.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useLauncher.ts",
-          "hash": "ab5abc3578516415ccd2"
-        }
-      ],
-      "at": "2026-12-17T09:49:25.6541669+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
-      "text": "lines 558-567 assert Home resets after restart and no fold/home key is stored; lines 597-604 expect workspace chevron starts expanded (\u25BE).",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.explorer.test.tsx",
-          "hash": "f9a9d652d733629428ef"
-        }
-      ],
-      "at": "2026-12-17T09:49:25.6786052+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
-      "text": "Sidebar mounts only after config loads (App.tsx:849-852 returns Loading before it), so a lazy useState initializer sees the real initial apps; paneCollapsed is separate td.sidebarCollapsed in App.tsx:116-123.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "851b9b69ec3de4dc64d8"
-        }
-      ],
-      "at": "2026-12-17T10:00:50.4185673+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
-      "text": "Collapse all (188-208) leaves Home alone; toggleFiles also sets homeOpen=false, and unloadEvicted can clear homeMounted/homeOpen for HOME_EXPLORER_KEY, so Home\u0027s persisted state must track homeOpen changes as well as the Home toggle.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "851b9b69ec3de4dc64d8"
-        }
-      ],
-      "at": "2026-12-17T10:00:50.4450385+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
-      "text": "line 66 clicks a workspace terminal row and line 74 clicks Collapse Qonsol, so it also depends on the old start-expanded default and needs updating.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/components.test.tsx",
-          "hash": "145dea75c7f741dd1ae8"
-        }
-      ],
-      "at": "2026-12-17T10:00:50.4655295+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
-      "text": "line 373 and src/App.test.tsx:503 assert only td.sidebarCollapsed is written after pane toggles; avoiding fold/home storage writes on mount keeps these passing without touching them.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.layout.test.tsx",
-          "hash": "626309167c862b087a51"
-        }
-      ],
-      "at": "2026-12-17T10:00:50.4832581+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
-      "text": "The design puts Sidebar at src/features/apps/Sidebar.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "851b9b69ec3de4dc64d8"
-        }
-      ],
-      "at": "2026-12-17T10:02:34.9004682+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
-      "text": "The design puts SidebarWorkspaces at src/features/apps/SidebarWorkspaces.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/SidebarWorkspaces.tsx",
-          "hash": "f19fe88f55e5d7cc4c96"
-        }
-      ],
-      "at": "2026-12-17T10:02:34.9145521+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
       "text": "The design puts SidebarExplorerTests at src/features/apps/Sidebar.explorer.test.tsx.",
       "role": "planchecker",
       "stage": "Design",
@@ -369,22 +105,6 @@
       ]
     },
     {
-      "text": "The design puts SidebarComponentsTests at src/features/apps/components.test.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/components.test.tsx",
-          "hash": "145dea75c7f741dd1ae8"
-        }
-      ],
-      "at": "2026-12-17T10:02:35.055819+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
       "text": "The design puts AppExplorerTests at src/App.explorer.test.tsx.",
       "role": "planchecker",
       "stage": "Design",
@@ -399,70 +119,6 @@
       "runs": [
         "20261217-094638",
         "20261217-114859"
-      ]
-    },
-    {
-      "text": "old-area test file; R2/R3 explicitly require a test-only update of assertions encoding start-expanded default and absent fold/Home keys, with unrelated assertions unchanged and no production code change.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.explorer.test.tsx",
-          "hash": "d9218664dff4a01f8893"
-        }
-      ],
-      "at": "2026-12-17T10:15:21.520731+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
-      "text": "sidebar workspace groups default collapsed, so tests using \u0060treeTerminal\u0060/\u0060treeDot\u0060 must click the group\u0027s \u0060Expand \u003Cname\u003E\u0060 button first (helper \u0060expandWorkspace\u0060 added).",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tabs.test.tsx",
-          "hash": "4cebdc1df7eae218e70c"
-        }
-      ],
-      "at": "2026-12-17T10:51:50.9515327+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
-      "text": "after openFromHome the workspace group stays collapsed; click \u0060Expand Qonsol\u0060 before clicking its sidebar terminal ro",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.workspaceMenus.characterization.test.tsx",
-          "hash": "d03ce4dc8a446bc560fb"
-        }
-      ],
-      "at": "2026-12-17T10:51:50.9786278+00:00",
-      "runs": [
-        "20261217-094638"
-      ]
-    },
-    {
-      "text": "after openFromHome the workspace group stays collapsed; click \u0060Expand Qonsol\u0060 before clicking its sidebar terminal rosrc-tauri/tests/browser.rs: a5_the_application_version_is_not_bumped hardcodes 3.4.0 while base commit c2ce6ae sets Cargo.toml/package.json/tauri.conf.json to 3.5.0, so plain cargo t\u2026",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.workspaceMenus.characterization.test.tsx",
-          "hash": "d03ce4dc8a446bc560fb"
-        }
-      ],
-      "at": "2026-12-17T11:23:39.6713434+00:00",
-      "runs": [
-        "20261217-094638"
       ]
     },
     {
@@ -6158,12 +5814,13 @@
       "anchors": [
         {
           "path": "docs/stdin-prompts.md",
-          "hash": "b464ca398f22762eeabd"
+          "hash": "76d65b6ae0caa0086911"
         }
       ],
-      "at": "2026-12-23T08:08:37.3253398+00:00",
+      "at": "2026-12-27T08:30:53.4151153+00:00",
       "runs": [
-        "20261223-074656"
+        "20261223-074656",
+        "20261227-075746"
       ]
     },
     {
@@ -6420,6 +6077,342 @@
       "at": "2026-12-27T05:39:41.0823877+00:00",
       "runs": [
         "20261227-053646"
+      ]
+    },
+    {
+      "text": "pure queue/validation module; enqueueStdinPrompt currently stores event spread plus options array and id; validateAnswer(inputType, value, options) only allows text/number/date/select.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/stdinPrompt.ts",
+          "hash": "49f438236790defdaf38"
+        }
+      ],
+      "at": "2026-12-27T08:08:09.9526893+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "control chosen from prompt.inputType alone (line 98); submit validates with prompt.inputType/prompt.options (line 67); prompt.id effect resets value/error/sending/focusWithin (lines 43-53).",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/StdinPromptPane.tsx",
+          "hash": "68d5f97a4b62c2fe6131"
+        }
+      ],
+      "at": "2026-12-27T08:08:10.0802356+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "submit re-validates with item.inputType/item.options (line 108) and guards one write per prompt with sendingRef.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/useStdinPrompts.ts",
+          "hash": "f1f7684bbf4ba082308c"
+        }
+      ],
+      "at": "2026-12-27T08:08:10.1427428+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "localStorage td.* pattern uses defensive read (try/JSON.parse/object check per entry) and write (try/catch swallowed).",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/sidebarFolds.ts",
+          "hash": "2367adb6e3b2ea603208"
+        }
+      ],
+      "at": "2026-12-27T08:08:10.3223467+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "privacy section lines 148-153 currently claims prompt text never written to local/session storage; limits lines 164-166 claim no heuristic guessing of options from prompt text.",
+      "role": "analyst",
+      "stage": "Define",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "docs/stdin-prompts.md",
+          "hash": "76d65b6ae0caa0086911"
+        }
+      ],
+      "at": "2026-12-27T08:08:10.3692036+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "App renders pane keyed by prompt.id and passes stdinPrompts.submit directly; onSubmit(promptId, answer) must keep exactly two arguments because existing tests assert toHaveBeenCalledWith(id, value).",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/StdinPromptPane.tsx",
+          "hash": "68d5f97a4b62c2fe6131"
+        }
+      ],
+      "at": "2026-12-27T08:27:13.9902651+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "enqueueStdinPrompt is the single derive point from StdinPromptEvent; storing detectedOptions there keeps detection pure and gated to inputType \u0022text\u0022.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/stdinPrompt.ts",
+          "hash": "49f438236790defdaf38"
+        }
+      ],
+      "at": "2026-12-27T08:27:14.112541+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "no localStorage.clear() beforeEach; new detection-persistence tests must clear localStorage themselves to avoid opt-out bleed.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/StdinPromptPane.test.tsx",
+          "hash": "6e091f0bbf65e419bdcf"
+        }
+      ],
+      "at": "2026-12-27T08:27:14.1974128+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "spies Storage.prototype.setItem expecting no writes for prompts whose switch was never toggled; only write the opt-out on an explicit toggle.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/stdinPromptPrivacy.test.tsx",
+          "hash": "9c6e54a46b3f5a1e7004"
+        }
+      ],
+      "at": "2026-12-27T08:27:14.2946084+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "queueRef holds the same prompt objects handed to StdinPromptPane, so a WeakMap keyed by prompt object can share live toggle state without changing onSubmit arguments.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/useStdinPrompts.ts",
+          "hash": "f1f7684bbf4ba082308c"
+        }
+      ],
+      "at": "2026-12-27T08:27:14.3172884+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "lines 106-117 describe form controls, 148-153 claim prompt text never stored, 164-166 claim no heuristic guessing from prompt wording; all three need the new behaviour described.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "docs/stdin-prompts.md",
+          "hash": "76d65b6ae0caa0086911"
+        }
+      ],
+      "at": "2026-12-27T08:27:14.4499018+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "app has no switch component; settings use a plain labelled checkbox, so the detection switch is a new role=switch button styled in StdinPromptPane.module.css.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/settings/SettingsDialog.tsx",
+          "hash": "bb4938feb66eb8f44bf1"
+        }
+      ],
+      "at": "2026-12-27T08:27:14.4821521+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "The design puts StdinPromptChoices at src/features/terminals/stdinPrompt.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/terminals/stdinPrompt.ts",
+          "hash": "49f438236790defdaf38"
+        }
+      ],
+      "at": "2026-12-27T08:30:52.3298404+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "The design puts StdinPromptPane at src/features/terminals/StdinPromptPane.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/terminals/StdinPromptPane.tsx",
+          "hash": "68d5f97a4b62c2fe6131"
+        }
+      ],
+      "at": "2026-12-27T08:30:52.6161426+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "The design puts StdinPromptSwitchStyles at src/features/terminals/StdinPromptPane.module.css.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/terminals/StdinPromptPane.module.css",
+          "hash": "4bd90f77da932e9065f8"
+        }
+      ],
+      "at": "2026-12-27T08:30:52.8624302+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "The design puts UseStdinPrompts at src/features/terminals/useStdinPrompts.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/terminals/useStdinPrompts.ts",
+          "hash": "f1f7684bbf4ba082308c"
+        }
+      ],
+      "at": "2026-12-27T08:30:53.0122832+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "detection-off texts are kept in localStorage under td.stdinPromptDetectionOff (exact question text, capped 500, defensive parse/write), as explicitly allowed by arbiter A1/A3; a WeakMap live override keeps pane and submit aligned even if setItem throws.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/stdinDetectionPrefs.ts",
+          "hash": "309c4a3d761009ddb045"
+        }
+      ],
+      "at": "2026-12-27T09:39:52.6233951+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "detectPromptChoices only runs for inputType text, bounds output to \u003C=6 tiny tokens, and validateAnswer rejects any CR/LF before encoding answer\u002BCR.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/stdinPrompt.ts",
+          "hash": "142fba4553a115b46881"
+        }
+      ],
+      "at": "2026-12-27T09:39:52.6698175+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "submit validates using effectivePromptControl with detectionOnFor(item), matching the pane\u0027s shown control; writeInput errors return only a generic message.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/useStdinPrompts.ts",
+          "hash": "2767eac97251e2a4f9b4"
+        }
+      ],
+      "at": "2026-12-27T09:39:52.7097278+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "detection-off opt-out lives at localStorage key td.stdinPromptDetectionOff (max 500, newest last) with a WeakMap live override keyed by the PendingStdinPrompt object; App.tsx passes the same queue item object to StdinPromptPane and useStdinPrompts.submit, so the override survives a failed storage w\u2026",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/stdinDetectionPrefs.ts",
+          "hash": "309c4a3d761009ddb045"
+        }
+      ],
+      "at": "2026-12-27T09:49:32.0989291+00:00",
+      "runs": [
+        "20261227-075746"
+      ]
+    },
+    {
+      "text": "enqueueStdinPrompt computes detectedOptions once via detectPromptChoices(inputType, prompt) for text prompts only; effectivePromptControl(prompt, detectionOn) maps declared select / detected text / plain text and returns detected=false for number/date/select so the pane shows no switch there.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/terminals/stdinPrompt.ts",
+          "hash": "142fba4553a115b46881"
+        }
+      ],
+      "at": "2026-12-27T09:49:32.1332283+00:00",
+      "runs": [
+        "20261227-075746"
       ]
     }
   ]

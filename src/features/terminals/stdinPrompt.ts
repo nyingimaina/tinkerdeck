@@ -17,6 +17,11 @@ export const MAX_PENDING_PROMPTS_PER_TERMINAL = 10;
 /** One pending prompt with its window-only arrival id (A3). */
 export interface PendingStdinPrompt extends StdinPromptEvent {
   id: string;
+  /**
+   * Choices detected once from the question text when this prompt arrived (R2, R3). Empty for
+   * prompts not declared as text and for text prompts whose wording carries no strict list.
+   */
+  detectedOptions: string[];
 }
 
 /** Pending prompts in arrival order across terminals, bounded per terminal (A3). */
@@ -37,9 +42,76 @@ export function enqueueStdinPrompt(queue: StdinPromptQueue, event: StdinPromptEv
   const item: PendingStdinPrompt = {
     ...event,
     options: Array.isArray(event.options) ? event.options : [],
+    detectedOptions: detectPromptChoices(event.inputType, event.prompt),
     id: `stdin-prompt-${queue.nextId}`,
   };
   return { pending: [...queue.pending, item], nextId: queue.nextId + 1 };
+}
+
+const YES_NO_TOKENS = new Set(["y", "n", "yes", "no"]);
+const DIGIT_TOKEN = /^[1-9]$/;
+const LETTER_TOKEN = /^[a-zA-Z]$/;
+
+/**
+ * Choices offered by a strict bracketed `[..]` or parenthesised `(..)` slash list in the
+ * question text (R2). Detection runs only for prompts declared as text, reads only the printed
+ * question, keeps the first qualifying group in reading order, and returns its tokens exactly as
+ * printed. Paths, units, dates, fractions, prose and lists over 6 tokens yield no choices.
+ */
+export function detectPromptChoices(inputType: StdinPromptInputType, prompt: string): string[] {
+  if (inputType !== "text" || typeof prompt !== "string" || prompt.length === 0) return [];
+  for (let start = 0; start < prompt.length; start += 1) {
+    const open = prompt[start];
+    if (open !== "[" && open !== "(") continue;
+    const close = open === "[" ? "]" : ")";
+    const end = prompt.indexOf(close, start + 1);
+    if (end < 0) continue;
+    const choices = parseChoiceList(prompt.slice(start + 1, end));
+    if (choices) return choices;
+  }
+  return [];
+}
+
+function parseChoiceList(group: string): string[] | null {
+  if (group.length === 0 || /\s/.test(group)) return null;
+  const tokens = group.split("/");
+  if (tokens.length === 2 && tokens.every((token) => YES_NO_TOKENS.has(token.toLowerCase()))) {
+    return tokens;
+  }
+  if (tokens.length >= 3 && tokens.length <= 6) {
+    if (tokens.every((token) => DIGIT_TOKEN.test(token))) return tokens;
+    if (tokens.every((token) => LETTER_TOKEN.test(token))) return tokens;
+  }
+  return null;
+}
+
+/** The control a prompt actually presents, taking the detection switch into account (R1, R3, R4). */
+export interface PromptControl {
+  inputType: StdinPromptInputType;
+  options: string[];
+  /** True when these choices came from question-text detection and the switch applies (R3). */
+  detected: boolean;
+}
+
+/**
+ * Choose the control shown and validated for a prompt (R1, R3, R4, A2): a declared select keeps
+ * its declared options and never shows detection; a text prompt with stored detected choices is
+ * a dropdown while detection is on and a plain text box while it is off; every other prompt
+ * keeps its declared type.
+ */
+export function effectivePromptControl(
+  prompt: Pick<PendingStdinPrompt, "inputType" | "options" | "detectedOptions">,
+  detectionOn: boolean,
+): PromptControl {
+  if (prompt.inputType === "select") {
+    return { inputType: "select", options: prompt.options, detected: false };
+  }
+  if (prompt.inputType === "text" && prompt.detectedOptions.length > 0) {
+    return detectionOn
+      ? { inputType: "select", options: prompt.detectedOptions, detected: true }
+      : { inputType: "text", options: [], detected: true };
+  }
+  return { inputType: prompt.inputType, options: prompt.options, detected: false };
 }
 
 /** Remove one prompt by id; a removed prompt can never be shown or answered again (A3). */

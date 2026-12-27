@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StdinPromptEvent } from "../../api/tauri";
 import type { TermState } from "../../state/model";
 import { useStdinPrompts } from "./useStdinPrompts";
+import { rememberDetectionChoice, setDetectionOff } from "./stdinDetectionPrefs";
 
 const h = vi.hoisted(() => ({
   writeInput: vi.fn(async (_terminalId: string, _data: number[]) => {}),
@@ -58,6 +59,7 @@ beforeEach(() => {
   h.writeInput.mockImplementation(async () => {});
   h.unlisten.mockReset();
   h.cb = null;
+  localStorage.clear();
 });
 
 afterEach(() => {
@@ -324,6 +326,85 @@ describe("useStdinPrompts answer delivery (R10, R11, R13, A4)", () => {
     });
     const data = h.writeInput.mock.calls[0][1];
     expect(new TextDecoder().decode(new Uint8Array(data))).toBe(`${answer}\r`);
+  });
+});
+
+describe("useStdinPrompts detected choices (R1, R3, R4, A2)", () => {
+  it("R1/R3/A2: while detection is on, submit requires a detected option and writes the picked token unchanged", async () => {
+    const { result } = harness();
+    await emit(event("t1", "Overwrite? [Y/n]"));
+    const id = result.current.current!.id;
+    expect(result.current.current?.detectedOptions).toEqual(["Y", "n"]);
+
+    await act(async () => {
+      expect(await result.current.submit(id, "")).toMatch(/Choose one of the options/);
+      expect(await result.current.submit(id, "maybe")).toMatch(/Choose one of the options/);
+    });
+    expect(h.writeInput).not.toHaveBeenCalled();
+
+    await act(async () => {
+      expect(await result.current.submit(id, "Y")).toBeNull();
+    });
+    expect(h.writeInput).toHaveBeenCalledTimes(1);
+    expect(new TextDecoder().decode(new Uint8Array(h.writeInput.mock.calls[0][1]))).toBe("Y\r");
+    expect(result.current.current).toBeNull();
+  });
+
+  it("R3/A2: a remembered detection-off question accepts free text including empty unchanged", async () => {
+    setDetectionOff("Overwrite? [Y/n]", true);
+    const { result } = harness();
+    await emit(event("t1", "Overwrite? [Y/n]"));
+    const id = result.current.current!.id;
+    await act(async () => {
+      expect(await result.current.submit(id, "")).toBeNull();
+    });
+    expect(new TextDecoder().decode(new Uint8Array(h.writeInput.mock.calls[0][1]))).toBe("\r");
+
+    await emit(event("t1", "Overwrite? [Y/n]"));
+    const second = result.current.current!.id;
+    await act(async () => {
+      expect(await result.current.submit(second, "custom free text")).toBeNull();
+    });
+    expect(new TextDecoder().decode(new Uint8Array(h.writeInput.mock.calls[1][1]))).toBe(
+      "custom free text\r",
+    );
+  });
+
+  it("R3/A2: a live switch to detection off still validates as plain text when the storage write fails", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota exceeded");
+    });
+    const { result } = harness();
+    await emit(event("t1", "Delete? [Y/n]"));
+    const id = result.current.current!.id;
+    await act(() => {
+      rememberDetectionChoice(result.current.current!, false);
+    });
+    await act(async () => {
+      expect(await result.current.submit(id, "12345")).toBeNull();
+    });
+    expect(new TextDecoder().decode(new Uint8Array(h.writeInput.mock.calls[0][1]))).toBe("12345\r");
+  });
+
+  it("R4: declared select options are validated and written unchanged even when the question looks like a choice list", async () => {
+    setDetectionOff("Deploy [Y/n]?", true);
+    const { result } = harness();
+    await emit(
+      event("t1", "Deploy [Y/n]?", {
+        inputType: "select",
+        options: ["staging", "production"],
+      }),
+    );
+    const id = result.current.current!.id;
+    expect(result.current.current?.detectedOptions).toEqual([]);
+    await act(async () => {
+      expect(await result.current.submit(id, "Y")).toMatch(/Choose one of the options/);
+      expect(await result.current.submit(id, "production")).toBeNull();
+    });
+    expect(h.writeInput).toHaveBeenCalledTimes(1);
+    expect(new TextDecoder().decode(new Uint8Array(h.writeInput.mock.calls[0][1]))).toBe(
+      "production\r",
+    );
   });
 });
 

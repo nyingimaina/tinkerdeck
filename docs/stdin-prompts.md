@@ -108,6 +108,26 @@ $answer = [Console]::ReadLine()
 - The form shows the prompt text and the terminal that asked. The control matches `type`: a text
   box for `text`, a number input for `number`, a date picker for `date`, and a dropdown of the
   declared options for `select`.
+- For a prompt declared as `text`, the question text is checked once when the prompt arrives for
+  a bracketed `[..]` or parenthesised `(..)` slash-separated choice list. Two-token yes/no lists
+  whose tokens are `y`, `n`, `yes` or `no` in any capitalisation (for example `[Y/n]`, `(yes/no)`
+  or `[yes/no]`) and numbered or lettered lists of 3 to 6 single-digit `1`-`9` or single-letter
+  `a`-`z` tokens (for example `[1/2/3]` or `(a/b/c)`) open as a dropdown of those printed tokens
+  in printed order. Picking an option sends its token exactly as printed. Lists with more than 6
+  tokens or with spaces, paths, units, dates, fractions and ordinary prose stay plain text boxes
+  with no switch; detection never runs for `number`, `date` or `select` prompts, and only the
+  question text is inspected, never terminal output, terminal or workspace names, or declared
+  options.
+- Beneath any field whose choices were auto-detected sits a small switch labelled `Detect choices
+  from prompt`, exposed with the role and on/off state of a switch. Turning it off immediately
+  replaces the dropdown with a plain text box for free-text entry and switches validation to
+  plain text, while staying visible so it can be turned back on; turning it on immediately
+  restores the dropdown with the same stored detected options in the same order. Turning it
+  either way clears the current answer and any inline validation error and never submits or
+  dismisses the prompt. Switching to a different prompt resets the field, error and switch to the
+  state that applies to the new prompt's question text. Declared `select` prompts keep their own
+  declared options and never show the switch, and `select`, `number` and `date` prompts never
+  show it. The switch changes only the prompt it sits under.
 - **Submit** validates the answer inline first, then writes the answer followed by exactly one
   Enter (`\r`, byte `0x0D` — the same byte xterm sends when the user presses Enter in the terminal
   and the line terminator ConPTY submits a line on; a bare LF does not submit) to that terminal's
@@ -147,10 +167,14 @@ $answer = [Console]::ReadLine()
 
 Placement is stored only in the local workspace config. Prompt text, options and answers live
 only in the window's memory while the queue or form is open: they are never written to the
-workspace config, local or session storage, logs or error messages, and never sent over the
-network. After the app closes, an unanswered prompt and any typed but unsubmitted value are
-gone. A failed delivery reports only a generic error and never quotes the answer or backend
-detail. Terminal names and status shown in the FAB and footer menus stay inside the app window.
+workspace config, logs or error messages, and never sent over the network. The one exception is
+the exact question text of a prompt whose detection was switched off: that text is kept in
+localStorage under `td.stdinPromptDetectionOff` until detection is turned back on for it, at most
+500 texts with the oldest evicted first. Answers and all other prompt text stay in memory only
+and never reach logs or the network. After the app closes, an unanswered prompt and any typed
+but unsubmitted value are gone. A failed delivery reports only a generic error and never quotes
+the answer or backend detail. Terminal names and status shown in the FAB and footer menus stay
+inside the app window.
 
 ## Ignored input and limits
 
@@ -163,7 +187,10 @@ detail. Terminal names and status shown in the FAB and footer menus stay inside 
 - Ordinary text that merely looks similar to the escape sequence is displayed normally.
 - Programs that do not print a valid OSC 697 declaration and do not use one of the hooked shell
   input built-ins get no side-pane form, no waiting state and no prompt notification. There is no
-  heuristic guessing of input type, options, prompts or waiting state from silence or output gaps.
+  heuristic guessing of input type, prompts or waiting state from silence or output gaps, and
+  nothing is guessed from terminal output. The only options derived from prompt wording are the
+  strict bracketed or parenthesised choice lists printed in a hooked `text` prompt's question
+  text, as described under "What the form does".
 
 ## Scope: line-based prompts only
 

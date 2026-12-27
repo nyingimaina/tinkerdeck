@@ -6,7 +6,8 @@ import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } 
 import ZestButton from "jattac.libs.web.zest-button";
 import ZestTextbox from "jattac.libs.web.zest-textbox";
 import { SidePane } from "../apps/SidePane";
-import { validateAnswer, type PendingStdinPrompt } from "./stdinPrompt";
+import { detectionOnFor, rememberDetectionChoice } from "./stdinDetectionPrefs";
+import { effectivePromptControl, validateAnswer, type PendingStdinPrompt } from "./stdinPrompt";
 import styles from "./StdinPromptPane.module.css";
 
 export interface StdinPromptPaneProps {
@@ -32,14 +33,20 @@ export function StdinPromptPane({
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
+  const hasDetectedChoices = prompt.inputType === "text" && prompt.detectedOptions.length > 0;
+  const [detectionOn, setDetectionOn] = useState(() =>
+    hasDetectedChoices ? detectionOnFor(prompt) : true,
+  );
   const fieldId = useId();
   const errorId = `${fieldId}-error`;
+  const switchLabelId = `${fieldId}-detect-label`;
   const busyRef = useRef(false);
   const aliveRef = useRef(true);
   const promptIdRef = useRef(prompt.id);
   promptIdRef.current = prompt.id;
+  const resetPromptIdRef = useRef(prompt.id);
 
-  // Switching prompts resets the form's input, error and busy state (A3).
+  // Switching prompts resets the form's input, error, busy and detection state (A3, R3).
   useEffect(() => {
     aliveRef.current = true;
     busyRef.current = false;
@@ -47,10 +54,21 @@ export function StdinPromptPane({
     setError(null);
     setSending(false);
     setFocusWithin(false);
+    if (resetPromptIdRef.current !== prompt.id) {
+      resetPromptIdRef.current = prompt.id;
+      setDetectionOn(
+        prompt.inputType === "text" && prompt.detectedOptions.length > 0
+          ? detectionOnFor(prompt)
+          : true,
+      );
+    }
     return () => {
       aliveRef.current = false;
     };
   }, [prompt.id]);
+
+  const control = effectivePromptControl(prompt, detectionOn);
+  const showDetectionSwitch = control.detected;
 
   const change = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setValue(e.target.value);
@@ -62,9 +80,17 @@ export function StdinPromptPane({
     if (error) setError(null);
   };
 
+  const toggleDetection = () => {
+    const next = !detectionOn;
+    rememberDetectionChoice(prompt, next);
+    setDetectionOn(next);
+    setValue("");
+    setError(null);
+  };
+
   const submit = async () => {
     if (busyRef.current) return;
-    const checked = validateAnswer(prompt.inputType, value, prompt.options);
+    const checked = validateAnswer(control.inputType, value, control.options);
     if (!checked.ok) {
       setError(checked.message ?? "Enter a valid answer.");
       return;
@@ -94,9 +120,9 @@ export function StdinPromptPane({
   const describedBy = error ? errorId : undefined;
   const invalid = error ? true : undefined;
 
-  let control;
-  if (prompt.inputType === "select") {
-    control = (
+  let fieldControl;
+  if (control.inputType === "select") {
+    fieldControl = (
       <select
         id={fieldId}
         className={styles.select}
@@ -107,7 +133,7 @@ export function StdinPromptPane({
         onChange={selectChange}
       >
         <option value="">Choose an option</option>
-        {prompt.options.map((option, index) => (
+        {control.options.map((option, index) => (
           <option key={`${index}-${option}`} value={option}>
             {option}
           </option>
@@ -115,19 +141,20 @@ export function StdinPromptPane({
       </select>
     );
   } else {
-    const type = prompt.inputType === "date" ? "date" : prompt.inputType === "number" ? "number" : "text";
+    const type =
+      control.inputType === "date" ? "date" : control.inputType === "number" ? "number" : "text";
     const placeholder =
-      prompt.inputType === "number"
+      control.inputType === "number"
         ? "Enter a number"
-        : prompt.inputType === "date"
+        : control.inputType === "date"
           ? undefined
           : "Type your answer";
-    control = (
+    fieldControl = (
       <ZestTextbox
         id={fieldId}
         className={styles.input}
         type={type}
-        inputMode={prompt.inputType === "number" ? "decimal" : undefined}
+        inputMode={control.inputType === "number" ? "decimal" : undefined}
         aria-label="Answer"
         aria-invalid={invalid}
         aria-describedby={describedBy}
@@ -167,11 +194,31 @@ export function StdinPromptPane({
             <label className={styles.label} htmlFor={fieldId}>
               Answer
             </label>
-            {control}
+            {fieldControl}
             {error && (
               <p id={errorId} className={styles.error} role="alert">
                 {error}
               </p>
+            )}
+            {showDetectionSwitch && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={detectionOn}
+                aria-labelledby={switchLabelId}
+                className={styles.switch}
+                onClick={toggleDetection}
+              >
+                <span className={styles.switchTrack} aria-hidden="true">
+                  <span className={styles.switchThumb} />
+                </span>
+                <span id={switchLabelId} className={styles.switchLabel}>
+                  Detect choices from prompt
+                </span>
+                <span className={styles.switchState} aria-hidden="true">
+                  {detectionOn ? "On" : "Off"}
+                </span>
+              </button>
             )}
           </div>
           <div className={styles.actions}>

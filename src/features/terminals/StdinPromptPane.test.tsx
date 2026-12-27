@@ -2,9 +2,10 @@
 import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StdinPromptPane } from "./StdinPromptPane";
-import type { PendingStdinPrompt } from "./stdinPrompt";
+import { detectPromptChoices, type PendingStdinPrompt } from "./stdinPrompt";
+import { setDetectionOff } from "./stdinDetectionPrefs";
 
 const prompt = (over: Partial<PendingStdinPrompt> = {}): PendingStdinPrompt => ({
   id: "stdin-prompt-1",
@@ -13,8 +14,19 @@ const prompt = (over: Partial<PendingStdinPrompt> = {}): PendingStdinPrompt => (
   prompt: "Your name?",
   inputType: "text",
   options: [],
+  detectedOptions: [],
   ...over,
 });
+
+const detectedPrompt = (
+  question: string,
+  over: Partial<PendingStdinPrompt> = {},
+): PendingStdinPrompt =>
+  prompt({
+    prompt: question,
+    detectedOptions: detectPromptChoices("text", question),
+    ...over,
+  });
 
 function renderPane(over: Partial<PendingStdinPrompt> = {}, props: Partial<React.ComponentProps<typeof StdinPromptPane>> = {}) {
   const onSubmit = props.onSubmit ?? vi.fn(async () => null);
@@ -303,6 +315,251 @@ describe("StdinPromptPane cancellation, focus and large input (R11, A4, A5)", ()
     expect(actions).toMatch(/bottom:\s*0/);
     expect(block(".select")).toMatch(/width:\s*100%/);
     expect(css).toMatch(/@media\s*\(min-width:\s*640px\)/);
+  });
+});
+
+describe("StdinPromptPane choice detection and switch (R1, R2, R3, R4, A2, A3)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it("R1/R2: a detected yes/no text prompt opens as a dropdown and picking each option submits its printed token", async () => {
+    const { rerender, onSubmit } = renderPane(detectedPrompt("Overwrite? [Y/n]"));
+    const select = screen.getByRole("combobox", { name: "Answer" });
+    expect([...select.querySelectorAll("option")].map((o) => o.getAttribute("value"))).toEqual([
+      "",
+      "Y",
+      "n",
+    ]);
+    expect(screen.queryByRole("textbox", { name: "Answer" })).toBeNull();
+
+    fireEvent.change(select, { target: { value: "Y" } });
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("stdin-prompt-1", "Y"));
+
+    rerender(
+      <StdinPromptPane
+        prompt={detectedPrompt("Overwrite? [Y/n]", { id: "stdin-prompt-2" })}
+        terminalName="api"
+        workspaceName="Shop"
+        onSubmit={onSubmit}
+        onDismiss={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Answer" }), {
+      target: { value: "n" },
+    });
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("stdin-prompt-2", "n"));
+  });
+
+  it("R1/R2/R3: a text prompt without detected choices stays a plain text box with typed answers and no switch", async () => {
+    const { onSubmit } = renderPane({ prompt: "Script is waiting for input" });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
+    const field = screen.getByRole("textbox", { name: "Answer" });
+    expect(field.tagName).toBe("INPUT");
+    expect(field).toHaveAttribute("type", "text");
+
+    fireEvent.change(field, { target: { value: "typed answer" } });
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("stdin-prompt-1", "typed answer"));
+  });
+
+  it("R3: the detection switch has role, label, state, sits beneath the field, swaps controls immediately and stays visible when off", async () => {
+    renderPane(detectedPrompt("Proceed? [y/N]"));
+    const sw = screen.getByRole("switch", { name: "Detect choices from prompt" });
+    expect(sw).toHaveAttribute("aria-checked", "true");
+    expect(sw).toHaveTextContent("Detect choices from prompt");
+    const field = screen.getByRole("combobox", { name: "Answer" });
+    expect(field.compareDocumentPosition(sw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await userEvent.click(sw);
+    expect(sw).toBeInTheDocument();
+    expect(sw).toHaveAttribute("aria-checked", "false");
+    expect(screen.queryByRole("combobox", { name: "Answer" })).toBeNull();
+    const textbox = screen.getByRole("textbox", { name: "Answer" });
+    expect(textbox).toHaveAttribute("type", "text");
+
+    await userEvent.click(sw);
+    expect(sw).toHaveAttribute("aria-checked", "true");
+    const restored = screen.getByRole("combobox", { name: "Answer" });
+    expect([...restored.querySelectorAll("option")].map((o) => o.getAttribute("value"))).toEqual([
+      "",
+      "y",
+      "N",
+    ]);
+  });
+
+  it("R3/A2: turning detection off switches validation to plain text and turning it back on reuses the stored detected options without re-detection", async () => {
+    const onSubmit = vi.fn(async () => null);
+    renderPane(
+      prompt({
+        prompt: "Pick [1/2/3]",
+        detectedOptions: ["Y", "n"],
+      }),
+      { onSubmit },
+    );
+    await userEvent.click(submitButton());
+    expect(screen.getByRole("alert")).toHaveTextContent(/Choose one of the options/);
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("switch", { name: "Detect choices from prompt" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "Answer" }), {
+      target: { value: "free text the script expects" },
+    });
+    await userEvent.click(submitButton());
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith("stdin-prompt-1", "free text the script expects"),
+    );
+
+    await userEvent.click(screen.getByRole("switch", { name: "Detect choices from prompt" }));
+    const restored = screen.getByRole("combobox", { name: "Answer" });
+    expect([...restored.querySelectorAll("option")].map((o) => o.getAttribute("value"))).toEqual([
+      "",
+      "Y",
+      "n",
+    ]);
+  });
+
+  it("R3: toggling the switch clears the selected or typed value and any error, and never submits or dismisses", async () => {
+    const onSubmit = vi.fn(async () => "The terminal is gone.");
+    const onDismiss = vi.fn();
+    renderPane(detectedPrompt("Overwrite? [Y/n]"), { onSubmit, onDismiss });
+    fireEvent.change(screen.getByRole("combobox", { name: "Answer" }), {
+      target: { value: "Y" },
+    });
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("The terminal is gone."));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole("switch", { name: "Detect choices from prompt" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Answer" })).toHaveValue("");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(screen.getByText("Overwrite? [Y/n]")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Answer" }), {
+      target: { value: "typed" },
+    });
+    await userEvent.click(screen.getByRole("switch", { name: "Detect choices from prompt" }));
+    expect(screen.getByRole("combobox", { name: "Answer" })).toHaveValue("");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it("R3: switching to a different prompt resets the switch state from the new question text even when questions look similar", async () => {
+    const onSubmit = vi.fn(async () => null);
+    const { rerender } = renderPane(detectedPrompt("Overwrite? [Y/n]", { id: "p1" }), {
+      onSubmit,
+    });
+    await userEvent.click(screen.getByRole("switch", { name: "Detect choices from prompt" }));
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+    fireEvent.change(screen.getByRole("textbox", { name: "Answer" }), {
+      target: { value: "draft" },
+    });
+
+    rerender(
+      <StdinPromptPane
+        prompt={detectedPrompt("Overwrite? [y/n]", { id: "p2" })}
+        terminalName="api"
+        workspaceName="Shop"
+        onSubmit={onSubmit}
+        onDismiss={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("combobox", { name: "Answer" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Answer" })).toHaveValue("");
+
+    await userEvent.click(screen.getByRole("switch"));
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+
+    rerender(
+      <StdinPromptPane
+        prompt={detectedPrompt("Overwrite? [Y/n]", { id: "p3" })}
+        terminalName="api"
+        workspaceName="Shop"
+        onSubmit={onSubmit}
+        onDismiss={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("textbox", { name: "Answer" })).toHaveValue("");
+  });
+
+  it("R3: the detection switch is keyboard operable and has visible focus styling", async () => {
+    renderPane(detectedPrompt("Overwrite? [Y/n]"));
+    const sw = screen.getByRole("switch", { name: "Detect choices from prompt" });
+    act(() => sw.focus());
+    expect(sw).toHaveFocus();
+    await userEvent.keyboard(" ");
+    expect(sw).toHaveAttribute("aria-checked", "false");
+    await userEvent.keyboard("{Enter}");
+    expect(sw).toHaveAttribute("aria-checked", "true");
+
+    const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+    const css = readFileSync(`${cwd}/src/features/terminals/StdinPromptPane.module.css`, "utf8");
+    expect(css).toMatch(/\.switch:focus-visible\s*\{[^}]*outline:\s*2px solid/);
+  });
+
+  it("R4/R3: a declared select prompt keeps its declared options, submits them and shows no switch even with a choice-like question or stored opt-out", async () => {
+    const question = "Deploy [Y/n]?";
+    setDetectionOff(question, true);
+    const onSubmit = vi.fn(async () => null);
+    const { rerender } = renderPane(
+      { inputType: "select", prompt: question, options: ["staging", "production"] },
+      { onSubmit },
+    );
+    const select = screen.getByRole("combobox", { name: "Answer" });
+    expect([...select.querySelectorAll("option")].map((o) => o.getAttribute("value"))).toEqual([
+      "",
+      "staging",
+      "production",
+    ]);
+    expect(screen.queryByRole("switch")).toBeNull();
+    fireEvent.change(select, { target: { value: "production" } });
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("stdin-prompt-1", "production"));
+
+    rerender(
+      <StdinPromptPane
+        prompt={prompt({
+          id: "single",
+          inputType: "select",
+          prompt: question,
+          options: ["only-option"],
+        })}
+        terminalName="api"
+        workspaceName="Shop"
+        onSubmit={onSubmit}
+        onDismiss={vi.fn()}
+      />,
+    );
+    const single = screen.getByRole("combobox", { name: "Answer" });
+    expect([...single.querySelectorAll("option")].map((o) => o.getAttribute("value"))).toEqual([
+      "",
+      "only-option",
+    ]);
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  it("A3: docs describe text detection, the detection switch and the locally stored switched-off question text", () => {
+    const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+    const docs = readFileSync(`${cwd}/docs/stdin-prompts.md`, "utf8");
+    expect(docs).toContain("bracketed `[..]` or parenthesised `(..)` slash-separated choice list");
+    expect(docs).toMatch(/Detect choices\s+from prompt/);
+    expect(docs).toMatch(/`select`, `number` and `date` prompts never\s+show it/);
+    expect(docs).toContain("nothing is guessed from terminal output");
+    expect(docs).toContain("td.stdinPromptDetectionOff");
+    expect(docs).toMatch(/at most\s+500 texts/);
+    expect(docs).toContain("never reach logs or the network");
   });
 });
 

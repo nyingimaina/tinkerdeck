@@ -1,0 +1,121 @@
+{
+  "summary": "Implemented revision 1 (R1-R4 plus A1-A3): strict question-text choice detection for text prompts, stored detected options reused without re-detection, effective control selection, bounded hardened localStorage detection-off preferences with live per-prompt overrides, the role=switch 'Detect choices from prompt' control with immediate swap/clear/reset behaviour, validation and submission against the control actually shown, and updated docs/stdin-prompts.md. Declared select prompts keep their options and never show the switch. Added tests covering detection patterns and edge cases, preference bounds and storage failures, pane switch behaviour and accessibility, hook submission agreement, and documentation.",
+  "tests": [
+    {
+      "name": "R1/R2: detects strict yes/no and numbered/lettered choice lists from text question wording and preserves printed tokens",
+      "file": "src/features/terminals/stdinPrompt.test.ts",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "R2: ignores paths, units, dates, fractions, prose, spaced lists, lists over six tokens and the generic Pause question",
+      "file": "src/features/terminals/stdinPrompt.test.ts",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "R2: inspects only text question wording, uses the first qualifying group and handles a 2000-character question",
+      "file": "src/features/terminals/stdinPrompt.test.ts",
+      "requirements": ["R2"]
+    },
+    {
+      "name": "R2/R3: stored detected options are reused without re-detection and the effective control switches on/off",
+      "file": "src/features/terminals/stdinPrompt.test.ts",
+      "requirements": ["R2", "R3"]
+    },
+    {
+      "name": "R4: declared select prompts keep their declared options and never become detected controls",
+      "file": "src/features/terminals/stdinPrompt.test.ts",
+      "requirements": ["R4"]
+    },
+    {
+      "name": "A1/R3: malformed, non-array and invalid stored values fall back safely and unseen texts default to detection on",
+      "file": "src/features/terminals/stdinDetectionPrefs.test.ts",
+      "requirements": ["A1", "R3"]
+    },
+    {
+      "name": "A1: keeps at most the 500 newest switched-off question texts, evicting the oldest first and newest last",
+      "file": "src/features/terminals/stdinDetectionPrefs.test.ts",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "A1: throwing storage reads and failing writes never block reading, toggling or remembering the live choice",
+      "file": "src/features/terminals/stdinDetectionPrefs.test.ts",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "R3/A2: toggling back on removes the exact question text from storage and later prompts with that text default to on",
+      "file": "src/features/terminals/stdinDetectionPrefs.test.ts",
+      "requirements": ["R3", "A2"]
+    },
+    {
+      "name": "R3/A2: live per-prompt choice overrides even when the storage write fails so pane and submit agree",
+      "file": "src/features/terminals/stdinDetectionPrefs.test.ts",
+      "requirements": ["R3", "A2"]
+    },
+    {
+      "name": "R1/R2: a detected yes/no text prompt opens as a dropdown and picking each option submits its printed token",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R1", "R2"]
+    },
+    {
+      "name": "R1/R2/R3: a text prompt without detected choices stays a plain text box with typed answers and no switch",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R1", "R2", "R3"]
+    },
+    {
+      "name": "R3: the detection switch has role, label, state, sits beneath the field, swaps controls immediately and stays visible when off",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3/A2: turning detection off switches validation to plain text and turning it back on reuses the stored detected options without re-detection",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R3", "A2"]
+    },
+    {
+      "name": "R3: toggling the switch clears the selected or typed value and any error, and never submits or dismisses",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: switching to a different prompt resets the switch state from the new question text even when questions look similar",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R3: the detection switch is keyboard operable and has visible focus styling",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "R4/R3: a declared select prompt keeps its declared options, submits them and shows no switch even with a choice-like question or stored opt-out",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R4", "R3"]
+    },
+    {
+      "name": "A3: docs describe text detection, the detection switch and the locally stored switched-off question text",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["A3"]
+    },
+    {
+      "name": "R1/R3/A2: while detection is on, submit requires a detected option and writes the picked token unchanged",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": ["R1", "R3", "A2"]
+    },
+    {
+      "name": "R3/A2: a remembered detection-off question accepts free text including empty unchanged",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": ["R3", "A2"]
+    },
+    {
+      "name": "R3/A2: a live switch to detection off still validates as plain text when the storage write fails",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": ["R3", "A2"]
+    },
+    {
+      "name": "R4: declared select options are validated and written unchanged even when the question looks like a choice list",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": ["R4"]
+    }
+  ],
+  "kickbacks": []
+}

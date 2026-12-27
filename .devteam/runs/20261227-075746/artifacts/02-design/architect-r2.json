@@ -1,0 +1,103 @@
+{
+  "summary": "Frontend-only extension of the existing terminals stdin-prompt feature; no Rust, OSC 697, API boundary, permission, CSP or dependency change. The pure detection rule sits beside validateAnswer in src/features/terminals/stdinPrompt.ts: detectPromptChoices reads only the question text of prompts declared as text and recognises a strict bracketed [..] or parenthesised (..) slash list (two y/n/yes/no tokens in any case, or 3-6 single-digit 1-9 or single-letter tokens, no spaces, first qualifying group in reading order), returning the printed tokens in order (answers are sent exactly as printed); PendingStdinPrompt gains detectedOptions, always filled once in enqueueStdinPrompt for text-only prompts, and effectivePromptControl picks declared select options, stored detected options when detection is on, or the plain text box otherwise. The pane keeps its existing native <select> and ZestTextbox controls, shows a small role=switch button labelled 'Detect choices from prompt' (aria-checked plus visible On/Off text, keyboard operable, visible focus) beneath the field only when choices were auto-detected, immediately swaps dropdown/text box, clears value and error on toggle, resets field/error/switch from the stored state when prompt.id changes, and never shows the switch for declared select, number or date prompts. A new src/features/terminals/stdinDetectionPrefs.ts follows the td.* defensive localStorage pattern from sidebarFolds/sessionSelection, stores exact switched-off question texts under td.stdinPromptDetectionOff (at most 500, oldest evicted), and keeps a live per-prompt override so useStdinPrompts.submit validates against the control actually shown even if a storage write fails. docs/stdin-prompts.md is amended for the detected dropdown, switch and stored opt-out. Cost/scale: detection is linear in the <=2000-character question text and runs once per arriving text prompt (toggling reuses stored detectedOptions; no re-detection on render, typing or focus); storage is bounded to 500 texts and only read/written when a detected-choice prompt is shown or the switch is toggled; no timers, polling, network or extra startup work.",
+  "impact": {
+    "touches": [
+      "src/features/terminals/stdinPrompt.ts",
+      "src/features/terminals/StdinPromptPane.tsx",
+      "src/features/terminals/StdinPromptPane.module.css",
+      "src/features/terminals/useStdinPrompts.ts",
+      "src/features/terminals stdin prompt tests",
+      "docs/stdin-prompts.md"
+    ],
+    "reuses": [
+      "validateAnswer, PendingStdinPrompt and the bounded arrival-order queue in src/features/terminals/stdinPrompt.ts",
+      "existing native <select> dropdown, ZestTextbox input, prompt-id reset effect and one-write-per-submit guard in StdinPromptPane.tsx and useStdinPrompts.ts",
+      "td.* defensive JSON read/write helper pattern from src/features/apps/sidebarFolds.ts and src/features/apps/sessionSelection.ts",
+      "unchanged src/api onStdinPrompt and api.writeInput typed boundary"
+    ],
+    "adds": [
+      "pure detectPromptChoices and effectivePromptControl helpers in src/features/terminals/stdinPrompt.ts",
+      "optional detectedOptions array on PendingStdinPrompt, computed once in enqueueStdinPrompt for inputType text only",
+      "src/features/terminals/stdinDetectionPrefs.ts bounded localStorage opt-out keyed by exact question text plus a live per-prompt override",
+      "role=switch detection control and its mobile-first styles in StdinPromptPane.tsx and StdinPromptPane.module.css",
+      "docs updates in docs/stdin-prompts.md describing detection, the switch and locally stored switched-off question texts"
+    ]
+  },
+  "scope": [
+    "src/features/terminals/stdin*",
+    "src/features/terminals/StdinPromptPane*",
+    "src/features/terminals/useStdinPrompts*",
+    "docs/stdin-prompts.md"
+  ],
+  "components": [
+    {
+      "name": "StdinPromptChoices",
+      "path": "src/features/terminals/stdinPrompt.ts",
+      "requirements": ["R1", "R2", "R3", "R4", "A2"]
+    },
+    {
+      "name": "StdinDetectionPrefs",
+      "path": "src/features/terminals/stdinDetectionPrefs.ts",
+      "requirements": ["R3", "A1"]
+    },
+    {
+      "name": "StdinPromptPane",
+      "path": "src/features/terminals/StdinPromptPane.tsx",
+      "requirements": ["R1", "R2", "R3", "R4", "A2"]
+    },
+    {
+      "name": "StdinPromptSwitchStyles",
+      "path": "src/features/terminals/StdinPromptPane.module.css",
+      "requirements": ["R3"]
+    },
+    {
+      "name": "UseStdinPrompts",
+      "path": "src/features/terminals/useStdinPrompts.ts",
+      "requirements": ["R1", "R3", "A2"]
+    },
+    {
+      "name": "StdinPromptDocs",
+      "path": "docs/stdin-prompts.md",
+      "requirements": ["R2", "R3", "A3"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Bound and harden remembered detection-off texts",
+      "why": "Stops the locally stored opt-out list growing without limit and keeps prompts working when storage is malformed or unavailable.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": ["data"],
+      "acceptance": [
+        "Turning detection off for a 501st distinct question text removes the oldest stored text so at most 500 are kept, newest last.",
+        "Malformed JSON, a non-array value, non-string or empty entries, a throwing read or a failing write never blocks showing a prompt, toggling the switch, submitting or dismissing; unseen texts default to detection on."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Validate and submit against the control actually shown",
+      "why": "A picked auto-detected option must be accepted, and free text typed after switching detection off must not be held to the hidden detected list.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": ["ui"],
+      "acceptance": [
+        "While an auto-detected dropdown is shown, submit requires one of its detected options and writes that token unchanged followed by one CR; after switching detection off, any single-line text including empty is accepted and write unchanged.",
+        "The pane and useStdinPrompts.submit agree on the effective type/options even when the stored preference write fails, and the onSubmit(promptId, answer) two-argument contract stays unchanged."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Document text detection and the locally stored opt-out",
+      "why": "The existing limits and privacy sections would otherwise state that options are never guessed from prompt text and that prompt text is never stored.",
+      "parent": "R2",
+      "kind": "behaviour",
+      "touches": ["none"],
+      "acceptance": [
+        "docs/stdin-prompts.md says detection reads only the question text of hooked text prompts while guessing from silence or output gaps remains ruled out.",
+        "The form section describes auto-detected choices and the 'Detect choices from prompt' switch, including that declared select, number and date prompts never show it.",
+        "The privacy section says the exact question text of prompts whose detection was turned off is kept in localStorage until detection is turned back on, while answers and all other prompt text stay in memory and never reach logs or the network."
+      ]
+    }
+  ]
+}

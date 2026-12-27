@@ -1,0 +1,67 @@
+{
+  "summary": "Frontend-only revision of the existing terminals stdin-prompt feature; no Rust, OSC 697, src/api boundary, permission, CSP or dependency change. Revision 1 already put detectPromptChoices/effectivePromptControl and the switch in place, so this revision hardens and proves the three behaviours already sketched there: (R5) StdinPromptPane and useStdinPrompts.submit both derive the shown control with effectivePromptControl and validate with validateAnswer against that control's inputType/options, so a visible dropdown (declared select or detected with switch on) accepts only its own options with the message 'Choose one of the options.' while a visible text box accepts any single-line value including empty, CR/LF is always rejected, the existing busyRef/sendingRef guards keep writes to one per prompt, and failed writes stay generic and keep the form open; (R6) stdinDetectionPrefs.ts keeps exact switched-off question texts in localStorage under td.stdinPromptDetectionOff with the defensive parse/write pattern, a 500-entry oldest-evicted cap, malformed/unreadable storage falling back to an empty set, and a WeakMap live per-prompt override so toggling still works and submit agrees with the pane when a storage write fails; (R7) docs/stdin-prompts.md states that detection reads only the question text of hooked text prompts, that output-gap guessing stays ruled out, describes the auto-detected dropdown and per-field detection switch, and records that switched-off exact question texts are kept in local storage until detection is turned back on. Cost/scale: validation is a short switch on a bounded answer and option list, storage is one bounded JSON array read/written only on prompt switch or toggle, no detection runs on render, no timers, polling, network or startup work.",
+  "impact": {
+    "touches": [
+      "src/features/terminals/stdinPrompt.ts",
+      "src/features/terminals/stdinDetectionPrefs.ts",
+      "src/features/terminals/StdinPromptPane.tsx",
+      "src/features/terminals/StdinPromptPane.module.css",
+      "src/features/terminals/useStdinPrompts.ts",
+      "src/features/terminals/stdinPrompt.test.ts",
+      "src/features/terminals/stdinDetectionPrefs.test.ts",
+      "src/features/terminals/StdinPromptPane.test.tsx",
+      "src/features/terminals/useStdinPrompts.test.tsx",
+      "docs/stdin-prompts.md"
+    ],
+    "reuses": [
+      "effectivePromptControl, PromptControl, validateAnswer and stdinAnswerBytes in src/features/terminals/stdinPrompt.ts",
+      "existing td.stdinPromptDetectionOff localStorage preference module src/features/terminals/stdinDetectionPrefs.ts (defensive JSON read/write and live WeakMap override)",
+      "existing native <select> dropdown, ZestTextbox input, role=switch button, prompt-id reset effect and busyRef one-submit guard in StdinPromptPane.tsx",
+      "existing sendingRef one-write-per-prompt guard and api.writeInput typed boundary in useStdinPrompts.ts and src/api/tauri.ts",
+      "unchanged src/features/terminals/stdinPromptPrivacy.test.tsx privacy coverage"
+    ],
+    "adds": [
+      "no new modules or controls; completes and tests the control-driven validation, bounded remembered opt-out and documentation already present in the revision-1 files"
+    ]
+  },
+  "scope": [
+    "src/features/terminals/stdinPrompt*",
+    "src/features/terminals/stdinDetectionPrefs*",
+    "src/features/terminals/StdinPromptPane*",
+    "src/features/terminals/useStdinPrompts*",
+    "docs/stdin-prompts.md"
+  ],
+  "components": [
+    {
+      "name": "PromptControlRules",
+      "path": "src/features/terminals/stdinPrompt.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "StdinDetectionPrefs",
+      "path": "src/features/terminals/stdinDetectionPrefs.ts",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "StdinPromptPane",
+      "path": "src/features/terminals/StdinPromptPane.tsx",
+      "requirements": ["R5", "R6"]
+    },
+    {
+      "name": "StdinPromptSwitchStyles",
+      "path": "src/features/terminals/StdinPromptPane.module.css",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "UseStdinPrompts",
+      "path": "src/features/terminals/useStdinPrompts.ts",
+      "requirements": ["R5", "R6"]
+    },
+    {
+      "name": "StdinPromptDocs",
+      "path": "docs/stdin-prompts.md",
+      "requirements": ["R7"]
+    }
+  ],
+  "additions": []
+}

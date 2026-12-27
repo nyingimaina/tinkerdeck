@@ -266,7 +266,7 @@ describe("useStdinPrompts answer delivery (R10, R11, R13, A4)", () => {
     expect(h.writeInput).toHaveBeenCalledTimes(1);
   });
 
-  it("R11/A4: pressing Submit twice quickly performs at most one writeInput call", async () => {
+  it("R5/R11/A4: pressing Submit twice quickly performs at most one writeInput call", async () => {
     let release!: () => void;
     h.writeInput.mockImplementationOnce(
       () =>
@@ -294,7 +294,7 @@ describe("useStdinPrompts answer delivery (R10, R11, R13, A4)", () => {
     expect(result.current.current).toBeNull();
   });
 
-  it("R16/R11/A4: a failed writeInput reports only a generic delivery error without the answer or backend text and keeps the prompt open", async () => {
+  it("R5/R16/R11/A4: a failed writeInput reports only a generic delivery error without the answer or backend text and keeps the prompt open", async () => {
     const answer = "sample-answer-value";
     h.writeInput.mockRejectedValueOnce(new Error(`write failed for ${answer} (internal detail)`));
     const { result } = harness();
@@ -405,6 +405,55 @@ describe("useStdinPrompts detected choices (R1, R3, R4, A2)", () => {
     expect(new TextDecoder().decode(new Uint8Array(h.writeInput.mock.calls[0][1]))).toBe(
       "production\r",
     );
+  });
+
+  it("R5: a visible detected dropdown rejects empty, case-different and line-break answers, then accepts case-different free text unchanged once detection is off", async () => {
+    const { result } = harness();
+    await emit(event("t1", "Overwrite? [Y/n]"));
+    const id = result.current.current!.id;
+    await act(async () => {
+      expect(await result.current.submit(id, "")).toBe("Choose one of the options.");
+      expect(await result.current.submit(id, "y")).toBe("Choose one of the options.");
+      expect(await result.current.submit(id, "Y\nn")).toMatch(/line breaks/);
+    });
+    expect(h.writeInput).not.toHaveBeenCalled();
+
+    await act(async () => {
+      rememberDetectionChoice(result.current.current!, false);
+    });
+    await act(async () => {
+      expect(await result.current.submit(id, "y")).toBeNull();
+    });
+    expect(h.writeInput).toHaveBeenCalledTimes(1);
+    expect(new TextDecoder().decode(new Uint8Array(h.writeInput.mock.calls[0][1]))).toBe("y\r");
+  });
+
+  it("R5: a prompt removed, superseded by a clear or belonging to a stopped terminal while the form is open sends nothing", async () => {
+    const { result, states } = harness();
+    await emit(event("t1", "Overwrite? [Y/n]"));
+    const removedId = result.current.current!.id;
+    act(() => result.current.dismiss(removedId));
+    await act(async () => {
+      expect(await result.current.submit(removedId, "Y")).toBeNull();
+    });
+    expect(h.writeInput).not.toHaveBeenCalled();
+
+    await emit(event("t1", "Overwrite? [Y/n]"));
+    const clearedId = result.current.current!.id;
+    await emit(event("t1", "", { inputType: "clear" }));
+    await act(async () => {
+      expect(await result.current.submit(clearedId, "Y")).toBeNull();
+    });
+    expect(h.writeInput).not.toHaveBeenCalled();
+
+    await emit(event("t1", "Continue? [Y/n]"));
+    const stoppedId = result.current.current!.id;
+    states.t1 = { kind: "stopped" };
+    await act(async () => {
+      expect(await result.current.submit(stoppedId, "Y")).toBeNull();
+    });
+    expect(h.writeInput).not.toHaveBeenCalled();
+    expect(result.current.current).toBeNull();
   });
 });
 

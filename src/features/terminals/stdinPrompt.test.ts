@@ -174,13 +174,75 @@ describe("stdin answer rules (R11, R13, A4)", () => {
     expect(validateAnswer("select", "production", options).ok).toBe(true);
   });
 
-  it("A4/R13: any answer containing CR or LF is rejected so one submission can never send extra lines", () => {
+  it("R5/A4/R13: any answer containing CR or LF is rejected so one submission can never send extra lines", () => {
     for (const value of ["line\nbreak", "line\rbreak", "a\r\nb"]) {
       expect(validateAnswer("text", value).ok).toBe(false);
       expect(validateAnswer("number", `${value}`).ok).toBe(false);
       expect(validateAnswer("select", value, [value]).ok).toBe(false);
       expect(validateAnswer("date", value).ok).toBe(false);
     }
+  });
+
+  it("R5: validation follows the effective control: a visible dropdown requires one of its options, a visible text box accepts any single line including empty, and CR/LF is always rejected", () => {
+    const detected = {
+      inputType: "text" as const,
+      options: [],
+      detectedOptions: ["Y", "n"],
+    };
+    const shownDropdown = effectivePromptControl(detected, true);
+    expect(shownDropdown).toMatchObject({
+      inputType: "select",
+      options: ["Y", "n"],
+      detected: true,
+    });
+    expect(validateAnswer(shownDropdown.inputType, "", shownDropdown.options)).toEqual({
+      ok: false,
+      message: "Choose one of the options.",
+    });
+    expect(validateAnswer(shownDropdown.inputType, "y", shownDropdown.options)).toEqual({
+      ok: false,
+      message: "Choose one of the options.",
+    });
+    expect(validateAnswer(shownDropdown.inputType, "maybe", shownDropdown.options)).toEqual({
+      ok: false,
+      message: "Choose one of the options.",
+    });
+    expect(validateAnswer(shownDropdown.inputType, "Y", shownDropdown.options)).toEqual({
+      ok: true,
+    });
+    expect(validateAnswer(shownDropdown.inputType, "Y\n", shownDropdown.options).message).toMatch(
+      /line breaks/,
+    );
+
+    const shownText = effectivePromptControl(detected, false);
+    expect(shownText).toMatchObject({ inputType: "text", options: [], detected: true });
+    expect(validateAnswer(shownText.inputType, "", shownText.options)).toEqual({ ok: true });
+    expect(validateAnswer(shownText.inputType, "y", shownText.options)).toEqual({ ok: true });
+    expect(validateAnswer(shownText.inputType, "maybe", shownText.options)).toEqual({ ok: true });
+    expect(validateAnswer(shownText.inputType, "a\rb", shownText.options).message).toMatch(
+      /line breaks/,
+    );
+
+    const declaredSelect = effectivePromptControl(
+      { inputType: "select", options: ["staging", "production"], detectedOptions: ["Y", "n"] },
+      true,
+    );
+    expect(declaredSelect).toMatchObject({
+      inputType: "select",
+      options: ["staging", "production"],
+      detected: false,
+    });
+    expect(validateAnswer(declaredSelect.inputType, "", declaredSelect.options)).toEqual({
+      ok: false,
+      message: "Choose one of the options.",
+    });
+    expect(validateAnswer(declaredSelect.inputType, "Y", declaredSelect.options)).toEqual({
+      ok: false,
+      message: "Choose one of the options.",
+    });
+    expect(
+      validateAnswer(declaredSelect.inputType, "production", declaredSelect.options),
+    ).toEqual({ ok: true });
   });
 
   it("R13: the encoded line is the answer unchanged plus exactly one trailing Enter (CR) and no LF", () => {

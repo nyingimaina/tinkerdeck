@@ -1,0 +1,83 @@
+{
+  "id": "t-20261227-121800-2b03",
+  "created": "2026-12-27T12:18:00.4609364Z",
+  "updated": "2026-12-27T12:21:49.6010226Z",
+  "turns": [
+    {
+      "who": "you",
+      "text": "we seem to not be able to capture input pauses from git bash when we run .sh scripts",
+      "at": "2026-12-27T12:21:49.5845854Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "I had a look at the stdin-prompt hooks. The Git Bash \u0060read\u0060 wrapper (src-tauri/src/features/stdin_prompt/hooks.rs:100-207) is only prepended when the app launches a shell with a non-empty command (src-tauri/src/shells.rs:57-64, \u0060bash --login -c \u0022\u003Cprelude\u003E\\n\u003Ccommand\u003E\u0022\u0060). An interactive Git Bash Console (empty command) is launched as \u0060--login -i\u0060 and gets only the OSC 133 completion env hooks (src-tauri/src/features/shell_integration/mod.rs:84-88, 125-135), so a script run by typing \u0060./foo.sh\u0060 in a Git Bash tab never has its \u0060read\u0060 hooked. The existing hook tests also only exercise an inline \u0060read -p\u0060 in the \u0060-c\u0060 command string (src-tauri/tests/stdin_prompt_hooks.rs:418-455); none runs a \u0060.sh\u0060 script file.\n\nBefore I narrow it down: how do you run the \u0060.sh\u0060 script when the pause is missed?\n\n(Separate note: scripts that prompt via native programs rather than bash\u0027s \u0060read\u0060 are a documented gap \u2014 docs/stdin-prompts.md:32-35.)",
+      "at": "2026-12-27T12:21:49.5847075Z",
+      "seconds": 226
+    }
+  ],
+  "notes": [
+    {
+      "id": "N1",
+      "kind": "observation",
+      "text": "The Git Bash \u0060read\u0060 hook prelude is only prepended for app-launched commands with a non-empty command; an interactive Git Bash Console (\u0060--login -i\u0060) receives no stdin hook prelude, only PROMPT_COMMAND/PS0 completion hooks.",
+      "evidence": [
+        "src-tauri/src/shells.rs:57-64",
+        "src-tauri/src/features/shell_integration/mod.rs:84-88",
+        "src-tauri/src/features/shell_integration/mod.rs:125-135",
+        "docs/stdin-prompts.md:29-30"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N2",
+      "kind": "observation",
+      "text": "The existing Git Bash hook tests only cover inline \u0060read\u0060 in the \u0060-c\u0060 command string; no test runs a \u0060.sh\u0060 script file, and no test covers a script launched from an interactive Console.",
+      "evidence": [
+        "src-tauri/tests/stdin_prompt_hooks.rs:149-178",
+        "src-tauri/tests/stdin_prompt_hooks.rs:418-455"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N3",
+      "kind": "hypothesis",
+      "text": "If the script is launched as an app command (\u0060./foo.sh\u0060 or \u0060bash foo.sh\u0060), the prelude\u0027s exported \u0060read\u0060 function should be inherited by child bash, but a script run through \u0060sh\u0060 or with a \u0060#!/bin/sh\u0060 shebang may not import exported functions; unverified until I know how the script is launched and what its shebang is.",
+      "evidence": [
+        "src-tauri/src/features/stdin_prompt/hooks.rs:135-205"
+      ],
+      "status": "open"
+    }
+  ],
+  "needs": [
+    "How the .sh script is launched when the input pause is missed (typed in an interactive Git Bash tab vs. set as the terminal command), and whether it uses \u0060#!/bin/sh\u0060 or \u0060#!/usr/bin/env bash\u0060 if launched as a command."
+  ],
+  "warnings": [],
+  "issue": "Input waits (\u0060read\u0060) inside .sh scripts run under Git Bash do not raise the side-pane prompt; the read hook is only installed for app-launched non-empty commands and never in an interactive Git Bash Console, so scripts run from an interactive Git Bash tab are unhooked.",
+  "ready": false,
+  "choice": {
+    "text": "When you run a .sh script in Git Bash and it pauses for input, how is that script launched?",
+    "why": "An interactive Console has no read hook at all; an app-launched command has the prelude, so the failure would be inheritance inside the script instead.",
+    "options": [
+      {
+        "label": "Typed in an interactive Git Bash tab",
+        "consequence": "The hook must be installed for interactive Git Bash sessions too (e.g. via the environment the Console starts with), which is a launch-side change.",
+        "recommended": true
+      },
+      {
+        "label": "Set as the terminal\u0027s configured command (./foo.sh or bash foo.sh)",
+        "consequence": "The prelude runs, so the fix is making the read hook survive into the script process (e.g. BASH_ENV or exported function/shebang cases).",
+        "recommended": false
+      },
+      {
+        "label": "Both ways",
+        "consequence": "Both the interactive launch and script inheritance gaps need to be handled.",
+        "recommended": false
+      }
+    ]
+  },
+  "missing": [
+    "Whether the script is typed in an interactive Git Bash Console or launched as the terminal\u0027s configured command.",
+    "Whether the side-pane prompt never appears or appears but the answer does not reach the script."
+  ]
+}

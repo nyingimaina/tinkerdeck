@@ -14,7 +14,8 @@ on stdout before delegating to the real input facility:
 
 - **PowerShell / pwsh**: global `Read-Host` and `Pause` wrappers. Prompt text comes from `-Prompt`
   (or a positional prompt) when supplied; otherwise the prompt is `Script is waiting for input`.
-  `Pause` emits the generic label once even though it calls `Read-Host` internally.
+  `Pause` emits the generic label once even though it calls `Read-Host` internally. The generic
+  label contains no choice list, so it never opens as a detected dropdown.
 - **Git Bash**: an exported `read` function that emits only when stdin is a terminal (`[ -t 0 ]`),
   taking the prompt from `-p` (including combined options such as `-rp`) or the generic label. A
   `read` from a pipeline or a file, a `-t 0` availability check, and non-terminal reads stay silent.
@@ -112,22 +113,22 @@ $answer = [Console]::ReadLine()
   a bracketed `[..]` or parenthesised `(..)` slash-separated choice list. Two-token yes/no lists
   whose tokens are `y`, `n`, `yes` or `no` in any capitalisation (for example `[Y/n]`, `(yes/no)`
   or `[yes/no]`) and numbered or lettered lists of 3 to 6 single-digit `1`-`9` or single-letter
-  `a`-`z` tokens (for example `[1/2/3]` or `(a/b/c)`) open as a dropdown of those printed tokens
-  in printed order. Picking an option sends its token exactly as printed. Lists with more than 6
-  tokens or with spaces, paths, units, dates, fractions and ordinary prose stay plain text boxes
-  with no switch; detection never runs for `number`, `date` or `select` prompts, and only the
-  question text is inspected, never terminal output, terminal or workspace names, or declared
-  options.
-- Beneath any field whose choices were auto-detected sits a small switch labelled `Detect choices
-  from prompt`, exposed with the role and on/off state of a switch. Turning it off immediately
-  replaces the dropdown with a plain text box for free-text entry and switches validation to
-  plain text, while staying visible so it can be turned back on; turning it on immediately
-  restores the dropdown with the same stored detected options in the same order. Turning it
-  either way clears the current answer and any inline validation error and never submits or
-  dismisses the prompt. Switching to a different prompt resets the field, error and switch to the
-  state that applies to the new prompt's question text. Declared `select` prompts keep their own
-  declared options and never show the switch, and `select`, `number` and `date` prompts never
-  show it. The switch changes only the prompt it sits under.
+  `a`-`z` tokens (for example `[1/2/3]` or `(a/b/c)`) open as an auto-detected dropdown of those
+  printed tokens in printed order. Picking an option sends its token exactly as printed. Lists
+  with more than 6 tokens or with spaces, paths, units, dates, fractions and ordinary prose stay
+  plain text boxes with no switch; detection never runs for `number`, `date` or `select` prompts,
+  and only the question text is inspected, never terminal output, terminal or workspace names, or
+  declared options.
+- Beneath any field whose choices were auto-detected sits a small per-field switch labelled
+  `Detect choices from prompt`, exposed with the role and on/off state of a switch. Turning it off
+  immediately replaces the dropdown with a plain text box for free-text entry and switches
+  validation to plain text, while staying visible so it can be turned back on; turning it on
+  immediately restores the dropdown with the same stored detected options in the same order.
+  Turning it either way clears the current answer and any inline validation error and never
+  submits or dismisses the prompt. Switching to a different prompt resets the field, error and
+  switch to the state that applies to the new prompt's question text. Declared `select` prompts
+  keep their own declared options and never show the switch, and `select`, `number` and `date`
+  prompts never show it. The switch changes only the prompt it sits under.
 - **Submit** validates the answer inline first, then writes the answer followed by exactly one
   Enter (`\r`, byte `0x0D` — the same byte xterm sends when the user presses Enter in the terminal
   and the line terminator ConPTY submits a line on; a bare LF does not submit) to that terminal's
@@ -168,13 +169,13 @@ $answer = [Console]::ReadLine()
 Placement is stored only in the local workspace config. Prompt text, options and answers live
 only in the window's memory while the queue or form is open: they are never written to the
 workspace config, logs or error messages, and never sent over the network. The one exception is
-the exact question text of a prompt whose detection was switched off: that text is kept in
-localStorage under `td.stdinPromptDetectionOff` until detection is turned back on for it, at most
-500 texts with the oldest evicted first. Answers and all other prompt text stay in memory only
-and never reach logs or the network. After the app closes, an unanswered prompt and any typed
-but unsubmitted value are gone. A failed delivery reports only a generic error and never quotes
-the answer or backend detail. Terminal names and status shown in the FAB and footer menus stay
-inside the app window.
+the exact question text of prompts whose detection was turned off: that question text is kept in
+local storage under `td.stdinPromptDetectionOff` until detection is turned back on, at most
+500 texts with the oldest evicted first; turning detection back on removes the entry
+immediately. Answers and all other prompt text stay in memory only and never reach logs or the
+network. After the app closes, an unanswered prompt and any typed but unsubmitted value are gone.
+A failed delivery reports only a generic error and never quotes the answer or backend detail.
+Terminal names and status shown in the FAB and footer menus stay inside the app window.
 
 ## Ignored input and limits
 
@@ -186,11 +187,12 @@ inside the app window.
   not acted on.
 - Ordinary text that merely looks similar to the escape sequence is displayed normally.
 - Programs that do not print a valid OSC 697 declaration and do not use one of the hooked shell
-  input built-ins get no side-pane form, no waiting state and no prompt notification. There is no
-  heuristic guessing of input type, prompts or waiting state from silence or output gaps, and
-  nothing is guessed from terminal output. The only options derived from prompt wording are the
-  strict bracketed or parenthesised choice lists printed in a hooked `text` prompt's question
-  text, as described under "What the form does".
+  input built-ins get no side-pane form, no waiting state and no prompt notification: detection
+  reads only the question text of hooked `text` prompts, and guessing from silence or output gaps
+  stays ruled out; nothing is guessed from terminal output. Native programs that prompt on
+  their own stdin are never detected; the only options derived from prompt wording are the strict
+  bracketed or parenthesised choice lists printed in a hooked `text` prompt's question text, as
+  described under "What the form does".
 
 ## Scope: line-based prompts only
 

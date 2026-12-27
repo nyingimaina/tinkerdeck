@@ -1,0 +1,176 @@
+{
+  "summary": "This is revision 2 of 2 of a larger feature (R5 to R7). Hooked terminal prompts that print a yes/no or numbered/lettered choice list in their question text now open as a dropdown so the user can pick an answer in one click instead of typing it. Detection runs only in the window on prompts declared as text, reads only the question wording, and keeps strict patterns so paths, units, dates, fractions and ordinary prose stay plain text boxes. Beneath any field whose choices were auto-detected sits a small labelled switch that immediately swaps the dropdown for a free-text box and back; switching detection off is remembered for each exact question text across terminals and restarts, and switching it back on forgets that setting. Remembered texts are capped at 500, oldest evicted first, as a storage safety bound that a normal single user will not reach. Prompts the script itself declares as select keep their declared options and never show the switch. Only the question text of prompts switched off is stored locally; the core, protocol and native programs outside the hooks are unchanged.",
+  "requirements": [
+    {
+      "id": "R5",
+      "text": "Answer validation and submission follow the control the user actually sees for the prompt, not the prompt\u0027s declared input type. While a dropdown is shown, whether declared as select or auto-detected with detection on, the answer must be one of the dropdown\u0027s options; submitting an empty or other value shows the message \u0027Choose one of the options.\u0027 and sends nothing. While a plain text box is shown, whether detection is off or no choices were detected, any single-line text including an empty answer is accepted and sent unchanged. Answers containing a carriage return or line feed are always rejected. A prompt is written to the terminal at most once even if Submit is pressed twice quickly, and a failed write keeps the form open with a generic error that never quotes the answer.",
+      "acceptance": [
+        "With [Y/n] shown as a dropdown, pressing Submit before choosing shows \u0027Choose one of the options.\u0027 and writes nothing; choosing Y and pressing Submit writes Y followed by exactly one carriage return.",
+        "With [Y/n] turned off and shown as a text box, typing \u0027maybe\u0027 and pressing Submit writes \u0027maybe\u0027 followed by exactly one carriage return.",
+        "With a text prompt shown as a text box, leaving the answer empty and pressing Submit writes only the carriage return, as text prompts already allow.",
+        "For a declared select prompt, an unchosen or unknown value is rejected and a chosen declared option is sent.",
+        "Pressing Submit twice quickly writes the answer to the terminal only once.",
+        "If the write fails, the form stays open, shows \u0027Could not send the answer.\u0027 and does not quote the answer or backend detail."
+      ],
+      "rationale": "Validation currently checks the prompt\u0027s declared type and options, so an auto-detected dropdown would reject a picked token not in the declared empty list and a detection-off text box could still be held to the detected list; validation must agree with what is on screen.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "After toggling the switch the cleared value counts as empty: a dropdown requires a fresh pick, while a text box may submit empty.",
+        "Text matching a detected token with different case, such as \u0027y\u0027 when the dropdown offers \u0027Y\u0027, is rejected while the dropdown is shown and accepted once detection is off.",
+        "An answer containing a line break is rejected with the existing line-break message regardless of the control shown.",
+        "A prompt removed, superseded or belonging to a stopped terminal while the form is open sends nothing."
+      ],
+      "pitfalls": [
+        "Validating against the prompt\u0027s declared text type or a stale option list would make a visible dropdown reject its own picked value or let a visible text box be blocked by hidden detected choices.",
+        "A failed submit must not leave the form in a permanently busy state."
+      ],
+      "rules": [
+        "USR-004",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "dropdown answer",
+          "attribute": "allowed values",
+          "op": "one-of",
+          "value": "the options shown in the dropdown",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "text answer",
+          "attribute": "line breaks",
+          "op": "must-not",
+          "value": "contain CR or LF",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "text answer",
+          "attribute": "empty value",
+          "op": "equals",
+          "value": "allowed and sent as a blank line",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "invalid dropdown answer",
+          "attribute": "message",
+          "op": "equals",
+          "value": "Choose one of the options.",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "answer write",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "1",
+          "unit": "per prompt",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "The per-prompt detection off/on state is stored in the window\u0027s localStorage under a td.* key as the set of exact prompt question texts for which detection was turned off, using the same defensive JSON read/write the app uses for small UI preferences. The setting applies app-wide across all terminals and survives restarts. Any prompt text not in the stored set has detection on; turning the switch off stores the current prompt\u0027s exact question text, and turning it back on removes that text immediately. Matching is exact, including case, spacing and any default hint inside the brackets. The stored set holds at most 500 question texts as a safety bound against unbounded storage growth; when turning detection off for a new text would exceed 500, the oldest stored entry is removed and that question opens with detection on again, its switch able to switch it off again. Missing, malformed or unreadable storage is treated as an empty set, and a failed storage write never prevents toggling, submitting or dismissing the current prompt.",
+      "acceptance": [
+        "Turn detection off on a prompt whose question is \u0027Overwrite file? [Y/n]\u0027; a later prompt with exactly the same question text, in the same terminal, another terminal or after restarting the app, opens as a text box with the switch off and still visible.",
+        "Turn detection back on for that prompt; the stored entry is removed and a fresh prompt with the same question text opens as a dropdown with the switch on.",
+        "A prompt whose text differs even slightly, such as \u0027Overwrite file? [y/N]\u0027 or extra spaces, still opens with detection on.",
+        "Changing detection for one prompt leaves every other prompt text and all declared select options unchanged.",
+        "Malformed stored JSON, a non-object value, non-string entries or storage that throws on read leaves every prompt with detection on.",
+        "If storage throws on write, the switch still swaps the current field and later submits still work; the choice is simply not remembered after restart.",
+        "Adding a 501st distinct switched-off text removes the oldest entry; the newest 500 remain switched off and the evicted text opens with detection on."
+      ],
+      "rationale": "A user who has turned detection off for a wrongly detected prompt should not have to do it again every time the same prompt appears in another terminal or after a restart, while storage must never grow without bound. The 500-entry bound is the agreed compromise: large enough that realistic single-user use keeps every choice remembered, while still bounding storage.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Turning detection off in one terminal affects the same exact question text shown by any other terminal in future prompts.",
+        "Turning detection on removes an entry stored in an earlier session, so later prompts with that text use the dropdown again.",
+        "A prompt text at the 2000-character declaration limit is stored and matched verbatim, and an empty stored value is ignored.",
+        "The stored entry is removed when detection is turned back on, not left behind for the next visit."
+      ],
+      "pitfalls": [
+        "If switching detection off were only kept in memory, the user would have to turn it off again for the same prompt every time.",
+        "If turning detection back on left the stored entry behind, the dropdown would not return on later prompts.",
+        "An unbounded stored set would eventually exhaust browser storage; evicting the oldest keeps it bounded without affecting recent choices.",
+        "A failed storage write must not throw to the user or block the current prompt."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "detection-off storage",
+          "attribute": "key prefix",
+          "op": "equals",
+          "value": "td.",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "detection-off storage",
+          "attribute": "entries",
+          "op": "at-most",
+          "value": "500",
+          "unit": "question texts",
+          "scope": ""
+        },
+        {
+          "subject": "detection-off storage",
+          "attribute": "match key",
+          "op": "equals",
+          "value": "exact prompt question text",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "detection-off storage",
+          "attribute": "default for unseen prompt text",
+          "op": "equals",
+          "value": "detection on",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "detection-off storage",
+          "attribute": "entry when detection turned on",
+          "op": "must",
+          "value": "be removed",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "docs/stdin-prompts.md is updated so the \u0027Ignored input and limits\u0027 section says that detection reads only the question text of hooked text prompts while guessing from silence or output gaps stays ruled out, and the \u0027What the form does\u0027 and \u0027Privacy and locality\u0027 sections describe the auto-detected dropdown, the per-field detection switch, and that the exact question text of prompts whose detection was turned off is kept in local storage until detection is turned back on.",
+      "acceptance": [
+        "The lines about programs without a declaration no longer say there is no guessing of options from prompt text; they say detection reads only the question text of hooked text prompts and output gaps are still never used.",
+        "The privacy section states that question text for prompts switched off is stored locally under the detection setting and removed when detection is turned back on, while answers and all other prompt text stay in memory and never go to logs or the network.",
+        "The form section describes detected choices and the detection switch, including that declared select prompts and non-text prompts never show it."
+      ],
+      "rationale": "The existing document says there is no guessing of options from prompt text and that prompt text never touches local or session storage, both of which this feature changes; an outdated document would mislead users and maintainers.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The document does not claim detection for number, date or select prompts, for the generic Pause label, or for native programs that do not use the hooks."
+      ],
+      "pitfalls": [
+        "Leaving the old privacy claim that prompt text is never written to local storage would make the document false."
+      ],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

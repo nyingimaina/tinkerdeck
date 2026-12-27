@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StdinPromptPane } from "./StdinPromptPane";
 import { detectPromptChoices, type PendingStdinPrompt } from "./stdinPrompt";
-import { setDetectionOff } from "./stdinDetectionPrefs";
+import { STDIN_DETECTION_OFF_KEY, setDetectionOff } from "./stdinDetectionPrefs";
 
 const prompt = (over: Partial<PendingStdinPrompt> = {}): PendingStdinPrompt => ({
   id: "stdin-prompt-1",
@@ -114,7 +114,7 @@ describe("StdinPromptPane controls and metadata (R11, R12, R13)", () => {
 });
 
 describe("StdinPromptPane validation and delivery (R11, R13, A4)", () => {
-  it("A4: invalid number, date and select values show an inline error next to the field and are not sent", async () => {
+  it("R5/A4: invalid number, date and select values show an inline error next to the field and are not sent", async () => {
     const { onSubmit, rerender } = renderPane({ inputType: "number" });
 
     await userEvent.click(submitButton());
@@ -160,7 +160,7 @@ describe("StdinPromptPane validation and delivery (R11, R13, A4)", () => {
     expect(onSubmit).toHaveBeenCalledWith("p-select", "production");
   });
 
-  it("A4: an answer containing a line break is rejected inline and never submitted", async () => {
+  it("R5/A4: an answer containing a line break is rejected inline and never submitted", async () => {
     const { onSubmit } = renderPane({ inputType: "select", options: ["line one\nline two"] });
     fireEvent.change(screen.getByRole("combobox", { name: "Answer" }), {
       target: { value: "line one\nline two" },
@@ -170,7 +170,7 @@ describe("StdinPromptPane validation and delivery (R11, R13, A4)", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("A4: pressing Submit twice quickly calls onSubmit once while the first write is in flight", async () => {
+  it("R5/A4: pressing Submit twice quickly calls onSubmit once while the first write is in flight", async () => {
     let release!: (value: string | null) => void;
     const onSubmit = vi.fn(
       () =>
@@ -192,7 +192,7 @@ describe("StdinPromptPane validation and delivery (R11, R13, A4)", () => {
     });
   });
 
-  it("A4/R11: a failed delivery shows an inline error and leaves the form open, never pretending it was sent", async () => {
+  it("R5/A4/R11: a failed delivery shows an inline error and leaves the form open, never pretending it was sent", async () => {
     const onSubmit = vi.fn(async () => "The terminal is gone.");
     renderPane({ inputType: "text" }, { onSubmit });
     fireEvent.change(screen.getByLabelText("Answer"), { target: { value: "Ada" } });
@@ -550,16 +550,170 @@ describe("StdinPromptPane choice detection and switch (R1, R2, R3, R4, A2, A3)",
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
-  it("A3: docs describe text detection, the detection switch and the locally stored switched-off question text", () => {
+  it("R7/A3: docs state detection reads only hooked text question text, describe the auto-detected dropdown and per-field switch, and record switched-off question text stored locally until detection returns", () => {
     const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
     const docs = readFileSync(`${cwd}/docs/stdin-prompts.md`, "utf8");
-    expect(docs).toContain("bracketed `[..]` or parenthesised `(..)` slash-separated choice list");
-    expect(docs).toMatch(/Detect choices\s+from prompt/);
-    expect(docs).toMatch(/`select`, `number` and `date` prompts never\s+show it/);
-    expect(docs).toContain("nothing is guessed from terminal output");
-    expect(docs).toContain("td.stdinPromptDetectionOff");
-    expect(docs).toMatch(/at most\s+500 texts/);
-    expect(docs).toContain("never reach logs or the network");
+    const flat = (text: string) => text.replace(/\s+/g, " ");
+    const flatDocs = flat(docs);
+    const section = (heading: string) => {
+      const start = docs.indexOf(`## ${heading}`);
+      expect(start).toBeGreaterThanOrEqual(0);
+      const next = docs.indexOf("\n## ", start + 1);
+      return flat(docs.slice(start, next < 0 ? undefined : next));
+    };
+    const form = section("What the form does");
+    const privacy = section("Privacy and locality");
+    const limits = section("Ignored input and limits");
+
+    expect(form).toContain(
+      "bracketed `[..]` or parenthesised `(..)` slash-separated choice list",
+    );
+    expect(form).toContain("auto-detected dropdown");
+    expect(form).toContain("per-field switch labelled `Detect choices from prompt`");
+    expect(form).toContain("`select`, `number` and `date` prompts never show it");
+    expect(form).toContain("detection never runs for `number`, `date` or `select` prompts");
+    expect(form).toContain(
+      "Declared `select` prompts keep their own declared options and never show the switch",
+    );
+
+    expect(privacy).toContain(
+      "exact question text of prompts whose detection was turned off",
+    );
+    expect(privacy).toContain("local storage under `td.stdinPromptDetectionOff`");
+    expect(privacy).toContain("until detection is turned back on");
+    expect(privacy).toContain("turning detection back on removes the entry immediately");
+    expect(privacy).toMatch(/at most 500 texts/);
+    expect(privacy).toContain("Answers and all other prompt text stay in memory only");
+    expect(privacy).toContain("never reach logs or the network");
+
+    expect(limits).toContain("detection reads only the question text of hooked `text` prompts");
+    expect(limits).toContain("guessing from silence or output gaps stays ruled out");
+    expect(limits).toContain("nothing is guessed from terminal output");
+    expect(limits).not.toContain("no guessing of options from prompt text");
+    expect(limits).toContain("Native programs that prompt on their own stdin are never detected");
+    expect(flatDocs).toContain(
+      "The generic label contains no choice list, so it never opens as a detected dropdown",
+    );
+    for (const sentence of flatDocs.split(/(?<=[.!?])\s+/)) {
+      if (/\bPause\b/.test(sentence)) expect(sentence).not.toMatch(/\bdetect/i);
+    }
+  });
+});
+
+describe("StdinPromptPane control-driven validation and remembered detection (R5, R6)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("R5: a visible auto-detected dropdown rejects empty and unlisted answers with 'Choose one of the options.' while a visible plain text box sends any free text unchanged", async () => {
+    const onSubmit = vi.fn(async () => null);
+    const first = renderPane(detectedPrompt("Overwrite? [Y/n]"), { onSubmit });
+    await userEvent.click(submitButton());
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose one of the options.");
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("combobox", { name: "Answer" }), {
+      target: { value: "n" },
+    });
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("stdin-prompt-1", "n"));
+    first.unmount();
+
+    setDetectionOff("Overwrite? [Y/n]", true);
+    const free = vi.fn(async () => null);
+    renderPane(detectedPrompt("Overwrite? [Y/n]"), { onSubmit: free });
+    fireEvent.change(screen.getByRole("textbox", { name: "Answer" }), {
+      target: { value: "maybe" },
+    });
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(free).toHaveBeenCalledWith("stdin-prompt-1", "maybe"));
+  });
+
+  it("R5: after toggling the switch the cleared value counts as empty: the dropdown requires a fresh pick while the text box may submit empty", async () => {
+    const onSubmit = vi.fn(async () => null);
+    renderPane(detectedPrompt("Continue? [Y/n]"), { onSubmit });
+    const sw = screen.getByRole("switch", { name: "Detect choices from prompt" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Answer" }), {
+      target: { value: "Y" },
+    });
+    await userEvent.click(sw);
+    expect(screen.getByRole("textbox", { name: "Answer" })).toHaveValue("");
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("stdin-prompt-1", ""));
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    onSubmit.mockClear();
+    await userEvent.click(sw);
+    expect(screen.getByRole("combobox", { name: "Answer" })).toHaveValue("");
+    await userEvent.click(submitButton());
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose one of the options.");
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("combobox", { name: "Answer" }), {
+      target: { value: "Y" },
+    });
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("stdin-prompt-1", "Y"));
+  });
+
+  it("R6: turning detection off stores the exact question text under a td.* key so the same question opens as a text box in another terminal or after a restart, and turning it back on removes it so the dropdown returns", async () => {
+    const first = renderPane(detectedPrompt("Overwrite file? [Y/n]", { id: "p1" }));
+    await userEvent.click(screen.getByRole("switch", { name: "Detect choices from prompt" }));
+    expect(screen.getByRole("textbox", { name: "Answer" })).toBeInTheDocument();
+    expect(STDIN_DETECTION_OFF_KEY.startsWith("td.")).toBe(true);
+    expect(JSON.parse(localStorage.getItem(STDIN_DETECTION_OFF_KEY) ?? "null")).toEqual([
+      "Overwrite file? [Y/n]",
+    ]);
+    first.unmount();
+
+    const second = renderPane(detectedPrompt("Overwrite file? [Y/n]", { id: "p2" }));
+    expect(screen.getByRole("switch", { name: "Detect choices from prompt" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    expect(screen.getByRole("textbox", { name: "Answer" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("switch", { name: "Detect choices from prompt" }));
+    expect(screen.getByRole("combobox", { name: "Answer" })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(STDIN_DETECTION_OFF_KEY) ?? "null")).toEqual([]);
+    second.unmount();
+
+    renderPane(detectedPrompt("Overwrite file? [Y/n]", { id: "p3" }));
+    expect(screen.getByRole("switch", { name: "Detect choices from prompt" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(screen.getByRole("combobox", { name: "Answer" })).toBeInTheDocument();
+  });
+
+  it("R6: a failed storage write never prevents toggling the switch, submitting the current prompt or dismissing it", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota exceeded");
+    });
+    const onSubmit = vi.fn(async () => null);
+    const onDismiss = vi.fn();
+    const first = renderPane(detectedPrompt("Delete file? [Y/n]", { id: "p1" }), {
+      onSubmit,
+      onDismiss,
+    });
+    const sw = screen.getByRole("switch", { name: "Detect choices from prompt" });
+    await userEvent.click(sw);
+    expect(sw).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("textbox", { name: "Answer" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "Answer" }), {
+      target: { value: "keep" },
+    });
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("p1", "keep"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    first.unmount();
+
+    renderPane(detectedPrompt("Delete file? [Y/n]", { id: "p2" }), { onSubmit, onDismiss });
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onDismiss).toHaveBeenCalledWith("p2");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 

@@ -1,0 +1,98 @@
+{
+  "summary": "The developer reported that input pauses are not captured when .sh scripts are run as the app's saved command from the FAB terminal (Git Bash). The desired outcome is that the app detects and reports when such a script is waiting for user input.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "When a .sh script is run as the app's saved command from the FAB terminal (Git Bash) and pauses to read user input, the app captures that input pause.",
+      "acceptance": [
+        "A .sh script launched as a saved command from the FAB terminal (Git Bash) that waits for input results in a captured input pause."
+      ],
+      "rationale": "The developer reported that these input pauses are currently not captured when the script is run from the FAB terminal, so the app misses that the script is waiting for input.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A .sh script that runs to completion without pausing for input does not produce an input pause.",
+        "A .sh script launched as a saved FAB terminal command that pauses for input still produces an input pause even when invoked via a command such as `bash script.sh` or `./script.sh`."
+      ],
+      "pitfalls": [
+        "Do not treat a script's ordinary output or runtime as an input pause unless it is actually waiting for input.",
+        "Do not skip the input-pause detection just because the script is started by the app's saved command launcher (FAB) rather than typed interactively."
+      ],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "ask": {
+    "text": "",
+    "why": "",
+    "topic": "",
+    "options": []
+  },
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "open",
+      "note": "The developer refers to running .sh scripts in Git Bash via the app's saved FAB command but has not defined users or roles."
+    },
+    {
+      "topic": "data",
+      "status": "not-applicable",
+      "note": "The stated problem is detecting an input pause; no stored records or fields were discussed."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "No ownership, sharing or access-control behaviour was discussed for input-pause capture."
+    },
+    {
+      "topic": "validation",
+      "status": "open",
+      "note": "What counts as an input pause, and what should happen when one is missed, is not yet defined."
+    },
+    {
+      "topic": "states",
+      "status": "open",
+      "note": "Only the failure symptom was reported; the expected UI state when a pause is captured is not specified."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "The feature detects a terminal state and creates no records, so duplicate submissions do not apply."
+    },
+    {
+      "topic": "volume",
+      "status": "open",
+      "note": "No expectations were given for how many scripts, pauses or concurrent Git Bash sessions must be supported."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "No data is stored or deleted by this feature."
+    },
+    {
+      "topic": "privacy",
+      "status": "open",
+      "note": "No privacy requirements were stated for script prompts or terminal input."
+    },
+    {
+      "topic": "quality",
+      "status": "open",
+      "note": "No reliability, latency or compatibility expectations were stated beyond capturing the pause when a saved FAB terminal command runs a .sh script."
+    }
+  ],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [
+    "The cause of the missed pauses is not confirmed; the developer only said it happens when run from the FAB. The assistant found several possible contributors: the script running under sh or having a #!/bin/sh shebang (bash does not import the exported read function), pauses initiated by non-read programs (pause, cmd //c pause, git, python input), and stdout redirection or piping (OSC 697 never reaching the terminal).",
+    "The FAB is confirmed to be a placement flag only: a FAB background terminal is launched through the same runtime::start -> shells::spec path as a tab terminal, so FAB placement does not change Git Bash hook injection. The exact saved command text (e.g. `./script.sh` or `bash script.sh`) and the script's shebang are still unknown.",
+    "Existing hook tests only exercise read inline in the -c command and do not run a .sh file, so the reported saved-command path is not covered by those tests."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Input pause: a script or program stopping to wait for user input from stdin.",
+    "Git Bash: the Git for Windows bash terminal.",
+    "FAB terminal: the terminal surface in the app that runs a saved command, started from the FAB row."
+  ]
+}

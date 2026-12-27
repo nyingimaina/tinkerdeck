@@ -1,0 +1,121 @@
+{
+  "summary": "R5, R6 and R7 were already implemented in the baseline (effectivePromptControl/validateAnswer, td.stdinPromptDetectionOff prefs with live WeakMap override, one-write submission guards, and the switch UI). This round finishes and proves them: tests now cover control-driven validation (visible dropdown rejects empty/case-different/unlisted/CR-LF; visible text box accepts empty and free text), toggle-cleared values, removed/superseded/stopped prompts sending nothing, at-most-once writes and generic failed-write errors; exact per-question stored detection-off matching under td.* with 500-entry oldest-first eviction and re-toggle, 2000-character verbatim text, malformed storage and failed writes; and docs/stdin-prompts.md now explicitly states detection reads only hooked text-prompt question text, describes the auto-detected dropdown and per-field switch, records local-only switched-off question text removed when detection returns, and rules out detection claims for number/date/select, the generic Pause label and native programs. Checks: npm run lint passed, npm run build passed, all four affected test files (70 tests) passed. Full npm test ran 180 files / 2364 tests: 2362 passed; the 2 failures are unrelated/pre-existing (App.version.test.tsx expects 4.0.7 while package is 4.0.9; App.revision1.test.tsx timing test passed when rerun alone).",
+  "tests": [
+    {
+      "name": "R5/A4/R13: any answer containing CR or LF is rejected so one submission can never send extra lines",
+      "file": "src/features/terminals/stdinPrompt.test.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5: validation follows the effective control: a visible dropdown requires one of its options, a visible text box accepts any single line including empty, and CR/LF is always rejected",
+      "file": "src/features/terminals/stdinPrompt.test.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5/A4: invalid number, date and select values show an inline error next to the field and are not sent",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5/A4: an answer containing a line break is rejected inline and never submitted",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5/A4: pressing Submit twice quickly calls onSubmit once while the first write is in flight",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5/A4/R11: a failed delivery shows an inline error and leaves the form open, never pretending it was sent",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5: a visible auto-detected dropdown rejects empty and unlisted answers with 'Choose one of the options.' while a visible plain text box sends any free text unchanged",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5: after toggling the switch the cleared value counts as empty: the dropdown requires a fresh pick while the text box may submit empty",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5/R11/A4: pressing Submit twice quickly performs at most one writeInput call",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5/R16/R11/A4: a failed writeInput reports only a generic delivery error without the answer or backend text and keeps the prompt open",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5: a visible detected dropdown rejects empty, case-different and line-break answers, then accepts case-different free text unchanged once detection is off",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "R5: a prompt removed, superseded by a clear or belonging to a stopped terminal while the form is open sends nothing",
+      "file": "src/features/terminals/useStdinPrompts.test.tsx",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "A1/R3/R6: malformed, non-array and invalid stored values fall back safely and unseen texts default to detection on",
+      "file": "src/features/terminals/stdinDetectionPrefs.test.ts",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "A1/R6: keeps at most the 500 newest switched-off question texts, evicting the oldest first and newest last",
+      "file": "src/features/terminals/stdinDetectionPrefs.test.ts",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: a 501st switched-off text evicts the oldest entry so that evicted question opens with detection on again and can be switched off again",
+      "file": "src/features/terminals/stdinDetectionPrefs.test.ts",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: matches the exact question text including case, spacing and default hint, stores a 2000-character text verbatim and ignores empty entries",
+      "file": "src/features/terminals/stdinDetectionPrefs.test.ts",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: turning detection off for one question leaves other question texts and declared select options unchanged",
+      "file": "src/features/terminals/stdinDetectionPrefs.test.ts",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "A1/R6: throwing storage reads and failing writes never block reading, toggling or remembering the live choice",
+      "file": "src/features/terminals/stdinDetectionPrefs.test.ts",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R3/R6/A2: toggling back on removes the exact question text from storage and later prompts with that text default to on",
+      "file": "src/features/terminals/stdinDetectionPrefs.test.ts",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R3/R6/A2: live per-prompt choice overrides even when the storage write fails so pane and submit agree",
+      "file": "src/features/terminals/stdinDetectionPrefs.test.ts",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: turning detection off stores the exact question text under a td.* key so the same question opens as a text box in another terminal or after a restart, and turning it back on removes it so the dropdown returns",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R6: a failed storage write never prevents toggling the switch, submitting the current prompt or dismissing it",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "R7/A3: docs state detection reads only hooked text question text, describe the auto-detected dropdown and per-field switch, and record switched-off question text stored locally until detection returns",
+      "file": "src/features/terminals/StdinPromptPane.test.tsx",
+      "requirements": ["R7"]
+    }
+  ],
+  "kickbacks": []
+}

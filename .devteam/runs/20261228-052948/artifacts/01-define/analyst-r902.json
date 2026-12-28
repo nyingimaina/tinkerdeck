@@ -1,0 +1,42 @@
+{
+  "summary": "Terminals are moving into the Rust backend, so terminal finish notifications become one standardised pipeline owned by the core: when a task has run for at least 60 seconds and finishes naturally, Rust detects it from the terminal\u0027s shell-integration marks, formats a safe toast using display names from the core config (raw id only as fallback), emits the window\u0027s state event first, and asks the operating system to show the toast natively, with the existing in-app fallback only when the OS notifier errors or is absent. The window\u0027s own finish-notification trigger is retired so each finish notifies once. Separately, Tinkerdeck gains an animated, unobtrusive, realtime readout of its own whole-process-tree CPU percentage and memory usage, sampled every 2 seconds by the core, placed in the footer status strip on the right beside the version, on by default, toggleable off in Settings; clicking it opens an animated slide-up pane breaking usage down by current workspace, other workspaces with running processes, and a separate \u0027Tinkerdeck\u0027 base row for processes that belong to no workspace.",
+  "requirements": [
+    {
+      "id": "A1",
+      "text": "Record the Windows process-status API decision. R6 needs process CPU time and memory without adding a new dependency; the app is Windows-only and already ships windows-sys, so two API feature flags are enabled instead of adding a crate.",
+      "acceptance": [
+        "Cargo.toml enables only the windows-sys Win32_System_ProcessStatus and Win32_System_Diagnostics_ToolHelp features; no new crate is added.",
+        "The core compiles and the sampler reads process CPU time and working-set memory through GetProcessTimes, GetProcessMemoryInfo and a ToolHelp process snapshot."
+      ],
+      "rationale": "R6 needs process CPU time and memory without adding a new dependency; the app is Windows-only and already ships windows-sys, so two API feature flags are enabled instead of adding a crate.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Expose live terminal pids from the runtime. The monitor must attribute each running terminal\u0027s process tree to its workspace, and the runtime is the only owner of the live child pids.",
+      "acceptance": [
+        "Runtime::live_pids returns the workspace id and live pid of every terminal or Console whose process is running, and an empty list when none are running.",
+        "The monitor receives those pairs on every tick and attributes the pid and all its descendants to that workspace, leaving processes with no terminal ancestor in the Tinkerdeck base group."
+      ],
+      "rationale": "The monitor must attribute each running terminal\u0027s process tree to its workspace, and the runtime is the only owner of the live child pids.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

@@ -235,6 +235,30 @@ pub fn run() {
             }));
             let state = Arc::new(AppState { config: Mutex::new(config), rt, config_dir: dir.clone(), job_warning });
             app.manage(state.clone());
+            // The resource monitor (R6, R7, A2): one process-lifetime thread samples the whole
+            // process tree and sends its typed reading to the main webview only, like
+            // browser-state. The preference starts it on or off as saved.
+            let usage_events = app.handle().clone();
+            let usage_emit: features::resources::UsageEmitter = Arc::new(move |usage| {
+                let _ = usage_events.emit_to(
+                    tauri::EventTarget::webview("main"),
+                    "resource-usage",
+                    usage,
+                );
+            });
+            let live_terminals = Arc::clone(&state.rt);
+            let monitor = Arc::new(features::resources::ResourceMonitor::new(
+                Arc::new(features::resources::sample::WindowsProcessSource),
+                std::process::id(),
+                Arc::new(move || live_terminals.live_pids()),
+                usage_emit,
+                features::resources::SAMPLE_INTERVAL,
+            ));
+            monitor.set_enabled(state.config.lock().config().resource_readout);
+            app.manage(monitor.clone());
+            if let Err(e) = monitor.start() {
+                logger::log(&format!("resource monitor unavailable: {e}"));
+            }
             // A click on the waiting-terminal toast only brings the window forward; the form is
             // already open at the app root and no input is ever sent from a notification.
             let focus_handle = app.handle().clone();
@@ -444,6 +468,8 @@ pub fn run() {
             features::browser::commands::browser_offload,
             features::browser::commands::browser_forget,
             features::browser::commands::browser_state,
+            features::resources::commands::resource_usage,
+            features::resources::commands::set_resource_readout,
         ]))
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| {

@@ -1,0 +1,19 @@
+{
+  "findings": [
+    {
+      "cites": "A1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/resources.rs",
+      "line": 525,
+      "evidence": "a1_windows_process_source_reads_processes_cpu_time_and_working_set still does `let _ = counts.cpu_time_100ns;` and only asserts working_set_bytes > 0; a broken GetProcessTimes path that always returned 0 would still pass.",
+      "description": "Strengthen the CPU time assertion (e.g. busy-loop in a child and assert user+kernel time is > 0) so the value read through GetProcessTimes is proven, not just the call returning Ok."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src-tauri/tests/resources.rs:531-613 now parses [dependencies], [build-dependencies], [dev-dependencies] and [target.'cfg(windows)'.dependencies], collects every crate name, and asserts eq! against the full known baseline list (18 dependencies + windows-sys + tauri-build + tempfile), so any added crate in those sections fails the test; it still checks both new windows-sys features and the feature count."
+    }
+  ]
+}

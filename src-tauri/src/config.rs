@@ -239,6 +239,13 @@ impl ConfigStore {
         self.commit(next)
     }
 
+    /// Change the resource-readout preference, leaving the rest of the config untouched (R7).
+    pub fn set_resource_readout(&mut self, enabled: bool) -> Result<(), String> {
+        let mut next = self.config.clone();
+        next.resource_readout = enabled;
+        self.commit(next)
+    }
+
     /// Save the commit-message model choice, trimmed and length-capped; blank clears it (R10, A2).
     ///
     /// Only `hakiri.commit_message.model` changes: the rest of the config, including the version,

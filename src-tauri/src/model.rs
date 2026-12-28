@@ -170,6 +170,9 @@ pub struct Config {
     /// Tab-switch animation preference; additive and on by default (R8, A1).
     #[serde(default = "yes")]
     pub tab_switch_animation: bool,
+    /// Resource readout preference; additive and on by default (R7).
+    #[serde(default = "yes")]
+    pub resource_readout: bool,
 }
 
 fn dark() -> String {
@@ -191,6 +194,7 @@ impl Default for Config {
             hakiri: HakiriSettings::default(),
             workspace_switch_animation: true,
             tab_switch_animation: true,
+            resource_readout: true,
         }
     }
 }

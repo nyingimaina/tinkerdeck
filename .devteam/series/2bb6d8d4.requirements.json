@@ -408,37 +408,6 @@
       ]
     },
     {
-      "id": "A1",
-      "text": "Bounded incremental OSC 133/633 scanner in the PTY reader. The reader receives arbitrary byte chunks, so marks can be split or forged; a bounded state machine keeps parsing cheap and memory fixed while producing one typed finish report per command.",
-      "acceptance": [
-        "A 133 or 633 D mark split across two output chunks is still recognised once and yields its exit code.",
-        "A start mark (B or C) starts the Console command clock on a monotonic Instant; a D mark with no start is ignored.",
-        "An oversized or unterminated OSC payload is dropped without buffering more than a fixed cap, and the output bytes passed to the window are unchanged.",
-        "A finish under 60 seconds, a user-stopped console, or Starting/Stopping/FailedToStart clears the start and yields no notification; after notifying the start is consumed so the same run cannot notify twice."
-      ],
-      "rationale": "The reader receives arbitrary byte chunks, so marks can be split or forged; a bounded state machine keeps parsing cheap and memory fixed while producing one typed finish report per command.",
-      "derivedFrom": "R2",
-      "edgeCases": [],
-      "pitfalls": [],
-      "rules": [],
-      "facts": []
-    },
-    {
-      "id": "A2",
-      "text": "Background bounded finish-delivery worker. The OS notifier can block or fail; queuing finish deliveries on one background worker keeps the PTY reader and state observer responsive and preserves the state-before-toast order.",
-      "acceptance": [
-        "A finish is enqueued from the reader thread and the OS notifier runs on the worker thread, never on the reader thread.",
-        "For a state-transition finish the window\u0027s terminal-state event is emitted before the OS notifier call; the in-app fallback is used only when the OS call errors or no OS notifier is installed.",
-        "The queue is bounded so a flood of finishes cannot grow memory without limit; a failed toast is logged and never affects the terminal."
-      ],
-      "rationale": "The OS notifier can block or fail; queuing finish deliveries on one background worker keeps the PTY reader and state observer responsive and preserves the state-before-toast order.",
-      "derivedFrom": "R4",
-      "edgeCases": [],
-      "pitfalls": [],
-      "rules": [],
-      "facts": []
-    },
-    {
       "id": "A3",
       "text": "Refresh tests and mocks pinned to the retired window trigger. Existing Rust and window tests freeze the notify_console_finished command and window-supplied names, so they must be updated to the core-owned rules or the suite cannot pass.",
       "acceptance": [
@@ -448,6 +417,34 @@
       ],
       "rationale": "Existing Rust and window tests freeze the notify_console_finished command and window-supplied names, so they must be updated to the core-owned rules or the suite cannot pass.",
       "derivedFrom": "R5",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A1",
+      "text": "Record the Windows process-status API decision. R6 needs process CPU time and memory without adding a new dependency; the app is Windows-only and already ships windows-sys, so two API feature flags are enabled instead of adding a crate.",
+      "acceptance": [
+        "Cargo.toml enables only the windows-sys Win32_System_ProcessStatus and Win32_System_Diagnostics_ToolHelp features; no new crate is added.",
+        "The core compiles and the sampler reads process CPU time and working-set memory through GetProcessTimes, GetProcessMemoryInfo and a ToolHelp process snapshot."
+      ],
+      "rationale": "R6 needs process CPU time and memory without adding a new dependency; the app is Windows-only and already ships windows-sys, so two API feature flags are enabled instead of adding a crate.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Expose live terminal pids from the runtime. The monitor must attribute each running terminal\u0027s process tree to its workspace, and the runtime is the only owner of the live child pids.",
+      "acceptance": [
+        "Runtime::live_pids returns the workspace id and live pid of every terminal or Console whose process is running, and an empty list when none are running.",
+        "The monitor receives those pairs on every tick and attributes the pid and all its descendants to that workspace, leaving processes with no terminal ancestor in the Tinkerdeck base group."
+      ],
+      "rationale": "The monitor must attribute each running terminal\u0027s process tree to its workspace, and the runtime is the only owner of the live child pids.",
+      "derivedFrom": "R6",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],

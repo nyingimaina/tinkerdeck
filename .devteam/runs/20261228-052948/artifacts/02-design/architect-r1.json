@@ -1,0 +1,200 @@
+{
+  "summary": "Add one standard-shaped Rust feature, src-tauri/src/features/resources, and one window feature, src/features/resources, and wire them through the existing patterns. Core: a ResourceMonitor owns a single process-lifetime thread that samples the whole Tinkerdeck process tree once every 2 s (fixed interval, one walk per tick, latest reading replaces the previous one, no history) and emits a typed 'resource-usage' event to the main webview; the resource_usage command returns the current reading (Measuring/Ready/Unavailable) for first mount. Tree membership is computed from one ToolHelp parent map rooted at the app's own pid (which covers the app, WebView2, every terminal/Console shell and its descendants, the Hakiri sidecar and short-lived children such as git/docker/explorer/diagnostics) plus the live pids of terminals from a new Runtime::live_pids() accessor; a process is attributed to a workspace when it or an ancestor is a live terminal pid, otherwise it lands in the separate base group. Raw CPU time (GetProcessTimes) and working-set memory (GetProcessMemoryInfo) are read only for pids in the tree, via windows-sys features on the crate already shipped (no new crate). CPU percent is summed CPU-time delta since the previous tick divided by elapsed wall time and logical processor count; the previous-tick map is bounded to current tree pids and replaced each tick. On any snapshot failure the stored reading becomes Unavailable and later ticks keep retrying, so recovery works. Disabling the preference stops the monitor thread's work (it waits on a condvar and clears its previous-tick map) and re-enabling starts with a fresh baseline and a Measuring state. The config-backed resourceReadout boolean defaults to true and is saved by a dedicated thin set_resource_readout command that only toggles the monitor after the config save succeeds, following the existing motion-switch pattern. Window: src/api/resources.ts is the only typed boundary (resourceApi.usage/setReadout and onUsage listener); a ResourceUsageProvider subscribes once and exposes the reading by context so the 2 s updates re-render only the footer readout and the breakdown pane, not App. ResourceReadout renders a muted 12 px tabular-numeral button in AppFooter immediately left of the version and is entirely omitted when the preference is off or when zen hides the footer. Clicking it toggles an always-mounted, fixed-position slide-up ResourceBreakdownPane above the footer (so the control stays visible); it shows the current workspace first (always, zero usage if none), then other workspaces present in the core's breakdown in config order labelled by workspace display names, then a visually distinct 'Tinkerdeck' base row; rows and values animate with CSS transitions/keyframes and all animation is disabled under prefers-reduced-motion. The pane shows 'Measuring…' / 'Usage unavailable' instead of rows when the reading is not Ready, closes on Escape/outside click/toggling the preference/entering zen, and returns focus to the footer button. No permission or CSP change is needed; existing config, footer, settings, dialog, CSS-module and test patterns are reused.",
+  "impact": {
+    "touches": [
+      "src-tauri/Cargo.toml (windows-sys feature flags, no new crate)",
+      "src-tauri/src/features/mod.rs (register resources module)",
+      "src-tauri/src/lib.rs (start monitor, wire event emitter, register two commands)",
+      "src-tauri/src/runtime.rs (add live_pids accessor)",
+      "src-tauri/src/model.rs (Config.resource_readout)",
+      "src-tauri/src/config.rs (ConfigStore::set_resource_readout)",
+      "src/state/model.ts (Config.resourceReadout)",
+      "src/state/useLauncher.ts (setResourceReadout action)",
+      "src/features/apps/AppFooter.tsx (resource readout slot before version)",
+      "src/features/settings/SettingsDialog.tsx (checkbox + hint in Motion panel)",
+      "src/App.tsx (provider, footer slot, pane state, settings wiring, zen/disable closing)",
+      "existing App/Settings/Footer/useLauncher tests that mock api modules or assert footer controls"
+    ],
+    "reuses": [
+      "windows-sys crate already in Cargo.toml (add only ProcessStatus and Diagnostics_ToolHelp features)",
+      "ConfigStore commit/lock/.bak/atomic-write rules and motion-switch serde setter pattern",
+      "Runtime terminal registry and live pid ownership",
+      "Existing AppFooter 26 px status strip, spacer-before-version layout and branch-button clickable/focus styling precedent",
+      "SettingsDialog check/hint markup and CSS, and useLauncher error-banner rollback pattern",
+      "src/api/browser.ts typed-module and listen/UnlistenFn pattern",
+      "usePoller-style hidden-window awareness is not needed; single push subscription replaces polling",
+      "prefersReducedMotion precedent and CSS theme variables plus ResourceBreakdownPane module animations",
+      "Existing dialog/dismiss/focus-return conventions (Escape, outside click, focus returns to trigger)"
+    ],
+    "adds": [
+      "src-tauri/src/features/resources/ (mod.rs monitor + pure tree/attribution/usage logic, sample.rs Windows process source, commands.rs thin commands)",
+      "src-tauri/tests/resources.rs and src-tauri/tests/resources_config.rs",
+      "src/api/resources.ts (+ test)",
+      "src/features/resources/ (ResourceUsageProvider, ResourceReadout + CSS, ResourceBreakdownPane + CSS, resourceFormat helpers + tests)",
+      "src/App.resources.test.tsx",
+      "Two windows-sys API feature flags in Cargo.toml (recorded in A1)"
+    ]
+  },
+  "scope": [
+    "src-tauri/Cargo.toml",
+    "src-tauri/src/features/mod.rs",
+    "src-tauri/src/features/resources/**",
+    "src-tauri/src/runtime.rs",
+    "src-tauri/src/model.rs",
+    "src-tauri/src/config.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/resources.rs",
+    "src-tauri/tests/resources_config.rs",
+    "src/api/resources.ts",
+    "src/api/resources.test.ts",
+    "src/state/model.ts",
+    "src/state/useLauncher.ts",
+    "src/state/useLauncher.test.tsx",
+    "src/features/resources/**",
+    "src/features/apps/AppFooter.tsx",
+    "src/features/apps/AppFooter.module.css",
+    "src/features/apps/AppFooter.test.tsx",
+    "src/features/settings/SettingsDialog.tsx",
+    "src/features/settings/SettingsDialog.test.tsx",
+    "src/App.tsx",
+    "src/App*.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "ResourceMonitorCore",
+      "path": "src-tauri/src/features/resources/mod.rs",
+      "requirements": ["R6", "R7", "R10", "A2"]
+    },
+    {
+      "name": "WindowsProcessSource",
+      "path": "src-tauri/src/features/resources/sample.rs",
+      "requirements": ["R6", "A1"]
+    },
+    {
+      "name": "ResourceCommands",
+      "path": "src-tauri/src/features/resources/commands.rs",
+      "requirements": ["R6", "R7"]
+    },
+    {
+      "name": "FeatureModuleRegistration",
+      "path": "src-tauri/src/features/mod.rs",
+      "requirements": ["R6", "R7"]
+    },
+    {
+      "name": "RuntimeLivePids",
+      "path": "src-tauri/src/runtime.rs",
+      "requirements": ["R6", "A2"]
+    },
+    {
+      "name": "ConfigResourceReadoutField",
+      "path": "src-tauri/src/model.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "ConfigStoreSetResourceReadout",
+      "path": "src-tauri/src/config.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "LibMonitorWiring",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R6", "R7", "R10"]
+    },
+    {
+      "name": "CargoWindowsSysFeatures",
+      "path": "src-tauri/Cargo.toml",
+      "requirements": ["R6", "A1"]
+    },
+    {
+      "name": "ResourceTypedBoundary",
+      "path": "src/api/resources.ts",
+      "requirements": ["R6", "R7", "R8", "R9", "R10"]
+    },
+    {
+      "name": "WindowConfigModel",
+      "path": "src/state/model.ts",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "LauncherResourcePreference",
+      "path": "src/state/useLauncher.ts",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "ResourceFormattingAndRows",
+      "path": "src/features/resources/resourceFormat.ts",
+      "requirements": ["R9", "R10"]
+    },
+    {
+      "name": "ResourceUsageProvider",
+      "path": "src/features/resources/ResourceUsageProvider.tsx",
+      "requirements": ["R6", "R8", "R10"]
+    },
+    {
+      "name": "FooterResourceReadout",
+      "path": "src/features/resources/ResourceReadout.tsx",
+      "requirements": ["R8", "R10"]
+    },
+    {
+      "name": "FooterResourceReadoutStyles",
+      "path": "src/features/resources/ResourceReadout.module.css",
+      "requirements": ["R8", "R10"]
+    },
+    {
+      "name": "ResourceBreakdownPane",
+      "path": "src/features/resources/ResourceBreakdownPane.tsx",
+      "requirements": ["R9", "R10"]
+    },
+    {
+      "name": "ResourceBreakdownPaneStyles",
+      "path": "src/features/resources/ResourceBreakdownPane.module.css",
+      "requirements": ["R9"]
+    },
+    {
+      "name": "AppFooterReadoutSlot",
+      "path": "src/features/apps/AppFooter.tsx",
+      "requirements": ["R8"]
+    },
+    {
+      "name": "AppFooterReadoutSlotStyles",
+      "path": "src/features/apps/AppFooter.module.css",
+      "requirements": ["R8"]
+    },
+    {
+      "name": "SettingsResourceReadoutCheckbox",
+      "path": "src/features/settings/SettingsDialog.tsx",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "AppResourceWiring",
+      "path": "src/App.tsx",
+      "requirements": ["R7", "R8", "R9", "R10"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Record the Windows process-status API decision",
+      "why": "R6 needs process CPU time and memory without adding a new dependency; the app is Windows-only and already ships windows-sys, so two API feature flags are enabled instead of adding a crate.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["none"],
+      "acceptance": [
+        "Cargo.toml enables only the windows-sys Win32_System_ProcessStatus and Win32_System_Diagnostics_ToolHelp features; no new crate is added.",
+        "The core compiles and the sampler reads process CPU time and working-set memory through GetProcessTimes, GetProcessMemoryInfo and a ToolHelp process snapshot."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Expose live terminal pids from the runtime",
+      "why": "The monitor must attribute each running terminal's process tree to its workspace, and the runtime is the only owner of the live child pids.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["api"],
+      "acceptance": [
+        "Runtime::live_pids returns the workspace id and live pid of every terminal or Console whose process is running, and an empty list when none are running.",
+        "The monitor receives those pairs on every tick and attributes the pid and all its descendants to that workspace, leaving processes with no terminal ancestor in the Tinkerdeck base group."
+      ]
+    }
+  ]
+}

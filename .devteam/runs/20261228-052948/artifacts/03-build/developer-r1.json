@@ -1,0 +1,91 @@
+{
+  "summary": "Completed this build slice: CargoWindowsSysFeatures (A1) was already in place with passing tests; added ResourceTypedBoundary (src/api/resources.ts + src/api/resources.test.ts) mirroring the resource_usage and set_resource_readout commands and the 'resource-usage' event with typed Reading/UsageState/UsageFigures/GroupUsage shapes, and added WindowConfigModel (Config.resourceReadout) in src/state/model.ts. Also carried forward the earlier attempt's core resource feature (ResourceMonitor, WindowsProcessSource, commands, Runtime::live_pids, Config resource_readout, lib wiring) with its tests. Verified with npm run lint, npx vitest run src/api/resources.test.ts, npm run build, and cargo test --test resources --test resources_config.",
+  "tests": [
+    {
+      "name": "a1_cargo_enables_only_the_two_windows_process_status_features",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "a1_windows_process_source_reads_processes_cpu_time_and_working_set",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": ["A1"]
+    },
+    {
+      "name": "a2_monitor_attributes_terminal_descendants_to_the_workspace_and_rest_to_the_base_group",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "a2_runtime_live_pids_lists_running_terminal_and_console_and_is_empty_when_stopped",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "a2_monitor_reads_terminal_pids_every_tick_and_attributes_their_descendants",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "a2_monitor_reaches_runtime_live_pids_each_tick",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": ["A2"]
+    },
+    {
+      "name": "r6_monitor_computes_cpu_from_the_previous_tick_and_replaces_the_sample",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "r6_monitor_reports_unavailable_on_failure_and_recovers_on_a_later_tick",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "r6_disabling_stops_sampling_clears_the_baseline_and_resuming_measures_afresh",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "r6_monitor_thread_samples_on_its_interval_and_parks_while_disabled",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": ["R6"]
+    },
+    {
+      "name": "r7_config_without_resource_readout_loads_with_the_readout_on",
+      "file": "src-tauri/tests/resources_config.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "r7_resource_readout_false_round_trips_and_preserves_other_fields",
+      "file": "src-tauri/tests/resources_config.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "r7_a_locked_config_refuses_the_readout_save_and_leaves_the_file_untouched",
+      "file": "src-tauri/tests/resources_config.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "r7_saving_the_preference_toggles_the_monitor_and_stops_its_work",
+      "file": "src-tauri/tests/resources_config.rs",
+      "requirements": ["R7"]
+    },
+    {
+      "name": "mirrors the core commands one for one, with camelCase arguments",
+      "file": "src/api/resources.test.ts",
+      "requirements": ["R6", "R7"]
+    },
+    {
+      "name": "R6/R8/R10: follows live samples through the resource-usage event from the core",
+      "file": "src/api/resources.test.ts",
+      "requirements": ["R6", "R8", "R10"]
+    },
+    {
+      "name": "R7: the shared Config model carries the optional resourceReadout preference",
+      "file": "src/api/resources.test.ts",
+      "requirements": ["R7"]
+    }
+  ],
+  "kickbacks": []
+}

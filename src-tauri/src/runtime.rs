@@ -666,6 +666,19 @@ impl Runtime {
         ids.dedup();
         ids
     }
+
+    /// The workspace id and live process id of every running terminal or Console, and an empty
+    /// list when none are running (A2).
+    pub fn live_pids(&self) -> Vec<(String, u32)> {
+        self.all()
+            .into_iter()
+            .filter(|t| t.state() == TermState::Running)
+            .filter_map(|t| {
+                let pid = t.live.lock().as_ref().map(|live| live.pid)?;
+                Some((t.workspace_id.clone(), pid))
+            })
+            .collect()
+    }
 }
 
 fn join_bounded(h: JoinHandle<()>, timeout: Duration) {

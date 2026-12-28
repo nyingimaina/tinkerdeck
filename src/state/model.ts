@@ -87,6 +87,8 @@ export interface Config {
   workspaceSwitchAnimation?: boolean;
   /** Tab-switch animation preference; false turns it off, absent means on (R8). */
   tabSwitchAnimation?: boolean;
+  /** Resource-readout visibility preference; false turns it off, absent means on (R7). */
+  resourceReadout?: boolean;
 }
 
 export interface ConfigStatus {

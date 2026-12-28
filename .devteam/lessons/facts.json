@@ -20,615 +20,6 @@
       ]
     },
     {
-      "text": "The design puts ExplorerState at src/features/explorer/useExplorer.ts.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/explorer/useExplorer.ts",
-          "hash": "df9cd8f039151707d856"
-        }
-      ],
-      "at": "2026-12-18T13:13:41.7221603+00:00",
-      "runs": [
-        "20261218-074538",
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "refresh() delegates to reloadShown which clears levels, reloads every expanded path and bumps reloadToken; no test exercises refresh() with an expanded folder (only Show hidden covers reloadShown fully).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/useExplorer.ts",
-          "hash": "13961f35a10f30a8f532"
-        }
-      ],
-      "at": "2026-12-18T09:26:52.9219743+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "WindowEvent::Destroyed handler for main (lib.rs:224-234) calls FolderWatcher::reconfigure(\u0026[]), but no test asserts it exists (lib_wiring_characterization.rs only pins CloseRequested and existing registrations).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "21a189c871bda44b00ba"
-        }
-      ],
-      "at": "2026-12-18T09:26:52.9616386+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "r6_r9_watch_dependency_and_adapter_are_where_the_design_puts_them only does substring checks on lib.rs, not adjacency of explorer-fs-changed to EventTarget::webview(\u0022main\u0022).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/explorer_watch.rs",
-          "hash": "c01a72065ec89b506461"
-        }
-      ],
-      "at": "2026-12-18T09:26:52.997623+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "watchPathsFor walks root listing \u002B expanded flags; hidden names filtered by name, no count cap; 250-folder test lives in watchScope.test.ts.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/watchScope.ts",
-          "hash": "768b5a0c4d37b1d22a83"
-        }
-      ],
-      "at": "2026-12-18T09:26:53.0597882+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "validate_watch_paths rejects ParentDir/CurDir but Rust Path::components on Windows treats components like \u0060.. \u0060 (trailing space/dot) as Normal, which Win32 later normalizes to \u0060..\u0060; traversal check is bypassable.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/watch.rs",
-          "hash": "e00997086951b0b41fff"
-        }
-      ],
-      "at": "2026-12-18T09:26:58.6246438+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "FolderWatcher::drop joins the single worker with no timeout; the worker can be inside blocking backend.watch/unwatch calls.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/watch.rs",
-          "hash": "e00997086951b0b41fff"
-        }
-      ],
-      "at": "2026-12-18T09:26:58.7013886+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "the workspace Files panel is hidden when \u0060isCollapsed\u0060 is true, but it still passes \u0060filesOpen\u0060 (not \u0060filesOpen \u0026\u0026 !isCollapsed\u0060) to \u0060renderExplorer\u0060, so \u0060ExplorerPanel\u0060\u0027s \u0060active\u0060 prop stays true and \u0060useExplorerWatch\u0060 never releases watchers for a folded workspace.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/SidebarWorkspaces.tsx",
-          "hash": "b361e5f97761eef92dd9"
-        }
-      ],
-      "at": "2026-12-18T09:31:57.4149185+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "\u0060pruneMissingChildren\u0060 is called after every root and child listing, including \u0060locked\u0060 listings with empty entries and \u0060truncated\u0060 listings capped at 1,000; it forgets expanded children absent from \u0060entries\u0060 without checking \u0060listing.locked\u0060/\u0060listing.truncated\u0060.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/useExplorer.ts",
-          "hash": "13961f35a10f30a8f532"
-        }
-      ],
-      "at": "2026-12-18T09:31:57.4308134+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "\u0060applyExternalChanges\u0060 filters notices against \u0060watchPathsRef\u0060 and forgets gone folders, and background \u0060loadChildren\u0060 keeps existing rows because it returns \u0060prev\u0060 when \u0060prev[path]\u0060 exists.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/useExplorer.ts",
-          "hash": "13961f35a10f30a8f532"
-        }
-      ],
-      "at": "2026-12-18T09:31:57.4532096+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "validate_watch_paths trims trailing spaces/dots per component and rejects empty/dot/dotdot results (SEC-1 fixed); lib.rs emits explorer-fs-changed to webview main only and clears watches on main Destroyed.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/watch.rs",
-          "hash": "5ee9995685959cddb13a"
-        }
-      ],
-      "at": "2026-12-18T10:05:19.7693368+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "a folded workspace group hides its kept-mounted Files panel with the hidden attribute while the active prop stays filesOpen=true, so ExplorerPanel derives shown state from closest(\u0027[hidden]\u0027) after commit to release watches and re-read on return (R2,R7,A3).",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/ExplorerPanel.tsx",
-          "hash": "dffa0874a07e8d14c435"
-        }
-      ],
-      "at": "2026-12-18T10:54:06.3413528+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "validate_watch_paths rejects empty/control/relative/over-long paths, ParentDir/CurDir components and Normal components that become empty after trimming trailing spaces/dots; dedupes by case/slash-insensitive watch_key.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/watch.rs",
-          "hash": "5ee9995685959cddb13a"
-        }
-      ],
-      "at": "2026-12-18T11:47:24.3091556+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "explorer_watch only forwards Vec\u003CString\u003E to FolderWatcher::reconfigure on a blocking thread; lib.rs emits explorer-fs-changed via emit_to(EventTarget::webview(\u0022main\u0022)).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/watch_commands.rs",
-          "hash": "07c3716f9e08f97f33ec"
-        }
-      ],
-      "at": "2026-12-18T11:47:24.3385953+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "pruneMissingChildren skips locked/truncated listings (not proof children vanished, R8); a gone notice naming the root calls forgetUnder(root) and reloads it locked (R5).",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/useExplorer.ts",
-          "hash": "df9cd8f039151707d856"
-        }
-      ],
-      "at": "2026-12-18T12:55:05.6741844+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "explorer_watch only validates/dedupes paths via validate_watch_paths and swaps desired set on worker thread; no root confinement (same as existing explorer_list), no capability change.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/watch_commands.rs",
-          "hash": "07c3716f9e08f97f33ec"
-        }
-      ],
-      "at": "2026-12-18T13:00:40.2311969+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "FolderWatcher change notices use emit_to EventTarget::webview(\u0027main\u0027) only; payload ExplorerFsChanged carries path\u002Bgone only, no file contents.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "21a189c871bda44b00ba"
-        }
-      ],
-      "at": "2026-12-18T13:00:40.2481712+00:00",
-      "runs": [
-        "20261218-074538"
-      ]
-    },
-    {
-      "text": "revision 1 already has the notify-backed FolderWatcher (150ms debounce, path\u002Bgone notices, path validation/dedupe, no count cap); revision 2 gaps are synchronous pending-timer pruning on reconfigure and ignoring raw events for folders no longer in the desired set.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/watch.rs",
-          "hash": "5ee9995685959cddb13a"
-        }
-      ],
-      "at": "2026-12-18T13:12:24.3269583+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "explorer_watch is a thin async shell calling FolderWatcher::reconfigure on spawn_blocking; no signature change needed.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/watch_commands.rs",
-          "hash": "07c3716f9e08f97f33ec"
-        }
-      ],
-      "at": "2026-12-18T13:12:24.352062+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "emits explorer-fs-changed to EventTarget::webview(\u0022main\u0022) only (lines ~185-198) and calls watcher.reconfigure(\u0026[]) on main window Destroyed (~224-234); no lib.rs change needed if reconfigure prunes pending timers.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "21a189c871bda44b00ba"
-        }
-      ],
-      "at": "2026-12-18T13:12:24.3771455+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "child loads dedupe via childReq/childInFlight/pendingChild and roots via rootReq/rootInFlight/rootPending; pending in-flight results are currently still applied before the queued re-read, and applyExternalChanges/loadChildren can still run after unmount.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/useExplorer.ts",
-          "hash": "df9cd8f039151707d856"
-        }
-      ],
-      "at": "2026-12-18T13:12:24.3968229+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "one main-window listener per panel, filters by watchSetRef, releases registry on hide/unmount; handler does not check a cancelled flag and watchSetRef is not cleared on unmount.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/useExplorerWatch.ts",
-          "hash": "312f0156751ebaf1054b"
-        }
-      ],
-      "at": "2026-12-18T13:12:24.4187386+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "shared module singleton union of visible panels; sends invoke without serializing, so two rapid set/release calls can reach the core out of order; dedupes by lastKeys and ignores send failures.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/watchRegistry.ts",
-          "hash": "01c1a1b8a0ef1b8b00a5"
-        }
-      ],
-      "at": "2026-12-18T13:12:24.4367698+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "pure watchPathsFor already returns root plus visible expanded folders, excluding hidden names, collapsed ancestors, old roots, and drive-list state; reuse unchanged.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/watchScope.ts",
-          "hash": "768b5a0c4d37b1d22a83"
-        }
-      ],
-      "at": "2026-12-18T13:12:24.4535135+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "typed ExplorerFsChanged { changes: [{ path, gone }] }, watch(paths), onFsChanged(listener) already exist; reuse unchanged.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/api/explorer.ts",
-          "hash": "17a1f7068d38fcd84e15"
-        }
-      ],
-      "at": "2026-12-18T13:12:24.468416+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "shown state derived via useShownActive (closest(\u0027[hidden]\u0027)) and passed to useExplorerWatch; no change needed for revision 2.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/ExplorerPanel.tsx",
-          "hash": "dffa0874a07e8d14c435"
-        }
-      ],
-      "at": "2026-12-18T13:12:24.4861294+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "notify = \u00229\u0022 already present; revision 2 adds no dependency and must not bump the 4.0.0 version triple.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/Cargo.toml",
-          "hash": "645f58c135c2820fc51e"
-        }
-      ],
-      "at": "2026-12-18T13:12:24.5049369+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "The design puts FolderWatcher at src-tauri/src/features/explorer/watch.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/watch.rs",
-          "hash": "5ee9995685959cddb13a"
-        }
-      ],
-      "at": "2026-12-18T13:13:41.6818218+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "The design puts ExplorerWatchCommand at src-tauri/src/features/explorer/watch_commands.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/explorer/watch_commands.rs",
-          "hash": "07c3716f9e08f97f33ec"
-        }
-      ],
-      "at": "2026-12-18T13:13:41.6949294+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "The design puts ExplorerWatchBridge at src/features/explorer/useExplorerWatch.ts.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/explorer/useExplorerWatch.ts",
-          "hash": "312f0156751ebaf1054b"
-        }
-      ],
-      "at": "2026-12-18T13:13:41.7251698+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "The design puts WatchSetRegistry at src/features/explorer/watchRegistry.ts.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/explorer/watchRegistry.ts",
-          "hash": "01c1a1b8a0ef1b8b00a5"
-        }
-      ],
-      "at": "2026-12-18T13:13:41.7426069+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "The design puts WatcherCoreTests at src-tauri/tests/explorer_watch.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/explorer_watch.rs",
-          "hash": "1251eef2aa7d60dddcdc"
-        }
-      ],
-      "at": "2026-12-18T13:13:41.7605827+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "The design puts ExplorerStateTests at src/features/explorer/useExplorer.test.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/explorer/useExplorer.test.tsx",
-          "hash": "fbfafbd5938b2969c2d8"
-        }
-      ],
-      "at": "2026-12-18T13:13:41.7794717+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "The design puts ExplorerWatchBridgeTests at src/features/explorer/useExplorerWatch.test.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/explorer/useExplorerWatch.test.tsx",
-          "hash": "105f78d74f0f15271546"
-        }
-      ],
-      "at": "2026-12-18T13:13:41.7958972+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "The design puts WatchSetRegistryTests at src/features/explorer/watchRegistry.test.ts.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/explorer/watchRegistry.test.ts",
-          "hash": "08a8ae4aff7d625266d7"
-        }
-      ],
-      "at": "2026-12-18T13:13:41.8143852+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "The design puts ExplorerPanelWatchTests at src/features/explorer/ExplorerPanel.test.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/explorer/ExplorerPanel.test.tsx",
-          "hash": "47b15107a1a0f564cc58"
-        }
-      ],
-      "at": "2026-12-18T13:13:41.8316472+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "flush() sends one watch set at a time; inFlight defers and recomputes union on settle, so superseded intermediate sets produce no request and last send always matches newest union (A1).",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/watchRegistry.ts",
-          "hash": "b6ce7f90895e79107067"
-        }
-      ],
-      "at": "2026-12-18T13:49:49.8465068+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
-      "text": "applyExternalChanges reloads only shown levels once per batch, forgets gone subtrees, and skips paths inside a folder reported gone in the same batch; pendingChild/rootPending cause superseded in-flight replies to be discarded and re-read.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/explorer/useExplorer.ts",
-          "hash": "3d938cd44c87fc2b357b"
-        }
-      ],
-      "at": "2026-12-18T13:49:49.8613501+00:00",
-      "runs": [
-        "20261218-130513"
-      ]
-    },
-    {
       "text": "listener handler ignores notices after cancelled/unmount and clears watchSetRef on cleanup.",
       "role": "developer",
       "stage": "Build",
@@ -6411,6 +5802,614 @@
       "at": "2026-12-28T05:22:37.1470316+00:00",
       "runs": [
         "20261227-153722"
+      ]
+    },
+    {
+      "text": "asserts lib.rs contains no \u0060std::thread\u0060 or \u0060Condvar\u0060 and keeps exact setup lines; keep the monitor thread inside features/resources and only wire it from lib.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/lib_wiring_characterization.rs",
+          "hash": "a9c150b6ac9ff6c3a7fa"
+        }
+      ],
+      "at": "2026-12-28T05:35:20.1691621+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "\u0060Live\u0060 (with private \u0060pid\u0060) lives in \u0060Terminal.live: Mutex\u003COption\u003CLive\u003E\u003E\u0060; add a new \u0060Runtime::live_pids\u0060 accessor here instead of editing existing methods.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/runtime.rs",
+          "hash": "bef39e0e8331698ce29d"
+        }
+      ],
+      "at": "2026-12-28T05:35:20.2077556+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "Config bools use \u0060#[serde(default = \u0022yes\u0022)]\u0060 (workspace_switch_animation / tab_switch_animation); add \u0060resource_readout\u0060 the same way and in \u0060Default for Config\u0060.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/model.rs",
+          "hash": "16ad63907d13d5245952"
+        }
+      ],
+      "at": "2026-12-28T05:35:20.2269776+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "\u0060ConfigStore::commit(next)\u0060 runs the locked check and atomic write; \u0060set_switch_animations\u0060 is the template for an additive setter.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/config.rs",
+          "hash": "6c5bdb076818cf6915ec"
+        }
+      ],
+      "at": "2026-12-28T05:35:20.2486724+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "\u0060set_switch_animations\u0060 is a thin command at lines 651-661; new resource commands should live in features/resources/commands.rs and be registered in lib.rs (after \u0060app.manage\u0060 setup).",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/commands.rs",
+          "hash": "b0cde7280780d4d26b92"
+        }
+      ],
+      "at": "2026-12-28T05:35:20.2731354+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "template for config-boolean tests: absent field defaults true, false round-trips under camelCase, other fields preserved, locked config refuses save.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/motion_config.rs",
+          "hash": "46d2c00435aaf7eb18d0"
+        }
+      ],
+      "at": "2026-12-28T05:35:20.2923394+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "\u0060\u003Cspan className={styles.spacer}/\u003E\u0060 is at line 56 immediately before the version span; the new readout slot goes between them and must be omitted (no placeholder) when off.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/AppFooter.tsx",
+          "hash": "5278eda591570e528332"
+        }
+      ],
+      "at": "2026-12-28T05:35:20.3140752+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "\u0060setSwitchAnimations\u0060 (lines 314-331) saves through api then patches config, and on rejection sets the error banner without changing config; mirror this for setResourceReadout.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/state/useLauncher.ts",
+          "hash": "21237251049d824a4c1e"
+        }
+      ],
+      "at": "2026-12-28T05:35:20.3423834+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "\u0060workingApp = view === \u0022app\u0022 ? app : null\u0060 is the current workspace; the footer lives inside \u0060\u003Cdiv className={styles.chrome} hidden={zen}\u003E\u0060 (line 2100); SettingsDialog props are wired at lines 2168-2197; settings state is \u0060settings\u0060/setSettings.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "24b6d694b94685f2507e"
+        }
+      ],
+      "at": "2026-12-28T05:35:20.3593324+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "template for a standalone typed api module: exported types, api object with \u0060invoke\u0060, and \u0060onX\u0060 listener returning \u0060UnlistenFn\u0060; feature code imports only this module.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/api/browser.ts",
+          "hash": "59fc4e43b289103dcecd"
+        }
+      ],
+      "at": "2026-12-28T05:35:20.3792715+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "The design puts FeatureModuleRegistration at src-tauri/src/features/mod.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/mod.rs",
+          "hash": "c1b8ea40fe66df7b5c32"
+        }
+      ],
+      "at": "2026-12-28T05:37:42.6591939+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "The design puts RuntimeLivePids at src-tauri/src/runtime.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/runtime.rs",
+          "hash": "bef39e0e8331698ce29d"
+        }
+      ],
+      "at": "2026-12-28T05:37:42.6767834+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "The design puts ConfigResourceReadoutField at src-tauri/src/model.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/model.rs",
+          "hash": "16ad63907d13d5245952"
+        }
+      ],
+      "at": "2026-12-28T05:37:42.6983913+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "The design puts ConfigStoreSetResourceReadout at src-tauri/src/config.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/config.rs",
+          "hash": "6c5bdb076818cf6915ec"
+        }
+      ],
+      "at": "2026-12-28T05:37:42.7195592+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "The design puts LibMonitorWiring at src-tauri/src/lib.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "23554f633c0e9ebbfbf6"
+        }
+      ],
+      "at": "2026-12-28T05:37:42.7407543+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "The design puts CargoWindowsSysFeatures at src-tauri/Cargo.toml.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/Cargo.toml",
+          "hash": "595ab26baa3908660fcb"
+        }
+      ],
+      "at": "2026-12-28T05:37:42.7616882+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "The design puts WindowConfigModel at src/state/model.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/state/model.ts",
+          "hash": "225a83556eff7d3ea554"
+        }
+      ],
+      "at": "2026-12-28T05:37:42.7921433+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "The design puts LauncherResourcePreference at src/state/useLauncher.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/state/useLauncher.ts",
+          "hash": "21237251049d824a4c1e"
+        }
+      ],
+      "at": "2026-12-28T05:37:42.8070249+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "The design puts AppFooterReadoutSlot at src/features/apps/AppFooter.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/apps/AppFooter.tsx",
+          "hash": "5278eda591570e528332"
+        }
+      ],
+      "at": "2026-12-28T05:37:42.9201517+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "The design puts AppFooterReadoutSlotStyles at src/features/apps/AppFooter.module.css.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/apps/AppFooter.module.css",
+          "hash": "486d331396370d408704"
+        }
+      ],
+      "at": "2026-12-28T05:37:42.9374279+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "The design puts SettingsResourceReadoutCheckbox at src/features/settings/SettingsDialog.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/settings/SettingsDialog.tsx",
+          "hash": "bb4938feb66eb8f44bf1"
+        }
+      ],
+      "at": "2026-12-28T05:37:42.9543087+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "The design puts AppResourceWiring at src/App.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "24b6d694b94685f2507e"
+        }
+      ],
+      "at": "2026-12-28T05:37:42.9844967+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "ResourceUsage serializes as {state:\u0022measuring\u0022|\u0022ready\u0022|\u0022unavailable\u0022, total:{cpuPercent,memoryBytes}, breakdown:[{workspaceId:string|null,cpuPercent,memoryBytes}]}; workspace groups sorted by id, base (workspaceId null) last.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/resources/mod.rs",
+          "hash": "a332f7a3b144b150e041"
+        }
+      ],
+      "at": "2026-12-28T05:52:56.1353441+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "ResourceMonitor::new(source, app_pid, terminal_pids, emitter, interval), SAMPLE_INTERVAL=2s, sample_tick(now) is public for deterministic tests; first tick after start/enable is a silent baseline (Measuring), next tick Ready.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/resources/mod.rs",
+          "hash": "a332f7a3b144b150e041"
+        }
+      ],
+      "at": "2026-12-28T05:52:56.1632734+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "commands are resource_usage() and set_resource_readout(enabled: bool); save_resource_readout saves config first and only then calls monitor.set_enabled.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/resources/commands.rs",
+          "hash": "bc83b36ea2c5751b113a"
+        }
+      ],
+      "at": "2026-12-28T05:52:56.1861282+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "WindowsProcessSource implements ProcessSource with ToolHelp snapshot, GetProcessTimes, GetProcessMemoryInfo; processors() uses std::thread::available_parallelism.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/resources/sample.rs",
+          "hash": "8d58f18d3c1589b533ff"
+        }
+      ],
+      "at": "2026-12-28T05:52:56.2159444+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "Runtime::live_pids() -\u003E Vec\u003C(String workspace_id, u32 pid)\u003E for TermState::Running terminals/Consoles with a live child.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/runtime.rs",
+          "hash": "8c2a0d28f9ba864aa13b"
+        }
+      ],
+      "at": "2026-12-28T05:52:56.2423135+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "Config.resource_readout defaults true (serde default \u0022yes\u0022); ConfigStore::set_resource_readout(bool) follows commit rules.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/model.rs",
+          "hash": "95022faf7599768bcab4"
+        }
+      ],
+      "at": "2026-12-28T05:52:56.2690587+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "monitor started in setup after app.manage(state), emits \u0022resource-usage\u0022 to tauri::EventTarget::webview(\u0022main\u0022); starts enabled per config.resource_readout.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "65ffc67a9225a664fe23"
+        }
+      ],
+      "at": "2026-12-28T05:52:56.2880108+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "ResourceMonitor owns a single thread; sample_tick first tick is a silent baseline, set_enabled clears previous map and emits Measuring when re-enabled; ResourceUsage serializes state/total/breakdown camelCase.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/resources/mod.rs",
+          "hash": "a332f7a3b144b150e041"
+        }
+      ],
+      "at": "2026-12-28T06:06:53.5043601+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "WindowsProcessSource opens each attributed pid with PROCESS_QUERY_LIMITED_INFORMATION|PROCESS_VM_READ and closes it immediately; OpenProcess failure returns Ok(None) (process skipped).",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/resources/sample.rs",
+          "hash": "8d58f18d3c1589b533ff"
+        }
+      ],
+      "at": "2026-12-28T06:06:53.5199028+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "live_pids() filters TermState::Running terminals/Consoles and reads pid from Terminal.live; verified by tests/resources.rs.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/runtime.rs",
+          "hash": "8c2a0d28f9ba864aa13b"
+        }
+      ],
+      "at": "2026-12-28T06:06:53.5336152+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "ResourceMonitor holds \u0060inner\u0060 (parking_lot::Mutex) while invoking the UsageEmitter on set_enabled/sample_tick; emitter only calls tauri emit_to(\u0022main\u0022) and never re-enters the monitor.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/resources/mod.rs",
+          "hash": "a332f7a3b144b150e041"
+        }
+      ],
+      "at": "2026-12-28T06:06:56.6069129+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "WindowsProcessSource uses ToolHelp snapshot \u002B OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|PROCESS_VM_READ) \u002B GetProcessTimes/GetProcessMemoryInfo; access failure returns Ok(None), API failure returns Err (whole reading Unavailable).",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/resources/sample.rs",
+          "hash": "8d58f18d3c1589b533ff"
+        }
+      ],
+      "at": "2026-12-28T06:06:56.6222065+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "set_resource_readout locks AppState.config then calls monitor.set_enabled; save is committed before toggling, so locked config cannot change sampling.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/resources/commands.rs",
+          "hash": "bc83b36ea2c5751b113a"
+        }
+      ],
+      "at": "2026-12-28T06:06:56.635857+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "monitor thread started in setup after app.manage(state), emits \u0022resource-usage\u0022 only to EventTarget::webview(\u0022main\u0022); capabilities default.json still restricts webviews to [\u0022main\u0022].",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "65ffc67a9225a664fe23"
+        }
+      ],
+      "at": "2026-12-28T06:06:56.6555504+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "Runtime::live_pids() filters TermState::Running and maps live.pid to workspace_id; no pid or process name leaves the backend.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/runtime.rs",
+          "hash": "8c2a0d28f9ba864aa13b"
+        }
+      ],
+      "at": "2026-12-28T06:06:56.6715824+00:00",
+      "runs": [
+        "20261228-052948"
+      ]
+    },
+    {
+      "text": "A1/A2/R6 tests; a1_cargo test (531-613) parses dependency sections and asserts full crate baseline plus 8 windows-sys features.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/resources.rs",
+          "hash": "afdd4a03597fc7be29d9"
+        }
+      ],
+      "at": "2026-12-28T06:12:45.6185368+00:00",
+      "runs": [
+        "20261228-052948"
       ]
     }
   ]

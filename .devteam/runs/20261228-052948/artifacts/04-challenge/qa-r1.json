@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "A1",
+      "severity": "blocking",
+      "file": "src-tauri/tests/resources.rs",
+      "line": 535,
+      "evidence": "a1_cargo_enables_only_the_two_windows_process_status_features checks only `!cargo.contains(\"sysinfo\")` for the 'no new crate is added' clause; any other added dependency (e.g. `procfs`, `windows`, `ntapi`) still passes the test.",
+      "description": "A1 acceptance 1 requires that no new crate is added to Cargo.toml, but the test only rules out one crate name by string match, so the requirement could be broken by adding any other crate without a test failing. Parse the dependency sections and assert the crate set is unchanged (or exactly the known baseline) instead of a single literal."
+    },
+    {
+      "cites": "A1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/resources.rs",
+      "line": 525,
+      "evidence": "a1_windows_process_source_reads_processes_cpu_time_and_working_set does `let _ = counts.cpu_time_100ns;` and only asserts working_set_bytes > 0; it never asserts the CPU time is non-zero or advances after burning CPU, so a wrong conversion (e.g. dropping user or kernel time) would still pass.",
+      "description": "Strengthen the assertion on the CPU time read through GetProcessTimes (e.g. busy-loop in a child and assert user+kernel time is > 0, or at least > 0 on a process accumulating CPU) so the value itself, not just the call succeeding, is proven."
+    }
+  ],
+  "verifications": []
+}

@@ -7,34 +7,301 @@
     "referenceFolders": [],
     "grantedFolders": []
   },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "6A318490FD90543F7F215710EA976A14259AE15380198E18EFBF0A7A65557A85",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
   "isVerification": false,
-  "stageSeconds": {},
+  "stageSeconds": {
+    "define": 0.0076184,
+    "design": 576.6031059,
+    "build": 1303.5672056,
+    "challenge": 689.1957167
+  },
   "timeCapExtensions": {},
-  "stageClockStart": {},
+  "stageClockStart": {
+    "design": 0,
+    "build": 1148.2242834,
+    "challenge": 477.953896,
+    "prove": 0
+  },
   "featureRequest": "This is revision 2 of 2 of a larger feature. Build only this revision.\r\n\r\nThe whole feature, as the person asked for it:\r\n# Rust-owned long-finish notifications with a single authority (and 5 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nTwo separate changes are ready to build. First, long-running terminal task finish notifications should be owned and triggered in the Rust backend: OSC 133/633 markers parsed by the Rust PTY reader, timing and the \u003E=60s rule handled there, names resolved from core config, delivered through the existing OS-first Notifier/InAppNotifier path, and the window\u0027s notify_console_finished trigger retired so each finish toasts once. Second, the app should show a whole-process-tree CPU/memory readout in the footer status strip, on by default and toggleable in Settings, and clicking it should open an animated slide-up pane breaking the same usage down by workspace plus a separate Tinkerdeck base row. Both matter because terminals are moving to the backend, so notifications need one backend authority, and users currently have no visibility into Tinkerdeck\u0027s real resource footprint.\r\n\r\n## What to build or fix\r\n\r\n### 1. Rust-owned long-finish notifications with a single authority (confirmed)\r\nOnce terminals run in the Rust backend, parse OSC 133/633 in the PTY reader loop (today it only pushes raw bytes to the output bus) and emit one typed finish report to the existing backend notification service. Start a monotonic Instant clock when the task reaches Running, apply the existing rule: only natural finishes notify (Exited with its real code, or exit-0 Detached when a stop command is configured), a user stop or Starting/Stopping/FailedToStart clears the start and never notifies, exactly 60s counts, under 60s says nothing, and the start is consumed so each run notifies at most once. Notify for both app-started terminals (state transitions) and interactive Consoles (OSC marks), but keep exactly one delivery path per terminal kind so a Console finish cannot notify twice once both state transitions and OSC marks are visible; the window\u0027s notify_console_finished trigger (commands.rs) is retired. Deliver through the existing TauriNotifier/InAppNotifier only: OS notifier first, in-app fallback only when the OS call errors or no OS notifier is installed, forward the state event to the window before attempting the toast, keep toast delivery off the reader thread, and log a failed toast without failing the task. The window may still keep the parsed reports it needs for the Console completion card, but it must not deliver its own toast. Keep the existing long-command threshold as one source rather than duplicating 60s between Rust and JS.\r\n\r\nEvidence:\r\n- src-tauri/src/features/notifications/mod.rs:19, 26-35, 101-103, 251-312, 348-383\r\n- src-tauri/src/lib.rs:59-69, 139-160\r\n- src-tauri/src/runtime.rs:293-305 (reader only pushes raw bytes; no OSC parsing in Rust)\r\n- src-tauri/src/features/shell_integration/mod.rs:125-135\r\n- src/features/terminals/TerminalHost.tsx:192-195, 254\r\n- src/features/terminals/useConsoleCompletion.ts:15, 27-66\r\n- src/features/terminals/shellMarks.ts:72-95\r\n- src-tauri/src/features/notifications/commands.rs:57-78 (window-supplied names/timing trigger to retire)\r\n- src-tauri/tests/notifications.rs:122-246 (existing 60s/natural-finish/stop/consume rules pinned by tests)\r\n\r\n### 2. Display names for all long-finish toasts, id only as fallback (confirmed)\r\nResolve toast labels in the core from config instead of taking them from the window: workspace name from WorkspaceDef.name and terminal name from TerminalDef.name; for Consoles use the console definition name (\u0027Console N\u0027) since they have no saved TerminalDef. Apply the existing name cleaning (trim, strip control characters, collapse whitespace, cap at 48 chars with an ellipsis) and fall back to the raw terminal/workspace id only when the cleaned display name is empty. This replaces the split where app-started task toasts used raw ids and Console toasts used window-supplied names. Keep the existing message shape and never put command output, env, or secrets in the toast.\r\n\r\nEvidence:\r\n- src-tauri/src/features/notifications/mod.rs:39-51, 161-231\r\n- src-tauri/src/model.rs:14-16, 73-75, 297-301\r\n- src-tauri/tests/notifications.rs:341-360, 399-414\r\n- src/App.tsx:1960-1961, 1979-1980\r\n- developer decision: use display names for every finish, id only as fallback\r\n\r\n### 3. Backend sampling of whole-tree CPU % and memory every 2 s (confirmed)\r\nAdd a resource monitor that samples CPU percentage and memory for the whole Tinkerdeck process tree every 2 seconds. The tree is not contained in one launcher job: walk descendants of the app\u0027s own PID so it covers Tinkerdeck itself, WebView2, terminal shells and their descendants, the Hakiri sidecar, and short-lived children (git/docker probes, explorer, diagnostics) while they run. No metrics crate or Windows process-status feature is enabled today, so add the needed dependency/API. Attribution for terminals/consoles is available from the runtime\u0027s workspace_id and live child pid; processes without a workspace id belong to a separate Tinkerdeck base group. Expose the current sample and per-group breakdown to the window.\r\n\r\nEvidence:\r\n- src-tauri/src/job.rs:97-107 (launcher job excludes app and WebView2)\r\n- src-tauri/src/runtime.rs:42-48, 59-65, 132-137, 559-580 (terminals carry workspace_id and live pid)\r\n- src/state/console.ts:15-25\r\n- src-tauri/src/features/hakiri/sidecar.rs:92-94\r\n- src-tauri/src/engine.rs:719-730, src-tauri/src/features/diagnostics/analyze.rs:400-403, src-tauri/src/commands.rs:243-245, src-tauri/src/detect.rs:288-294 (other short-lived children)\r\n- src-tauri/Cargo.toml:28-58 (no sysinfo crate; no ProcessStatus/Psapi feature enabled)\r\n- grep of src and src-tauri/src for cpu|memory|sysinfo|usage found no resource readout code\r\n\r\n### 4. Footer status-strip resource readout, right side beside version (confirmed)\r\nShow the whole-tree CPU % and memory in the persistent footer status strip (AppFooter, 26px tall) on the right side, directly left of the version text, using the existing muted 12px tabular-numeral footer style. It is on by default and is hidden with the footer in zen mode. Render it as a clickable button (following the branch button precedent) that opens the resource breakdown pane; it refreshes every 2 s.\r\n\r\nEvidence:\r\n- src/features/apps/AppFooter.tsx:23-61 (flex spacer before right-aligned version at 56-59; branch button clickable precedent at 42-54)\r\n- src/features/apps/AppFooter.module.css:1-13, 79-86\r\n- src/App.tsx:1705, 2081, 2087-2088 (footer hidden in zen mode)\r\n\r\n### 5. Settings checkbox to toggle the resource readout off (confirmed)\r\nAdd a config-backed boolean preference, default true, for the resource readout, following the existing motion-switch pattern: serde default in Config, a dedicated set command, and a checkbox with a short hint in the Settings dialog beside the motion switches. Toggling it off hides the footer readout (and its pane trigger).\r\n\r\nEvidence:\r\n- src/state/model.ts:86-89\r\n- src-tauri/src/model.rs:167-172\r\n- src-tauri/src/config.rs:226-240\r\n- src-tauri/src/commands.rs:651-661\r\n- src/features/settings/SettingsDialog.tsx:156-180\r\n- developer decision: Settings dialog checkbox, on by default\r\n\r\n### 6. Animated slide-up resource breakdown pane by workspace (confirmed)\r\nClicking the footer stats opens a beautifully styled, animated slide-up pane showing the resource breakdown for the current workspace, then the other workspaces with running terminals, then a separate \u0027Tinkerdeck\u0027 base row for processes with no workspace id (Tinkerdeck\u0027s own process, WebView2, the Hakiri sidecar). Each row shows the same pair as the footer (CPU % and memory) for that group\u0027s process tree. Workspace names come from core config display names. The slide animation must respect prefers-reduced-motion.\r\n\r\nEvidence:\r\n- developer decision: separate \u0027Tinkerdeck\u0027 base row and row order\r\n- src/features/apps/switchMotion.ts:32-35, src/features/apps/RailLabel.module.css:45 (reduced-motion precedent)\r\n- src-tauri/src/runtime.rs:559-580, src/state/console.ts:15-25 (workspace attribution)\r\n- src-tauri/src/features/notifications/mod.rs:39-51 (display-name source pattern)\r\n\r\n## Not part of this\r\n- Short task finishes under 60 s notifying\r\n- Notifications for user-initiated stops or Starting/Stopping/FailedToStart states\r\n- Toast click/action or activation (focusing the app or selecting the finished terminal)\r\n- A new trust or rate-limit gate for programs in a terminal emitting OSC 133/633, 9/99/777\r\n- Changes to the in-app fallback policy or adding a new OS notification provider\r\n- Replacing the window\u0027s parsed OSC reports used by the Console completion card (the window keeps that display data)\r\n- Filtering short-lived child processes out of the resource tree (they count as Tinkerdeck usage)\r\n- Any resource/pane work folded into the notifications item, or vice versa; they are separate issues\r\n\r\n## Not settled yet (do not treat as fact)\r\n- Assumed and not explicitly confirmed: each breakdown row shows the same CPU % and memory pair as the footer, and a workspace with no running processes is omitted except the current workspace, which always shows first.\r\n- Not explicitly settled: whether the slide-up breakdown pane hides or stays open in zen mode when the footer is hidden.\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: Notifications produced by terminals are passed to the Rust backend, and the Rust backend asks the operating system to display them in the operating system\u0027s idiomatic way; terminals and the window never call the OS notification facility directly and there is no second delivery path.\r\n  - Done when: A terminal can hand a notification to the Rust backend and the backend forwards it to the OS notification mechanism.\r\n  - Done when: The OS presents the notification using its own native notification facility rather than a window-drawn substitute.\r\n  - Done when: The terminal does not call the OS notification facility directly.\r\n- **R2**: A finish notification is raised only for a long task: the clock starts when the task reaches Running on a monotonic clock, only a natural finish notifies (Exited with a real exit code, or exit-0 Detached when a stop command is configured), and the elapsed time must be at least 60 seconds.\r\n  - Done when: A task that runs for 60 seconds or more and finishes naturally raises exactly one notification.\r\n  - Done when: A task that finishes in under 60 seconds raises no notification.\r\n  - Done when: A task stopped by the user raises no notification and clears the recorded start.\r\n  - Done when: Finishes are detected from the terminal\u0027s shell-integration marks (OSC 133/633) parsed in the Rust backend.\r\n  - Done when: Once a run has notified, the same run cannot notify again.\r\n- **R3**: A finish notification shows the title \u0027Tinkerdeck task finished\u0027 and the body \u0027\u003Ctask\u003E in \u003Cworkspace\u003E \u003Coutcome\u003E after \u003Cduration\u003E.\u0027, using display names from the core config (workspace and terminal names, or \u0027Console N\u0027 for an interactive Console) and falling back to the raw id only when the cleaned name is empty. Each name is trimmed, has control characters dropped, has whitespace collapsed, is capped at 48 characters with an ellipsis, and falls back to its id when empty. The outcome is \u0027succeeded\u0027, \u0027failed with exit code N\u0027, or \u0027finished\u0027 when the exit code is unknown.\r\n  - Done when: The title is exactly \u0027Tinkerdeck task finished\u0027.\r\n  - Done when: The body follows the \u0027\u003Ctask\u003E in \u003Cworkspace\u003E \u003Coutcome\u003E after \u003Cduration\u003E.\u0027 pattern with the correct outcome wording for success, known failure code, and unknown exit code.\r\n  - Done when: Task and workspace names are resolved from the core config as display names: the saved workspace name, the saved terminal name, and \u0027Console N\u0027 for interactive Consoles, with the raw id used only when the cleaned name is empty.\r\n  - Done when: A task or workspace name that is blank after trimming falls back to its id, and names longer than 48 characters are truncated with an ellipsis.\r\n  - Done when: The notification never contains command output, environment values or secrets.\r\n- **R4**: The window\u0027s state event is emitted before the toast is attempted; the OS notifier is tried first, and the existing in-app fallback is used only when the OS call returns an error or no OS notifier is installed; a failed toast is only logged.\r\n  - Done when: The state event goes to the window before delivery to the OS is attempted.\r\n  - Done when: The OS notifier is the default provider and is called first.\r\n  - Done when: The in-app fallback appears only after an OS error or when no OS notifier is installed.\r\n  - Done when: A failed toast is logged and does not interrupt the terminal session or its output.\r\n- **R5**: The window\u0027s notify_console_finished trigger is retired so only the Rust backend delivers finish notifications, while the completion card still receives the parsed shell-integration reports for display without triggering delivery.\r\n  - Done when: No finish notification is delivered by the window after a Console command completes.\r\n  - Done when: A single task finish produces at most one delivered notification.\r\n  - Done when: The Console completion card still displays the parsed OSC 133/633 reports.\r\n- **R6**: Tinkerdeck shows a beautiful, animated, unobtrusive realtime readout of the resources consumed by Tinkerdeck itself \u2014 CPU usage as a percentage and memory usage \u2014 counted over Tinkerdeck\u0027s whole process tree: the Tinkerdeck app process, WebView2, every terminal\u0027s shell and its descendant processes, and the Hakiri sidecar, including short-lived child processes while they run. The readout refreshes every 2 seconds.\r\n  - Done when: A live readout of the CPU percentage and memory usage Tinkerdeck is consuming is visible while the app is running.\r\n  - Done when: The readout updates every 2 seconds as Tinkerdeck\u0027s resource consumption changes.\r\n  - Done when: The readout is animated and remains unobtrusive alongside the rest of the interface.\r\n  - Done when: The readout covers Tinkerdeck\u0027s whole process tree: the app itself, WebView2, each terminal\u0027s shell and its descendants, and the Hakiri sidecar.\r\n- **R7**: The resource readout is enabled by default, and the user can toggle it off and back on with a checkbox in the Settings dialog.\r\n  - Done when: On first use the resource readout is shown without the user enabling it.\r\n  - Done when: The Settings dialog has a checkbox that turns the resource readout off, after which the readout is not shown.\r\n  - Done when: Ticking the same checkbox again turns the readout back on, after which it is shown again.\r\n- **R8**: The resource readout is placed in the app\u0027s footer status strip, on the right side beside the version.\r\n  - Done when: The readout is shown in the footer status strip.\r\n  - Done when: Within the footer, the readout sits on the right side beside the version.\r\n  - Done when: Turning the readout off removes it from the footer without leaving an empty placeholder.\r\n- **R9**: Clicking the resource stats in the footer opens a beautifully animated and styled slide-up pane that breaks the usage down for this workspace, for the other workspaces, and for a separate \u0027Tinkerdeck\u0027 base row holding usage that belongs to no workspace (the app process, WebView2 and the Hakiri sidecar).\r\n  - Done when: Clicking the footer resource stats opens a slide-up pane.\r\n  - Done when: The pane shows a resource usage breakdown for the current workspace, for each other workspace, and for a separate \u0027Tinkerdeck\u0027 base row.\r\n  - Done when: The pane shows CPU percentage and memory usage for the current workspace and for each other workspace.\r\n  - Done when: The \u0027Tinkerdeck\u0027 base row shows the usage of Tinkerdeck\u0027s own processes that belong to no workspace (the app process, WebView2 and the Hakiri sidecar) rather than assigning it to any workspace.\r\n  - Done when: Opening, closing and content changes in the pane are animated and styled.\r\n\r\nNot part of this: Terminals or the window calling the OS notification facility directly, bypassing the Rust backend; Short task finishes under 60 seconds and user-stopped tasks; Toast click actions or activating/focusing the app or terminal from a notification; A new trust or rate-limit gate for programs printing OSC marks; Changes to the in-app fallback behaviour; A new OS notification provider beyond the existing Tauri OS notifier; Displaying resource consumption of other applications or the machine as a whole; Resource metrics beyond CPU percentage and memory (for example disk or network usage); Alerts, thresholds or notifications based on resource usage\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiVGVybWluYWxzIGFyZSBtb3ZpbmcgaW50byB0aGUgUnVzdCBiYWNrZW5kLCBhbmQgdGVybWluYWwgZmluaXNoIG5vdGlmaWNhdGlvbnMgYmVjb21lIG9uZSBzdGFuZGFyZGlzZWQgcGlwZWxpbmU6IHdoZW4gYSB0ZXJtaW5hbCBjb21tYW5kIGhhcyBydW4gZm9yIGF0IGxlYXN0IDYwIHNlY29uZHMgYW5kIGZpbmlzaGVzIG5hdHVyYWxseSwgdGhlIFJ1c3QgYmFja2VuZCBkZXRlY3RzIGl0IGZyb20gdGhlIHRlcm1pbmFsXHUwMDI3cyBzaGVsbC1pbnRlZ3JhdGlvbiBtYXJrcywgZm9ybWF0cyBhIHNhZmUgdG9hc3QgdXNpbmcgZGlzcGxheSBuYW1lcyBmcm9tIHRoZSBjb3JlIGNvbmZpZyAod2l0aCB0aGUgcmF3IGlkIG9ubHkgYXMgZmFsbGJhY2spLCBhbmQgYXNrcyB0aGUgb3BlcmF0aW5nIHN5c3RlbSB0byBkaXNwbGF5IGl0IG5hdGl2ZWx5ICh3aXRoIHRoZSBleGlzdGluZyBpbi1hcHAgZmFsbGJhY2sgb25seSBpZiB0aGUgT1Mgbm90aWZpZXIgZmFpbHMgb3IgaXMgbWlzc2luZykuIFRoZSBydWxlcyBtYXRjaCB0b2RheVx1MDAyN3MgYmVoYXZpb3VyIGV4YWN0bHk6IHNob3J0IHRhc2tzIGFuZCB1c2VyIHN0b3BzIG5ldmVyIG5vdGlmeSwgZWFjaCBydW4gbm90aWZpZXMgYXQgbW9zdCBvbmNlLCBhbmQgdGhlIHdpbmRvd1x1MDAyN3Mgb3duIGZpbmlzaC1ub3RpZmljYXRpb24gdHJpZ2dlciBpcyByZXRpcmVkIHNvIG9ubHkgb25lIHBhdGggZGVsaXZlcnMuIFNlcGFyYXRlbHksIFRpbmtlcmRlY2sgZ2FpbnMgYSBiZWF1dGlmdWwsIGFuaW1hdGVkLCB1bm9idHJ1c2l2ZSByZWFsdGltZSByZWFkb3V0IG9mIHRoZSByZXNvdXJjZXMgVGlua2VyZGVjayBpdHNlbGYgaXMgY29uc3VtaW5nIFx1MjAxNCBDUFUgcGVyY2VudGFnZSBhbmQgbWVtb3J5IFx1MjAxNCBjb3VudGVkIG92ZXIgaXRzIHdob2xlIHByb2Nlc3MgdHJlZSAodGhlIGFwcCwgV2ViVmlldzIsIGV2ZXJ5IHRlcm1pbmFsXHUwMDI3cyBzaGVsbCBhbmQgZGVzY2VuZGFudHMsIGFuZCB0aGUgSGFraXJpIHNpZGVjYXIpIGFuZCByZWZyZXNoZWQgZXZlcnkgMiBzZWNvbmRzLCBwbGFjZWQgaW4gdGhlIGZvb3RlciBzdGF0dXMgc3RyaXAgb24gdGhlIHJpZ2h0IHNpZGUgYmVzaWRlIHRoZSB2ZXJzaW9uOyBpdCBpcyBvbiBieSBkZWZhdWx0LCBhbmQgdGhlIHVzZXIgY2FuIHRvZ2dsZSBpdCBvZmYgYW5kIGJhY2sgb24gd2l0aCBhIGNoZWNrYm94IGluIHRoZSBTZXR0aW5ncyBkaWFsb2cuIE9uIHRvcCBvZiB0aGF0LCBjbGlja2luZyB0aGUgZm9vdGVyIHN0YXRzIG9wZW5zIGEgYmVhdXRpZnVsbHkgYW5pbWF0ZWQsIHN0eWxlZCBzbGlkZS11cCBwYW5lIHRoYXQgYnJlYWtzIHRoZSB1c2FnZSBkb3duIGZvciB0aGlzIHdvcmtzcGFjZSwgb3RoZXIgd29ya3NwYWNlcywgYW5kIGEgc2VwYXJhdGUgXHUwMDI3VGlua2VyZGVja1x1MDAyNyBiYXNlIHJvdyBmb3IgdXNhZ2UgdGhhdCBiZWxvbmdzIHRvIG5vIHdvcmtzcGFjZS4gT3V0IG9mIHNjb3BlIGFyZSBjbGljay10by1hY3RpdmF0ZSBvbiBub3RpZmljYXRpb25zLCBuZXcgdHJ1c3Qgb3IgcmF0ZSBsaW1pdHMgb24gcHJvZ3JhbXMgcHJpbnRpbmcgT1NDIG1hcmtzLCBjaGFuZ2VzIHRvIHRoZSBpbi1hcHAgZmFsbGJhY2ssIG5ldyBPUyBwcm92aWRlcnMsIGFuZCBzaG93aW5nIHJlc291cmNlIHVzZSBvZiBvdGhlciBhcHBsaWNhdGlvbnMgb3IgdGhlIHdob2xlIG1hY2hpbmUuIiwicmVxdWlyZW1lbnRzIjpbeyJpZCI6IlIxIiwidGV4dCI6Ik5vdGlmaWNhdGlvbnMgcHJvZHVjZWQgYnkgdGVybWluYWxzIGFyZSBwYXNzZWQgdG8gdGhlIFJ1c3QgYmFja2VuZCwgYW5kIHRoZSBSdXN0IGJhY2tlbmQgYXNrcyB0aGUgb3BlcmF0aW5nIHN5c3RlbSB0byBkaXNwbGF5IHRoZW0gaW4gdGhlIG9wZXJhdGluZyBzeXN0ZW1cdTAwMjdzIGlkaW9tYXRpYyB3YXk7IHRlcm1pbmFscyBhbmQgdGhlIHdpbmRvdyBuZXZlciBjYWxsIHRoZSBPUyBub3RpZmljYXRpb24gZmFjaWxpdHkgZGlyZWN0bHkgYW5kIHRoZXJlIGlzIG5vIHNlY29uZCBkZWxpdmVyeSBwYXRoLiIsImFjY2VwdGFuY2UiOlsiQSB0ZXJtaW5hbCBjYW4gaGFuZCBhIG5vdGlmaWNhdGlvbiB0byB0aGUgUnVzdCBiYWNrZW5kIGFuZCB0aGUgYmFja2VuZCBmb3J3YXJkcyBpdCB0byB0aGUgT1Mgbm90aWZpY2F0aW9uIG1lY2hhbmlzbS4iLCJUaGUgT1MgcHJlc2VudHMgdGhlIG5vdGlmaWNhdGlvbiB1c2luZyBpdHMgb3duIG5hdGl2ZSBub3RpZmljYXRpb24gZmFjaWxpdHkgcmF0aGVyIHRoYW4gYSB3aW5kb3ctZHJhd24gc3Vic3RpdHV0ZS4iLCJUaGUgdGVybWluYWwgZG9lcyBub3QgY2FsbCB0aGUgT1Mgbm90aWZpY2F0aW9uIGZhY2lsaXR5IGRpcmVjdGx5LiJdLCJyYXRpb25hbGUiOiJUZXJtaW5hbHMgcnVuIGluIHRoZSBSdXN0IGJhY2tlbmQsIHNvIG5vdGlmaWNhdGlvbiBoYW5kbGluZyBzaG91bGQgYmUgb3duZWQgYnkgdGhlIGJhY2tlbmQgaW4gb25lIHBsYWNlLCBhbmQgdXNlcnMgc2hvdWxkIHNlZSBub3RpZmljYXRpb25zIHByZXNlbnRlZCBuYXRpdmVseSBvbiB0aGVpciBPUy4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJJZiB0aGUgT1MgcmVmdXNlcyBvciBmYWlscyB0byBzaG93IGEgbm90aWZpY2F0aW9uLCB0aGUgYmFja2VuZCBoYW5kbGVzIHRoZSBmYWlsdXJlIHdpdGhvdXQgaW50ZXJydXB0aW5nIHRoZSB0ZXJtaW5hbCBzZXNzaW9uLiIsIkEgbm90aWZpY2F0aW9uIHJhaXNlZCBieSBhIHRlcm1pbmFsIHRoYXQgaXMgbm90IGN1cnJlbnRseSB2aXNpYmxlIGluIHRoZSBhcHAgd2luZG93IHN0aWxsIGZvbGxvd3MgdGhlIHRlcm1pbmFsLXRvLVJ1c3QtYmFja2VuZC10by1PUyBwYXRoLiJdLCJwaXRmYWxscyI6WyJEZWxpdmVyeSB0byB0aGUgT1MgbXVzdCBub3QgYmxvY2sgdGhlIHRlcm1pbmFsXHUwMDI3cyBvdXRwdXQgb3IgaXRzIHNodXRkb3duLiIsIkEgc2Vjb25kIG5vdGlmaWNhdGlvbiBwYXRoIHRoYXQgbGV0cyBhIHRlcm1pbmFsIG9yIHRoZSB3aW5kb3cgYnlwYXNzIHRoZSBSdXN0IGJhY2tlbmQgd291bGQgZGVmZWF0IHRoZSBzaW5nbGUgc3RhbmRhcmRpc2VkIHBpcGVsaW5lLiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlIyIiwidGV4dCI6IkEgZmluaXNoIG5vdGlmaWNhdGlvbiBpcyByYWlzZWQgb25seSBmb3IgYSBsb25nIHRhc2s6IHRoZSBjbG9jayBzdGFydHMgd2hlbiB0aGUgdGFzayByZWFjaGVzIFJ1bm5pbmcgb24gYSBtb25vdG9uaWMgY2xvY2ssIG9ubHkgYSBuYXR1cmFsIGZpbmlzaCBub3RpZmllcyAoRXhpdGVkIHdpdGggYSByZWFsIGV4aXQgY29kZSwgb3IgZXhpdC0wIERldGFjaGVkIHdoZW4gYSBzdG9wIGNvbW1hbmQgaXMgY29uZmlndXJlZCksIGFuZCB0aGUgZWxhcHNlZCB0aW1lIG11c3QgYmUgYXQgbGVhc3QgNjAgc2Vjb25kcy4iLCJhY2NlcHRhbmNlIjpbIkEgdGFzayB0aGF0IHJ1bnMgZm9yIDYwIHNlY29uZHMgb3IgbW9yZSBhbmQgZmluaXNoZXMgbmF0dXJhbGx5IHJhaXNlcyBleGFjdGx5IG9uZSBub3RpZmljYXRpb24uIiwiQSB0YXNrIHRoYXQgZmluaXNoZXMgaW4gdW5kZXIgNjAgc2Vjb25kcyByYWlzZXMgbm8gbm90aWZpY2F0aW9uLiIsIkEgdGFzayBzdG9wcGVkIGJ5IHRoZSB1c2VyIHJhaXNlcyBubyBub3RpZmljYXRpb24gYW5kIGNsZWFycyB0aGUgcmVjb3JkZWQgc3RhcnQuIiwiRmluaXNoZXMgYXJlIGRldGVjdGVkIGZyb20gdGhlIHRlcm1pbmFsXHUwMDI3cyBzaGVsbC1pbnRlZ3JhdGlvbiBtYXJrcyAoT1NDIDEzMy82MzMpIHBhcnNlZCBpbiB0aGUgUnVzdCBiYWNrZW5kLiIsIk9uY2UgYSBydW4gaGFzIG5vdGlmaWVkLCB0aGUgc2FtZSBydW4gY2Fubm90IG5vdGlmeSBhZ2Fpbi4iXSwicmF0aW9uYWxlIjoiVGhlc2UgYXJlIHRvZGF5XHUwMDI3cyBsb25nLWZpbmlzaCBydWxlcywga2VwdCB1bmNoYW5nZWQgc28gbW92aW5nIHRlcm1pbmFscyBpbnRvIFJ1c3QgY2hhbmdlcyBub3RoaW5nIHVzZXJzIGV4cGVyaWVuY2UuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiRXhhY3RseSA2MCBzZWNvbmRzIGNvdW50cyBhcyBsb25nIGVub3VnaCBhbmQgbm90aWZpZXMuIiwiQSB0YXNrIGluIFN0YXJ0aW5nLCBTdG9wcGluZyBvciBGYWlsZWRUb1N0YXJ0IG5ldmVyIG5vdGlmaWVzLiIsIkV4aXRlZCB3aXRoIGEgcmVhbCBleGl0IGNvZGUgbm90aWZpZXMgcmVnYXJkbGVzcyBvZiB0aGUgY29kZSB2YWx1ZTsgZXhpdC0wIERldGFjaGVkIG5vdGlmaWVzIG9ubHkgd2hlbiBhIHN0b3AgY29tbWFuZCBpcyBjb25maWd1cmVkLiIsIkEgdXNlciBzdG9wIGNsZWFycyB0aGUgc3RhcnQsIHNvIGEgbGF0ZXIgbmF0dXJhbCBmaW5pc2ggaXMgbm90IHRpbWVkIGZyb20gdGhlIG9sZCBzdGFydC4iLCJBZnRlciBub3RpZnlpbmcsIHRoZSBzdGFydCBpcyBjb25zdW1lZCBzbyBhIHRhc2sgY2Fubm90IHRvYXN0IHR3aWNlIGZvciBvbmUgcnVuLiJdLCJwaXRmYWxscyI6WyJUaW1pbmcgbXVzdCB1c2UgZWxhcHNlZCBtb25vdG9uaWMgdGltZSByYXRoZXIgdGhhbiB3YWxsLWNsb2NrIGRhdGUvdGltZSwgc28gc3lzdGVtIGNsb2NrIGNoYW5nZXMgY2Fubm90IGFsdGVyIHRoZSA2MC1zZWNvbmQgdGhyZXNob2xkLiIsIkEgY29uc3VtZWQgb3IgY2xlYXJlZCBzdGFydCBtdXN0IG5vdCBiZSByZXVzZWQgYnkgYSBsYXRlciBldmVudC4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSMyIsInRleHQiOiJBIGZpbmlzaCBub3RpZmljYXRpb24gc2hvd3MgdGhlIHRpdGxlIFx1MDAyN1RpbmtlcmRlY2sgdGFzayBmaW5pc2hlZFx1MDAyNyBhbmQgdGhlIGJvZHkgXHUwMDI3XHUwMDNDdGFza1x1MDAzRSBpbiBcdTAwM0N3b3Jrc3BhY2VcdTAwM0UgXHUwMDNDb3V0Y29tZVx1MDAzRSBhZnRlciBcdTAwM0NkdXJhdGlvblx1MDAzRS5cdTAwMjcsIHVzaW5nIGRpc3BsYXkgbmFtZXMgZnJvbSB0aGUgY29yZSBjb25maWcgKHdvcmtzcGFjZSBhbmQgdGVybWluYWwgbmFtZXMsIG9yIFx1MDAyN0NvbnNvbGUgTlx1MDAyNyBmb3IgYW4gaW50ZXJhY3RpdmUgQ29uc29sZSkgYW5kIGZhbGxpbmcgYmFjayB0byB0aGUgcmF3IGlkIG9ubHkgd2hlbiB0aGUgY2xlYW5lZCBuYW1lIGlzIGVtcHR5LiBFYWNoIG5hbWUgaXMgdHJpbW1lZCwgaGFzIGNvbnRyb2wgY2hhcmFjdGVycyBkcm9wcGVkLCBoYXMgd2hpdGVzcGFjZSBjb2xsYXBzZWQsIGlzIGNhcHBlZCBhdCA0OCBjaGFyYWN0ZXJzIHdpdGggYW4gZWxsaXBzaXMsIGFuZCBmYWxscyBiYWNrIHRvIGl0cyBpZCB3aGVuIGVtcHR5LiBUaGUgb3V0Y29tZSBpcyBcdTAwMjdzdWNjZWVkZWRcdTAwMjcsIFx1MDAyN2ZhaWxlZCB3aXRoIGV4aXQgY29kZSBOXHUwMDI3LCBvciBcdTAwMjdmaW5pc2hlZFx1MDAyNyB3aGVuIHRoZSBleGl0IGNvZGUgaXMgdW5rbm93bi4iLCJhY2NlcHRhbmNlIjpbIlRoZSB0aXRsZSBpcyBleGFjdGx5IFx1MDAyN1RpbmtlcmRlY2sgdGFzayBmaW5pc2hlZFx1MDAyNy4iLCJUaGUgYm9keSBmb2xsb3dzIHRoZSBcdTAwMjdcdTAwM0N0YXNrXHUwMDNFIGluIFx1MDAzQ3dvcmtzcGFjZVx1MDAzRSBcdTAwM0NvdXRjb21lXHUwMDNFIGFmdGVyIFx1MDAzQ2R1cmF0aW9uXHUwMDNFLlx1MDAyNyBwYXR0ZXJuIHdpdGggdGhlIGNvcnJlY3Qgb3V0Y29tZSB3b3JkaW5nIGZvciBzdWNjZXNzLCBrbm93biBmYWlsdXJlIGNvZGUsIGFuZCB1bmtub3duIGV4aXQgY29kZS4iLCJUYXNrIGFuZCB3b3Jrc3BhY2UgbmFtZXMgYXJlIHJlc29sdmVkIGZyb20gdGhlIGNvcmUgY29uZmlnIGFzIGRpc3BsYXkgbmFtZXM6IHRoZSBzYXZlZCB3b3Jrc3BhY2UgbmFtZSwgdGhlIHNhdmVkIHRlcm1pbmFsIG5hbWUsIGFuZCBcdTAwMjdDb25zb2xlIE5cdTAwMjcgZm9yIGludGVyYWN0aXZlIENvbnNvbGVzLCB3aXRoIHRoZSByYXcgaWQgdXNlZCBvbmx5IHdoZW4gdGhlIGNsZWFuZWQgbmFtZSBpcyBlbXB0eS4iLCJBIHRhc2sgb3Igd29ya3NwYWNlIG5hbWUgdGhhdCBpcyBibGFuayBhZnRlciB0cmltbWluZyBmYWxscyBiYWNrIHRvIGl0cyBpZCwgYW5kIG5hbWVzIGxvbmdlciB0aGFuIDQ4IGNoYXJhY3RlcnMgYXJlIHRydW5jYXRlZCB3aXRoIGFuIGVsbGlwc2lzLiIsIlRoZSBub3RpZmljYXRpb24gbmV2ZXIgY29udGFpbnMgY29tbWFuZCBvdXRwdXQsIGVudmlyb25tZW50IHZhbHVlcyBvciBzZWNyZXRzLiJdLCJyYXRpb25hbGUiOiJOb3RpZmljYXRpb25zIG11c3QgYmUgY29uc2lzdGVudCwgcmVhZGFibGUgYW5kIHNhZmUgdG8gc2hvdyBvbiB0aGUgbG9jayBzY3JlZW4gb3Igbm90aWZpY2F0aW9uIGNlbnRlciB3aXRob3V0IGxlYWtpbmcgdGVybWluYWwgY29udGVudDsgZGlzcGxheSBuYW1lcyBsZXQgdXNlcnMgcmVjb2duaXNlIHRoZWlyIG93biB3b3Jrc3BhY2UgYW5kIHRlcm1pbmFsIG5hbWVzIGluc3RlYWQgb2YgcmF3IGlkcy4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJBIHNhdmVkIHRlcm1pbmFsIG9yIHdvcmtzcGFjZSBkaXNwbGF5IG5hbWUgaXMgc2hvd24gd2hlbiBwcmVzZW50OyBhIG5hbWUgY29uc2lzdGluZyBvbmx5IG9mIHdoaXRlc3BhY2Ugb3IgY29udHJvbCBjaGFyYWN0ZXJzIGZhbGxzIGJhY2sgdG8gdGhlIGlkLiIsIkFuIGludGVyYWN0aXZlIENvbnNvbGUgaGFzIG5vIHNhdmVkIHRlcm1pbmFsIHJlY29yZCBhbmQgaXMgbGFiZWxsZWQgXHUwMDI3Q29uc29sZSBOXHUwMDI3LiIsIk11bHRpLWxpbmUgb3IgdGFiYmVkIG5hbWVzIGhhdmUgY29udHJvbCBjaGFyYWN0ZXJzIGRyb3BwZWQgYW5kIHdoaXRlc3BhY2UgY29sbGFwc2VkIGJlZm9yZSBjYXBwaW5nLiIsIkFuIHVua25vd24gZXhpdCBjb2RlIHByb2R1Y2VzIHRoZSB3b3JkIFx1MDAyN2ZpbmlzaGVkXHUwMDI3IHdpdGggbm8gY29kZSBudW1iZXIuIiwiRHVyYXRpb24gaXMgbWVhc3VyZWQgZnJvbSB0aGUgc2FtZSBzdGFydCB1c2VkIGZvciB0aGUgNjAtc2Vjb25kIHJ1bGUuIl0sInBpdGZhbGxzIjpbIk5ldmVyIHVzZSBhIHJhdyBpZCB3aGVuIGEgY2xlYW5lZCBkaXNwbGF5IG5hbWUgaXMgYXZhaWxhYmxlLiIsIk5ldmVyIGludGVycG9sYXRlIHJhdyBjb21tYW5kIHRleHQsIG91dHB1dCwgZW52aXJvbm1lbnQgdmFyaWFibGVzIG9yIHNlY3JldHMgaW50byB0aGUgdGl0bGUgb3IgYm9keS4iLCJTYW5pdGlzYXRpb24gbXVzdCBoYXBwZW4gYmVmb3JlIHRoZSA0OC1jaGFyYWN0ZXIgY2FwIHNvIHRoZSBlbGxpcHNpcyBpcyBub3QgY3V0IG9mZi4iLCJEbyBub3QgcmVseSBvbiBkaXNwbGF5IG5hbWVzIHN1cHBsaWVkIGJ5IHRoZSB3aW5kb3c7IHJlc29sdmUgdGhlbSBmcm9tIHRoZSBjb3JlIGNvbmZpZyBzbyBhcHAtc3RhcnRlZCBhbmQgQ29uc29sZSB0b2FzdHMgdXNlIHRoZSBzYW1lIHNvdXJjZS4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNCIsInRleHQiOiJUaGUgd2luZG93XHUwMDI3cyBzdGF0ZSBldmVudCBpcyBlbWl0dGVkIGJlZm9yZSB0aGUgdG9hc3QgaXMgYXR0ZW1wdGVkOyB0aGUgT1Mgbm90aWZpZXIgaXMgdHJpZWQgZmlyc3QsIGFuZCB0aGUgZXhpc3RpbmcgaW4tYXBwIGZhbGxiYWNrIGlzIHVzZWQgb25seSB3aGVuIHRoZSBPUyBjYWxsIHJldHVybnMgYW4gZXJyb3Igb3Igbm8gT1Mgbm90aWZpZXIgaXMgaW5zdGFsbGVkOyBhIGZhaWxlZCB0b2FzdCBpcyBvbmx5IGxvZ2dlZC4iLCJhY2NlcHRhbmNlIjpbIlRoZSBzdGF0ZSBldmVudCBnb2VzIHRvIHRoZSB3aW5kb3cgYmVmb3JlIGRlbGl2ZXJ5IHRvIHRoZSBPUyBpcyBhdHRlbXB0ZWQuIiwiVGhlIE9TIG5vdGlmaWVyIGlzIHRoZSBkZWZhdWx0IHByb3ZpZGVyIGFuZCBpcyBjYWxsZWQgZmlyc3QuIiwiVGhlIGluLWFwcCBmYWxsYmFjayBhcHBlYXJzIG9ubHkgYWZ0ZXIgYW4gT1MgZXJyb3Igb3Igd2hlbiBubyBPUyBub3RpZmllciBpcyBpbnN0YWxsZWQuIiwiQSBmYWlsZWQgdG9hc3QgaXMgbG9nZ2VkIGFuZCBkb2VzIG5vdCBpbnRlcnJ1cHQgdGhlIHRlcm1pbmFsIHNlc3Npb24gb3IgaXRzIG91dHB1dC4iXSwicmF0aW9uYWxlIjoiS2VlcHMgdG9kYXlcdTAwMjdzIGRlbGl2ZXJ5IG9yZGVyIGFuZCBmYWlsdXJlIGJlaGF2aW91ciBzbyB0aGUgd2luZG93IHN0YXlzIHJlc3BvbnNpdmUgYW5kIHRoZSB0ZXJtaW5hbCBpcyBuZXZlciBhZmZlY3RlZCBieSBub3RpZmljYXRpb24gcHJvYmxlbXMuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiSWYgdGhlIE9TIG5vdGlmaWVyIGNhbGwgcmV0dXJucyBhbiBlcnJvciwgdGhlIGluLWFwcCBmYWxsYmFjayBpcyBzaG93bi4iLCJJZiBubyBPUyBub3RpZmllciBpcyBpbnN0YWxsZWQsIHRoZSBpbi1hcHAgZmFsbGJhY2sgaXMgc2hvd24uIiwiSWYgdGhlIE9TIHJlcG9ydHMgc3VjY2VzcyBidXQgdGhlIHN5c3RlbSBzdXBwcmVzc2VzIHRoZSB0b2FzdCAoZm9yIGV4YW1wbGUgdmlhIEZvY3VzIEFzc2lzdCksIGl0IGlzIHRyZWF0ZWQgYXMgc2hvd24gYW5kIG5vIGZhbGxiYWNrIGlzIHNob3duLiJdLCJwaXRmYWxscyI6WyJEZWxpdmVyeSBtdXN0IG5vdCBibG9jayB0ZXJtaW5hbCBvdXRwdXQgb3IgdGFzayBzaHV0ZG93bi4iLCJUaGUgZmFsbGJhY2sgbXVzdCBub3QgYmUgc2hvd24gd2hlbiB0aGUgT1MgY2FsbCBzdWNjZWVkZWQsIG9yIHVzZXJzIHdvdWxkIGdldCB0d28gdG9hc3RzLiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI1IiwidGV4dCI6IlRoZSB3aW5kb3dcdTAwMjdzIG5vdGlmeV9jb25zb2xlX2ZpbmlzaGVkIHRyaWdnZXIgaXMgcmV0aXJlZCBzbyBvbmx5IHRoZSBSdXN0IGJhY2tlbmQgZGVsaXZlcnMgZmluaXNoIG5vdGlmaWNhdGlvbnMsIHdoaWxlIHRoZSBjb21wbGV0aW9uIGNhcmQgc3RpbGwgcmVjZWl2ZXMgdGhlIHBhcnNlZCBzaGVsbC1pbnRlZ3JhdGlvbiByZXBvcnRzIGZvciBkaXNwbGF5IHdpdGhvdXQgdHJpZ2dlcmluZyBkZWxpdmVyeS4iLCJhY2NlcHRhbmNlIjpbIk5vIGZpbmlzaCBub3RpZmljYXRpb24gaXMgZGVsaXZlcmVkIGJ5IHRoZSB3aW5kb3cgYWZ0ZXIgYSBDb25zb2xlIGNvbW1hbmQgY29tcGxldGVzLiIsIkEgc2luZ2xlIHRhc2sgZmluaXNoIHByb2R1Y2VzIGF0IG1vc3Qgb25lIGRlbGl2ZXJlZCBub3RpZmljYXRpb24uIiwiVGhlIENvbnNvbGUgY29tcGxldGlvbiBjYXJkIHN0aWxsIGRpc3BsYXlzIHRoZSBwYXJzZWQgT1NDIDEzMy82MzMgcmVwb3J0cy4iXSwicmF0aW9uYWxlIjoiVHdvIHBhdGhzIGRlbGl2ZXJpbmcgZm9yIHRoZSBzYW1lIGZpbmlzaCB3b3VsZCBkb3VibGUtbm90aWZ5IHRoZSB1c2VyOyB0aGUgY2FyZCBzdGlsbCBuZWVkcyB0aGUgbWFya3MgcHVyZWx5IGZvciBkaXNwbGF5LiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIlRoZSB3aW5kb3cgbWF5IGtlZXAgcmVhZGluZyBtYXJrcyBvciByZWNlaXZlIHRoZW0gZnJvbSBSdXN0LCBidXQgdGhhdCBwYXRoIG11c3Qgbm90IGRlbGl2ZXIgYSBub3RpZmljYXRpb24gaXRzZWxmLiIsIkEgZmluaXNoIHRoYXQgaXMgaWdub3JlZCBieSB0aGUgUnVzdCA2MC1zZWNvbmQgcnVsZSBtdXN0IGFsc28gcHJvZHVjZSBubyB3aW5kb3ctZGVsaXZlcmVkIHRvYXN0LiJdLCJwaXRmYWxscyI6WyJSZW1vdmluZyB0aGUgd2luZG93XHUwMDI3cyBtYXJrIHBhcnNpbmcgZW50aXJlbHkgd291bGQgYnJlYWsgdGhlIENvbnNvbGUgY29tcGxldGlvbiBjYXJkLiIsIkxlYXZpbmcgdGhlIHdpbmRvdyB0cmlnZ2VyIGFjdGl2ZSBhbG9uZ3NpZGUgUnVzdCBkZWxpdmVyeSB3b3VsZCBwcm9kdWNlIGR1cGxpY2F0ZXMuIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjYiLCJ0ZXh0IjoiVGlua2VyZGVjayBzaG93cyBhIGJlYXV0aWZ1bCwgYW5pbWF0ZWQsIHVub2J0cnVzaXZlIHJlYWx0aW1lIHJlYWRvdXQgb2YgdGhlIHJlc291cmNlcyBjb25zdW1lZCBieSBUaW5rZXJkZWNrIGl0c2VsZiBcdTIwMTQgQ1BVIHVzYWdlIGFzIGEgcGVyY2VudGFnZSBhbmQgbWVtb3J5IHVzYWdlIFx1MjAxNCBjb3VudGVkIG92ZXIgVGlua2VyZGVja1x1MDAyN3Mgd2hvbGUgcHJvY2VzcyB0cmVlOiB0aGUgVGlua2VyZGVjayBhcHAgcHJvY2VzcywgV2ViVmlldzIsIGV2ZXJ5IHRlcm1pbmFsXHUwMDI3cyBzaGVsbCBhbmQgaXRzIGRlc2NlbmRhbnQgcHJvY2Vzc2VzLCBhbmQgdGhlIEhha2lyaSBzaWRlY2FyLCBpbmNsdWRpbmcgc2hvcnQtbGl2ZWQgY2hpbGQgcHJvY2Vzc2VzIHdoaWxlIHRoZXkgcnVuLiBUaGUgcmVhZG91dCByZWZyZXNoZXMgZXZlcnkgMiBzZWNvbmRzLiIsImFjY2VwdGFuY2UiOlsiQSBsaXZlIHJlYWRvdXQgb2YgdGhlIENQVSBwZXJjZW50YWdlIGFuZCBtZW1vcnkgdXNhZ2UgVGlua2VyZGVjayBpcyBjb25zdW1pbmcgaXMgdmlzaWJsZSB3aGlsZSB0aGUgYXBwIGlzIHJ1bm5pbmcuIiwiVGhlIHJlYWRvdXQgdXBkYXRlcyBldmVyeSAyIHNlY29uZHMgYXMgVGlua2VyZGVja1x1MDAyN3MgcmVzb3VyY2UgY29uc3VtcHRpb24gY2hhbmdlcy4iLCJUaGUgcmVhZG91dCBpcyBhbmltYXRlZCBhbmQgcmVtYWlucyB1bm9idHJ1c2l2ZSBhbG9uZ3NpZGUgdGhlIHJlc3Qgb2YgdGhlIGludGVyZmFjZS4iLCJUaGUgcmVhZG91dCBjb3ZlcnMgVGlua2VyZGVja1x1MDAyN3Mgd2hvbGUgcHJvY2VzcyB0cmVlOiB0aGUgYXBwIGl0c2VsZiwgV2ViVmlldzIsIGVhY2ggdGVybWluYWxcdTAwMjdzIHNoZWxsIGFuZCBpdHMgZGVzY2VuZGFudHMsIGFuZCB0aGUgSGFraXJpIHNpZGVjYXIuIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgd2FudHMgdGhlIHVzZXIgdG8gc2VlIGF0IGEgZ2xhbmNlLCB3aXRob3V0IGRpc3RyYWN0aW9uLCBob3cgbXVjaCBvZiB0aGUgbWFjaGluZSBUaW5rZXJkZWNrIGlzIHVzaW5nIHdoaWxlIGl0IHJ1bnMsIGNvdW50ZWQgb3ZlciBldmVyeXRoaW5nIFRpbmtlcmRlY2sgaXMgcmVzcG9uc2libGUgZm9yIHJ1bm5pbmcuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiV2hlbiByZXNvdXJjZSBjb25zdW1wdGlvbiBpcyBzdGVhZHksIHRoZSByZWFkb3V0IHN0YXlzIGNhbG0gYW5kIGRvZXMgbm90IGJlY29tZSBkaXN0cmFjdGluZy4iLCJSYXBpZCBjaGFuZ2VzIGluIHJlc291cmNlIGNvbnN1bXB0aW9uIGFyZSByZWZsZWN0ZWQgd2l0aGluIHRoZSBuZXh0IDItc2Vjb25kIHJlZnJlc2ggd2l0aG91dCBibG9ja2luZyB0aGUgcmVzdCBvZiB0aGUgYXBwLiIsIlRoZSByZWFkb3V0IHJlZmxlY3RzIG9ubHkgcmVzb3VyY2VzIGNvbnN1bWVkIGJ5IFRpbmtlcmRlY2tcdTAwMjdzIG93biBwcm9jZXNzIHRyZWUsIG5vdCBvdGhlciBhcHBsaWNhdGlvbnMgb3IgdGhlIG1hY2hpbmUgYXMgYSB3aG9sZS4iLCJTaG9ydC1saXZlZCBjaGlsZCBwcm9jZXNzZXMgKGZvciBleGFtcGxlIGdpdCwgZG9ja2VyIHByb2JlcywgZXhwbG9yZXIgb3IgZGlhZ25vc3RpY3MpIGNvdW50IGFzIHBhcnQgb2YgdGhlIHRyZWUgd2hpbGUgdGhleSBydW4uIiwiVGVybWluYWwgc2hlbGxzIGFuZCB0aGUgSGFraXJpIHNpZGVjYXIgYXJlIGluY2x1ZGVkIGFsb25nc2lkZSB0aGUgYXBwIGFuZCBXZWJWaWV3MiBldmVuIHRob3VnaCB0aGV5IGFyZSBub3QgY2hpbGRyZW4gb2YgdGhlIGFwcCBwcm9jZXNzIGl0c2VsZi4iXSwicGl0ZmFsbHMiOlsiVGhlIHJlYWRvdXQgbXVzdCBub3Qgb2JzY3VyZSBvciBjb21wZXRlIHdpdGggcHJpbWFyeSB0ZXJtaW5hbCBjb250ZW50LiIsIlRoZSBhbmltYXRpb24gbXVzdCBzdGF5IHN1YnRsZSByYXRoZXIgdGhhbiBkcmF3aW5nIGF0dGVudGlvbiBhd2F5IGZyb20gdGhlIHVzZXJcdTAwMjdzIHdvcmsuIiwiVGhlIHJlYWRvdXQgbXVzdCBub3QgbWlzcyB0aGUgdGVybWluYWwgc2hlbGxzIG9yIHRoZSBzaWRlY2FyIGJ5IG9ubHkgc2FtcGxpbmcgdGhlIGFwcCBwcm9jZXNzXHUwMDI3cyBkaXJlY3QgY2hpbGRyZW4uIiwiU2FtcGxpbmcgdGhlIHByb2Nlc3MgdHJlZSB0b28gb2Z0ZW4gd291bGQgYWRkIG1lYXN1cmFibGUgb3ZlcmhlYWQ7IHRoZSByZWZyZXNoIGludGVydmFsIGlzIGZpeGVkIGF0IDIgc2Vjb25kcy4iXSwicnVsZXMiOltdLCJmYWN0cyI6W3sic3ViamVjdCI6InJlc291cmNlIHJlYWRvdXQiLCJhdHRyaWJ1dGUiOiJtZXRyaWNzIiwib3AiOiJpcyIsInZhbHVlIjoiQ1BVIHBlcmNlbnRhZ2UgYW5kIG1lbW9yeSB1c2FnZSIsInVuaXQiOiIiLCJzY29wZSI6IiJ9LHsic3ViamVjdCI6InJlc291cmNlIHJlYWRvdXQiLCJhdHRyaWJ1dGUiOiJyZWZyZXNoIGludGVydmFsIiwib3AiOiJleGFjdGx5IiwidmFsdWUiOiIyIiwidW5pdCI6InNlY29uZHMiLCJzY29wZSI6IiJ9XX0seyJpZCI6IlI3IiwidGV4dCI6IlRoZSByZXNvdXJjZSByZWFkb3V0IGlzIGVuYWJsZWQgYnkgZGVmYXVsdCwgYW5kIHRoZSB1c2VyIGNhbiB0b2dnbGUgaXQgb2ZmIGFuZCBiYWNrIG9uIHdpdGggYSBjaGVja2JveCBpbiB0aGUgU2V0dGluZ3MgZGlhbG9nLiIsImFjY2VwdGFuY2UiOlsiT24gZmlyc3QgdXNlIHRoZSByZXNvdXJjZSByZWFkb3V0IGlzIHNob3duIHdpdGhvdXQgdGhlIHVzZXIgZW5hYmxpbmcgaXQuIiwiVGhlIFNldHRpbmdzIGRpYWxvZyBoYXMgYSBjaGVja2JveCB0aGF0IHR1cm5zIHRoZSByZXNvdXJjZSByZWFkb3V0IG9mZiwgYWZ0ZXIgd2hpY2ggdGhlIHJlYWRvdXQgaXMgbm90IHNob3duLiIsIlRpY2tpbmcgdGhlIHNhbWUgY2hlY2tib3ggYWdhaW4gdHVybnMgdGhlIHJlYWRvdXQgYmFjayBvbiwgYWZ0ZXIgd2hpY2ggaXQgaXMgc2hvd24gYWdhaW4uIl0sInJhdGlvbmFsZSI6IlRoZSByZWFkb3V0IHNob3VsZCBiZSBwcmVzZW50IGZvciB1c2VycyB3aG8gd2FudCBpdCB3aXRob3V0IHNldHVwLCB3aGlsZSBsZXR0aW5nIGFueW9uZSB3aG8gZmluZHMgaXQgZGlzdHJhY3RpbmcgcmVtb3ZlIGl0IGZyb20gdmlldyB0aHJvdWdoIHRoZSBhcHBcdTAwMjdzIHNldHRpbmdzLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIlR1cm5pbmcgdGhlIHJlYWRvdXQgb2ZmIG11c3QgbGVhdmUgbm8gZW1wdHkgcGxhY2Vob2xkZXIgb3IgbGVmdG92ZXIgYW5pbWF0aW9uIGluIHRoZSBpbnRlcmZhY2UuIiwiVG9nZ2xpbmcgdGhlIHJlYWRvdXQgbXVzdCBub3QgYWZmZWN0IHJ1bm5pbmcgdGVybWluYWxzIG9yIGZpbmlzaCBub3RpZmljYXRpb25zLiIsIlJlb3BlbmluZyB0aGUgU2V0dGluZ3MgZGlhbG9nIHNob3dzIHRoZSBjaGVja2JveCBpbiB0aGUgc3RhdGUgbWF0Y2hpbmcgd2hldGhlciB0aGUgcmVhZG91dCBpcyBjdXJyZW50bHkgb24gb3Igb2ZmLiJdLCJwaXRmYWxscyI6WyJUaGUgZGVmYXVsdCBtdXN0IGJlIG9uLCBub3Qgb2ZmLiIsIlR1cm5pbmcgdGhlIHJlYWRvdXQgb2ZmIG11c3Qgbm90IHN0b3Agb3IgYWx0ZXIgVGlua2VyZGVja1x1MDAyN3Mgbm9ybWFsIG9wZXJhdGlvbi4iLCJUaGUgY2hlY2tib3hcdTAwMjdzIHN0YXRlIGFuZCB0aGUgcmVhZG91dFx1MDAyN3MgdmlzaWJpbGl0eSBtdXN0IGFsd2F5cyBhZ3JlZSwgZXZlbiBhZnRlciB0b2dnbGluZyBiYWNrIGFuZCBmb3J0aC4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSOCIsInRleHQiOiJUaGUgcmVzb3VyY2UgcmVhZG91dCBpcyBwbGFjZWQgaW4gdGhlIGFwcFx1MDAyN3MgZm9vdGVyIHN0YXR1cyBzdHJpcCwgb24gdGhlIHJpZ2h0IHNpZGUgYmVzaWRlIHRoZSB2ZXJzaW9uLiIsImFjY2VwdGFuY2UiOlsiVGhlIHJlYWRvdXQgaXMgc2hvd24gaW4gdGhlIGZvb3RlciBzdGF0dXMgc3RyaXAuIiwiV2l0aGluIHRoZSBmb290ZXIsIHRoZSByZWFkb3V0IHNpdHMgb24gdGhlIHJpZ2h0IHNpZGUgYmVzaWRlIHRoZSB2ZXJzaW9uLiIsIlR1cm5pbmcgdGhlIHJlYWRvdXQgb2ZmIHJlbW92ZXMgaXQgZnJvbSB0aGUgZm9vdGVyIHdpdGhvdXQgbGVhdmluZyBhbiBlbXB0eSBwbGFjZWhvbGRlci4iXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciB3YW50cyB0aGUgbGl2ZSB1c2FnZSByZWFkb3V0IHZpc2libGUgYXQgYSBnbGFuY2Ugd2l0aG91dCBkaXN0cmFjdGluZyBmcm9tIG9yIGNvbXBldGluZyB3aXRoIHRlcm1pbmFsIGNvbnRlbnQsIGFuZCB0aGUgZm9vdGVyIHN0YXR1cyBzdHJpcCBpcyB0aGUgdW5vYnRydXNpdmUgcGxhY2Ugd2hlcmUgc3RhdHVzIGluZm9ybWF0aW9uIGFscmVhZHkgc2l0cyBiZXNpZGUgdGhlIHZlcnNpb24uIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiV2hlbiB0aGUgcmVhZG91dCBpcyB0b2dnbGVkIG9mZiwgdGhlIGZvb3RlciBzdGlsbCBzaG93cyB0aGUgdmVyc2lvbiBhbmQgbm8gZW1wdHkgZ2FwIG9yIGxlZnRvdmVyIGFuaW1hdGlvbiByZW1haW5zLiIsIlRoZSByZWFkb3V0IGFwcGVhcnMgYmVzaWRlIHRoZSB2ZXJzaW9uIHdpdGhvdXQgcHVzaGluZyB0aGUgdmVyc2lvbiBvdXQgb2YgcGxhY2Ugb3Igb3ZlcmxhcHBpbmcgaXQuIiwiV2hlbiB0aGUgZm9vdGVyIGlzIGhpZGRlbiBhcyBwYXJ0IG9mIHRoZSBhcHBcdTAwMjdzIHplbiB2aWV3LCBpdHMgY29udGVudHMgYXJlIG5vdCBzaG93biBvdmVyIHRlcm1pbmFsIGNvbnRlbnQuIl0sInBpdGZhbGxzIjpbIlRoZSByZWFkb3V0IG11c3Qgbm90IGJlIHBsYWNlZCBvdmVyIG9yIGNvbXBldGUgd2l0aCBwcmltYXJ5IHRlcm1pbmFsIGNvbnRlbnQuIiwiVGhlIHJlYWRvdXQgbXVzdCBub3QgaGlkZSBvciBkaXNwbGFjZSB0aGUgdmVyc2lvbiBsYWJlbCBiZXNpZGUgaXQuIiwiVHVybmluZyB0aGUgcmVhZG91dCBvZmYgbXVzdCBub3QgYWx0ZXIgdGhlIHJlc3Qgb2YgdGhlIGZvb3RlciBvciBydW5uaW5nIHRlcm1pbmFscy4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSOSIsInRleHQiOiJDbGlja2luZyB0aGUgcmVzb3VyY2Ugc3RhdHMgaW4gdGhlIGZvb3RlciBvcGVucyBhIGJlYXV0aWZ1bGx5IGFuaW1hdGVkIGFuZCBzdHlsZWQgc2xpZGUtdXAgcGFuZSB0aGF0IGJyZWFrcyB0aGUgdXNhZ2UgZG93biBmb3IgdGhpcyB3b3Jrc3BhY2UsIGZvciB0aGUgb3RoZXIgd29ya3NwYWNlcywgYW5kIGZvciBhIHNlcGFyYXRlIFx1MDAyN1RpbmtlcmRlY2tcdTAwMjcgYmFzZSByb3cgaG9sZGluZyB1c2FnZSB0aGF0IGJlbG9uZ3MgdG8gbm8gd29ya3NwYWNlICh0aGUgYXBwIHByb2Nlc3MsIFdlYlZpZXcyIGFuZCB0aGUgSGFraXJpIHNpZGVjYXIpLiIsImFjY2VwdGFuY2UiOlsiQ2xpY2tpbmcgdGhlIGZvb3RlciByZXNvdXJjZSBzdGF0cyBvcGVucyBhIHNsaWRlLXVwIHBhbmUuIiwiVGhlIHBhbmUgc2hvd3MgYSByZXNvdXJjZSB1c2FnZSBicmVha2Rvd24gZm9yIHRoZSBjdXJyZW50IHdvcmtzcGFjZSwgZm9yIGVhY2ggb3RoZXIgd29ya3NwYWNlLCBhbmQgZm9yIGEgc2VwYXJhdGUgXHUwMDI3VGlua2VyZGVja1x1MDAyNyBiYXNlIHJvdy4iLCJUaGUgcGFuZSBzaG93cyBDUFUgcGVyY2VudGFnZSBhbmQgbWVtb3J5IHVzYWdlIGZvciB0aGUgY3VycmVudCB3b3Jrc3BhY2UgYW5kIGZvciBlYWNoIG90aGVyIHdvcmtzcGFjZS4iLCJUaGUgXHUwMDI3VGlua2VyZGVja1x1MDAyNyBiYXNlIHJvdyBzaG93cyB0aGUgdXNhZ2Ugb2YgVGlua2VyZGVja1x1MDAyN3Mgb3duIHByb2Nlc3NlcyB0aGF0IGJlbG9uZyB0byBubyB3b3Jrc3BhY2UgKHRoZSBhcHAgcHJvY2VzcywgV2ViVmlldzIgYW5kIHRoZSBIYWtpcmkgc2lkZWNhcikgcmF0aGVyIHRoYW4gYXNzaWduaW5nIGl0IHRvIGFueSB3b3Jrc3BhY2UuIiwiT3BlbmluZywgY2xvc2luZyBhbmQgY29udGVudCBjaGFuZ2VzIGluIHRoZSBwYW5lIGFyZSBhbmltYXRlZCBhbmQgc3R5bGVkLiJdLCJyYXRpb25hbGUiOiJUaGUgbGl2ZSB0b3RhbCB0ZWxscyB0aGUgdXNlciBob3cgbXVjaCBUaW5rZXJkZWNrIGlzIHVzaW5nIG92ZXJhbGw7IHRoZSBicmVha2Rvd24gbGV0cyB0aGVtIHNlZSB3aGljaCB3b3Jrc3BhY2UgaXMgcmVzcG9uc2libGUsIGFuZCBhIHNlcGFyYXRlIGJhc2Ugcm93IGFjY291bnRzIGZvciBUaW5rZXJkZWNrXHUwMDI3cyBvd24gcHJvY2Vzc2VzIHRoYXQgaGF2ZSBubyB3b3Jrc3BhY2UsIHdpdGhvdXQgbGVhdmluZyB0aGUgYXBwLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkNsaWNraW5nIHRoZSBzdGF0cyB3aGlsZSB0aGUgcGFuZSBpcyBhbHJlYWR5IG9wZW4gZG9lcyBub3Qgb3BlbiBhIHNlY29uZCBwYW5lIG9uIHRvcCBvZiBpdC4iLCJBIHdvcmtzcGFjZSB3aXRoIG5vIHJ1bm5pbmcgdGVybWluYWxzIG9yIHByb2Nlc3NlcyBzdGlsbCBhcHBlYXJzIGluIHRoZSBicmVha2Rvd24gd2l0aCB6ZXJvIG9yIG5vIHVzYWdlIGlmIGl0IGlzIHRoZSBjdXJyZW50IHdvcmtzcGFjZTsgb3RoZXIgd29ya3NwYWNlcyB3aXRoIG5vIHJ1bm5pbmcgcHJvY2Vzc2VzIGFyZSBsZWZ0IG91dCByYXRoZXIgdGhhbiBicmVha2luZyB0aGUgcGFuZS4iLCJUaGUgcGFuZSB1cGRhdGVzIGl0cyBwZXItd29ya3NwYWNlIGFuZCBcdTAwMjdUaW5rZXJkZWNrXHUwMDI3IGJhc2Ugcm93IGZpZ3VyZXMgYXMgdGhlIGxpdmUgdG90YWxzIHJlZnJlc2ggZXZlcnkgMiBzZWNvbmRzIHdoaWxlIGl0IGlzIG9wZW4uIiwiQSB3b3Jrc3BhY2Ugd2l0aCBzZXZlcmFsIHJ1bm5pbmcgdGVybWluYWxzIGhhcyB0aGVpciB1c2FnZSBjb21iaW5lZCB1bmRlciB0aGF0IHdvcmtzcGFjZS4iLCJUaW5rZXJkZWNrXHUwMDI3cyBvd24gcHJvY2Vzc2VzICh0aGUgYXBwLCBXZWJWaWV3MiBhbmQgdGhlIEhha2lyaSBzaWRlY2FyKSBhcHBlYXIgb25seSBpbiB0aGUgc2VwYXJhdGUgXHUwMDI3VGlua2VyZGVja1x1MDAyNyBiYXNlIHJvdyBhbmQgYXJlIG5ldmVyIGFkZGVkIHRvIHRoZSBjdXJyZW50IHdvcmtzcGFjZVx1MDAyN3MgZmlndXJlcy4iXSwicGl0ZmFsbHMiOlsiVGhlIHBhbmUgbXVzdCBub3QgYmUgYSB3aW5kb3ctZHJhd24gc3Vic3RpdHV0ZSBmb3IgYSBub3RpZmljYXRpb247IGl0IGlzIG9wZW5lZCBvbmx5IGJ5IHRoZSB1c2VyIGNsaWNraW5nIHRoZSBzdGF0cy4iLCJUaGUgc2xpZGUtdXAgYW5pbWF0aW9uIG11c3Qgbm90IG9ic2N1cmUgdGhlIGZvb3RlciBzdGF0cyBjb250cm9sIG9yIGxlYXZlIHRoZSBwYW5lIHN0dWNrIG9wZW4gYWZ0ZXIgaXQgaXMgZGlzbWlzc2VkLiIsIlRpbmtlcmRlY2tcdTAwMjdzIG93biBwcm9jZXNzZXMgKHRoZSBhcHAsIFdlYlZpZXcyIGFuZCB0aGUgSGFraXJpIHNpZGVjYXIpIGRvIG5vdCBiZWxvbmcgdG8gYSB3b3Jrc3BhY2UsIHNvIHRoZSBicmVha2Rvd24gbXVzdCBub3Qgc2lsZW50bHkgYXNzaWduIHRoZW0gdG8gdGhlIGN1cnJlbnQgd29ya3NwYWNlIG9yIG9taXQgdGhlbSBmcm9tIHRoZSB0b3RhbC4iLCJUaGUgXHUwMDI3VGlua2VyZGVja1x1MDAyNyBiYXNlIHJvdyBtdXN0IHJlbWFpbiB2aXN1YWxseSBkaXN0aW5jdCBmcm9tIHdvcmtzcGFjZSByb3dzIHNvIGl0cyBmaWd1cmVzIGFyZSBub3QgbWlzdGFrZW4gZm9yIGEgd29ya3NwYWNlXHUwMDI3cyB1c2FnZS4iXSwicnVsZXMiOltdLCJmYWN0cyI6W119XSwicXVlc3Rpb25zIjpbXSwiY292ZXJhZ2UiOlt7InRvcGljIjoidXNlcnMiLCJzdGF0dXMiOiJhbnN3ZXJlZCIsIm5vdGUiOiJUaGUgbG9jYWwgZGVza3RvcCBhcHAgdXNlciByZWNlaXZlcyBmaW5pc2ggbm90aWZpY2F0aW9ucywgc2VlcyB0aGUgcmVzb3VyY2UgcmVhZG91dCwgYW5kIGNsaWNrcyBpdCB0byBvcGVuIHRoZSBwZXItd29ya3NwYWNlIGJyZWFrZG93biB3aXRoIGEgc2VwYXJhdGUgXHUwMDI3VGlua2VyZGVja1x1MDAyNyBiYXNlIHJvdzsgbm8gYWRkaXRpb25hbCByb2xlcyBvciBwZXJtaXNzaW9ucyBhcmUgaW50cm9kdWNlZC4ifSx7InRvcGljIjoiZGF0YSIsInN0YXR1cyI6ImFuc3dlcmVkIiwibm90ZSI6IlRvYXN0IG5hbWVzIGFyZSByZXNvbHZlZCBmcm9tIHRoZSBjb3JlIGNvbmZpZyBhcyBkaXNwbGF5IG5hbWVzIHdpdGggc2FuaXRpc2F0aW9uIGFuZCBmYWxsYmFjayBydWxlcyBhZ3JlZWQuIFRoZSByZXNvdXJjZSByZWFkb3V0IHNob3dzIENQVSBwZXJjZW50YWdlIGFuZCBtZW1vcnkgdXNhZ2UgZm9yIFRpbmtlcmRlY2tcdTAwMjdzIHdob2xlIHByb2Nlc3MgdHJlZSAoYXBwLCBXZWJWaWV3MiwgdGVybWluYWwgc2hlbGxzIGFuZCBkZXNjZW5kYW50cywgSGFraXJpIHNpZGVjYXIsIGluY2x1ZGluZyBzaG9ydC1saXZlZCBjaGlsZHJlbiksIHJlZnJlc2hlZCBldmVyeSAyIHNlY29uZHMuIENsaWNraW5nIHRoZSBzdGF0cyBvcGVucyBhIHBhbmUgYnJlYWtpbmcgdXNhZ2UgZG93biBmb3IgdGhlIGN1cnJlbnQgd29ya3NwYWNlLCBvdGhlciB3b3Jrc3BhY2VzLCBhbmQgYSBzZXBhcmF0ZSBcdTAwMjdUaW5rZXJkZWNrXHUwMDI3IGJhc2Ugcm93IGZvciB0aGUgYXBwLCBXZWJWaWV3MiBhbmQgdGhlIEhha2lyaSBzaWRlY2FyLiJ9LHsidG9waWMiOiJwZXJtaXNzaW9ucyIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6Ik5vdGlmaWNhdGlvbnMgYXJlIGxvY2FsIE9TIHRvYXN0cyBzaG93biB0byB0aGUgc2lnbmVkLWluIG1hY2hpbmUgdXNlciwgYW5kIHRoZSByZXNvdXJjZSByZWFkb3V0IGFuZCBicmVha2Rvd24gcGFuZSBhcmUgbG9jYWwgdG8gdGhlIGFwcDsgdGhlcmUgaXMgbm8gc2hhcmluZyBvciBwZXItcmVjb3JkIGFjY2Vzcy4ifSx7InRvcGljIjoidmFsaWRhdGlvbiIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiTm90aWZpY2F0aW9uIG5hbWUgc2FuaXRpc2F0aW9uLCBibGFuay1uYW1lIGZhbGxiYWNrIGFuZCBjb250ZW50IGV4Y2x1c2lvbnMgYXJlIGFncmVlZDsgdmFsaWRhdGlvbiBvciBmYWxsYmFjayB3aGVuIHJlc291cmNlIHJlYWRpbmdzIGFyZSB1bmF2YWlsYWJsZSBoYXMgbm90IGJlZW4gZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJzdGF0ZXMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6Ik9TIHRvYXN0IHN1Y2Nlc3MsIE9TIGVycm9yLCBtaXNzaW5nIG5vdGlmaWVyIGFuZCBPUyBzdXBwcmVzc2lvbiBzdGF0ZXMgYXJlIGFncmVlZC4gVGhlIHJlYWRvdXQgc2l0cyBpbiB0aGUgZm9vdGVyIHN0YXR1cyBzdHJpcCBvbiB0aGUgcmlnaHQgc2lkZSBiZXNpZGUgdGhlIHZlcnNpb24gYW5kIGl0cyBvZmYgc3dpdGNoIGlzIGEgY2hlY2tib3ggaW4gdGhlIFNldHRpbmdzIGRpYWxvZzsgY2xpY2tpbmcgdGhlIHN0YXRzIG9wZW5zIGEgc2xpZGUtdXAgcGFuZSB3aXRoIHRoaXMgd29ya3NwYWNlLCBvdGhlciB3b3Jrc3BhY2VzLCBhbmQgYSBzZXBhcmF0ZSBcdTAwMjdUaW5rZXJkZWNrXHUwMDI3IGJhc2Ugcm93IGZvciB1bmF0dHJpYnV0ZWQgcHJvY2Vzc2VzLiBMb2FkaW5nLCBlbXB0eSBhbmQgZXJyb3Igc3RhdGVzIGZvciB0aGUgcmVhZG91dCBhbmQgdGhlIGJyZWFrZG93biBwYW5lIGhhdmUgbm90IGJlZW4gZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJkdXBsaWNhdGVzIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJFYWNoIHJ1blx1MDAyN3Mgc3RhcnQgaXMgY29uc3VtZWQgYWZ0ZXIgbm90aWZ5aW5nIGFuZCB0aGUgd2luZG93XHUwMDI3cyBub3RpZnlfY29uc29sZV9maW5pc2hlZCBkZWxpdmVyeSB0cmlnZ2VyIGlzIHJldGlyZWQgc28gb25seSB0aGUgUnVzdCBwYXRoIGRlbGl2ZXJzOyB0aGUgcGFuZSBtdXN0IG5vdCBvcGVuIHR3aWNlIHdoZW4gdGhlIHN0YXRzIGFyZSBjbGlja2VkIHJlcGVhdGVkbHksIGJ1dCByYXBpZCB0b2dnbGluZyBvciBkdXBsaWNhdGUgcmVhZG91dHMgZm9yIHRoZSBuZXcgcmVzb3VyY2UgZGlzcGxheSBoYXZlIG5vdCBiZWVuIGRpc2N1c3NlZC4ifSx7InRvcGljIjoidm9sdW1lIiwic3RhdHVzIjoiYW5zd2VyZWQiLCJub3RlIjoiQXQgbW9zdCBvbmUgbm90aWZpY2F0aW9uIHBlciB0YXNrIHJ1bi4gVGhlIHJlc291cmNlIHJlYWRvdXQgc2hvd3MgdHdvIG1ldHJpY3MgKENQVSBwZXJjZW50YWdlIGFuZCBtZW1vcnkpIGFuZCByZWZyZXNoZXMgZXZlcnkgMiBzZWNvbmRzLiBUaGUgYnJlYWtkb3duIHBhbmUgbGlzdHMgdGhlIGN1cnJlbnQgd29ya3NwYWNlLCB0aGUgb3RoZXIgd29ya3NwYWNlcywgYW5kIG9uZSBcdTAwMjdUaW5rZXJkZWNrXHUwMDI3IGJhc2Ugcm93LiJ9LHsidG9waWMiOiJkZWxldGlvbiIsInN0YXR1cyI6Im5vdC1hcHBsaWNhYmxlIiwibm90ZSI6Ik5vdGlmaWNhdGlvbnMgYXJlIHRyYW5zaWVudCBPUyB0b2FzdHMsIGFuZCB0aGUgcmVzb3VyY2UgcmVhZG91dCBhbmQgYnJlYWtkb3duIHBhbmUgYXJlIGxpdmUgZGlzcGxheXM7IHRoZSBhcHAgaXMgYXNrZWQgdG8gc3RvcmUgbm90aGluZyB0aGF0IHdvdWxkIG5lZWQgZGVsZXRpbmcuIn0seyJ0b3BpYyI6InByaXZhY3kiLCJzdGF0dXMiOiJhbnN3ZXJlZCIsIm5vdGUiOiJUb2FzdCB0ZXh0IGlzIGJ1aWx0IGZyb20gc2FuaXRpc2VkIHRhc2sgYW5kIHdvcmtzcGFjZSBuYW1lcywgb3V0Y29tZSBhbmQgZHVyYXRpb247IGNvbW1hbmQgb3V0cHV0LCBlbnZpcm9ubWVudCB2YWx1ZXMgYW5kIHNlY3JldHMgYXJlIG5ldmVyIGluY2x1ZGVkLiBUaGUgcmVzb3VyY2UgcmVhZG91dCBhbmQgYnJlYWtkb3duIGNvbmNlcm4gb25seSBUaW5rZXJkZWNrXHUwMDI3cyBvd24gY29uc3VtcHRpb24gYW5kIG5vIHVzZXIgY29udGVudCBpcyBpbmNsdWRlZC4ifSx7InRvcGljIjoicXVhbGl0eSIsInN0YXR1cyI6ImFuc3dlcmVkIiwibm90ZSI6Ik5hdGl2ZSBPUyBwcmVzZW50YXRpb24sIG1vbm90b25pYyA2MC1zZWNvbmQgdGltaW5nLCBub24tYmxvY2tpbmcgZGVsaXZlcnkgYW5kIGEgc2luZ2xlIGRlbGl2ZXJ5IHBhdGggYXJlIGFncmVlZDsgdGhlIHJlYWRvdXQgbXVzdCBiZSBiZWF1dGlmdWwsIGFuaW1hdGVkLCB1bm9idHJ1c2l2ZSBhbmQgcmVhbHRpbWUsIHJlZnJlc2hpbmcgZXZlcnkgMiBzZWNvbmRzLCBhbmQgdGhlIGJyZWFrZG93biBwYW5lIG11c3QgYmUgYmVhdXRpZnVsbHkgYW5pbWF0ZWQgYW5kIHN0eWxlZC4gQ2xpY2stdG8tYWN0aXZhdGUgb24gbm90aWZpY2F0aW9ucywgZm9jdXMgYmVoYXZpb3VyIGFuZCBudW1lcmljIHBlcmZvcm1hbmNlIHRhcmdldHMgYXJlIG5vdCByZXF1ZXN0ZWQuIn1dLCJhc3N1bXB0aW9ucyI6WyJUaGUgUnVzdCBiYWNrZW5kIHJ1bnMgb24gdGhlIHNhbWUgbWFjaGluZSBhcyB0aGUgdXNlciwgc28gaXQgY2FuIGFzayB0aGUgbG9jYWwgb3BlcmF0aW5nIHN5c3RlbSB0byBkaXNwbGF5IG5vdGlmaWNhdGlvbnMuIiwiVGhlIHJlc291cmNlIHJlYWRvdXQgaXMgcGFydCBvZiBUaW5rZXJkZWNrXHUwMDI3cyBvd24gaW50ZXJmYWNlIGFuZCBpcyB2aXNpYmxlIHdoaWxlIHRoZSBhcHAgaXMgcnVubmluZy4iLCJUaGUgYnJlYWtkb3duIHBhbmUgaXMgcGFydCBvZiBUaW5rZXJkZWNrXHUwMDI3cyBvd24gaW50ZXJmYWNlIGFuZCBzaG93cyB0aGUgc2FtZSB0d28gbWV0cmljcyAoQ1BVIHBlcmNlbnRhZ2UgYW5kIG1lbW9yeSkgYXMgdGhlIGZvb3RlciByZWFkb3V0IGZvciBlYWNoIHJvdzogdGhlIGN1cnJlbnQgd29ya3NwYWNlLCBlYWNoIG90aGVyIHdvcmtzcGFjZSwgYW5kIHRoZSBcdTAwMjdUaW5rZXJkZWNrXHUwMDI3IGJhc2Ugcm93LiIsIlRoZSBicmVha2Rvd24gcGFuZSBsaXN0cyB0aGUgY3VycmVudCB3b3Jrc3BhY2UgZmlyc3QsIHRoZW4gdGhlIG90aGVyIHdvcmtzcGFjZXMgd2l0aCBydW5uaW5nIHRlcm1pbmFscywgdGhlbiB0aGUgc2VwYXJhdGUgXHUwMDI3VGlua2VyZGVja1x1MDAyNyBiYXNlIHJvdzsgYSB3b3Jrc3BhY2Ugd2l0aCBubyBydW5uaW5nIHByb2Nlc3NlcyBpcyBsZWZ0IG91dCBhcGFydCBmcm9tIHRoZSBjdXJyZW50IG9uZSwgd2hpY2ggaXMgYWx3YXlzIHNob3duIGZpcnN0LiJdLCJyb2xlcyI6WyJEZXNrdG9wIGFwcCB1c2VyOiBydW5zIHRlcm1pbmFscyBpbnNpZGUgdGhlIGFwcCwgcmVjZWl2ZXMgT1Mgbm90aWZpY2F0aW9ucyB3aGVuIGxvbmctcnVubmluZyB0YXNrcyBmaW5pc2gsIHNlZXMgdGhlIHRvZ2dsZWFibGUgcmVzb3VyY2UgcmVhZG91dCB3aXRoIENQVSBwZXJjZW50YWdlIGFuZCBtZW1vcnkgdXNhZ2UgcmVmcmVzaGVkIGV2ZXJ5IDIgc2Vjb25kcywgYW5kIGNhbiBjbGljayBpdCB0byBzZWUgYSBwZXItd29ya3NwYWNlIGJyZWFrZG93biB3aXRoIGEgc2VwYXJhdGUgXHUwMDI3VGlua2VyZGVja1x1MDAyNyBiYXNlIHJvdyBpbiBhIHNsaWRlLXVwIHBhbmUiXSwib3V0T2ZTY29wZSI6WyJUZXJtaW5hbHMgb3IgdGhlIHdpbmRvdyBjYWxsaW5nIHRoZSBPUyBub3RpZmljYXRpb24gZmFjaWxpdHkgZGlyZWN0bHksIGJ5cGFzc2luZyB0aGUgUnVzdCBiYWNrZW5kIiwiU2hvcnQgdGFzayBmaW5pc2hlcyB1bmRlciA2MCBzZWNvbmRzIGFuZCB1c2VyLXN0b3BwZWQgdGFza3MiLCJUb2FzdCBjbGljayBhY3Rpb25zIG9yIGFjdGl2YXRpbmcvZm9jdXNpbmcgdGhlIGFwcCBvciB0ZXJtaW5hbCBmcm9tIGEgbm90aWZpY2F0aW9uIiwiQSBuZXcgdHJ1c3Qgb3IgcmF0ZS1saW1pdCBnYXRlIGZvciBwcm9ncmFtcyBwcmludGluZyBPU0MgbWFya3MiLCJDaGFuZ2VzIHRvIHRoZSBpbi1hcHAgZmFsbGJhY2sgYmVoYXZpb3VyIiwiQSBuZXcgT1Mgbm90aWZpY2F0aW9uIHByb3ZpZGVyIGJleW9uZCB0aGUgZXhpc3RpbmcgVGF1cmkgT1Mgbm90aWZpZXIiLCJEaXNwbGF5aW5nIHJlc291cmNlIGNvbnN1bXB0aW9uIG9mIG90aGVyIGFwcGxpY2F0aW9ucyBvciB0aGUgbWFjaGluZSBhcyBhIHdob2xlIiwiUmVzb3VyY2UgbWV0cmljcyBiZXlvbmQgQ1BVIHBlcmNlbnRhZ2UgYW5kIG1lbW9yeSAoZm9yIGV4YW1wbGUgZGlzayBvciBuZXR3b3JrIHVzYWdlKSIsIkFsZXJ0cywgdGhyZXNob2xkcyBvciBub3RpZmljYXRpb25zIGJhc2VkIG9uIHJlc291cmNlIHVzYWdlIl0sIm5vbkZ1bmN0aW9uYWwiOlt7ImFyZWEiOiJ1c2FiaWxpdHkiLCJzdGF0ZW1lbnQiOiJOb3RpZmljYXRpb25zIGFyZSBkaXNwbGF5ZWQgdGhyb3VnaCB0aGUgb3BlcmF0aW5nIHN5c3RlbVx1MDAyN3MgaWRpb21hdGljIG5vdGlmaWNhdGlvbiBtZWNoYW5pc20gb24gZWFjaCBzdXBwb3J0ZWQgT1MuIiwiYWNjZXB0YW5jZSI6Ik9uIGVhY2ggc3VwcG9ydGVkIE9TLCBhIHRlcm1pbmFsIG5vdGlmaWNhdGlvbiBhcHBlYXJzIGluIHRoYXQgT1NcdTAwMjdzIHN0YW5kYXJkIG5vdGlmaWNhdGlvbiBwcmVzZW50YXRpb24uIn0seyJhcmVhIjoicmVsaWFiaWxpdHkiLCJzdGF0ZW1lbnQiOiJOb3RpZmljYXRpb24gdGltaW5nIGFuZCBkZWxpdmVyeSBuZXZlciBibG9jayBvciBpbnRlcnJ1cHQgdGVybWluYWwgb3V0cHV0IG9yIHNodXRkb3duLCBhbmQgYSBmYWlsZWQgdG9hc3QgaXMgb25seSBsb2dnZWQuIiwiYWNjZXB0YW5jZSI6IkEgZmFpbGluZyBvciBtaXNzaW5nIE9TIG5vdGlmaWVyIGxlYXZlcyB0aGUgdGVybWluYWwgc2Vzc2lvbiBydW5uaW5nIG5vcm1hbGx5IHdoaWxlIHRoZSBpbi1hcHAgZmFsbGJhY2sgaXMgc2hvd24gb3IgdGhlIGZhaWx1cmUgaXMgbG9nZ2VkLiJ9LHsiYXJlYSI6InVzYWJpbGl0eSIsInN0YXRlbWVudCI6IlRoZSByZXNvdXJjZSByZWFkb3V0IGlzIGFuaW1hdGVkLCB1bm9idHJ1c2l2ZSBhbmQgdXBkYXRlcyBpbiByZWFsIHRpbWUgZXZlcnkgMiBzZWNvbmRzLiIsImFjY2VwdGFuY2UiOiJDaGFuZ2VzIGluIFRpbmtlcmRlY2tcdTAwMjdzIENQVSBwZXJjZW50YWdlIGFuZCBtZW1vcnkgdXNhZ2UgYXJlIHJlZmxlY3RlZCBsaXZlIGluIHRoZSByZWFkb3V0IHdpdGhpbiAyIHNlY29uZHMgd2l0aG91dCBvYnNjdXJpbmcgcHJpbWFyeSBjb250ZW50IG9yIGludGVycnVwdGluZyB0aGUgdXNlclx1MDAyN3Mgd29yay4ifSx7ImFyZWEiOiJ1c2FiaWxpdHkiLCJzdGF0ZW1lbnQiOiJUaGUgcGVyLXdvcmtzcGFjZSBicmVha2Rvd24gb3BlbnMgZnJvbSB0aGUgZm9vdGVyIHN0YXRzIGFzIGEgYmVhdXRpZnVsbHkgYW5pbWF0ZWQgYW5kIHN0eWxlZCBzbGlkZS11cCBwYW5lLiIsImFjY2VwdGFuY2UiOiJDbGlja2luZyB0aGUgZm9vdGVyIHJlc291cmNlIHN0YXRzIGJyaW5ncyB1cCB0aGUgc2xpZGUtdXAgcGFuZSB3aXRoIHRoZSBjdXJyZW50IHdvcmtzcGFjZSwgb3RoZXIgd29ya3NwYWNlcywgYW5kIHRoZSBzZXBhcmF0ZSBcdTAwMjdUaW5rZXJkZWNrXHUwMDI3IGJhc2Ugcm93LCBzaG93aW5nIGVhY2ggb25lXHUwMDI3cyBDUFUgYW5kIG1lbW9yeSB1c2FnZSwgYW5pbWF0ZWQgaW50byB2aWV3LiJ9XSwicmlza3MiOlsiS2VlcGluZyB0aGUgd2luZG93XHUwMDI3cyBjb21wbGV0aW9uIGNhcmQgbWFyayBwYXJzaW5nIGFjdGl2ZSB3aXRob3V0IGNhcmUgY291bGQgYWNjaWRlbnRhbGx5IGxlYXZlIHRoZSBvbGQgZGVsaXZlcnkgdHJpZ2dlciBhbGl2ZSBhbmQgcHJvZHVjZSBkdXBsaWNhdGUgbm90aWZpY2F0aW9ucy4iLCJBbnkgcHJvZ3JhbSBydW5uaW5nIGluIGEgdGVybWluYWwgY2FuIHByaW50IE9TQyAxMzMvNjMzIG1hcmtzOyBubyBuZXcgdHJ1c3Qgb3IgcmF0ZS1saW1pdCBnYXRlIGlzIGJlaW5nIGFkZGVkLCBzbyBzdWNoIGEgcHJvZ3JhbSBjb3VsZCByYWlzZSBub3RpZmljYXRpb25zIHdpdGhpbiB0aGUgZXhpc3Rpbmcgb25jZS1wZXItcnVuLCA2MC1zZWNvbmQgcnVsZXMuIiwiQW4gT1MgdGhhdCBzdXBwcmVzc2VzIHRvYXN0cyB3aGlsZSByZXBvcnRpbmcgc3VjY2VzcyB3aWxsIHNob3cgbm90aGluZyBhbmQgdHJpZ2dlciBubyBpbi1hcHAgZmFsbGJhY2suIiwiVGhlIHJlc291cmNlIHJlYWRvdXRcdTAwMjdzIGFuaW1hdGlvbiBvciBzYW1wbGluZyBjb3VsZCBiZWNvbWUgZGlzdHJhY3Rpbmcgb3IgYWRkIG1lYXN1cmFibGUgb3ZlcmhlYWQgaWYgbm90IGtlcHQgbGlnaHR3ZWlnaHQuIiwiQ291bnRpbmcgb25seSB0aGUgYXBwIHByb2Nlc3NcdTAwMjdzIGRpcmVjdCBjaGlsZHJlbiB3b3VsZCBtaXNzIHRlcm1pbmFsIHNoZWxscyBhbmQgdGhlIEhha2lyaSBzaWRlY2FyLCB1bmRlci1yZXBvcnRpbmcgVGlua2VyZGVja1x1MDAyN3MgcmVhbCB1c2FnZS4iLCJUaGUgVGlua2VyZGVjayBhcHAsIFdlYlZpZXcyIGFuZCB0aGUgSGFraXJpIHNpZGVjYXIgaGF2ZSBubyB3b3Jrc3BhY2UgaWQsIHNvIHRoZWlyIHVzYWdlIG11c3QgYmUgc2hvd24gaW4gdGhlIHNlcGFyYXRlIFx1MDAyN1RpbmtlcmRlY2tcdTAwMjcgYmFzZSByb3cgcmF0aGVyIHRoYW4gc2lsZW50bHkgYXNzaWduZWQgdG8gb3Igb21pdHRlZCBmcm9tIHRoZSBjdXJyZW50IHdvcmtzcGFjZS4iXSwidGVuc2lvbnMiOltdLCJnbG9zc2FyeSI6WyJUZXJtaW5hbDogYSBydW5uaW5nIHNoZWxsIG9yIGNvbW1hbmQgc2Vzc2lvbiBtYW5hZ2VkIGJ5IHRoZSBhcHAuIiwiUnVzdCBiYWNrZW5kOiB0aGUgbmF0aXZlIHBhcnQgb2YgdGhlIGRlc2t0b3AgYXBwIHRoYXQgaG9zdHMgdGVybWluYWwgc2Vzc2lvbnMuIiwiT1Mgbm90aWZpY2F0aW9uOiBhIG5vdGlmaWNhdGlvbiBzaG93biBieSB0aGUgb3BlcmF0aW5nIHN5c3RlbVx1MDAyN3MgbmF0aXZlIG5vdGlmaWNhdGlvbiBmYWNpbGl0eS4iLCJPU0MgMTMzLzYzMzogc2hlbGwtaW50ZWdyYXRpb24gZXNjYXBlIHNlcXVlbmNlcyB0aGF0IG1hcmsgd2hlcmUgY29tbWFuZHMgc3RhcnQgYW5kIGZpbmlzaCBpbiB0ZXJtaW5hbCBvdXRwdXQuIiwiTmF0dXJhbCBmaW5pc2g6IGEgdGFzayBlbmRpbmcgb24gaXRzIG93biAoRXhpdGVkIHdpdGggYSByZWFsIGNvZGUsIG9yIGV4aXQtMCBEZXRhY2hlZCB3aGVuIGEgc3RvcCBjb21tYW5kIGlzIGNvbmZpZ3VyZWQpIHJhdGhlciB0aGFuIGJlaW5nIHN0b3BwZWQgYnkgdGhlIHVzZXIuIiwiRGlzcGxheSBuYW1lOiB0aGUgY29uZmlndXJlZCBodW1hbi1yZWFkYWJsZSBuYW1lIG9mIGEgd29ya3NwYWNlIG9yIHRlcm1pbmFsIGZyb20gdGhlIGNvcmUgY29uZmlnIChcdTAwMjdDb25zb2xlIE5cdTAwMjcgZm9yIGludGVyYWN0aXZlIENvbnNvbGVzKSwgd2l0aCB0aGUgcmF3IGlkIHVzZWQgb25seSB3aGVuIHRoZSBjbGVhbmVkIG5hbWUgaXMgZW1wdHkuIiwiUmVzb3VyY2UgcmVhZG91dDogdGhlIGFuaW1hdGVkLCB1bm9idHJ1c2l2ZSByZWFsdGltZSBpbi1hcHAgZGlzcGxheSBvZiBDUFUgcGVyY2VudGFnZSBhbmQgbWVtb3J5IGNvbnN1bWVkIGJ5IFRpbmtlcmRlY2sgaXRzZWxmLCByZWZyZXNoZWQgZXZlcnkgMiBzZWNvbmRzIGFuZCBwbGFjZWQgaW4gdGhlIGZvb3RlciBzdGF0dXMgc3RyaXAgb24gdGhlIHJpZ2h0IHNpZGUgYmVzaWRlIHRoZSB2ZXJzaW9uLiIsIlN0YXRzIGJyZWFrZG93biBwYW5lOiB0aGUgYW5pbWF0ZWQsIHN0eWxlZCBzbGlkZS11cCBwYW5lIG9wZW5lZCBieSBjbGlja2luZyB0aGUgZm9vdGVyIHJlc291cmNlIHN0YXRzLCBzaG93aW5nIHVzYWdlIGZvciB0aGUgY3VycmVudCB3b3Jrc3BhY2UsIHRoZSBvdGhlciB3b3Jrc3BhY2VzLCBhbmQgYSBzZXBhcmF0ZSBcdTAwMjdUaW5rZXJkZWNrXHUwMDI3IGJhc2Ugcm93LiIsIlx1MDAyN1RpbmtlcmRlY2tcdTAwMjcgYmFzZSByb3c6IHRoZSByb3cgaW4gdGhlIHN0YXRzIGJyZWFrZG93biBwYW5lIHRoYXQgaG9sZHMgdXNhZ2Ugb2YgVGlua2VyZGVja1x1MDAyN3Mgb3duIHByb2Nlc3NlcyB0aGF0IGJlbG9uZyB0byBubyB3b3Jrc3BhY2UgKHRoZSBhcHAgcHJvY2VzcywgV2ViVmlldzIgYW5kIHRoZSBIYWtpcmkgc2lkZWNhcikuIiwiU2V0dGluZ3MgZGlhbG9nOiB0aGUgYXBwXHUwMDI3cyBzZXR0aW5ncyBzY3JlZW4sIHdoaWNoIGhvbGRzIHRoZSBjaGVja2JveCB0aGF0IHR1cm5zIHRoZSByZXNvdXJjZSByZWFkb3V0IG9uIG9yIG9mZi4iLCJUaW5rZXJkZWNrIHByb2Nlc3MgdHJlZTogdGhlIFRpbmtlcmRlY2sgYXBwIHByb2Nlc3MsIFdlYlZpZXcyLCBldmVyeSB0ZXJtaW5hbFx1MDAyN3Mgc2hlbGwgYW5kIGl0cyBkZXNjZW5kYW50IHByb2Nlc3NlcywgYW5kIHRoZSBIYWtpcmkgc2lkZWNhciwgaW5jbHVkaW5nIHNob3J0LWxpdmVkIGNoaWxkIHByb2Nlc3NlcyB3aGlsZSB0aGV5IHJ1bi4iXX0=--\u003E\r\n\r\nThese parts are already built and committed on this branch (use them, do not rebuild them):\r\n- Revision 1: R1 to R5 (commit 1859597)\r\n\r\nThis revision builds exactly these requirements (R6 to R10):\r\n- R6: Core: a resource monitor samples CPU percentage and memory for Tinkerdeck\u0027s whole process tree every 2 seconds. The tree covers the Tinkerdeck app process, WebView2, every terminal\u0027s shell and its descendant processes, the Hakiri sidecar, and short-lived child processes (such as git/docker probes, Explorer and diagnostics) while they run. Terminals and Consoles are attributed to their workspace using the runtime\u0027s workspace id and live child pid; processes with no workspace id belong to a separate Tinkerdeck base group. The sample replaces the previous one each tick and the current sample plus per-group breakdown are exposed to the window. Adding the sampling dependency or Windows process-status API this needs is a recorded core dependency decision.\r\n- R7: Core and Window: the resource readout preference is a config-backed boolean, on by default, following the existing motion-switch pattern (serde default true in Config, a dedicated set command, and a checkbox with a short hint in the Settings dialog beside the motion switches). Toggling it off hides the footer readout and its pane trigger (and closes an open breakdown pane); toggling it back on shows them again. The choice is saved in core config and survives a restart.\r\n- R8: Window: when enabled, the resource readout appears in the app\u0027s persistent footer status strip (AppFooter) on the right side, directly left of the version text, using the existing muted 12px tabular-numeral footer style. It is a clickable button (following the branch button precedent) that opens the resource breakdown pane and refreshes every 2 seconds. It is hidden with the footer in zen mode.\r\n- R9: Window: clicking the footer resource stats opens a beautifully styled, animated slide-up pane showing the resource breakdown for the current workspace first (always shown, even with no running processes), then the other workspaces that have running terminals or processes, then a separate \u0027Tinkerdeck\u0027 base row for processes with no workspace id (the app process, WebView2 and the Hakiri sidecar). Each row shows the same pair as the footer (CPU percentage and memory) for that group\u0027s process tree, and workspace labels use core config display names. The pane updates while open as the live sample refreshes every 2 seconds. Animations respect prefers-reduced-motion.\r\n- R10: Window: before the first resource reading exists, the footer readout shows the short muted text \u0027Measuring\u2026\u0027; if reading CPU and memory fails, the footer readout shows \u0027Usage unavailable\u0027. Clicking the stats while no reading is available opens the breakdown pane showing the same state message instead of blank rows or stale numbers.",
   "packId": "tauri-desktop-app",
   "status": "running",
-  "currentStage": "define",
+  "currentStage": "prove",
   "stages": {
-    "define": "pending",
-    "design": "pending",
-    "build": "pending",
-    "challenge": "pending",
-    "prove": "pending"
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "running"
   },
   "defineRound": 1,
   "designRound": 1,
-  "buildRound": 1,
-  "slicesDone": 0,
-  "sliceReports": [],
-  "revisionsUsed": 0,
+  "buildRound": 2,
+  "sliceHash": "D5BD6F7418239330",
+  "slicesDone": 2,
+  "sliceReports": [
+    {
+      "summary": "Built the backend slice of the resource monitor: enabled the two windows-sys feature flags (Win32_System_ProcessStatus and Win32_System_Diagnostics_ToolHelp) with no new crate; added src-tauri/src/features/resources (ResourceMonitor with one process-lifetime 2 s thread, pure tree attribution and CPU/memory calculation, Measuring/Ready/Unavailable states, condvar-based disable/enable with fresh baseline, WindowsProcessSource using ToolHelp \u002B GetProcessTimes \u002B GetProcessMemoryInfo, and thin resource_usage/set_resource_readout commands); added Runtime::live_pids(); added config-backed Config.resource_readout (default true) with ConfigStore::set_resource_readout; wired the monitor, its resource-usage event to the main webview, and both commands in lib.rs. Tests start, attribution, CPU/memory math, failure/recovery, disable/resume, thread lifecycle, real Windows process sampling, runtime live pids and the config preference.",
+      "tests": [
+        {
+          "name": "a2_monitor_attributes_terminal_descendants_to_the_workspace_and_rest_to_the_base_group",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "A2",
+            "R6"
+          ]
+        },
+        {
+          "name": "a2_runtime_live_pids_lists_running_terminal_and_console_and_is_empty_when_stopped",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "A2"
+          ]
+        },
+        {
+          "name": "a2_monitor_reads_terminal_pids_every_tick_and_attributes_their_descendants",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "A2",
+            "R6"
+          ]
+        },
+        {
+          "name": "a2_monitor_reaches_runtime_live_pids_each_tick",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "A2",
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_monitor_computes_cpu_from_the_previous_tick_and_replaces_the_sample",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_monitor_reports_unavailable_on_failure_and_recovers_on_a_later_tick",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "R6",
+            "R10"
+          ]
+        },
+        {
+          "name": "r6_disabling_stops_sampling_clears_the_baseline_and_resuming_measures_afresh",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "name": "r6_monitor_thread_samples_on_its_interval_and_parks_while_disabled",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "a1_windows_process_source_reads_processes_cpu_time_and_working_set",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "A1"
+          ]
+        },
+        {
+          "name": "a1_cargo_enables_only_the_two_windows_process_status_features",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "A1"
+          ]
+        },
+        {
+          "name": "r7_config_without_resource_readout_loads_with_the_readout_on",
+          "file": "src-tauri/tests/resources_config.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_resource_readout_false_round_trips_and_preserves_other_fields",
+          "file": "src-tauri/tests/resources_config.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_locked_config_refuses_the_readout_save_and_leaves_the_file_untouched",
+          "file": "src-tauri/tests/resources_config.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_saving_the_preference_toggles_the_monitor_and_stops_its_work",
+          "file": "src-tauri/tests/resources_config.rs",
+          "requirements": [
+            "R7"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Completed this build slice: CargoWindowsSysFeatures (A1) was already in place with passing tests; added ResourceTypedBoundary (src/api/resources.ts \u002B src/api/resources.test.ts) mirroring the resource_usage and set_resource_readout commands and the \u0027resource-usage\u0027 event with typed Reading/UsageState/UsageFigures/GroupUsage shapes, and added WindowConfigModel (Config.resourceReadout) in src/state/model.ts. Also carried forward the earlier attempt\u0027s core resource feature (ResourceMonitor, WindowsProcessSource, commands, Runtime::live_pids, Config resource_readout, lib wiring) with its tests. Verified with npm run lint, npx vitest run src/api/resources.test.ts, npm run build, and cargo test --test resources --test resources_config.",
+      "tests": [
+        {
+          "name": "a1_cargo_enables_only_the_two_windows_process_status_features",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "A1"
+          ]
+        },
+        {
+          "name": "a1_windows_process_source_reads_processes_cpu_time_and_working_set",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "A1"
+          ]
+        },
+        {
+          "name": "a2_monitor_attributes_terminal_descendants_to_the_workspace_and_rest_to_the_base_group",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "A2"
+          ]
+        },
+        {
+          "name": "a2_runtime_live_pids_lists_running_terminal_and_console_and_is_empty_when_stopped",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "A2"
+          ]
+        },
+        {
+          "name": "a2_monitor_reads_terminal_pids_every_tick_and_attributes_their_descendants",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "A2"
+          ]
+        },
+        {
+          "name": "a2_monitor_reaches_runtime_live_pids_each_tick",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "A2"
+          ]
+        },
+        {
+          "name": "r6_monitor_computes_cpu_from_the_previous_tick_and_replaces_the_sample",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_monitor_reports_unavailable_on_failure_and_recovers_on_a_later_tick",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_disabling_stops_sampling_clears_the_baseline_and_resuming_measures_afresh",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r6_monitor_thread_samples_on_its_interval_and_parks_while_disabled",
+          "file": "src-tauri/tests/resources.rs",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "r7_config_without_resource_readout_loads_with_the_readout_on",
+          "file": "src-tauri/tests/resources_config.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_resource_readout_false_round_trips_and_preserves_other_fields",
+          "file": "src-tauri/tests/resources_config.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_locked_config_refuses_the_readout_save_and_leaves_the_file_untouched",
+          "file": "src-tauri/tests/resources_config.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_saving_the_preference_toggles_the_monitor_and_stops_its_work",
+          "file": "src-tauri/tests/resources_config.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "mirrors the core commands one for one, with camelCase arguments",
+          "file": "src/api/resources.test.ts",
+          "requirements": [
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "name": "R6/R8/R10: follows live samples through the resource-usage event from the core",
+          "file": "src/api/resources.test.ts",
+          "requirements": [
+            "R6",
+            "R8",
+            "R10"
+          ]
+        },
+        {
+          "name": "R7: the shared Config model carries the optional resourceReadout preference",
+          "file": "src/api/resources.test.ts",
+          "requirements": [
+            "R7"
+          ]
+        }
+      ],
+      "kickbacks": []
+    }
+  ],
+  "revisionsUsed": 1,
   "requirementKickbacks": 0,
   "planReviewRounds": 0,
   "planConflictHashes": [],
   "sizeApproved": false,
   "lastPlanConflicts": [],
-  "planRounds": [],
-  "planCheck": "notChecked",
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2026-12-28T05:37:49.0535833+00:00",
+      "outcome": "consistent",
+      "conflicts": [],
+      "resolution": ""
+    }
+  ],
+  "planCheck": "consistent",
   "planWaivedRules": [],
   "setAsideRequirements": [],
   "reusedChecks": {},
@@ -44,16 +311,52 @@
   "specialistsDone": [],
   "specialistCallbacks": 0,
   "specialistHashes": {},
-  "ran": [],
-  "accepted": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r902.json",
+    "design/architect": "artifacts/02-design/architect-r902.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r1.json",
+    "design/arbiter": "artifacts/02-design/arbiter-r1.json",
+    "build/developer": "artifacts/03-build/developer-r2.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r2.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r1.json",
+    "challenge/security": "artifacts/04-challenge/security-r2.json"
+  },
   "extraRounds": 0,
-  "queueIds": [],
+  "queueIds": [
+    "QA-1"
+  ],
+  "focusFindingId": "QA-1",
   "itemShift": 0,
-  "passStamps": {},
+  "passStamps": {
+    "src-tauri/Cargo.toml": "2272:639340335082837176",
+    "src-tauri/src/config.rs": "34193:639340335312335291",
+    "src-tauri/src/features/mod.rs": "381:639340335087291852",
+    "src-tauri/src/features/resources/commands.rs": "1346:639340335987932361",
+    "src-tauri/src/features/resources/mod.rs": "13079:639340337740437004",
+    "src-tauri/src/features/resources/sample.rs": "3965:639340337740457110",
+    "src-tauri/src/lib.rs": "22379:639340336061577043",
+    "src-tauri/src/model.rs": "24921:639340335306252388",
+    "src-tauri/src/runtime.rs": "41657:639340335374188294",
+    "src-tauri/tests/resources.rs": "20843:639340349218916079",
+    "src-tauri/tests/resources_config.rs": "6213:639340337745168764",
+    "src/api/resources.test.ts": "2397:639340341715613467",
+    "src/api/resources.ts": "1578:639340341693558290",
+    "src/state/model.ts": "11762:639340341720774436"
+  },
   "scopeRestored": [],
+  "configStamp": "639329179509371823",
   "scopePush": false,
   "acceptCut": false,
-  "hostStamps": {},
+  "hostStamps": {
+    "QA-1": "18922:639340337744001632"
+  },
   "verifying": [],
   "settled": 0,
   "confirmedSettles": 0,
@@ -67,31 +370,530 @@
   "scopedFiles": 0,
   "provedChecks": [],
   "buildRanSincePass": false,
-  "fixFiles": {},
+  "fixFiles": {
+    "QA-1": [
+      "src-tauri/tests/resources.rs"
+    ]
+  },
   "acceptedByYou": [],
-  "appAcceptsLoaded": false,
+  "appAcceptsLoaded": true,
   "claimedBuilt": [],
   "confirmedBuilt": 0,
   "builtWrong": 0,
   "canaryPasses": 0,
   "parked": [],
-  "reviewPasses": 0,
-  "costUsd": 0,
+  "reviewPasses": 2,
+  "costUsd": 0.22132705800000002,
   "budgetUsd": 10,
-  "agentCalls": 0,
-  "modelCalls": {},
+  "agentCalls": 11,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 11
+  },
   "startedAt": "2026-12-28T05:29:48.1315893+00:00",
-  "updatedAt": "2026-12-28T05:29:48.1382515+00:00",
-  "findings": [],
-  "lastChecks": [],
-  "checkPassedOn": {},
+  "updatedAt": "2026-12-28T06:13:22.4140857+00:00",
+  "findings": [
+    {
+      "id": "CHK-tauri-web-tests",
+      "source": "check:tauri-web-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Window: tests, with coverage\u0027 is failing.",
+      "file": "",
+      "evidence": "Not run again: nothing it looks at has changed since it failed on 2026-12-28 06:03.\nrc/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 4.0.7\r\nAssertionError: expected \u00274.0.10\u0027 to be \u00274.0.7\u0027 // Object.is equality\r\n\r\nExpected: \u00224.0.7\u0022\r\nReceived: \u00224.0.10\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00224.0.7\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-rust-tests",
+      "source": "check:tauri-rust-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Core: tests\u0027 is failing.",
+      "file": "",
+      "evidence": "Not run again: nothing it looks at has changed since it failed on 2026-12-28 06:03.\n\u2026\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a5_the_capabilities_are_narrowed_not_widened ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (25236) panicked at tests\\browser.rs:638:5:\r\nCargo.toml keeps the 4.0.5 version: version = \u00224.0.10\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n   Compiling tinkerdeck v4.0.10 (D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri)\r\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 27.68s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/943e9f1eb1a87f5a\\out\\tinkerdeck_lib-943e9f1eb1a87f5a.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/73476965916556ae\\out\\tdk-73476965916556ae.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e1cb18db51588cc7\\out\\tinkerdeck-e1cb18db51588cc7.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/dce2aa3a5ea88a20\\out\\browser-dce2aa3a5ea88a20.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "A1",
+      "severity": "blocking",
+      "description": "A1 acceptance 1 requires that no new crate is added to Cargo.toml, but the test only rules out one crate name by string match, so the requirement could be broken by adding any other crate without a test failing. Parse the dependency sections and assert the crate set is unchanged (or exactly the known baseline) instead of a single literal.",
+      "file": "src-tauri/tests/resources.rs",
+      "line": 535,
+      "evidence": "a1_cargo_enables_only_the_two_windows_process_status_features checks only \u0060!cargo.contains(\u0022sysinfo\u0022)\u0060 for the \u0027no new crate is added\u0027 clause; any other added dependency (e.g. \u0060procfs\u0060, \u0060windows\u0060, \u0060ntapi\u0060) still passes the test.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 2,
+      "note": "src-tauri/tests/resources.rs:531-613 now parses [dependencies], [build-dependencies], [dev-dependencies] and [target.\u0027cfg(windows)\u0027.dependencies], collects every crate name, and asserts eq! against the full known baseline list (18 dependencies \u002B windows-sys \u002B tauri-build \u002B tempfile), so any added crate in those sections fails the test; it still checks both new windows-sys features and the feature count.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-2",
+      "source": "qa",
+      "cites": "A1",
+      "severity": "advisory",
+      "description": "Strengthen the assertion on the CPU time read through GetProcessTimes (e.g. busy-loop in a child and assert user\u002Bkernel time is \u003E 0, or at least \u003E 0 on a process accumulating CPU) so the value itself, not just the call succeeding, is proven.",
+      "file": "src-tauri/tests/resources.rs",
+      "line": 525,
+      "evidence": "a1_windows_process_source_reads_processes_cpu_time_and_working_set does \u0060let _ = counts.cpu_time_100ns;\u0060 and only asserts working_set_bytes \u003E 0; it never asserts the CPU time is non-zero or advances after burning CPU, so a wrong conversion (e.g. dropping user or kernel time) would still pass.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 1
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.392114,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1335235,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1232974,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.12447,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0891694,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0910792,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.188463,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.2567896,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 4.0.10 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 18.0658791,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@4.0.10 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.6282379,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 3.1863113,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 1.6930938,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.43s",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: nothing it looks at has changed since it failed on 2026-12-28 06:03.\nrc/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:23:21)\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF Failed Tests 1 \u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 4.0.7\r\nAssertionError: expected \u00274.0.10\u0027 to be \u00274.0.7\u0027 // Object.is equality\r\n\r\nExpected: \u00224.0.7\u0022\r\nReceived: \u00224.0.10\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00224.0.7\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: nothing it looks at has changed since it failed on 2026-12-28 06:03.\n\u2026\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a5_the_capabilities_are_narrowed_not_widened ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (25236) panicked at tests\\browser.rs:638:5:\r\nCargo.toml keeps the 4.0.5 version: version = \u00224.0.10\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n   Compiling tinkerdeck v4.0.10 (D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri)\r\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 27.68s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/943e9f1eb1a87f5a\\out\\tinkerdeck_lib-943e9f1eb1a87f5a.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/73476965916556ae\\out\\tdk-73476965916556ae.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/e1cb18db51588cc7\\out\\tinkerdeck-e1cb18db51588cc7.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/dce2aa3a5ea88a20\\out\\browser-dce2aa3a5ea88a20.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "fullGreenHash": "0939856A132C308F1C1BFD3111E108DBDA41CA19111E74145E501ACE58F3E141",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.5854016,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.2041652,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1411145,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1440973,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.108128,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.1103628,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.21033,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2026-12-28 05:24.\nVersion 4.0.10 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2026-12-28 05:24.\n\u003E tinkerdeck@4.0.10 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2026-12-28 05:24.\nNo unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-28 05:29.\n\u2026\n    class=\u0022_name_cc5ae7\u0022\r\n  \u003E\r\n    Tinkerdeck\r\n  \u003C/span\u003E\r\n  \u003Cbutton\r\n    aria-label=\u0022Toggle sidebar\u0022\r\n    aria-pressed=\u0022false\u0022\r\n    class=\u0022_toggle_cc5ae7\u0022\r\n    title=\u0022Toggle sidebar (Ctrl\u002BB)\u0022\r\n    type=\u0022button\u0022\r\n  \u003E\r\n    \u003Cspan\r\n      aria-hidden=\u0022true\u0022\r\n      class=\u0022_toggleIcon_cc5ae7\u0022\r\n    \u003E\r\n      \u00AB\r\n    \u003C/span\u003E\r\n    \u003Cspan\u003E\r\n      Sidebar\r\n    \u003C/span\u003E\r\n  \u003C/button\u003E\r\n  \u003Cspan\r\n    class=\u0022_spacer_cc5ae7\u0022\r\n  /\u003E\r\n  \u003Cspan\r\n    class=\u0022_version_cc5ae7\u0022\r\n    title=\u0022Tinkerdeck version\u0022\r\n  \u003E\r\n    v4.0.10\r\n  \u003C/span\u003E\r\n\u003C/footer\u003E\r\n \u276F Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19\r\n \u276F node_modules/@testing-library/dom/dist/query-helpers.js:76:38\r\n \u276F node_modules/@testing-library/dom/dist/query-helpers.js:52:17\r\n \u276F node_modules/@testing-library/dom/dist/query-helpers.js:95:19\r\n \u276F src/App.revision1.test.tsx:419:35\r\n    417|     await screen.findByRole(\u0022button\u0022, { name: \u0022Edit Qonsol\u0022 });\r\n    418|     footer = screen.getByRole(\u0022contentinfo\u0022, { name: \u0022Status\u0022 });\r\n    419|     const branch = within(footer).getByRole(\u0022button\u0022, { name: /main/ }\u2026\r\n       |                                   ^\r\n    420|     await userEvent.click(branch);\r\n    421|     const region = await screen.findByRole(\u0022region\u0022, { name: \u0022Git\u0022 }, \u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/2]\u23AF\r\n\r\n FAIL  src/App.version.test.tsx \u003E the app version \u003E A7: the shipped version is one number: package.json, package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 4.0.7\r\nAssertionError: expected \u00274.0.10\u0027 to be \u00274.0.7\u0027 // Object.is equality\r\n\r\nExpected: \u00224.0.7\u0022\r\nReceived: \u00224.0.10\u0022\r\n\r\n \u276F src/App.version.test.tsx:15:21\r\n     13|   it(\u0022A7: the shipped version is one number: package.json, package-loc\u2026\r\n     14|     const version = (JSON.parse(file(\u0022package.json\u0022)) as { version: st\u2026\r\n     15|     expect(version).toBe(\u00224.0.7\u0022);\r\n       |                     ^\r\n     16| \r\n     17|     const lock = JSON.parse(file(\u0022package-lock.json\u0022)) as { version: s\u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[2/2]\u23AF",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-28 05:29.\n\u2502 gzip:   2.96 kB\r\ndist/assets/scheme-C41bIUwD.js                 6.37 kB \u2502 gzip:   2.39 kB\r\ndist/assets/python-BuPzkPfP.js                 6.48 kB \u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js                 6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                    6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js                6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                   7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js                  7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/CommandPalette-Fx8Kx9TJ.js         7.47 kB \u2502 gzip:   2.86 kB\r\ndist/assets/powershell-CFHJl5sT.js             7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                   7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js                7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js                 8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js                8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-B0jWu5rd.js                  8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                    9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                   9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/clojure-BMjYHr_A.js               10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/EditPane-CXr0pKGK.js              11.32 kB \u2502 gzip:   4.00 kB\r\ndist/assets/idl-BEugSyMb.js                   11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/dist-By8I4A98.js                  12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-BdEqk99c.js                  14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-DIBOABgI.js                  16.34 kB \u2502 gzip:   7.46 kB\r\ndist/assets/javascript-qCveANmP.js            17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/SettingsDialog-CUhOlabm.js        18.70 kB \u2502 gzip:   5.78 kB\r\ndist/assets/dist-DXPoqMyM.js                  20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-DJc85H_g.js                  22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js                 22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-BWt6cBSZ.js                  23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js                25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-pRe34XW2.js                 26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/GitTab-glQZfUV3.js                27.08 kB \u2502 gzip:   8.56 kB\r\ndist/assets/css-BnMrqG3P.js                   27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-F7hB0erp.js                  28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/dist-C8x2EL3H.js                  28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-DIemJ6WK.js                  30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js             31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-DwhVigyY.js                  32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-Cu_eGce2.js                 36.58 kB \u2502 gzip:  12.60 kB\r\ndist/assets/sql-D0XecflT.js                   37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-DyIos-we.js                  45.12 kB \u2502 gzip:  15.63 kB\r\ndist/assets/dist-BwIz8qO8.js                  45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/dist-BrInukQ9.js                  50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js            55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-CY8gs4ce.js                  83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-BkaqIr1z.js                  87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-B2fWXDTA.js                  98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-By7ExVpw.js                 103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CodeSurface-zL3saNRM.js          399.50 kB \u2502 gzip: 128.97 kB\r\ndist/assets/index-Da_451ne.js              1,079.73 kB \u2502 gzip: 322.19 kB\r\n\u2713 built in 16.98s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-28 05:24.\nNo clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-28 05:24.\n\u2026\nrunning 0 tests\r\n\r\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a5_the_capabilities_are_narrowed_not_widened ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (36740) panicked at tests\\browser.rs:638:5:\r\nCargo.toml keeps the 4.0.5 version: version = \u00224.0.10\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n   Compiling tinkerdeck v4.0.10 (D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri)\r\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 25.97s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/fc80b3f5a364481b\\out\\tinkerdeck_lib-fc80b3f5a364481b.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/3302ab8d358c67b7\\out\\tdk-3302ab8d358c67b7.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/c9ba98e6d15981a1\\out\\tinkerdeck-c9ba98e6d15981a1.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/c7c5628bd7d9b134\\out\\browser-c7c5628bd7d9b134.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2026-12-28 05:24.\nFinished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 2.28s",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "61CD0C5437D357E5500E06505AE32AFE442B2A701447A2166940D5657380C3F7",
+    "tauri-web-typecheck": "750AE696EC4C7BF2FBFA52C1D45AC70889337DC079C85A6A9130D332177578E0",
+    "tauri-rust-format": "D4ED6562433A270184F3518E85D19EB23FE072A2E04A3D663F0D8EC141C5D345",
+    "tauri-web-build": "F4C2FCF22D98F067A219F947FCCB30CDC2BA98D0B7FBC6131CFF94218107B539",
+    "tauri-rust-lints": "350DC65A089FE1F400E4186A386BB2B979A7B94E1AFE73F8C812C1BE12482B63",
+    "tauri-rust-build": "A2B81AD03DBDCB3E204B59C893FA453894521442BA101E6C81FEA44B1359EB0F"
+  },
   "checkFailedOn": {},
   "generatedByChecks": [],
   "ignoredPaths": [],
   "acceptedGaps": [],
   "convertedFindings": [],
   "scopeExtensions": [],
-  "rulings": [],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    },
+    {
+      "key": "TAU-011|automated check window tests with coverage failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Window: tests, with coverage\u0027 failed. Accepted for this app: b;sh"
+    }
+  ],
   "shortcuts": 0,
   "routeHistory": [],
   "amendments": [],
@@ -101,20 +903,54 @@
   "skippedFiles": [],
   "skippedWhy": [],
   "blockerRepeats": 0,
+  "additionsJudgedFor": "E539FE175C5A9880",
   "pendingAdditionIds": [],
-  "acceptedAdditions": [],
+  "acceptedAdditions": [
+    {
+      "id": "A1",
+      "title": "Record the Windows process-status API decision",
+      "parent": "R6",
+      "why": "R6 needs process CPU time and memory without adding a new dependency; the app is Windows-only and already ships windows-sys, so two API feature flags are enabled instead of adding a crate.",
+      "decidedBy": "arbiter",
+      "reason": "A2: The monitor already needs to know which running terminal or console belongs to which workspace to group usage correctly, and exposing the runtime\u0027s existing process and workspace identifiers is an internal step that changes nothing a person sees."
+    },
+    {
+      "id": "A2",
+      "title": "Expose live terminal pids from the runtime",
+      "parent": "R6",
+      "why": "The monitor must attribute each running terminal\u0027s process tree to its workspace, and the runtime is the only owner of the live child pids.",
+      "decidedBy": "arbiter",
+      "reason": "A2: The monitor already needs to know which running terminal or console belongs to which workspace to group usage correctly, and exposing the runtime\u0027s existing process and workspace identifiers is an internal step that changes nothing a person sees."
+    }
+  ],
   "designSeeded": false,
   "preflightAnswered": false,
   "analystQuestions": 0,
-  "analysisClosed": false,
+  "analysisClosed": true,
   "youDecided": 0,
-  "requirementsApproved": false,
-  "seriesProposed": false,
+  "requirementsApproved": true,
+  "seriesProposed": true,
   "seriesDeclined": false,
-  "revisionNumber": 0,
-  "title": "",
-  "subtitle": "",
+  "seriesId": "2bb6d8d4",
+  "revisionNumber": 2,
+  "title": "Expose live terminal pids from the runtime (and 1 more)",
+  "subtitle": "Revision 2 of 2 \u00B7 part of: Rust-owned long-finish notifications with a single authority (and 5 more)",
   "seriesBoundaryAnswered": false,
   "signOffRounds": 0,
-  "changedFiles": []
+  "changedFiles": [
+    "src-tauri/Cargo.toml",
+    "src-tauri/src/config.rs",
+    "src-tauri/src/features/mod.rs",
+    "src-tauri/src/features/resources/commands.rs",
+    "src-tauri/src/features/resources/mod.rs",
+    "src-tauri/src/features/resources/sample.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/src/model.rs",
+    "src-tauri/src/runtime.rs",
+    "src-tauri/tests/resources.rs",
+    "src-tauri/tests/resources_config.rs",
+    "src/api/resources.test.ts",
+    "src/api/resources.ts",
+    "src/state/model.ts"
+  ]
 }

@@ -55,13 +55,209 @@
       "title": "R6 to R10",
       "summary": "R6: Core: a resource monitor samples CPU percentage and memory for Tinkerdeck\u0027s whole process tree every 2 seconds. The tree covers the Tinkerdeck app process, WebView2, every terminal\u0027s shell and its descendant processes, the Hakiri sidecar, and short-lived child processes (such as git/docker probes, Explorer and diagnostics) while they run. Terminals and Consoles are attributed to their workspace using the runtime\u0027s workspace id and live child pid; processes with no workspace id belong to a separate Tinkerdeck base group. The sample replaces the previous one each tick and the current sample plus per-group breakdown are exposed to the window. Adding the sampling dependency or Windows process-status API this needs is a recorded core dependency decision.\r\nR7: Core and Window: the resource readout preference is a config-backed boolean, on by default, following the existing motion-switch pattern (serde default true in Config, a dedicated set command, and a checkbox with a short hint in the Settings dialog beside the motion switches). Toggling it off hides the footer readout and its pane trigger (and closes an open breakdown pane); toggling it back on shows them again. The choice is saved in core config and survives a restart.\r\nR8: Window: when enabled, the resource readout appears in the app\u0027s persistent footer status strip (AppFooter) on the right side, directly left of the version text, using the existing muted 12px tabular-numeral footer style. It is a clickable button (following the branch button precedent) that opens the resource breakdown pane and refreshes every 2 seconds. It is hidden with the footer in zen mode.\r\nR9: Window: clicking the footer resource stats opens a beautifully styled, animated slide-up pane showing the resource breakdown for the current workspace first (always shown, even with no running processes), then the other workspaces that have running terminals or processes, then a separate \u0027Tinkerdeck\u0027 base row for processes with no workspace id (the app process, WebView2 and the Hakiri sidecar). Each row shows the same pair as the footer (CPU percentage and memory) for that group\u0027s process tree, and workspace labels use core config display names. The pane updates while open as the live sample refreshes every 2 seconds. Animations respect prefers-reduced-motion.\r\nR10: Window: before the first resource reading exists, the footer readout shows the short muted text \u0027Measuring\u2026\u0027; if reading CPU and memory fails, the footer readout shows \u0027Usage unavailable\u0027. Clicking the stats while no reading is available opens the breakdown pane showing the same state message instead of blank rows or stale numbers.",
       "requirements": [
-        "R6",
-        "R7",
-        "R8",
-        "R9",
-        "R10"
+        "A2",
+        "A1"
       ],
-      "tryIt": [],
+      "tryIt": [
+        "Runtime::live_pids returns the workspace id and live pid of every terminal or Console whose process is running, and an empty list when none are running.",
+        "The monitor receives those pairs on every tick and attributes the pid and all its descendants to that workspace, leaving processes with no terminal ancestor in the Tinkerdeck base group.",
+        "Cargo.toml enables only the windows-sys Win32_System_ProcessStatus and Win32_System_Diagnostics_ToolHelp features; no new crate is added.",
+        "The core compiles and the sampler reads process CPU time and working-set memory through GetProcessTimes, GetProcessMemoryInfo and a ToolHelp process snapshot."
+      ],
+      "status": "Running",
+      "commit": "",
+      "sealed": "",
+      "runId": "20261228-052948",
+      "changeRequest": "",
+      "edit": "",
+      "original": ""
+    },
+    {
+      "number": 3,
+      "partOfPrevious": true,
+      "design": {
+        "summary": "Add one standard-shaped Rust feature, src-tauri/src/features/resources, and one window feature, src/features/resources, and wire them through the existing patterns. Core: a ResourceMonitor owns a single process-lifetime thread that samples the whole Tinkerdeck process tree once every 2 s (fixed interval, one walk per tick, latest reading replaces the previous one, no history) and emits a typed \u0027resource-usage\u0027 event to the main webview; the resource_usage command returns the current reading (Measuring/Ready/Unavailable) for first mount. Tree membership is computed from one ToolHelp parent map rooted at the app\u0027s own pid (which covers the app, WebView2, every terminal/Console shell and its descendants, the Hakiri sidecar and short-lived children such as git/docker/explorer/diagnostics) plus the live pids of terminals from a new Runtime::live_pids() accessor; a process is attributed to a workspace when it or an ancestor is a live terminal pid, otherwise it lands in the separate base group. Raw CPU time (GetProcessTimes) and working-set memory (GetProcessMemoryInfo) are read only for pids in the tree, via windows-sys features on the crate already shipped (no new crate). CPU percent is summed CPU-time delta since the previous tick divided by elapsed wall time and logical processor count; the previous-tick map is bounded to current tree pids and replaced each tick. On any snapshot failure the stored reading becomes Unavailable and later ticks keep retrying, so recovery works. Disabling the preference stops the monitor thread\u0027s work (it waits on a condvar and clears its previous-tick map) and re-enabling starts with a fresh baseline and a Measuring state. The config-backed resourceReadout boolean defaults to true and is saved by a dedicated thin set_resource_readout command that only toggles the monitor after the config save succeeds, following the existing motion-switch pattern. Window: src/api/resources.ts is the only typed boundary (resourceApi.usage/setReadout and onUsage listener); a ResourceUsageProvider subscribes once and exposes the reading by context so the 2 s updates re-render only the footer readout and the breakdown pane, not App. ResourceReadout renders a muted 12 px tabular-numeral button in AppFooter immediately left of the version and is entirely omitted when the preference is off or when zen hides the footer. Clicking it toggles an always-mounted, fixed-position slide-up ResourceBreakdownPane above the footer (so the control stays visible); it shows the current workspace first (always, zero usage if none), then other workspaces present in the core\u0027s breakdown in config order labelled by workspace display names, then a visually distinct \u0027Tinkerdeck\u0027 base row; rows and values animate with CSS transitions/keyframes and all animation is disabled under prefers-reduced-motion. The pane shows \u0027Measuring\u2026\u0027 / \u0027Usage unavailable\u0027 instead of rows when the reading is not Ready, closes on Escape/outside click/toggling the preference/entering zen, and returns focus to the footer button. No permission or CSP change is needed; existing config, footer, settings, dialog, CSS-module and test patterns are reused.",
+        "impact": {
+          "touches": [
+            "src-tauri/Cargo.toml (windows-sys feature flags, no new crate)",
+            "src-tauri/src/features/mod.rs (register resources module)",
+            "src-tauri/src/lib.rs (start monitor, wire event emitter, register two commands)",
+            "src-tauri/src/runtime.rs (add live_pids accessor)",
+            "src-tauri/src/model.rs (Config.resource_readout)",
+            "src-tauri/src/config.rs (ConfigStore::set_resource_readout)",
+            "src/state/model.ts (Config.resourceReadout)",
+            "src/state/useLauncher.ts (setResourceReadout action)",
+            "src/features/apps/AppFooter.tsx (resource readout slot before version)",
+            "src/features/settings/SettingsDialog.tsx (checkbox \u002B hint in Motion panel)",
+            "src/App.tsx (provider, footer slot, pane state, settings wiring, zen/disable closing)",
+            "existing App/Settings/Footer/useLauncher tests that mock api modules or assert footer controls"
+          ],
+          "reuses": [
+            "windows-sys crate already in Cargo.toml (add only ProcessStatus and Diagnostics_ToolHelp features)",
+            "ConfigStore commit/lock/.bak/atomic-write rules and motion-switch serde setter pattern",
+            "Runtime terminal registry and live pid ownership",
+            "Existing AppFooter 26 px status strip, spacer-before-version layout and branch-button clickable/focus styling precedent",
+            "SettingsDialog check/hint markup and CSS, and useLauncher error-banner rollback pattern",
+            "src/api/browser.ts typed-module and listen/UnlistenFn pattern",
+            "usePoller-style hidden-window awareness is not needed; single push subscription replaces polling",
+            "prefersReducedMotion precedent and CSS theme variables plus ResourceBreakdownPane module animations",
+            "Existing dialog/dismiss/focus-return conventions (Escape, outside click, focus returns to trigger)"
+          ],
+          "adds": [
+            "src-tauri/src/features/resources/ (mod.rs monitor \u002B pure tree/attribution/usage logic, sample.rs Windows process source, commands.rs thin commands)",
+            "src-tauri/tests/resources.rs and src-tauri/tests/resources_config.rs",
+            "src/api/resources.ts (\u002B test)",
+            "src/features/resources/ (ResourceUsageProvider, ResourceReadout \u002B CSS, ResourceBreakdownPane \u002B CSS, resourceFormat helpers \u002B tests)",
+            "src/App.resources.test.tsx",
+            "Two windows-sys API feature flags in Cargo.toml (recorded in A1)"
+          ]
+        },
+        "scope": [
+          "src-tauri/Cargo.toml",
+          "src-tauri/src/features/mod.rs",
+          "src-tauri/src/features/resources/**",
+          "src-tauri/src/runtime.rs",
+          "src-tauri/src/model.rs",
+          "src-tauri/src/config.rs",
+          "src-tauri/src/lib.rs",
+          "src-tauri/tests/resources.rs",
+          "src-tauri/tests/resources_config.rs",
+          "src/api/resources.ts",
+          "src/api/resources.test.ts",
+          "src/state/model.ts",
+          "src/state/useLauncher.ts",
+          "src/state/useLauncher.test.tsx",
+          "src/features/resources/**",
+          "src/features/apps/AppFooter.tsx",
+          "src/features/apps/AppFooter.module.css",
+          "src/features/apps/AppFooter.test.tsx",
+          "src/features/settings/SettingsDialog.tsx",
+          "src/features/settings/SettingsDialog.test.tsx",
+          "src/App.tsx",
+          "src/App*.test.tsx"
+        ],
+        "components": [
+          {
+            "name": "LauncherResourcePreference",
+            "path": "src/state/useLauncher.ts",
+            "requirements": [
+              "R7"
+            ]
+          },
+          {
+            "name": "ResourceFormattingAndRows",
+            "path": "src/features/resources/resourceFormat.ts",
+            "requirements": [
+              "R9",
+              "R10"
+            ]
+          },
+          {
+            "name": "ResourceUsageProvider",
+            "path": "src/features/resources/ResourceUsageProvider.tsx",
+            "requirements": [
+              "R6",
+              "R8",
+              "R10"
+            ]
+          },
+          {
+            "name": "FooterResourceReadout",
+            "path": "src/features/resources/ResourceReadout.tsx",
+            "requirements": [
+              "R8",
+              "R10"
+            ]
+          },
+          {
+            "name": "FooterResourceReadoutStyles",
+            "path": "src/features/resources/ResourceReadout.module.css",
+            "requirements": [
+              "R8",
+              "R10"
+            ]
+          },
+          {
+            "name": "ResourceBreakdownPane",
+            "path": "src/features/resources/ResourceBreakdownPane.tsx",
+            "requirements": [
+              "R9",
+              "R10"
+            ]
+          },
+          {
+            "name": "ResourceBreakdownPaneStyles",
+            "path": "src/features/resources/ResourceBreakdownPane.module.css",
+            "requirements": [
+              "R9"
+            ]
+          },
+          {
+            "name": "AppFooterReadoutSlot",
+            "path": "src/features/apps/AppFooter.tsx",
+            "requirements": [
+              "R8"
+            ]
+          },
+          {
+            "name": "AppFooterReadoutSlotStyles",
+            "path": "src/features/apps/AppFooter.module.css",
+            "requirements": [
+              "R8"
+            ]
+          },
+          {
+            "name": "SettingsResourceReadoutCheckbox",
+            "path": "src/features/settings/SettingsDialog.tsx",
+            "requirements": [
+              "R7"
+            ]
+          },
+          {
+            "name": "AppResourceWiring",
+            "path": "src/App.tsx",
+            "requirements": [
+              "R7",
+              "R8",
+              "R9",
+              "R10"
+            ]
+          }
+        ],
+        "additions": []
+      },
+      "title": "R6 to R10, part 2 of 2",
+      "summary": "Builds LauncherResourcePreference, ResourceFormattingAndRows, ResourceUsageProvider, FooterResourceReadout, FooterResourceReadoutStyles, ResourceBreakdownPane and more.",
+      "requirements": [
+        "R7",
+        "R9",
+        "R10",
+        "R6",
+        "R8"
+      ],
+      "tryIt": [
+        "On first use (including an older config with no such field) the resource readout is enabled and shown.",
+        "The Settings dialog has a checkbox with a short hint that turns the resource readout off, after which the footer readout and its pane trigger are not shown.",
+        "Ticking the same checkbox again turns the readout back on, after which it is shown again.",
+        "Reopening Settings or restarting the app shows the checkbox in the state matching the saved choice.",
+        "Clicking the footer resource stats opens a slide-up pane.",
+        "The pane shows rows in order: the current workspace first, other workspaces with running processes, then one separate \u0027Tinkerdeck\u0027 base row.",
+        "The current workspace row, each other workspace row and the \u0027Tinkerdeck\u0027 base row each show CPU percentage and memory for that group\u0027s process tree.",
+        "Workspace rows use core config display names and the base row combines only processes that belong to no workspace (app process, WebView2, sidecar).",
+        "Opening, closing and content changes in the pane are animated and styled, and the animation is disabled or shortened when the OS asks for reduced motion.",
+        "Before the first sample arrives after startup, the footer readout shows \u0027Measuring\u2026\u0027 in the muted footer style.",
+        "If sampling fails, the footer readout shows \u0027Usage unavailable\u0027 rather than stale or blank values.",
+        "Clicking the stats before a sample exists or after sampling fails opens the pane showing the same message instead of rows with fake figures.",
+        "Once a valid sample is available, the footer and an open pane replace the message with the live CPU and memory values.",
+        "A live sample of CPU percentage and memory for the whole process tree is produced while the app runs and refreshed every 2 seconds.",
+        "The sample includes the app process, WebView2, each terminal\u0027s shell and descendants, the Hakiri sidecar, and short-lived child processes while they run.",
+        "Terminal and Console processes are attributed to their workspace, and processes without a workspace id are grouped in the Tinkerdeck base group.",
+        "Each 2-second tick replaces the stored sample rather than accumulating history.",
+        "The readout is shown in the footer status strip on the right side beside the version.",
+        "The readout is a clickable button in the existing muted footer style that opens the breakdown pane.",
+        "Turning the readout off removes it from the footer without leaving an empty placeholder.",
+        "When the footer is hidden in zen mode, the readout is not shown over terminal content."
+      ],
       "status": "Pending",
       "commit": "",
       "sealed": "",

@@ -2,7 +2,7 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 42,
+      "count": 43,
       "runs": [
         "20261126-075013",
         "20261126-163957",
@@ -26,10 +26,11 @@
         "20261220-092757",
         "20261220-131632",
         "20261221-085656",
-        "20261223-074656"
+        "20261223-074656",
+        "20261227-153722"
       ],
-      "lastDescription": "Unbounded per-event thread creation and notification flooding: every detected OSC 697 request spawns a new background thread that calls the notifier, with no bound on concurrency, rate or pending work, so terminal output can exhaust threads",
-      "lastFile": "src-tauri/src/features/notifications/prompt.rs"
+      "lastDescription": "The window-side OS notification path was retired (R1, R5), but the main webview is still granted notification:allow-notify. Any script running in the main webview (e.g. via an XSS or injected content) can still raise OS notifications direct",
+      "lastFile": "src-tauri/capabilities/notifications.json"
     },
     {
       "rule": "USR-006",
@@ -80,26 +81,28 @@
     },
     {
       "rule": "A1",
-      "count": 5,
+      "count": 6,
       "runs": [
         "20261127-102350",
         "20261129-064257",
         "20261130-155840",
         "20261202-043047",
-        "20261218-074538"
+        "20261218-074538",
+        "20261227-153722"
       ],
-      "lastDescription": "The untrusted-window watch path validation can be bypassed with Windows-normalized \u0027..\u0027 components, letting the core watch a folder outside the shown set, contrary to A1\u0027s requirement that traversal paths are refused with an Err.",
-      "lastFile": "src-tauri/src/features/explorer/watch.rs"
+      "lastDescription": "The new PTY-reader OSC integration and the runtime state-transition clear have no test that can fail if the wiring is broken: R2\u0027s \u0027finishes are detected from OSC 133/633 marks parsed in the Rust PTY reader loop\u0027 and A1\u0027s \u0027a user-stopped co",
+      "lastFile": "src-tauri/src/runtime.rs"
     },
     {
       "rule": "TEST-001",
-      "count": 7,
+      "count": 8,
       "runs": [
         "20261129-085447",
-        "20261218-074538"
+        "20261218-074538",
+        "20261227-153722"
       ],
-      "lastDescription": "R8 edge case \u0027A continuous burst that runs for a long time without a pause does not cause one re-read per file; when the burst pauses, the final listing appears within 1 second\u0027 is not covered by a test.",
-      "lastFile": "src-tauri/tests/explorer_watch.rs"
+      "lastDescription": "R1 acceptance 3 is unproven: a window module importing the notification plugin or terminal code calling app.notification() outside lib.rs\u0027s TauriNotifier would leave every test green. Add source-level tests scanning src/ and src-tauri/src f",
+      "lastFile": "src-tauri/tests/notifications.rs"
     },
     {
       "rule": "PERF-001",
@@ -1154,12 +1157,13 @@
     },
     {
       "path": "src-tauri/src/runtime.rs",
-      "count": 3,
+      "count": 4,
       "runs": [
-        "20261221-141852"
+        "20261221-141852",
+        "20261227-153722"
       ],
-      "lastDescription": "Modifying the shared write_input path altered deployed terminal input behaviour instead of only answering stdin prompts through it, and no characterization test froze the old behaviour before the change (A8; also conflicts with R10\u0027s requir",
-      "lastRule": "A8"
+      "lastDescription": "The new PTY-reader OSC integration and the runtime state-transition clear have no test that can fail if the wiring is broken: R2\u0027s \u0027finishes are detected from OSC 133/633 marks parsed in the Rust PTY reader loop\u0027 and A1\u0027s \u0027a user-stopped co",
+      "lastRule": "A1"
     },
     {
       "path": "src-tauri/src/features/stdin_prompt/hooks.rs",
@@ -1195,6 +1199,33 @@
         "20261223-074656"
       ],
       "lastDescription": "Unbounded per-event thread creation and notification flooding: every detected OSC 697 request spawns a new background thread that calls the notifier, with no bound on concurrency, rate or pending work, so terminal output can exhaust threads",
+      "lastRule": "USR-003"
+    },
+    {
+      "path": "src/api/notifications.test.ts",
+      "count": 1,
+      "runs": [
+        "20261227-153722"
+      ],
+      "lastDescription": "R1 acceptance 3 (\u0027No terminal code and no window code calls the OS notification facility directly\u0027) has no test at all. Add source-level tests (existing style in lib_wiring_characterization.rs / prompt_notifications.rs) asserting no file un",
+      "lastRule": ""
+    },
+    {
+      "path": "src-tauri/tests/notifications.rs",
+      "count": 1,
+      "runs": [
+        "20261227-153722"
+      ],
+      "lastDescription": "R1 acceptance 3 is unproven: a window module importing the notification plugin or terminal code calling app.notification() outside lib.rs\u0027s TauriNotifier would leave every test green. Add source-level tests scanning src/ and src-tauri/src f",
+      "lastRule": "TEST-001"
+    },
+    {
+      "path": "src-tauri/capabilities/notifications.json",
+      "count": 1,
+      "runs": [
+        "20261227-153722"
+      ],
+      "lastDescription": "The window-side OS notification path was retired (R1, R5), but the main webview is still granted notification:allow-notify. Any script running in the main webview (e.g. via an XSS or injected content) can still raise OS notifications direct",
       "lastRule": "USR-003"
     }
   ],
@@ -1265,7 +1296,8 @@
     "20261223-074656",
     "20261227-053646",
     "20261227-075746",
-    "20261227-121636"
+    "20261227-121636",
+    "20261227-153722"
   ],
   "promotionAsked": {}
 }

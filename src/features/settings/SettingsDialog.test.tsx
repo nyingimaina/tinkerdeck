@@ -49,6 +49,8 @@ const props = (over: Partial<SettingsDialogProps> = {}): SettingsDialogProps => 
   tabSwitchAnimation: true,
   onWorkspaceSwitchAnimation: vi.fn(),
   onTabSwitchAnimation: vi.fn(),
+  resourceReadout: true,
+  onResourceReadout: vi.fn(),
   version: "3.4.0",
   autoCheck: true,
   phase: "idle",
@@ -169,6 +171,29 @@ describe("SettingsDialog (R8, R9, A3)", () => {
     expect(p.onTabSwitchAnimation).not.toHaveBeenCalled();
     await userEvent.click(tabs);
     expect(p.onTabSwitchAnimation).toHaveBeenCalledWith(true);
+  });
+
+  it("R7: Motion offers the resource readout checkbox with a short hint and reflects the saved choice", async () => {
+    const { p, dialog } = renderDialog({ resourceReadout: true });
+    await userEvent.click(tab("Motion"));
+    const readout = within(dialog).getByRole("checkbox", { name: "Resource usage readout" });
+    expect(readout).toBeChecked();
+    expect(readout).toHaveAccessibleName();
+    expect(
+      within(dialog).getByText(/Shows Tinkerdeck's CPU and memory usage in the footer/),
+    ).toBeInTheDocument();
+    await userEvent.click(readout);
+    expect(p.onResourceReadout).toHaveBeenCalledWith(false);
+    expect(p.onWorkspaceSwitchAnimation).not.toHaveBeenCalled();
+    expect(p.onTabSwitchAnimation).not.toHaveBeenCalled();
+  });
+
+  it("R7: the resource readout checkbox shows unchecked when the saved preference is off", async () => {
+    const { dialog } = renderDialog({ resourceReadout: false });
+    await userEvent.click(tab("Motion"));
+    expect(
+      within(dialog).getByRole("checkbox", { name: "Resource usage readout" }),
+    ).not.toBeChecked();
   });
 
   it("R9: Updates shows version, auto-check, Check now and a status or error", async () => {

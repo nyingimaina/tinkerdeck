@@ -40,6 +40,8 @@ export interface SettingsDialogProps {
   tabSwitchAnimation: boolean;
   onWorkspaceSwitchAnimation: (on: boolean) => void;
   onTabSwitchAnimation: (on: boolean) => void;
+  resourceReadout: boolean;
+  onResourceReadout: (on: boolean) => void;
   // Updates
   version: string;
   autoCheck: boolean;
@@ -74,6 +76,8 @@ export function SettingsDialog({
   tabSwitchAnimation,
   onWorkspaceSwitchAnimation,
   onTabSwitchAnimation,
+  resourceReadout,
+  onResourceReadout,
   version,
   autoCheck,
   phase,
@@ -175,6 +179,17 @@ export function SettingsDialog({
               <p className={styles.hint}>Plays an exit and entry animation when switching tabs in a workspace.</p>
               <p className={styles.hint}>
                 Animations are always off while the operating system asks for reduced motion.
+              </p>
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={resourceReadout}
+                  onChange={(e) => onResourceReadout(e.target.checked)}
+                />
+                <span>Resource usage readout</span>
+              </label>
+              <p className={styles.hint}>
+                Shows Tinkerdeck&apos;s CPU and memory usage in the footer; click it to see the breakdown.
               </p>
             </section>
           )}

@@ -1,0 +1,37 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/resources/mod.rs",
+      "line": 345,
+      "evidence": "build_reading uses `previous.cpu.get(pid).copied().unwrap_or(counters.cpu_time_100ns)`, so any pid that was not in the previous tick's map has delta 0 and contributes 0.0% CPU on its first observed tick. A short-lived child (git/docker probe) that exists in only one 2-second sample therefore contributes its memory but never any CPU; no test exercises a newly appearing pid.",
+      "description": "R6 requires CPU percentage and memory for the whole tree, including short-lived child processes while they run. A newly seen process's CPU usage is dropped entirely (only memory is counted), so short-lived children under-report CPU. For a new pid, compute CPU from its lifetime/last known counters (or its full current CPU time) rather than defaulting to the current value."
+    },
+    {
+      "cites": "R10",
+      "severity": "blocking",
+      "file": "src-tauri/src/lib.rs",
+      "line": 259,
+      "evidence": "When `monitor.start()` fails, lib.rs only logs the error (lines 259-261). ResourceMonitor's reading stays `ResourceUsage::measuring()` (mod.rs:204), no monitor thread runs, and no event is emitted, so `resource_usage` keeps returning Measuring and the footer shows 'Measuring…' forever instead of 'Usage unavailable'.",
+      "description": "R10 requires the failed-reading state to show 'Usage unavailable' so users can tell a slow first sample from a failed sampler. A monitor that cannot start never marks the reading unavailable."
+    },
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/resources/mod.rs",
+      "line": 19,
+      "evidence": "SAMPLE_INTERVAL = Duration::from_secs(2) is passed from src-tauri/src/lib.rs:255, but no test references SAMPLE_INTERVAL; src-tauri/tests/resources.rs builds its own durations (Duration::from_secs(2) at lines 228, 286, 341, 395, 635 and Duration::from_millis(25) at line 467), and window tests inject synthetic events. Changing the production constant or the value lib.rs passes leaves every test green.",
+      "description": "The R6 acceptance criterion that sampling refreshes every 2 seconds (and R8's 2-second footer refresh) is not proven by any test: add an assertion on the production interval value and/or the wiring in lib.rs."
+    },
+    {
+      "cites": "R10",
+      "severity": "advisory",
+      "file": "src/features/resources/ResourceUsageProvider.tsx",
+      "line": 65,
+      "evidence": "The catch spans both `onUsage` and `usage()`. If a live event has already delivered a Ready sample and the slower initial `usage()` then rejects, the catch calls `setUsage(UNAVAILABLE)` even though `gotEvent` is true, replacing good live numbers with 'Usage unavailable'. Also, if `onUsage` rejects no resubscribe/retry happens, so the readout stays 'Usage unavailable' until enabled is toggled or the provider remounts.",
+      "description": "Recovery after a failed subscription or fetch is only possible by remounting, and a failed initial fetch can overwrite a valid live sample instead of being ignored."
+    }
+  ],
+  "verifications": []
+}

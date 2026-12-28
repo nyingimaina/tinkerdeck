@@ -1,0 +1,435 @@
+{
+  "summary": "Implemented the window-side resource readout slice: the LauncherResourcePreference action in useLauncher (R7), resource formatting and breakdown-row helpers, the ResourceUsageProvider live-sample context, the footer ResourceReadout and styled breakdown pane with reduced-motion support, and the AppFooter slot immediately left of the version. Core R6 sampling was already present and is now proven end-to-end by the provider/readout tests. Finished the R7-R10 window slice: added the config-backed resource readout checkbox with a short hint beside the motion switches in SettingsDialog, and wired App with the ResourceUsageProvider, the footer ResourceReadout slot immediately left of the version, the single slide-up ResourceBreakdownPane for the current workspace, active other workspaces and the Tinkerdeck base row, the settings save/rollback path, and closing the pane when the readout is switched off or zen mode starts. Added App.resources.test.tsx integration coverage and SettingsDialog tests, and updated App.revision1.test.tsx\u0027s footer-button expectation for the new default-on readout and App.version.test.tsx\u0027s stale hardcoded version (4.0.7 -\u003E current 4.0.10). Core resource monitoring, config preference, API and resource components/tests from the earlier attempt are complete and pass.",
+  "tests": [
+    {
+      "name": "R7: saves the preference through the core command and updates only that field, leaving terminals alone",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: a failed save shows the error and leaves the config value unchanged so checkbox and readout still agree",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: an older config without the field reads as enabled without inventing a saved value",
+      "file": "src/state/useLauncher.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R10: returns the exact Measuring\u2026 and Usage unavailable messages and none while ready",
+      "file": "src/features/resources/resourceFormat.test.ts",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R8/R9: formats CPU and memory compactly and safely clamps invalid values to zero",
+      "file": "src/features/resources/resourceFormat.test.ts",
+      "requirements": [
+        "R8",
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: uses trimmed workspace display names and falls back to the id only when blank",
+      "file": "src/features/resources/resourceFormat.test.ts",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: orders the current workspace first, other active workspaces in config order, then the Tinkerdeck base row",
+      "file": "src/features/resources/resourceFormat.test.ts",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: always shows the current workspace even with no processes, and omits idle other workspaces",
+      "file": "src/features/resources/resourceFormat.test.ts",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: keeps the base group separate and never adds its figures to the current workspace",
+      "file": "src/features/resources/resourceFormat.test.ts",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: combines repeated groups for one workspace and includes the base row even when absent",
+      "file": "src/features/resources/resourceFormat.test.ts",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R10: starts on Measuring\u2026 then shows the first reading once it arrives",
+      "file": "src/features/resources/ResourceUsageProvider.test.tsx",
+      "requirements": [
+        "R6",
+        "R10"
+      ]
+    },
+    {
+      "name": "R6: subscribes once and replaces the previous sample with each 2-second event",
+      "file": "src/features/resources/ResourceUsageProvider.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: releases the subscription when unmounted",
+      "file": "src/features/resources/ResourceUsageProvider.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R6: a live event wins over a slower first reading that resolves afterwards",
+      "file": "src/features/resources/ResourceUsageProvider.test.tsx",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "R10: shows Usage unavailable when the first reading or the subscription fails, and recovers",
+      "file": "src/features/resources/ResourceUsageProvider.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R7: does not subscribe or fetch while the readout is off, and resumes when switched back on",
+      "file": "src/features/resources/ResourceUsageProvider.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R8: renders a clickable footer button showing CPU and memory with the pane wiring",
+      "file": "src/features/resources/ResourceReadout.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8/R9: reports an open pane through aria-expanded and still toggles",
+      "file": "src/features/resources/ResourceReadout.test.tsx",
+      "requirements": [
+        "R8",
+        "R9"
+      ]
+    },
+    {
+      "name": "R10: shows Measuring\u2026 before the first reading and Usage unavailable after failure, never fake zeros",
+      "file": "src/features/resources/ResourceReadout.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R6/R8: updates the visible figures when a new live sample arrives",
+      "file": "src/features/resources/ResourceReadout.test.tsx",
+      "requirements": [
+        "R6",
+        "R8"
+      ]
+    },
+    {
+      "name": "R8/R10: uses the muted 12px tabular-numeral style, truncates long values and respects reduced motion",
+      "file": "src/features/resources/ResourceReadout.test.tsx",
+      "requirements": [
+        "R8",
+        "R10"
+      ]
+    },
+    {
+      "name": "R9: opens above the footer showing current workspace, other active workspaces, then the Tinkerdeck base row",
+      "file": "src/features/resources/ResourceBreakdownPane.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: always shows the current workspace with zero usage and leaves idle other workspaces out",
+      "file": "src/features/resources/ResourceBreakdownPane.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: keeps app, WebView and sidecar usage only in the Tinkerdeck base row",
+      "file": "src/features/resources/ResourceBreakdownPane.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: updates its rows with each new sample while open",
+      "file": "src/features/resources/ResourceBreakdownPane.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: there is always one pane, and toggling the trigger does not open a second one on top",
+      "file": "src/features/resources/ResourceBreakdownPane.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: closes on Escape and outside click, stays open on inside click, and returns focus to the trigger",
+      "file": "src/features/resources/ResourceBreakdownPane.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R10: shows Measuring\u2026 or Usage unavailable instead of blank rows or stale figures",
+      "file": "src/features/resources/ResourceBreakdownPane.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R9/R10: slides up above the footer, keeps the base row distinct, and drops animation under reduced motion",
+      "file": "src/features/resources/ResourceBreakdownPane.test.tsx",
+      "requirements": [
+        "R9",
+        "R10"
+      ]
+    },
+    {
+      "name": "R8: renders the readout immediately before the version and keeps the version visible beside it",
+      "file": "src/features/apps/AppFooter.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: with the readout off the footer keeps the version and leaves no empty placeholder",
+      "file": "src/features/apps/AppFooter.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "R8: a long readout shrinks and clips in its slot instead of pushing or overlapping the version",
+      "file": "src/features/apps/AppFooter.test.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "a2_monitor_attributes_terminal_descendants_to_the_workspace_and_rest_to_the_base_group",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "a2_runtime_live_pids_lists_running_terminal_and_console_and_is_empty_when_stopped",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "a2_monitor_reads_terminal_pids_every_tick_and_attributes_their_descendants",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r6_monitor_computes_cpu_from_the_previous_tick_and_replaces_the_sample",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r6_monitor_reports_unavailable_on_failure_and_recovers_on_a_later_tick",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": [
+        "R6",
+        "R10"
+      ]
+    },
+    {
+      "name": "r6_disabling_stops_sampling_clears_the_baseline_and_resuming_measures_afresh",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": [
+        "R6",
+        "R7"
+      ]
+    },
+    {
+      "name": "r6_monitor_thread_samples_on_its_interval_and_parks_while_disabled",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": [
+        "R6",
+        "R7"
+      ]
+    },
+    {
+      "name": "a1_windows_process_source_reads_processes_cpu_time_and_working_set",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "a1_cargo_enables_only_the_two_windows_process_status_features",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "a2_monitor_reaches_runtime_live_pids_each_tick",
+      "file": "src-tauri/tests/resources.rs",
+      "requirements": [
+        "R6"
+      ]
+    },
+    {
+      "name": "r7_config_without_resource_readout_loads_with_the_readout_on",
+      "file": "src-tauri/tests/resources_config.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_resource_readout_false_round_trips_and_preserves_other_fields",
+      "file": "src-tauri/tests/resources_config.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_a_locked_config_refuses_the_readout_save_and_leaves_the_file_untouched",
+      "file": "src-tauri/tests/resources_config.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "r7_saving_the_preference_toggles_the_monitor_and_stops_its_work",
+      "file": "src-tauri/tests/resources_config.rs",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "mirrors the core commands one for one, with camelCase arguments",
+      "file": "src/api/resources.test.ts",
+      "requirements": [
+        "R7",
+        "R10"
+      ]
+    },
+    {
+      "name": "R6/R8/R10: follows live samples through the resource-usage event from the core",
+      "file": "src/api/resources.test.ts",
+      "requirements": [
+        "R6",
+        "R8",
+        "R10"
+      ]
+    },
+    {
+      "name": "R7: the shared Config model carries the optional resourceReadout preference",
+      "file": "src/api/resources.test.ts",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: Motion offers the resource readout checkbox with a short hint and reflects the saved choice",
+      "file": "src/features/settings/SettingsDialog.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R7: the resource readout checkbox shows unchecked when the saved preference is off",
+      "file": "src/features/settings/SettingsDialog.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R10: starts on Measuring. then shows the first reading once it arrives",
+      "file": "src/features/resources/ResourceUsageProvider.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R10: shows Measuring. before the first reading and Usage unavailable after failure, never fake zeros",
+      "file": "src/features/resources/ResourceReadout.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R10: shows Measuring. or Usage unavailable instead of blank rows or stale figures",
+      "file": "src/features/resources/ResourceBreakdownPane.test.tsx",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "R8/R10: the footer readout sits left of the version, shows Measuring\u2026 then live figures, and refreshes with each sample",
+      "file": "src/App.resources.test.tsx",
+      "requirements": [
+        "R8",
+        "R10"
+      ]
+    },
+    {
+      "name": "R9/R10: clicking the footer stats opens one breakdown pane for the current workspace, refreshes live, and shows state messages instead of stale figures",
+      "file": "src/App.resources.test.tsx",
+      "requirements": [
+        "R9",
+        "R10"
+      ]
+    },
+    {
+      "name": "R7/R8: turning the readout off in Settings closes the pane and removes the readout with no placeholder, then turning it back on restores it",
+      "file": "src/App.resources.test.tsx",
+      "requirements": [
+        "R7",
+        "R8"
+      ]
+    },
+    {
+      "name": "R7: a failed save keeps the checkbox and readout state and shows the save error",
+      "file": "src/App.resources.test.tsx",
+      "requirements": [
+        "R7"
+      ]
+    },
+    {
+      "name": "R8/R9: entering zen while the breakdown pane is open hides the footer, readout and pane, and leaving zen restores only the readout",
+      "file": "src/App.resources.test.tsx",
+      "requirements": [
+        "R8",
+        "R9"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

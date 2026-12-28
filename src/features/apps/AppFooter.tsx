@@ -13,6 +13,8 @@ interface Props {
   onOpenGit?: () => void;
   /** The current workspace's background-terminal menu, shown beside the branch control (R1, R5, A2). */
   backgroundMenu?: ReactNode;
+  /** The resource readout control, shown immediately left of the version when enabled (R8). */
+  resourceReadout?: ReactNode;
 }
 
 /**
@@ -20,7 +22,15 @@ interface Props {
  * that shares its state and handler with Ctrl+B so the two stay in step (R6). Hiding
  * optional parts never hides the footer.
  */
-export function AppFooter({ version, sidebarCollapsed = false, onToggleSidebar, branch, onOpenGit, backgroundMenu }: Props) {
+export function AppFooter({
+  version,
+  sidebarCollapsed = false,
+  onToggleSidebar,
+  branch,
+  onOpenGit,
+  backgroundMenu,
+  resourceReadout,
+}: Props) {
   return (
     <footer className={styles.footer} role="contentinfo" aria-label="Status">
       <span className={styles.name}>Tinkerdeck</span>
@@ -54,6 +64,7 @@ export function AppFooter({ version, sidebarCollapsed = false, onToggleSidebar, 
       )}
       {backgroundMenu}
       <span className={styles.spacer} />
+      {resourceReadout ? <span className={styles.readoutSlot}>{resourceReadout}</span> : null}
       <span className={styles.version} title="Tinkerdeck version">
         {version ? `v${version}` : "version unknown"}
       </span>

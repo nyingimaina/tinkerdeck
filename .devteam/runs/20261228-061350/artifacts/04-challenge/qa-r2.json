@@ -1,0 +1,19 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/resources/mod.rs",
+      "line": 341,
+      "evidence": "build_reading defaults a pid absent from the previous tick map to its current cpu_time_100ns (unwrap_or(counters.cpu_time_100ns) at mod.rs:341-345), so a process that first appears after the baseline tick contributes 0.0% CPU for its first observed sample. No test in src-tauri/tests/resources.rs ever adds a process after the baseline tick: r6_monitor_computes_cpu_from_the_previous_tick_and_replaces_the_sample (resources.rs:267) only removes pid 201 (testing disappearance) and a2_monitor_attributes... keeps pid 201 present from the start. The R6 edge case 'a short-lived child appears in the totals while it runs and disappears once it exits' is therefore proven only for disappearance, not appearance, and a probe that lives one tick shows memory but no CPU.",
+      "description": "Add a core test that introduces a new child pid on a later tick (appearing in totals with its CPU/memory) and exits on the following tick, and decide whether a newly seen pid should contribute its CPU time on the first tick so short-lived probes are counted."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "New Rust test r6_production_sample_interval_is_two_seconds_and_wired_into_the_monitor (src-tauri/tests/resources.rs:616-647) asserts SAMPLE_INTERVAL == Duration::from_secs(2) and inspects src-tauri/src/lib.rs to require the production ResourceMonitor::new call to pass features::resources::SAMPLE_INTERVAL with no Duration literal override (lib.rs:250-256 passes SAMPLE_INTERVAL). Ran `cargo test --test resources r6_production_sample_interval_is_two_seconds_and_wired_into_the_monitor -- --exact` -> 1 passed. Changing the constant or the lib.rs wiring now fails a test."
+    }
+  ]
+}

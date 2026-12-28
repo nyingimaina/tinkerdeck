@@ -338,11 +338,7 @@ fn build_reading(
         let Some(counters) = capture.counters.get(pid) else {
             continue;
         };
-        let previous_cpu = previous
-            .cpu
-            .get(pid)
-            .copied()
-            .unwrap_or(counters.cpu_time_100ns);
+        let previous_cpu = previous.cpu.get(pid).copied().unwrap_or(0);
         let delta = counters.cpu_time_100ns.saturating_sub(previous_cpu);
         let cpu_percent = percent(delta, elapsed, processors);
         let entry = groups.entry(workspace.clone()).or_insert((0.0, 0));

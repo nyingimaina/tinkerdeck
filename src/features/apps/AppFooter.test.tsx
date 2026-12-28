@@ -90,3 +90,47 @@ describe("AppFooter", () => {
     expect(footer).toMatch(/white-space:\s*nowrap/);
   });
 });
+
+describe("AppFooter resource readout slot (R8)", () => {
+  it("R8: renders the readout immediately before the version and keeps the version visible beside it", () => {
+    render(
+      <AppFooter
+        version="2.0.0"
+        resourceReadout={<button type="button">12.5% · 1.2 GB</button>}
+      />,
+    );
+    const footer = screen.getByRole("contentinfo", { name: "Status" });
+    const version = screen.getByTitle("Tinkerdeck version");
+    const readout = screen.getByRole("button", { name: "12.5% · 1.2 GB" });
+    expect(footer).toContainElement(version);
+    expect(version.previousElementSibling).toContainElement(readout);
+    expect(footer).toHaveTextContent("v2.0.0");
+  });
+
+  it("R8: with the readout off the footer keeps the version and leaves no empty placeholder", () => {
+    const { rerender } = render(<AppFooter version="2.0.0" />);
+    const footer = screen.getByRole("contentinfo", { name: "Status" });
+    const version = screen.getByTitle("Tinkerdeck version");
+    expect(footer).toHaveTextContent("v2.0.0");
+    expect(version.previousElementSibling?.textContent).toBe("");
+    expect(screen.queryByRole("button")).toBeNull();
+
+    rerender(<AppFooter version="2.0.0" resourceReadout={null} />);
+    expect(version.previousElementSibling?.textContent).toBe("");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("R8: a long readout shrinks and clips in its slot instead of pushing or overlapping the version", () => {
+    const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+    const css = readFileSync(`${cwd}/src/features/apps/AppFooter.module.css`, "utf8");
+    const slot = /\.readoutSlot\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const version = /\.version\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const footer = /\.footer\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(slot).toMatch(/flex:\s*0 1 auto/);
+    expect(slot).toMatch(/min-width:\s*0/);
+    expect(slot).toMatch(/overflow:\s*hidden/);
+    expect(version).toMatch(/flex:\s*0 0 auto/);
+    expect(footer).toMatch(/display:\s*flex/);
+    expect(footer).toMatch(/white-space:\s*nowrap/);
+  });
+});

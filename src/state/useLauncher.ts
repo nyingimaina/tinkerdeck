@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText, onCloseRequested, onTerminalState, type CloseRequestedPayload } from "../api/tauri";
+import { resourceApi } from "../api/resources";
 import { consoleInstanceId, nextConsoleNumber, parseConsoleId, type ConsoleEntry } from "./console";
 import {
   readSessionWorkspace,
@@ -41,6 +42,8 @@ export interface Launcher {
   setUpdateSettings: (p: { autoCheck?: boolean; skippedVersion?: string | null }) => Promise<void>;
   /** Save either or both switch-animation preferences; failures show the error banner (R8). */
   setSwitchAnimations: (p: { workspaceSwitchAnimation?: boolean; tabSwitchAnimation?: boolean }) => Promise<void>;
+  /** Save the resource-readout preference; a failed save keeps the previous state and shows the error (R7). */
+  setResourceReadout: (enabled: boolean) => Promise<void>;
   /** Re-read every terminal's state from Rust (manual refresh). */
   resync: () => Promise<void>;
   ack: () => Promise<void>;
@@ -325,6 +328,14 @@ export function useLauncher(): Launcher {
               }
             : c,
         );
+      } catch (e) {
+        setError(errorText(e));
+      }
+    },
+    setResourceReadout: async (enabled) => {
+      try {
+        await resourceApi.setReadout(enabled);
+        setConfig((c) => (c ? { ...c, resourceReadout: enabled } : c));
       } catch (e) {
         setError(errorText(e));
       }

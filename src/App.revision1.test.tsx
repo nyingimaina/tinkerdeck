@@ -407,9 +407,12 @@ describe("revision 1 window integration (R2, R3, R4, R5, A1, A2)", () => {
     await openApp();
     let footer = screen.getByRole("contentinfo", { name: "Status" });
     expect(within(footer).queryByRole("button", { name: /main/ })).toBeNull();
-    expect(within(footer).getAllByRole("button").map((b) => b.textContent)).toEqual([
-      expect.stringContaining("Sidebar"),
-    ]);
+    expect(
+      within(footer)
+        .getAllByRole("button")
+        .filter((b) => !(b.getAttribute("aria-label") ?? "").startsWith("Resource usage"))
+        .map((b) => b.textContent),
+    ).toEqual([expect.stringContaining("Sidebar")]);
     first.unmount();
 
     h.repo = repo({ branch: "main" });

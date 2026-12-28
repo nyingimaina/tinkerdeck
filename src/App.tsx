@@ -39,6 +39,9 @@ import { useWorkspaceGitTab } from "./features/git/useWorkspaceGitTab";
 import { useGitOperations } from "./features/git/useGitOperations";
 import { HomeScreen } from "./features/home/HomeScreen";
 import { FallbackAlert } from "./features/notifications/FallbackAlert";
+import { ResourceUsageProvider } from "./features/resources/ResourceUsageProvider";
+import { ResourceReadout } from "./features/resources/ResourceReadout";
+import { ResourceBreakdownPane } from "./features/resources/ResourceBreakdownPane";
 import { GlobalEditorView } from "./features/editor/EditorView";
 import { EditorStage } from "./features/editor/EditorStage";
 import type { EditorCommandBridge } from "./features/editor/CodeSurface";
@@ -188,6 +191,14 @@ export function App() {
   const [tabRecency, setTabRecency] = useState<WorkspaceTabRecency>({});
   // Zen mode is session-only: it starts off and nothing about it is saved (A2).
   const [zen, setZen] = useState(false);
+  // The resource readout is on by default, including for configs saved before it existed (R7).
+  const resourceReadoutOn = L.config?.resourceReadout !== false;
+  const [resourcePaneOpen, setResourcePaneOpen] = useState(false);
+  const resourceReadoutRef = useRef<HTMLButtonElement>(null);
+  // Turning the readout off or entering zen closes an open breakdown pane (R7, R8).
+  useEffect(() => {
+    if (!resourceReadoutOn || zen) setResourcePaneOpen(false);
+  }, [resourceReadoutOn, zen]);
   // One finder surface at a time, with one shared scope that starts on the current workspace (R3).
   const [finderSurface, setFinderSurface] = useState<null | "quickOpen" | "search">(null);
   const [finderAll, setFinderAll] = useState(false);
@@ -1743,7 +1754,8 @@ export function App() {
   }
 
   return (
-    <div className={styles.shell}>
+    <ResourceUsageProvider enabled={L.loaded && resourceReadoutOn}>
+      <div className={styles.shell}>
       <div className={styles.chrome} hidden={zen}>
         <TopBar
         workspace={workingApp}
@@ -2124,7 +2136,25 @@ export function App() {
               />
             ) : undefined
           }
+          resourceReadout={
+            resourceReadoutOn ? (
+              <ResourceReadout
+                open={resourcePaneOpen}
+                onToggle={() => setResourcePaneOpen((open) => !open)}
+                buttonRef={resourceReadoutRef}
+              />
+            ) : undefined
+          }
         />
+        {resourceReadoutOn && (
+          <ResourceBreakdownPane
+            open={resourcePaneOpen && !zen}
+            currentWorkspaceId={workingApp?.id ?? null}
+            workspaces={apps ?? []}
+            onClose={() => setResourcePaneOpen(false)}
+            triggerRef={resourceReadoutRef}
+          />
+        )}
       </div>
 
       {paletteOpen && (
@@ -2185,6 +2215,8 @@ export function App() {
             tabSwitchAnimation={config.tabSwitchAnimation !== false}
             onWorkspaceSwitchAnimation={(on) => void L.setSwitchAnimations({ workspaceSwitchAnimation: on })}
             onTabSwitchAnimation={(on) => void L.setSwitchAnimations({ tabSwitchAnimation: on })}
+            resourceReadout={resourceReadoutOn}
+            onResourceReadout={(on) => void L.setResourceReadout(on)}
             version={typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : ""}
             autoCheck={config.update?.autoCheck ?? true}
             phase={U.phase}
@@ -2352,6 +2384,7 @@ export function App() {
           onDismiss={stdinPrompts.dismiss}
         />
       )}
-    </div>
+      </div>
+    </ResourceUsageProvider>
   );
 }

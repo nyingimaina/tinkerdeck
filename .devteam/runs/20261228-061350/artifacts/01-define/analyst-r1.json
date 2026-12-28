@@ -1,0 +1,233 @@
+{
+  "summary": "This is revision 2.1 of 2 of a larger feature (R6 to R10, part 2 of 2). Terminals are moving into the Rust backend, so terminal finish notifications become one standardised pipeline owned by the core: when a task has run for at least 60 seconds and finishes naturally, Rust detects it from the terminal\u0027s shell-integration marks, formats a safe toast using display names from the core config (raw id only as fallback), emits the window\u0027s state event first, and asks the operating system to show the toast natively, with the existing in-app fallback only when the OS notifier errors or is absent. The window\u0027s own finish-notification trigger is retired so each finish notifies once. Separately, Tinkerdeck gains an animated, unobtrusive, realtime readout of its own whole-process-tree CPU percentage and memory usage, sampled every 2 seconds by the core, placed in the footer status strip on the right beside the version, on by default, toggleable off in Settings; clicking it opens an animated slide-up pane breaking usage down by current workspace, other workspaces with running processes, and a separate \u0027Tinkerdeck\u0027 base row for processes that belong to no workspace.",
+  "requirements": [
+    {
+      "id": "R6",
+      "text": "Core: a resource monitor samples CPU percentage and memory for Tinkerdeck\u0027s whole process tree every 2 seconds. The tree covers the Tinkerdeck app process, WebView2, every terminal\u0027s shell and its descendant processes, the Hakiri sidecar, and short-lived child processes (such as git/docker probes, Explorer and diagnostics) while they run. Terminals and Consoles are attributed to their workspace using the runtime\u0027s workspace id and live child pid; processes with no workspace id belong to a separate Tinkerdeck base group. The sample replaces the previous one each tick and the current sample plus per-group breakdown are exposed to the window. Adding the sampling dependency or Windows process-status API this needs is a recorded core dependency decision.",
+      "acceptance": [
+        "A live sample of CPU percentage and memory for the whole process tree is produced while the app runs and refreshed every 2 seconds.",
+        "The sample includes the app process, WebView2, each terminal\u0027s shell and descendants, the Hakiri sidecar, and short-lived child processes while they run.",
+        "Terminal and Console processes are attributed to their workspace, and processes without a workspace id are grouped in the Tinkerdeck base group.",
+        "Each 2-second tick replaces the stored sample rather than accumulating history."
+      ],
+      "rationale": "Users want to see at a glance how much of the machine Tinkerdeck is really using; counting only direct children would miss terminal shells, the sidecar and short-lived probes and under-report.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A short-lived child such as a git or docker probe appears in the totals while it runs and disappears once it exits.",
+        "A terminal with several descendant processes has all of them counted under its workspace.",
+        "CPU and memory for the app process, WebView2 and the sidecar are never assigned to any workspace.",
+        "When the readout is switched off, sampling does not run and resumes when switched back on."
+      ],
+      "pitfalls": [
+        "Sampling only the app process\u0027s direct children would miss terminal shells, the Hakiri sidecar and the launcher-job split.",
+        "Sampling must stay lightweight: one tree walk per 2-second tick, no unbounded history or per-process cache, and no blocking of the UI or terminal reader.",
+        "The whole-tree walk must still behave with many terminals and processes (for example a hundred times the usual count) without growing memory without bound."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "resource readout",
+          "attribute": "metrics",
+          "op": "equals",
+          "value": "CPU percentage and memory usage",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "resource readout",
+          "attribute": "refresh interval",
+          "op": "equals",
+          "value": "2",
+          "unit": "seconds",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Core and Window: the resource readout preference is a config-backed boolean, on by default, following the existing motion-switch pattern (serde default true in Config, a dedicated set command, and a checkbox with a short hint in the Settings dialog beside the motion switches). Toggling it off hides the footer readout and its pane trigger (and closes an open breakdown pane); toggling it back on shows them again. The choice is saved in core config and survives a restart.",
+      "acceptance": [
+        "On first use (including an older config with no such field) the resource readout is enabled and shown.",
+        "The Settings dialog has a checkbox with a short hint that turns the resource readout off, after which the footer readout and its pane trigger are not shown.",
+        "Ticking the same checkbox again turns the readout back on, after which it is shown again.",
+        "Reopening Settings or restarting the app shows the checkbox in the state matching the saved choice."
+      ],
+      "rationale": "The readout should be present for users who want it without setup, while anyone who finds it distracting can remove it from view through Settings; saving it means the choice sticks.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Turning the readout off leaves no empty placeholder or leftover animation in the footer, and closes an open breakdown pane.",
+        "A config saved before this preference existed loads with the readout on.",
+        "Toggling the readout does not affect running terminals or finish notifications.",
+        "If saving the preference fails, the checkbox and readout keep their previous matching state and the user sees the save error."
+      ],
+      "pitfalls": [
+        "The default must be on, not off.",
+        "Turning the readout off must not stop or alter Tinkerdeck\u0027s normal operation.",
+        "The checkbox state, the saved config value and the readout\u0027s visibility must always agree, even after toggling back and forth."
+      ],
+      "rules": [
+        "USR-004",
+        "USR-006",
+        "TAU-012",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "resource readout setting",
+          "attribute": "default enabled",
+          "op": "equals",
+          "value": "true",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Window: when enabled, the resource readout appears in the app\u0027s persistent footer status strip (AppFooter) on the right side, directly left of the version text, using the existing muted 12px tabular-numeral footer style. It is a clickable button (following the branch button precedent) that opens the resource breakdown pane and refreshes every 2 seconds. It is hidden with the footer in zen mode.",
+      "acceptance": [
+        "The readout is shown in the footer status strip on the right side beside the version.",
+        "The readout is a clickable button in the existing muted footer style that opens the breakdown pane.",
+        "Turning the readout off removes it from the footer without leaving an empty placeholder.",
+        "When the footer is hidden in zen mode, the readout is not shown over terminal content."
+      ],
+      "rationale": "The footer status strip is the unobtrusive place where status already sits beside the version, so the readout is visible at a glance without competing with terminal content.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "With the readout off, the footer still shows the version with no empty gap or leftover animation.",
+        "The readout sits beside the version without pushing it out of place or overlapping it.",
+        "A long memory value or a very large CPU percentage still fits beside the version without breaking the footer layout.",
+        "Entering zen mode while the breakdown pane is open does not leave the pane or readout floating over terminal content."
+      ],
+      "pitfalls": [
+        "The readout must not obscure or compete with primary terminal content.",
+        "The readout must not hide or displace the version label beside it.",
+        "Turning the readout off must not alter the rest of the footer or running terminals."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-002",
+        "USR-005",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "resource readout",
+          "attribute": "footer placement",
+          "op": "must",
+          "value": "right side of the footer status strip, directly left of the version text",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Window: clicking the footer resource stats opens a beautifully styled, animated slide-up pane showing the resource breakdown for the current workspace first (always shown, even with no running processes), then the other workspaces that have running terminals or processes, then a separate \u0027Tinkerdeck\u0027 base row for processes with no workspace id (the app process, WebView2 and the Hakiri sidecar). Each row shows the same pair as the footer (CPU percentage and memory) for that group\u0027s process tree, and workspace labels use core config display names. The pane updates while open as the live sample refreshes every 2 seconds. Animations respect prefers-reduced-motion.",
+      "acceptance": [
+        "Clicking the footer resource stats opens a slide-up pane.",
+        "The pane shows rows in order: the current workspace first, other workspaces with running processes, then one separate \u0027Tinkerdeck\u0027 base row.",
+        "The current workspace row, each other workspace row and the \u0027Tinkerdeck\u0027 base row each show CPU percentage and memory for that group\u0027s process tree.",
+        "Workspace rows use core config display names and the base row combines only processes that belong to no workspace (app process, WebView2, sidecar).",
+        "Opening, closing and content changes in the pane are animated and styled, and the animation is disabled or shortened when the OS asks for reduced motion."
+      ],
+      "rationale": "The live total tells the user how much Tinkerdeck is using overall; the breakdown shows which workspace is responsible, and a separate base row accounts for Tinkerdeck\u0027s own processes without leaving the app.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Clicking the stats while the pane is already open does not open a second pane on top of it.",
+        "The current workspace appears even with no running terminals, showing zero or no usage; other workspaces with no running processes are left out.",
+        "A workspace with several running terminals has their usage combined under that workspace.",
+        "The app process, WebView2 and the sidecar appear only in the \u0027Tinkerdeck\u0027 base row and are never added to the current workspace\u0027s figures.",
+        "While the pane is open, its per-workspace and base row figures refresh with each 2-second sample.",
+        "With reduced motion requested, the pane still opens and closes correctly without the slide animation."
+      ],
+      "pitfalls": [
+        "Do not silently assign Tinkerdeck\u0027s own processes to the current workspace or omit them from the breakdown.",
+        "The \u0027Tinkerdeck\u0027 base row must stay visually distinct from workspace rows so its figures are not mistaken for a workspace\u0027s usage.",
+        "The slide animation must not obscure the footer stats control or leave the pane stuck open after it is dismissed."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-002",
+        "USR-005",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "breakdown base row",
+          "attribute": "name",
+          "op": "equals",
+          "value": "Tinkerdeck",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "breakdown pane",
+          "attribute": "row order",
+          "op": "must",
+          "value": "current workspace first, then other workspaces with running processes, then the Tinkerdeck base row",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Window: before the first resource reading exists, the footer readout shows the short muted text \u0027Measuring\u2026\u0027; if reading CPU and memory fails, the footer readout shows \u0027Usage unavailable\u0027. Clicking the stats while no reading is available opens the breakdown pane showing the same state message instead of blank rows or stale numbers.",
+      "acceptance": [
+        "Before the first sample arrives after startup, the footer readout shows \u0027Measuring\u2026\u0027 in the muted footer style.",
+        "If sampling fails, the footer readout shows \u0027Usage unavailable\u0027 rather than stale or blank values.",
+        "Clicking the stats before a sample exists or after sampling fails opens the pane showing the same message instead of rows with fake figures.",
+        "Once a valid sample is available, the footer and an open pane replace the message with the live CPU and memory values."
+      ],
+      "rationale": "The footer control should stay in place and be honest while loading or broken, so users can tell a slow first sample from a failed sampler rather than seeing fake or stale numbers.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Briefly after startup the readout shows \u0027Measuring\u2026\u0027 and then switches to numbers on the first sample.",
+        "If sampling fails after showing numbers, the numbers are replaced by \u0027Usage unavailable\u0027 and are not left on screen.",
+        "If reading recovers on a later tick, the readout returns to live values without reopening the app.",
+        "While the readout is switched off, neither message is shown because the control is absent."
+      ],
+      "pitfalls": [
+        "Do not show blank rows, dashes or zero CPU/memory values to stand in for missing data.",
+        "Do not leave stale numbers displayed without warning after sampling fails."
+      ],
+      "rules": [
+        "TAU-012",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "resource readout",
+          "attribute": "loading text",
+          "op": "equals",
+          "value": "Measuring\u2026",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "resource readout",
+          "attribute": "failure text",
+          "op": "equals",
+          "value": "Usage unavailable",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

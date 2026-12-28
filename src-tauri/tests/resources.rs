@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use tinkerdeck_lib::features::resources::sample::WindowsProcessSource;
 use tinkerdeck_lib::features::resources::{
     attribute_processes, ProcessCounters, ProcessRow, ProcessSource, ResourceMonitor,
-    ResourceUsage, UsageState,
+    ResourceUsage, UsageState, SAMPLE_INTERVAL,
 };
 use tinkerdeck_lib::model::TerminalDef;
 use tinkerdeck_lib::runtime::{Runtime, StatePayload, Terminal};
@@ -324,6 +324,52 @@ fn r6_monitor_computes_cpu_from_the_previous_tick_and_replaces_the_sample() {
 }
 
 #[test]
+fn r6_short_lived_child_counts_cpu_while_it_runs_and_disappears_after_exit() {
+    let state = Arc::new(Mutex::new(FakeState {
+        rows: vec![row(100, 0), row(101, 100), row(200, 100)],
+        counters: HashMap::from([
+            (100, counters(0, 1000)),
+            (101, counters(0, 2000)),
+            (200, counters(0, 100)),
+        ]),
+        processors: 4,
+        fail: false,
+        calls: 0,
+    }));
+    let terminals: Terminals = Arc::new(Mutex::new(vec![("ws-a".to_string(), 200)]));
+    let events: Events = Arc::new(Mutex::new(Vec::new()));
+    let monitor = fake_monitor(state.clone(), terminals, events, Duration::from_secs(2));
+
+    let t0 = Instant::now();
+    monitor.sample_tick(t0);
+
+    // A git/docker probe appears for a single tick under the terminal: its lifetime CPU counts.
+    state.lock().rows.push(row(300, 200));
+    state.lock().counters.insert(300, counters(5_000_000, 400));
+    monitor.sample_tick(t0 + Duration::from_secs(2));
+    let child = monitor.reading();
+    assert_eq!(child.state, UsageState::Ready);
+    assert!(
+        (child.total.cpu_percent - 6.25).abs() < 0.001,
+        "the new child's CPU is not dropped: {child:?}"
+    );
+    assert_eq!(child.total.memory_bytes, 3500);
+    assert_eq!(child.breakdown[0].workspace_id.as_deref(), Some("ws-a"));
+    assert!((child.breakdown[0].cpu_percent - 6.25).abs() < 0.001);
+    assert_eq!(child.breakdown[0].memory_bytes, 500);
+
+    // The probe exits: it is gone from the totals and the breakdown on the next tick.
+    state.lock().rows.retain(|row| row.pid != 300);
+    state.lock().counters.remove(&300);
+    monitor.sample_tick(t0 + Duration::from_secs(4));
+    let gone = monitor.reading();
+    assert_eq!(gone.state, UsageState::Ready);
+    assert_eq!(gone.total.cpu_percent, 0.0);
+    assert_eq!(gone.total.memory_bytes, 3100);
+    assert_eq!(gone.breakdown[0].memory_bytes, 100);
+}
+
+#[test]
 fn r6_monitor_reports_unavailable_on_failure_and_recovers_on_a_later_tick() {
     let state = Arc::new(Mutex::new(FakeState {
         rows: vec![row(100, 0)],
@@ -609,6 +655,40 @@ fn a1_cargo_enables_only_the_two_windows_process_status_features() {
         names.len(),
         8,
         "six existing features plus the two process-status features: {names:?}"
+    );
+}
+
+#[test]
+fn r6_production_sample_interval_is_two_seconds_and_wired_into_the_monitor() {
+    assert_eq!(
+        SAMPLE_INTERVAL,
+        Duration::from_secs(2),
+        "R6 samples the process tree every 2 seconds"
+    );
+
+    const LIB: &str = include_str!("../src/lib.rs");
+    let wiring_start = LIB
+        .find("features::resources::ResourceMonitor::new(")
+        .expect("lib.rs builds the production resource monitor");
+    let wiring_rest = &LIB[wiring_start..];
+    let wiring_end = wiring_rest
+        .find("));")
+        .expect("the ResourceMonitor::new call closes");
+    let wiring = &wiring_rest[..wiring_end];
+    assert!(
+        !wiring.contains("Duration"),
+        "lib.rs does not override the interval with a literal duration: {wiring}"
+    );
+    let args = wiring
+        .strip_prefix("features::resources::ResourceMonitor::new(")
+        .expect("the monitor call starts at the located constructor")
+        .trim()
+        .trim_end_matches(',')
+        .trim();
+    assert_eq!(
+        args.rsplit(',').next().map(str::trim),
+        Some("features::resources::SAMPLE_INTERVAL"),
+        "the production monitor is constructed with the 2-second SAMPLE_INTERVAL: {wiring}"
     );
 }
 

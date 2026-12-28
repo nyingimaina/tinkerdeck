@@ -5,8 +5,14 @@ import type { ConfigView } from "./model";
 const h = vi.hoisted(() => ({
   view: null as unknown as ConfigView,
   api: {} as Record<string, ReturnType<typeof vi.fn>>,
+  resources: {} as Record<string, ReturnType<typeof vi.fn>>,
   closeCb: null as null | ((payload: { running: number; unsaved: number }) => void),
 }));
+
+vi.mock("../api/resources", () => {
+  h.resources.setReadout = vi.fn(async () => undefined);
+  return { resourceApi: h.resources };
+});
 
 vi.mock("../api/tauri", () => {
   for (const n of [
@@ -67,6 +73,8 @@ beforeEach(() => {
   h.view = view();
   h.closeCb = null;
   for (const fn of Object.values(h.api)) fn.mockClear();
+  for (const fn of Object.values(h.resources)) fn.mockClear();
+  h.resources.setReadout.mockResolvedValue(undefined);
   h.api.getConfig.mockImplementation(async () => h.view);
   h.api.terminalStates.mockResolvedValue([]);
   localStorage.clear();
@@ -409,5 +417,59 @@ describe("switch animation preferences (R8, A1, A2)", () => {
     expect(result.current.error).toBe("disk is full");
     expect(result.current.config?.workspaceSwitchAnimation).toBe(true);
     expect(result.current.config?.tabSwitchAnimation).toBe(false);
+  });
+});
+
+describe("resource readout preference (R7)", () => {
+  it("R7: saves the preference through the core command and updates only that field, leaving terminals alone", async () => {
+    const base = view();
+    h.view = { ...base, config: { ...base.config, resourceReadout: true } };
+    const { result } = renderHook(() => useLauncher());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    await act(async () => {
+      await result.current.setResourceReadout(false);
+    });
+    expect(h.resources.setReadout).toHaveBeenCalledWith(false);
+    expect(result.current.config?.resourceReadout).toBe(false);
+    expect(result.current.config?.apps).toBe(base.config.apps);
+    expect(result.current.config?.theme).toBe(base.config.theme);
+    expect(h.api.startTerminal).not.toHaveBeenCalled();
+    expect(h.api.stopTerminal).not.toHaveBeenCalled();
+    expect(h.api.restartTerminal).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.setResourceReadout(true);
+    });
+    expect(h.resources.setReadout).toHaveBeenLastCalledWith(true);
+    expect(result.current.config?.resourceReadout).toBe(true);
+  });
+
+  it("R7: a failed save shows the error and leaves the config value unchanged so checkbox and readout still agree", async () => {
+    const base = view();
+    h.view = { ...base, config: { ...base.config, resourceReadout: true } };
+    h.resources.setReadout.mockRejectedValueOnce(new Error("config is locked"));
+    const { result } = renderHook(() => useLauncher());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    await act(async () => {
+      await result.current.setResourceReadout(false);
+    });
+    expect(result.current.error).toBe("config is locked");
+    expect(result.current.config?.resourceReadout).toBe(true);
+
+    await act(async () => {
+      await result.current.setResourceReadout(false);
+    });
+    expect(result.current.config?.resourceReadout).toBe(false);
+    expect(h.resources.setReadout).toHaveBeenCalledTimes(2);
+  });
+
+  it("R7: an older config without the field reads as enabled without inventing a saved value", async () => {
+    h.view = view();
+    const { result } = renderHook(() => useLauncher());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.config?.resourceReadout).toBeUndefined();
+    expect(result.current.config?.resourceReadout !== false).toBe(true);
   });
 });

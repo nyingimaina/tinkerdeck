@@ -1,0 +1,37 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/resources/mod.rs",
+      "line": 19,
+      "evidence": "SAMPLE_INTERVAL = Duration::from_secs(2) is the only definition of the 2-second refresh value and is passed from src-tauri/src/lib.rs:255; no test references SAMPLE_INTERVAL or asserts the production interval is 2 seconds. The monitor tests in src-tauri/tests/resources.rs construct their own Duration::from_secs(2) (lines 228, 286, 341, 395, 635) or from_millis(25) (line 467), so changing the production constant (or the value lib.rs passes) to 5 or 30 seconds would leave every core and window test green.",
+      "description": "The R6 acceptance line that the sample is refreshed every 2 seconds (and R8's 2-second refresh) is not proven by a test that would fail if the interval were wrong. Add a test asserting SAMPLE_INTERVAL equals Duration::from_secs(2) and that the production monitor wiring uses it."
+    },
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src/state/useLauncher.test.tsx",
+      "line": 424,
+      "evidence": "The R7 test asserts startTerminal/stopTerminal/restartTerminal are not called and other config fields are untouched, but no test asserts the finish-notification pipeline is unaffected when the readout is toggled.",
+      "description": "Edge case 'Toggling the readout does not affect running terminals or finish notifications' is only proven for running terminals; finish notifications are not asserted."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src-tauri/tests/resources.rs",
+      "line": 106,
+      "evidence": "All attribution and sampling tests use at most 8 process rows; no test exercises a large tree (e.g. many terminals and hundreds of processes) for the requirement's bounded-memory/many-process pitfall.",
+      "description": "Scale of the whole-tree walk (many terminals/processes without unbounded growth) is untested."
+    },
+    {
+      "cites": "R10",
+      "severity": "advisory",
+      "file": "src/features/resources/ResourceReadout.test.tsx",
+      "line": 56,
+      "evidence": "The footer readout R10 test goes measuring -> unavailable; ready -> unavailable is asserted only in ResourceBreakdownPane.test.tsx:183 and App.resources.test.tsx goes measuring -> unavailable -> ready. No footer readout test starts from live numbers and proves the numbers are replaced by 'Usage unavailable'.",
+      "description": "Edge case 'If sampling fails after showing numbers, the numbers are replaced by Usage unavailable and are not left on screen' is directly proven for the pane but not for the footer readout component."
+    }
+  ],
+  "verifications": []
+}

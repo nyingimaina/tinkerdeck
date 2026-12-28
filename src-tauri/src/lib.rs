@@ -27,7 +27,7 @@ mod themes_cmds;
 mod update;
 
 use commands::AppState;
-use features::notifications::{self, TaskEvent, TaskNotifications};
+use features::notifications::{self, NotificationCore, TaskEvent};
 use parking_lot::Mutex;
 use runtime::Runtime;
 use state::TermState;
@@ -164,21 +164,30 @@ pub fn run() {
             notifications::balloon::install(Arc::new(move || {
                 bring_main_window_to_front(&balloon_click);
             }));
-            let long_tasks = TaskNotifications::new();
+            let long_tasks = Arc::new(NotificationCore::new());
             let handle = app.handle().clone();
+            let state_notifications = Arc::clone(&long_tasks);
             let rt = Runtime::new(Arc::new(move |payload| {
-                // The finish is the trigger: a Running record, then one natural finish event (R8, A4).
-                let task = long_tasks.observe(
+                // Record the task clock first, without reading config or touching the toast path.
+                let task = state_notifications.observe_event(
                     &payload.terminal_id,
                     &payload.workspace_id,
                     task_event(&payload.state),
                     Instant::now(),
                 );
-                // Forward the state change first so a slow or blocked notifier never holds up the
-                // window's update (R12).
-                notifications::forward_then_deliver_installed(task, || {
-                    let _ = handle.emit("terminal-state", payload);
-                });
+                // Forward the state change first so a slow, blocked or missing notifier never holds
+                // up the window's update (R4).
+                let _ = handle.emit("terminal-state", payload);
+                let Some(task) = task else { return; };
+                let named = match handle.try_state::<Arc<AppState>>() {
+                    Some(state) => {
+                        let store = state.config.lock();
+                        notifications::with_config_names(task, Some(store.config()))
+                    }
+                    None => notifications::with_config_names(task, None),
+                };
+                // Toast delivery runs on the core's bounded worker, never on the terminal thread.
+                state_notifications.enqueue(named);
             }));
             rt.spawn_flusher();
             // Opt-in stdin prompts go to the main webview only, like browser-state and
@@ -208,6 +217,21 @@ pub fn run() {
                     None => notifications::prompt::notice_for(&terminal_id, &workspace_id),
                 };
                 notifications::prompt::deliver_async(notice);
+            }));
+            // Long Console finishes are detected from OSC 133/633 marks in the PTY reader and
+            // handed to the same core authority; the window never delivers its own toast
+            // (R1, R2, R5, A1).
+            let finish_handle = app.handle().clone();
+            let finish_notifications = Arc::clone(&long_tasks);
+            rt.set_finish_emitter(Arc::new(move |task| {
+                let named = match finish_handle.try_state::<Arc<AppState>>() {
+                    Some(state) => {
+                        let store = state.config.lock();
+                        notifications::with_config_names(task, Some(store.config()))
+                    }
+                    None => notifications::with_config_names(task, None),
+                };
+                finish_notifications.enqueue(named);
             }));
             let state = Arc::new(AppState { config: Mutex::new(config), rt, config_dir: dir.clone(), job_warning });
             app.manage(state.clone());
@@ -409,7 +433,6 @@ pub fn run() {
             features::hakiri::commands::set_hakiri_commit_message_model,
             features::hakiri::commands::set_hakiri_commit_message_selection,
             features::hakiri::commands::set_hakiri_executable,
-            features::notifications::commands::notify_console_finished,
             features::diagnostics::commands::editor_analyze,
             features::browser::commands::browser_open,
             features::browser::commands::browser_navigate,

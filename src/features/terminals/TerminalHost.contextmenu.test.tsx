@@ -74,10 +74,6 @@ vi.mock("../../api/tauri", () => ({
     h.sink = sink;
   }),
 }));
-vi.mock("../../api/notifications", () => ({
-  notificationsApi: { consoleFinished: vi.fn(async () => true) },
-}));
-
 import { TerminalHost } from "./TerminalHost";
 
 const readText = vi.fn(async () => "clipboard text");

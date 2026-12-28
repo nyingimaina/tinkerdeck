@@ -20,10 +20,6 @@ interface Props {
   theme: "light" | "dark";
   /** The colour theme in use; without one the plain dark/light colours are used. */
   palette?: Theme;
-  /** The task's display name the window already holds, for a Console finish notification (R10, A1). */
-  taskName?: string;
-  /** The workspace display name the window already holds, for the same finish (R10, A1). */
-  workspaceName?: string;
   onEdit: () => void;
   /** Existing session actions the terminal menu reuses like the tab strip (R2). */
   onStart?: () => void;
@@ -55,8 +51,6 @@ export function TerminalHost({
   state,
   theme,
   palette,
-  taskName,
-  workspaceName,
   onEdit,
   onStart,
   onStop,
@@ -81,12 +75,9 @@ export function TerminalHost({
     selectAll: () => {},
   });
   const up = isUp(state);
-  const completion = useConsoleCompletion(
-    terminalId,
-    taskName !== undefined || workspaceName !== undefined
-      ? { taskName: taskName ?? "", workspaceName: workspaceName ?? "" }
-      : undefined
-  );
+  // Parsed marks feed the Console completion card for display only; the core delivers the toast
+  // from its own OSC reader, so the window supplies no names or timing (R5, R3).
+  const completion = useConsoleCompletion();
 
   const doFit = () => {
     const el = box.current;

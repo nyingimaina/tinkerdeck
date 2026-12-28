@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "Added two source-level tests in src-tauri/tests/notifications.rs:1338 r1_no_window_code_calls_the_os_notification_facility_directly scans every .ts/.tsx/.js/.jsx/.json/.html/.css file under src/ for @tauri-apps/plugin-notification, plugin-notification, sendNotification, isPermissionGranted, requestPermission, NotificationExt and .notification(); 1375 r1_only_lib_rs_tauri_notifier_calls_the_os_notification_facility scans every other .rs file under src-tauri/src for .notification()/tauri_plugin_notification/NotificationExt and asserts the single show call sits inside lib.rs's TauriNotifier impl. Both ran and passed (cargo test --test notifications r1_: 3 passed)."
+    },
+    {
+      "id": "QA-8",
+      "status": "fixed",
+      "evidence": "Same root cause as QA-2: R1 acceptance 3 is now proven by r1_no_window_code_calls_the_os_notification_facility_directly and r1_only_lib_rs_tauri_notifier_calls_the_os_notification_facility (src-tauri/tests/notifications.rs:1338, 1375). A window file importing the notification plugin or a core file other than lib.rs's TauriNotifier calling app.notification() now fails the suite (verified passing: 3 passed in the notifications test binary)."
+    }
+  ]
+}

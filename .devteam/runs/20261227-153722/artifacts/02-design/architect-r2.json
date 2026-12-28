@@ -1,0 +1,170 @@
+{
+  "summary": "The notification pipeline already exists in src-tauri/src/features/notifications (LONG_TASK 60s, clean_name/NAME_LIMIT 48, TaskNotifications, Notifier/InAppNotifier, deliver/forward_then_deliver, TauriNotifier install in lib.rs), so the change extends it rather than adding a new subsystem. A pure incremental OSC 133/633 mark scanner (new notifications/osc.rs, modelled on stdin_prompt::Scanner) is fed each PTY output chunk inside runtime.rs's existing reader thread; it yields typed finish marks. Per terminal kind exactly one authority notifies: app-started terminals keep the existing state-transition TaskNotifications path, interactive Consoles notify from the Rust-parsed marks (state transitions for Console ids are ignored by the notifier), so a Console finish can never double-notify. Display names are resolved in the core from ConfigStore (WorkspaceDef.name, TerminalDef.name, or console_def_with_id's 'Console N') through a new resolver beside the existing clean_name/display_or/message, replacing window-supplied names. A small bounded background worker (same pattern as prompt::PromptQueue) keeps toast delivery off the reader thread, while the existing forward_then_deliver ordering (window state event first, OS notifier first, in-app fallback only on error/missing, failures only logged) is reused unchanged. The window's notify_console_finished command, its registration, its src/api wrapper and the JS copy of the 60s rule are removed; the window keeps xterm's OSC parsing only to feed the Console completion card.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/features/notifications/mod.rs",
+      "src-tauri/src/features/notifications/commands.rs (retired)",
+      "src-tauri/src/runtime.rs (reader thread OSC feed)",
+      "src-tauri/src/lib.rs (setup wiring, command list, state observer)",
+      "src-tauri/tests/notifications.rs",
+      "src-tauri/tests/lib_wiring_characterization.rs",
+      "src/api/notifications.ts",
+      "src/features/terminals/useConsoleCompletion.ts",
+      "src/features/terminals/TerminalHost.tsx",
+      "src/App.tsx (TerminalHost props)",
+      "existing notification/completion tests and mocks"
+    ],
+    "reuses": [
+      "features::notifications LONG_TASK, NAME_LIMIT, clean_name, display_or, message, FinishedTask, deliver, deliver_installed, forward_then_deliver, forward_then_deliver_installed",
+      "features::notifications::prompt::notice_from_config pattern for resolving workspace/terminal names from Config",
+      "features::notifications::prompt::PromptQueue bounded worker pattern for off-thread delivery",
+      "features::stdin_prompt::Scanner incremental ESC ] ... BEL/ST byte state machine pattern",
+      "model::console_workspace_id and model::console_def_with_id for Console detection and 'Console N' names",
+      "runtime::Runtime::new + set_prompt_emitter setter pattern for attaching a new emitter",
+      "TauriNotifier / WindowNotifier installed once in lib.rs setup",
+      "shellMarks.ts / ConsoleCompletion card parsing in the window (display only)"
+    ],
+    "adds": [
+      "src-tauri/src/features/notifications/osc.rs (bounded OSC 133/633 mark scanner and per-Console command clock)",
+      "config-based display-name resolver in notifications/mod.rs",
+      "terminal-kind classification (Console vs app-started) enforcing one delivery path per kind",
+      "bounded background finish-delivery worker so toasts never run on the PTY reader thread",
+      "new Rust acceptance test file for Rust-owned Console finish detection"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/features/notifications/**",
+    "src-tauri/src/runtime.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/notifications.rs",
+    "src-tauri/tests/lib_wiring_characterization.rs",
+    "src-tauri/tests/console_finish.rs",
+    "src/api/notifications.ts",
+    "src/api/notifications.test.ts",
+    "src/features/terminals/useConsoleCompletion.ts",
+    "src/features/terminals/TerminalHost.tsx",
+    "src/features/terminals/TerminalHost.completion.test.tsx",
+    "src/features/terminals/TerminalHost.contextmenu.test.tsx",
+    "src/App.tsx",
+    "src/App.stdinPromptDisplay.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "OscMarkScanner",
+      "path": "src-tauri/src/features/notifications/osc.rs",
+      "requirements": ["R2", "A1"]
+    },
+    {
+      "name": "ConsoleFinishTracker",
+      "path": "src-tauri/src/features/notifications/osc.rs",
+      "requirements": ["R2", "R3", "A1"]
+    },
+    {
+      "name": "NotificationCore",
+      "path": "src-tauri/src/features/notifications/mod.rs",
+      "requirements": ["R1", "R2", "R3", "R4", "A2", "A3"]
+    },
+    {
+      "name": "FinishDeliveryWorker",
+      "path": "src-tauri/src/features/notifications/mod.rs",
+      "requirements": ["R4", "A2"]
+    },
+    {
+      "name": "RetiredConsoleCommand",
+      "path": "src-tauri/src/features/notifications/commands.rs",
+      "requirements": ["R5", "A3"]
+    },
+    {
+      "name": "RuntimeOscReader",
+      "path": "src-tauri/src/runtime.rs",
+      "requirements": ["R1", "R2", "R4", "A1"]
+    },
+    {
+      "name": "CoreWiring",
+      "path": "src-tauri/src/lib.rs",
+      "requirements": ["R1", "R2", "R3", "R4", "R5", "A2", "A3"]
+    },
+    {
+      "name": "RustNotificationTests",
+      "path": "src-tauri/tests/notifications.rs",
+      "requirements": ["R1", "R2", "R3", "R4", "A3"]
+    },
+    {
+      "name": "ConsoleFinishTests",
+      "path": "src-tauri/tests/console_finish.rs",
+      "requirements": ["R1", "R2", "R3", "R4", "A1", "A2"]
+    },
+    {
+      "name": "WiringCharacterizationTests",
+      "path": "src-tauri/tests/lib_wiring_characterization.rs",
+      "requirements": ["R5", "A3"]
+    },
+    {
+      "name": "NotificationsApi",
+      "path": "src/api/notifications.ts",
+      "requirements": ["R5", "A3"]
+    },
+    {
+      "name": "ConsoleCompletionHook",
+      "path": "src/features/terminals/useConsoleCompletion.ts",
+      "requirements": ["R5"]
+    },
+    {
+      "name": "TerminalHostProps",
+      "path": "src/features/terminals/TerminalHost.tsx",
+      "requirements": ["R5", "R3"]
+    },
+    {
+      "name": "AppTerminalWiring",
+      "path": "src/App.tsx",
+      "requirements": ["R5", "R3"]
+    },
+    {
+      "name": "WindowNotificationTests",
+      "path": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": ["R5", "A3"]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Bounded incremental OSC 133/633 scanner in the PTY reader",
+      "why": "The reader receives arbitrary byte chunks, so marks can be split or forged; a bounded state machine keeps parsing cheap and memory fixed while producing one typed finish report per command.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["none", "tests"],
+      "acceptance": [
+        "A 133 or 633 D mark split across two output chunks is still recognised once and yields its exit code.",
+        "A start mark (B or C) starts the Console command clock on a monotonic Instant; a D mark with no start is ignored.",
+        "An oversized or unterminated OSC payload is dropped without buffering more than a fixed cap, and the output bytes passed to the window are unchanged.",
+        "A finish under 60 seconds, a user-stopped console, or Starting/Stopping/FailedToStart clears the start and yields no notification; after notifying the start is consumed so the same run cannot notify twice."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Background bounded finish-delivery worker",
+      "why": "The OS notifier can block or fail; queuing finish deliveries on one background worker keeps the PTY reader and state observer responsive and preserves the state-before-toast order.",
+      "parent": "R4",
+      "kind": "enabling",
+      "touches": ["none", "tests"],
+      "acceptance": [
+        "A finish is enqueued from the reader thread and the OS notifier runs on the worker thread, never on the reader thread.",
+        "For a state-transition finish the window's terminal-state event is emitted before the OS notifier call; the in-app fallback is used only when the OS call errors or no OS notifier is installed.",
+        "The queue is bounded so a flood of finishes cannot grow memory without limit; a failed toast is logged and never affects the terminal."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Refresh tests and mocks pinned to the retired window trigger",
+      "why": "Existing Rust and window tests freeze the notify_console_finished command and window-supplied names, so they must be updated to the core-owned rules or the suite cannot pass.",
+      "parent": "R5",
+      "kind": "enabling",
+      "touches": ["tests", "api"],
+      "acceptance": [
+        "src-tauri/tests/lib_wiring_characterization.rs no longer expects notify_console_finished in the handler list and still pins every other command.",
+        "The Rust notification tests assert display names resolved from config and the single delivery path per terminal kind.",
+        "The window completion tests assert the Console completion card still shows parsed reports while notificationsApi has no consoleFinished call, and App/TerminalHost tests no longer pass task/workspace names."
+      ]
+    }
+  ]
+}

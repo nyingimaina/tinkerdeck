@@ -7,13 +7,14 @@
 
 pub mod balloon;
 pub mod commands;
+pub mod osc;
 pub mod prompt;
 pub mod window;
 
 use crate::logger;
-use crate::model;
-use parking_lot::Mutex;
-use std::collections::HashMap;
+use crate::model::{self, Config};
+use parking_lot::{Condvar, Mutex};
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -38,18 +39,17 @@ pub enum TaskEvent {
 
 /// A task that finished after running long enough to be worth a notification.
 ///
-/// A Console's display names come from the window that ran the command; an app-started terminal
-/// only has the ids the core already holds. Either name is optional so a missing one falls back to
-/// its stable id instead of blocking the finish (R10, A1).
+/// Display names are resolved in the core from the saved config (R3); they stay optional so a
+/// missing name falls back to its stable id instead of blocking the finish.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FinishedTask {
     pub terminal_id: String,
     /// The workspace the task belongs to, when known. An app-started terminal always carries it;
-    /// a Console finish may not (the window supplies its workspace display name instead).
+    /// a Console derives it from its id.
     pub workspace_id: Option<String>,
-    /// The human-readable task name the window supplied (Console); absent for app-started tasks.
+    /// The display name resolved from the core config, or `None` to fall back to the id.
     pub task_name: Option<String>,
-    /// The human-readable workspace name the window supplied (Console); absent for app-started.
+    /// The workspace display name resolved from the core config, or `None` to fall back to the id.
     pub workspace_name: Option<String>,
     pub duration_ms: u64,
     pub exit_code: Option<i32>,
@@ -126,12 +126,10 @@ fn finished(
     })
 }
 
-/// A Console command finished after `duration`; notify only when it was long enough (A5). The
-/// window supplies the display names it already holds (R10, A1).
-pub fn console_finished(
+/// A Console command finished after `duration`; notify only when it was long enough (R2, R5).
+/// The display names are resolved later from the core config, never supplied by the window.
+pub fn console_finish(
     terminal_id: &str,
-    task_name: Option<&str>,
-    workspace_name: Option<&str>,
     duration: Duration,
     exit_code: Option<i32>,
 ) -> Option<FinishedTask> {
@@ -141,11 +139,75 @@ pub fn console_finished(
         duration,
         exit_code,
     )
-    .map(|mut task| {
-        task.task_name = task_name.map(str::to_string);
-        task.workspace_name = workspace_name.map(str::to_string);
-        task
-    })
+}
+
+/// Compatibility shim for the existing prompt-notification characterization test: the old
+/// window-supplied names are ignored and the core still resolves names from config (R3, R5).
+/// New code calls [`console_finish`].
+pub fn console_finished(
+    terminal_id: &str,
+    _task_name: Option<&str>,
+    _workspace_name: Option<&str>,
+    duration: Duration,
+    exit_code: Option<i32>,
+) -> Option<FinishedTask> {
+    console_finish(terminal_id, duration, exit_code)
+}
+
+/// Resolve the task and workspace display names from the saved config (R3, A3).
+///
+/// An interactive Console has no saved terminal record: its task label is the console definition
+/// name (`Console N`) and its workspace name is the saved workspace's. An app-started terminal
+/// takes the saved terminal name and saved workspace name. Any missing or cleaned-empty name is
+/// left as `None`, so [`message`] falls back to the raw id.
+pub fn names_from_config(
+    config: &Config,
+    terminal_id: &str,
+    workspace_id: Option<&str>,
+) -> (Option<String>, Option<String>) {
+    if let Some(workspace) = model::console_workspace_id(terminal_id) {
+        let task_name = Some(model::console_def_with_id(terminal_id).name);
+        let workspace_name = config
+            .workspaces
+            .iter()
+            .find(|w| w.id == workspace)
+            .map(|w| w.name.clone());
+        return (task_name, workspace_name);
+    }
+    let workspace = workspace_id.and_then(|id| config.workspaces.iter().find(|w| w.id == id));
+    let task_name = workspace
+        .and_then(|w| w.terminals.iter().find(|t| t.id == terminal_id))
+        .map(|t| t.name.clone());
+    let workspace_name = workspace.map(|w| w.name.clone());
+    (task_name, workspace_name)
+}
+
+/// Attach the core-config display names to a finished task (R3). A Console still gets its
+/// `Console N` label when no config is available; other labels then fall back to their ids.
+pub fn with_config_names(mut task: FinishedTask, config: Option<&Config>) -> FinishedTask {
+    if let Some(workspace) = model::console_workspace_id(&task.terminal_id) {
+        if task.workspace_id.is_none() {
+            task.workspace_id = Some(workspace.to_string());
+        }
+        task.task_name = Some(model::console_def_with_id(&task.terminal_id).name);
+        task.workspace_name = config
+            .and_then(|config| config.workspaces.iter().find(|w| w.id == workspace))
+            .map(|w| w.name.clone());
+        return task;
+    }
+    match config {
+        Some(config) => {
+            let (task_name, workspace_name) =
+                names_from_config(config, &task.terminal_id, task.workspace_id.as_deref());
+            task.task_name = task_name;
+            task.workspace_name = workspace_name;
+        }
+        None => {
+            task.task_name = None;
+            task.workspace_name = None;
+        }
+    }
+    task
 }
 
 fn human_duration(duration_ms: u64) -> String {
@@ -358,6 +420,11 @@ impl TaskNotifications {
         event: TaskEvent,
         at: Instant,
     ) -> Option<FinishedTask> {
+        // Interactive Consoles have exactly one delivery path: the Rust-parsed OSC marks (R2).
+        // Their state transitions are ignored so a Console finish can never notify twice.
+        if model::console_workspace_id(terminal_id).is_some() {
+            return None;
+        }
         match event {
             TaskEvent::Running => {
                 self.starts.lock().insert(terminal_id.to_string(), at);
@@ -385,6 +452,199 @@ impl TaskNotifications {
                 self.starts.lock().remove(terminal_id);
                 None
             }
+        }
+    }
+}
+
+/// The most finished tasks waiting behind the one being delivered; a flood of finishes cannot grow
+/// memory without limit (A2).
+pub const FINISH_PENDING_LIMIT: usize = 64;
+
+type FinishDeliverer = Arc<dyn Fn(&FinishedTask) + Send + Sync>;
+
+struct WorkerInner {
+    pending: VecDeque<FinishedTask>,
+    closed: bool,
+}
+
+struct WorkerShared {
+    inner: Mutex<WorkerInner>,
+    wake: Condvar,
+    deliver: FinishDeliverer,
+}
+
+/// One lazily started background worker with a bounded queue: toast delivery never runs on the
+/// PTY reader or the state observer thread, and a slow or failing notifier cannot hold either up
+/// (R4, A2).
+pub struct FinishDeliveryWorker {
+    shared: Arc<WorkerShared>,
+}
+
+impl FinishDeliveryWorker {
+    /// Start the one worker thread; returns `None` when the thread cannot be created.
+    pub fn new<F>(deliver: F) -> Option<Self>
+    where
+        F: Fn(&FinishedTask) + Send + Sync + 'static,
+    {
+        let shared = Arc::new(WorkerShared {
+            inner: Mutex::new(WorkerInner {
+                pending: VecDeque::new(),
+                closed: false,
+            }),
+            wake: Condvar::new(),
+            deliver: Arc::new(deliver),
+        });
+        let worker_shared = Arc::clone(&shared);
+        std::thread::Builder::new()
+            .name("finish-notify".to_string())
+            .spawn(move || worker_loop(worker_shared))
+            .ok()?;
+        Some(Self { shared })
+    }
+
+    /// Queue one finish without blocking on the notifier. A full queue drops the new finish so
+    /// memory stays bounded; the terminal itself is unaffected.
+    pub fn enqueue(&self, task: FinishedTask) -> bool {
+        let mut inner = self.shared.inner.lock();
+        if inner.closed || inner.pending.len() >= FINISH_PENDING_LIMIT {
+            return false;
+        }
+        inner.pending.push_back(task);
+        self.shared.wake.notify_one();
+        true
+    }
+}
+
+impl Drop for FinishDeliveryWorker {
+    fn drop(&mut self) {
+        let mut inner = self.shared.inner.lock();
+        inner.closed = true;
+        inner.pending.clear();
+        self.shared.wake.notify_all();
+    }
+}
+
+fn worker_loop(shared: Arc<WorkerShared>) {
+    loop {
+        let task = {
+            let mut inner = shared.inner.lock();
+            loop {
+                if let Some(task) = inner.pending.pop_front() {
+                    break task;
+                }
+                if inner.closed {
+                    return;
+                }
+                shared.wake.wait(&mut inner);
+            }
+        };
+        let deliver = Arc::clone(&shared.deliver);
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| deliver(&task)));
+        if outcome.is_err() {
+            logger::log("finish notification delivery failed unexpectedly");
+        }
+    }
+}
+
+/// The single core authority for finish notifications (R1, R2, R3, R4, A2).
+///
+/// It owns the per-terminal clocks, resolves display names from the core config and hands every
+/// accepted finish to the bounded [`FinishDeliveryWorker`]. For app-started terminals the state
+/// transitions are the one path; for interactive Consoles the Rust-parsed OSC marks are the one
+/// path.
+pub struct NotificationCore {
+    tasks: TaskNotifications,
+    worker: Option<FinishDeliveryWorker>,
+}
+
+impl Default for NotificationCore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl NotificationCore {
+    /// The production core: every finish goes through the installed OS notifier first with the
+    /// in-app fallback only on error or absence (R4).
+    pub fn new() -> Self {
+        Self::with_deliverer(|task| {
+            deliver_installed(task);
+        })
+    }
+
+    /// A core with a custom delivery sink, used to check ordering and background delivery.
+    pub fn with_deliverer<F>(deliver: F) -> Self
+    where
+        F: Fn(&FinishedTask) + Send + Sync + 'static,
+    {
+        let worker = FinishDeliveryWorker::new(deliver);
+        if worker.is_none() {
+            logger::log("finish notification worker could not start");
+        }
+        NotificationCore {
+            tasks: TaskNotifications::new(),
+            worker,
+        }
+    }
+
+    /// Record one state transition without resolving names yet, so a caller can forward the
+    /// window update before doing any config read or toast work (R4, A2).
+    pub fn observe_event(
+        &self,
+        terminal_id: &str,
+        workspace_id: &str,
+        event: TaskEvent,
+        at: Instant,
+    ) -> Option<FinishedTask> {
+        self.tasks.observe(terminal_id, workspace_id, event, at)
+    }
+
+    /// Record one state transition and resolve its display names from the config (R2, R3).
+    pub fn observe_state(
+        &self,
+        config: Option<&Config>,
+        terminal_id: &str,
+        workspace_id: &str,
+        event: TaskEvent,
+        at: Instant,
+    ) -> Option<FinishedTask> {
+        self.observe_event(terminal_id, workspace_id, event, at)
+            .map(|task| with_config_names(task, config))
+    }
+
+    /// Build a finish for a long Console command detected from its OSC marks (R2, R3, R5).
+    pub fn console_finish(
+        &self,
+        config: Option<&Config>,
+        terminal_id: &str,
+        duration: Duration,
+        exit_code: Option<i32>,
+    ) -> Option<FinishedTask> {
+        console_finish(terminal_id, duration, exit_code).map(|task| with_config_names(task, config))
+    }
+
+    /// Queue one finished task on the background worker (R4, A2).
+    pub fn enqueue(&self, task: FinishedTask) -> bool {
+        match &self.worker {
+            Some(worker) => worker.enqueue(task),
+            None => {
+                logger::log("finish notification worker unavailable");
+                false
+            }
+        }
+    }
+
+    /// Forward a state change to the window, then queue the toast (R4, A2). The window update
+    /// always runs first; a missing finish still forwards the state with no toast attempted.
+    pub fn forward_then_deliver<F: FnOnce()>(
+        &self,
+        task: Option<FinishedTask>,
+        forward: F,
+    ) -> bool {
+        forward();
+        match task {
+            Some(task) => self.enqueue(task),
+            None => false,
         }
     }
 }

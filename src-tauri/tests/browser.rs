@@ -563,7 +563,8 @@ fn a5_enabling_unstable_adds_no_new_crate_or_plugin() {
 
 #[test]
 fn a5_updating_the_build_feature_adds_no_capability_file() {
-    // A5 acceptance 2: no capability file is added. Exactly the two existing files remain.
+    // A5 acceptance 2: no capability file is added. Only the existing default.json remains; the
+    // retired notifications capability file is gone.
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .expect("the capabilities directory exists")
@@ -579,16 +580,17 @@ fn a5_updating_the_build_feature_adds_no_capability_file() {
     names.sort();
     assert_eq!(
         names,
-        vec!["default.json".to_string(), "notifications.json".to_string()],
-        "A5 adds no capability file; the two existing ones remain"
+        vec!["default.json".to_string()],
+        "A5 adds no capability file; the retired notification capability is gone"
     );
 }
 
 #[test]
-fn a5_the_two_capabilities_are_narrowed_not_widened() {
-    // A5 acceptance 2: the two existing capability files are narrowed, not widened. Their
-    // permissions are pinned to exactly what they were, so a bolt-on grant (say an fs:* permission)
-    // would fail even though the webview targeting stayed correct.
+fn a5_the_capabilities_are_narrowed_not_widened() {
+    // A5 acceptance 2: the remaining capability is narrowed, not widened. Its permissions are
+    // pinned to exactly what they were, so a bolt-on grant (say an fs:* permission) would fail
+    // even though the webview targeting stayed correct. The notifications capability is retired so
+    // the window has no direct OS notification path.
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
     let read = |name: &str| -> serde_json::Value {
         let text = std::fs::read_to_string(dir.join(name)).expect("the capability exists");
@@ -603,14 +605,9 @@ fn a5_the_two_capabilities_are_narrowed_not_widened() {
         serde_json::json!(["core:default", "dialog:allow-open"]),
         "the default capability keeps exactly its original, narrow permissions"
     );
-
-    let notifications = read("notifications.json");
-    assert_eq!(notifications["webviews"], serde_json::json!(["main"]));
-    assert!(notifications.get("windows").is_none());
-    assert_eq!(
-        notifications["permissions"],
-        serde_json::json!(["notification:allow-notify"]),
-        "the notification capability is not widened"
+    assert!(
+        !dir.join("notifications.json").exists(),
+        "the notifications capability granting notification:allow-notify is retired"
     );
 }
 

@@ -1,0 +1,587 @@
+{
+  "summary": "SEC-1 requires removing notification:allow-notify from the main webview capability (and retiring the notifications capability entry), but the capability file src-tauri/capabilities/notifications.json and the out-of-scope Rust tests that pin that permission (src-tauri/tests/browser.rs, src-tauri/tests/prompt_notifications.rs) are outside this design's declared scope. Reported a scope kickback naming those files; no code changes were made so the build stays green and consistent with the current capability.",
+  "tests": [
+    {
+      "name": "r1_a_console_finish_reaches_the_os_notifier_through_the_single_core_authority",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R1",
+        "R2"
+      ]
+    },
+    {
+      "name": "r5_a_finish_is_delivered_by_the_os_provider_and_the_in_app_provider_stays_quiet",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R1",
+        "R4"
+      ]
+    },
+    {
+      "name": "r5_an_app_started_finish_forwarded_to_the_window_reaches_the_shared_provider",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r5_several_finishes_each_go_through_the_same_providers",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r8_a_task_at_exactly_one_minute_is_long_running",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r8_a_task_under_one_minute_raises_nothing",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r8_a_task_running_several_minutes_raises_nothing_until_it_finishes",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r8_a_user_stop_raises_no_notification",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_a_stopped_task_starts_the_next_run_from_a_fresh_clock",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r8_exit_zero_detached_after_a_minute_counts_as_finished",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r8_several_long_tasks_finish_with_one_notification_each",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_a_console_finish_under_a_minute_raises_nothing_and_a_long_one_carries_the_code",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_a_console_state_transition_is_ignored_so_a_console_finish_notifies_once",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r8_the_message_states_success_failure_or_only_finished",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "r3_an_unknown_exit_code_says_finished_with_no_code_number",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "r3_saved_config_names_are_used_for_an_app_started_finish",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "r3_a_name_of_only_whitespace_or_control_characters_falls_back_to_its_id",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "r3_an_interactive_console_is_labelled_console_n_from_the_console_definition",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "r3_multiline_and_tabbed_names_are_cleaned_before_the_48_character_cap",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "r3_a_console_finish_names_the_task_and_workspace_from_the_core_config",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "r3_an_app_started_finish_uses_its_config_names_and_states_success_or_failure",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "r10_a_notification_never_carries_command_output_environment_values_or_secrets",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "r4_os_error_or_absence_falls_back_but_os_success_never_shows_a_fallback",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "r6_a_refused_os_alert_still_reaches_the_user_in_the_window",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "r6_a_successful_os_show_never_reaches_the_fallback",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "r12_a_finish_forwards_state_before_a_slow_or_blocked_toast",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "r12_a_missing_notifier_still_forwards_the_state_change",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "r12_a_short_finish_forwards_state_without_attempting_a_toast",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "r8_a_blocked_notification_is_swallowed_and_never_changes_the_finish",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "r5_a_window_supplied_name_never_overrides_the_core_config",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R5",
+        "R3"
+      ]
+    },
+    {
+      "name": "r5_a_forwarded_finish_orders_the_window_update_before_any_provider_attempt",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "a1_a_finish_mark_split_across_two_chunks_is_recognised_once_with_its_exit_code",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "a1_a_start_mark_starts_the_clock_and_a_finish_without_start_is_ignored",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "a1_an_oversized_or_unterminated_osc_payload_is_dropped_within_a_fixed_cap",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "a1_a_short_finish_or_a_stopped_console_clears_the_start_and_never_notifies",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A1",
+        "R2"
+      ]
+    },
+    {
+      "name": "a1_the_runtime_reader_passes_osc_marks_unchanged_and_ignores_short_console_finishes",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A1",
+        "R2"
+      ]
+    },
+    {
+      "name": "a2_finish_delivery_runs_on_the_worker_thread_never_the_caller",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A2",
+        "R4"
+      ]
+    },
+    {
+      "name": "a2_a_blocked_notifier_never_blocks_the_reader_and_the_queue_is_bounded",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A2",
+        "R4"
+      ]
+    },
+    {
+      "name": "a2_a_failed_toast_is_logged_and_the_worker_still_delivers_the_next_finish",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A2",
+        "R4"
+      ]
+    },
+    {
+      "name": "a2_the_state_event_is_forwarded_before_the_worker_attempts_the_toast",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "A2",
+        "R4"
+      ]
+    },
+    {
+      "name": "r5_the_window_console_finish_command_is_retired_from_the_handler_list",
+      "file": "src-tauri/tests/lib_wiring_characterization.rs",
+      "requirements": [
+        "R5",
+        "A3"
+      ]
+    },
+    {
+      "name": "r9_lib_command_registration_keeps_every_existing_command",
+      "file": "src-tauri/tests/lib_wiring_characterization.rs",
+      "requirements": [
+        "R5",
+        "A3"
+      ]
+    },
+    {
+      "name": "r1_a_console_finish_reaches_the_os_notifier_through_the_single_core_authority",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_a_finish_is_delivered_from_the_core_without_any_window_involvement",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r2_exactly_sixty_seconds_notifies_and_a_shorter_run_does_not",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_exited_with_a_real_code_notifies_regardless_of_value_and_detached_exit_zero_too",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_a_user_stop_or_non_running_state_clears_the_start_and_never_notifies",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_a_consumed_start_prevents_a_repeated_finish_event_from_notifying_again",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_a_console_finish_visible_through_state_and_osc_mark_notifies_only_once",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R2",
+        "R1"
+      ]
+    },
+    {
+      "name": "r2_runtime_reader_emits_a_long_console_finish_with_exit_code_and_duration_without_a_window",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R1",
+        "R2"
+      ]
+    },
+    {
+      "name": "r2_runtime_stop_clears_a_started_console_clock",
+      "file": "src-tauri/src/runtime.rs",
+      "requirements": [
+        "R2",
+        "A1"
+      ]
+    },
+    {
+      "name": "r2_runtime_starting_transition_clears_a_stale_console_clock",
+      "file": "src-tauri/src/runtime.rs",
+      "requirements": [
+        "R2",
+        "A1"
+      ]
+    },
+    {
+      "name": "r3_title_and_body_follow_the_required_pattern",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "r3_saved_names_are_used_and_an_interactive_console_is_labelled_console_n",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "r3_blank_or_control_only_names_fall_back_to_their_raw_id",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "r3_multiline_and_tabbed_names_are_cleaned_then_capped_with_an_ellipsis_at_48",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "r3_duration_is_measured_from_the_same_start_used_for_the_sixty_second_rule",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "r3_a_toast_never_contains_command_output_environment_values_or_secrets",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "r4_os_error_falls_back_to_in_app_but_os_success_shows_no_fallback",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "r4_the_window_state_event_is_emitted_before_the_toast_is_attempted",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "r4_toast_delivery_runs_off_the_callers_thread",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "a1_a_split_133_or_633_finish_mark_is_recognised_once_with_its_exit_code",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "a1_b_and_c_start_marks_start_the_clock_and_a_finish_without_start_is_ignored",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "a1_an_oversized_or_unterminated_osc_payload_is_dropped_within_a_fixed_cap_and_output_is_unchanged",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "a1_a_short_finish_or_stopped_console_clears_the_start_and_a_consumed_start_stays_consumed",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "a1_the_runtime_reader_parses_console_marks_without_changing_output_and_ignores_short_finishes",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "A1",
+        "R2"
+      ]
+    },
+    {
+      "name": "a2_reader_thread_enqueues_and_the_os_notifier_runs_on_the_worker_thread",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "A2",
+        "R4"
+      ]
+    },
+    {
+      "name": "a2_the_queue_is_bounded_and_a_failed_toast_never_stops_the_next_delivery",
+      "file": "src-tauri/tests/console_finish.rs",
+      "requirements": [
+        "A2"
+      ]
+    },
+    {
+      "name": "R5 retired window finish trigger > R5/A3: the api exposes no consoleFinished trigger and never invokes notify_console_finished",
+      "file": "src/api/notifications.test.ts",
+      "requirements": [
+        "R5",
+        "A3"
+      ]
+    },
+    {
+      "name": "R5 retired window finish trigger > R5: the window notification api has no reference to the retired command",
+      "file": "src/api/notifications.test.ts",
+      "requirements": [
+        "R5",
+        "A3"
+      ]
+    },
+    {
+      "name": "R6/A1 fallback event api > R6/A1: listens for the notification-fallback event and forwards its title and body",
+      "file": "src/api/notifications.test.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 Console finish notifications are owned by the core > R5/A3: the completion card still shows a parsed report while the window has no finish trigger",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": [
+        "R5",
+        "A3"
+      ]
+    },
+    {
+      "name": "R5 Console finish notifications are owned by the core > R5: a long Console finish never delivers its own toast from the window",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 Console finish notifications are owned by the core > R5: a finish the core's 60-second rule ignores still shows the card and sends no toast",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "R5 Console finish notifications are owned by the core > R5/A3: the window keeps mark parsing for the card but carries no trigger or 60-second copy",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": [
+        "R5",
+        "A3"
+      ]
+    },
+    {
+      "name": "R6 Console completion > shows a command as running until its finish mark, then reports success",
+      "file": "src/features/terminals/TerminalHost.completion.test.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "r1_no_window_code_calls_the_os_notification_facility_directly",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_only_lib_rs_tauri_notifier_calls_the_os_notification_facility",
+      "file": "src-tauri/tests/notifications.rs",
+      "requirements": [
+        "R1"
+      ]
+    }
+  ],
+  "kickbacks": [
+    {
+      "reason": "SEC-1 requires removing notification:allow-notify from the main webview and retiring the notifications capability entry so the window has no direct OS notification path (R1, R5). src-tauri/capabilities/notifications.json still contains that permission, and two out-of-scope tests pin it: src-tauri/tests/browser.rs (a5_updating_the_build_feature_adds_no_capability_file requires exactly default.json and notifications.json, and a5_the_two_capabilities_are_narrowed_not_widened asserts notifications permissions == [notification:allow-notify]) and src-tauri/tests/prompt_notifications.rs (lines 827-828 include notifications.json and assert it contains notification:allow-notify). None of these three files is in the design scope. The in-scope src-tauri/tests/notifications.rs tests r12_..., a3_..., r7_a2_... and a2_... also pin that permission and will be updated to match once the capability change is allowed.",
+      "type": "scope",
+      "cites": [
+        "R1",
+        "R5"
+      ],
+      "files": [
+        "src-tauri/capabilities/notifications.json",
+        "src-tauri/tests/browser.rs",
+        "src-tauri/tests/prompt_notifications.rs"
+      ]
+    }
+  ]
+}

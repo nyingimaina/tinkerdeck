@@ -5,10 +5,12 @@
 //! "operation in progress" guard: a second Start or Stop is rejected by the
 //! state machine, so a double-click starts exactly one process.
 
+use crate::features::notifications::osc::{ConsoleFinishTracker, OscMarkScanner};
+use crate::features::notifications::FinishedTask;
 use crate::features::stdin_prompt::{PromptEvent, Scanner};
 use crate::job::{self, Job};
 use crate::logger;
-use crate::model::TerminalDef;
+use crate::model::{self, TerminalDef};
 use crate::paths;
 use crate::ring::OutputBus;
 use crate::shells;
@@ -39,6 +41,10 @@ pub struct StatePayload {
 pub type Emitter = Arc<dyn Fn(StatePayload) + Send + Sync>;
 /// Sends one validated stdin prompt request to the main webview (R10, R12, A2, A6).
 pub type PromptEmitter = Arc<dyn Fn(PromptEvent) + Send + Sync>;
+/// Sends one long Console finish report from the PTY reader to the core authority (R1, R2, A1).
+pub type FinishEmitter = Arc<dyn Fn(FinishedTask) + Send + Sync>;
+/// Monotonic time source for the Console command clock; tests inject a fake clock (R2, A1).
+pub type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
 /// Sends bytes to the UI; returns false when the UI is gone.
 pub type Sink = Box<dyn Fn(Vec<u8>) -> bool + Send + Sync>;
 
@@ -69,6 +75,7 @@ pub struct Terminal {
     launch: Mutex<Option<LaunchInfo>>,
     size: Mutex<(u16, u16)>,
     generation: AtomicU64,
+    osc_clock: Mutex<ConsoleFinishTracker>,
 }
 
 impl Terminal {
@@ -83,6 +90,7 @@ impl Terminal {
             launch: Mutex::new(None),
             size: Mutex::new((DEFAULT_COLS, DEFAULT_ROWS)),
             generation: AtomicU64::new(0),
+            osc_clock: Mutex::new(ConsoleFinishTracker::new()),
         }
     }
     pub fn state(&self) -> TermState {
@@ -103,6 +111,8 @@ pub struct Runtime {
     terms: Mutex<HashMap<String, Arc<Terminal>>>,
     emit: Emitter,
     prompt_emit: Arc<Mutex<Option<PromptEmitter>>>,
+    finish_emit: Arc<Mutex<Option<FinishEmitter>>>,
+    clock: Mutex<Clock>,
 }
 
 /// Wrap a user command so the real exit code is reported (BRS 6.3 step 3).
@@ -127,10 +137,13 @@ fn crlf(bytes: &[u8]) -> Vec<u8> {
 
 impl Runtime {
     pub fn new(emit: Emitter) -> Arc<Runtime> {
+        let clock: Clock = Arc::new(Instant::now);
         Arc::new(Runtime {
             terms: Mutex::new(HashMap::new()),
             emit,
             prompt_emit: Arc::new(Mutex::new(None)),
+            finish_emit: Arc::new(Mutex::new(None)),
+            clock: Mutex::new(clock),
         })
     }
 
@@ -138,6 +151,16 @@ impl Runtime {
     /// `Runtime::new`'s signature (A2, A6).
     pub fn set_prompt_emitter(&self, emit: PromptEmitter) {
         *self.prompt_emit.lock() = Some(emit);
+    }
+
+    /// Install the one Console finish emitter from the PTY reader to the core (R1, A1).
+    pub fn set_finish_emitter(&self, emit: FinishEmitter) {
+        *self.finish_emit.lock() = Some(emit);
+    }
+
+    /// Replace the monotonic time source used by the Console command clock (R2, A1).
+    pub fn set_clock(&self, clock: Clock) {
+        *self.clock.lock() = clock;
     }
 
     pub fn get_or_create(&self, workspace_id: &str, id: &str) -> Arc<Terminal> {
@@ -172,6 +195,12 @@ impl Runtime {
             *s = next.clone();
             next
         };
+        // A user stop or a Starting/Stopping/FailedToStart state clears the Console clock so a
+        // later finish is never timed from a stale start and never notifies for the stopped run
+        // (R2, A1).
+        if !matches!(next, TermState::Running) {
+            t.osc_clock.lock().clear();
+        }
         (self.emit)(StatePayload {
             terminal_id: t.id.clone(),
             workspace_id: t.workspace_id.clone(),
@@ -302,11 +331,18 @@ impl Runtime {
 
         let t2 = term.clone();
         let prompt_emit = self.prompt_emit.clone();
+        let finish_emit = self.finish_emit.clone();
+        let clock = self.clock.lock().clone();
         let reader = std::thread::Builder::new()
             .name(format!("reader-{}", def.name))
             .spawn(move || {
                 let mut src = reader_src;
                 let mut scanner = Scanner::new();
+                // Interactive Consoles are notified from the Rust-parsed OSC marks; app-started
+                // terminals keep the state-transition path, so the scanner runs for Consoles only
+                // (R2, A1).
+                let mut osc_scanner =
+                    model::console_workspace_id(&t2.id).map(|_| OscMarkScanner::new());
                 let mut buf = [0u8; 8192];
                 loop {
                     match src.read(&mut buf) {
@@ -322,6 +358,28 @@ impl Runtime {
                                         &t2.workspace_id,
                                         request,
                                     ));
+                                }
+                            }
+                            if let Some(osc_scanner) = osc_scanner.as_mut() {
+                                for mark in osc_scanner.feed(chunk) {
+                                    let finish = t2.osc_clock.lock().observe(mark, clock());
+                                    if let Some(finish) = finish {
+                                        let emitter = finish_emit.lock().clone();
+                                        if let Some(emit) = emitter {
+                                            emit(FinishedTask {
+                                                terminal_id: t2.id.clone(),
+                                                workspace_id: Some(t2.workspace_id.clone()),
+                                                task_name: None,
+                                                workspace_name: None,
+                                                duration_ms: finish
+                                                    .duration
+                                                    .as_millis()
+                                                    .min(u64::MAX as u128)
+                                                    as u64,
+                                                exit_code: finish.exit_code,
+                                            });
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -625,6 +683,7 @@ fn join_bounded(h: JoinHandle<()>, timeout: Duration) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::features::notifications::osc::OscMark;
     use std::sync::atomic::AtomicUsize;
 
     struct Harness {
@@ -1019,5 +1078,58 @@ mod tests {
         let h = harness();
         assert!(h.rt.write_input("nope", b"x").is_err());
         assert!(h.rt.resize("nope", 80, 24).is_err());
+    }
+
+    #[test]
+    fn r2_runtime_stop_clears_a_started_console_clock() {
+        let h = harness();
+        let def = TerminalDef {
+            id: "console-app:1".into(),
+            name: "Console 1".into(),
+            cwd: ".".into(),
+            command: "$e=[char]27;$b=[char]7;[Console]::Out.Write(\"$e]133;B$b\");Start-Sleep -Seconds 30".into(),
+            ..Default::default()
+        };
+        h.rt.start("app", &h.root, &def, "powershell.exe");
+        let t = h.rt.get("console-app:1").unwrap();
+        wait_state(&t, |s| matches!(s, TermState::Running), 10);
+        let started = Instant::now();
+        while !t.osc_clock.lock().is_running() {
+            assert!(
+                started.elapsed() < Duration::from_secs(15),
+                "the reader did not start the clock from the B mark"
+            );
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        h.rt.stop(&t);
+        assert_eq!(t.state(), TermState::Stopped);
+        assert!(
+            !t.osc_clock.lock().is_running(),
+            "a runtime user stop clears the started Console clock (R2, A1)"
+        );
+    }
+
+    #[test]
+    fn r2_runtime_starting_transition_clears_a_stale_console_clock() {
+        let h = harness();
+        let t = h.rt.get_or_create("app", "console-app:2");
+        t.osc_clock
+            .lock()
+            .observe(OscMark::CommandStart, Instant::now());
+        assert!(t.osc_clock.lock().is_running());
+        let def = TerminalDef {
+            id: "console-app:2".into(),
+            name: "Console 2".into(),
+            cwd: ".".into(),
+            command: "Start-Sleep -Seconds 30".into(),
+            ..Default::default()
+        };
+        h.rt.start("app", &h.root, &def, "powershell.exe");
+        wait_state(&t, |s| matches!(s, TermState::Running), 10);
+        assert!(
+            !t.osc_clock.lock().is_running(),
+            "a Starting transition clears a stale Console clock (R2, A1)"
+        );
+        h.rt.stop(&t);
     }
 }

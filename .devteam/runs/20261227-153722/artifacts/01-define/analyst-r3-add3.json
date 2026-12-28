@@ -1,0 +1,247 @@
+{
+  "summary": "This is revision 1 of 2 of a larger feature (R1 to R5). Terminals are moving into the Rust backend, so terminal finish notifications become one standardised pipeline owned by the core: when a task has run for at least 60 seconds and finishes naturally, Rust detects it from the terminal\u0027s shell-integration marks, formats a safe toast using display names from the core config (raw id only as fallback), emits the window\u0027s state event first, and asks the operating system to show the toast natively, with the existing in-app fallback only when the OS notifier errors or is absent. The window\u0027s own finish-notification trigger is retired so each finish notifies once. Separately, Tinkerdeck gains an animated, unobtrusive, realtime readout of its own whole-process-tree CPU percentage and memory usage, sampled every 2 seconds by the core, placed in the footer status strip on the right beside the version, on by default, toggleable off in Settings; clicking it opens an animated slide-up pane breaking usage down by current workspace, other workspaces with running processes, and a separate \u0027Tinkerdeck\u0027 base row for processes that belong to no workspace.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Core: terminal finish notifications are owned by the Rust backend and delivered through one authority. The backend asks the operating system to display the toast in the OS\u0027s idiomatic way (the existing OS notifier, TauriNotifier), and terminals and the window never call the OS notification facility directly; there is no second delivery path.",
+      "acceptance": [
+        "A terminal finish can be handed to the Rust backend and the backend forwards it to the OS notification mechanism.",
+        "The OS presents the notification using its own native notification facility, not a window-drawn toast.",
+        "No terminal code and no window code calls the OS notification facility directly."
+      ],
+      "rationale": "Terminals run in the Rust backend, so notification handling must live in one place in the core; users must see notifications presented natively by their OS rather than by a window-drawn substitute.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A finish raised by a terminal that is not currently visible in the app window still follows the terminal-to-core-to-OS path.",
+        "When the app window is closed, a running terminal\u0027s long finish is still handed to the core and delivered through the OS notifier."
+      ],
+      "pitfalls": [
+        "A second notification path that lets a terminal or the window bypass the core would defeat the single standardised pipeline.",
+        "Delivery to the OS must not block terminal output or terminal shutdown."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R2",
+      "text": "Core: a finish notification is raised only for a long task. The monotonic clock starts when the task reaches Running; only a natural finish notifies (Exited with a real exit code, or exit-0 Detached when a stop command is configured); the elapsed time must be at least 60 seconds; a user stop or a Starting/Stopping/FailedToStart state clears the recorded start and never notifies; after notifying, the start is consumed so each run notifies at most once. Finishes are detected from the terminal\u0027s shell-integration marks (OSC 133/633) parsed in the Rust PTY reader loop, which produces one typed finish report. This applies to both app-started terminals (state transitions) and interactive Consoles (OSC marks), with exactly one delivery path per terminal kind. The 60-second threshold has a single source in the core; the window does not keep its own copy of the rule.",
+      "acceptance": [
+        "A task that runs for 60 seconds or more and finishes naturally raises exactly one notification.",
+        "A task that finishes in under 60 seconds raises no notification.",
+        "A task stopped by the user raises no notification and clears the recorded start.",
+        "A task in Starting, Stopping or FailedToStart never notifies.",
+        "Finishes are detected from OSC 133/633 marks parsed in the Rust backend for both app-started terminals and interactive Consoles, with one delivery path per kind.",
+        "Once a run has notified, the same run cannot notify again."
+      ],
+      "rationale": "These are today\u0027s long-finish rules, kept unchanged so moving terminals into Rust changes nothing users experience; one threshold source stops the two halves from disagreeing.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Exactly 60 seconds counts as long enough and notifies.",
+        "Exited with a real exit code notifies regardless of the code value; exit-0 Detached notifies only when a stop command is configured.",
+        "A user stop clears the start, so a later natural finish is timed from a new start, never from the old one.",
+        "A run that produced a notification is consumed and a repeated finish event for the same run raises nothing.",
+        "A Console whose finish is visible through both a state transition and an OSC mark still notifies only once."
+      ],
+      "pitfalls": [
+        "Timing must use elapsed monotonic time (an Instant), not wall-clock date/time, so system clock changes cannot alter the 60-second threshold.",
+        "A consumed or cleared start must not be reused by a later event.",
+        "Do not duplicate the 60-second value in the window; the core threshold is the single source."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "long-finish notification",
+          "attribute": "minimum run time",
+          "op": "at-least",
+          "value": "60",
+          "unit": "seconds",
+          "scope": ""
+        },
+        {
+          "subject": "finish notification",
+          "attribute": "notifications per task run",
+          "op": "at-most",
+          "value": "1",
+          "unit": "per task run",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Core: a finish notification shows the title \u0027Tinkerdeck task finished\u0027 and the body \u0027\u003Ctask\u003E in \u003Cworkspace\u003E \u003Coutcome\u003E after \u003Cduration\u003E.\u0027. Task and workspace labels are display names resolved from the core config: the saved workspace name (WorkspaceDef.name), the saved terminal name (TerminalDef.name), or the console definition name \u0027Console N\u0027 for interactive Consoles, falling back to the raw id only when the cleaned display name is empty. Each name is trimmed, has control characters dropped, has whitespace collapsed, is capped at 48 characters with an ellipsis, and falls back to its id when empty. The outcome wording is \u0027succeeded\u0027, \u0027failed with exit code N\u0027, or \u0027finished\u0027 when the exit code is unknown. The toast never contains command output, environment values or secrets.",
+      "acceptance": [
+        "The title is exactly \u0027Tinkerdeck task finished\u0027.",
+        "The body follows the \u0027\u003Ctask\u003E in \u003Cworkspace\u003E \u003Coutcome\u003E after \u003Cduration\u003E.\u0027 pattern with \u0027succeeded\u0027, \u0027failed with exit code N\u0027, or \u0027finished\u0027 as appropriate.",
+        "Task and workspace labels come from the core config: saved workspace name, saved terminal name, or \u0027Console N\u0027 for an interactive Console, with the raw id used only when the cleaned name is empty.",
+        "A name that is blank after trimming or cleaning falls back to its id.",
+        "A name longer than 48 characters is truncated with an ellipsis after cleaning.",
+        "The notification contains no command text, command output, environment values or secrets."
+      ],
+      "rationale": "Notifications must be consistent, readable and safe to display on the lock screen or in the notification centre without leaking terminal content; display names let users recognise their own workspace and terminal rather than raw ids.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A saved terminal or workspace display name is shown when present; a name consisting only of whitespace or control characters falls back to its id.",
+        "An interactive Console has no saved terminal record and is labelled \u0027Console N\u0027.",
+        "Multi-line or tabbed names have control characters dropped and whitespace collapsed before the 48-character cap.",
+        "An unknown exit code produces the word \u0027finished\u0027 with no code number.",
+        "Duration is measured from the same start used for the 60-second rule."
+      ],
+      "pitfalls": [
+        "Never use a raw id when a cleaned display name is available.",
+        "Never interpolate raw command text, output, environment variables or secrets into the title or body.",
+        "Sanitise before caps are applied so the ellipsis and the 48-character limit are never cut off by a control character.",
+        "Resolve display names from the core config rather than relying on names supplied by the window, so app-started task toasts and Console toasts use the same source."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "finish notification",
+          "attribute": "title",
+          "op": "equals",
+          "value": "Tinkerdeck task finished",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "finish notification",
+          "attribute": "body",
+          "op": "must",
+          "value": "follow \u0027\u003Ctask\u003E in \u003Cworkspace\u003E \u003Coutcome\u003E after \u003Cduration\u003E.\u0027",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "finish notification display name",
+          "attribute": "maximum length",
+          "op": "at-most",
+          "value": "48",
+          "unit": "characters",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Core: the window\u0027s state event is emitted before the toast is attempted. The OS notifier is tried first; the existing in-app fallback (InAppNotifier) is used only when the OS call returns an error or no OS notifier is installed. A failed toast is logged and never fails the task. Toast delivery runs off the terminal reader thread.",
+      "acceptance": [
+        "The state event reaches the window before delivery to the OS is attempted.",
+        "The OS notifier is the default provider and is called first.",
+        "The in-app fallback appears only after an OS error or when no OS notifier is installed.",
+        "A failed toast is logged and does not interrupt the terminal session or its output.",
+        "Toast delivery does not run on the terminal reader thread."
+      ],
+      "rationale": "Keeps today\u0027s delivery order and failure behaviour so the window stays responsive, the terminal is never affected by notification problems, and users get exactly one toast.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If the OS notifier call returns an error, the in-app fallback is shown.",
+        "If no OS notifier is installed, the in-app fallback is shown.",
+        "If the OS reports success but the system suppresses the toast (for example Focus Assist), it is treated as shown and no fallback is shown."
+      ],
+      "pitfalls": [
+        "Delivery must not block terminal output, finish detection or task shutdown.",
+        "The fallback must not be shown when the OS call succeeded, or users would get two toasts."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "finish notification delivery",
+          "attribute": "provider order",
+          "op": "must",
+          "value": "OS notifier first, in-app fallback only on OS error or missing OS notifier",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Window and Core: the window\u0027s notify_console_finished trigger (the window-supplied name/timing delivery path in the notifications commands) is retired so only the Rust backend delivers finish notifications. The window may keep the parsed shell-integration reports it needs for the Console completion card for display only, and must not deliver its own toast.",
+      "acceptance": [
+        "No finish notification is delivered by the window after a Console command completes.",
+        "A single task finish produces at most one delivered notification, for both app-started terminals and Consoles.",
+        "The Console completion card still displays the parsed OSC 133/633 reports."
+      ],
+      "rationale": "Two paths delivering the same finish would double-notify the user; the completion card still needs the marks purely for display.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The window keeps receiving or parsing marks for the completion card, but that path never triggers toast delivery.",
+        "A finish that the core\u0027s 60-second rule ignores also produces no window-delivered toast."
+      ],
+      "pitfalls": [
+        "Removing the window\u0027s mark parsing entirely would break the Console completion card.",
+        "Leaving the window delivery trigger active alongside the core delivery would produce duplicate toasts."
+      ],
+      "rules": [
+        "USR-004"
+      ],
+      "facts": []
+    },
+    {
+      "id": "A1",
+      "text": "Bounded incremental OSC 133/633 scanner in the PTY reader. The reader receives arbitrary byte chunks, so marks can be split or forged; a bounded state machine keeps parsing cheap and memory fixed while producing one typed finish report per command.",
+      "acceptance": [
+        "A 133 or 633 D mark split across two output chunks is still recognised once and yields its exit code.",
+        "A start mark (B or C) starts the Console command clock on a monotonic Instant; a D mark with no start is ignored.",
+        "An oversized or unterminated OSC payload is dropped without buffering more than a fixed cap, and the output bytes passed to the window are unchanged.",
+        "A finish under 60 seconds, a user-stopped console, or Starting/Stopping/FailedToStart clears the start and yields no notification; after notifying the start is consumed so the same run cannot notify twice."
+      ],
+      "rationale": "The reader receives arbitrary byte chunks, so marks can be split or forged; a bounded state machine keeps parsing cheap and memory fixed while producing one typed finish report per command.",
+      "derivedFrom": "R2",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Background bounded finish-delivery worker. The OS notifier can block or fail; queuing finish deliveries on one background worker keeps the PTY reader and state observer responsive and preserves the state-before-toast order.",
+      "acceptance": [
+        "A finish is enqueued from the reader thread and the OS notifier runs on the worker thread, never on the reader thread.",
+        "For a state-transition finish the window\u0027s terminal-state event is emitted before the OS notifier call; the in-app fallback is used only when the OS call errors or no OS notifier is installed.",
+        "The queue is bounded so a flood of finishes cannot grow memory without limit; a failed toast is logged and never affects the terminal."
+      ],
+      "rationale": "The OS notifier can block or fail; queuing finish deliveries on one background worker keeps the PTY reader and state observer responsive and preserves the state-before-toast order.",
+      "derivedFrom": "R4",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "Refresh tests and mocks pinned to the retired window trigger. Existing Rust and window tests freeze the notify_console_finished command and window-supplied names, so they must be updated to the core-owned rules or the suite cannot pass.",
+      "acceptance": [
+        "src-tauri/tests/lib_wiring_characterization.rs no longer expects notify_console_finished in the handler list and still pins every other command.",
+        "The Rust notification tests assert display names resolved from config and the single delivery path per terminal kind.",
+        "The window completion tests assert the Console completion card still shows parsed reports while notificationsApi has no consoleFinished call, and App/TerminalHost tests no longer pass task/workspace names."
+      ],
+      "rationale": "Existing Rust and window tests freeze the notify_console_finished command and window-supplied names, so they must be updated to the core-owned rules or the suite cannot pass.",
+      "derivedFrom": "R5",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

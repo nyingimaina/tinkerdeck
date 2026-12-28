@@ -1,0 +1,90 @@
+{
+  "summary": "",
+  "requirements": [],
+  "questions": [],
+  "ask": {
+    "text": "Before the first resource reading exists (the first moment after startup) or if reading CPU and memory fails, what should the footer readout and the slide-up breakdown pane show?",
+    "why": "It decides what users see on startup and when sampling breaks, and whether the breakdown pane needs its own loading/unavailable state or empty rows; this is the error and empty-state behaviour the requirements and tests must pin down.",
+    "topic": "states",
+    "options": [
+      {
+        "label": "Show a short muted text state: 'Measuring…' before the first reading, and 'Usage unavailable' when reading fails",
+        "consequence": "The footer control stays in place and is honest while loading or broken; clicking it opens the pane with the same message instead of blank rows or fake numbers.",
+        "recommended": true
+      },
+      {
+        "label": "Show dash placeholders, for example 'CPU —  RAM —'",
+        "consequence": "The footer keeps its numeric layout, but users cannot tell a slow first sample from a broken sampler.",
+        "recommended": false
+      },
+      {
+        "label": "Hide the readout until a reading exists, and keep the last numbers on screen if a later reading fails",
+        "consequence": "No placeholder is shown, but a broken sampler leaves stale numbers displayed with no warning.",
+        "recommended": false
+      },
+      {
+        "label": "Hide the readout whenever no current reading exists (startup and failures)",
+        "consequence": "Nothing stale is ever shown, but the footer control appears and disappears and the pane cannot explain why it is empty.",
+        "recommended": false
+      }
+    ]
+  },
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "answered",
+      "note": "The local desktop app user receives finish notifications, sees the resource readout, and clicks it to open the per-workspace breakdown with a separate 'Tinkerdeck' base row; no additional roles or permissions are introduced."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "Toast names come from core config as display names with the agreed cleaning and id fallback. The resource readout shows CPU percentage and memory for Tinkerdeck's whole process tree (app, WebView2, terminal shells and descendants, Hakiri sidecar, short-lived children), refreshed every 2 seconds; the pane breaks that down into the current workspace, other workspaces, and a separate 'Tinkerdeck' base row."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "Notifications are local OS toasts for the signed-in machine user, and the resource readout and breakdown pane are local to the app; there is no sharing or per-record access."
+    },
+    {
+      "topic": "validation",
+      "status": "open",
+      "note": "Notification name sanitisation, blank-name fallback and content exclusions are agreed; the current question covers what is shown when resource readings are unavailable."
+    },
+    {
+      "topic": "states",
+      "status": "open",
+      "note": "The footer position, on-by-default toggle, breakdown rows and OS toast states are agreed. Loading/empty/error display for the readout and pane is being asked now; whether the breakdown pane hides or stays open in zen mode when the footer is hidden is still open."
+    },
+    {
+      "topic": "duplicates",
+      "status": "assumed",
+      "note": "Each task run notifies at most once and the window's notify_console_finished delivery trigger is retired. For the resource display: one core sampling loop replaces the current sample on each 2-second tick, sampling stops while the readout is switched off, rapid checkbox changes save in order so the last choice wins (matching the existing motion switches), and repeated clicks on the stats never stack a second pane."
+    },
+    {
+      "topic": "volume",
+      "status": "answered",
+      "note": "At most one notification per task run; the readout shows two metrics (CPU percentage and memory) refreshed every 2 seconds; the breakdown pane lists the current workspace, other workspaces with running processes, and one 'Tinkerdeck' base row."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "Notifications are transient OS toasts and the readout/pane are live displays; nothing is stored that would need deleting."
+    },
+    {
+      "topic": "privacy",
+      "status": "answered",
+      "note": "Toast text contains only sanitised task and workspace names, outcome and duration; command output, environment values and secrets are never included. The resource readout and breakdown cover only Tinkerdeck's own processes and no user content."
+    },
+    {
+      "topic": "quality",
+      "status": "answered",
+      "note": "Native OS presentation, monotonic 60-second timing, non-blocking delivery and a single delivery path are agreed; the readout must be beautiful, animated, unobtrusive and realtime every 2 seconds, and the breakdown pane beautifully animated and styled. Click-to-activate on notifications, focus behaviour and numeric performance targets were not requested."
+    }
+  ],
+  "assumptions": [
+    "One core sampling loop owns the resource sample: each 2-second tick replaces the previous sample rather than accumulating history.",
+    "While the footer readout is switched off, sampling does not run, and it resumes when switched back on.",
+    "Rapid toggling of the readout checkbox is saved in order so the last choice wins, matching the existing motion-switch behaviour; the checkbox and the readout always agree.",
+    "Clicking the footer stats while the breakdown pane is already open does not open a second pane."
+  ]
+}

@@ -824,6 +824,12 @@ fn r2_tauri_notifier_uses_the_prompt_id_only_for_prompt_toasts() {
         lib.contains("use tauri_plugin_notification::NotificationExt;"),
         "the click handler reuses the existing notification plugin"
     );
-    let capability = include_str!("../capabilities/notifications.json");
-    assert!(capability.contains("notification:allow-notify"));
+    let capability_path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities/notifications.json");
+    assert!(
+        !capability_path.exists(),
+        "the window must not keep a capability granting notification:allow-notify; toasts are raised in Rust"
+    );
+    let default_capability = include_str!("../capabilities/default.json");
+    assert!(!default_capability.contains("notification:"));
 }

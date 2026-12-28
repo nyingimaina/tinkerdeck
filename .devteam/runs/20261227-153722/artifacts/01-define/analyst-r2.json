@@ -1,0 +1,505 @@
+{
+  "summary": "Terminals are moving into the Rust backend, so terminal finish notifications become one standardised pipeline owned by the core: when a task has run for at least 60 seconds and finishes naturally, Rust detects it from the terminal's shell-integration marks, formats a safe toast using display names from the core config (raw id only as fallback), emits the window's state event first, and asks the operating system to show the toast natively, with the existing in-app fallback only when the OS notifier errors or is absent. The window's own finish-notification trigger is retired so each finish notifies once. Separately, Tinkerdeck gains an animated, unobtrusive, realtime readout of its own whole-process-tree CPU percentage and memory usage, sampled every 2 seconds by the core, placed in the footer status strip on the right beside the version, on by default, toggleable off in Settings; clicking it opens an animated slide-up pane breaking usage down by current workspace, other workspaces with running processes, and a separate 'Tinkerdeck' base row for processes that belong to no workspace.",
+  "roles": [
+    "Desktop app user: runs terminals and interactive Consoles in the app, receives native OS finish notifications for long-running tasks, sees the live footer CPU/memory readout, can turn it off and back on in Settings, and can click it to open the per-workspace breakdown pane"
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Core: terminal finish notifications are owned by the Rust backend and delivered through one authority. The backend asks the operating system to display the toast in the OS's idiomatic way (the existing OS notifier, TauriNotifier), and terminals and the window never call the OS notification facility directly; there is no second delivery path.",
+      "rationale": "Terminals run in the Rust backend, so notification handling must live in one place in the core; users must see notifications presented natively by their OS rather than by a window-drawn substitute.",
+      "acceptance": [
+        "A terminal finish can be handed to the Rust backend and the backend forwards it to the OS notification mechanism.",
+        "The OS presents the notification using its own native notification facility, not a window-drawn toast.",
+        "No terminal code and no window code calls the OS notification facility directly."
+      ],
+      "edgeCases": [
+        "A finish raised by a terminal that is not currently visible in the app window still follows the terminal-to-core-to-OS path.",
+        "When the app window is closed, a running terminal's long finish is still handed to the core and delivered through the OS notifier."
+      ],
+      "pitfalls": [
+        "A second notification path that lets a terminal or the window bypass the core would defeat the single standardised pipeline.",
+        "Delivery to the OS must not block terminal output or terminal shutdown."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R2",
+      "text": "Core: a finish notification is raised only for a long task. The monotonic clock starts when the task reaches Running; only a natural finish notifies (Exited with a real exit code, or exit-0 Detached when a stop command is configured); the elapsed time must be at least 60 seconds; a user stop or a Starting/Stopping/FailedToStart state clears the recorded start and never notifies; after notifying, the start is consumed so each run notifies at most once. Finishes are detected from the terminal's shell-integration marks (OSC 133/633) parsed in the Rust PTY reader loop, which produces one typed finish report. This applies to both app-started terminals (state transitions) and interactive Consoles (OSC marks), with exactly one delivery path per terminal kind. The 60-second threshold has a single source in the core; the window does not keep its own copy of the rule.",
+      "rationale": "These are today's long-finish rules, kept unchanged so moving terminals into Rust changes nothing users experience; one threshold source stops the two halves from disagreeing.",
+      "acceptance": [
+        "A task that runs for 60 seconds or more and finishes naturally raises exactly one notification.",
+        "A task that finishes in under 60 seconds raises no notification.",
+        "A task stopped by the user raises no notification and clears the recorded start.",
+        "A task in Starting, Stopping or FailedToStart never notifies.",
+        "Finishes are detected from OSC 133/633 marks parsed in the Rust backend for both app-started terminals and interactive Consoles, with one delivery path per kind.",
+        "Once a run has notified, the same run cannot notify again."
+      ],
+      "edgeCases": [
+        "Exactly 60 seconds counts as long enough and notifies.",
+        "Exited with a real exit code notifies regardless of the code value; exit-0 Detached notifies only when a stop command is configured.",
+        "A user stop clears the start, so a later natural finish is timed from a new start, never from the old one.",
+        "A run that produced a notification is consumed and a repeated finish event for the same run raises nothing.",
+        "A Console whose finish is visible through both a state transition and an OSC mark still notifies only once."
+      ],
+      "pitfalls": [
+        "Timing must use elapsed monotonic time (an Instant), not wall-clock date/time, so system clock changes cannot alter the 60-second threshold.",
+        "A consumed or cleared start must not be reused by a later event.",
+        "Do not duplicate the 60-second value in the window; the core threshold is the single source."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "long-finish notification",
+          "attribute": "minimum run time",
+          "op": "at-least",
+          "value": "60",
+          "unit": "seconds"
+        },
+        {
+          "subject": "finish notification",
+          "attribute": "notifications per task run",
+          "op": "at-most",
+          "value": "1",
+          "unit": "per task run"
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Core: a finish notification shows the title 'Tinkerdeck task finished' and the body '<task> in <workspace> <outcome> after <duration>.'. Task and workspace labels are display names resolved from the core config: the saved workspace name (WorkspaceDef.name), the saved terminal name (TerminalDef.name), or the console definition name 'Console N' for interactive Consoles, falling back to the raw id only when the cleaned display name is empty. Each name is trimmed, has control characters dropped, has whitespace collapsed, is capped at 48 characters with an ellipsis, and falls back to its id when empty. The outcome wording is 'succeeded', 'failed with exit code N', or 'finished' when the exit code is unknown. The toast never contains command output, environment values or secrets.",
+      "rationale": "Notifications must be consistent, readable and safe to display on the lock screen or in the notification centre without leaking terminal content; display names let users recognise their own workspace and terminal rather than raw ids.",
+      "acceptance": [
+        "The title is exactly 'Tinkerdeck task finished'.",
+        "The body follows the '<task> in <workspace> <outcome> after <duration>.' pattern with 'succeeded', 'failed with exit code N', or 'finished' as appropriate.",
+        "Task and workspace labels come from the core config: saved workspace name, saved terminal name, or 'Console N' for an interactive Console, with the raw id used only when the cleaned name is empty.",
+        "A name that is blank after trimming or cleaning falls back to its id.",
+        "A name longer than 48 characters is truncated with an ellipsis after cleaning.",
+        "The notification contains no command text, command output, environment values or secrets."
+      ],
+      "edgeCases": [
+        "A saved terminal or workspace display name is shown when present; a name consisting only of whitespace or control characters falls back to its id.",
+        "An interactive Console has no saved terminal record and is labelled 'Console N'.",
+        "Multi-line or tabbed names have control characters dropped and whitespace collapsed before the 48-character cap.",
+        "An unknown exit code produces the word 'finished' with no code number.",
+        "Duration is measured from the same start used for the 60-second rule."
+      ],
+      "pitfalls": [
+        "Never use a raw id when a cleaned display name is available.",
+        "Never interpolate raw command text, output, environment variables or secrets into the title or body.",
+        "Sanitise before caps are applied so the ellipsis and the 48-character limit are never cut off by a control character.",
+        "Resolve display names from the core config rather than relying on names supplied by the window, so app-started task toasts and Console toasts use the same source."
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "finish notification",
+          "attribute": "title",
+          "op": "equals",
+          "value": "Tinkerdeck task finished"
+        },
+        {
+          "subject": "finish notification",
+          "attribute": "body",
+          "op": "must",
+          "value": "follow '<task> in <workspace> <outcome> after <duration>.'"
+        },
+        {
+          "subject": "finish notification display name",
+          "attribute": "maximum length",
+          "op": "at-most",
+          "value": "48",
+          "unit": "characters"
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Core: the window's state event is emitted before the toast is attempted. The OS notifier is tried first; the existing in-app fallback (InAppNotifier) is used only when the OS call returns an error or no OS notifier is installed. A failed toast is logged and never fails the task. Toast delivery runs off the terminal reader thread.",
+      "rationale": "Keeps today's delivery order and failure behaviour so the window stays responsive, the terminal is never affected by notification problems, and users get exactly one toast.",
+      "acceptance": [
+        "The state event reaches the window before delivery to the OS is attempted.",
+        "The OS notifier is the default provider and is called first.",
+        "The in-app fallback appears only after an OS error or when no OS notifier is installed.",
+        "A failed toast is logged and does not interrupt the terminal session or its output.",
+        "Toast delivery does not run on the terminal reader thread."
+      ],
+      "edgeCases": [
+        "If the OS notifier call returns an error, the in-app fallback is shown.",
+        "If no OS notifier is installed, the in-app fallback is shown.",
+        "If the OS reports success but the system suppresses the toast (for example Focus Assist), it is treated as shown and no fallback is shown."
+      ],
+      "pitfalls": [
+        "Delivery must not block terminal output, finish detection or task shutdown.",
+        "The fallback must not be shown when the OS call succeeded, or users would get two toasts."
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "finish notification delivery",
+          "attribute": "provider order",
+          "op": "must",
+          "value": "OS notifier first, in-app fallback only on OS error or missing OS notifier"
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Window and Core: the window's notify_console_finished trigger (the window-supplied name/timing delivery path in the notifications commands) is retired so only the Rust backend delivers finish notifications. The window may keep the parsed shell-integration reports it needs for the Console completion card for display only, and must not deliver its own toast.",
+      "rationale": "Two paths delivering the same finish would double-notify the user; the completion card still needs the marks purely for display.",
+      "acceptance": [
+        "No finish notification is delivered by the window after a Console command completes.",
+        "A single task finish produces at most one delivered notification, for both app-started terminals and Consoles.",
+        "The Console completion card still displays the parsed OSC 133/633 reports."
+      ],
+      "edgeCases": [
+        "The window keeps receiving or parsing marks for the completion card, but that path never triggers toast delivery.",
+        "A finish that the core's 60-second rule ignores also produces no window-delivered toast."
+      ],
+      "pitfalls": [
+        "Removing the window's mark parsing entirely would break the Console completion card.",
+        "Leaving the window delivery trigger active alongside the core delivery would produce duplicate toasts."
+      ],
+      "rules": [
+        "USR-004"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R6",
+      "text": "Core: a resource monitor samples CPU percentage and memory for Tinkerdeck's whole process tree every 2 seconds. The tree covers the Tinkerdeck app process, WebView2, every terminal's shell and its descendant processes, the Hakiri sidecar, and short-lived child processes (such as git/docker probes, Explorer and diagnostics) while they run. Terminals and Consoles are attributed to their workspace using the runtime's workspace id and live child pid; processes with no workspace id belong to a separate Tinkerdeck base group. The sample replaces the previous one each tick and the current sample plus per-group breakdown are exposed to the window. Adding the sampling dependency or Windows process-status API this needs is a recorded core dependency decision.",
+      "rationale": "Users want to see at a glance how much of the machine Tinkerdeck is really using; counting only direct children would miss terminal shells, the sidecar and short-lived probes and under-report.",
+      "acceptance": [
+        "A live sample of CPU percentage and memory for the whole process tree is produced while the app runs and refreshed every 2 seconds.",
+        "The sample includes the app process, WebView2, each terminal's shell and descendants, the Hakiri sidecar, and short-lived child processes while they run.",
+        "Terminal and Console processes are attributed to their workspace, and processes without a workspace id are grouped in the Tinkerdeck base group.",
+        "Each 2-second tick replaces the stored sample rather than accumulating history."
+      ],
+      "edgeCases": [
+        "A short-lived child such as a git or docker probe appears in the totals while it runs and disappears once it exits.",
+        "A terminal with several descendant processes has all of them counted under its workspace.",
+        "CPU and memory for the app process, WebView2 and the sidecar are never assigned to any workspace.",
+        "When the readout is switched off, sampling does not run and resumes when switched back on."
+      ],
+      "pitfalls": [
+        "Sampling only the app process's direct children would miss terminal shells, the Hakiri sidecar and the launcher-job split.",
+        "Sampling must stay lightweight: one tree walk per 2-second tick, no unbounded history or per-process cache, and no blocking of the UI or terminal reader.",
+        "The whole-tree walk must still behave with many terminals and processes (for example a hundred times the usual count) without growing memory without bound."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "resource readout",
+          "attribute": "metrics",
+          "op": "equals",
+          "value": "CPU percentage and memory usage"
+        },
+        {
+          "subject": "resource readout",
+          "attribute": "refresh interval",
+          "op": "equals",
+          "value": "2",
+          "unit": "seconds"
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Core and Window: the resource readout preference is a config-backed boolean, on by default, following the existing motion-switch pattern (serde default true in Config, a dedicated set command, and a checkbox with a short hint in the Settings dialog beside the motion switches). Toggling it off hides the footer readout and its pane trigger (and closes an open breakdown pane); toggling it back on shows them again. The choice is saved in core config and survives a restart.",
+      "rationale": "The readout should be present for users who want it without setup, while anyone who finds it distracting can remove it from view through Settings; saving it means the choice sticks.",
+      "acceptance": [
+        "On first use (including an older config with no such field) the resource readout is enabled and shown.",
+        "The Settings dialog has a checkbox with a short hint that turns the resource readout off, after which the footer readout and its pane trigger are not shown.",
+        "Ticking the same checkbox again turns the readout back on, after which it is shown again.",
+        "Reopening Settings or restarting the app shows the checkbox in the state matching the saved choice."
+      ],
+      "edgeCases": [
+        "Turning the readout off leaves no empty placeholder or leftover animation in the footer, and closes an open breakdown pane.",
+        "A config saved before this preference existed loads with the readout on.",
+        "Toggling the readout does not affect running terminals or finish notifications.",
+        "If saving the preference fails, the checkbox and readout keep their previous matching state and the user sees the save error."
+      ],
+      "pitfalls": [
+        "The default must be on, not off.",
+        "Turning the readout off must not stop or alter Tinkerdeck's normal operation.",
+        "The checkbox state, the saved config value and the readout's visibility must always agree, even after toggling back and forth."
+      ],
+      "rules": [
+        "USR-004",
+        "USR-006",
+        "TAU-012",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "resource readout setting",
+          "attribute": "default enabled",
+          "op": "equals",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Window: when enabled, the resource readout appears in the app's persistent footer status strip (AppFooter) on the right side, directly left of the version text, using the existing muted 12px tabular-numeral footer style. It is a clickable button (following the branch button precedent) that opens the resource breakdown pane and refreshes every 2 seconds. It is hidden with the footer in zen mode.",
+      "rationale": "The footer status strip is the unobtrusive place where status already sits beside the version, so the readout is visible at a glance without competing with terminal content.",
+      "acceptance": [
+        "The readout is shown in the footer status strip on the right side beside the version.",
+        "The readout is a clickable button in the existing muted footer style that opens the breakdown pane.",
+        "Turning the readout off removes it from the footer without leaving an empty placeholder.",
+        "When the footer is hidden in zen mode, the readout is not shown over terminal content."
+      ],
+      "edgeCases": [
+        "With the readout off, the footer still shows the version with no empty gap or leftover animation.",
+        "The readout sits beside the version without pushing it out of place or overlapping it.",
+        "A long memory value or a very large CPU percentage still fits beside the version without breaking the footer layout.",
+        "Entering zen mode while the breakdown pane is open does not leave the pane or readout floating over terminal content."
+      ],
+      "pitfalls": [
+        "The readout must not obscure or compete with primary terminal content.",
+        "The readout must not hide or displace the version label beside it.",
+        "Turning the readout off must not alter the rest of the footer or running terminals."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-002",
+        "USR-005",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "resource readout",
+          "attribute": "footer placement",
+          "op": "must",
+          "value": "right side of the footer status strip, directly left of the version text"
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Window: clicking the footer resource stats opens a beautifully styled, animated slide-up pane showing the resource breakdown for the current workspace first (always shown, even with no running processes), then the other workspaces that have running terminals or processes, then a separate 'Tinkerdeck' base row for processes with no workspace id (the app process, WebView2 and the Hakiri sidecar). Each row shows the same pair as the footer (CPU percentage and memory) for that group's process tree, and workspace labels use core config display names. The pane updates while open as the live sample refreshes every 2 seconds. Animations respect prefers-reduced-motion.",
+      "rationale": "The live total tells the user how much Tinkerdeck is using overall; the breakdown shows which workspace is responsible, and a separate base row accounts for Tinkerdeck's own processes without leaving the app.",
+      "acceptance": [
+        "Clicking the footer resource stats opens a slide-up pane.",
+        "The pane shows rows in order: the current workspace first, other workspaces with running processes, then one separate 'Tinkerdeck' base row.",
+        "The current workspace row, each other workspace row and the 'Tinkerdeck' base row each show CPU percentage and memory for that group's process tree.",
+        "Workspace rows use core config display names and the base row combines only processes that belong to no workspace (app process, WebView2, sidecar).",
+        "Opening, closing and content changes in the pane are animated and styled, and the animation is disabled or shortened when the OS asks for reduced motion."
+      ],
+      "edgeCases": [
+        "Clicking the stats while the pane is already open does not open a second pane on top of it.",
+        "The current workspace appears even with no running terminals, showing zero or no usage; other workspaces with no running processes are left out.",
+        "A workspace with several running terminals has their usage combined under that workspace.",
+        "The app process, WebView2 and the sidecar appear only in the 'Tinkerdeck' base row and are never added to the current workspace's figures.",
+        "While the pane is open, its per-workspace and base row figures refresh with each 2-second sample.",
+        "With reduced motion requested, the pane still opens and closes correctly without the slide animation."
+      ],
+      "pitfalls": [
+        "Do not silently assign Tinkerdeck's own processes to the current workspace or omit them from the breakdown.",
+        "The 'Tinkerdeck' base row must stay visually distinct from workspace rows so its figures are not mistaken for a workspace's usage.",
+        "The slide animation must not obscure the footer stats control or leave the pane stuck open after it is dismissed."
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-002",
+        "USR-005",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "breakdown base row",
+          "attribute": "name",
+          "op": "equals",
+          "value": "Tinkerdeck"
+        },
+        {
+          "subject": "breakdown pane",
+          "attribute": "row order",
+          "op": "must",
+          "value": "current workspace first, then other workspaces with running processes, then the Tinkerdeck base row"
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Window: before the first resource reading exists, the footer readout shows the short muted text 'Measuring…'; if reading CPU and memory fails, the footer readout shows 'Usage unavailable'. Clicking the stats while no reading is available opens the breakdown pane showing the same state message instead of blank rows or stale numbers.",
+      "rationale": "The footer control should stay in place and be honest while loading or broken, so users can tell a slow first sample from a failed sampler rather than seeing fake or stale numbers.",
+      "acceptance": [
+        "Before the first sample arrives after startup, the footer readout shows 'Measuring…' in the muted footer style.",
+        "If sampling fails, the footer readout shows 'Usage unavailable' rather than stale or blank values.",
+        "Clicking the stats before a sample exists or after sampling fails opens the pane showing the same message instead of rows with fake figures.",
+        "Once a valid sample is available, the footer and an open pane replace the message with the live CPU and memory values."
+      ],
+      "edgeCases": [
+        "Briefly after startup the readout shows 'Measuring…' and then switches to numbers on the first sample.",
+        "If sampling fails after showing numbers, the numbers are replaced by 'Usage unavailable' and are not left on screen.",
+        "If reading recovers on a later tick, the readout returns to live values without reopening the app.",
+        "While the readout is switched off, neither message is shown because the control is absent."
+      ],
+      "pitfalls": [
+        "Do not show blank rows, dashes or zero CPU/memory values to stand in for missing data.",
+        "Do not leave stale numbers displayed without warning after sampling fails."
+      ],
+      "rules": [
+        "TAU-012",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "resource readout",
+          "attribute": "loading text",
+          "op": "equals",
+          "value": "Measuring…"
+        },
+        {
+          "subject": "resource readout",
+          "attribute": "failure text",
+          "op": "equals",
+          "value": "Usage unavailable"
+        }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Terminals or the window calling the OS notification facility directly, bypassing the Rust backend",
+    "Short task finishes under 60 seconds and user-stopped tasks",
+    "Toast click actions or activating/focusing the app or terminal from a notification",
+    "A new trust or rate-limit gate for programs printing OSC 133/633 marks",
+    "Changes to the in-app fallback behaviour or a new OS notification provider beyond the existing Tauri OS notifier",
+    "Replacing the window's parsed OSC reports used by the Console completion card (the window keeps that display data)",
+    "Displaying resource consumption of other applications or the machine as a whole",
+    "Resource metrics beyond CPU percentage and memory (for example disk or network usage)",
+    "Alerts, thresholds or notifications based on resource usage",
+    "Folding resource/pane work into the notifications item or vice versa; they are separate features"
+  ],
+  "nonFunctional": [
+    {
+      "area": "usability",
+      "statement": "Notifications are displayed through the operating system's idiomatic notification mechanism on each supported OS.",
+      "acceptance": "On each supported OS, a terminal finish notification appears in that OS's standard notification presentation."
+    },
+    {
+      "area": "reliability",
+      "statement": "Finish-notification timing and delivery never block or interrupt terminal output, finish detection or shutdown, and a failed toast is only logged; a missing or blocked OS notifier leaves the terminal session running normally while the fallback appears or the failure is logged.",
+      "acceptance": "With a failing or missing notifier installed, a long finish still leaves the terminal session and its output unaffected, the in-app fallback is shown, and the failure is logged."
+    },
+    {
+      "area": "performance",
+      "statement": "Resource sampling stays lightweight: at most one whole-tree walk every 2 seconds, one current sample kept rather than history, sampling dormant while the readout is off, and no unbounded memory growth with many terminals or long uptime; the rest of the app remains responsive.",
+      "acceptance": "With the readout on for a sustained period and with a large number of running terminals, sampling produces one sample per 2-second tick, stored state does not grow over time, and the UI and terminal I/O remain responsive."
+    },
+    {
+      "area": "accessibility",
+      "statement": "The footer readout is a keyboard-operable button with an accessible name and visible focus, the breakdown pane has an accessible name and can be dismissed by keyboard, state messages are visible text (not colour-only), and animations respect the OS reduced-motion preference.",
+      "acceptance": "A keyboard and screen-reader user can reach the readout, hear its CPU and memory values or loading/unavailable text, open and dismiss the pane, and the pane animation is disabled when prefers-reduced-motion is set."
+    },
+    {
+      "area": "privacy",
+      "statement": "Toast text contains only sanitised task and workspace display names, outcome and duration, never command output, environment values or secrets; resource data covers only Tinkerdeck's own process tree and is not persisted beyond the in-memory current sample and the readout preference.",
+      "acceptance": "A task whose command prints a secret to its output produces a toast without that secret; after restart no historical resource samples exist."
+    }
+  ],
+  "risks": [
+    "Keeping the window's completion-card mark parsing active without care could accidentally leave the old delivery trigger alive and produce duplicate notifications.",
+    "Any program running in a terminal can print OSC 133/633 marks; no new trust gate is added, so such a program can raise notifications within the existing once-per-run, 60-second rules.",
+    "An OS that suppresses toasts while reporting success shows nothing and triggers no in-app fallback.",
+    "Counting only the app process's direct children would miss terminal shells and the Hakiri sidecar, under-reporting Tinkerdeck's real usage.",
+    "The Tinkerdeck app, WebView2 and Hakiri sidecar have no workspace id; their usage must appear in the separate 'Tinkerdeck' base row rather than being assigned to or omitted from the current workspace.",
+    "The resource readout adds a core dependency (or Windows process-status API) and a background sampling loop; without care it could become a measurable CPU/memory cost of its own.",
+    "The readout animation or frequent number changes could become distracting if not kept subtle."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Terminal: a running shell or command session managed by the app.",
+    "Console: an interactive terminal session managed by the app, labelled 'Console N'.",
+    "Rust backend / core: the native part of the desktop app that hosts terminal sessions, config, timing and OS notification delivery.",
+    "OS notification: a toast shown by the operating system's native notification facility.",
+    "OSC 133/633: shell-integration escape sequences that mark where commands start and finish in terminal output.",
+    "Natural finish: a task ending on its own (Exited with a real code, or exit-0 Detached when a stop command is configured) rather than being stopped by the user.",
+    "Display name: the configured human-readable name of a workspace or terminal from the core config ('Console N' for interactive Consoles), with the raw id used only when the cleaned name is empty.",
+    "Resource readout: the animated, unobtrusive realtime in-app display of CPU percentage and memory consumed by Tinkerdeck itself, refreshed every 2 seconds and placed in the footer status strip on the right beside the version.",
+    "Tinkerdeck process tree: the Tinkerdeck app process, WebView2, every terminal's shell and descendant processes, the Hakiri sidecar, and short-lived child processes while they run.",
+    "Stats breakdown pane: the animated, styled slide-up pane opened by clicking the footer resource stats, showing usage for the current workspace, other workspaces with running processes, and a separate 'Tinkerdeck' base row.",
+    "'Tinkerdeck' base row: the row in the breakdown pane holding usage of Tinkerdeck's own processes that belong to no workspace (the app process, WebView2 and the Hakiri sidecar).",
+    "Settings dialog: the app's settings screen, which holds the checkbox that turns the resource readout on or off."
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "answered",
+      "note": "The local desktop app user receives finish notifications, sees the resource readout, can toggle it in Settings, and clicks it to open the per-workspace breakdown with a separate 'Tinkerdeck' base row; no additional roles or permissions are introduced."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "Toast names are resolved from core config as display names with the agreed cleaning and id fallback. The resource readout shows CPU percentage and memory for Tinkerdeck's whole process tree (app, WebView2, terminal shells and descendants, Hakiri sidecar, short-lived children), refreshed every 2 seconds; the pane breaks that down into the current workspace, other workspaces with running processes, and a separate 'Tinkerdeck' base row. The on/off preference is one boolean saved in core config, default true."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "Notifications are local OS toasts for the signed-in machine user, and the resource readout and breakdown pane are local to the app; there is no sharing or per-record access."
+    },
+    {
+      "topic": "validation",
+      "status": "answered",
+      "note": "Notification name sanitisation (trim, drop control characters, collapse whitespace, 48-character cap with ellipsis, id fallback when empty) and content exclusions are agreed. The only preference input is a boolean checkbox whose save failure preserves the previous state and shows an error. Unavailable resource readings are covered by R10 ('Measuring…' before the first reading, 'Usage unavailable' on failure)."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "Builder chose 'Measuring…' before the first reading and 'Usage unavailable' when reading fails (R10). On-by-default toggle (R7), footer position (R8), pane row order and Tinkerdeck base row (R9), and OS success/error/missing-notifier/suppressed states (R4) are settled. Zen mode handling is recorded as an assumption: the readout follows the footer and is hidden in zen mode, and the pane closes when entering zen mode."
+    },
+    {
+      "topic": "duplicates",
+      "status": "assumed",
+      "note": "Each task run notifies at most once and the window's notify_console_finished delivery trigger is retired (R2, R5). For the resource display: one core sampling loop replaces the current sample on each 2-second tick; sampling stops while the readout is off; rapid checkbox changes save in order so the last choice wins (matching the existing motion switches); repeated clicks on the stats never stack a second pane."
+    },
+    {
+      "topic": "volume",
+      "status": "answered",
+      "note": "At most one notification per task run; the readout shows two metrics (CPU percentage and memory) refreshed every 2 seconds; the breakdown pane lists the current workspace, other workspaces with running processes, and one 'Tinkerdeck' base row. The process tree may contain many terminals and short-lived processes; sampling is bounded to one walk per tick."
+    },
+    {
+      "topic": "deletion",
+      "status": "not-applicable",
+      "note": "Notifications are transient OS toasts and the readout/pane are live displays; nothing is stored that would need deleting beyond the single on/off preference in config."
+    },
+    {
+      "topic": "privacy",
+      "status": "answered",
+      "note": "Toast text contains only sanitised task and workspace display names, outcome and duration; command output, environment values and secrets are never included. The resource readout and breakdown cover only Tinkerdeck's own processes and no user content, and no resource history is persisted."
+    },
+    {
+      "topic": "quality",
+      "status": "answered",
+      "note": "Native OS presentation, monotonic 60-second timing, non-blocking off-reader-thread delivery and a single delivery path are agreed; the readout must be beautiful, animated, unobtrusive and realtime every 2 seconds, the breakdown pane beautifully animated and styled and reduced-motion aware, and the footer control keyboard-accessible with an accessible name. Click-to-activate on notifications and focus behaviour are not requested."
+    }
+  ],
+  "assumptions": [
+    "One core sampling loop owns the resource sample: each 2-second tick replaces the previous sample rather than accumulating history.",
+    "While the footer readout is switched off, sampling does not run, and it resumes when switched back on.",
+    "Rapid toggling of the readout checkbox is saved in order so the last choice wins, matching the existing motion-switch behaviour; the checkbox and the readout always agree.",
+    "Clicking the footer stats while the breakdown pane is already open does not open a second pane.",
+    "The breakdown pane follows the footer in zen mode: the readout is hidden with the footer, and an open pane closes when entering zen mode (it cannot be opened while the footer is hidden).",
+    "Each breakdown row shows the same CPU percentage and memory pair as the footer, and the current workspace row always appears first even with no running processes; other workspaces with no running processes are omitted.",
+    "Turning the resource readout off also closes an open breakdown pane, since its trigger disappears."
+  ]
+}

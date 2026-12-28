@@ -1,3 +1,5 @@
+// @ts-expect-error -- Node's fs is available to the test runner; the window build ships no Node types.
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { invoke, listen } = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn() }));
@@ -11,45 +13,20 @@ beforeEach(() => {
   listen.mockReset();
 });
 
-describe("R8 notifications api", () => {
-  it("R12: sends a finished Console command to notify_console_finished with camelCase fields", async () => {
-    invoke.mockResolvedValue(true);
+describe("R5 retired window finish trigger", () => {
+  it("R5/A3: the api exposes no consoleFinished trigger and never invokes notify_console_finished", async () => {
+    expect("consoleFinished" in notificationsApi).toBe(false);
+    expect(Object.keys(notificationsApi)).toEqual(["onFallback"]);
 
-    await expect(notificationsApi.consoleFinished("console-app:1", 61_000, 2)).resolves.toBe(true);
-    expect(invoke).toHaveBeenCalledWith("notify_console_finished", {
-      terminalId: "console-app:1",
-      durationMs: 61_000,
-      exitCode: 2,
-    });
+    await notificationsApi.onFallback(() => {});
+    expect(invoke).not.toHaveBeenCalled();
   });
 
-  it("R10: passes an unknown exit code as null", async () => {
-    invoke.mockResolvedValue(false);
-
-    await expect(notificationsApi.consoleFinished("console-app:1", 61_000, null)).resolves.toBe(false);
-    expect(invoke).toHaveBeenCalledWith("notify_console_finished", {
-      terminalId: "console-app:1",
-      durationMs: 61_000,
-      exitCode: null,
-    });
-  });
-
-  it("R10/A1: carries the Console and workspace display names from the window", async () => {
-    invoke.mockResolvedValue(true);
-
-    await expect(
-      notificationsApi.consoleFinished("console-app:1", 61_000, 0, {
-        taskName: "Console 1",
-        workspaceName: "Web App",
-      })
-    ).resolves.toBe(true);
-    expect(invoke).toHaveBeenCalledWith("notify_console_finished", {
-      terminalId: "console-app:1",
-      durationMs: 61_000,
-      exitCode: 0,
-      taskName: "Console 1",
-      workspaceName: "Web App",
-    });
+  it("R5: the window notification api has no reference to the retired command", () => {
+    const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+    const source = readFileSync(`${cwd}/src/api/notifications.ts`, "utf8");
+    expect(source).not.toContain("notify_console_finished");
+    expect(source).not.toContain("consoleFinished");
   });
 });
 

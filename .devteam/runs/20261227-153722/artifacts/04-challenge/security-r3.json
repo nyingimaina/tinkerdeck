@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/capabilities/notifications.json",
+      "line": 5,
+      "evidence": "\"permissions\": [\"notification:allow-notify\"] still grants the main webview direct access to the OS notification plugin; src/api/notifications.ts has no notification call left and R5 retired notify_console_finished, so no window code uses this permission (the core's TauriNotifier in src-tauri/src/lib.rs is server-side and not gated by capabilities).",
+      "description": "The window-side OS notification path was retired (R1, R5), but the main webview is still granted notification:allow-notify. Any script running in the main webview (e.g. via an XSS or injected content) can still raise OS notifications directly, keeping a second delivery path and violating least-privilege for the single core-owned authority. Remove notification:allow-notify (and the notifications capability entry) now that only the Rust backend calls the OS notifier."
+    }
+  ],
+  "verifications": []
+}

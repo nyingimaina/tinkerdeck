@@ -1,3 +1,5 @@
+// @ts-expect-error -- Node's fs is available to the test runner; the window build ships no Node types.
+import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +13,7 @@ const h = vi.hoisted(() => ({
   selectAll: vi.fn(),
   clearSelection: vi.fn(),
   keyHandler: null as null | ((e: KeyboardEvent) => boolean),
+  invoke: vi.fn(async () => true),
 }));
 
 vi.mock("@xterm/xterm", () => ({
@@ -65,18 +68,16 @@ vi.mock("../../api/tauri", () => ({
     h.sink = sink;
   }),
 }));
-vi.mock("../../api/notifications", () => ({
-  notificationsApi: { consoleFinished: vi.fn(async () => true) },
-}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: h.invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 
 import { notificationsApi } from "../../api/notifications";
 import { api } from "../../api/tauri";
-import { MAX_REPORTS } from "./shellMarks";
 import { TerminalHost } from "./TerminalHost";
 
 let now = 1_000;
 
-function renderHost(names?: { taskName?: string; workspaceName?: string }) {
+function renderHost() {
   render(
     <TerminalHost
       appId="a1"
@@ -84,15 +85,13 @@ function renderHost(names?: { taskName?: string; workspaceName?: string }) {
       visible
       state={{ kind: "running" }}
       theme="dark"
-      taskName={names?.taskName}
-      workspaceName={names?.workspaceName}
       onEdit={vi.fn()}
     />
   );
 }
 
-async function show(names?: { taskName?: string; workspaceName?: string }) {
-  renderHost(names);
+async function show() {
+  renderHost();
   await waitFor(() => expect(h.osc[133]).toBeTypeOf("function"));
 }
 
@@ -136,7 +135,7 @@ beforeEach(() => {
   h.clearSelection.mockClear();
   h.keyHandler = null;
   vi.mocked(api.writeInput).mockClear();
-  vi.mocked(notificationsApi.consoleFinished).mockClear();
+  h.invoke.mockClear();
   now = 1_000;
   vi.spyOn(Date, "now").mockImplementation(() => now);
 });
@@ -428,98 +427,52 @@ describe("R4 completion card still shows state and up to five results", () => {
   });
 });
 
-describe("R8 Console finish notifications", () => {
-  it("sends one notification carrying the measured duration and exit code after a minute", async () => {
+describe("R5 Console finish notifications are owned by the core", () => {
+  it("R5/A3: the completion card still shows a parsed report while the window has no finish trigger", async () => {
     await show();
     await mark(133, "B");
 
     now = 1_000 + 61_000;
     await mark(133, "D;0");
 
-    expect(notificationsApi.consoleFinished).toHaveBeenCalledTimes(1);
-    expect(notificationsApi.consoleFinished).toHaveBeenCalledWith("t1", 61_000, 0);
+    expect(screen.getByText("Command finished")).toBeInTheDocument();
+    expect(screen.getByText("Succeeded")).toBeInTheDocument();
+    expect("consoleFinished" in notificationsApi).toBe(false);
+    expect(h.invoke).not.toHaveBeenCalled();
   });
 
-  it("sends no notification for a command that finishes under a minute", async () => {
+  it("R5: a long Console finish never delivers its own toast from the window", async () => {
+    await show();
+    await mark(133, "B");
+    now = 1_000 + 61_000;
+    await mark(133, "D;0");
+    expect(h.invoke).not.toHaveBeenCalledWith("notify_console_finished", expect.anything());
+    expect(h.invoke).not.toHaveBeenCalled();
+  });
+
+  it("R5: a finish the core's 60-second rule ignores still shows the card and sends no toast", async () => {
     await show();
     await mark(133, "B");
 
     now = 1_000 + 59_999;
     await mark(133, "D;0");
 
-    expect(notificationsApi.consoleFinished).not.toHaveBeenCalled();
+    expect(screen.getByText("Command finished")).toBeInTheDocument();
+    expect(h.invoke).not.toHaveBeenCalled();
   });
 
-  it("still notifies a long finish after the report cap has filled", async () => {
-    await show();
-
-    // Fill well past MAX_REPORTS with quick commands; none of them notify.
-    for (let i = 0; i < MAX_REPORTS + 2; i += 1) {
-      await mark(133, "B");
-      now += 1_000;
-      await mark(133, "D;0");
-    }
-    expect(notificationsApi.consoleFinished).not.toHaveBeenCalled();
-
-    // The next command runs a minute; its report is appended even though the list is capped.
-    await mark(133, "B");
-    now += 61_000;
-    await mark(133, "D;0");
-
-    expect(notificationsApi.consoleFinished).toHaveBeenCalledTimes(1);
-    expect(notificationsApi.consoleFinished).toHaveBeenCalledWith("t1", 61_000, 0);
-  });
-});
-
-describe("R10/R12/A1 Console finish display names", () => {
-  it("R10/A1: carries the Console title and workspace name the window already holds", async () => {
-    await show({ taskName: "Console 1", workspaceName: "Web App" });
-    await mark(133, "B");
-
-    now = 1_000 + 61_000;
-    await mark(133, "D;0");
-
-    expect(notificationsApi.consoleFinished).toHaveBeenCalledTimes(1);
-    expect(notificationsApi.consoleFinished).toHaveBeenCalledWith("t1", 61_000, 0, {
-      taskName: "Console 1",
-      workspaceName: "Web App",
-    });
-  });
-
-  it("A1: a missing display name is omitted so the core falls back to the stable id", async () => {
-    await show();
-    await mark(133, "B");
-
-    now = 1_000 + 61_000;
-    await mark(133, "D;1");
-
-    expect(notificationsApi.consoleFinished).toHaveBeenCalledWith("t1", 61_000, 1);
-    expect(vi.mocked(notificationsApi.consoleFinished).mock.calls[0]).toHaveLength(3);
-  });
-
-  it("R10/A1: an unknown exit code still carries the names and claims no verdict", async () => {
-    await show({ taskName: "Console 2", workspaceName: "Web App" });
-    await mark(133, "B");
-
-    now = 1_000 + 61_000;
-    await mark(133, "D");
-
-    expect(notificationsApi.consoleFinished).toHaveBeenCalledWith("t1", 61_000, null, {
-      taskName: "Console 2",
-      workspaceName: "Web App",
-    });
-  });
-
-  it("R12: several long commands finishing close together each raise their own finish", async () => {
-    await show({ taskName: "Console 1", workspaceName: "Web App" });
-    await mark(133, "B");
-    now += 61_000;
-    await mark(133, "D;0");
-
-    await mark(133, "B");
-    now += 60_000;
-    await mark(133, "D;0");
-
-    expect(notificationsApi.consoleFinished).toHaveBeenCalledTimes(2);
+  it("R5/A3: the window keeps mark parsing for the card but carries no trigger or 60-second copy", () => {
+    const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+    const hook = readFileSync(`${cwd}/src/features/terminals/useConsoleCompletion.ts`, "utf8");
+    const host = readFileSync(`${cwd}/src/features/terminals/TerminalHost.tsx`, "utf8");
+    const app = readFileSync(`${cwd}/src/App.tsx`, "utf8");
+    expect(hook).not.toContain("consoleFinished");
+    expect(hook).not.toContain("notificationsApi");
+    expect(hook).not.toContain("LONG_COMMAND_MS");
+    expect(hook).not.toContain("60_000");
+    expect(hook).toContain("parseShellMark");
+    expect(host).not.toContain("taskName");
+    expect(host).not.toContain("workspaceName");
+    expect(app).not.toContain("taskName={");
   });
 });

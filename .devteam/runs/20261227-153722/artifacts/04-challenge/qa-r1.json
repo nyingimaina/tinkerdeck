@@ -1,0 +1,61 @@
+{
+  "findings": [
+    {
+      "cites": "A1",
+      "severity": "blocking",
+      "file": "src-tauri/src/runtime.rs",
+      "line": 352,
+      "evidence": "runtime.rs:333-334 creates the OscMarkScanner only for Console ids; runtime.rs:352-371 feeds each chunk into ConsoleFinishTracker and calls the finish emitter; runtime.rs:190-193 clears the Console clock on every non-Running transition. The only runtime-level tests (src-tauri/tests/console_finish.rs:727-769 and src-tauri/tests/notifications.rs:808-845) run a sub-second mark sequence and assert the finishes vector is EMPTY, so they pass unchanged if the scanner feed, the tracker call or the finish-emitter call is deleted. The stop/Starting/Stopping/FailedToStart clearing is only tested by calling ConsoleFinishTracker::clear() directly (src-tauri/tests/console_finish.rs:714-724, src-tauri/tests/notifications.rs:639-674), never through Runtime's state transition.",
+      "description": "The new PTY-reader OSC integration and the runtime state-transition clear have no test that can fail if the wiring is broken: R2's 'finishes are detected from OSC 133/633 marks parsed in the Rust PTY reader loop' and A1's 'a user-stopped console, or Starting/Stopping/FailedToStart clears the start and yields no notification' would ship broken with a green suite. Add a positive Runtime test (with an injectable clock/test seam so a >=60s Console run reaches set_finish_emitter with its exit code and duration, ideally with no window handle so R1's hidden/closed-window edge cases are covered too) and a test that a runtime stop or Starting transition clears a started Console command's clock."
+    },
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src/api/notifications.test.ts",
+      "line": 17,
+      "evidence": "The window test only asserts notificationsApi has no consoleFinished key and never invokes notify_console_finished; the Rust capability tests (src-tauri/tests/notifications.rs:1077-1130) only assert the JSON capability files, not code. No test scans src/ or src-tauri/src/ for direct OS-notification calls, so a window module importing @tauri-apps/plugin-notification or calling sendNotification, or terminal code calling app.notification() outside lib.rs's TauriNotifier, would leave every test green (notifications.json still grants notification:allow-notify to the main webview).",
+      "description": "R1 acceptance 3 ('No terminal code and no window code calls the OS notification facility directly') has no test at all. Add source-level tests (existing style in lib_wiring_characterization.rs / prompt_notifications.rs) asserting no file under src/ uses the Tauri notification plugin API and only lib.rs's TauriNotifier calls .notification() in src-tauri/src."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src-tauri/tests/console_finish.rs",
+      "line": 775,
+      "evidence": "a2_reader_thread_enqueues_and_the_os_notifier_runs_on_the_worker_thread captures `reader` on the test's main thread (line 775), then enqueues on a separate spawned thread (lines 785-789) and asserts the worker thread id differs from the main thread (lines 796-799).",
+      "description": "The thread assertion cannot prove delivery stayed off the reader/enqueuer thread because the captured id is not the enqueuing thread; it would pass even if enqueue delivered synchronously on the spawned thread. (a2_finish_delivery_runs_on_the_worker_thread_never_the_caller covers the caller-thread case, so this is a weak duplicate rather than a total gap.) Capture the enqueuer's ThreadId and compare against that."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src-tauri/src/lib.rs",
+      "line": 180,
+      "evidence": "The ordering tests (src-tauri/tests/console_finish.rs:562-579 and src-tauri/tests/notifications.rs:927-947) exercise NotificationCore::forward_then_deliver, but production wiring in lib.rs:180-190 emits terminal-state and then calls state_notifications.enqueue manually and never calls forward_then_deliver; the console finish path in lib.rs:226-236 emits no state event and enqueues directly.",
+      "description": "State-before-toast ordering in the actual production wiring is untested; swapping the emit and enqueue lines in lib.rs would keep the suite green. Route the wiring through the tested helper or add a wiring-level assertion."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src-tauri/tests/console_finish.rs",
+      "line": 521,
+      "evidence": "r3_a_toast_never_contains_command_output_environment_values_or_secrets builds FinishedTask from literals ('Dev server', 'Web App') that never contain the strings it searches for (SECRET_TOKEN, DB_PASSWORD=, echo output, hunter2, API_KEY), so the negative assertions cannot fail on any behaviour of message().",
+      "description": "The no-secrets assertion is tautological. A stronger check would feed text derived from a task whose names/config came from real command output or env-like input, or pin structurally that FinishedTask carries no output/env fields and that message() only reads the display fields."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src-tauri/tests/console_finish.rs",
+      "line": 803,
+      "evidence": "a2_the_queue_is_bounded_and_a_failed_toast_never_stops_the_next_delivery (console_finish.rs:803-844) and a2_a_failed_toast_is_logged_and_the_worker_still_delivers_the_next_finish (notifications.rs:907-925) are named for logging a failed toast but only assert that the worker continues; nothing captures or checks logger output, so deleting logger::log from deliver() would keep them green.",
+      "description": "The 'logged' half of R4 acceptance 4 is untested. Assert the failure log is written (e.g. via a logger capture or source assertion on the log call)."
+    },
+    {
+      "cites": "A1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/console_finish.rs",
+      "line": 649,
+      "evidence": "a1_an_oversized_or_unterminated_osc_payload_is_dropped_within_a_fixed_cap_and_output_is_unchanged feeds a payload 8x MAX_OSC_PAYLOAD_BYTES and asserts it is dropped; a scanner with a much larger internal buffer would also pass, and nothing asserts the buffered payload stayed at or below MAX_OSC_PAYLOAD_BYTES.",
+      "description": "The fixed-cap bound is only tested indirectly. Add a boundary test (payload exactly at MAX_OSC_PAYLOAD_BYTES vs one byte over) or expose/assert the buffered length so a regression to unbounded buffering fails."
+    }
+  ],
+  "verifications": []
+}

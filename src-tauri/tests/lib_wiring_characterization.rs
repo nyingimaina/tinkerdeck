@@ -40,7 +40,6 @@ fn r9_lib_command_registration_keeps_every_existing_command() {
         "features::explorer::walk_commands::explorer_find",
         "features::explorer::walk_commands::explorer_cancel",
         "features::hakiri::commands::hakiri_generate_commit_message",
-        "features::notifications::commands::notify_console_finished",
         "features::diagnostics::commands::editor_analyze",
         "features::browser::commands::browser_open",
         "features::browser::commands::browser_state",
@@ -51,6 +50,19 @@ fn r9_lib_command_registration_keeps_every_existing_command() {
             "the existing command registration is frozen: missing {command}"
         );
     }
+}
+
+#[test]
+fn r5_the_window_console_finish_command_is_retired_from_the_handler_list() {
+    assert!(
+        !LIB.contains("notify_console_finished"),
+        "the window's finish-notification trigger must not be registered (R5)"
+    );
+    const COMMANDS: &str = include_str!("../src/features/notifications/commands.rs");
+    assert!(
+        !COMMANDS.contains("tauri::command"),
+        "the retired notification commands module exposes no Tauri command (A3)"
+    );
 }
 
 #[test]

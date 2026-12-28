@@ -1,0 +1,24 @@
+{
+  "findings": [
+    {
+      "cites": "TEST-001",
+      "severity": "blocking",
+      "file": "src-tauri/tests/notifications.rs",
+      "line": 1113,
+      "evidence": "R1 acceptance 3 ('No terminal code and no window code calls the OS notification facility directly') still has no test that can fail if it is broken. The capability tests (src-tauri/tests/notifications.rs:1035-1129) only parse capabilities/*.json; src/api/notifications.test.ts:26-30 only scans src/api/notifications.ts; no test under src/ or src-tauri/tests scans src/ or src-tauri/src for @tauri-apps/plugin-notification, sendNotification, isPermissionGranted or .notification() calls (only lib.rs:56/241/244 call notification(), and capabilities/notifications.json still grants notification:allow-notify to the main webview). This is the same root cause as open finding QA-2.",
+      "description": "R1 acceptance 3 is unproven: a window module importing the notification plugin or terminal code calling app.notification() outside lib.rs's TauriNotifier would leave every test green. Add source-level tests scanning src/ and src-tauri/src for direct OS-notification usage."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "A positive Runtime test now covers the PTY reader wiring: src-tauri/tests/console_finish.rs:380 r2_runtime_reader_emits_a_long_console_finish_with_exit_code_and_duration_without_a_window injects a ticking clock via Runtime::set_clock (runtime.rs:162), runs a Console command emitting OSC 133 B and D;5 marks, and asserts set_finish_emitter receives one FinishedTask with exit_code Some(5) and duration_ms 65_000 with no window handle (R1/R2). Runtime transition clearing is now tested through Runtime: runtime.rs:1084 r2_runtime_stop_clears_a_started_console_clock and runtime.rs:1113 r2_runtime_starting_transition_clears_a_stale_console_clock, exercising runtime.rs:201-203 which clears osc_clock on every non-Running transition."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "No source-level test was added. src/api/notifications.test.ts still only scans src/api/notifications.ts (lines 26-30); src-tauri/tests/notifications.rs capability tests (lines 1035-1129) only parse capabilities JSON; console_finish.rs and the developer-r2 report contain no test scanning src/ or src-tauri/src for plugin-notification/sendNotification/.notification() usage. R1 acceptance 3 remains unproven: a direct OS-notification call from window or terminal code would not fail any test."
+    }
+  ]
+}

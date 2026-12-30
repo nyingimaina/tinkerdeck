@@ -8,18 +8,9 @@ None yet. Start them from what was said below.
 
 ## What was said since you last looked
 
-**Developer:** we seem to not be able to capture input pauses from git bash when we run .sh scripts
+**Developer:** hello
 
-**Assistant:** I had a look at the stdin-prompt hooks. The Git Bash `read` wrapper (src-tauri/src/features/stdin_prompt/hooks.rs:100-207) is only prepended when the app launches a shell with a non-empty command (src-tauri/src/shells.rs:57-64, `bash --login -c "<prelude>\n<command>"`). An interactive Git Bash Console (empty command) is launched as `--login -i` and gets only the OSC 133 completion env hooks (src-tauri/src/features/shell_integration/mod.rs:84-88, 125-135), so a script run by typing `./foo.sh` in a Git Bash tab never has its `read` hooked. The existing hook tests also only exercise an inline `read -p` in the `-c` command string (src-tauri/tests/stdin_prompt_hooks.rs:418-455); none runs a `.sh` script file.
-
-Before I narrow it down: how do you run the `.sh` script when the pause is missed?
-
-(Separate note: scripts that prompt via native programs rather than bash's `read` are a documented gap — docs/stdin-prompts.md:32-35.)
-
-## What the assistant has confirmed in the code
-
-- The Git Bash `read` hook prelude is only prepended for app-launched commands with a non-empty command; an interactive Git Bash Console (`--login -i`) receives no stdin hook prelude, only PROMPT_COMMAND/PS0 completion hooks.
-- The existing Git Bash hook tests only cover inline `read` in the `-c` command string; no test runs a `.sh` script file, and no test covers a script launched from an interactive Console.
+**Assistant:** Hello. I can read your code, git history and logs to help pin down one issue. What is wrong, or what would you like to have, in lite-commander?
 
 ## How to update
 
@@ -43,7 +34,7 @@ Before I narrow it down: how do you run the `.sh` script when the pause is misse
 
 ## Write the result
 
-Write one JSON object to `D:\work\nyingi\code\systems\lite-commander\.devteam\talk\t-20261227-121800-2b03\requirements.json` and write nothing else, in this shape:
+Write one JSON object to `D:\work\nyingi\code\systems\lite-commander\.devteam\talk\t-20261229-062024-928d\requirements.json` and write nothing else, in this shape:
 
 Either ask ONE question (when something important is still open):
 
@@ -103,3 +94,8 @@ Or, when no topic is open, deliver the requirements (written for a junior develo
 Every requirement needs a rationale, at least one edge case and at least one acceptance criterion; 'rules' lists the house rule IDs that apply (only IDs from the rules shown above). Edge cases and pitfalls describe behaviour that must hold, never how to build it.
 'tensions' lists only pairs of your own requirements that could plausibly pull in opposite directions (more of one means less of the other), each with a scenario of two or three sentences using the requirements' own subject matter and numbers; leave it empty when none do. Never list a pair just to be safe.
 'coverage' must contain every topic listed above.
+
+
+## Other places you may read
+The app's own folder, and:
+- nothing else yet

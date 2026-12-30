@@ -25,10 +25,10 @@ A map of the project is at D:\work\nyingi\code\systems\lite-commander\.devteam\p
 (this is the start)
 
 ## The developer has just said
-we seem to not be able to capture input pauses from git bash when we run .sh scripts
+hello
 
 ## How to answer
-Write your answer to D:\work\nyingi\code\systems\lite-commander\.devteam\talk\t-20261227-121800-2b03\reply.json as one JSON object, and write nothing else:
+Write your answer to D:\work\nyingi\code\systems\lite-commander\.devteam\talk\t-20261229-062024-928d\reply.json as one JSON object, and write nothing else:
 {"reply": "what you say to the developer, in plain words",
  "notes": [{"id": "N1", "kind": "observation or hypothesis", "text": "one finding", "evidence": ["src/File.cs:40", "what the log said"], "status": "open, confirmed or ruled-out"}],
  "needs": ["what you still need to know, if anything"],
@@ -40,3 +40,8 @@ Choice: when, and only when, the next step is the developer picking between a fe
   {"text": "the question, in one plain sentence", "why": "one line: what changes depending on the answer", "options": [{"label": "a short answer", "consequence": "one line: what choosing it means", "recommended": true or false}]}
 Give two to four options, recommend at most one (the one you would pick, and say why in its consequence), and keep every label under eighty characters. The developer can always answer in their own words instead.
 Notes: send only new notes and the ones that changed, by id. An observation or a confirmed note without evidence will be kept only as a guess.
+
+## Other places you may read
+The app's own folder, and:
+- nothing else yet
+If you need another folder, do not try to open it: add "wantedFolders": ["its full path"] to your JSON, and the developer is asked.

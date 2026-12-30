@@ -1,0 +1,386 @@
+{
+  "id": "t-20261230-201310-844f",
+  "created": "2026-12-30T20:13:10.2728222Z",
+  "updated": "2026-12-30T20:38:58.0180846Z",
+  "turns": [
+    {
+      "who": "you",
+      "text": "for the quality checks am thinking we use hakiri to evaluate and score in percentages. Thoughts? REcommendations? Gaps? Critique?",
+      "at": "2026-12-30T20:14:19.5493155Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Short version: Hakiri judging is fine, but a percentage score from it is the weak part. Here is my critique.\n\n1. Hakiri only gives free text back. The shared \u0060dialogue\u0060 function returns one text string (generate.rs:470-476). So a score has to be parsed out of text. That works only if we ask for strict JSON and reject anything else.\n\n2. A percentage from an AI is not stable. Run the same diff twice and you may get 82% and 74%. People will notice. Better: Hakiri only lists findings (rule id, file, severity, one-line reason). The app computes the percentage itself from those findings with a fixed formula. Same findings give the same score, and the formula can be explained.\n\n3. Percent of what? Needs a definition. For example: 100 minus weighted findings (high 10, medium 4, low 1), scaled by the size of the change, floored at 0. Without scaling by size, a big diff always looks worse than a small one. Also, 100% would only mean \u0027Hakiri found nothing\u0027, not \u0027the code is good\u0027. The label should say that.\n\n4. Size limits. The diff builder caps at about 190,000 characters (diff.rs:23). A big change would be cut, and a score on a cut diff is misleading. The result should say \u0027partly checked\u0027 when that happens. It also needs a per-rule check, so a chunk of rules per request may be needed if the rule list gets long.\n\n5. Reuse. The diff builder and the secret screen can be reused. But from what I read, it builds a diff of the selected working changes (diff.rs:149-157). I did not find \u0027since a commit\u0027 support. That part is probably new work (not checked fully).\n\n6. Rules judged by a model can be wrong in both directions. Keep each finding clickable down to file and reason (already in R6), so the user can dismiss false ones. Dismissals would change the score, so decide whether they are saved.\n\n7. Comparing scores across workspaces is not fair, because the rules differ per workspace. Show it per workspace only.\n\nMy recommendation: Hakiri returns strict JSON findings, the app computes the percentage, and the chart shows score plus severity and per-rule bars.\n\nOne question to settle before building.",
+      "at": "2026-12-30T20:14:19.5493979Z",
+      "seconds": 26
+    },
+    {
+      "who": "you",
+      "text": "if we skip percentage then what would be a quick way to handle hakiri\u0027s evaluation that is easy for humans to read and understand?",
+      "at": "2026-12-30T20:16:12.2611703Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "A quick, easy-to-read way: skip the percentage and show a verdict plus counts.\n\n1. One verdict word per check, worked out by the app from the findings with fixed rules: \u0027Clean\u0027 (no findings), \u0027Needs attention\u0027 (any medium or low), \u0027Blocking\u0027 (any high). Same findings always give the same word.\n2. Three severity counts as big numbers or a donut: High / Medium / Low. This is the first chart.\n3. A bar chart of findings per file (or per rule). Clicking a bar shows each finding: rule, file, one-line reason.\n4. A small line like \u0027Checked 6 files, 1 partly checked\u0027 when the diff was cut at the size cap.\n\nWhy this works: Hakiri only lists findings (strict JSON), so nothing it says is a made-up number. Counts and a verdict are easy to explain and don\u0027t change between runs unless the findings change. If you want a number later, the app can compute it from the same findings, so nothing is lost by starting without one.\n\nThis fits R6 as written: severity chart, per-rule/per-file chart, detail on click. Only the percentage drops out.\n\nShall I write this up as the build brief?",
+      "at": "2026-12-30T20:16:12.2611729Z",
+      "seconds": 15
+    },
+    {
+      "who": "you",
+      "text": "Verdict word \u002B severity counts, no number",
+      "at": "2026-12-30T20:18:49.4452353Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Agreed: a verdict word plus severity counts, no number. Here is what the build will do.\n\n- Hakiri returns strict JSON findings only (rule id, file, severity, one-line reason). The app rejects anything that is not valid JSON.\n- The app works out the verdict with fixed rules: Clean (no findings), Needs attention (any medium or low), Blocking (any high).\n- Chart 1 shows High / Medium / Low counts. Chart 2 shows findings per file or per rule. Clicking a bar or slice shows rule, file and reason.\n- A line such as \u0027Checked N files, partly checked\u0027 appears when the diff hits the size cap.\n- Changed code is either uncommitted work or everything since a chosen commit. The \u0027since a commit\u0027 part is probably new work, because I did not find it in the diff builder.\n- Rules have two layers (global and workspace). Hakiri writes the workspace rules once from the stack, and the user can edit them.\n\nStill open, and I will leave them to the build to decide unless you say otherwise: where the charts show, how a commit is picked, and how a workspace counts as \u0027holds code\u0027. Non-git workspaces are skipped with a message.\n\nI can build this now.",
+      "at": "2026-12-30T20:18:49.4452381Z",
+      "seconds": 9
+    },
+    {
+      "who": "you",
+      "text": "ok but we need to keep the findings brief, concise and as hard hitting as possible also beautiful and inspired by how other world class apps with this kind of reports do it. Please research and let\u0027s discuss. Also if you can show me some svg designs that would be great",
+      "at": "2026-12-30T20:21:52.24326Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Two honest limits first. I cannot browse the web here, so I did not research live. What follows comes from what I know of SonarQube, Codacy, CodeClimate, GitHub code scanning, Snyk and Codecov reports. Also, I may only write the reply file, so I cannot make real SVG files. Here are ASCII sketches. I can make real SVGs in the build, as React/recharts components.\n\nWhat those apps do well, and what I would copy:\n1. One verdict at the top, big, with colour (Sonar\u0027s pass/fail gate). We already have this: Clean / Needs attention / Blocking.\n2. Severity as a single stacked bar or a small donut, not a table (Snyk, Sonar). Colours: red High, amber Medium, grey-blue Low. Never rely on colour alone, so add the count number.\n3. The worst things first. Findings are sorted by severity, then by file. Show the top 5 and put the rest behind \u0027show all\u0027 (GitHub code scanning).\n4. One finding = one line: severity dot, short rule name, file:line, and a reason of at most 12 words. The long explanation and a suggested fix show only on click (Codacy, Sonar).\n5. Group by file, with a bar showing how heavy each file is (Codecov\u0027s file tree).\n\nSketch of the panel:\n\n  \u002B--------------------------------------------------\u002B\n  |  BLOCKING            3 files checked, 1 partial  |\n  |  [########## 2 ][#### 3 ][## 4 ]  High Med Low    |\n  \u002B--------------------------------------------------\u002B\n  |  By file                                         |\n  |  auth.rs      \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588 4                       |\n  |  api.ts       \u2588\u2588\u2588\u2588 2                             |\n  |  utils.ts     \u2588\u2588 1                               |\n  \u002B--------------------------------------------------\u002B\n  |  \u25CF High  no-hardcoded-secret   auth.rs:42        |\n  |          Token written in source.                |\n  |  \u25CF Med   no-swallowed-error    api.ts:88         |\n  |          catch block ignores the error.           |\n  \u002B--------------------------------------------------\u002B\n\nTo keep it hard-hitting, I would set these rules for Hakiri\u0027s JSON: the reason is at most 12 words, in the active voice, with no \u0027consider\u0027 or \u0027might\u0027. Each finding carries a line number, and a rule id only when the rule exists. Findings with no line or file are dropped. At most about 20 findings are kept, the worst first, and the rest are counted as \u0027and N more\u0027. Fewer, sharper findings read better than a long list.\n\nWhat I have not checked: the app\u0027s current look (colours, fonts, dark/light theme). I have not opened the UI code. The build should read it and match it.\n\nOne decision for you: the main chart.",
+      "at": "2026-12-30T20:21:52.2432625Z",
+      "seconds": 22
+    },
+    {
+      "who": "you",
+      "text": "Single stacked severity bar with counts",
+      "at": "2026-12-30T20:22:38.9837106Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Decided: the main chart is a single stacked severity bar with counts (High / Medium / Low), under a verdict banner. I have what I need to write the brief. The build will read the app\u0027s UI code and match its look (colours, fonts, theme), which I have not opened yet.\n\nThe plan:\n- Verdict banner: Clean / Needs attention / Blocking, worked out by the app from the findings. A small line says \u0027N files checked, partly checked\u0027 when the diff hits the size cap.\n- One stacked bar: red High, amber Medium, grey-blue Low. Each segment shows its count number, so colour is not the only signal.\n- A per-file bar chart under it.\n- Findings sorted worst-first, one line each: severity, rule, file:line, reason of at most 12 words. About 20 are shown, then \u0027and N more\u0027. Detail shows on click.\n- Hakiri returns strict JSON only. Each finding has a rule id, file, line, severity and a short reason. The app drops findings with no file or line, and rejects anything that is not valid JSON.\n- Changed code is either uncommitted work or everything since a commit. Rules come in two layers, and Hakiri writes the workspace layer once.\n\nStill open, and left to the build: where the panel shows, how a commit is picked, and how a workspace counts as \u0027holds code\u0027. Non-git workspaces are skipped with a message. You can build now.",
+      "at": "2026-12-30T20:22:38.9837136Z",
+      "seconds": 12
+    },
+    {
+      "who": "you",
+      "text": "we would use re-charts with full animations and labels right? And show it as a closable tab right?",
+      "at": "2026-12-30T20:23:28.0286816Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Yes to both, with two small notes.\n\n1. Recharts with animations and labels: yes. Recharts animates bars by default and supports value labels (LabelList). Keep the animation short (about 600 ms) and turn it off when the user\u0027s system asks for reduced motion. Labels carry the counts, so colour is not the only signal.\n\n2. Closable tab: the app already has workspace tabs with close, close others and close all (src/App.tsx:1108, 1221, 1293-1296). So a closable tab fits. What I have not checked is whether those tabs can hold something other than a workspace or terminal. The build must read that code. If they cannot, a quality tab type has to be added there. One quality tab per workspace seems right: running again refreshes it instead of opening a new one.\n\nSo the tab placement is now settled: a closable tab. I can build.",
+      "at": "2026-12-30T20:23:28.0286841Z",
+      "seconds": 14
+    },
+    {
+      "who": "you",
+      "text": "Users shall be able to add rules globally and on the workspace level, and also trigger inspection manually right?",
+      "at": "2026-12-30T20:25:12.4010219Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Yes. I will add both to the brief. 1) Users can add, edit and delete rules at two levels. Global rules apply to every workspace. Workspace rules apply to one workspace only. Each rule has an id, plain words, a severity and a check. A rule missing any of these is rejected with a message saying what is missing. 2) A manual \u0027Run check\u0027 button in the quality tab starts an inspection on demand. It uses the chosen mode, uncommitted or since a commit. Running again refreshes the same tab. The check never runs by itself, except that the first open of a workspace with no rules asks Hakiri once for a starting set. I have not read how the app stores settings, so where user-added global rules are saved is left to the build. Global rules would live in app config, and the shipped best-practice rules would be read-only defaults. Users could turn them off but not edit them. Say so if you want it different. I can build now.",
+      "at": "2026-12-30T20:25:12.4010243Z",
+      "seconds": 12
+    },
+    {
+      "who": "you",
+      "text": "On first run we probably want to inspect entire project so we have a starting baseline correct?",
+      "at": "2026-12-30T20:26:15.2123842Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Yes, a first full run makes sense as a baseline. The catch is that the first version has no \u0027since a commit\u0027 history to compare against, so a baseline only means \u0027everything that exists now\u0027. Two limits to know. 1) The diff builder caps the diff at about 190,000 characters (src-tauri/src/features/hakiri/diff.rs:23), so a whole project will almost always be partly checked. The result would say so, and the build would have to send the files in batches or pick files by size. 2) A whole-project run costs far more Hakiri calls than a diff run, and it would flag old code the user did not write today. So I would not run it by itself. I would offer it as a third mode in the quality tab: \u0027Whole project (baseline)\u0027, started by the user with the Run button. The result is shown the same way as the other modes. Saving it as a baseline, so later runs show only new findings, needs saved past results. That is the same thing as the trend we left out, so I would leave it out of the first version too. I did not read the diff builder beyond the cap, so whether it can list every tracked file instead of only changed ones is a guess for the build to check. Decision for you: how should the baseline be started?",
+      "at": "2026-12-30T20:26:15.2123869Z",
+      "seconds": 13
+    },
+    {
+      "who": "you",
+      "text": "why do a diff call instead of a proper custom check. And for first one why do diff instead of walk file by file?",
+      "at": "2026-12-30T20:28:21.5916026Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Fair challenge. Short answer: the diff is the right tool for the incremental modes, but a file-by-file walk is the better tool for the baseline. I would change the plan.\n\n**Why a diff for changed code.** The check is about what the user just changed. A diff shows Hakiri exactly those lines, with line numbers, so findings land on code the user wrote and not on old code. A whole-file read would flag old problems in a file where you changed one line. Also the diff builder already exists with a size cap, a 10,000 path limit and untracked-file handling (src-tauri/src/features/hakiri/diff.rs:23-30, :149-157). I have not read how it screens secrets in detail, so reusing it as is stays unconfirmed.\n\n**Why not a \u0027proper custom check\u0027.** I take this to mean app code that judges the rules itself, like a linter. That is the \u0027tool-based analyzers\u0027 we left for later, and it only works for rules a program can test (for example \u0027no unwrap\u0027). Rules in plain words, such as \u0027errors must not be swallowed\u0027, need Hakiri. A mix is possible later: the app checks simple rules itself, and Hakiri judges the rest. That is a guess about a good design, not something I tested. If you meant something else by \u0027custom check\u0027, tell me.\n\n**Baseline: you are right.** A diff of a whole project would hit the 190,000 char cap and be partly checked. Walking files one by one fits better: list tracked files with git, skip binaries, lockfiles and generated or vendored folders, then send files in batches that fit the cap. Each batch returns findings, and the app merges them and works out the verdict. The cost is many Hakiri calls, so the tab should show progress and let the user stop. Findings on a whole file have no \u0027changed line\u0027, so the result should say \u0027baseline: whole files\u0027.\n\nSo the brief becomes: uncommitted and since-a-commit use the diff; \u0027Whole project (baseline)\u0027 walks files in batches. I did not check whether the diff builder can list tracked files, so the batch walker is probably new code.\n\nOne decision for you.",
+      "at": "2026-12-30T20:28:21.5916054Z",
+      "seconds": 21
+    },
+    {
+      "who": "you",
+      "text": "we also need to increment the limit from 190K if it is hard limit, we can batch files and generate partial results then sticht them together",
+      "at": "2026-12-30T20:33:41.8061523Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Agreed: batch and stitch, and do not raise the limit. The 190,000 is not the real limit. The code comment says the prompt composer \u0027still hard-caps at 200,000\u0027 (diff.rs:22-25). So the 190K is only a safety margin under a 200K cap that sits further down. Raising the number alone would just get the diff cut later. I have not read the composer, so I do not know if that cap is fixed or can be changed. Batching avoids the question. Also, one huge prompt to a model judges worse than several focused ones.\n\nPlan for all three modes:\n1. Split the changed files (or, for the baseline, the tracked files) into batches that each fit under the existing cap. Keep one file whole inside a batch where possible.\n2. Send each batch to Hakiri on its own and get strict JSON back.\n3. The app merges the findings, removes duplicates (same rule, file, line), then works out the verdict and charts once from the merged list. Hakiri never sees the full picture, so the app owns the score.\n4. A file too big for one batch is cut and marked \u0027partly checked\u0027. The result says so. This replaces the old \u0027diff was capped\u0027 line.\n5. The tab shows progress (\u0027batch 3 of 12\u0027) and a Stop button. If one batch fails, the others still count and the result says which part failed.\n\nThe existing diff builder stays for the diff modes, just called per batch. It already handles untracked files and the 64 KB per-file cut (diff.rs:27). A diff-mode batch needs it to build a diff for a subset of paths. It takes a list of selected paths (diff.rs:149-157 per the earlier notes), so this probably works, but that is not confirmed. The baseline walker is new code.\n\nI can build now.",
+      "at": "2026-12-30T20:33:41.8061556Z",
+      "seconds": 20
+    },
+    {
+      "who": "you",
+      "text": "For commit messages too, to get around the limits, we need to do batching and stiching, is that possible?",
+      "at": "2026-12-30T20:35:12.1277964Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Yes, it is possible, but it works differently from the quality check. A quality check can merge findings from each batch, because findings are a list. A commit message is one short piece of prose, so you cannot join per-batch messages. You summarise instead, in two steps:\n1. Split the changed files into batches that fit the cap. Ask Hakiri for a short plain summary of each batch (what changed and why).\n2. Make one last Hakiri call with only those summaries (small, always under the cap) and ask for the final commit message.\n\nWhat I saw today: the diff builder stops adding text once it reaches 190,000 characters or about 200,000 bytes, and sets a \u0027truncated\u0027 flag (src-tauri/src/features/hakiri/diff.rs:212-232, :246-249). So a large commit gets a message written from only the first part of the changes. Batching would fix that. The same builder already takes a list of selected paths (diff.rs:149-157), so building a diff per batch should work. I have not tested that.\n\nSuggestion: only batch when the diff is truncated. Small commits keep the current single call, which is cheaper and faster, so nothing changes for them. The commit-message path and the quality check could share one batch splitter. That is a design guess.\n\nTwo things I have not checked: how the commit-message path handles the \u0027truncated\u0027 flag today, and whether the secret screen runs per batch. The build should run the screen on every batch before anything is sent.\n\nThis is a separate change from the quality check, so I would keep it as its own item. It can reuse the batch splitter from the quality check.",
+      "at": "2026-12-30T20:35:12.1277992Z",
+      "seconds": 29
+    },
+    {
+      "who": "you",
+      "text": "Add to this build",
+      "at": "2026-12-30T20:36:09.7843134Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Understood: the batched commit-message work goes into this build, as a second part next to the quality check. I will write the brief to cover both. Part A is the quality check: three modes, batch and merge, rules in two layers, recharts in a closable tab. Part B is commit messages for large changes. When the diff is truncated, split the files into batches, ask Hakiri for a short summary of each batch, then make one final call to write the message from the summaries. Small commits keep the single call. Both parts share one batch splitter, and the secret screen runs on every batch before anything is sent. Still unchecked, so the build must read it: how the commit-message path handles the truncated flag today, whether the diff builder works on a subset of paths, and whether tabs can host a quality view. I can build now.",
+      "at": "2026-12-30T20:36:09.784316Z",
+      "seconds": 10
+    },
+    {
+      "who": "you",
+      "text": "we also need to centralize and proxy long running and async actions in the frontend through as progress signaller then have a ui element that communicates this to the user, possible with text to explain what is happening, it should also be able to handle multople actions in a go. Thoyghts? Recommendations? Gaps? Critique?",
+      "at": "2026-12-30T20:38:12.2517011Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Good idea, and it fits this build: the quality check (batches, Stop, \u0027batch 3 of 12\u0027) and batched commit messages both need it. Building it once is better than building progress UI twice.\n\nWhat I saw today: progress is ad hoc. Git has its own single \u0027ops.busy\u0027 flag with a label (src/App.tsx:1694), and BranchMenu/ChangesView each take their own busy props (BranchMenu.tsx:21-23, ChangesView.tsx:13). The workspace switch has its own loader (src/features/apps/WorkspaceSwitchLoader.tsx). One busy flag means only one git action at a time, so it cannot show several actions. Tauri calls go through src/api/tauri.ts, which already has Channel imported, so a central place exists to hook in.\n\nMy recommendation:\n1. One task registry in the frontend (a small store or context). A task has id, label, scope (app or workspace), state (running / done / failed / cancelled), optional step \u0027batch 3 of 12\u0027, optional plain-words status text, and an optional cancel function.\n2. One helper, for example runTask(label, fn), that wraps the call. Callers do not manage their own flags. Git ops, Hakiri commit messages and the quality check all go through it.\n3. One UI element, a status strip or a small popover, listing all running tasks with their text, a progress bar when the total is known, and Stop where cancel is possible. It also keeps the last few finished or failed tasks briefly, so a failure is not lost.\n4. Existing busy flags can then be derived from the registry (busy = any git task running) instead of being kept separately.\n\nGaps and critique:\n- Which actions count as long running? If everything goes through it, the strip is noisy. Suggest a rule: only things over about 1 second show, and only user-started or visible ones.\n- Progress from the backend: batches run in Rust, so the frontend needs progress events (a Tauri Channel or event with task id, step, total). Without that it can only show \u0027running\u0027. I did not read the Rust side for existing progress events.\n- Cancel needs backend support: Stop must stop sending further batches. A frontend-only Stop would just hide the task.\n- Concurrency: two quality checks on the same workspace should not run together. The registry should refuse or queue duplicates by key.\n- Workspace scope: the task should say which workspace it belongs to, since workspaces are tabs and switch.\n- Accessibility: the strip needs role=status and respects reduced motion, as already decided for the charts.\n- Migrating everything is a lot. Suggest the first version moves only the new work (quality check, batched commit messages) and the existing Hakiri commit-message call, and git ops after, so the build stays bounded.\n- Terminal start/stop and file watching are probably not tasks; keep them out.\n\nOne decision for you: how wide should the first version be?",
+      "at": "2026-12-30T20:38:12.2517036Z",
+      "seconds": 28
+    },
+    {
+      "who": "you",
+      "text": "New work plus Hakiri and git operations",
+      "at": "2026-12-30T20:38:58.0179135Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Understood: the first version of the progress system covers the new work (quality check and batched commit messages), the existing Hakiri commit-message call, and git operations. Terminal start/stop, file watching and the workspace switch loader stay out. The brief now has three parts. Part A is the quality check: three modes, batch and merge, two rule layers that the user can edit, and recharts in a closable tab. Part B is batched commit messages for large changes. Part C is a central task registry with one status strip. It shows several tasks at once, with plain-words text, \u0027batch 3 of 12\u0027 progress and Stop. Git\u0027s single \u0027ops.busy\u0027 flag (src/App.tsx:1694) and the busy props in BranchMenu and ChangesView become values derived from the registry. Unknowns for the build to check: whether the Rust side already emits progress events, how Stop can cancel the batches that have not started, and whether tabs can host a quality view. I can build now.",
+      "at": "2026-12-30T20:38:58.0179161Z",
+      "seconds": 11
+    }
+  ],
+  "notes": [
+    {
+      "id": "N1",
+      "kind": "observation",
+      "text": "Hakiri\u0027s shared dialogue returns only a free-text string, so findings or a score would have to be parsed from text; strict JSON must be requested and validated.",
+      "evidence": [
+        "src-tauri/src/features/hakiri/generate.rs:470-476"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N2",
+      "kind": "observation",
+      "text": "The 190,000 character cap is a margin under a second hard cap of 200,000 in the prompt composer, so raising the constant alone will not allow bigger prompts. Decided with the developer: do not raise it; split the work into batches under the cap, judge each batch with Hakiri, merge the findings in the app and compute verdict and charts once from the merged list. Files too big for a batch are cut and marked partly checked. The composer was not read, so whether its cap can be changed is unknown.",
+      "evidence": [
+        "src-tauri/src/features/hakiri/diff.rs:23",
+        "src-tauri/src/features/hakiri/diff.rs:22-25",
+        "src-tauri/src/features/hakiri/diff.rs:27"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N3",
+      "kind": "hypothesis",
+      "text": "The diff builder takes working-tree selected paths; \u0027since a commit\u0027 mode probably needs new code. Not fully read.",
+      "evidence": [
+        "src-tauri/src/features/hakiri/diff.rs:149-157"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "N4",
+      "kind": "hypothesis",
+      "text": "A model-given percentage will vary between runs on the same diff; computing the score in the app from findings avoids that. Not tested.",
+      "evidence": [
+        "reasoning only, no run done"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "N5",
+      "kind": "observation",
+      "text": "Decided with the developer: no percentage. The app computes a verdict (Clean / Needs attention / Blocking) from Hakiri\u0027s strict-JSON findings, plus severity counts and per-file/per-rule bars. Fits R6 unchanged.",
+      "evidence": [
+        "src-tauri/src/features/hakiri/generate.rs:470-476 (Hakiri returns only text, so findings must be strict JSON)",
+        "src-tauri/src/features/hakiri/diff.rs:23 (diff cap, so a \u0027partly checked\u0027 line is needed)"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N6",
+      "kind": "observation",
+      "text": "Presentation decided with the developer: verdict banner, ONE stacked severity bar with counts as the main chart, per-file bar chart, worst-first one-line findings (severity, rule, file:line, reason max ~12 words), detail on click, about 20 findings then \u0027and N more\u0027. Hakiri JSON must include a line number and short reasons. This is from general knowledge of Sonar/Snyk/Codacy/GitHub code scanning, not live research.",
+      "evidence": [
+        "src-tauri/src/features/hakiri/generate.rs:470-476 (Hakiri returns only text, so brevity limits must be in the prompt and validated by the app)"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N7",
+      "kind": "observation",
+      "text": "Decided with the developer: results show in a closable tab, with recharts using animations and value labels (short animation, respects reduced motion). The app already has closable workspace tabs; whether they can host a quality view is not checked.",
+      "evidence": [
+        "src/App.tsx:1108",
+        "src/App.tsx:1293-1296"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N8",
+      "kind": "observation",
+      "text": "Decided with the developer: users can add, edit and delete rules at global and workspace level, and trigger the inspection manually from the quality tab. Shipped default global rules are read-only; the user can switch them off. Where user global rules are stored is not decided. App config is the likely place.",
+      "evidence": [
+        "src-tauri/src/config.rs:6 (WorkspaceDef)",
+        "src-tauri/src/config.rs:178 (set_workspaces: config is already saved by the app)"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N9",
+      "kind": "observation",
+      "text": "A whole-project run through the diff builder would exceed the 190,000 char cap; so the baseline walks files in batches instead.",
+      "evidence": [
+        "src-tauri/src/features/hakiri/diff.rs:23"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N10",
+      "kind": "observation",
+      "text": "Decided direction: incremental modes (uncommitted, since a commit) judge the git diff; the whole-project baseline mode walks tracked files in batches instead of using a diff, with progress, a stop button, and skipped binary/generated/vendored files. The batch walker is probably new code; the diff builder is built around diffs and path selection.",
+      "evidence": [
+        "src-tauri/src/features/hakiri/diff.rs:23",
+        "src-tauri/src/features/hakiri/diff.rs:149-157",
+        "src-tauri/src/features/hakiri/diff.rs:30"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "N11",
+      "kind": "hypothesis",
+      "text": "Rules a program can test (for example a banned call) could later be judged by the app itself, and plain-words rules by Hakiri. Not designed or tested; left out of the first version as agreed (tool-based analyzers come later).",
+      "evidence": [
+        "reasoning only, no run done"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "N12",
+      "kind": "observation",
+      "text": "Batching applies to all three modes (uncommitted, since a commit, whole project), not only the baseline. Progress and a Stop button are needed for any multi-batch run; a failed batch is reported and the other batches still count. Duplicate findings (same rule, file, line) are removed on merge.",
+      "evidence": [
+        "src-tauri/src/features/hakiri/diff.rs:23-30"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N13",
+      "kind": "observation",
+      "text": "Commit-message diffs are cut at the cap and flagged truncated, so large commits get a message written from only part of the change. Batching is possible; it needs a summarise-then-combine step (per-batch summaries, then one final call), since messages cannot be merged like findings. Suggest batching only when truncated. Separate item from the quality check; could share the batch splitter.",
+      "evidence": [
+        "src-tauri/src/features/hakiri/diff.rs:212-232",
+        "src-tauri/src/features/hakiri/diff.rs:246-249",
+        "src-tauri/src/features/hakiri/diff.rs:259-263 (Diff has a truncated flag)",
+        "src-tauri/src/features/hakiri/diff.rs:149-157 (takes selected paths)"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N14",
+      "kind": "hypothesis",
+      "text": "A per-batch diff can be built by passing a subset of paths to the existing diff builder, and the secret screen can run on each batch. Neither was tested; how the commit-message path reacts to truncated was not read.",
+      "evidence": [
+        "src-tauri/src/features/hakiri/generate.rs:331 (prepare, not read)"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "N15",
+      "kind": "observation",
+      "text": "Decided with the developer: the batched commit-message change (summarise each batch, then one final call) is added to this same build as a second part, sharing the batch splitter with the quality check. It only runs when the diff is truncated; small commits keep the current single call.",
+      "evidence": [
+        "src-tauri/src/features/hakiri/diff.rs:212-232",
+        "src-tauri/src/features/hakiri/diff.rs:246-249",
+        "src-tauri/src/features/hakiri/diff.rs:259-263"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N16",
+      "kind": "observation",
+      "text": "Progress/busy state is ad hoc today: git has one \u0027ops.busy\u0027 flag with label, BranchMenu and ChangesView take their own busy props, and workspace switch has its own loader. No central task registry was seen.",
+      "evidence": [
+        "src/App.tsx:1694",
+        "src/features/git/BranchMenu.tsx:21-23",
+        "src/features/git/ChangesView.tsx:13",
+        "src/features/apps/WorkspaceSwitchLoader.tsx"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N17",
+      "kind": "observation",
+      "text": "Tauri calls are all wrapped in src/api/tauri.ts, which already imports Channel; a central wrapper point exists. Whether the Rust side emits progress events today was not checked.",
+      "evidence": [
+        "src/api/tauri.ts:1-2",
+        "src/api/tauri.ts:77-92"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N18",
+      "kind": "hypothesis",
+      "text": "Proposed: a frontend task registry plus runTask helper plus one status strip showing several concurrent tasks with text, progress and Stop. Needs backend progress events and cancel for batch runs. Not designed in detail or tested.",
+      "evidence": [
+        "reasoning only, based on src/App.tsx:1694 and src/api/tauri.ts:1-2"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "N19",
+      "kind": "observation",
+      "text": "Decided with the developer: the central task registry and status strip cover the new work (quality check, batched commit messages) plus the existing Hakiri commit-message call and git operations. Terminal, file watching and the workspace switch loader are left out. Rules to include: only tasks over about 1 second show, duplicates by key are refused (no two quality checks on one workspace), tasks carry their workspace, the strip uses role=status and respects reduced motion, and finished or failed tasks stay briefly so a failure is not lost. Backend progress events and cancel are needed for batch runs.",
+      "evidence": [
+        "src/App.tsx:1694",
+        "src/features/git/BranchMenu.tsx:21-23",
+        "src/features/git/ChangesView.tsx:13",
+        "src/api/tauri.ts:1-2"
+      ],
+      "status": "confirmed"
+    }
+  ],
+  "needs": [],
+  "warnings": [],
+  "issue": "Add, inside Lite Commander, a batched Hakiri quality check of git-changed (or whole-project) code per workspace, with editable global and workspace rules and recharts results. Also add batched commit messages for large diffs, and a central task registry with a status strip used by these and by existing Hakiri and git operations.",
+  "ready": true,
+  "missing": [
+    "Whether the Rust side already emits progress events, and how batch cancel can work",
+    "Whether the diff builder works on a subset of paths",
+    "Whether closable tabs can host a quality view",
+    "Where user global rules are stored (app config is likely)"
+  ],
+  "shared": [],
+  "wanted": [],
+  "declined": [],
+  "about": {
+    "kind": "queued",
+    "itemId": "q-d98ac6",
+    "title": "Incremental quality check on git-changed code per workspace (\u002B2 more)",
+    "was": "# Incremental quality check on git-changed code per workspace (and 2 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nThe developer wants a new incremental code quality check inside Lite Commander itself, for each workspace (a folder a user opens in the app) that holds code. It checks only git-changed code, judged by Hakiri against global best-practice rules plus per-workspace rules that Hakiri writes once from the stack and the user can edit. Results are shown graphically with recharts and minimal text. This is an app feature, not a DevTeam pack change.\r\n\r\n## What to build or fix\r\n\r\n### 1. Incremental quality check on git-changed code per workspace (confirmed)\r\nFor each Lite Commander workspace that holds code and is a git repo, add a quality check that looks only at changed code. \u0027Changed\u0027 means the git diff: either uncommitted work, or everything since a chosen commit. The diff goes to Hakiri (the app\u0027s existing AI sidecar integration) to be judged against the rules. Reuse or extend the existing bounded-diff and secret-screen approach used for commit messages, after checking that it can be reused as is. Non-git workspaces are skipped, and the UI should say so (this is a suggestion, not yet agreed by the developer). The result should list findings, each with a rule id and a severity, and tie each finding to a file.\r\n\r\nEvidence:\r\n- src-tauri/src/features/hakiri/generate.rs:1-7 (Hakiri orchestration: bounded diff, secret screen, hello/setup/ask on a sidecar; today it only writes commit messages)\r\n- src-tauri/src/features/diagnostics/analyze.rs:1 (existing per-file analyzer only, not a workspace-wide or changed-code check)\r\n- src-tauri/src/config.rs:6 (WorkspaceDef) and :178 (set_workspaces): workspaces are saved in app config\r\n- Developer: \u0027Git changes (uncommitted, or since a commit)\u0027\r\n\r\n### 2. Two-layer rules: global best-practice rules and Hakiri-bootstrapped workspace rules (not checked)\r\nRules come in two layers. Global rules are general best-practice rules shipped with the app. Workspace rules belong to one workspace. If a workspace has none, Hakiri looks once at its stack (files and manifests) and writes a rule set for it. That set is saved and the user can edit it. It is not regenerated after that. Each rule should be in plain words with an id and a severity, modelled on DevTeam\u0027s rules infrastructure (id, plain text, severity). The first version judges rules in plain words with Hakiri on the changed diff. Tool-based analyzers can come later. Decide where workspace rules are stored: WorkspaceDef in config.rs may fit, but it was not opened, so this is not known. Also check whether Hakiri can be asked to write rules at all: the code only shows commit-message use.\r\n\r\nEvidence:\r\n- Developer: \u0027have hakiri bootstrap those info workspace level rules as a one off if they don\u0027t exist\u0027\r\n- Developer: \u0027Code quality based on industry best practices as well as adoption of the rules infra from devteam so each workspace can have its own rules as well as global rules\u0027\r\n- src-tauri/src/config.rs:6 (WorkspaceDef, not opened, so rule storage is unknown)\r\n- .devteam/pack/pack.json rules list (the model of id, plain words, severity that DevTeam uses)\r\n- src-tauri/src/features/hakiri/generate.rs:1-7\r\n\r\n### 3. Graphical results with recharts and minimal text (confirmed)\r\nShow quality results as charts with little text, using recharts. recharts is not a dependency yet, so the build adds it to package.json. Suggested first version (a design guess, not agreed): a severity breakdown or score for the current change as a bar or donut chart, and findings per rule or per file as a bar chart. Finding detail text appears only on click. A trend over time needs saved past results, so it is left out of the first version.\r\n\r\nEvidence:\r\n- Developer: \u0027show code quality graphically using recharts and minimal text\u0027\r\n- package.json: no match for \u0027recharts\u0027\r\n\r\n## Not part of this\r\n- The DevTeam pack\u0027s own rules and checks (.devteam/pack/pack.json). The developer said \u0027excluding the pack\u0027.\r\n- Separate issue: the last recorded run of tauri-rust-tests failed because a test hard-codes version 4.0.5 while Cargo.toml is 4.0.10 (a5_the_application_version_is_not_bumped at tests/browser.rs:638; seen in .devteam/checks-memory.json). Noted for later, not part of this feature.\r\n- Quality trend over time, which needs saved history of past results.\r\n- Tool-based analyzers (for example linters) as rule judges. These may come after the first version.\r\n- Checking non-git workspaces. This is a suggestion for the first version and was not confirmed by the developer.\r\n\r\n## Not settled yet (do not treat as fact)\r\n- Where are per-workspace rules stored? WorkspaceDef (src-tauri/src/config.rs:6) was not opened.\r\n- What result format does Hakiri return, and can it be asked to write rules as well as commit messages?\r\n- Can the existing bounded-diff builder in the Hakiri feature be reused as is for the changed-code diff? Its code was not read beyond the header.\r\n- Where in the UI do the charts show (a panel, a sidebar workspace entry or a window)? This was not decided.\r\n- How does the user choose the \u0027since a commit\u0027 base: a commit picker, a hash field or something else?\r\n- What should happen with non-git workspaces? The suggestion is to skip them and say so, but this was not confirmed.\r\n- How does the app decide that a workspace \u0027holds code\u0027?\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: For each workspace that holds code and is a git repository, the app can run a code quality check that looks only at code git reports as changed. The user chooses whether \u0027changed\u0027 means uncommitted changes, or everything changed since a commit they pick.\r\n  - Done when: With uncommitted changes in one file, running the check in uncommitted mode checks only that file\r\n  - Done when: Choosing a commit makes the check cover everything changed since that commit\r\n  - Done when: Running with no changes in the chosen range checks nothing and says so\r\n- **R2**: The check judges the changed code against rules based on industry best practices, inferred for general programming and, in workspace rules, for the workspace\u0027s stack.\r\n  - Done when: Each finding names the rule it broke, the file, and a plain-words explanation\r\n- **R3**: Rules come in two layers: global rules that apply to every workspace, and workspace rules that belong to one workspace only.\r\n  - Done when: A global rule is applied in every workspace\r\n  - Done when: A workspace rule is applied only in the workspace that owns it\r\n  - Done when: Changing a workspace\u0027s rules does not change another workspace\u0027s results\r\n- **R4**: Rules use the same structure as DevTeam\u0027s rules: an id, plain words, a severity, and how the rule is checked.\r\n  - Done when: A rule missing its id, wording, severity or check is rejected with a message saying what is missing\r\n- **R5**: When a workspace has no rules of its own, the app asks Hakiri once to write a starting set of workspace rules from the workspace\u0027s stack, and saves them.\r\n  - Done when: Opening the quality check in a code workspace with no workspace rules creates a saved rule set for that stack\r\n  - Done when: Once saved, the rules are not generated again, and edits the user made are kept\r\n  - Done when: Generated rules follow the rule structure in R4 and are shown to the user in plain words\r\n- **R6**: The quality check results are shown graphically using recharts charts, with minimal text. Detail text appears only when the user clicks a chart element.\r\n  - Done when: After a check, the user sees a chart of findings by severity for the current change\r\n  - Done when: The user sees a chart of findings per rule or per file\r\n  - Done when: Clicking a bar or slice shows the plain-words detail of those findings (rule, file, explanation)\r\n\r\nNot part of this: Changes to the DevTeam pack\u0027s fixed rules and checks (this is an app feature, not a pack change); Quality checks for workspaces that are not git repositories (skipped with a message for now); A trend of quality over time (needs saved past results; left out of the first version)\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiTGl0ZSBDb21tYW5kZXIgZ2V0cyBhIGNvZGUgcXVhbGl0eSBjaGVjayBmb3IgZWFjaCB3b3Jrc3BhY2UgKGEgZm9sZGVyIG9wZW5lZCBpbiB0aGUgYXBwKSB0aGF0IGhvbGRzIGNvZGUgYW5kIGlzIGEgZ2l0IHJlcG9zaXRvcnkuIEl0IGNoZWNrcyBvbmx5IHRoZSBjb2RlIHRoYXQgZ2l0IHJlcG9ydHMgYXMgY2hhbmdlZCwgZWl0aGVyIHVuY29tbWl0dGVkIHdvcmsgb3IgZXZlcnl0aGluZyBzaW5jZSBhIGNvbW1pdCB0aGUgdXNlciBjaG9vc2VzLCBhZ2FpbnN0IGJlc3QtcHJhY3RpY2UgcnVsZXMuIFJ1bGVzIGNvbWUgaW4gdHdvIGxheWVyczogZ2xvYmFsIHJ1bGVzIGZvciBnZW5lcmFsIHByb2dyYW1taW5nIGJlc3QgcHJhY3RpY2UgdGhhdCBhcHBseSB0byBldmVyeSB3b3Jrc3BhY2UsIGFuZCB3b3Jrc3BhY2UgcnVsZXMsIHNwZWNpZmljIHRvIHRoZSB3b3Jrc3BhY2VcdTAwMjdzIHN0YWNrLCB0aGF0IGJlbG9uZyB0byBvbmUgd29ya3NwYWNlLiBSdWxlcyBmb2xsb3cgdGhlIHNhbWUgc3RydWN0dXJlIGFzIERldlRlYW1cdTAwMjdzIHJ1bGVzIChpZCwgcGxhaW4gd29yZHMsIHNldmVyaXR5LCBob3cgaXQgaXMgY2hlY2tlZCkuIFdoZW4gYSB3b3Jrc3BhY2UgaGFzIG5vIHJ1bGVzIG9mIGl0cyBvd24sIHRoZSBhcHBcdTAwMjdzIEhha2lyaSBBSSBmZWF0dXJlIHdyaXRlcyBhIHN0YXJ0aW5nIHNldCBvbmNlIGZyb20gdGhlIHdvcmtzcGFjZVx1MDAyN3Mgc3RhY2ssIHdoaWNoIHRoZSB1c2VyIGNhbiB0aGVuIGVkaXQuIFJlc3VsdHMgYXJlIHNob3duIHRvIHRoZSB1c2VyIGdyYXBoaWNhbGx5IHdpdGggcmVjaGFydHMgY2hhcnRzIGFuZCBtaW5pbWFsIHRleHQuIEl0IGV4dGVuZHMgdGhlIGV4aXN0aW5nIHBlci1maWxlIGRpYWdub3N0aWNzLiBXaG8ganVkZ2VzIHRoZSBmaW5kaW5ncyAocHJvcG9zZWQ6IEhha2lyaSkgaXMgbm90IHlldCBjb25maXJtZWQuIiwicmVxdWlyZW1lbnRzIjpbeyJpZCI6IlIxIiwidGV4dCI6IkZvciBlYWNoIHdvcmtzcGFjZSB0aGF0IGhvbGRzIGNvZGUgYW5kIGlzIGEgZ2l0IHJlcG9zaXRvcnksIHRoZSBhcHAgY2FuIHJ1biBhIGNvZGUgcXVhbGl0eSBjaGVjayB0aGF0IGxvb2tzIG9ubHkgYXQgY29kZSBnaXQgcmVwb3J0cyBhcyBjaGFuZ2VkLiBUaGUgdXNlciBjaG9vc2VzIHdoZXRoZXIgXHUwMDI3Y2hhbmdlZFx1MDAyNyBtZWFucyB1bmNvbW1pdHRlZCBjaGFuZ2VzLCBvciBldmVyeXRoaW5nIGNoYW5nZWQgc2luY2UgYSBjb21taXQgdGhleSBwaWNrLiIsImFjY2VwdGFuY2UiOlsiV2l0aCB1bmNvbW1pdHRlZCBjaGFuZ2VzIGluIG9uZSBmaWxlLCBydW5uaW5nIHRoZSBjaGVjayBpbiB1bmNvbW1pdHRlZCBtb2RlIGNoZWNrcyBvbmx5IHRoYXQgZmlsZSIsIkNob29zaW5nIGEgY29tbWl0IG1ha2VzIHRoZSBjaGVjayBjb3ZlciBldmVyeXRoaW5nIGNoYW5nZWQgc2luY2UgdGhhdCBjb21taXQiLCJSdW5uaW5nIHdpdGggbm8gY2hhbmdlcyBpbiB0aGUgY2hvc2VuIHJhbmdlIGNoZWNrcyBub3RoaW5nIGFuZCBzYXlzIHNvIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgd2FudHMgcXVhbGl0eSBjaGVja2VkIHBlciB3b3Jrc3BhY2Ugd2l0aG91dCByZS1jaGVja2luZyBldmVyeXRoaW5nIGVhY2ggdGltZSwgYW5kIGNob3NlIGdpdCBjaGFuZ2VzIGFzIHRoZSBtZWFuaW5nIG9mIFx1MDAyN2NoYW5nZWRcdTAwMjcuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQSB3b3Jrc3BhY2UgdGhhdCBob2xkcyBubyBjb2RlIGhhcyBubyBxdWFsaXR5IGNoZWNrIiwiQSB3b3Jrc3BhY2UgdGhhdCBpcyBub3QgYSBnaXQgcmVwb3NpdG9yeSBpcyBza2lwcGVkIGFuZCB0aGUgdXNlciBpcyB0b2xkIHdoeSIsIkEgY2hvc2VuIGNvbW1pdCB0aGF0IGRvZXMgbm90IGV4aXN0IGlzIHJlcG9ydGVkIGFuZCBub3RoaW5nIGlzIGNoZWNrZWQiXSwicGl0ZmFsbHMiOlsiQSBjaGVjayB0aGF0IGZhaWxzIHBhcnQgd2F5IG11c3Qgbm90IHNob3cgYXMgYSBjb21wbGV0ZWQsIGNsZWFuIHJlc3VsdCJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlIyIiwidGV4dCI6IlRoZSBjaGVjayBqdWRnZXMgdGhlIGNoYW5nZWQgY29kZSBhZ2FpbnN0IHJ1bGVzIGJhc2VkIG9uIGluZHVzdHJ5IGJlc3QgcHJhY3RpY2VzLCBpbmZlcnJlZCBmb3IgZ2VuZXJhbCBwcm9ncmFtbWluZyBhbmQsIGluIHdvcmtzcGFjZSBydWxlcywgZm9yIHRoZSB3b3Jrc3BhY2VcdTAwMjdzIHN0YWNrLiIsImFjY2VwdGFuY2UiOlsiRWFjaCBmaW5kaW5nIG5hbWVzIHRoZSBydWxlIGl0IGJyb2tlLCB0aGUgZmlsZSwgYW5kIGEgcGxhaW4td29yZHMgZXhwbGFuYXRpb24iXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBhc2tlZCBmb3IgY29kZSBxdWFsaXR5IGJhc2VkIG9uIGluZmVycmVkIGluZHVzdHJ5IGJlc3QgcHJhY3RpY2VzLCB3aXRoIGV4dHJhIHJ1bGVzIGZvciB0aGUgc3BlY2lmaWMgc3RhY2ssIG5vdCBvbmx5IHdoYXRldmVyIGEgc2luZ2xlIHRvb2wgcmVwb3J0cy4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJDb2RlIHRoYXQgYnJlYWtzIG5vIHJ1bGUgcHJvZHVjZXMgbm8gZmluZGluZ3MgYW5kIHNob3dzIGEgY2xlYXIgXHUwMDI3bm8gcHJvYmxlbXNcdTAwMjcgcmVzdWx0IiwiQSB2ZXJ5IGxhcmdlIHNldCBvZiBjaGFuZ2VzIGlzIGxpbWl0ZWQgaW4gc2l6ZSBhbmQgdGhlIHVzZXIgaXMgdG9sZCBpdCB3YXMgbGltaXRlZCJdLCJwaXRmYWxscyI6WyJDaGFuZ2VkIGNvZGUgc2VudCBmb3IganVkZ2luZyBzaG91bGQgYmUgYm91bmRlZCBhbmQgc2NyZWVuZWQgZm9yIGxpa2VseSBzZWNyZXRzLCBhcyB0aGUgY29tbWl0IG1lc3NhZ2UgZmVhdHVyZSBhbHJlYWR5IGRvZXMiXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSMyIsInRleHQiOiJSdWxlcyBjb21lIGluIHR3byBsYXllcnM6IGdsb2JhbCBydWxlcyB0aGF0IGFwcGx5IHRvIGV2ZXJ5IHdvcmtzcGFjZSwgYW5kIHdvcmtzcGFjZSBydWxlcyB0aGF0IGJlbG9uZyB0byBvbmUgd29ya3NwYWNlIG9ubHkuIiwiYWNjZXB0YW5jZSI6WyJBIGdsb2JhbCBydWxlIGlzIGFwcGxpZWQgaW4gZXZlcnkgd29ya3NwYWNlIiwiQSB3b3Jrc3BhY2UgcnVsZSBpcyBhcHBsaWVkIG9ubHkgaW4gdGhlIHdvcmtzcGFjZSB0aGF0IG93bnMgaXQiLCJDaGFuZ2luZyBhIHdvcmtzcGFjZVx1MDAyN3MgcnVsZXMgZG9lcyBub3QgY2hhbmdlIGFub3RoZXIgd29ya3NwYWNlXHUwMDI3cyByZXN1bHRzIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgd2FudHMgZWFjaCB3b3Jrc3BhY2UgdG8gaGF2ZSBpdHMgb3duIHJ1bGVzIGFzIHdlbGwgYXMgc2hhcmVkIGdsb2JhbCBvbmVzIHRvIGNoZWNrIGFnYWluc3QuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQSB3b3Jrc3BhY2UgcnVsZSBoYXMgdGhlIHNhbWUgaWQgYXMgYSBnbG9iYWwgcnVsZTsgdGhlIHJlc3VsdCBtdXN0IGJlIHByZWRpY3RhYmxlIGFuZCBzaG93biB0byB0aGUgdXNlciIsIkEgd29ya3NwYWNlIHdpdGggbm8gcnVsZXMgb2YgaXRzIG93biBpcyBjaGVja2VkIGFnYWluc3QgdGhlIGdsb2JhbCBydWxlcyBvbmx5Il0sInBpdGZhbGxzIjpbIkEgd29ya3NwYWNlIHJ1bGUgbXVzdCBuZXZlciBzaWxlbnRseSBsZWFrIGludG8gb3RoZXIgd29ya3NwYWNlcyJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI0IiwidGV4dCI6IlJ1bGVzIHVzZSB0aGUgc2FtZSBzdHJ1Y3R1cmUgYXMgRGV2VGVhbVx1MDAyN3MgcnVsZXM6IGFuIGlkLCBwbGFpbiB3b3JkcywgYSBzZXZlcml0eSwgYW5kIGhvdyB0aGUgcnVsZSBpcyBjaGVja2VkLiIsImFjY2VwdGFuY2UiOlsiQSBydWxlIG1pc3NpbmcgaXRzIGlkLCB3b3JkaW5nLCBzZXZlcml0eSBvciBjaGVjayBpcyByZWplY3RlZCB3aXRoIGEgbWVzc2FnZSBzYXlpbmcgd2hhdCBpcyBtaXNzaW5nIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgYXNrZWQgdG8gYWRvcHQgdGhlIHJ1bGVzIGluZnJhc3RydWN0dXJlIGZyb20gRGV2VGVhbSBzbyBydWxlcyBhcmUgZmFtaWxpYXIgYW5kIHJldXNhYmxlLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkEgcnVsZSBmaWxlIHRoYXQgY2Fubm90IGJlIHJlYWQgaXMgcmVwb3J0ZWQgdG8gdGhlIHVzZXIgYW5kIHRoZSBvdGhlciBydWxlcyBzdGlsbCBydW4iXSwicGl0ZmFsbHMiOltdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI1IiwidGV4dCI6IldoZW4gYSB3b3Jrc3BhY2UgaGFzIG5vIHJ1bGVzIG9mIGl0cyBvd24sIHRoZSBhcHAgYXNrcyBIYWtpcmkgb25jZSB0byB3cml0ZSBhIHN0YXJ0aW5nIHNldCBvZiB3b3Jrc3BhY2UgcnVsZXMgZnJvbSB0aGUgd29ya3NwYWNlXHUwMDI3cyBzdGFjaywgYW5kIHNhdmVzIHRoZW0uIiwiYWNjZXB0YW5jZSI6WyJPcGVuaW5nIHRoZSBxdWFsaXR5IGNoZWNrIGluIGEgY29kZSB3b3Jrc3BhY2Ugd2l0aCBubyB3b3Jrc3BhY2UgcnVsZXMgY3JlYXRlcyBhIHNhdmVkIHJ1bGUgc2V0IGZvciB0aGF0IHN0YWNrIiwiT25jZSBzYXZlZCwgdGhlIHJ1bGVzIGFyZSBub3QgZ2VuZXJhdGVkIGFnYWluLCBhbmQgZWRpdHMgdGhlIHVzZXIgbWFkZSBhcmUga2VwdCIsIkdlbmVyYXRlZCBydWxlcyBmb2xsb3cgdGhlIHJ1bGUgc3RydWN0dXJlIGluIFI0IGFuZCBhcmUgc2hvd24gdG8gdGhlIHVzZXIgaW4gcGxhaW4gd29yZHMiXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBwcmVmZXJzIGhhdmluZyBIYWtpcmkgaW5mZXIgc3RhY2stc3BlY2lmaWMgYmVzdCBwcmFjdGljZSBvbmNlLCBpbnN0ZWFkIG9mIGhhbmQtd3JpdGluZyBydWxlcyBmb3IgZXZlcnkgd29ya3NwYWNlLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkhha2lyaSBpcyB1bmF2YWlsYWJsZSBvciBmYWlsczogbm8gcnVsZXMgYXJlIHNhdmVkLCB0aGUgdXNlciBpcyB0b2xkLCBhbmQgdGhlIGNoZWNrIHN0aWxsIHJ1bnMgYWdhaW5zdCBnbG9iYWwgcnVsZXM7IGdlbmVyYXRpb24gaXMgdHJpZWQgYWdhaW4gbmV4dCB0aW1lIiwiSGFraXJpIHJldHVybnMgcnVsZXMgdGhhdCBhcmUgbWFsZm9ybWVkOiB0aGV5IGFyZSByZWplY3RlZCBwZXIgUjQgYW5kIG5vdGhpbmcgaGFsZi1zYXZlZCBpcyBsZWZ0IGJlaGluZCIsIkEgd29ya3NwYWNlIHdoZXJlIHRoZSBzdGFjayBjYW5ub3QgYmUgdG9sZCBnZXRzIG5vIGdlbmVyYXRlZCBydWxlcyBhbmQgdGhlIHVzZXIgaXMgdG9sZCB3aHkiXSwicGl0ZmFsbHMiOlsiR2VuZXJhdGlvbiBtdXN0IG5vdCBvdmVyd3JpdGUgcnVsZXMgdGhlIHVzZXIgd3JvdGUgb3IgZWRpdGVkIiwiV29ya3NwYWNlIGNvbnRlbnQgc2VudCB0byBIYWtpcmkgZm9yIGluZmVyZW5jZSBzaG91bGQgYmUgbGltaXRlZCBhbmQgc2NyZWVuZWQgZm9yIGxpa2VseSBzZWNyZXRzLCBhcyB0aGUgY29tbWl0IG1lc3NhZ2UgZmVhdHVyZSBhbHJlYWR5IGRvZXMiXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNiIsInRleHQiOiJUaGUgcXVhbGl0eSBjaGVjayByZXN1bHRzIGFyZSBzaG93biBncmFwaGljYWxseSB1c2luZyByZWNoYXJ0cyBjaGFydHMsIHdpdGggbWluaW1hbCB0ZXh0LiBEZXRhaWwgdGV4dCBhcHBlYXJzIG9ubHkgd2hlbiB0aGUgdXNlciBjbGlja3MgYSBjaGFydCBlbGVtZW50LiIsImFjY2VwdGFuY2UiOlsiQWZ0ZXIgYSBjaGVjaywgdGhlIHVzZXIgc2VlcyBhIGNoYXJ0IG9mIGZpbmRpbmdzIGJ5IHNldmVyaXR5IGZvciB0aGUgY3VycmVudCBjaGFuZ2UiLCJUaGUgdXNlciBzZWVzIGEgY2hhcnQgb2YgZmluZGluZ3MgcGVyIHJ1bGUgb3IgcGVyIGZpbGUiLCJDbGlja2luZyBhIGJhciBvciBzbGljZSBzaG93cyB0aGUgcGxhaW4td29yZHMgZGV0YWlsIG9mIHRob3NlIGZpbmRpbmdzIChydWxlLCBmaWxlLCBleHBsYW5hdGlvbikiXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciB3YW50cyB0aGUgdXNlciB0byBzZWUgY29kZSBxdWFsaXR5IGF0IGEgZ2xhbmNlLCBhcyBjaGFydHMgd2l0aCBsaXR0bGUgdGV4dCwgdXNpbmcgcmVjaGFydHMuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQSBjaGVjayB3aXRoIG5vIGZpbmRpbmdzIHNob3dzIGEgY2xlYXIgXHUwMDI3bm8gcHJvYmxlbXNcdTAwMjcgc3RhdGUgaW5zdGVhZCBvZiBlbXB0eSBjaGFydHMiLCJXaGlsZSB0aGUgY2hlY2sgaXMgcnVubmluZywgYW5kIHdoZW4gaXQgZmFpbHMsIHRoZSB1c2VyIHNlZXMgYSBydW5uaW5nIG9yIGVycm9yIHN0YXRlIGluc3RlYWQgb2YgY2hhcnRzIl0sInBpdGZhbGxzIjpbIkEgZmFpbGVkIG9yIHBhcnRpYWwgY2hlY2sgbXVzdCBub3QgZHJhdyBjaGFydHMgdGhhdCBsb29rIGxpa2UgYSBjbGVhbiByZXN1bHQiXSwicnVsZXMiOltdLCJmYWN0cyI6W119XSwicXVlc3Rpb25zIjpbXSwiY292ZXJhZ2UiOlt7InRvcGljIjoidXNlcnMiLCJzdGF0dXMiOiJhc3N1bWVkIiwibm90ZSI6IlRoZSBhcHAgdXNlciBydW5zIGFuZCByZWFkcyB0aGUgY2hlY2s7IG5vIG90aGVyIHJvbGVzIGRpc2N1c3NlZC4ifSx7InRvcGljIjoiZGF0YSIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiV2hlcmUgZ2xvYmFsIGFuZCB3b3Jrc3BhY2UgcnVsZXMgYXJlIHN0b3JlZCBpcyBub3QgZGVjaWRlZDsgdGhlIGV4YWN0IHJlc3VsdCBmb3JtYXQgSGFraXJpIHJldHVybnMgaXMgdW5rbm93bi4ifSx7InRvcGljIjoicGVybWlzc2lvbnMiLCJzdGF0dXMiOiJub3QtYXBwbGljYWJsZSIsIm5vdGUiOiJBIGxvY2FsIGRlc2t0b3AgYXBwOyBubyBzaGFyaW5nIGJldHdlZW4gdXNlcnMgaGFzIGJlZW4gZGlzY3Vzc2VkLiJ9LHsidG9waWMiOiJ2YWxpZGF0aW9uIiwic3RhdHVzIjoiYXNzdW1lZCIsIm5vdGUiOiJNYWxmb3JtZWQgcnVsZXMsIGluY2x1ZGluZyBnZW5lcmF0ZWQgb25lcywgYXJlIHJlamVjdGVkIHdpdGggYSBtZXNzYWdlOyBhIG1pc3NpbmcgY29tbWl0IGlzIHJlcG9ydGVkLiJ9LHsidG9waWMiOiJzdGF0ZXMiLCJzdGF0dXMiOiJhc3N1bWVkIiwibm90ZSI6IlJlc3VsdHMgc2hvdyBhcyByZWNoYXJ0cyBjaGFydHMgd2l0aCBtaW5pbWFsIHRleHQ7IHJ1bm5pbmcsIGVtcHR5IGFuZCBlcnJvciBkaXNwbGF5cyBhc3N1bWVkIGFzIHNpbXBsZSBzdGF0ZXMuIn0seyJ0b3BpYyI6ImR1cGxpY2F0ZXMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IlNhbWUtaWQgcnVsZXMgYWNyb3NzIGxheWVycyBub3QgZGVjaWRlZCBiZXlvbmQgYmVpbmcgcHJlZGljdGFibGUgYW5kIHNob3duLiJ9LHsidG9waWMiOiJ2b2x1bWUiLCJzdGF0dXMiOiJhc3N1bWVkIiwibm90ZSI6IkxhcmdlIGNoYW5nZSBzZXRzIGFyZSBib3VuZGVkLCBhcyBleGlzdGluZyBkaWFnbm9zdGljcyBhbmQgSGFraXJpIGxpbWl0IGlucHV0LiJ9LHsidG9waWMiOiJkZWxldGlvbiIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiUmVtb3ZpbmcgYSB3b3Jrc3BhY2Ugb3IgYSBydWxlLCBhbmQgd2hldGhlciBkZWxldGVkIGdlbmVyYXRlZCBydWxlcyBjb21lIGJhY2ssIG5vdCBkaXNjdXNzZWQuIn0seyJ0b3BpYyI6InByaXZhY3kiLCJzdGF0dXMiOiJhc3N1bWVkIiwibm90ZSI6IkNoYW5nZWQgY29kZSBnb2VzIHRvIEhha2lyaVx1MDAyN3MgQUkgc2lkZWNhcjsgYXNzdW1lZCB0byBmb2xsb3cgdGhlIGV4aXN0aW5nIGxpbWl0IGFuZCBzZWNyZXQgc2NyZWVuaW5nIHVzZWQgZm9yIGNvbW1pdCBtZXNzYWdlcy4ifSx7InRvcGljIjoicXVhbGl0eSIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiU3BlZWQgYW5kIHJlbGlhYmlsaXR5IHRhcmdldHMgbm90IGRpc2N1c3NlZDsgZXhpc3RpbmcgZGlhZ25vc3RpY3MgYWxyZWFkeSBsaW1pdCB0aW1lIGFuZCBvdXRwdXQuIn1dLCJhc3N1bXB0aW9ucyI6WyJUaGUgY2hlY2sgaXMgcnVuIGJ5IHRoZSBhcHAgdXNlciBvbiB0aGVpciBvd24gbWFjaGluZSwgd2l0aCBubyBvdGhlciByb2xlcy4iLCJHbG9iYWwgcnVsZXMgYXJlIGdlbmVyYWwgYmVzdCBwcmFjdGljZSBzaGlwcGVkIHdpdGggdGhlIGFwcCAocHJvcG9zZWQgYnkgdGhlIGFzc2lzdGFudCwgbm90IHlldCBjb25maXJtZWQpLiIsIkhha2lyaS1nZW5lcmF0ZWQgcnVsZXMgYXJlIHNhdmVkIG9uY2UgYW5kIHRoZW4gZWRpdGFibGUgYnkgdGhlIHVzZXI7IHRoZXkgYXJlIG5vdCByZWdlbmVyYXRlZCAocHJvcG9zZWQgYnkgdGhlIGFzc2lzdGFudCwgbm90IHlldCBjb25maXJtZWQpLiIsIkZpbmRpbmdzIGFyZSBqdWRnZWQgYnkgSGFraXJpIG9uIHRoZSBjaGFuZ2VkIGNvZGUgKHByb3Bvc2VkIGJ5IHRoZSBhc3Npc3RhbnQsIG5vdCB5ZXQgY29uZmlybWVkKS4iLCJXb3Jrc3BhY2VzIHRoYXQgYXJlIG5vdCBnaXQgcmVwb3NpdG9yaWVzIGFyZSBza2lwcGVkIHdpdGggYSBtZXNzYWdlIChwcm9wb3NlZCBieSB0aGUgYXNzaXN0YW50LCBub3QgeWV0IGNvbmZpcm1lZCkuIiwiQ29udGVudCBzZW50IHRvIEhha2lyaSBpcyBib3VuZGVkIGFuZCBzY3JlZW5lZCBmb3Igc2VjcmV0cyBsaWtlIHRoZSBjb21taXQgbWVzc2FnZSBmZWF0dXJlLiIsIlRoZSBmaXJzdCB2ZXJzaW9uIGNoYXJ0cyBzZXZlcml0eSBicmVha2Rvd24gYW5kIGZpbmRpbmdzIHBlciBydWxlIG9yIHBlciBmaWxlIGZvciB0aGUgY3VycmVudCBjaGFuZ2U7IGEgdHJlbmQgb3ZlciB0aW1lIGlzIGxlZnQgb3V0IGJlY2F1c2UgaXQgbmVlZHMgc2F2ZWQgcGFzdCByZXN1bHRzIChwcm9wb3NlZCBieSB0aGUgYXNzaXN0YW50LCBub3QgeWV0IGNvbmZpcm1lZCkuIl0sInJvbGVzIjpbIkFwcCB1c2VyOiBvcGVucyB3b3Jrc3BhY2VzLCBhbmQgcnVucyBhbmQgcmVhZHMgdGhlIHF1YWxpdHkgY2hlY2siXSwib3V0T2ZTY29wZSI6WyJDaGFuZ2VzIHRvIHRoZSBEZXZUZWFtIHBhY2tcdTAwMjdzIGZpeGVkIHJ1bGVzIGFuZCBjaGVja3MgKHRoaXMgaXMgYW4gYXBwIGZlYXR1cmUsIG5vdCBhIHBhY2sgY2hhbmdlKSIsIlF1YWxpdHkgY2hlY2tzIGZvciB3b3Jrc3BhY2VzIHRoYXQgYXJlIG5vdCBnaXQgcmVwb3NpdG9yaWVzIChza2lwcGVkIHdpdGggYSBtZXNzYWdlIGZvciBub3cpIiwiQSB0cmVuZCBvZiBxdWFsaXR5IG92ZXIgdGltZSAobmVlZHMgc2F2ZWQgcGFzdCByZXN1bHRzOyBsZWZ0IG91dCBvZiB0aGUgZmlyc3QgdmVyc2lvbikiXSwibm9uRnVuY3Rpb25hbCI6W10sInJpc2tzIjpbIldoYXQgYSBydWxlIGNhbiBiZSAoXHUwMDI3aW5kdXN0cnkgYmVzdCBwcmFjdGljZVx1MDAyNyBpcyBicm9hZCkgaXMgbm90IGRlY2lkZWQ7IHRoZSBmaXJzdCB2ZXJzaW9uIHNob3VsZCBzdGF5IHNtYWxsLiIsIkFJLWdlbmVyYXRlZCBydWxlcyBjYW4gdmFyeSBiZXR3ZWVuIHJ1bnMgYW5kIG1heSBiZSB2YWd1ZTsgc2F2aW5nIHRoZW0gb25jZSBpbiBwbGFpbiB3b3JkcyBrZWVwcyB0aGVtIHJldmlld2FibGUuIiwiV2hldGhlciBmaW5kaW5ncyBhcmUganVkZ2VkIGJ5IEhha2lyaSBvbiB0aGUgY2hhbmdlZCBkaWZmIChzbG93ZXIgYW5kIGxlc3MgZXhhY3QgdGhhbiBhbiBhbmFseXplciB0b29sKSBvciBieSBhbmFseXplcnMgaXMgbm90IGNvbmZpcm1lZDsgdGhlIGFzc2lzdGFudCBzdWdnZXN0ZWQgSGFraXJpIGZpcnN0IGFuZCBhbmFseXplcnMgbGF0ZXIuIiwiSXQgaXMgbm90IHZlcmlmaWVkIHRoYXQgSGFraXJpIGNhbiB3cml0ZSBydWxlcyBvciBqdWRnZSBjb2RlOyBpdCBjdXJyZW50bHkgb25seSB3cml0ZXMgY29tbWl0IG1lc3NhZ2VzLiIsIkl0IGlzIG5vdCB2ZXJpZmllZCB0aGF0IHRoZSBleGlzdGluZyBib3VuZGVkIGRpZmYgaW4gdGhlIEhha2lyaSBmZWF0dXJlIGNhbiBiZSByZXVzZWQgYXMgaXMuIiwicmVjaGFydHMgaXMgbm90IGluIHBhY2thZ2UuanNvbiwgc28gdGhlIGZlYXR1cmUgYWRkcyBhIG5ldyBkZXBlbmRlbmN5IHRvIHRoZSBwcm9qZWN0LiJdLCJ0ZW5zaW9ucyI6W10sImdsb3NzYXJ5IjpbIldvcmtzcGFjZTogYSBmb2xkZXIgYSB1c2VyIG9wZW5zIGluIExpdGUgQ29tbWFuZGVyIChzaG93biBpbiB0aGUgc2lkZWJhciBhbmQgZXhwbG9yZXIgd2luZG93cykuIENvbmZpcm1lZCBieSB0aGUgZGV2ZWxvcGVyLiIsIkluY3JlbWVudGFsIHF1YWxpdHkgY2hlY2s6IGEgY2hlY2sgdGhhdCBsb29rcyBvbmx5IGF0IHdoYXQgZ2l0IHJlcG9ydHMgYXMgY2hhbmdlZC4iLCJHbG9iYWwgcnVsZXM6IHJ1bGVzIHRoYXQgYXBwbHkgdG8gZXZlcnkgd29ya3NwYWNlLiIsIldvcmtzcGFjZSBydWxlczogcnVsZXMgdGhhdCBiZWxvbmcgdG8gb25lIHdvcmtzcGFjZSBvbmx5LCBpbmNsdWRpbmcgc3RhY2stc3BlY2lmaWMgb25lcy4iLCJIYWtpcmk6IHRoZSBhcHBcdTAwMjdzIGV4aXN0aW5nIEFJIHNpZGVjYXIgZmVhdHVyZSwgdG9kYXkgdXNlZCB0byB3cml0ZSBjb21taXQgbWVzc2FnZXMgZnJvbSBhIGJvdW5kZWQgZGlmZi4iLCJQZXItZmlsZSBkaWFnbm9zdGljczogdGhlIGV4aXN0aW5nIGNoZWNrIGluIHNyYy10YXVyaS9zcmMvZmVhdHVyZXMvZGlhZ25vc3RpY3MvYW5hbHl6ZS5ycyB0aGF0IHJ1bnMgb25lIFNESyBhbmFseXplciBvbiBhIHNhdmVkIGZpbGUsIHdpdGggbGltaXRzIG9uIHRpbWUgYW5kIG91dHB1dC4iLCJQYWNrOiB0aGUgY29weSBvZiBhIHJ1bGUgYW5kIGNoZWNrIHNldCBrZXB0IGluIC5kZXZ0ZWFtL3BhY2ssIHdoaWNoIGNvbmZpZy5qc29uIHBvaW50cyB0byAoRGV2VGVhbSwgbm90IHBhcnQgb2YgdGhpcyBmZWF0dXJlKS4iLCJyZWNoYXJ0czogdGhlIGNoYXJ0aW5nIGxpYnJhcnkgdGhlIGRldmVsb3BlciBjaG9zZSB0byBzaG93IHJlc3VsdHM7IG5vdCB5ZXQgYSBkZXBlbmRlbmN5LiJdfQ==--\u003E\r\n"
+  }
+}

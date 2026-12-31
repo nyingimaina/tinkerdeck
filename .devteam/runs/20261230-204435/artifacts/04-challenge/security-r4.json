@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "starter.rs:61-72 canonicalizes the repository root (reading no manifest if that fails) and reads each manifest only through diff::read_head_inside. That helper (diff.rs:530-550) returns None for a symlink or reparse point and for a target outside the canonical root, and caps the read at 4 KB. untracked_block uses the same helper (diff.rs:560). Test r5_a_symlinked_manifest_never_sends_a_file_from_outside_the_repository (tests/quality.rs:586-600) covers it; I read it but did not run it."
+    },
+    {
+      "id": "SEC-2",
+      "status": "open",
+      "evidence": "Unchanged. parse_starter (starter.rs:117-124) and RuleStore::add_starter (store.rs:247-255) still keep a generated rule whose id equals a shipped default such as no-hardcoded-secrets or no-injection; neither calls rules::is_default. rules::effective (rules.rs:181-191) then drops the shipped default for that workspace in favour of the generated rule, without the user switching it off or choosing to override it. No test in tests/quality.rs covers this, and developer-r4.json reports only REV-8 and SEC-1 as fixed. Fix: drop or rename generated rules whose id is a shipped default before saving, and add a test."
+    }
+  ]
+}

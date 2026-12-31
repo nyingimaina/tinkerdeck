@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-7",
+      "status": "open",
+      "evidence": "In the code shown (src-tauri/tests/quality.rs lines 165-245), the corrupt-file case still writes `fs::write(dir.path().join(\"quality-rules.json\"), \"{ not json\")`, then asserts only `assert!(store.problem().is_some());` and `assert_eq!(store.effective(\"w1\").len(), defaults().len());`. No save, delete or toggle is attempted against the corrupt file, and its contents are never read back, so removing the unreadable guard in RuleStore::commit would not fail this test. The nearby `assert!(!dir.path().join(\"quality-rules.json\").exists());` belongs to the refused incomplete-rule test, not the corrupt-file case. To close: with `{ not json` on disk, call save_rule with a valid rule, assert it returns Err, and assert the file still reads `{ not json`."
+    }
+  ]
+}

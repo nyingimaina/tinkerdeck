@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-5",
+      "status": "open",
+      "evidence": "The code shown does not settle it. The only `save_rule` call there with a `Some` original id is the refused edit of a shipped default: `assert!(save_rule(dir.path(), &w, \"global\", \"w1\", Some(&id), &ok_input(\"x\")).is_err());`. The only `delete_rule` call there is also a refusal: `assert!(delete_rule(dir.path(), &w, \"global\", \"w1\", &id).is_err());`. The other saves are adds or refused duplicates, such as `save_rule(dir.path(), &w, \"global\", \"w1\", None, &ok_input(\"mine\")).expect(\"first\");`. Nothing shown successfully edits a user's own global or workspace rule, or deletes a user's own global rule, so a broken replace path in `put()` is not shown to fail any test. Only an excerpt of the test file was given, so tests outside it were not judged."
+    }
+  ]
+}

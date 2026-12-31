@@ -1,0 +1,101 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src/features/quality/QualityControls.tsx",
+      "line": 1,
+      "evidence": "The file does not exist. There is no src/api/quality.ts and nothing under src/features/quality, and no match under src/ for 'quality_'. The design components QualityApi, QualityControls and RulesEditor were not built. The six commands registered at src-tauri/src/lib.rs:460-465 have no caller. developer-r1 and r2 deferred the window part to a 'next slice'; developer-r3 does not build it.",
+      "description": "The person cannot use any of R1 to R5. There is no quality tab, no mode or commit picker, no Run check, no rules screen (add, edit, delete, switch defaults off, overridden marker), no first-open starter generation, and no secret confirmation or empty, error and loading states. Build the typed wrappers in src/api/quality.ts and the screens in src/features/quality, with tests."
+    },
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/quality/mod.rs",
+      "line": 176,
+      "evidence": "range.rs:233-236 stops at MAX_RANGE_FILES (5000) and sets range.capped = true. run_check never reads range.capped: base.truncated is built.truncated | take_chars (mod.rs:197) and the message comes only from that (mod.rs:214).",
+      "description": "With more than 5000 changed files, the rest are dropped. If the first 5000 diffs fit the size cap (for example mode-only changes), the result is 'done' with truncated=false and no message, so a partial check reads as a complete, possibly clean one. Fold range.capped into truncated and the message, and test it."
+    },
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/quality/range.rs",
+      "line": 130,
+      "evidence": "range lists a renamed file by its new path only (numstat --no-renames at range.rs:130, and change.path at range.rs:200). The diff is then limited to those paths (hakiri/diff.rs:428-431, after '--'). The old path of a rename is filtered out or skipped as deleted (range.rs:225-227), so git cannot pair them and emits the whole file as added lines.",
+      "description": "A plain 'git mv' with no edit, or with a one-line edit, sends the whole file to Hakiri as new code, in both modes. Findings land on old code, against 'Hakiri sees only the changed lines'. Pass the old path of each rename to git diff with rename detection on, and test that a pure rename sends no '+' body lines."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/quality/findings.rs",
+      "line": 107,
+      "evidence": "The only reason check is split_whitespace().count() > MAX_REASON_WORDS. Nothing looks for 'consider' or 'might'.",
+      "description": "R2's acceptance says a reason with 'consider' or 'might' is shortened or rejected. 'You might consider renaming this.' is accepted and shown as written. Reject or rewrite such reasons and add a test."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/quality/findings.rs",
+      "line": 110,
+      "evidence": "A finding whose file does not match a batch path is skipped with 'continue'. norm() (findings.rs:47-49) strips neither 'a/', 'b/' nor './'. The system prompt asks for the 'path as in the diff' (mod.rs:30), and the diff headers read 'a/src/a.rs b/src/a.rs'. run_check then returns 'done' with whatever is left (mod.rs:209-213).",
+      "description": "If Hakiri answers with 'b/src/a.rs', every finding is silently discarded and the check is reported done with zero findings, which is a false clean result. Normalise the diff prefixes and './' before matching. If findings still name files outside the batch, fail the check or report how many were dropped."
+    },
+    {
+      "cites": "R5",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/quality/store.rs",
+      "line": 63,
+      "evidence": "read_rules drops any rule that fails validation or repeats an id (store.rs:61-64). A non-array 'globalRules' or 'rules' returns empty with no notice (store.rs:44-46). commit() then rewrites the whole file from that reduced data (store.rs:293-306). This happens on any save, on a default toggle, on add_starter, and automatically from prune in rules_view (commands.rs:96). The .bak copy (store.rs:385-387) is overwritten by the next save.",
+      "description": "A user-written rule with one bad field (for example a hand edit, or text over 300 characters) is permanently deleted by the next unrelated write, although the notice says it was only skipped. If all of a workspace's rules were skipped, starter generation replaces them. Keep the unreadable entries verbatim when writing, or refuse to write while any were skipped. Treat a wrong-typed list as unreadable."
+    },
+    {
+      "cites": "R5",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/quality/starter.rs",
+      "line": 140,
+      "evidence": "needed() is only !starter_done && workspace_rules empty. An unreadable store (store.rs:86-99) satisfies both, so generate() calls Hakiri, and add_starter then fails in commit() with 'Nothing was saved' (store.rs:290-292).",
+      "description": "With a corrupt quality-rules.json, every first open of every code workspace's quality tab spends a Hakiri call whose result can never be saved. The call also holds the one-at-a-time gate, which blocks checks meanwhile. Return failed or notNeeded with the store's problem() before asking Hakiri."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/quality/starter.rs",
+      "line": 66,
+      "evidence": "describe_stack uses File::open(top.join(name)) on manifest names, with no symlink or reparse-point check and no canonicalize-inside-repo check. The existing diff builder does both for the same reason (hakiri/diff.rs:533-547).",
+      "description": "A repository whose package.json (or another listed manifest) is a symlink to a file outside it gets up to 4 KiB of that file sent to Hakiri automatically on first open. The pattern-based secret screen only catches some secrets. Apply the same reparse-point and inside-root guard, reusing it rather than copying it."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/hakiri/diff.rs",
+      "line": 305,
+      "evidence": "Duplication: (1) collect_diff_since (diff.rs:305-343) copies the chunked tracked-diff loop and the untracked-file loop of collect_diff_from (diff.rs:209-264). (2) starter.rs:87-101 is_manifest is a second manifest list beside range.rs:67-82 MANIFESTS, and they already disagree (gemfile, mix.exs, cmakelists.txt, deno.json). (3) The Value to RuleInput mapping is written twice (store.rs:49-60, starter.rs:113-119). (4) The 'Hakiri was not found...' message is repeated (commands.rs:274, commands.rs:330).",
+      "description": "The same logic is kept in several places and will drift, as the manifest lists already have. Extract one shared append-diff helper used by both builders (the characterization tests already cover it), one manifest list, one RuleInput-from-JSON function and one message constant."
+    },
+    {
+      "cites": "USR-006",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/commands.rs",
+      "line": 265,
+      "evidence": "quality_run_check and quality_starter_rules (commands.rs:319) reuse in_progress().message, which reads 'A commit message generation is already in progress.' (hakiri/generate.rs:184-188).",
+      "description": "When the gate is held by a quality check or starter generation, the person is told a commit message is being generated. Use a message that names a Hakiri request in general or the actual holder."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 467,
+      "evidence": "r1_since_mode_sends_only_the_changed_lines_to_hakiri asserts only 'done|1|'. The stub (quality.rs:83-108) ignores the prompt it receives.",
+      "description": "No test checks what is actually sent to Hakiri, so the central R1 promise is unproven. Have the stub record the prompt and assert that changed lines are present and unchanged files are absent."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/starter.rs",
+      "line": 61,
+      "evidence": "Only manifests whose name has no '/' are read, so for this kind of layout src-tauri/Cargo.toml is never sent.",
+      "description": "Starter rules for monorepos or Tauri apps miss half of the stack. Consider reading manifests one or two levels down, within the same count and byte bounds."
+    }
+  ],
+  "verifications": []
+}

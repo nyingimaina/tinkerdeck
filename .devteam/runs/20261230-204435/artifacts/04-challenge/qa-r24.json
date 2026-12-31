@@ -1,0 +1,11 @@
+{
+  "findings": [],
+  "verifications": [
+    { "id": "QA-2", "status": "fixed", "evidence": "r1_since_mode_sends_only_the_changed_lines_to_hakiri (src-tauri/tests/quality.rs:685-714) now reads the captured ask request. It asserts that the added lines from both later commits are sent, and that the far-off line and the untouched file are not. r1_a_renamed_file_sends_only_its_changed_lines (line 717) checks the same for renames. Both passed in this round's run of cargo test --test quality (39 passed, 0 failed)." },
+    { "id": "QA-3", "status": "fixed", "evidence": "src-tauri/src/features/quality/findings.rs:133 rejects the answer when hedges() finds 'consider' or 'might' as a whole word in any case. r2_a_reason_saying_consider_or_might_is_rejected (src-tauri/tests/quality.rs:478) covers both words and the whole-word boundary, and passed." },
+    { "id": "QA-4", "status": "fixed", "evidence": "r2_a_finding_without_a_file_or_line_is_dropped_and_an_unknown_rule_has_no_name (src-tauri/tests/quality.rs:533) feeds a missing file, blank file, missing line and line 0. It asserts that only the unknown-rule finding survives, with rule_name None, and passed. The window test at QualityTab.test.tsx:104 asserts that no rule name is shown for it." },
+    { "id": "QA-5", "status": "fixed", "evidence": "r3_own_rules_can_be_edited_at_both_levels_and_global_ones_deleted (src-tauri/tests/quality.rs:421) edits a global and a workspace rule, asserts each level still holds one rule with the new text and check, then deletes the global rule. It passed." },
+    { "id": "QA-6", "status": "fixed", "evidence": "r5_a_failed_generation_saves_nothing_tells_the_user_and_is_tried_next_time (src-tauri/tests/quality.rs:814) covers a missing executable and an invalid answer. It asserts status 'failed', a message, no saved rules and needed() still true, then a check on the global rules and a later successful generation. It passed. QualityTab.test.tsx:170 covers the message shown to the user." },
+    { "id": "QA-7", "status": "fixed", "evidence": "r4_a2_corrupt_rules_file_is_never_overwritten_by_a_save (src-tauri/tests/quality.rs:303) attempts saves at both levels and a switch-off on a corrupt file, asserts each is refused, and asserts the file is unchanged. It passed." }
+  ]
+}

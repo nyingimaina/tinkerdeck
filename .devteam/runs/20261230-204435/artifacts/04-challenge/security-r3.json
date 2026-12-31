@@ -1,0 +1,53 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/quality/starter.rs",
+      "line": 66,
+      "evidence": "describe_stack does `std::fs::File::open(top.join(name))` on every top-level manifest name from `git ls-files` plus the change list, then sends up to 4 KB of it to Hakiri. It never checks for a symlink or reparse point and never checks that the target is inside the repository. diff.rs untracked_block (lines 535-547) does both checks for exactly this reason. secrets::scan only withholds content that matches its few patterns.",
+      "description": "A cloned repository whose `package.json` (or other listed manifest) is a symlink to a file elsewhere on the machine gets that file's contents sent to Hakiri. This happens automatically on the first open of the quality tab (git symlinks enabled). Apply the same guard as untracked_block: reject symlinks and reparse points using symlink_metadata, canonicalize, require the target to be inside the canonical repository root, and read only regular files. Reuse the existing helper rather than copying it, and add a test."
+    },
+    {
+      "cites": "R3",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/quality/starter.rs",
+      "line": 120,
+      "evidence": "parse_starter and RuleStore::add_starter (store.rs:247-255) accept a generated rule whose id equals a shipped default such as `no-hardcoded-secrets` or `no-injection`. rules::effective (rules.rs:185-189) then drops the shipped default for that workspace in favour of the generated one. save_global refuses default ids (store.rs:185); the generated path has no such check. The ids are natural ones for a model to choose, and the manifest text that steers the model comes from the repository.",
+      "description": "Automatic starter generation can replace a read-only shipped security rule with a weaker rule or wording, without the user switching it off or choosing to override it. Drop or rename generated rules whose id matches a shipped default (rules::is_default) before saving, and add a test."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/secrets.rs",
+      "line": 143,
+      "evidence": "risky_line matches only a few markers. A manifest containing `_authToken=...`, `\"token\": \"...\"`, or a URL with embedded credentials (`https://user:pass@host`, common in package.json, Cargo.toml and requirements.txt) is sent by describe_stack as is.",
+      "description": "The secret screen on manifests sent without any user confirmation is weak. Consider also withholding manifests that contain URL credentials or token assignments."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/range.rs",
+      "line": 195,
+      "evidence": "Snapshot::capture resolves the repository top level, and the check (range.rs) and starter (starter.rs:172-177) use every change and tracked file under it. When the workspace root is a subfolder of a larger repository, files outside the workspace are diffed, listed and sent to Hakiri.",
+      "description": "Data outside the chosen workspace folder can leave the machine. Either limit the range to the workspace folder or say in the result and tab that the whole repository is checked."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/range.rs",
+      "line": 110,
+      "evidence": "tracked_files and binary_tracked use diff::probe, which calls read_to_end with no byte limit. probe was written for single-line output. MAX_TRACKED_SCAN is applied only after the whole `git ls-files -z` output is in memory and copied by from_utf8_lossy. Range.capped (line 244) is also never read by run_check.",
+      "description": "Memory use grows with repository size with no bound. Read these two git outputs with a byte budget, as run_diff does, and report when the file list was capped."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/findings.rs",
+      "line": 107,
+      "evidence": "Only the word count of `reason` is limited, not its length in characters, and `rule` has no length limit. R2 acceptance also names 'consider'/'might' reasons as shortened or rejected, and nothing checks for them.",
+      "description": "Model-controlled strings, steerable by text inside the diff, reach the window with no character limit. Cap the reason and rule id lengths, and enforce the hedging-word rule."
+    }
+  ],
+  "verifications": []
+}

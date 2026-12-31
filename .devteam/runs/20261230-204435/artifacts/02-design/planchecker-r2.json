@@ -1,0 +1,13 @@
+{
+  "summary": "The design edits old files (model.rs, config.rs) without giving the technical reason or the characterization tests the compatibility section demands.",
+  "conflicts": [
+    {
+      "requirement": "R3",
+      "against": "design",
+      "kind": "scope",
+      "owner": "design",
+      "why": "Workspace and global rule storage is placed in old files (WorkspaceDef in model.rs, app config in config.rs) as a convenience of 'where the config already lives'. The design does not say why new code in features/quality plus an adapter (for example a rules file kept beside the config, keyed by workspace id) cannot meet R3, and it does not say that the old behaviour gets characterization tests first.",
+      "evidence": "Design scope and impact.touches list 'src-tauri/src/model.rs (WorkspaceDef: add optional quality_rules, serde default)' and 'src-tauri/src/config.rs (app config: user global rules and disabled default rule ids, additive)'. The compatibility section says: 'Everything in src-tauri/src with no features/ or shared/ in its path is old' and 'Old files are changed only when a requirement cannot be met otherwise, in their own style, after tests that freeze their current behaviour'. The design gives only 'additive, serde default' as its justification and names no tests that freeze config loading first. (lib.rs registration is a smaller case of the same missing reason.)"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "findings": [
+    {
+      "cites": "USR-006",
+      "severity": "advisory",
+      "file": "src/features/quality/QualityControls.tsx",
+      "line": 222,
+      "evidence": "The list is headed 'Files checked (N)' from result.files, which is built.paths (src-tauri/src/features/quality/mod.rs:182): every selected path, including files that were cut when built.truncated or take_chars (mod.rs:207) dropped part of the diff.",
+      "description": "On a truncated check, 'Files checked' can list files that were never sent to Hakiri. The 'only its first part was checked' message is shown, but the list could be relabelled or limited to what was sent."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "src-tauri/src/features/quality/mod.rs:184-193 sets truncated = range.capped with a 'rest were not checked' message when there are no changed lines, and mod.rs:207 folds range.capped into truncated for a done result (message at 224-226). Test r1_a_change_over_the_file_limit_never_reads_as_a_complete_check (src-tauri/tests/quality.rs:181) asserts both. Read, not run."
+    },
+    {
+      "id": "REV-3",
+      "status": "fixed",
+      "evidence": "range.rs:142 runs numstat with --find-renames and records new->old in renamed_from (range.rs:155-162); hakiri/diff.rs:413-420 adds --find-renames and the old paths to git diff, for both modes. Test r1_a_renamed_file_sends_only_its_changed_lines (tests/quality.rs:717) covers pure and edited renames with diff.renames=false. Read, not run."
+    },
+    {
+      "id": "REV-5",
+      "status": "fixed",
+      "evidence": "findings.rs:61-71 batch_path accepts './', 'a/' and 'b/' prefixes, and findings.rs:136-137 rejects the whole answer when a finding names a file outside the batch, so it is no longer silently dropped."
+    },
+    {
+      "id": "REV-6",
+      "status": "fixed",
+      "evidence": "store.rs:44-52, 98-100 and 113-120 count wrong-typed lists and entries as skipped, setting notice (133-138). commit() (store.rs:296-298) refuses to write while problem() is set, and needed() (starter.rs:114) is false then. Test r5_r4_skipped_entries_are_never_written_away_or_replaced_by_starter_rules (tests/quality.rs:321)."
+    },
+    {
+      "id": "REV-7",
+      "status": "fixed",
+      "evidence": "starter.rs:113-117 needed() now requires store.problem().is_none(). Both quality_starter_rules (commands.rs:346) and generate() (starter.rs:133) check it before taking the gate or asking Hakiri, and the rules screen still shows the notice."
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import { SidePane } from "../apps/SidePane";
 import styles from "./NewTabChooser.module.css";
 
 /** The tab kinds the new-tab chooser can open (R8, R9). */
-export type NewTabKind = "terminal" | "editor" | "console" | "browser" | "git";
+export type NewTabKind = "terminal" | "editor" | "console" | "browser" | "git" | "quality";
 
 export const NEW_TAB_KINDS: readonly { kind: NewTabKind; label: string; hint: string }[] = [
   { kind: "terminal", label: "Terminal", hint: "Open a new terminal in this workspace" },
@@ -15,6 +15,13 @@ export const NEW_TAB_KINDS: readonly { kind: NewTabKind; label: string; hint: st
   { kind: "browser", label: "Browser", hint: "Show or open this workspace's Browser tab" },
   { kind: "git", label: "Git", hint: "Show or open this workspace's Git tab" },
 ];
+
+/** Checks are listed apart from the tab kinds above: they judge code rather than open a tool (R1). */
+export const CHECK_TAB_KIND = {
+  kind: "quality",
+  label: "Quality",
+  hint: "Check this workspace's changed code",
+} as const;
 
 /**
  * A unique, valid terminal definition for a chosen installed shell (R9, A3).
@@ -87,6 +94,17 @@ export function NewTabChooser({ shells, onChoose, onClose }: NewTabChooserProps)
                   {label}
                 </ZestButton>
               ))}
+            </div>
+            <div className={styles.options} role="group" aria-label="Code checks">
+              <ZestButton
+                type="button"
+                className={styles.choice}
+                title={CHECK_TAB_KIND.hint}
+                zest={{ buttonStyle: "outline", visualOptions: { size: "sm", stretch: true } }}
+                onClick={() => onChoose(CHECK_TAB_KIND.kind)}
+              >
+                {CHECK_TAB_KIND.label}
+              </ZestButton>
             </div>
           </>
         ) : (

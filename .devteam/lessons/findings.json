@@ -2,7 +2,7 @@
   "rules": [
     {
       "rule": "USR-003",
-      "count": 43,
+      "count": 46,
       "runs": [
         "20261126-075013",
         "20261126-163957",
@@ -27,10 +27,11 @@
         "20261220-131632",
         "20261221-085656",
         "20261223-074656",
-        "20261227-153722"
+        "20261227-153722",
+        "20261230-204435"
       ],
-      "lastDescription": "The window-side OS notification path was retired (R1, R5), but the main webview is still granted notification:allow-notify. Any script running in the main webview (e.g. via an XSS or injected content) can still raise OS notifications direct",
-      "lastFile": "src-tauri/capabilities/notifications.json"
+      "lastDescription": "A cloned repository whose \u0060package.json\u0060 (or other listed manifest) is a symlink to a file elsewhere on the machine gets that file\u0027s contents sent to Hakiri. This happens automatically on the first open of the quality tab (git symlinks enab",
+      "lastFile": "src-tauri/src/features/quality/starter.rs"
     },
     {
       "rule": "USR-006",
@@ -68,16 +69,17 @@
     },
     {
       "rule": "A2",
-      "count": 6,
+      "count": 7,
       "runs": [
         "20261127-102350",
         "20261128-090131",
         "20261130-155840",
         "20261208-124426",
-        "20261216-130608"
+        "20261216-130608",
+        "20261230-204435"
       ],
-      "lastDescription": "A2 acceptance requires the window to flush pending snapshots before exiting when neither terminals nor unsaved editors block the close; that flush is unproven by a test.",
-      "lastFile": "src/App.tsx"
+      "lastDescription": "Acceptance \u0027A corrupt rules file is reported, never overwritten\u0027 has no test for \u0027never overwritten\u0027. Removing the unreadable guard in RuleStore::commit would destroy the user\u0027s rules and pass.",
+      "lastFile": "src-tauri/tests/quality.rs"
     },
     {
       "rule": "A1",
@@ -550,12 +552,13 @@
     },
     {
       "path": "src-tauri/src/features/hakiri/diff.rs",
-      "count": 3,
+      "count": 4,
       "runs": [
         "20261130-085504",
-        "20261130-155840"
+        "20261130-155840",
+        "20261230-204435"
       ],
-      "lastDescription": "Run git with \u0060--literal-pathspecs\u0060 (or prefix every path with \u0060:(literal)\u0060) when building the tracked diff, so each selected path matches exactly the change the developer selected and never a glob-matching sibling file.",
+      "lastDescription": "The same logic is kept in several places and will drift, as the manifest lists already have. Extract one shared append-diff helper used by both builders (the characterization tests already cover it), one manifest list, one RuleInput-from-JS",
       "lastRule": "USR-003"
     },
     {
@@ -1247,6 +1250,69 @@
       ],
       "lastDescription": "The R6 acceptance line that the sample is refreshed every 2 seconds (and R8\u0027s 2-second refresh) is not proven by a test that would fail if the interval were wrong. Add a test asserting SAMPLE_INTERVAL equals Duration::from_secs(2) and that ",
       "lastRule": ""
+    },
+    {
+      "path": "src/features/quality/QualityControls.tsx",
+      "count": 2,
+      "runs": [
+        "20261230-204435"
+      ],
+      "lastDescription": "The window is not built, so the user cannot reach any of R1, R3 or R5, and their on-screen acceptance lines have no test. Build the tab, the rules screen and the typed api wrappers, with window tests and an api test of command and argument ",
+      "lastRule": ""
+    },
+    {
+      "path": "src-tauri/src/features/quality/mod.rs",
+      "count": 1,
+      "runs": [
+        "20261230-204435"
+      ],
+      "lastDescription": "With more than 5000 changed files, the rest are dropped. If the first 5000 diffs fit the size cap (for example mode-only changes), the result is \u0027done\u0027 with truncated=false and no message, so a partial check reads as a complete, possibly cl",
+      "lastRule": ""
+    },
+    {
+      "path": "src-tauri/src/features/quality/range.rs",
+      "count": 1,
+      "runs": [
+        "20261230-204435"
+      ],
+      "lastDescription": "A plain \u0027git mv\u0027 with no edit, or with a one-line edit, sends the whole file to Hakiri as new code, in both modes. Findings land on old code, against \u0027Hakiri sees only the changed lines\u0027. Pass the old path of each rename to git diff with re",
+      "lastRule": ""
+    },
+    {
+      "path": "src-tauri/src/features/quality/findings.rs",
+      "count": 3,
+      "runs": [
+        "20261230-204435"
+      ],
+      "lastDescription": "Acceptance line \u0027A reason over 12 words or with consider/might is shortened or rejected, never shown longer\u0027 is only half implemented. Reject (or shorten) such reasons and test both words.",
+      "lastRule": ""
+    },
+    {
+      "path": "src-tauri/src/features/quality/store.rs",
+      "count": 1,
+      "runs": [
+        "20261230-204435"
+      ],
+      "lastDescription": "A user-written rule with one bad field (for example a hand edit, or text over 300 characters) is permanently deleted by the next unrelated write, although the notice says it was only skipped. If all of a workspace\u0027s rules were skipped, star",
+      "lastRule": ""
+    },
+    {
+      "path": "src-tauri/src/features/quality/starter.rs",
+      "count": 4,
+      "runs": [
+        "20261230-204435"
+      ],
+      "lastDescription": "Automatic starter generation can replace a read-only shipped security rule with a weaker rule or wording, without the user switching it off or choosing to override it. Drop or rename generated rules whose id matches a shipped default (rules",
+      "lastRule": "USR-003"
+    },
+    {
+      "path": "src-tauri/tests/quality.rs",
+      "count": 5,
+      "runs": [
+        "20261230-204435"
+      ],
+      "lastDescription": "Acceptance \u0027A corrupt rules file is reported, never overwritten\u0027 has no test for \u0027never overwritten\u0027. Removing the unreadable guard in RuleStore::commit would destroy the user\u0027s rules and pass.",
+      "lastRule": "A2"
     }
   ],
   "absorbed": [
@@ -1319,7 +1385,8 @@
     "20261227-121636",
     "20261227-153722",
     "20261228-052948",
-    "20261228-061350"
+    "20261228-061350",
+    "20261230-204435"
   ],
   "promotionAsked": {}
 }

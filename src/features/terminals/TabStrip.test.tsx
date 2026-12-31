@@ -283,3 +283,17 @@ describe("TabStrip: supplied recency order and blank double-click (R6, R8)", () 
     expect(onNewTab).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("TabStrip: Quality tab (R1)", () => {
+  it("R1: shows the one Quality tab only when open, selects it and closes it from the strip", async () => {
+    const onSelect = vi.fn();
+    const onCloseQuality = vi.fn();
+    const { rerender } = render(base({ qualityTabId: "quality:a1", onSelect, onCloseQuality }));
+    await userEvent.click(screen.getByRole("tab", { name: /Quality/ }));
+    expect(onSelect).toHaveBeenCalledWith("quality:a1");
+    await userEvent.click(screen.getByRole("button", { name: "Close Quality" }));
+    expect(onCloseQuality).toHaveBeenCalledTimes(1);
+    rerender(base());
+    expect(screen.queryByRole("tab", { name: /Quality/ })).toBeNull();
+  });
+});

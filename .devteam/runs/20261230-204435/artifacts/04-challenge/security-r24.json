@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-2",
+      "status": "open",
+      "evidence": "Unchanged, checked by reading the code. parse_starter (src-tauri/src/features/quality/starter.rs:86-110) and RuleStore::add_starter (src-tauri/src/features/quality/store.rs:245-273) still keep a generated rule whose id equals a shipped default such as no-hardcoded-secrets or no-injection. Neither calls rules::is_default; the only callers in store.rs are load (line 107), save_global (line 191), set_default_enabled (line 209) and guard_default (line 318). rules::effective (rules.rs:192-205) then drops the shipped default for that workspace in favour of the generated rule, without the user switching it off or choosing to override it. No test in tests/quality.rs covers a generated default id. Fix: in parse_starter or add_starter, drop or rename any generated rule where rules::is_default(&rule.id) is true, and add a test that feeds Hakiri's answer with id no-injection and asserts the shipped rule is still the one in effective()."
+    }
+  ]
+}

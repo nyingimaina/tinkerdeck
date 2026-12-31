@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-8",
+      "status": "fixed",
+      "evidence": "describe_stack (src-tauri/src/features/quality/starter.rs:61-73) canonicalizes the repository root, reading no manifest if that fails, and reads each manifest only through the shared read_head_inside (src-tauri/src/features/hakiri/diff.rs:519-539). That function refuses symlinks and reparse points (525-528) and anything resolving outside the root (530-533). The diff builder's untracked_block uses the same function (diff.rs:549), so the guard is reused, not copied. Test r5_a_symlinked_manifest_never_sends_a_file_from_outside_the_repository (src-tauri/tests/quality.rs:919-933) asserts that the outside content and the linked manifest are absent and a real manifest is still described. Verified by reading the code and test; I did not run the test."
+    }
+  ]
+}

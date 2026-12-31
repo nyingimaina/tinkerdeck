@@ -3,10 +3,10 @@ import { canStart, canStop, type TermState } from "../../state/model";
 import styles from "./WorkspaceTabActions.module.css";
 
 /** The kind of workspace tab currently selected, or null when no tab is selected. */
-export type WorkspaceTabActionKind = "terminal" | "console" | "browser" | "editor" | "git" | null;
+export type WorkspaceTabActionKind = "terminal" | "console" | "browser" | "editor" | "git" | "quality" | null;
 
 interface Props {
-  /** Only a terminal or editor tab has top-bar action buttons; Console, Browser and Git have none. */
+  /** Only a terminal or editor tab has top-bar action buttons; Console, Browser, Git and Quality have none. */
   kind: WorkspaceTabActionKind;
   /** The selected terminal's state; Start/Stop/Restart follow its enabled rules. */
   terminalState?: TermState | null;

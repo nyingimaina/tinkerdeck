@@ -1,0 +1,230 @@
+import { StrictMode } from "react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CheckResult, RulesView } from "../../api/quality";
+
+const { quality, tauri } = vi.hoisted(() => ({
+  quality: {
+    availability: vi.fn(),
+    rules: vi.fn(),
+    saveRule: vi.fn(),
+    deleteRule: vi.fn(),
+    setDefaultEnabled: vi.fn(),
+    runCheck: vi.fn(),
+    starterRules: vi.fn(),
+  },
+  tauri: { gitLog: vi.fn(), hakiriCancelGenerate: vi.fn() },
+}));
+vi.mock("../../api/quality", () => ({ qualityApi: quality }));
+vi.mock("../../api/tauri", () => ({ api: tauri, errorText: (e: unknown) => String(e) }));
+
+import { QualityTab } from "./QualityTab.tsx";
+
+const rule = (id: string, text: string) => ({ id, text, severity: "low" as const, check: `check ${id}` });
+
+const RULES: RulesView = {
+  notice: null,
+  defaults: [{ rule: rule("shipped", "Shipped words."), enabled: true, overridden: true }],
+  global: [{ rule: rule("glob", "Global words."), overridden: false }],
+  workspace: [rule("mine", "Workspace words.")],
+  starterDone: true,
+};
+
+const result = (over: Partial<CheckResult>): CheckResult => ({
+  status: "done",
+  message: null,
+  findings: [],
+  counts: { high: 0, medium: 0, low: 0 },
+  files: [],
+  skippedBinary: [],
+  secretFiles: [],
+  truncated: false,
+  included: "",
+  ...over,
+});
+
+beforeEach(() => {
+  Object.values(quality).forEach((f) => f.mockReset());
+  Object.values(tauri).forEach((f) => f.mockReset());
+  quality.availability.mockResolvedValue({ reason: null, included: "Untracked files are included." });
+  quality.starterRules.mockResolvedValue({ status: "notNeeded", message: null, rules: [] });
+  quality.rules.mockResolvedValue(RULES);
+  quality.saveRule.mockResolvedValue(RULES);
+  quality.deleteRule.mockResolvedValue(RULES);
+  quality.setDefaultEnabled.mockResolvedValue(RULES);
+  quality.runCheck.mockResolvedValue(result({}));
+  tauri.gitLog.mockResolvedValue([{ hash: "abc123", short: "abc", subject: "first" }]);
+  tauri.hakiriCancelGenerate.mockResolvedValue(undefined);
+});
+
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+async function open() {
+  render(<QualityTab workspaceId="w" />);
+  await waitFor(() => expect(button("Run check")).toBeEnabled());
+}
+
+async function openRules() {
+  await open();
+  fireEvent.click(screen.getByRole("tab", { name: "Rules" }));
+  await screen.findByText("Workspace words.");
+}
+
+describe("quality tab: running a check", () => {
+  it("R1: runs on uncommitted changes, says which kinds are included and shows nothing-to-check", async () => {
+    quality.runCheck.mockResolvedValue(result({ status: "nothing", message: "Nothing to check." }));
+    await open();
+    expect(screen.getByText(/Untracked files are included\./)).toBeInTheDocument();
+    fireEvent.click(button("Run check"));
+    expect(await screen.findByText("Nothing to check.")).toBeInTheDocument();
+    expect(quality.runCheck).toHaveBeenCalledWith("w", "uncommitted", null, expect.any(String), false);
+  });
+
+  it("R1: checks since the commit picked from the recent list", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("radio", { name: "Changed since a commit I pick" }));
+    expect(button("Run check")).toBeDisabled();
+    await screen.findByRole("option", { name: "abc first" });
+    fireEvent.change(screen.getByLabelText("Recent commit"), { target: { value: "abc123" } });
+    fireEvent.click(button("Run check"));
+    await waitFor(() =>
+      expect(quality.runCheck).toHaveBeenCalledWith("w", "since", "abc123", expect.any(String), false),
+    );
+  });
+
+  it("R1: a workspace with no code shows no check, says why and asks Hakiri for nothing", async () => {
+    quality.availability.mockResolvedValue({ reason: "This workspace holds no code.", included: "" });
+    render(<QualityTab workspaceId="w" />);
+    expect(await screen.findByText("This workspace holds no code.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run check" })).not.toBeInTheDocument();
+    expect(quality.starterRules).not.toHaveBeenCalled();
+  });
+
+  it("R2: shows each finding, and no rule name when the rule is unknown", async () => {
+    quality.runCheck.mockResolvedValue(
+      result({
+        counts: { high: 1, medium: 0, low: 0 },
+        findings: [{ ruleId: "x", ruleName: null, file: "a.rs", line: 3, severity: "high", reason: "Code leaks a key." }],
+        files: ["a.rs"],
+        skippedBinary: ["i.png"],
+      }),
+    );
+    await open();
+    fireEvent.click(button("Run check"));
+    const list = await screen.findByRole("list", { name: "Findings" });
+    expect(within(list).getByText("a.rs:3")).toBeInTheDocument();
+    expect(within(list).getByText("Code leaks a key.")).toBeInTheDocument();
+    expect(within(list).queryByText(/Rule:/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Skipped binary files: i\.png/)).toBeInTheDocument();
+  });
+
+  it("R1/R2: a failed check never reads as clean", async () => {
+    quality.runCheck.mockRejectedValue("Hakiri stopped.");
+    await open();
+    fireEvent.click(button("Run check"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check failed: Hakiri stopped.");
+    expect(screen.queryByText(/No broken rules/)).not.toBeInTheDocument();
+  });
+
+  it("R1: possible secrets are sent only after the user confirms", async () => {
+    quality.runCheck.mockResolvedValueOnce(
+      result({ status: "needsConfirmation", message: "Send them?", secretFiles: [".env"] }),
+    );
+    await open();
+    fireEvent.click(button("Run check"));
+    expect(await screen.findByText(".env")).toBeInTheDocument();
+    fireEvent.click(button("Send anyway"));
+    expect(await screen.findByText("No broken rules found in the changed lines.")).toBeInTheDocument();
+    expect(quality.runCheck).toHaveBeenLastCalledWith("w", "uncommitted", null, expect.any(String), true);
+  });
+
+  it("R1: a running check can be cancelled and is cancelled when the tab closes", async () => {
+    quality.runCheck.mockReturnValue(new Promise(() => {}));
+    const view = render(<QualityTab workspaceId="w" />);
+    await waitFor(() => expect(button("Run check")).toBeEnabled());
+    fireEvent.click(button("Run check"));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    const id = quality.runCheck.mock.calls[0][3];
+    expect(tauri.hakiriCancelGenerate).toHaveBeenCalledWith(id);
+    tauri.hakiriCancelGenerate.mockClear();
+    view.unmount();
+    expect(tauri.hakiriCancelGenerate).toHaveBeenCalledWith(id);
+  });
+});
+
+describe("quality tab: starting rules", () => {
+  it("R5: the first open asks once, even in strict mode, and reads the saved rules again", async () => {
+    quality.starterRules.mockResolvedValue({ status: "generated", message: null, rules: [] });
+    render(
+      <StrictMode>
+        <QualityTab workspaceId="w" />
+      </StrictMode>,
+    );
+    expect(await screen.findByText(/Hakiri wrote starting rules/)).toBeInTheDocument();
+    expect(quality.starterRules).toHaveBeenCalledTimes(1);
+    expect(tauri.hakiriCancelGenerate).not.toHaveBeenCalled();
+    await waitFor(() => expect(button("Run check")).toBeEnabled());
+  });
+
+  it("R5: when Hakiri fails the user is told and the check still runs", async () => {
+    quality.starterRules.mockResolvedValue({ status: "failed", message: "Hakiri was not found.", rules: [] });
+    await open();
+    expect(screen.getByText("Hakiri was not found. The check still runs on the global rules.")).toBeInTheDocument();
+  });
+});
+
+describe("quality tab: rules", () => {
+  it("R3/R5: lists all layers in plain words and marks a shipped rule the workspace replaces", async () => {
+    await openRules();
+    expect(screen.getByText("Global words.")).toBeInTheDocument();
+    const shipped = screen.getByRole("region", { name: "Shipped rules" });
+    expect(within(shipped).getByText(/Replaced in this workspace/)).toBeInTheDocument();
+    expect(within(shipped).queryByRole("button", { name: /Edit|Delete/ })).not.toBeInTheDocument();
+  });
+
+  it("R3: adds a rule with a suggested id and switches a shipped rule off", async () => {
+    await openRules();
+    fireEvent.click(button("Add rule"));
+    type("Rule wording", "No magic numbers!");
+    type("Rule check", "A literal number appears.");
+    fireEvent.change(screen.getByLabelText("Applies to"), { target: { value: "global" } });
+    fireEvent.click(button("Save rule"));
+    await waitFor(() =>
+      expect(quality.saveRule).toHaveBeenCalledWith("global", "w", null, {
+        id: "no-magic-numbers",
+        text: "No magic numbers!",
+        severity: "medium",
+        check: "A literal number appears.",
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("form")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("checkbox", { name: "Use shipped rule shipped" }));
+    await waitFor(() => expect(quality.setDefaultEnabled).toHaveBeenCalledWith("w", "shipped", false));
+  });
+
+  it("R3: edits under the original id and deletes only after a second press", async () => {
+    await openRules();
+    fireEvent.click(button("Edit workspace rule mine"));
+    type("Rule id", "renamed");
+    fireEvent.click(button("Save rule"));
+    await waitFor(() =>
+      expect(quality.saveRule).toHaveBeenCalledWith("workspace", "w", "mine", expect.objectContaining({ id: "renamed" })),
+    );
+    await waitFor(() => expect(button("Delete global rule glob")).toBeEnabled());
+    fireEvent.click(button("Delete global rule glob"));
+    expect(quality.deleteRule).not.toHaveBeenCalled();
+    fireEvent.click(button("Confirm delete global rule glob"));
+    await waitFor(() => expect(quality.deleteRule).toHaveBeenCalledWith("global", "w", "glob"));
+  });
+
+  it("R4: shows the core's message naming what is missing and keeps what was typed", async () => {
+    quality.saveRule.mockRejectedValue("This rule is missing a check (how it is judged).");
+    await openRules();
+    fireEvent.click(button("Add rule"));
+    type("Rule wording", "Something");
+    fireEvent.click(button("Save rule"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("missing a check");
+    expect(screen.getByLabelText("Rule wording")).toHaveValue("Something");
+  });
+});

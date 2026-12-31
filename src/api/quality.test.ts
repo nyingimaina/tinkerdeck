@@ -1,0 +1,48 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+
+import { qualityApi } from "./quality";
+
+const rule = { id: "a", text: "t", severity: "low", check: "c" };
+
+beforeEach(() => {
+  invoke.mockReset();
+  invoke.mockResolvedValue(null);
+});
+
+describe("R1/R2/R3/R4/R5 quality api", () => {
+  it.each([
+    ["R1", () => qualityApi.availability("w"), "quality_availability", { workspaceId: "w" }],
+    [
+      "R1/R2",
+      () => qualityApi.runCheck("w", "since", "abc", "r1", false),
+      "quality_run_check",
+      { workspaceId: "w", mode: "since", commit: "abc", requestId: "r1", acceptSecrets: false },
+    ],
+    ["R3", () => qualityApi.rules("w"), "quality_rules", { workspaceId: "w" }],
+    [
+      "R3/R4",
+      () => qualityApi.saveRule("global", "w", null, rule),
+      "quality_save_rule",
+      { scope: "global", workspaceId: "w", originalId: null, rule },
+    ],
+    [
+      "R3",
+      () => qualityApi.deleteRule("workspace", "w", "a"),
+      "quality_delete_rule",
+      { scope: "workspace", workspaceId: "w", id: "a" },
+    ],
+    [
+      "R3",
+      () => qualityApi.setDefaultEnabled("w", "a", false),
+      "quality_set_default_enabled",
+      { workspaceId: "w", id: "a", enabled: false },
+    ],
+    ["R5", () => qualityApi.starterRules("w", "r2"), "quality_starter_rules", { workspaceId: "w", requestId: "r2" }],
+  ])("%s calls its command with the core's argument names", async (_id, call, command, args) => {
+    await call();
+    expect(invoke).toHaveBeenCalledWith(command, args);
+  });
+});

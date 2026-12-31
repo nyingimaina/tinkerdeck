@@ -4,6 +4,7 @@ import type { AppDef, TermState } from "../../state/model";
 import { terminalPlacement } from "../../state/model";
 import { BROWSER_TAB_LABEL } from "../browser/browserTab";
 import { GIT_TAB_LABEL } from "../git/gitTab";
+import { QUALITY_TAB_LABEL } from "../quality/qualityTab";
 import { StatusDot } from "./StatusDot";
 import { TabCloseButton } from "./TabCloseButton";
 import styles from "./TabStrip.module.css";
@@ -39,6 +40,9 @@ interface Props {
    * tab is not shown in the strip.
    */
   gitTabId?: string;
+  /** The workspace's one open Quality tab id (R1). Omit it when the Quality tab is closed. */
+  qualityTabId?: string;
+  onCloseQuality?: () => void;
   /** Close an editor tab from the strip without selecting it first (R1, R4). */
   onCloseEditor?: (id: string) => void;
   /** Hide a terminal tab from the strip for the session; the shell keeps running (R1, R2, R5). */
@@ -73,6 +77,8 @@ export function TabStrip({
   onCloseTerminal,
   onCloseConsole,
   gitTabId,
+  qualityTabId,
+  onCloseQuality,
   order,
   onNewTab,
 }: Props) {
@@ -138,6 +144,22 @@ export function TabStrip({
                   ⎇
                 </span>
                 <span>{GIT_TAB_LABEL}</span>
+              </span>
+            ),
+          },
+        ]
+      : []),
+    ...(qualityTabId
+      ? [
+          {
+            value: qualityTabId,
+            label: (
+              <span className={`${styles.label} ${styles.qualityLabel}`} title="Check this workspace's changed code">
+                <span className={styles.qualityIcon} aria-hidden="true">
+                  ✓
+                </span>
+                <span>{QUALITY_TAB_LABEL}</span>
+                <TabCloseButton label={`Close ${QUALITY_TAB_LABEL}`} onClick={() => onCloseQuality?.()} />
               </span>
             ),
           },

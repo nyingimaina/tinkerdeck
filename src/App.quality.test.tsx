@@ -1,0 +1,156 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ConfigView, TerminalDef } from "./state/model";
+
+// The Quality tab as a workspace tab (R1, R3, R5).
+const h = vi.hoisted(() => ({
+  view: null as unknown as ConfigView,
+  quality: { availability: vi.fn(), rules: vi.fn(), starterRules: vi.fn() },
+}));
+
+vi.mock("./api/tauri", () => {
+  const api = {
+    getConfig: vi.fn(async () => h.view),
+    terminalStates: vi.fn(async () => []),
+    pathsExist: vi.fn(async (paths: string[]) => paths.map(() => true)),
+    gitInfo: vi.fn(async () => null),
+    listShells: vi.fn(async () => []),
+    touchWorkspace: vi.fn(async () => undefined),
+  };
+  return {
+    api,
+    onStdinPrompt: vi.fn(async () => () => {}),
+    attachTerminal: vi.fn(async () => undefined),
+    onUpdateProgress: vi.fn(async () => () => {}),
+    onTerminalState: vi.fn(async () => () => {}),
+    onCloseRequested: vi.fn(async () => () => {}),
+    pickFolder: vi.fn(async () => null),
+    errorText: (e: unknown) => String(e),
+  };
+});
+vi.mock("./api/quality", () => ({ qualityApi: h.quality }));
+vi.mock("./features/terminals/TerminalHost", () => ({ TerminalHost: () => <div /> }));
+vi.mock("./api/editor", () => ({
+  editorApi: {
+    list: vi.fn(async () => ({ open: [], bin: [] })),
+    takePending: vi.fn(async () => []),
+    onOpen: vi.fn(async () => () => {}),
+    touch: vi.fn(async () => undefined),
+  },
+}));
+vi.mock("./api/explorer", () => ({
+  explorerApi: {
+    list: vi.fn(async (path: string) => ({ path, entries: [], total: 0, truncated: false, locked: false })),
+    drives: vi.fn(async () => []),
+    home: vi.fn(async () => null),
+  },
+}));
+
+import { App } from "./App";
+
+const T = (id: string, name: string): TerminalDef => ({ id, name, cwd: ".", command: "", env: {} });
+
+async function openWorkspace() {
+  const buttons = await screen.findAllByRole("button", { name: "Open Qonsol" });
+  await userEvent.click(buttons[0]);
+  await screen.findByRole("button", { name: "Edit Qonsol" });
+}
+const workspaceTabs = () =>
+  [...document.querySelectorAll<HTMLElement>('[role="tab"][data-value]')].map((t) => t.dataset.value ?? "");
+const selected = () =>
+  [...document.querySelectorAll('[class*="_strip_"] [role="tab"][aria-selected="true"]')][0]?.getAttribute("data-value");
+const words = () => screen.getByText("This workspace holds no code.");
+
+async function chooseFromNewTab(groupName: string, name: string) {
+  const strip = document.querySelector<HTMLElement>('[class*="_strip_"]');
+  if (!strip) throw new Error("tab strip not found");
+  fireEvent.dblClick(strip);
+  const group = await screen.findByRole("group", { name: groupName });
+  await userEvent.click(within(group).getByRole("button", { name }));
+}
+
+async function chooseQuality() {
+  await chooseFromNewTab("Code checks", "Quality");
+  await waitFor(() => expect(selected()).toBe("quality:a1"));
+  expect(await screen.findByRole("region", { name: "Code quality" })).toBeVisible();
+}
+
+beforeEach(() => {
+  h.view = {
+    config: {
+      version: 1,
+      theme: "dark",
+      shell: "powershell.exe",
+      lastRunning: [],
+      apps: [{ id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api"), T("t2", "worker")] }],
+    },
+    status: { locked: false, permanent: false, message: null, path: "C:\\cfg.json" },
+    jobWarning: null,
+  };
+  localStorage.clear();
+  h.quality.availability.mockReset().mockResolvedValue({ reason: "This workspace holds no code.", included: "" });
+  h.quality.rules
+    .mockReset()
+    .mockResolvedValue({ notice: null, defaults: [], global: [], workspace: [], starterDone: true });
+  h.quality.starterRules.mockReset();
+});
+
+describe("Quality workspace tab (R1, R3, R5)", () => {
+  it("R1: opens one Quality tab, keeps it mounted while another tab shows, and closes it", async () => {
+    render(<App />);
+    await openWorkspace();
+    expect(screen.queryByRole("region", { name: "Code quality" })).toBeNull();
+    expect(h.quality.availability).not.toHaveBeenCalled();
+
+    await chooseQuality();
+    expect(await screen.findByText("This workspace holds no code.")).toBeVisible();
+    expect(h.quality.availability).toHaveBeenCalledWith("a1");
+
+    await userEvent.click(screen.getByRole("tab", { name: /worker/ }));
+    await waitFor(() => expect(selected()).toBe("t2"));
+    expect(words()).not.toBeVisible();
+
+    await chooseQuality();
+    expect(workspaceTabs().filter((id) => id === "quality:a1")).toHaveLength(1);
+    expect(h.quality.availability).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "Close Quality" }));
+    await waitFor(() => expect(workspaceTabs()).not.toContain("quality:a1"));
+    expect(screen.queryByRole("region", { name: "Code quality" })).toBeNull();
+    expect(selected()).toBeTruthy();
+  });
+
+  it("R3: the Quality tab gives way to the Git tab and is closed from the tab menu", async () => {
+    render(<App />);
+    await openWorkspace();
+    await chooseQuality();
+    await chooseFromNewTab("New tab options", "Git");
+    await waitFor(() => expect(selected()).toBe("git:a1"));
+    expect(words()).not.toBeVisible();
+
+    fireEvent.contextMenu(screen.getByRole("tab", { name: /Quality/ }), { clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole("menu", { name: "Tab actions" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Close" }));
+    await waitFor(() => expect(workspaceTabs()).not.toContain("quality:a1"));
+    expect(selected()).toBe("git:a1");
+  });
+
+  it("R5: a remembered Quality tab is opened again after a restart", async () => {
+    const first = render(<App />);
+    await openWorkspace();
+    await chooseQuality();
+    first.unmount();
+    render(<App />);
+    await waitFor(() => expect(selected()).toBe("quality:a1"));
+    expect(await screen.findByRole("region", { name: "Code quality" })).toBeVisible();
+  });
+
+  it("R1: the command palette opens the Quality tab too", async () => {
+    render(<App />);
+    await openWorkspace();
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true, shiftKey: true });
+    await userEvent.click(await screen.findByText("Check code quality"));
+    await waitFor(() => expect(selected()).toBe("quality:a1"));
+  });
+});

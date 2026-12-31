@@ -1,0 +1,574 @@
+{
+  "summary": "Three connected pieces for Lite Commander (Tinkerdeck). (A) A manual code quality check per git workspace with three modes (uncommitted changes, since a chosen commit, whole-project baseline). Hakiri judges batches against two-layer rules (global and per-workspace) and returns strict JSON findings; the app merges, de-duplicates and computes the verdict (Clean / Needs attention / Blocking) and severity counts, shown with recharts in one closable quality tab per workspace. (B) Large commit messages are written from the whole change by summarising batches and making one final call. (C) A frontend task registry and one status strip show several long-running tasks with step text, progress and a real Stop, and replace the git busy flag. All three share one batch splitter (each batch under the existing 190,000 character cap) and one progress system.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "In the quality tab of a workspace that holds code and is a git repository, the user can run a check in \u0027uncommitted changes\u0027 mode or \u0027changed since a commit I pick\u0027 mode; Hakiri sees only the changed lines (the git diff).",
+      "acceptance": [
+        "With uncommitted changes in one file, uncommitted mode checks only that file",
+        "Picking a commit makes the check cover everything changed since that commit",
+        "A range with no changes checks nothing and the tab says so",
+        "A non-git workspace shows a message saying why no check runs",
+        "A commit that does not exist is reported and nothing is checked"
+      ],
+      "rationale": "Findings must land on code the user just changed, not on old code.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A workspace with no code shows no check and says why",
+        "Untracked new files in uncommitted mode are treated consistently with what the existing diff builder shows and the tab says which kinds are included",
+        "A binary file in the diff is skipped, not sent"
+      ],
+      "pitfalls": [
+        "A check that fails part way must not show as a completed clean result"
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R2",
+      "text": "Hakiri judges each batch against the active rules and must answer with strict JSON findings only (rule id, file, line, severity high/medium/low, reason of at most 12 words, active voice). The app rejects any other answer.",
+      "acceptance": [
+        "A valid answer produces findings with rule, file, line, severity, reason",
+        "An answer that is not valid JSON findings marks that batch failed",
+        "A finding without a file or a line is dropped",
+        "A reason over 12 words or with \u0027consider\u0027/\u0027might\u0027 is shortened or rejected, never shown longer",
+        "A finding naming an unknown rule id is shown without a rule name, not an invented one"
+      ],
+      "rationale": "Free text cannot be merged, counted or charted; the dialogue today returns only a text string.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "No findings from a batch yields an empty list, not a failure",
+        "Every batch failing shows the check as failed with no verdict"
+      ],
+      "pitfalls": [
+        "Hakiri must never decide the verdict"
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "finding reason",
+          "attribute": "length",
+          "op": "at-most",
+          "value": "12",
+          "unit": "words",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Rules have two layers: global rules (apply to every workspace) and workspace rules (only the owning workspace). Users add, edit, delete their own rules at both levels. Shipped default global rules are read-only and can be switched off and on.",
+      "acceptance": [
+        "A global rule applies in every workspace",
+        "A workspace rule applies only in its workspace",
+        "Changing one workspace\u0027s rules does not change another\u0027s results",
+        "User can add, edit, delete own global and workspace rules",
+        "A shipped default cannot be edited or deleted but can be switched off and on",
+        "A switched-off rule is not used by the next check"
+      ],
+      "rationale": "Users need shared best practice plus stack-specific rules without one workspace affecting another.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A workspace rule with the same id as a global rule: the workspace rule wins and the rules screen shows this",
+        "Two rules at the same level with the same id are refused with a message",
+        "A workspace with no rules of its own is checked against global rules only",
+        "Rules survive an app restart",
+        "Removing a workspace removes its rules"
+      ],
+      "pitfalls": [
+        "Editing or deleting must never alter the shipped defaults",
+        "Deleting a rule must not change an already shown result"
+      ],
+      "rules": [
+        "USR-003",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R4",
+      "text": "Every rule (user-written or Hakiri-generated) has an id, plain words, a severity and a check (how it is judged), as DevTeam rules do. A rule missing any part is rejected with a message naming what is missing.",
+      "acceptance": [
+        "Saving a rule without id, wording, severity or check is refused with a message naming the missing part",
+        "A malformed Hakiri-generated rule is rejected and nothing half-saved remains"
+      ],
+      "rationale": "A consistent structure makes rules reviewable and keeps prompts predictable.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A rule file that cannot be read is reported and other rules still run",
+        "A very long rule text is refused or cut with a message"
+      ],
+      "pitfalls": [
+        "Validation must happen in the core, not only in the window"
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "rule",
+          "attribute": "required parts",
+          "op": "must",
+          "value": "id, plain words, severity, check",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "When a workspace that holds code has no workspace rules, the first open of its quality tab asks Hakiri once to write a starting set from the stack (files and manifests); it is saved, shown in plain words and never regenerated.",
+      "acceptance": [
+        "First open in a code workspace with no rules creates and saves a rule set",
+        "Reopening or restarting does not generate again; user edits are kept",
+        "Generated rules pass R4 and are shown in plain words",
+        "If Hakiri fails, nothing is saved, the user is told, the check still runs on global rules, and generation is tried next time"
+      ],
+      "rationale": "Saves the user writing stack rules by hand while keeping them reviewable and editable.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A user who deleted all generated rules by hand while owning other rules is not regenerated",
+        "A stack that cannot be told gets no generated rules and a message",
+        "Only bounded, secret-screened manifest content is sent"
+      ],
+      "pitfalls": [
+        "Generation must never overwrite user-written or edited rules"
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R6",
+      "text": "Results show as recharts charts: one stacked severity bar (High, Medium, Low, with count labels) and a per-file bar chart with count labels, animated about 600 ms and unanimated under reduced motion. Clicking a segment, bar or finding shows detail (rule, file, plain explanation, suggested fix).",
+      "acceptance": [
+        "After a check one stacked bar shows High/Medium/Low counts as numbers",
+        "A per-file bar chart shows a count on each bar",
+        "Bars animate in at most 600 ms",
+        "With reduced motion there is no animation",
+        "Clicking a segment or file bar shows plain-words details",
+        "Zero findings shows a clear \u0027no problems found\u0027 state, not empty charts",
+        "Running or failed checks show a running or error state, not charts"
+      ],
+      "rationale": "The user wants quality at a glance with minimal text.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A severity with zero findings shows no misleading segment",
+        "A very long file path is shortened with the full path available on focus or hover",
+        "Charts follow the current light/dark theme and are keyboard reachable"
+      ],
+      "pitfalls": [
+        "Animation must not hide final counts",
+        "A partial or failed check must not draw charts that look like a clean result"
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-006",
+        "USR-002",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "chart animation",
+          "attribute": "duration",
+          "op": "at-most",
+          "value": "600",
+          "unit": "milliseconds",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "The app (not Hakiri) computes the verdict from the merged findings: Clean (none), Needs attention (medium or low, no high), Blocking (any high), plus High/Medium/Low counts. No number or percentage score.",
+      "acceptance": [
+        "Any high finding gives Blocking",
+        "Only medium/low gives Needs attention",
+        "No findings gives Clean",
+        "The same findings always give the same verdict",
+        "Verdict is shown with its workspace and is not compared across workspaces"
+      ],
+      "rationale": "Model percentages vary between runs; fixed rules give a stable verdict.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A partly checked or stopped run is labelled as covering only part and never shows a plain Clean",
+        "A failed check shows no verdict",
+        "Cutting the list to about 20 does not change verdict or counts"
+      ],
+      "pitfalls": [
+        "Clean means no rule break found by Hakiri, not perfect code, and is worded so"
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R8",
+      "text": "The report shows the verdict banner first and large, then the stacked bar, then findings worst-first (then by file), each as one line: severity dot and label, rule, file:line, reason. About 20 are listed; the rest shown as \u0027and N more\u0027.",
+      "acceptance": [
+        "Verdict is the first and most prominent element",
+        "Findings are ordered worst severity first then file",
+        "Each line shows severity label, rule, file:line and reason of at most 12 words",
+        "More than 20 findings shows the first 20 and \u0027and N more\u0027",
+        "Fewer than 20 shows all with no \u0027and N more\u0027"
+      ],
+      "rationale": "Few sharp findings read better than a long list; colour alone is not accessible.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Findings are de-duplicated by rule\u002Bfile\u002Bline only; two rules on the same line both stay",
+        "Severity is shown as text or count, never colour alone"
+      ],
+      "pitfalls": [
+        "Truncating the list must not change counts"
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "findings listed",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "20",
+          "unit": "findings",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "The report opens in one closable quality tab per workspace; re-running refreshes it. It closes like other tabs (close, close others, close all) and closing it does not affect the workspace. If existing tabs cannot host it, a new tab type is added.",
+      "acceptance": [
+        "Running the check opens that workspace\u0027s quality tab",
+        "Closing follows existing close behaviour",
+        "Re-running updates the same tab",
+        "Closing the tab does not close or change the workspace"
+      ],
+      "rationale": "Users already know closable tabs; one tab per workspace avoids clutter.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Closing the tab while a check runs stops showing results but leaves the task visible in the strip until it ends or is stopped",
+        "Two workspaces\u0027 tabs never mix results"
+      ],
+      "pitfalls": [
+        "This adds a tab kind to existing workspace-only tab code; characterization tests must freeze today\u0027s tab behaviour first (USR-004 relaxed for this feature by an earlier decision)"
+      ],
+      "rules": [
+        "USR-001",
+        "USR-006"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R10",
+      "text": "The check starts only when the user presses Run check in the quality tab, using the chosen mode. It never starts on opening, saving or committing; the only automatic Hakiri action is the one-time rule generation (R5).",
+      "acceptance": [
+        "Run check starts the chosen mode for its workspace",
+        "Opening the tab, saving a file or committing starts nothing",
+        "While a check runs for a workspace a second press does not start another run",
+        "A stopped or failed run does not replace the previous completed result with something that looks clean"
+      ],
+      "rationale": "Checks cost time and AI use, so only on request.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Double click starts one run",
+        "Non-git workspace shows why nothing ran"
+      ],
+      "pitfalls": [],
+      "rules": [
+        "PERF-001"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R11",
+      "text": "A third mode \u0027Whole project (baseline)\u0027 lists tracked files with git, skips binaries, lockfiles and generated or vendored folders, sends whole files in batches, and labels the result \u0027baseline: whole files\u0027.",
+      "acceptance": [
+        "The mode is selectable and started only by Run check",
+        "Binary files, lockfiles and generated/vendored folders are not sent",
+        "Findings of all batches merge into one verdict, bar, file chart and list",
+        "The result is labelled as a baseline of whole files",
+        "Unchecked files make it say \u0027partly checked\u0027"
+      ],
+      "rationale": "Gives a starting picture; a whole-project diff would exceed the cap.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A very large project runs many batches; stop or a failed batch gives partly checked, never plain Clean",
+        "Line numbers refer to the file as it is now",
+        "Results are not mixed with an earlier changed-code result in the same view"
+      ],
+      "pitfalls": [
+        "Opening the workspace or tab must never start a whole-project run (it is costly)"
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R12",
+      "text": "In all three modes work is split by one shared splitter into batches under the existing cap; each batch is secret-screened and judged on its own; findings are merged and de-duplicated (same rule, file, line); verdict and charts are computed once. A file too big is cut and marked partly checked; a failed batch is reported and the rest still count. Progress and Stop go through the task registry.",
+      "acceptance": [
+        "No batch prompt (including the rule list) exceeds 190,000 characters",
+        "The same finding in two batches counts once",
+        "More than one batch shows \u0027batch N of M\u0027 and Stop",
+        "A failed batch names the part that failed and marks the result partly checked",
+        "A too-big file is reported as partly checked in place of the old \u0027diff was capped\u0027 line",
+        "The secret screen runs on every batch before sending",
+        "Stop sends no further batches and keeps findings so far, marked partly checked"
+      ],
+      "rationale": "The 190,000 cap sits under a 200,000 composer cap, so batching, not raising the cap, handles size.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "One batch shows no progress line or \u0027batch 1 of 1\u0027",
+        "Rule list too long for each batch is still applied in every batch",
+        "All batches failing shows failed with no verdict",
+        "Two different rules on one line are not collapsed"
+      ],
+      "pitfalls": [
+        "A problem spanning files in different batches can be missed; the result does not claim otherwise"
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "prompt size",
+          "attribute": "length",
+          "op": "at-most",
+          "value": "190000",
+          "unit": "characters",
+          "scope": "per batch"
+        }
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "When the commit-message diff is truncated, changed files are split with the shared splitter, Hakiri summarises each batch, and one final call writes the message from the summaries only. A diff that fits keeps the current single call.",
+      "acceptance": [
+        "An over-cap commit gets a message reflecting all batches",
+        "No batch prompt and no final prompt exceeds the cap",
+        "A fitting diff uses a single call as before",
+        "The secret screen runs on every batch",
+        "While summarising, the user sees the message is being written and can stop",
+        "Stopping leaves the commit box untouched"
+      ],
+      "rationale": "Today large commits get a message from only part of the change.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "One summary fails: the user is told the message may miss part of the change and it is written from the others",
+        "All summaries fail: no message and the user is told",
+        "A single file over the cap is cut and the user is told it was partly seen",
+        "Double press starts one run"
+      ],
+      "pitfalls": [
+        "Must not overwrite a message the user typed or accepted",
+        "A partial message must not look like it covers the whole change"
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "prompt size",
+          "attribute": "length",
+          "op": "at-most",
+          "value": "190000",
+          "unit": "characters",
+          "scope": "per commit message batch"
+        }
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "A frontend task registry and one status strip (role=status) cover the quality check, batched commit messages, the existing Hakiri commit-message call and git operations. A task has id, key, label, workspace (or app), state (running/done/failed/cancelled), optional step, text and cancel. Strip shows several tasks, a progress bar when total is known, and Stop where possible. Only tasks over about 1 s show; same-key tasks are refused; finished or failed tasks stay briefly. The git busy flag and busy props of BranchMenu and ChangesView derive from the registry. Backend reports progress events and Stop cancels batches not yet started.",
+      "acceptance": [
+        "A quality check and a commit message run together and show as separate tasks",
+        "A running task shows label and, for batches, \u0027batch N of M\u0027",
+        "Stop stops further batches from being sent",
+        "A failed task stays briefly with a plain-words reason then disappears",
+        "A second task with the same key is refused or joins and does not run twice",
+        "Each task shows its workspace; switching workspace loses or mixes nothing",
+        "The strip is announced as status and shows no animation under reduced motion",
+        "A git commit, push or pull appears as a task with a plain label",
+        "BranchMenu and ChangesView show busy from the registry with no separate flag",
+        "A git operation can run beside a check or commit-message task"
+      ],
+      "rationale": "One flag allows one action at a time and hides progress; a frontend-only Stop would only hide the task.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A fast git action under 1 s is still busy (blocks a second action) though not shown",
+        "A task whose backend call ends without a final state shows as failed, not running",
+        "Many tasks stay readable with a count",
+        "Two git operations on the same workspace are not allowed together as today",
+        "App closed mid-task: nothing keeps running, and nothing is restored on restart"
+      ],
+      "pitfalls": [
+        "Terminal start/stop, file watching and the workspace switch loader must not appear in the strip",
+        "Moving git onto the registry must not loosen which git actions are blocked",
+        "Cancel must not leave a half-written result"
+      ],
+      "rules": [
+        "TAU-012",
+        "PERF-001",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "task display threshold",
+          "attribute": "duration",
+          "op": "at-least",
+          "value": "1",
+          "unit": "seconds",
+          "scope": "before a task appears"
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "answered",
+      "note": "Single app user on their own machine."
+    },
+    {
+      "topic": "data",
+      "status": "assumed",
+      "note": "Rules saved in app config (global) and per workspace; the build decides exact place. Results and tasks are not saved."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "Local single-user desktop app."
+    },
+    {
+      "topic": "validation",
+      "status": "answered",
+      "note": "R2 and R4."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "R6, R7, R14."
+    },
+    {
+      "topic": "duplicates",
+      "status": "answered",
+      "note": "R10, R12, R14, R3."
+    },
+    {
+      "topic": "volume",
+      "status": "answered",
+      "note": "R12; about 20 findings listed; many batches for large projects."
+    },
+    {
+      "topic": "deletion",
+      "status": "assumed",
+      "note": "Users delete own rules for good; defaults can only be switched off; removing a workspace removes its rules."
+    },
+    {
+      "topic": "privacy",
+      "status": "answered",
+      "note": "Secret screen on every batch."
+    },
+    {
+      "topic": "quality",
+      "status": "answered",
+      "note": "Non-functional section."
+    }
+  ],
+  "assumptions": [
+    "Rules are stored in the app config (global) and with the workspace (workspace rules); whether Hakiri can write rules must be checked in the build.",
+    "Deleted user rules are gone for good; generated rules are not regenerated even if deleted.",
+    "Saved results are not kept across restarts; the tab shows the latest run in the session.",
+    "Same-id rules across layers: the workspace rule wins and this is visible to the user.",
+    "The builder decided USR-004 is relaxed for this feature and the plan is built at this size; where requirements compete, the most rational compromise is chosen."
+  ],
+  "roles": [
+    "App user: runs quality checks, manages global and workspace rules, writes commit messages, runs git operations, watches and stops running tasks"
+  ],
+  "outOfScope": [
+    "Changes to the DevTeam pack\u0027s own rules and checks",
+    "Non-git workspaces (skipped with a message)",
+    "Numeric or percentage score",
+    "Trend over time and saved baselines / dismissed findings",
+    "Tool-based analyzers or linters as rule judges",
+    "Automatic runs on save, commit, open or schedule",
+    "Comparing results between workspaces",
+    "Raising the 190,000 limit or the composer\u0027s 200,000 cap",
+    "Terminal start/stop, file watching and the workspace switch loader in the task strip",
+    "Fixing the version test a5_the_application_version_is_not_bumped"
+  ],
+  "nonFunctional": [
+    {
+      "area": "privacy",
+      "statement": "Every batch is screened for likely secrets before anything goes to Hakiri, in quality checks, rule generation and commit messages.",
+      "acceptance": "A test file containing a fake key in any batch is blocked or redacted before sending, in each of the three flows."
+    },
+    {
+      "area": "performance",
+      "statement": "Batching bounds memory: only the current batch is held in a prompt, and the tracked-file list is read once per run; no polling where events exist.",
+      "acceptance": "A run over a project of 5,000 tracked files keeps a bounded batch size and the window stays responsive while it runs."
+    },
+    {
+      "area": "accessibility",
+      "statement": "Severity, verdict and task state always carry text or a count; charts and the status strip respect reduced motion; everything is keyboard operable with visible focus; the strip is role=status.",
+      "acceptance": "Keyboard-only run, stop and click-through of findings works; reduced-motion shows no animation; a screen reader announces a running task."
+    },
+    {
+      "area": "reliability",
+      "statement": "A failed, stopped or partial run never shows as a completed Clean result and never destroys the previous completed result or rule data.",
+      "acceptance": "Force a batch failure and a Stop: the tab says partly checked or failed; saved rules are intact after restart."
+    },
+    {
+      "area": "security",
+      "statement": "Rule validation and Hakiri JSON validation happen in the core; rule storage uses the app\u0027s existing safe save path.",
+      "acceptance": "Malformed rules and non-JSON Hakiri answers are rejected by core tests."
+    }
+  ],
+  "risks": [
+    "Hakiri\u0027s dialogue returns only text and has only been used for commit messages; strict-JSON findings and rule writing are unproven and may need retries or stricter prompts.",
+    "Many batches mean many Hakiri calls: a whole-project run is slow and costs more.",
+    "Each batch is judged alone, so cross-file problems can be missed.",
+    "Model findings vary between runs, so the verdict can too; only findings-to-verdict is fixed.",
+    "The change touches App.tsx tabs and git busy state, so existing behaviour needs characterization tests first.",
+    "recharts is a new dependency.",
+    "Whether the diff builder can take a path subset and a \u0027since commit\u0027 base is unconfirmed and may need new code."
+  ],
+  "tensions": [
+    {
+      "requirements": [
+        "R12",
+        "R7"
+      ],
+      "scenario": "A 400-file baseline splits into 20 batches. If the user stops after batch 8, the verdict covers only part of the project, so it must be labelled partly checked instead of Clean, which makes a quick Stop less useful."
+    },
+    {
+      "requirements": [
+        "R8",
+        "R7"
+      ],
+      "scenario": "A run finds 45 findings but only the worst 20 are listed; the counts and verdict cover all 45, so the list and the bar totals differ, shown as \u0027and 25 more\u0027."
+    }
+  ],
+  "glossary": [
+    "Batch: a group of files or changes sent to Hakiri in one request, under the size cap.",
+    "Baseline: whole-project check of whole files, not only changes.",
+    "Verdict: Clean, Needs attention or Blocking, computed by the app from merged findings. Clean means no broken rule was found, not perfect code.",
+    "Task registry: the frontend list of running actions shown in the status strip."
+  ]
+}

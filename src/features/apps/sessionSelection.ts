@@ -9,6 +9,7 @@ import type { AppDef } from "../../state/model";
 import { consoleId } from "../../state/console";
 import { browserTabId } from "../browser/browserTab";
 import { gitTabId } from "../git/gitTab";
+import { qualityTabId } from "../quality/qualityTab";
 
 /** The view on screen: Home, a workspace view, or the global editor view. */
 export type SessionView = "home" | "app" | "editor";
@@ -169,7 +170,7 @@ export interface SessionRestoreEditorInput {
 /**
  * True when restoring the saved selection must await the editor's open-file list: a saved editor
  * view, or a saved workspace view whose selected tab id is not an absent id and not a terminal,
- * Console, Browser or Git tab known without it (R2, R3).
+ * Console, Browser, Git or Quality tab known without it (R2, R3).
  */
 export function sessionRestoreNeedsEditor({
   savedView,
@@ -195,6 +196,7 @@ export interface WorkspaceTabInput {
   consoleOpen?: boolean;
   browserOpen?: boolean;
   gitOpen?: boolean;
+  qualityOpen?: boolean;
 }
 
 /**
@@ -210,6 +212,7 @@ export function resolveWorkspaceTab(savedTabId: string | null, input: WorkspaceT
   if (input.consoleOpen !== false) valid.add(consoleId(input.workspaceId));
   if (input.browserOpen !== false) valid.add(browserTabId(input.workspaceId));
   if (input.gitOpen !== false) valid.add(gitTabId(input.workspaceId));
+  if (input.qualityOpen !== false) valid.add(qualityTabId(input.workspaceId));
   for (const id of input.editorTabIds ?? []) valid.add(id);
   if (savedTabId && valid.has(savedTabId)) return savedTabId;
   return visibleTerminals[0] ?? null;
@@ -217,7 +220,7 @@ export function resolveWorkspaceTab(savedTabId: string | null, input: WorkspaceT
 
 /**
  * True when a saved tab id names a tab that can be validated without the editor's open-file list:
- * a terminal of the workspace, or its Console, Browser or Git tab.
+ * a terminal of the workspace, or its Console, Browser, Git or Quality tab.
  */
 export function isKnownWorkspaceTabId(
   tabId: string,
@@ -228,6 +231,7 @@ export function isKnownWorkspaceTabId(
     tabId === consoleId(workspaceId) ||
     tabId === browserTabId(workspaceId) ||
     tabId === gitTabId(workspaceId) ||
+    tabId === qualityTabId(workspaceId) ||
     terminalIds.includes(tabId)
   );
 }

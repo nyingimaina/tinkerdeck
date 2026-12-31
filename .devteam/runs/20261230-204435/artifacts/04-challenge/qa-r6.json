@@ -1,0 +1,49 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 407,
+      "evidence": "First run of `cargo test --test quality` with default threads: 26 passed, 3 failed with 'git took longer than 15 seconds and was stopped.' (r1_since_commit_lists_files_changed_after_it_and_names_a_bad_commit, r1_since_mode_sends_only_the_changed_lines_to_hakiri, r1_a_committed_binary_that_changed_is_skipped_not_sent). Rerun with --test-threads=2: 29 passed.",
+      "description": "Three R1 tests can fail on a loaded or low-spec machine because git passes the 15 second limit. The cause was not established; the rerun suggests load."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "QualityTab, QualityControls, RulesEditor and src/api/quality.ts now exist and the tab is wired into App, the tab strip and the new-tab chooser. QualityTab.test.tsx covers the on-screen lines of R1, R3, R4 and R5, quality.test.ts checks every command and argument name, and App.quality.test.tsx opens the tab. These and the TabStrip and NewTabChooser tests were run: 55 of 55 passed."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "r1_since_mode_sends_only_the_changed_lines_to_hakiri (src-tauri/tests/quality.rs, around line 465) still asserts only out.starts_with(\"done|1|\"). The stub returns the same answer whatever prompt it gets, and no test under src-tauri/tests calls collect_diff_since (used at features/quality/mod.rs:170). Sending whole files or diffing from the wrong base would still pass."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "findings.rs:107 still checks only the word count. A search of src-tauri/src/features finds no 'consider' or 'might', so 'You might consider renaming this.' is accepted and shown unchanged. No test uses either word."
+    },
+    {
+      "id": "QA-4",
+      "status": "open",
+      "evidence": "No test in src-tauri/tests/quality.rs feeds a finding with a missing file or a missing or zero line, or a valid finding with an unknown rule id asserting rule_name is None. The window test 'R2: shows each finding, and no rule name when the rule is unknown' mocks the api with ruleName: null, so it would still pass if findings.rs:87 stopped dropping findings or findings.rs:113 invented a name."
+    },
+    {
+      "id": "QA-5",
+      "status": "open",
+      "evidence": "The new window test 'R3: edits under the original id and deletes only after a second press' proves only that the window calls a mocked saveRule and deleteRule. In the core, the only save_rule with original_id = Some in quality.rs is the refused edit of a shipped default, and delete_rule succeeds only at workspace scope. A broken replace path in store.rs put() (lines 339-342), or a broken delete_global, would pass every test."
+    },
+    {
+      "id": "QA-6",
+      "status": "open",
+      "evidence": "The window test 'R5: when Hakiri fails the user is told and the check still runs' covers the message, using a mocked status 'failed'. No test calls starter::generate with a failing Hakiri, so 'nothing is saved' and 'generation is tried next time' (needed() still true) are unproven. Marking starter_done on a failure in starter.rs:204-212 would pass."
+    },
+    {
+      "id": "QA-7",
+      "status": "open",
+      "evidence": "r4_unreadable_rule_is_reported_and_other_rules_still_run still writes '{ not json' and checks only problem() and effective(). It attempts no save and does not check that the file is unchanged, so removing the guard at store.rs:290-292 would pass."
+    }
+  ]
+}

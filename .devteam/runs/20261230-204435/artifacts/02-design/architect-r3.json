@@ -1,0 +1,92 @@
+{
+  "summary": "Add a new Rust feature folder src-tauri/src/features/quality (rules model and validation, a rule store, change-range collection, findings validation, a one-off starter-rule generator) that reuses the hakiri module's spawn, secret screen and diff builder. Rules are NOT put in the old WorkspaceDef or app config: new code in features/quality meets R3 alone, so model.rs and config.rs stay untouched (no config format change, no migration risk, no config-loading characterization tests needed). A new RuleStore saves a separate file quality-rules.json in state.config_dir (the folder that holds tinkerdeck.json; hakiri's HakiriLocationStore already keeps its own file there), holding user global rules, switched-off default ids, and workspace rules keyed by workspace id. It writes atomically (temp file then rename) and never overwrites an unparseable file; a bad file is reported and checks still run with the shipped defaults. Shipped defaults are a code constant, never stored. The only old files changed are small additive ones that cannot be avoided: lib.rs (Tauri commands must be registered in its handler list) and hakiri/mod.rs and hakiri/diff.rs (expose existing helpers, add a since-commit entry beside collect_diff). Before editing those, characterization tests in src-tauri/tests/quality.rs freeze today's collect_diff output, the 190,000 cap and truncated flag, and the secret screen result. Thin commands are mirrored by typed src/api/quality.ts; src/features/quality holds the rules editor and run controls. Batching, progress, charts, tab and task registry belong to later steps (R6-R14). Cost: one Hakiri call per run in this step plus one starter call per workspace; rule lists are small and bounded; the store file is tiny and read per command.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/lib.rs (register quality commands and module only; Tauri requires registration in this list)",
+      "src-tauri/src/features/mod.rs (declare quality module)",
+      "src-tauri/src/features/hakiri/mod.rs (expose existing spawn and secret-screen helpers, no behaviour change; characterization tests first)",
+      "src-tauri/src/features/hakiri/diff.rs (add a since-a-commit entry beside collect_diff; existing functions and the 190,000 cap untouched; characterization tests first)"
+    ],
+    "reuses": [
+      "hakiri sidecar/session spawn and prompt composer",
+      "hakiri secrets screen",
+      "hakiri diff builder (collect_diff takes selected paths, so per-batch subsets work)",
+      "git helpers for repo detection",
+      "state.config_dir (AppState) as the folder for the new rules file, as HakiriLocationStore does",
+      "DevTeam rule shape (id, plain text, severity, check)"
+    ],
+    "adds": [
+      "src-tauri/src/features/quality/{mod,rules,store,findings,range,starter,commands}.rs",
+      "src-tauri/src/features/quality/store.rs (RuleStore: quality-rules.json beside the config, keyed by workspace id)",
+      "src-tauri/tests/quality.rs",
+      "src/api/quality.ts (typed wrappers and mirrored types)",
+      "src/features/quality/{RulesEditor,QualityControls}.tsx with CSS module and tests",
+      "shipped default global rule list as a Rust constant"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/features/quality/**",
+    "src-tauri/src/features/mod.rs",
+    "src-tauri/src/features/hakiri/mod.rs",
+    "src-tauri/src/features/hakiri/diff.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/quality.rs",
+    "src/api/quality.ts",
+    "src/api/quality.test.ts",
+    "src/features/quality/**"
+  ],
+  "components": [
+    { "name": "RuleModel", "path": "src-tauri/src/features/quality/rules.rs", "requirements": ["R3", "R4", "A1"] },
+    { "name": "RuleStore", "path": "src-tauri/src/features/quality/store.rs", "requirements": ["R3", "R4", "A2"] },
+    { "name": "FindingsValidator", "path": "src-tauri/src/features/quality/findings.rs", "requirements": ["R2", "A3"] },
+    { "name": "ChangeRange", "path": "src-tauri/src/features/quality/range.rs", "requirements": ["R1", "A4"] },
+    { "name": "SinceCommitDiff", "path": "src-tauri/src/features/hakiri/diff.rs", "requirements": ["R1"] },
+    { "name": "StarterRules", "path": "src-tauri/src/features/quality/starter.rs", "requirements": ["R5", "R4"] },
+    { "name": "QualityCommands", "path": "src-tauri/src/features/quality/commands.rs", "requirements": ["R1", "R2", "R3", "R4", "R5"] },
+    { "name": "QualityModule", "path": "src-tauri/src/features/quality/mod.rs", "requirements": ["R1", "R2", "R3", "R5"] },
+    { "name": "HakiriExposure", "path": "src-tauri/src/features/hakiri/mod.rs", "requirements": ["R2", "R5"] },
+    { "name": "CommandRegistration", "path": "src-tauri/src/lib.rs", "requirements": ["R1", "R2", "R3", "R4", "R5"] },
+    { "name": "QualityApi", "path": "src/api/quality.ts", "requirements": ["R1", "R2", "R3", "R4", "R5"] },
+    { "name": "RulesEditor", "path": "src/features/quality/RulesEditor.tsx", "requirements": ["R3", "R4", "R5"] },
+    { "name": "QualityControls", "path": "src/features/quality/QualityControls.tsx", "requirements": ["R1", "R5"] },
+    { "name": "QualityTests", "path": "src-tauri/tests/quality.rs", "requirements": ["R1", "R2", "R3", "R4", "R5", "A1", "A2", "A3", "A4"] }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Rule validation with named missing parts",
+      "why": "A rule without an id, wording, severity or check is refused with a message saying which part is missing; duplicate ids at one level are also refused.",
+      "parent": "R4",
+      "kind": "behaviour",
+      "touches": ["data", "api", "tests"],
+      "acceptance": ["Saving a rule with no check returns a message naming the missing check", "Two rules with the same id at the same level are refused with a message", "Hakiri-generated rules go through the same validator; malformed ones are dropped and nothing half-saved remains"]
+    },
+    {
+      "id": "A2",
+      "title": "Separate rules file, old config untouched",
+      "why": "Rules are saved in their own file beside the config so old config files and old code are not changed and one workspace's rules never touch another's.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": ["data", "tests"],
+      "acceptance": ["The existing tinkerdeck.json loads and saves as before (model.rs and config.rs unchanged)", "Editing workspace A's rules leaves workspace B's effective rule list unchanged", "Shipped defaults are never stored; only disabled ids are, and edit or delete of a default is refused", "A corrupt rules file is reported, never overwritten, and checks still run with the shipped defaults", "Characterization tests freeze collect_diff, the cap and the secret screen before the hakiri files change"]
+    },
+    {
+      "id": "A3",
+      "title": "Strict findings validator",
+      "why": "Hakiri's text answer is accepted only if it is valid JSON findings; anything else counts as a failed answer, never as a clean result.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["api", "tests"],
+      "acceptance": ["Prose or partly valid JSON is rejected with an error", "Findings with no file or line are dropped and unknown severities are rejected", "A finding naming an unknown rule id is kept without a rule name rather than an invented one"]
+    },
+    {
+      "id": "A4",
+      "title": "Change range with clear empty and error results",
+      "why": "The check resolves uncommitted or since-commit to a list of changed files and tells the user when nothing changed, the commit does not exist, or the folder is not a git repo.",
+      "parent": "R1",
+      "kind": "behaviour",
+      "touches": ["api", "tests"],
+      "acceptance": ["No changes in the range returns 'nothing to check' and calls Hakiri zero times", "A missing commit returns an error and checks nothing", "A non-git workspace returns a skip message", "A workspace holds code when a known manifest or source extension is found among its tracked files"]
+    }
+  ]
+}

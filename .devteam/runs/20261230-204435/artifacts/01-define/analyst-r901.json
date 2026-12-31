@@ -1,0 +1,159 @@
+{
+  "summary": "This is revision 1 of 3 of a larger feature (R1 to R5). Three connected pieces for Lite Commander (Tinkerdeck). (A) A manual code quality check per git workspace with three modes (uncommitted changes, since a chosen commit, whole-project baseline). Hakiri judges batches against two-layer rules (global and per-workspace) and returns strict JSON findings; the app merges, de-duplicates and computes the verdict (Clean / Needs attention / Blocking) and severity counts, shown with recharts in one closable quality tab per workspace. (B) Large commit messages are written from the whole change by summarising batches and making one final call. (C) A frontend task registry and one status strip show several long-running tasks with step text, progress and a real Stop, and replace the git busy flag. All three share one batch splitter (each batch under the existing 190,000 character cap) and one progress system.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "In the quality tab of a workspace that holds code and is a git repository, the user can run a check in \u0027uncommitted changes\u0027 mode or \u0027changed since a commit I pick\u0027 mode; Hakiri sees only the changed lines (the git diff).",
+      "acceptance": [
+        "With uncommitted changes in one file, uncommitted mode checks only that file",
+        "Picking a commit makes the check cover everything changed since that commit",
+        "A range with no changes checks nothing and the tab says so",
+        "A non-git workspace shows a message saying why no check runs",
+        "A commit that does not exist is reported and nothing is checked"
+      ],
+      "rationale": "Findings must land on code the user just changed, not on old code.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A workspace with no code shows no check and says why",
+        "Untracked new files in uncommitted mode are treated consistently with what the existing diff builder shows and the tab says which kinds are included",
+        "A binary file in the diff is skipped, not sent"
+      ],
+      "pitfalls": [
+        "A check that fails part way must not show as a completed clean result"
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R2",
+      "text": "Hakiri judges each batch against the active rules and must answer with strict JSON findings only (rule id, file, line, severity high/medium/low, reason of at most 12 words, active voice). The app rejects any other answer.",
+      "acceptance": [
+        "A valid answer produces findings with rule, file, line, severity, reason",
+        "An answer that is not valid JSON findings marks that batch failed",
+        "A finding without a file or a line is dropped",
+        "A reason over 12 words or with \u0027consider\u0027/\u0027might\u0027 is shortened or rejected, never shown longer",
+        "A finding naming an unknown rule id is shown without a rule name, not an invented one"
+      ],
+      "rationale": "Free text cannot be merged, counted or charted; the dialogue today returns only a text string.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "No findings from a batch yields an empty list, not a failure",
+        "Every batch failing shows the check as failed with no verdict"
+      ],
+      "pitfalls": [
+        "Hakiri must never decide the verdict"
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "finding reason",
+          "attribute": "length",
+          "op": "at-most",
+          "value": "12",
+          "unit": "words",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Rules have two layers: global rules (apply to every workspace) and workspace rules (only the owning workspace). Users add, edit, delete their own rules at both levels. Shipped default global rules are read-only and can be switched off and on.",
+      "acceptance": [
+        "A global rule applies in every workspace",
+        "A workspace rule applies only in its workspace",
+        "Changing one workspace\u0027s rules does not change another\u0027s results",
+        "User can add, edit, delete own global and workspace rules",
+        "A shipped default cannot be edited or deleted but can be switched off and on",
+        "A switched-off rule is not used by the next check"
+      ],
+      "rationale": "Users need shared best practice plus stack-specific rules without one workspace affecting another.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A workspace rule with the same id as a global rule: the workspace rule wins and the rules screen shows this",
+        "Two rules at the same level with the same id are refused with a message",
+        "A workspace with no rules of its own is checked against global rules only",
+        "Rules survive an app restart",
+        "Removing a workspace removes its rules"
+      ],
+      "pitfalls": [
+        "Editing or deleting must never alter the shipped defaults",
+        "Deleting a rule must not change an already shown result"
+      ],
+      "rules": [
+        "USR-003",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R4",
+      "text": "Every rule (user-written or Hakiri-generated) has an id, plain words, a severity and a check (how it is judged), as DevTeam rules do. A rule missing any part is rejected with a message naming what is missing.",
+      "acceptance": [
+        "Saving a rule without id, wording, severity or check is refused with a message naming the missing part",
+        "A malformed Hakiri-generated rule is rejected and nothing half-saved remains"
+      ],
+      "rationale": "A consistent structure makes rules reviewable and keeps prompts predictable.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A rule file that cannot be read is reported and other rules still run",
+        "A very long rule text is refused or cut with a message"
+      ],
+      "pitfalls": [
+        "Validation must happen in the core, not only in the window"
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "rule",
+          "attribute": "required parts",
+          "op": "must",
+          "value": "id, plain words, severity, check",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "When a workspace that holds code has no workspace rules, the first open of its quality tab asks Hakiri once to write a starting set from the stack (files and manifests); it is saved, shown in plain words and never regenerated.",
+      "acceptance": [
+        "First open in a code workspace with no rules creates and saves a rule set",
+        "Reopening or restarting does not generate again; user edits are kept",
+        "Generated rules pass R4 and are shown in plain words",
+        "If Hakiri fails, nothing is saved, the user is told, the check still runs on global rules, and generation is tried next time"
+      ],
+      "rationale": "Saves the user writing stack rules by hand while keeping them reviewable and editable.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A user who deleted all generated rules by hand while owning other rules is not regenerated",
+        "A stack that cannot be told gets no generated rules and a message",
+        "Only bounded, secret-screened manifest content is sent"
+      ],
+      "pitfalls": [
+        "Generation must never overwrite user-written or edited rules"
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

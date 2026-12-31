@@ -1,0 +1,69 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src/features/quality/QualityControls.tsx",
+      "line": 1,
+      "evidence": "The file does not exist. Neither do src/features/quality/RulesEditor.tsx or src/api/quality.ts (all three are in the design), and a search of src/ for 'quality' finds nothing. No window test and no src/api command-name test exists. developer-r2.json says these 'belong to the next slice'. Affected: R1 (run a check in the quality tab; the tab says why nothing ran, that nothing changed, and which kinds of change are included), R3 (rules screen to add, edit, delete and switch rules, showing that a workspace rule wins), R4 (a refusal message the user sees), R5 (first open of the quality tab asks once and shows the rules in plain words).",
+      "description": "The window is not built, so the user cannot reach any of R1, R3 or R5, and their on-screen acceptance lines have no test. Build the tab, the rules screen and the typed api wrappers, with window tests and an api test of command and argument names."
+    },
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 467,
+      "evidence": "r1_since_mode_sends_only_the_changed_lines_to_hakiri never looks at what was sent. The stub's 'ask' (line 103) returns a fixed answer whatever the prompt is, and the only assertion is out.starts_with(\"done|1|\"). No other test calls collect_diff_since or inspects the prompt.",
+      "description": "'Hakiri sees only the changed lines' and 'everything changed since that commit' could break (whole files sent, wrong base, a commit's changes missing) and every test would still pass. Assert on the captured prompt or on collect_diff_since output: changes from both later commits are present, and an unchanged file or unchanged far-off line is absent."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/quality/findings.rs",
+      "line": 107,
+      "evidence": "Only the word count is checked. Nothing in findings.rs looks for 'consider' or 'might', so a reason such as 'You might consider renaming this.' is accepted and returned unchanged. No test uses either word.",
+      "description": "Acceptance line 'A reason over 12 words or with consider/might is shortened or rejected, never shown longer' is only half implemented. Reject (or shorten) such reasons and test both words."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 306,
+      "evidence": "No test feeds a finding with a missing or zero line, or a missing file (the drop at findings.rs:87). No test feeds an otherwise valid finding with an unknown rule id and asserts rule_name is None; the unknown id 'x' appears only in answers that are rejected for severity or reason length.",
+      "description": "Acceptance lines 'A finding without a file or a line is dropped' and 'A finding naming an unknown rule id is shown without a rule name' have no test. Breaking either would go unnoticed."
+    },
+    {
+      "cites": "R3",
+      "severity": "blocking",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 225,
+      "evidence": "The only save_rule call with original_id = Some is the refused edit of a shipped default (line 230). No test edits a user's own global or workspace rule, and no test deletes a user's own global rule; delete_rule succeeds only at workspace level.",
+      "description": "Acceptance 'User can add, edit, delete own global and workspace rules' is unproven for edit (both levels) and global delete. A broken replace path in store.rs put() would pass."
+    },
+    {
+      "cites": "R5",
+      "severity": "blocking",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 498,
+      "evidence": "No test calls starter::generate with a Hakiri that fails (missing executable or invalid answer). parse_starter errors are tested alone (line 489), but nothing asserts status 'failed', a message, no saved rules, and needed() still true afterwards.",
+      "description": "Acceptance 'If Hakiri fails, nothing is saved, the user is told, the check still runs on global rules, and generation is tried next time' has no test. Marking starter_done on failure would pass."
+    },
+    {
+      "cites": "A2",
+      "severity": "blocking",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 205,
+      "evidence": "r4_unreadable_rule_is_reported_and_other_rules_still_run writes '{ not json', then checks only problem() and effective(). It never attempts a save, and never checks that the file is unchanged.",
+      "description": "Acceptance 'A corrupt rules file is reported, never overwritten' has no test for 'never overwritten'. Removing the unreadable guard in RuleStore::commit would destroy the user's rules and pass."
+    },
+    {
+      "cites": "A4",
+      "severity": "advisory",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 423,
+      "evidence": "The clean-tree case asserts resolve() == Nothing, not that run_check returns 'nothing' without calling Hakiri. The no-code case likewise asserts only the resolve variant, not the message the user gets.",
+      "description": "Run run_check on a clean tree with a spawner that would fail if used, and assert status 'nothing'. Assert the no-code message too."
+    }
+  ],
+  "verifications": []
+}

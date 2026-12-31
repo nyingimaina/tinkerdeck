@@ -20,486 +20,6 @@
       ]
     },
     {
-      "text": "view defaults to useState(\u0022home\u0022); editorSelection and editorModes are session-only; TabContextMenu wraps TabStrip at line 1641.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "6573bbc302715b62e680"
-        }
-      ],
-      "at": "2026-12-20T09:30:01.1523735+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "reload() calls browserApi.reload(workspaceId) and applies the returned state.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/useWorkspaceBrowser.ts",
-          "hash": "5ecf06cf01f87e5a7dab"
-        }
-      ],
-      "at": "2026-12-20T09:30:01.1695881+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "refresh() re-reads api.gitInfo(appId) and reports errors via message.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useGit.ts",
-          "hash": "867bc424c2a7dc71b6f4"
-        }
-      ],
-      "at": "2026-12-20T09:30:01.1873431+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "editorApi.open(path) and editorApi.load(id) re-read a file from disk; there is no dedicated reload command.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/api/editor.ts",
-          "hash": "f44ea885d128bef552bc"
-        }
-      ],
-      "at": "2026-12-20T09:30:01.2049566+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "local storage key td.editor.active remembers the active editor tab; docs carry content and dirty state.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useEditor.ts",
-          "hash": "4f9ebf52b138817b297c"
-        }
-      ],
-      "at": "2026-12-20T09:30:01.2238742+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "selectedAppId starts null and is set to config.apps[0].id on load; selectedByApp holds per-app terminal/console selection in memory only.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useLauncher.ts",
-          "hash": "ab5abc3578516415ccd2"
-        }
-      ],
-      "at": "2026-12-20T09:30:01.2419221+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "workspaceTabId is the canonical per-workspace selected tab id (terminal id, console-\u003CappId\u003E, editor id, browser:\u003CappId\u003E, git:\u003CappId\u003E); computed from gitTabSelected/browserTabActive/selectedWorkspaceTab.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "6573bbc302715b62e680"
-        }
-      ],
-      "at": "2026-12-20T09:47:25.4848341+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "applyOpenApp resets a workspace to its first visible terminal and clears git/editor; a zero-terminal workspace has no selected tab.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "6573bbc302715b62e680"
-        }
-      ],
-      "at": "2026-12-20T09:47:25.5137366+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "many restart tests unmount after openApp and expect Home on remount (App.layout.test.tsx 279-334, App.revision1.test.tsx 263/412/488); they need restore-aware updates.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "6573bbc302715b62e680"
-        }
-      ],
-      "at": "2026-12-20T09:47:25.536411+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "initial load effect sets selectedAppId to config.apps[0]; selectedByApp holds terminal/console ids per app; openConsoleTab creates an instance and App\u0027s auto-start effect starts it.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useLauncher.ts",
-          "hash": "ab5abc3578516415ccd2"
-        }
-      ],
-      "at": "2026-12-20T09:47:25.5859353+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "openConsoleTab/addConsole/selectConsole/selectTerminal all set selectedAppId internally, so workspace persistence belongs beside those selectors.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useLauncher.ts",
-          "hash": "ab5abc3578516415ccd2"
-        }
-      ],
-      "at": "2026-12-20T09:47:25.5978523+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "refreshAll only bumps refreshKey, calls resync() and listShells(); it never remounts or resets selection. Per-tab Refresh is a later step; tabMenu.ts has no refresh action yet.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "6573bbc302715b62e680"
-        }
-      ],
-      "at": "2026-12-20T09:47:25.6270208+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "the editor view lists only unowned editors; no unowned open tab means there is no file to show in that view.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/editor/EditorView.tsx",
-          "hash": "65fac6fdcd6bf3471e3f"
-        }
-      ],
-      "at": "2026-12-20T09:47:25.6576969+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "editor.ready flips true after api.list; td.editor.active persists the active editor tab globally.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useEditor.ts",
-          "hash": "4f9ebf52b138817b297c"
-        }
-      ],
-      "at": "2026-12-20T09:47:25.6916639+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "The design puts LauncherWorkspaceSelection at src/state/useLauncher.ts.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/state/useLauncher.ts",
-          "hash": "ab5abc3578516415ccd2"
-        }
-      ],
-      "at": "2026-12-20T09:48:52.3903637+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "The design puts AppSessionRestore at src/App.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "6573bbc302715b62e680"
-        }
-      ],
-      "at": "2026-12-20T09:48:52.4059711+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "existing characterization tests pin the launcher\u0027s current load (first workspace/first terminal) and window-close subscription; use as baseline before changing useLauncher.ts.",
-      "role": "analyst",
-      "stage": "Define",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useLauncher.characterization.test.tsx",
-          "hash": "7ae49929971bb5492584"
-        }
-      ],
-      "at": "2026-12-20T09:54:20.0530744+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "does not clear localStorage between tests; App.editor/themes/updatecheck/updates/version tests have no localStorage.clear, so new selection writes can leak within a file and those cases need cleanup in scope (App*.test.tsx).",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/test/setup.ts",
-          "hash": "f6fe27609caedb05e8b2"
-        }
-      ],
-      "at": "2026-12-20T11:27:02.9166701+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "browser selection lives in useBrowserSessions (session state) and browserClosedIds, git in useWorkspaceGitTab; restoring those saved tabs needs browserSessions.selectBrowserTab/gitTabs.open, not only selectedByApp.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "6573bbc302715b62e680"
-        }
-      ],
-      "at": "2026-12-20T11:27:02.9340521+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "session-selection keys td.session.view/workspace/tabs; helpers resolveWorkspaceId, resolveSessionView, resolveWorkspaceTab, withWorkspaceTab/withoutWorkspaceTab, isKnownWorkspaceTabId.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/sessionSelection.ts",
-          "hash": "6cdbbe93056040bf6c75"
-        }
-      ],
-      "at": "2026-12-20T11:55:35.1477115+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "restores saved workspace in initial load; stores td.session.workspace via persistWorkspace only when the stored value differs, so restore/selectors during restore write nothing.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useLauncher.ts",
-          "hash": "341267de57b9cd3e067c"
-        }
-      ],
-      "at": "2026-12-20T11:55:35.1638967+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "useLayoutEffect restores view/tab once (waits editor.ready when editor view/editor tab needs validation); seeds baselineViewRef/lastTabRef so restore writes nothing; persists view/tab only after user changes; forgetSessionTab on workspace delete.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "006b1bed6aa2007187b0"
-        }
-      ],
-      "at": "2026-12-20T11:55:35.184876+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "reads/writes only localStorage selection ids (view/workspace/tabs), all defensive (try/catch, type/shape checks); App.tsx and useLauncher.ts validate saved workspace/tab against config and owned editor tabs before use, add no Tauri permission, dependency, network call or HTML injection surface.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/sessionSelection.ts",
-          "hash": "6cdbbe93056040bf6c75"
-        }
-      ],
-      "at": "2026-12-20T11:59:01.2085031+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "restore useLayoutEffect returns while editor.ready is false (editor view or owned/stale editor tab), so view stays home and HomeScreen paints while the editor list loads; no test asserts absence of the Home flash.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "006b1bed6aa2007187b0"
-        }
-      ],
-      "at": "2026-12-20T12:01:35.5266218+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "session restore useLayoutEffect returns early while waiting editor.ready, leaving view=\u0027home\u0027 and painting HomeScreen (Home flash for saved editor view/editor tab).",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "006b1bed6aa2007187b0"
-        }
-      ],
-      "at": "2026-12-20T12:09:26.8591433+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "resolveSessionView returns \u0027home\u0027 when apps.length===0, blocking editor view restore with zero workspaces \u002B unowned open file.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/sessionSelection.ts",
-          "hash": "6cdbbe93056040bf6c75"
-        }
-      ],
-      "at": "2026-12-20T12:09:26.8784242+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "savedViewApp/tabNeedsEditor inline validation duplicates resolveSessionView instead of living in sessionSelection.ts.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "006b1bed6aa2007187b0"
-        }
-      ],
-      "at": "2026-12-20T12:09:26.8982824+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "restoreState computed per render gates the whole shell behind Loading\u2026 while restoreWaitingOnEditor (saved editor view or editor-owned/stale tab with !editor.ready), so Home never commits/paints before the restored view.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "1abe741f687e50ede58f"
-        }
-      ],
-      "at": "2026-12-20T12:25:49.9438451+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "resolveSessionView returns home when apps.length===0 before checking savedView, so saved editor view with unowned file and no workspaces still falls back to home (REV-2).",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/sessionSelection.ts",
-          "hash": "6cdbbe93056040bf6c75"
-        }
-      ],
-      "at": "2026-12-20T12:40:44.9650774+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "restoreState IIFE (lines 520-543) still re-implements savedViewApp/tabNeedsEditor validation inline instead of calling resolveSessionView/isKnownWorkspaceTabId only (REV-3).",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "1abe741f687e50ede58f"
-        }
-      ],
-      "at": "2026-12-20T12:40:44.9803792+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
       "text": "session-selection keys td.session.view/workspace/tabs; helpers resolveWorkspaceId, resolveSessionView, resolveWorkspaceTab, sessionRestoreNeedsEditor, withWorkspaceTab/withoutWorkspaceTab, isKnownWorkspaceTabId.",
       "role": "developer",
       "stage": "Build",
@@ -6410,6 +5930,486 @@
       "at": "2026-12-28T08:01:33.2378847+00:00",
       "runs": [
         "20261228-061350"
+      ]
+    },
+    {
+      "text": "The design puts WorkspaceRuleStorage at src-tauri/src/model.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/model.rs",
+          "hash": "95022faf7599768bcab4"
+        }
+      ],
+      "at": "2026-12-30T20:53:46.9388564+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "The design puts GlobalRuleStorage at src-tauri/src/config.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/config.rs",
+          "hash": "1d59e85f8827e544de31"
+        }
+      ],
+      "at": "2026-12-30T20:53:46.951989+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "The design puts SinceCommitDiff at src-tauri/src/features/hakiri/diff.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/diff.rs",
+          "hash": "71b78b923c5ba1631c77"
+        }
+      ],
+      "at": "2026-12-30T20:53:46.9924329+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "The design puts HakiriExposure at src-tauri/src/features/hakiri/mod.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/mod.rs",
+          "hash": "74824ecc5972114847e4"
+        }
+      ],
+      "at": "2026-12-30T20:53:47.0416335+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "The design puts CommandRegistration at src-tauri/src/lib.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "65ffc67a9225a664fe23"
+        }
+      ],
+      "at": "2026-12-30T20:53:47.0568804+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "six commands registered in lib.rs; no window caller yet (no src/api/quality.ts or src/features/quality).",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/commands.rs",
+          "hash": "76aa368e0c31c2e3c869"
+        }
+      ],
+      "at": "2026-12-30T21:17:16.2750089+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "run_check does resolve -\u003E diff -\u003E secret scan -\u003E one ask -\u003E parse_findings.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/mod.rs",
+          "hash": "b64cc8ad2f86ca186683"
+        }
+      ],
+      "at": "2026-12-30T21:17:16.2987883+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "commit() rewrites quality-rules.json from parsed data only; skipped entries are lost.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/store.rs",
+          "hash": "25092c997f3e0ece1559"
+        }
+      ],
+      "at": "2026-12-30T21:17:16.3317492+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "run_diff limits git diff to selected paths, so renames show as whole new files.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/diff.rs",
+          "hash": "476941c6c7a38b11d0b3"
+        }
+      ],
+      "at": "2026-12-30T21:17:16.3579975+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "run_check is the core check; the window (src/api/quality.ts, src/features/quality) does not exist yet",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/mod.rs",
+          "hash": "b64cc8ad2f86ca186683"
+        }
+      ],
+      "at": "2026-12-30T21:18:09.9197609+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "the PowerShell Hakiri stub ignores the prompt; it must record it to test what is sent",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/quality.rs",
+          "hash": "4d07238be8dd0c6a8b0e"
+        }
+      ],
+      "at": "2026-12-30T21:18:09.9493515+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "describe_stack opens manifests with no symlink/inside-repo guard (diff.rs untracked_block has one)",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/starter.rs",
+          "hash": "c3aa8f020533da1ad028"
+        }
+      ],
+      "at": "2026-12-30T21:19:20.17667+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "probe() reads stdout with no byte limit; quality/range.rs uses it for ls-files and numstat",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/diff.rs",
+          "hash": "476941c6c7a38b11d0b3"
+        }
+      ],
+      "at": "2026-12-30T21:19:20.2119705+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "read_head_inside is the shared symlink/inside-repo guarded bounded read for repo file contents.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/diff.rs",
+          "hash": "363c94ca1e5a032c46e2"
+        }
+      ],
+      "at": "2026-12-30T21:40:19.8551651+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "self-contained tab (props workspaceId, active); nothing mounts it yet, wiring is App.tsx/TabStrip/NewTabChooser like the Git tab.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/QualityTab.tsx",
+          "hash": "9e36faa88c273678eb40"
+        }
+      ],
+      "at": "2026-12-30T22:01:03.5060976+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "delete is two-press; its ZestButton turns off preventRageClick or the second press is swallowed.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/RulesEditor.tsx",
+          "hash": "910723d6cf6d75c730f7"
+        }
+      ],
+      "at": "2026-12-30T22:01:03.5338644+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "seven commands incl. quality_availability (not git / no code reason).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/commands.rs",
+          "hash": "01a827db987f08caa3a6"
+        }
+      ],
+      "at": "2026-12-30T22:01:03.5588795+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "expects 4.0.10 while the app is 4.0.11 (fails before any quality change).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.version.test.tsx",
+          "hash": "bc817c6acf752d215525"
+        }
+      ],
+      "at": "2026-12-30T22:01:03.5853576+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "Git tab is mounted here via useWorkspaceGitTab (lazy GitTab); the pattern to follow for mounting QualityTab.",
+      "role": "arbiter",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "a505e363b54f5aab513a"
+        }
+      ],
+      "at": "2026-12-30T22:03:01.3452163+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "the set of valid tab ids includes gitTabId(workspaceId); a new tab kind must be added here.",
+      "role": "arbiter",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/sessionSelection.ts",
+          "hash": "01d5e800ca270064fbb0"
+        }
+      ],
+      "at": "2026-12-30T22:03:01.374312+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "the Quality tab is mounted per open workspace via useQualityTabs; clearToolTabs deselects Git and Quality together.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "877fe7d9320476095ea5"
+        }
+      ],
+      "at": "2026-12-31T04:53:48.9422767+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "clashes by case with QualityTab.tsx, so import the component as \u0027./QualityTab.tsx\u0027 (as GitTab does).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/qualityTab.ts",
+          "hash": "cd1092744dc6b50e7b5f"
+        }
+      ],
+      "at": "2026-12-31T04:53:48.9635394+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "Range.renamed_from (new-\u003Eold) feeds the diff pathspecs, so renames send only changed lines.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/range.rs",
+          "hash": "0e54231170dc614668e3"
+        }
+      ],
+      "at": "2026-12-31T06:03:55.9360124+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "a finding outside the batch fails the whole answer; a/, b/, ./ prefixes are accepted.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/findings.rs",
+          "hash": "1c07f5b438a5111f3d75"
+        }
+      ],
+      "at": "2026-12-31T06:16:02.3807454+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "any skipped entry sets problem(), which blocks every write and starter generation.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/store.rs",
+          "hash": "5e26f3a950907b13bcf5"
+        }
+      ],
+      "at": "2026-12-31T13:36:47.0816769+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "renamed_from (new-\u003Eold) is passed to the diff builders so renames send only changed lines.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/range.rs",
+          "hash": "e031a06f25be13a40f4c"
+        }
+      ],
+      "at": "2026-12-31T13:36:47.1198555+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "parse_starter does not filter ids of shipped defaults (SEC-2 open); rules::effective lets a workspace rule shadow a default.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/starter.rs",
+          "hash": "7266e88d168948d2414d"
+        }
+      ],
+      "at": "2026-12-31T13:39:19.3473781+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "add_starter filters shipped-default ids but not ids of user global rules; effective() lets workspace ids shadow globals.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/store.rs",
+          "hash": "fee634f136ead86a97d8"
+        }
+      ],
+      "at": "2026-12-31T14:10:32.8652908+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "probe() reads git stdout whole; quality/range.rs uses it for ls-files and diff --numstat.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/diff.rs",
+          "hash": "b8cfb35158f199a78a61"
+        }
+      ],
+      "at": "2026-12-31T14:10:32.9207066+00:00",
+      "runs": [
+        "20261230-204435"
+      ]
+    },
+    {
+      "text": "workspace folder always comes from saved config by id; the window never supplies a path.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/commands.rs",
+          "hash": "2d97dd795f614234d9a6"
+        }
+      ],
+      "at": "2026-12-31T14:10:32.9446985+00:00",
+      "runs": [
+        "20261230-204435"
       ]
     }
   ]

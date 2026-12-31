@@ -53,6 +53,15 @@ describe("NewTabChooser options (R8, R9)", () => {
   });
 });
 
+describe("NewTabChooser code checks (R1)", () => {
+  it("R1: offers Quality apart from the tab kinds and reports that choice", async () => {
+    const { onChoose } = setup();
+    const checks = screen.getByRole("group", { name: "Code checks" });
+    await userEvent.click(within(checks).getByRole("button", { name: "Quality" }));
+    expect(onChoose).toHaveBeenCalledWith("quality");
+  });
+});
+
 describe("NewTabChooser terminal kind picker (R9, A3)", () => {
   it("R9: choosing Terminal asks which installed shell to open and opens nothing until one is picked", async () => {
     const { onChoose } = setup();

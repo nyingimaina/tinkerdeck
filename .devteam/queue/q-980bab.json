@@ -1,0 +1,10 @@
+{
+  "id": "q-980bab",
+  "title": "A generated starter rule with the same id as a user\u0027s own global rule silently takes its\u2026",
+  "request": "# A generated starter rule with the same id as a user\u0027s own global rule silently takes its\u2026\r\n\r\nThis request comes from a problem found while building \u0022In the quality tab of a workspace that holds code and is a git repository, the\u2026 (and 4 more)\u0022 (run 20261230-204435) that could not be fixed there. The rest of that feature was kept; this is what was left.\r\n\r\n## What this is about\r\n\r\nA generated starter rule with the same id as a user\u0027s own global rule silently takes its place in that workspace, so a stricter rule can be replaced by a weaker one the user never chose. In add_starter, also drop (or rename) generated rules whose id matches any entry in global_rules, ignoring case, and add a test: save a global rule, generate the same id, assert effective() still holds the user\u0027s wording.\r\n\r\n## What was found\r\n\r\n- SEC-7, found by security, about USR-003\r\n- Where: src-tauri/src/features/quality/store.rs:259\r\n\r\nWhat was seen:\r\n\r\nadd_starter drops a generated rule only when rules::is_default(\u0026rule.id) or it duplicates another generated id (line 259). It never compares with self.data.global_rules. rules::effective (rules.rs:193-203) then removes any user global rule whose id equals a workspace rule, ignoring case. The generated ids come from Hakiri\u0027s answer to a prompt built from repository file names and manifest text (starter.rs:161-170), so repository content can influence them. R5 also says generation must never overwrite user-written or edited rules. The test r3_generated_rules_never_replace_a_shipped_rule (tests/quality.rs:762) covers shipped ids only. Read from the code; no test was run.\r\n\r\n## What was tried\r\n\r\nThe developer was given 21 revision round(s) for the problems of that feature and this one was still open.",
+  "fromConversation": "run 20261230-204435",
+  "created": "2026-12-31T14:11:23.7761654Z",
+  "order": 40,
+  "status": "queued",
+  "runId": ""
+}

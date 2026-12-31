@@ -107,6 +107,8 @@ import { useLauncher } from "./state/useLauncher";
 import { useUpdates } from "./state/useUpdates";
 import { usePoller } from "./state/usePoller";
 import { matchShortcut, shortcutKeys } from "./shared/shortcuts";
+import { isQualityTabId, QUALITY_TAB_LABEL, qualityTabId } from "./features/quality/qualityTab";
+import { useQualityTabs } from "./features/quality/useQualityTabs";
 import type { PaletteAction } from "./features/command-palette/CommandPalette";
 import styles from "./App.module.css";
 
@@ -117,6 +119,7 @@ const WorkspaceBrowser = lazy(() =>
 const ConsoleNav = lazy(() => import("./features/terminals/ConsoleNav").then((m) => ({ default: m.ConsoleNav })));
 const EditPane = lazy(() => import("./features/apps/EditPane").then((m) => ({ default: m.EditPane })));
 const GitTab = lazy(() => import("./features/git/GitTab.tsx").then((m) => ({ default: m.GitTab })));
+const QualityTab = lazy(() => import("./features/quality/QualityTab.tsx").then((m) => ({ default: m.QualityTab })));
 const ThemeFinder = lazy(() => import("./features/themes/ThemeFinder").then((m) => ({ default: m.ThemeFinder })));
 const CommandPalette = lazy(() => import("./features/command-palette/CommandPalette").then((m) => ({ default: m.CommandPalette })));
 // The zen taskbar only appears after zen is switched on, so its body is loaded on demand (R1).
@@ -254,6 +257,16 @@ export function App() {
   const gitTabOpen = !!app && gitTabState.open;
   const gitTabSelected = !!app && gitTabState.selected;
   const gitTabActive = view === "app" && gitTabSelected;
+  // The workspace's one Quality tab (R1), kept per workspace so a running check survives a switch.
+  const qualityTabs = useQualityTabs();
+  const qualityTabOpen = !!app && qualityTabs.isOpen(app.id);
+  const qualityTabSelected = !!app && qualityTabs.isSelected(app.id);
+  const qualityTabActive = view === "app" && qualityTabSelected;
+  // Selecting any other tab takes the selection away from the Git and Quality tabs.
+  const clearToolTabs = (workspaceId: string) => {
+    gitTabs.clear(workspaceId);
+    qualityTabs.clear(workspaceId);
+  };
   // The workspace the git controller (and any branch or tag dialog it opens) belongs to.
   const gitAppId = view === "app" ? (app?.id ?? null) : null;
   // Only the selected Git tab's view polls or loads changes/history (A2).
@@ -347,7 +360,7 @@ export function App() {
       // global editor view for it (R1). The workspace's remembered selection points at it (R4).
       runSwitch({ viewKey: workspaceViewKey(owner.id), tabId: opened.id }, () => {
         browserSessions.clearBrowserTab(owner.id);
-        gitTabs.clear(owner.id);
+        clearToolTabs(owner.id);
         setEditorSelection((m) => ({ ...m, [owner.id]: opened.id }));
         touchTab(owner.id, opened.id);
         L.selectApp(owner.id);
@@ -538,10 +551,11 @@ export function App() {
       for (const t of ownership.byWorkspace[a.id] ?? []) ids.push(t.id);
       if (!browserClosedIds[a.id]) ids.push(browserTabId(a.id));
       if (gitTabs.stateOf(a.id).open) ids.push(gitTabs.tabId(a.id));
+      if (qualityTabs.isOpen(a.id)) ids.push(qualityTabId(a.id));
       map[a.id] = ids;
     }
     return map;
-  }, [apps, L.consoleRemoved, ownership, browserClosedIds, gitTabs]);
+  }, [apps, L.consoleRemoved, ownership, browserClosedIds, gitTabs, qualityTabs]);
   useEffect(() => {
     setTabRecency((prev) => pruneRecencies(prev, openByWorkspace));
   }, [openByWorkspace]);
@@ -581,8 +595,18 @@ export function App() {
     browserSessions.clearBrowserTab(workspaceId);
     clearEditorSelection(workspaceId);
     L.selectTerminal(workspaceId, "");
+    qualityTabs.clear(workspaceId);
     gitTabs.open(workspaceId, tabView);
     touchTab(workspaceId, gitTabs.tabId(workspaceId));
+  };
+
+  const selectQualityTabNow = (workspaceId: string) => {
+    browserSessions.clearBrowserTab(workspaceId);
+    clearEditorSelection(workspaceId);
+    L.selectTerminal(workspaceId, "");
+    gitTabs.clear(workspaceId);
+    qualityTabs.open(workspaceId);
+    touchTab(workspaceId, qualityTabId(workspaceId));
   };
 
   const applyWorkspaceTabSelection = (
@@ -592,7 +616,7 @@ export function App() {
     touch = true,
   ) => {
     if (!tabId) {
-      gitTabs.clear(workspaceId);
+      clearToolTabs(workspaceId);
       browserSessions.clearBrowserTab(workspaceId);
       clearEditorSelection(workspaceId);
       L.selectTerminal(workspaceId, "");
@@ -602,8 +626,12 @@ export function App() {
       selectGitTabNow(workspaceId);
       return;
     }
+    if (isQualityTabId(tabId)) {
+      selectQualityTabNow(workspaceId);
+      return;
+    }
     if (touch) touchTab(workspaceId, tabId);
-    gitTabs.clear(workspaceId);
+    clearToolTabs(workspaceId);
     if (isBrowserTabId(tabId)) {
       browserSessions.selectBrowserTab(workspaceId);
       return;
@@ -677,7 +705,9 @@ export function App() {
   const workspaceTabId = app
     ? gitTabSelected
       ? gitTabs.tabId(app.id)
-      : browserTabActive
+      : qualityTabSelected
+        ? qualityTabId(app.id)
+        : browserTabActive
         ? browserTabId(app.id)
         : selectedWorkspaceTab({
             editorId: editorSelection[app.id] ?? null,
@@ -725,7 +755,7 @@ export function App() {
         ? { tabId: selectedTid, kind: "console" }
         : { tabId: null, kind: "other" };
     }
-    if (isGitTabId(workspaceTabId) || isBrowserTabId(workspaceTabId)) {
+    if (isGitTabId(workspaceTabId) || isQualityTabId(workspaceTabId) || isBrowserTabId(workspaceTabId)) {
       return { tabId: workspaceTabId, kind: "other" };
     }
     return { tabId: workspaceTabId, kind: "terminal" };
@@ -1094,7 +1124,8 @@ export function App() {
     visibleTerminalIds.length === 0 &&
     (!consoleTabIdNow || (!onConsole && workspaceTabId === null)) &&
     workspaceEditors.length === 0 &&
-    !gitTabOpen;
+    !gitTabOpen &&
+    !qualityTabOpen;
   const openTabIds = app
     ? [
         ...visibleTerminalIds,
@@ -1102,6 +1133,7 @@ export function App() {
         ...workspaceEditors.map((t) => t.id),
         ...(browserTabOpen ? [browserTabId(app.id)] : []),
         ...(gitTabOpen ? [gitTabs.tabId(app.id)] : []),
+        ...(qualityTabOpen ? [qualityTabId(app.id)] : []),
       ]
     : [];
   const workspaceOrder = app ? orderTabs(openTabIds, tabRecency[app.id] ?? []) : [];
@@ -1111,6 +1143,7 @@ export function App() {
     if (isConsoleId(id)) return "console";
     if (isBrowserTabId(id)) return "browser";
     if (isGitTabId(id)) return "git";
+    if (isQualityTabId(id)) return "quality";
     if (workspaceEditors.some((t) => t.id === id)) return "editor";
     return "terminal";
   };
@@ -1196,7 +1229,7 @@ export function App() {
     if (!app) return;
     const workspaceId = app.id;
     runTab(consoleId(workspaceId), () => {
-      gitTabs.clear(workspaceId);
+      clearToolTabs(workspaceId);
       browserSessions.clearBrowserTab(workspaceId);
       clearEditorSelection(workspaceId);
       L.reopenConsoleTab(workspaceId);
@@ -1230,6 +1263,7 @@ export function App() {
         browserSessions.clearBrowserTab(workspaceId);
         setBrowserClosedIds((m) => (m[workspaceId] ? m : { ...m, [workspaceId]: true }));
       } else if (target.kind === "git") gitTabs.close(workspaceId);
+      else if (target.kind === "quality") qualityTabs.close(workspaceId);
     }
     const applySelection = () => {
       if (nextSelection !== undefined && nextSelection !== workspaceTabId) {
@@ -1250,6 +1284,7 @@ export function App() {
     if (target.kind === "console") return ">_ Console";
     if (target.kind === "browser") return BROWSER_TAB_LABEL;
     if (target.kind === "git") return GIT_TAB_LABEL;
+    if (target.kind === "quality") return QUALITY_TAB_LABEL;
     if (target.kind === "editor")
       return (
         editor.tabs.find((t) => t.id === target.id)?.title ??
@@ -1380,10 +1415,16 @@ export function App() {
       setView("app");
     });
   };
+  const openQualityForApp = (workspaceId: string) => {
+    runSwitch({ viewKey: workspaceViewKey(workspaceId), tabId: qualityTabId(workspaceId) }, () => {
+      selectQualityTabNow(workspaceId);
+      setView("app");
+    });
+  };
   const applyOpenApp = (id: string, list: AppDef[] = apps ?? []) => {
     L.selectApp(id);
     L.touchWorkspace(id);
-    gitTabs.clear(id);
+    clearToolTabs(id);
     // A calm start (R9): open on the app's first terminal, or no tab at all when it has no
     // terminals, so a console or drawer left open on an earlier visit is not reopened. A tab that
     // has just moved into this workspace keeps its carried selection instead (R14).
@@ -1407,7 +1448,7 @@ export function App() {
     if (!app) return;
     const workspaceId = app.id;
     runSwitch({ viewKey: workspaceViewKey(workspaceId), tabId: consoleId(workspaceId) }, () => {
-      gitTabs.clear(workspaceId);
+      clearToolTabs(workspaceId);
       browserSessions.clearBrowserTab(workspaceId);
       clearEditorSelection(workspaceId);
       L.reopenConsoleTab(workspaceId);
@@ -1424,7 +1465,7 @@ export function App() {
     if (relative === null) return;
     runSwitch({ viewKey: workspaceViewKey(workspaceId), tabId: consoleId(workspaceId) }, () => {
       applyOpenApp(workspaceId);
-      gitTabs.clear(workspaceId);
+      clearToolTabs(workspaceId);
       browserSessions.clearBrowserTab(workspaceId);
       L.addConsole(workspaceId, null, relative || null);
       touchTab(workspaceId, consoleId(workspaceId));
@@ -1458,7 +1499,7 @@ export function App() {
       void editor.newDoc(workspaceId).then((id) => {
         if (!id) return;
         runSwitch({ viewKey: workspaceViewKey(workspaceId), tabId: id }, () => {
-          gitTabs.clear(workspaceId);
+          clearToolTabs(workspaceId);
           browserSessions.clearBrowserTab(workspaceId);
           L.selectTerminal(workspaceId, "");
           setEditorSelection((m) => ({ ...m, [workspaceId]: id }));
@@ -1482,6 +1523,8 @@ export function App() {
       });
     } else if (kind === "git") {
       openGitForApp(workspaceId);
+    } else if (kind === "quality") {
+      openQualityForApp(workspaceId);
     }
   };
 
@@ -1555,6 +1598,7 @@ export function App() {
       return next;
     });
     gitTabs.forget(a.id);
+    qualityTabs.close(a.id);
     forgetSessionTab(a.id);
     await commit(apps.filter((x) => x.id !== a.id));
     runWorkspace("home", () => setView("home"));
@@ -1620,7 +1664,7 @@ export function App() {
     const workspaceId = app.id;
     const first = app.terminals.find((t) => terminalPlacement(t) === "tab");
     runSwitch({ tabId: first?.id ?? null }, () => {
-      gitTabs.clear(workspaceId);
+      clearToolTabs(workspaceId);
       browserSessions.clearBrowserTab(workspaceId);
       if (first) L.selectTerminal(workspaceId, first.id);
     });
@@ -1678,6 +1722,7 @@ export function App() {
     paletteActions.push(
       { id: "newTab", label: "New tab", shortcut: shortcutKeys("newTab"), run: () => openChooserNow.current() },
       { id: "editWorkspace", label: "Edit workspace", run: () => openEdit(app) },
+      { id: "quality", label: "Check code quality", run: () => openQualityForApp(app.id) },
       // Start all / Stop all is what F5 does, so the palette shows the real key hint (R6, R12).
       { id: "startAll", label: "Start all", shortcut: shortcutKeys("toggleApp"), run: () => startAll(app.id) },
       { id: "stopAll", label: "Stop all", shortcut: shortcutKeys("toggleApp"), run: () => L.actions.stopAll(app.id) },
@@ -1917,7 +1962,7 @@ export function App() {
                     </button>
                   </div>
                 )}
-                {app.terminals.length === 0 && !onConsole && !onWorkspaceEditor && !browserTabActive && !gitTabActive ? (
+                {app.terminals.length === 0 && !onConsole && !onWorkspaceEditor && !browserTabActive && !gitTabActive && !qualityTabActive ? (
                   <EmptyState
                     title="This workspace has no terminals."
                     buttonLabel="Add a terminal"
@@ -1942,6 +1987,8 @@ export function App() {
                     activeTabId={workspaceTabId}
                     browserTabId={browserTabOpen ? browserTabId(app.id) : undefined}
                     gitTabId={gitTabOpen ? gitTabs.tabId(app.id) : undefined}
+                    qualityTabId={qualityTabOpen ? qualityTabId(app.id) : undefined}
+                    onCloseQuality={() => closeWorkspaceTabs([{ kind: "quality", id: qualityTabId(app.id) }])}
                     order={workspaceOrder}
                     onNewTab={() => setChooserOpen(true)}
                     onCloseEditor={(id) => {
@@ -1979,6 +2026,13 @@ export function App() {
                   />
                 </Suspense>
               )}
+              {qualityTabs.openIds.length > 0 && (
+                <Suspense fallback={null}>
+                  {qualityTabs.openIds.map((id) => (
+                    <QualityTab key={id} workspaceId={id} active={qualityTabActive && app?.id === id} />
+                  ))}
+                </Suspense>
+              )}
               {view === "app" && app && browserTabActive && (
                 <Suspense fallback={null}>
                   <WorkspaceBrowser key={app.id} workspaceId={app.id} active obscured={browserObscured} />
@@ -1987,7 +2041,7 @@ export function App() {
               {view === "app" && app && (
                 <div
                   className={styles.termWrap}
-                  style={onWorkspaceEditor || browserTabActive || gitTabActive ? { display: "none" } : undefined}
+                  style={onWorkspaceEditor || browserTabActive || gitTabActive || qualityTabActive ? { display: "none" } : undefined}
                 >
                   <div className={styles.termArea}>
                     {apps.flatMap((a) => [
@@ -2071,7 +2125,7 @@ export function App() {
                   if (view === "app" && app) {
                     const workspaceId = app.id;
                     runSwitch({ tabId: id }, () => {
-                      gitTabs.clear(workspaceId);
+                      clearToolTabs(workspaceId);
                       setEditorSelection((m) => ({ ...m, [workspaceId]: id }));
                       touchTab(workspaceId, id);
                     });

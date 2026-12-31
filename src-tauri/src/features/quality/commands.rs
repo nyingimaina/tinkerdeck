@@ -1,0 +1,384 @@
+//! Thin command shells and the plain functions under them (R1-R5).
+//!
+//! Every rule change is validated in the core here, never only in the window. The window names a
+//! workspace by id; its folder always comes from the saved config, so it cannot point a check at
+//! another folder.
+
+use super::range::{self, Mode};
+use super::rules::{self, Rule, RuleInput};
+use super::store::{self, RuleStore};
+use super::{run_check, starter, CheckArgs, CheckResult};
+use crate::commands::AppState;
+use crate::features::hakiri::diff::Snapshot;
+use crate::features::hakiri::generate::in_progress;
+use crate::features::hakiri::settings::HakiriLocationStore;
+use crate::features::hakiri::sidecar::Spawner;
+use crate::features::hakiri::{resolve, session};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use tauri::State;
+
+const HAKIRI_MISSING: &str =
+    "Hakiri was not found. Install it or set HAKIRI_BIN to its executable.";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DefaultRuleView {
+    pub rule: Rule,
+    pub enabled: bool,
+    /// A workspace rule with the same id wins for this workspace.
+    pub overridden: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GlobalRuleView {
+    pub rule: Rule,
+    pub overridden: bool,
+}
+
+/// Both rule layers for one workspace, in plain words for the rules screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RulesView {
+    /// A saved-rules problem to show; checks still run.
+    pub notice: Option<String>,
+    pub defaults: Vec<DefaultRuleView>,
+    pub global: Vec<GlobalRuleView>,
+    pub workspace: Vec<Rule>,
+    pub starter_done: bool,
+}
+
+fn view_of(store: &RuleStore, workspace_id: &str) -> RulesView {
+    let own = store.workspace_rules(workspace_id);
+    let shadowed = |id: &str| own.iter().any(|rule| rule.id.eq_ignore_ascii_case(id));
+    RulesView {
+        notice: store.problem(),
+        defaults: rules::defaults()
+            .into_iter()
+            .map(|rule| DefaultRuleView {
+                enabled: !store
+                    .disabled_defaults()
+                    .iter()
+                    .any(|id| id.eq_ignore_ascii_case(&rule.id)),
+                overridden: shadowed(&rule.id),
+                rule,
+            })
+            .collect(),
+        global: store
+            .global_rules()
+            .iter()
+            .map(|rule| GlobalRuleView {
+                overridden: shadowed(&rule.id),
+                rule: rule.clone(),
+            })
+            .collect(),
+        workspace: own.to_vec(),
+        starter_done: store.starter_done(workspace_id),
+    }
+}
+
+fn require_known(known_ids: &[String], workspace_id: &str) -> Result<(), String> {
+    if known_ids.iter().any(|id| id == workspace_id) {
+        Ok(())
+    } else {
+        Err("That workspace no longer exists.".into())
+    }
+}
+
+/// Load the rules for a workspace. Rules of workspaces that were removed are dropped here.
+pub fn rules_view(
+    dir: &Path,
+    known_ids: &[String],
+    workspace_id: &str,
+) -> Result<RulesView, String> {
+    require_known(known_ids, workspace_id)?;
+    let _guard = store::lock();
+    let mut store = RuleStore::load(dir);
+    // A failed prune only leaves stale rules for later; viewing must still work.
+    let _ = store.prune(known_ids);
+    Ok(view_of(&store, workspace_id))
+}
+
+/// Add or replace one rule at `scope` (`global` or `workspace`).
+pub fn save_rule(
+    dir: &Path,
+    known_ids: &[String],
+    scope: &str,
+    workspace_id: &str,
+    original_id: Option<&str>,
+    input: &RuleInput,
+) -> Result<RulesView, String> {
+    require_known(known_ids, workspace_id)?;
+    let _guard = store::lock();
+    let mut store = RuleStore::load(dir);
+    match scope {
+        "global" => store.save_global(original_id, input)?,
+        "workspace" => store.save_workspace(workspace_id, original_id, input)?,
+        _ => return Err("Choose global or workspace rules.".into()),
+    };
+    Ok(view_of(&store, workspace_id))
+}
+
+/// Delete one rule at `scope`. A shipped default is refused.
+pub fn delete_rule(
+    dir: &Path,
+    known_ids: &[String],
+    scope: &str,
+    workspace_id: &str,
+    id: &str,
+) -> Result<RulesView, String> {
+    require_known(known_ids, workspace_id)?;
+    let _guard = store::lock();
+    let mut store = RuleStore::load(dir);
+    match scope {
+        "global" => store.delete_global(id)?,
+        "workspace" => store.delete_workspace(workspace_id, id)?,
+        _ => return Err("Choose global or workspace rules.".into()),
+    }
+    Ok(view_of(&store, workspace_id))
+}
+
+/// Switch a shipped default rule off or on.
+pub fn set_default_enabled(
+    dir: &Path,
+    known_ids: &[String],
+    workspace_id: &str,
+    id: &str,
+    enabled: bool,
+) -> Result<RulesView, String> {
+    require_known(known_ids, workspace_id)?;
+    let _guard = store::lock();
+    let mut store = RuleStore::load(dir);
+    store.set_default_enabled(id, enabled)?;
+    Ok(view_of(&store, workspace_id))
+}
+
+/// The folder of a configured workspace, plus every configured workspace id.
+fn workspace_of(state: &AppState, workspace_id: &str) -> Result<(PathBuf, Vec<String>), String> {
+    let config = state.config.lock();
+    let workspaces = &config.config().workspaces;
+    let ids: Vec<String> = workspaces.iter().map(|w| w.id.clone()).collect();
+    let found = workspaces
+        .iter()
+        .find(|w| w.id == workspace_id)
+        .ok_or_else(|| "That workspace no longer exists.".to_string())?;
+    Ok((
+        PathBuf::from(crate::paths::normalize_slashes(&found.root)),
+        ids,
+    ))
+}
+
+fn known_ids(state: &AppState) -> Vec<String> {
+    let config = state.config.lock();
+    config
+        .config()
+        .workspaces
+        .iter()
+        .map(|w| w.id.clone())
+        .collect()
+}
+
+fn hakiri_spawner(state: &AppState) -> Option<Spawner> {
+    let saved = HakiriLocationStore::load(&state.config_dir)
+        .executable()
+        .map(Path::to_path_buf);
+    resolve::resolve_configured(saved.as_deref()).map(|exe| Spawner::hakiri(&exe))
+}
+
+fn hakiri_choice(state: &AppState) -> (Option<String>, Option<String>) {
+    let config = state.config.lock();
+    let choice = &config.config().hakiri.commit_message;
+    (choice.tool.clone(), choice.model.clone())
+}
+
+#[tauri::command]
+pub fn quality_rules(
+    state: State<'_, Arc<AppState>>,
+    workspace_id: String,
+) -> Result<RulesView, String> {
+    rules_view(&state.config_dir, &known_ids(&state), &workspace_id)
+}
+
+#[tauri::command]
+pub fn quality_save_rule(
+    state: State<'_, Arc<AppState>>,
+    scope: String,
+    workspace_id: String,
+    original_id: Option<String>,
+    rule: RuleInput,
+) -> Result<RulesView, String> {
+    save_rule(
+        &state.config_dir,
+        &known_ids(&state),
+        &scope,
+        &workspace_id,
+        original_id.as_deref(),
+        &rule,
+    )
+}
+
+#[tauri::command]
+pub fn quality_delete_rule(
+    state: State<'_, Arc<AppState>>,
+    scope: String,
+    workspace_id: String,
+    id: String,
+) -> Result<RulesView, String> {
+    delete_rule(
+        &state.config_dir,
+        &known_ids(&state),
+        &scope,
+        &workspace_id,
+        &id,
+    )
+}
+
+#[tauri::command]
+pub fn quality_set_default_enabled(
+    state: State<'_, Arc<AppState>>,
+    workspace_id: String,
+    id: String,
+    enabled: bool,
+) -> Result<RulesView, String> {
+    set_default_enabled(
+        &state.config_dir,
+        &known_ids(&state),
+        &workspace_id,
+        &id,
+        enabled,
+    )
+}
+
+/// Whether a check can run here, so the tab can say why not before anyone presses a button (R1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Availability {
+    /// Why no check is offered; `None` when one can run.
+    pub reason: Option<String>,
+    /// What kinds of change a check includes.
+    pub included: String,
+}
+
+/// A check needs a git repository that holds code.
+pub fn availability(root: &Path) -> Result<Availability, String> {
+    let reason = match Snapshot::capture(root)? {
+        None => Some("This workspace is not a git repository, so there is nothing to check."),
+        Some(snapshot) => {
+            let top = Path::new(&snapshot.info.toplevel);
+            (!range::holds_code(top, &snapshot.changes)?)
+                .then_some("This workspace holds no code, so there is nothing to check.")
+        }
+    };
+    Ok(Availability {
+        reason: reason.map(str::to_string),
+        included: range::INCLUDED.into(),
+    })
+}
+
+#[tauri::command]
+pub async fn quality_availability(
+    state: State<'_, Arc<AppState>>,
+    workspace_id: String,
+) -> Result<Availability, String> {
+    let (root, _) = workspace_of(&state, &workspace_id)?;
+    tauri::async_runtime::spawn_blocking(move || availability(&root))
+        .await
+        .map_err(|e| format!("The workspace could not be read: {e}"))?
+}
+
+/// Run one check on a workspace's changes. `mode` is `uncommitted` or `since` (with `commit`).
+#[tauri::command]
+pub async fn quality_run_check(
+    state: State<'_, Arc<AppState>>,
+    workspace_id: String,
+    mode: String,
+    commit: Option<String>,
+    request_id: String,
+    accept_secrets: bool,
+) -> Result<CheckResult, String> {
+    let mode = Mode::parse(&mode, commit.as_deref())?;
+    let (root, _) = workspace_of(&state, &workspace_id)?;
+    let Some(permit) = session::generation_gate().try_enter() else {
+        return Ok(CheckResult::status(
+            "failed",
+            in_progress().message.unwrap_or_default(),
+        ));
+    };
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        let Some(spawner) = hakiri_spawner(&state) else {
+            return CheckResult::status("failed", HAKIRI_MISSING);
+        };
+        let active = {
+            let _guard = store::lock();
+            RuleStore::load(&state.config_dir).effective(&workspace_id)
+        };
+        let (tool, model) = hakiri_choice(&state);
+        run_check(&CheckArgs {
+            root: &root,
+            mode: &mode,
+            rules: &active,
+            request_id: &request_id,
+            accept_secrets,
+            tool: tool.as_deref(),
+            model: model.as_deref(),
+            spawner: &spawner,
+        })
+    })
+    .await
+    .map_err(|e| format!("The check could not run: {e}"))
+}
+
+/// On the first open of a workspace's quality tab: write its starting rules once (R5).
+#[tauri::command]
+pub async fn quality_starter_rules(
+    state: State<'_, Arc<AppState>>,
+    workspace_id: String,
+    request_id: String,
+) -> Result<starter::StarterResult, String> {
+    let (root, _) = workspace_of(&state, &workspace_id)?;
+    {
+        // Answer the common case (rules already exist) without taking the Hakiri gate.
+        let _guard = store::lock();
+        if !starter::needed(&RuleStore::load(&state.config_dir), &workspace_id) {
+            return Ok(starter::StarterResult {
+                status: "notNeeded".into(),
+                message: None,
+                rules: Vec::new(),
+            });
+        }
+    }
+    let Some(permit) = session::generation_gate().try_enter() else {
+        return Ok(starter::StarterResult {
+            status: "failed".into(),
+            message: in_progress().message,
+            rules: Vec::new(),
+        });
+    };
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        let Some(spawner) = hakiri_spawner(&state) else {
+            return starter::StarterResult {
+                status: "failed".into(),
+                message: Some(HAKIRI_MISSING.into()),
+                rules: Vec::new(),
+            };
+        };
+        let (tool, model) = hakiri_choice(&state);
+        starter::generate(
+            &state.config_dir,
+            &workspace_id,
+            &root,
+            &request_id,
+            tool.as_deref(),
+            model.as_deref(),
+            &spawner,
+        )
+    })
+    .await
+    .map_err(|e| format!("The starter rules could not be written: {e}"))
+}

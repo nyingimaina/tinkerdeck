@@ -86,7 +86,7 @@ fn probe_head(root: &Path) -> Result<Option<String>, String> {
 /// Run a tiny read-only `git` command and return its stdout when it succeeds. `None` means git
 /// exited non-zero (for example a folder that is not a repository, or a missing `HEAD`). The
 /// output is a single short line, so it is read whole; a hung git is stopped after the timeout.
-fn probe(root: &Path, args: &[&str]) -> Result<Option<String>, String> {
+pub(crate) fn probe(root: &Path, args: &[&str]) -> Result<Option<String>, String> {
     let mut command = Command::new("git");
     command
         .arg("--no-optional-locks")
@@ -155,6 +155,16 @@ pub fn collect_diff(root: &Path, selected: &[String]) -> Result<Diff, String> {
 
 /// Build the diff from an already-derived [`Snapshot`], so the change list is not read again.
 pub fn collect_diff_from(snapshot: &Snapshot, selected: &[String]) -> Result<Diff, String> {
+    collect_diff_renamed(snapshot, selected, &HashMap::new())
+}
+
+/// [`collect_diff_from`], with the old path of each renamed file (keyed by its new path) so git
+/// pairs the two and shows only the changed lines, not the whole file as new (R1).
+pub fn collect_diff_renamed(
+    snapshot: &Snapshot,
+    selected: &[String],
+    renamed_from: &HashMap<String, String>,
+) -> Result<Diff, String> {
     reject_oversized(selected)?;
     let top = PathBuf::from(&snapshot.info.toplevel);
     let changes = &snapshot.changes;
@@ -185,82 +195,125 @@ pub fn collect_diff_from(snapshot: &Snapshot, selected: &[String]) -> Result<Dif
     }
 
     let paths: Vec<String> = chosen.iter().map(|change| change.path.clone()).collect();
-    if chosen.is_empty() {
-        return Ok(Diff {
-            text: String::new(),
-            truncated: false,
-            paths,
-        });
-    }
-
-    let tracked: Vec<String> = chosen
-        .iter()
-        .filter(|change| change.status != "?")
-        .map(|change| change.path.clone())
-        .collect();
-    let untracked: Vec<&FileChange> = chosen
-        .iter()
-        .copied()
-        .filter(|change| change.status == "?")
-        .collect();
-
-    let mut text = String::new();
-    let mut truncated = false;
-    if !tracked.is_empty() {
-        let mut used_bytes = 0usize;
-        for (start, end) in chunk_ranges(&tracked) {
-            let budget = MAX_DIFF_BYTES.saturating_sub(used_bytes);
-            if budget == 0 {
-                truncated = true;
-                break;
-            }
-            let (part, cut) = run_diff(
-                &top,
-                &tracked[start..end],
-                snapshot.info.head.is_some(),
-                budget,
-            )?;
-            used_bytes += part.len();
-            text.push_str(&part);
-            if take_chars(&mut text, MAX_DIFF_CHARS) {
-                truncated = true;
-                break;
-            }
-            if cut {
-                truncated = true;
-                break;
-            }
-        }
-    }
-    let mut used = text.chars().count();
-    let canonical_top = if untracked.is_empty() {
-        None
-    } else {
-        Some(
-            std::fs::canonicalize(&top)
-                .map_err(|e| format!("This folder could not be read: {e}"))?,
-        )
-    };
-
-    for change in untracked {
-        if used >= MAX_DIFF_CHARS {
-            truncated = true;
-            break;
-        }
-        let root = canonical_top.as_deref().unwrap_or(top.as_path());
-        let (block, cut) = untracked_block(&top, root, &change.path, MAX_DIFF_CHARS - used)?;
-        used += block.chars().count();
-        text.push_str(&block);
-        if cut {
-            truncated = true;
-        }
-    }
+    let (untracked, tracked): (Vec<&FileChange>, Vec<&FileChange>) =
+        chosen.into_iter().partition(|change| change.status == "?");
+    let names = |list: Vec<&FileChange>| list.iter().map(|c| c.path.clone()).collect::<Vec<_>>();
+    let (text, truncated) = bounded_text(
+        &top,
+        &names(tracked),
+        &names(untracked),
+        renamed_from,
+        snapshot.info.head.is_some(),
+        None,
+    )?;
 
     Ok(Diff {
         text,
         truncated,
         paths,
     })
+}
+
+/// Build the diff of `selected` paths against the commit `base` (the working tree compared with
+/// that commit), plus new untracked files as synthetic new-file diffs, within the same bounds as
+/// [`collect_diff`] (R1). `base` must already be a verified commit id; one that looks like an
+/// option is refused. Paths are matched literally, so a selected path never pulls in a sibling.
+pub fn collect_diff_since(
+    snapshot: &Snapshot,
+    base: &str,
+    selected: &[String],
+    renamed_from: &HashMap<String, String>,
+) -> Result<Diff, String> {
+    reject_oversized(selected)?;
+    if base.is_empty() || base.starts_with('-') {
+        return Err("That commit is not valid.".into());
+    }
+    let top = PathBuf::from(&snapshot.info.toplevel);
+    let untracked_set: HashSet<String> = snapshot
+        .changes
+        .iter()
+        .filter(|change| change.status == "?")
+        .map(|change| normalized_path(&change.path))
+        .collect();
+    let mut tracked: Vec<String> = Vec::new();
+    let mut untracked: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for raw in selected {
+        let path = raw.trim();
+        if path.is_empty() {
+            return Err("A selected path is empty.".into());
+        }
+        safe_relative(path)?;
+        if !seen.insert(normalized_path(path)) {
+            continue;
+        }
+        if untracked_set.contains(&normalized_path(path)) {
+            untracked.push(path.to_string());
+        } else {
+            tracked.push(path.to_string());
+        }
+    }
+    let (text, truncated) =
+        bounded_text(&top, &tracked, &untracked, renamed_from, true, Some(base))?;
+    let mut paths = tracked;
+    paths.extend(untracked);
+    Ok(Diff {
+        text,
+        truncated,
+        paths,
+    })
+}
+
+/// The diff text both builders share: `git diff` of the `tracked` paths, then a synthetic new-file
+/// block for each `untracked` one, within one bound. The flag says whether anything was cut.
+fn bounded_text(
+    top: &Path,
+    tracked: &[String],
+    untracked: &[String],
+    renamed_from: &HashMap<String, String>,
+    has_head: bool,
+    base: Option<&str>,
+) -> Result<(String, bool), String> {
+    let mut text = String::new();
+    let mut truncated = false;
+    let mut used_bytes = 0usize;
+    for (start, end) in chunk_ranges(&with_old_paths(tracked, renamed_from)) {
+        let budget = MAX_DIFF_BYTES.saturating_sub(used_bytes);
+        if budget == 0 {
+            truncated = true;
+            break;
+        }
+        let (part, cut) = run_diff(
+            top,
+            &tracked[start..end],
+            renamed_from,
+            has_head,
+            base,
+            budget,
+        )?;
+        used_bytes += part.len();
+        text.push_str(&part);
+        if take_chars(&mut text, MAX_DIFF_CHARS) || cut {
+            truncated = true;
+            break;
+        }
+    }
+    if !untracked.is_empty() {
+        let canonical_top = std::fs::canonicalize(top)
+            .map_err(|e| format!("This folder could not be read: {e}"))?;
+        let mut used = text.chars().count();
+        for rel in untracked {
+            if used >= MAX_DIFF_CHARS {
+                truncated = true;
+                break;
+            }
+            let (block, cut) = untracked_block(top, &canonical_top, rel, MAX_DIFF_CHARS - used)?;
+            used += block.chars().count();
+            text.push_str(&block);
+            truncated |= cut;
+        }
+    }
+    Ok((text, truncated))
 }
 
 /// Refuse a selection that asks for more work than the number of changed files can ever justify.
@@ -273,6 +326,17 @@ fn reject_oversized(selected: &[String]) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Each path joined with its old one, so chunking counts both and never splits a rename.
+fn with_old_paths(paths: &[String], renamed_from: &HashMap<String, String>) -> Vec<String> {
+    paths
+        .iter()
+        .map(|path| match renamed_from.get(path) {
+            Some(old) => format!("{path} {old}"),
+            None => path.clone(),
+        })
+        .collect()
 }
 
 /// `git diff` takes its paths on the command line, and a Windows command line is bounded, so a big
@@ -323,7 +387,9 @@ fn safe_relative(rel: &str) -> Result<PathBuf, String> {
 fn run_diff(
     root: &Path,
     paths: &[String],
+    renamed_from: &HashMap<String, String>,
     has_head: bool,
+    base: Option<&str>,
     byte_budget: usize,
 ) -> Result<(String, bool), String> {
     let mut command = Command::new("git");
@@ -335,16 +401,23 @@ fn run_diff(
         .arg("--literal-pathspecs")
         .args(["-c", "core.quotepath=false", "-c", "core.safecrlf=false"])
         .args(["diff", "--no-color", "--no-ext-diff"]);
-    if has_head {
+    if let Some(base) = base {
+        // A commit the caller already verified; never an option, so git cannot read it as a flag.
+        command.arg(base);
+    } else if has_head {
         command.arg("HEAD");
     } else {
         // A repository without commits: diff the index against the empty tree.
         command.arg("--cached");
     }
-    command.arg("--");
-    for path in paths {
-        command.arg(path);
+    let old_paths: Vec<&String> = paths
+        .iter()
+        .filter_map(|path| renamed_from.get(path))
+        .collect();
+    if !old_paths.is_empty() {
+        command.arg("--find-renames");
     }
+    command.arg("--").args(paths).args(old_paths);
     command
         .current_dir(root)
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -438,35 +511,46 @@ fn inside_root(root: &Path, path: &Path) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
+/// Read at most `limit` bytes of a repository file, never following it out of the repository.
+///
+/// A repository can list a symlink (or other reparse point) as an ordinary file whose target lives
+/// anywhere on the machine, so `None` is returned for one, and for anything that does not
+/// canonicalize to a place inside `canonical_root`.
+pub(crate) fn read_head_inside(
+    canonical_root: &Path,
+    full: &Path,
+    limit: u64,
+) -> std::io::Result<Option<Vec<u8>>> {
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    let meta = std::fs::symlink_metadata(full)?;
+    if meta.file_type().is_symlink() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Ok(None);
+    }
+    // Even a plain entry could be made to resolve elsewhere.
+    let canonical = std::fs::canonicalize(full)?;
+    if !inside_root(canonical_root, &canonical) {
+        return Ok(None);
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(&canonical)?
+        .take(limit)
+        .read_to_end(&mut bytes)?;
+    Ok(Some(bytes))
+}
+
 fn untracked_block(
     root: &Path,
     canonical_root: &Path,
     rel: &str,
     budget: usize,
 ) -> Result<(String, bool), String> {
-    let relative = safe_relative(rel)?;
-    let full = root.join(&relative);
-    // Git lists a worktree symlink (or other reparse point) as an ordinary untracked file. Its
-    // target may live outside the repository, so it is omitted rather than followed.
-    let meta = std::fs::symlink_metadata(&full)
-        .map_err(|e| format!("The untracked file \"{rel}\" could not be read: {e}"))?;
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-    if meta.file_type().is_symlink() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+    let full = root.join(safe_relative(rel)?);
+    let limit = MAX_UNTRACKED_FILE_BYTES as u64 + 1;
+    let Some(mut bytes) = read_head_inside(canonical_root, &full, limit)
+        .map_err(|e| format!("The untracked file \"{rel}\" could not be read: {e}"))?
+    else {
         return Ok((String::new(), false));
-    }
-    // Even a plain entry could be made to resolve elsewhere; only a target that canonicalizes
-    // inside the repository is ever read.
-    let canonical = std::fs::canonicalize(&full)
-        .map_err(|e| format!("The untracked file \"{rel}\" could not be read: {e}"))?;
-    if !inside_root(canonical_root, &canonical) {
-        return Ok((String::new(), false));
-    }
-    let file = std::fs::File::open(&canonical)
-        .map_err(|e| format!("The untracked file \"{rel}\" could not be read: {e}"))?;
-    let mut bytes: Vec<u8> = Vec::new();
-    file.take(MAX_UNTRACKED_FILE_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| format!("The untracked file \"{rel}\" could not be read: {e}"))?;
+    };
     let cut = bytes.len() > MAX_UNTRACKED_FILE_BYTES;
     if cut {
         bytes.truncate(MAX_UNTRACKED_FILE_BYTES);

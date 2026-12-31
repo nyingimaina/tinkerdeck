@@ -2029,7 +2029,12 @@ export function App() {
               {qualityTabs.openIds.length > 0 && (
                 <Suspense fallback={null}>
                   {qualityTabs.openIds.map((id) => (
-                    <QualityTab key={id} workspaceId={id} active={qualityTabActive && app?.id === id} />
+                    <QualityTab
+                      key={id}
+                      workspaceId={id}
+                      workspaceName={apps.find((a) => a.id === id)?.name ?? ""}
+                      active={qualityTabActive && app?.id === id}
+                    />
                   ))}
                 </Suspense>
               )}

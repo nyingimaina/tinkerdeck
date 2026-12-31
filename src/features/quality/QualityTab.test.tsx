@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckResult, RulesView } from "../../api/quality";
 
@@ -19,6 +19,8 @@ vi.mock("../../api/quality", () => ({ qualityApi: quality }));
 vi.mock("../../api/tauri", () => ({ api: tauri, errorText: (e: unknown) => String(e) }));
 
 import { QualityTab } from "./QualityTab.tsx";
+// The report is lazy and brings recharts; load it up front so no test's time limit pays for that.
+import "./QualityReport";
 
 const rule = (id: string, text: string) => ({ id, text, severity: "low" as const, check: `check ${id}` });
 
@@ -35,6 +37,8 @@ const result = (over: Partial<CheckResult>): CheckResult => ({
   message: null,
   findings: [],
   counts: { high: 0, medium: 0, low: 0 },
+  verdict: "clean",
+  fileCounts: [],
   files: [],
   skippedBinary: [],
   secretFiles: [],
@@ -61,7 +65,7 @@ const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 async function open() {
-  render(<QualityTab workspaceId="w" />);
+  render(<QualityTab workspaceId="w" workspaceName="Shop" />);
   await waitFor(() => expect(button("Run check")).toBeEnabled());
 }
 
@@ -95,7 +99,7 @@ describe("quality tab: running a check", () => {
 
   it("R1: a workspace with no code shows no check, says why and asks Hakiri for nothing", async () => {
     quality.availability.mockResolvedValue({ reason: "This workspace holds no code.", included: "" });
-    render(<QualityTab workspaceId="w" />);
+    render(<QualityTab workspaceId="w" workspaceName="Shop" />);
     expect(await screen.findByText("This workspace holds no code.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Run check" })).not.toBeInTheDocument();
     expect(quality.starterRules).not.toHaveBeenCalled();
@@ -104,8 +108,9 @@ describe("quality tab: running a check", () => {
   it("R2: shows each finding, and no rule name when the rule is unknown", async () => {
     quality.runCheck.mockResolvedValue(
       result({
+        verdict: "blocking",
         counts: { high: 1, medium: 0, low: 0 },
-        findings: [{ ruleId: "x", ruleName: null, file: "a.rs", line: 3, severity: "high", reason: "Code leaks a key." }],
+        findings: [{ ruleId: "x", ruleName: null, ruleCheck: null, file: "a.rs", line: 3, severity: "high", reason: "Code leaks a key.", fix: null }],
         files: ["a.rs"],
         skippedBinary: ["i.png"],
       }),
@@ -141,7 +146,7 @@ describe("quality tab: running a check", () => {
 
   it("R1: a running check can be cancelled and is cancelled when the tab closes", async () => {
     quality.runCheck.mockReturnValue(new Promise(() => {}));
-    const view = render(<QualityTab workspaceId="w" />);
+    const view = render(<QualityTab workspaceId="w" workspaceName="Shop" />);
     await waitFor(() => expect(button("Run check")).toBeEnabled());
     fireEvent.click(button("Run check"));
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
@@ -153,12 +158,137 @@ describe("quality tab: running a check", () => {
   });
 });
 
+const blocking = result({
+  verdict: "blocking",
+  counts: { high: 2, medium: 0, low: 0 },
+  findings: [
+    { ruleId: "x", ruleName: "No secrets.", ruleCheck: "A key is in the code.", file: "a.rs", line: 3, severity: "high", reason: "Code leaks a key.", fix: "Read it from the environment." },
+    { ruleId: "y", ruleName: null, ruleCheck: null, file: "b.rs", line: 9, severity: "high", reason: "Input joins a query.", fix: null },
+  ],
+  fileCounts: [
+    { file: "a.rs", high: 1, medium: 0, low: 0 },
+    { file: "b.rs", high: 1, medium: 0, low: 0 },
+  ],
+  files: ["a.rs", "b.rs"],
+});
+
+/** The report is loaded on demand, so the first one takes longer to appear. */
+const report = () => screen.findByRole("region", { name: "Report" });
+
+describe("quality tab: the report", () => {
+  it("R7/R8: a finished check shows the verdict with its workspace", async () => {
+    quality.runCheck.mockResolvedValue(blocking);
+    await open();
+    fireEvent.click(button("Run check"));
+    expect((await report()).firstElementChild).toHaveTextContent("BlockingShop · High 2");
+  });
+
+  it("R8: on a partly checked run the verdict banner still comes first, saying so once", async () => {
+    const message = "The change was large, so only its first part was checked.";
+    quality.runCheck.mockResolvedValue({ ...blocking, truncated: true, message });
+    await open();
+    fireEvent.click(button("Run check"));
+    await report();
+    const banner = screen.getByRole("region", { name: "Check result" }).firstElementChild?.firstElementChild;
+    expect(banner).toHaveTextContent("Only part of the change was checked.");
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+  });
+
+  it("A1: a finding's detail shows the rule, place, explanation and suggested fix, and closes", async () => {
+    quality.runCheck.mockResolvedValue(blocking);
+    await open();
+    fireEvent.click(button("Run check"));
+    await report();
+    fireEvent.click(within(screen.getByRole("list", { name: "Findings" })).getAllByRole("button")[0]);
+    const detail = await screen.findByRole("list", { name: "Detail" });
+    expect(detail).toHaveTextContent("High · x");
+    expect(detail).toHaveTextContent("a.rs:3");
+    expect(detail).toHaveTextContent("Rule: No secrets.");
+    expect(detail).toHaveTextContent("How it is judged: A key is in the code.");
+    expect(detail).toHaveTextContent("Suggested fix: Read it from the environment.");
+    expect(detail).not.toHaveTextContent("b.rs");
+    fireEvent.click(button("Close detail"));
+    expect(screen.queryByRole("list", { name: "Detail" })).not.toBeInTheDocument();
+  });
+
+  it("A1/R6: a severity lists its findings, says when there is no fix, and hides with the view", async () => {
+    quality.runCheck.mockResolvedValue({ ...blocking, counts: { high: 5, medium: 0, low: 0 } });
+    await open();
+    fireEvent.click(button("Run check"));
+    await report();
+    fireEvent.click(button("High 5"));
+    const detail = await screen.findByRole("list", { name: "Detail" });
+    expect(within(detail).getAllByRole("listitem")).toHaveLength(2);
+    expect(detail).toHaveTextContent("Suggested fix: No fix suggested");
+    // Once under the findings list and once in the detail pane.
+    expect(screen.getAllByText("and 3 more")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("tab", { name: "Rules" }));
+    expect(screen.queryByRole("list", { name: "Detail" })).not.toBeInTheDocument();
+  });
+
+  it("R10: a double click starts one run, and no charts show while it runs", async () => {
+    quality.runCheck.mockReturnValue(new Promise(() => {}));
+    await open();
+    const run = button("Run check");
+    act(() => {
+      run.click();
+      run.click();
+    });
+    expect(quality.runCheck).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Checking the changes…")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Report" })).not.toBeInTheDocument();
+  });
+
+  it("R10: a failed run keeps the last report only behind a labelled button", async () => {
+    quality.runCheck.mockResolvedValueOnce(blocking).mockRejectedValueOnce("Hakiri stopped.");
+    await open();
+    fireEvent.click(button("Run check"));
+    await report();
+    expect(screen.queryByRole("button", { name: /earlier result/ })).not.toBeInTheDocument();
+    fireEvent.click(button("Run check"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check failed: Hakiri stopped.");
+    expect(screen.queryByRole("region", { name: "Report" })).not.toBeInTheDocument();
+    fireEvent.click(button(/^Show earlier result \(Uncommitted changes, /));
+    expect(await report()).toHaveTextContent("Blocking");
+    expect(screen.getByText(/not the latest run/)).toBeInTheDocument();
+    fireEvent.click(button(/^Hide earlier result/));
+    expect(screen.queryByRole("region", { name: "Report" })).not.toBeInTheDocument();
+  });
+
+  it("R10: opening the tab starts no check", async () => {
+    await open();
+    expect(quality.runCheck).not.toHaveBeenCalled();
+  });
+
+  it("R9: two workspaces' tabs never mix results, and a closed tab's late answer is dropped", async () => {
+    let finish: (value: CheckResult) => void = () => {};
+    quality.runCheck.mockReturnValue(new Promise<CheckResult>((resolve) => (finish = resolve)));
+    const view = render(
+      <>
+        <QualityTab workspaceId="w" workspaceName="Shop" />
+        <QualityTab workspaceId="v" workspaceName="Blog" />
+      </>,
+    );
+    const [shop, blog] = screen.getAllByRole("region", { name: "Code quality" });
+    await waitFor(() => expect(within(shop).getByRole("button", { name: "Run check" })).toBeEnabled());
+    fireEvent.click(within(shop).getByRole("button", { name: "Run check" }));
+    await act(async () => finish(blocking));
+    expect(await within(shop).findByRole("region", { name: "Report" })).toHaveTextContent("Shop");
+    expect(within(blog).queryByRole("region", { name: "Report" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(blog).getByRole("button", { name: "Run check" }));
+    view.unmount();
+    await act(async () => finish(blocking));
+    expect(screen.queryByRole("region", { name: "Report" })).not.toBeInTheDocument();
+  });
+});
+
 describe("quality tab: starting rules", () => {
   it("R5: the first open asks once, even in strict mode, and reads the saved rules again", async () => {
     quality.starterRules.mockResolvedValue({ status: "generated", message: null, rules: [] });
     render(
       <StrictMode>
-        <QualityTab workspaceId="w" />
+        <QualityTab workspaceId="w" workspaceName="Shop" />
       </StrictMode>,
     );
     expect(await screen.findByText(/Hakiri wrote starting rules/)).toBeInTheDocument();

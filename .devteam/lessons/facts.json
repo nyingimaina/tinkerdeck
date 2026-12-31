@@ -20,502 +20,6 @@
       ]
     },
     {
-      "text": "session-selection keys td.session.view/workspace/tabs; helpers resolveWorkspaceId, resolveSessionView, resolveWorkspaceTab, sessionRestoreNeedsEditor, withWorkspaceTab/withoutWorkspaceTab, isKnownWorkspaceTabId.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/sessionSelection.ts",
-          "hash": "c81cb45a375251fd9c4f"
-        }
-      ],
-      "at": "2026-12-20T12:51:42.1686861+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "sessionRestoreNeedsEditor is the single place deciding whether restore awaits editor.ready (editor view, or workspace view whose saved tab id is not a known terminal/Console/Browser/Git tab); App.tsx restoreState calls it instead of validating inline.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/sessionSelection.ts",
-          "hash": "c81cb45a375251fd9c4f"
-        }
-      ],
-      "at": "2026-12-20T12:51:42.1850152+00:00",
-      "runs": [
-        "20261220-092757"
-      ]
-    },
-    {
-      "text": "KIND_DEFINITIONS has no \u0027git\u0027 entry, so git tabs currently fall back to UNKNOWN_KIND; add GIT_ITEMS \u002B git entry.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/tabMenu.ts",
-          "hash": "e4f3353c11adfaae5b8f"
-        }
-      ],
-      "at": "2026-12-20T13:23:06.7776945+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "EditorState is created from \u000Balue only when a doc id is first shown (effect deps docId/filename/path), so changed value alone does not refresh visible text; programmatic replace must avoid onChange/dirty.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/editor/CodeSurface.tsx",
-          "hash": "68565b5f9af2b602edf1"
-        }
-      ],
-      "at": "2026-12-20T13:23:06.8052498+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "FileBlob reads image/PDF bytes via editorApi.readBytes with deps [path,title]; needs a reload revision in deps to re-read.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/editor/PreviewPane.tsx",
-          "hash": "6967d460f014579c4093"
-        }
-      ],
-      "at": "2026-12-20T13:23:06.820835+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "active doc is editor.active; doc load errors show as a?.error inside the surface.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/editor/EditorSurface.tsx",
-          "hash": "dc4a5d9aba8085066b90"
-        }
-      ],
-      "at": "2026-12-20T13:23:06.8379678+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "editorApi.load(id) -\u003E editor_load_any; for clean entries load_doc reads disk and updates eol/encoding, for dirty entries it returns snapshot.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useEditor.ts",
-          "hash": "4f9ebf52b138817b297c"
-        }
-      ],
-      "at": "2026-12-20T13:23:06.8617882+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "refresh() reloads info only; loadChanges/loadHistory/loadBranches load lists and catch errors into git.message.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useGit.ts",
-          "hash": "867bc424c2a7dc71b6f4"
-        }
-      ],
-      "at": "2026-12-20T13:23:06.8788275+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "menuContext actions at ~1155; tab kind resolver tabKindForId ~1074; GitTab onRefresh={refreshAll} ~1823 stays unchanged; refreshAll ~383.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "b70d44cb636682080f4e"
-        }
-      ],
-      "at": "2026-12-20T13:23:06.8981049+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "mounted only while Browser tab is active; browserApi.reload(workspaceId) publishes state and works on live hidden page, no-op when page is offloaded.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/useWorkspaceBrowser.ts",
-          "hash": "5ecf06cf01f87e5a7dab"
-        }
-      ],
-      "at": "2026-12-20T13:23:06.9154011+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "right-click never selects the tab; items recompute from itemsFor(target) while open.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/TabContextMenu.tsx",
-          "hash": "b0a2929b81960954c4cf"
-        }
-      ],
-      "at": "2026-12-20T13:23:06.9319971+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "stateOf(appId).view remembers Changes/History view even when Git tab not selected.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/git/useWorkspaceGitTab.ts",
-          "hash": "8fb18d9b2c1dcf33f303"
-        }
-      ],
-      "at": "2026-12-20T13:23:06.9484915+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "The design puts TabMenuRegistry at src/features/terminals/tabMenu.ts.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/terminals/tabMenu.ts",
-          "hash": "e4f3353c11adfaae5b8f"
-        }
-      ],
-      "at": "2026-12-20T13:24:52.0112105+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "The design puts AppTabRefreshWiring at src/App.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "b70d44cb636682080f4e"
-        }
-      ],
-      "at": "2026-12-20T13:24:52.0410973+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "The design puts EditorTabReload at src/state/useEditor.ts.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/state/useEditor.ts",
-          "hash": "4f9ebf52b138817b297c"
-        }
-      ],
-      "at": "2026-12-20T13:24:52.0554338+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "The design puts EditorSurfaceReloadBridge at src/features/editor/EditorSurface.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/editor/EditorSurface.tsx",
-          "hash": "dc4a5d9aba8085066b90"
-        }
-      ],
-      "at": "2026-12-20T13:24:52.0710357+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "The design puts EditorTextReload at src/features/editor/CodeSurface.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/editor/CodeSurface.tsx",
-          "hash": "68565b5f9af2b602edf1"
-        }
-      ],
-      "at": "2026-12-20T13:24:52.0913104+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "The design puts EditorPreviewReload at src/features/editor/PreviewPane.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/editor/PreviewPane.tsx",
-          "hash": "6967d460f014579c4093"
-        }
-      ],
-      "at": "2026-12-20T13:24:52.1103228+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "refreshTab(target, ctx) validates browser/git ids against current workspaceId; browser reloads via browserApi.reload, git refreshes info then loadChanges or loadHistory\u002BloadBranches by gitView, editor delegates to editor.reload(id), all failures swallowed into tab state.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/tabRefresh.ts",
-          "hash": "f145071c6bfb0ac311e7"
-        }
-      ],
-      "at": "2026-12-20T13:40:57.5791834+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "reload(id) no-ops missing/untitled/dirty docs, uses reloadSeq per doc to drop stale replies and re-checks dirty after await; failure writes docs[id].error, success bumps docs[id].revision exposed as active.reloadRevision.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useEditor.ts",
-          "hash": "1907d97ad64f6f13db67"
-        }
-      ],
-      "at": "2026-12-20T13:40:57.5951029+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "appliedRevisions tracks per-doc revision; same-doc revision change replaces EditorState via setState(makeState(value)) with applyingReload guard and skips while pending typing exists; stale cached state bypassed when switching to a reloaded doc.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/editor/CodeSurface.tsx",
-          "hash": "568f2d816351cbca6f3c"
-        }
-      ],
-      "at": "2026-12-20T13:40:57.6106753+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "FileBlob\u0027s useBlobUrl deps include reloadRevision so image/PDF bytes re-read.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/editor/PreviewPane.tsx",
-          "hash": "d1b0b2b7ad31b5c4e206"
-        }
-      ],
-      "at": "2026-12-20T13:40:57.6291926+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "per-tab refresh validates browser/git workspace ids and dispatches only to existing controller paths; editor reload only touches already-open doc ids via existing editor_load_any, no new core command, path input or capability.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/tabRefresh.ts",
-          "hash": "f145071c6bfb0ac311e7"
-        }
-      ],
-      "at": "2026-12-20T13:47:47.8009542+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "refreshTab validates browser/git tab ids against the active workspace, reloads browser via browserApi.reload, git via refresh()\u002BloadChanges or loadHistory()\u002BloadBranches by gitView, editor via editor.reload(id); all failures swallowed.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/tabRefresh.ts",
-          "hash": "f145071c6bfb0ac311e7"
-        }
-      ],
-      "at": "2026-12-20T13:50:59.4224123+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "menuContext.actions.refreshTab wires the active workspace\u0027s git controller, gitTabState.view, and editor; refreshAll still only bumps refreshKey, resyncs terminal states and re-lists shells (never getConfig).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "8ab9f8e22e78fdc26dbe"
-        }
-      ],
-      "at": "2026-12-20T13:50:59.4406774+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "items are recomputed via itemsFor(target) each render, so menu-open dirty changes refresh the item list.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/TabContextMenu.tsx",
-          "hash": "b0a2929b81960954c4cf"
-        }
-      ],
-      "at": "2026-12-20T13:50:59.4613688+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "reload(id) no-ops for missing/untitled/dirty docs, guards stale replies with reloadSeq and re-checks dirty after await; success bumps per-doc revision surfaced as active.reloadRevision.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useEditor.ts",
-          "hash": "1907d97ad64f6f13db67"
-        }
-      ],
-      "at": "2026-12-20T13:50:59.4922779+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "reloadRevision replaces only that doc\u0027s EditorState via setState(makeState(value)) without onChange; skips while pending typing exists.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/editor/CodeSurface.tsx",
-          "hash": "568f2d816351cbca6f3c"
-        }
-      ],
-      "at": "2026-12-20T13:50:59.5188938+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "Browser refresh calls browserApi.reload directly and swallows rejections, so the Browser tab\u0027s existing error state (useWorkspaceBrowser.apply -\u003E WorkspaceBrowser error alert) is never set.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/tabRefresh.ts",
-          "hash": "f145071c6bfb0ac311e7"
-        }
-      ],
-      "at": "2026-12-20T13:54:51.1724061+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "mount is only when browser tab is selected; apply() is the only path that sets browser error state.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/browser/useWorkspaceBrowser.ts",
-          "hash": "5ecf06cf01f87e5a7dab"
-        }
-      ],
-      "at": "2026-12-20T13:54:51.1884412+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "reload(id) bumps per-doc revision only on success, uses reloadSeq \u002B dirty checks, and records failures on docs[id].error.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useEditor.ts",
-          "hash": "1907d97ad64f6f13db67"
-        }
-      ],
-      "at": "2026-12-20T13:54:51.2070283+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
       "text": "appliedRevisions map \u002B pending typing guard controls revision-driven setState without onChange; stale cached state is bypassed when revision differs.",
       "role": "reviewer",
       "stage": "Challenge",
@@ -6410,6 +5914,502 @@
       "at": "2026-12-31T14:10:32.9446985+00:00",
       "runs": [
         "20261230-204435"
+      ]
+    },
+    {
+      "text": "the quality tab is already in closableTabOrder and closeWorkspaceTabs; QualityTab panes stay mounted for every id in qualityTabs.openIds.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "877fe7d9320476095ea5"
+        }
+      ],
+      "at": "2026-12-31T14:18:07.7899504+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "send() clears the previous result at the start of every run; the Outcome component renders findings as a plain list.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/QualityControls.tsx",
+          "hash": "c463c910a1a81e933b8c"
+        }
+      ],
+      "at": "2026-12-31T14:18:07.8121583+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "parse_findings ignores extra keys inside a finding, but the top object must hold only \u0022findings\u0022; it stops at MAX_FINDINGS in answer order.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/findings.rs",
+          "hash": "1c07f5b438a5111f3d75"
+        }
+      ],
+      "at": "2026-12-31T14:18:07.8364575+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "prefersReducedMotion() is the existing live reduced-motion check.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/switchMotion.ts",
+          "hash": "2ca740e169f23f27eb7c"
+        }
+      ],
+      "at": "2026-12-31T14:18:07.8565959+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "The design puts Finding detail fields: ruleCheck and bounded optional fix (trimmed to one line, 200 characters; a missing or non-text value is null, not a rejection) at src-tauri/src/features/quality/findings.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/findings.rs",
+          "hash": "1c07f5b438a5111f3d75"
+        }
+      ],
+      "at": "2026-12-31T14:19:49.697115+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "The design puts Check run: prompt asks for fix; result carries verdict and fileCounts only when done at src-tauri/src/features/quality/mod.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/mod.rs",
+          "hash": "129739cf292c47e79173"
+        }
+      ],
+      "at": "2026-12-31T14:19:49.7109031+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "The design puts Core tests: verdict table, dedupe, ordering, counts past the cap, fix bounding, no verdict when not done at src-tauri/tests/quality.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/quality.rs",
+          "hash": "ef0bd412593e044e469a"
+        }
+      ],
+      "at": "2026-12-31T14:19:49.7268998+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "The design puts Typed boundary at src/api/quality.ts.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/api/quality.ts",
+          "hash": "f9bc17dbaf413cb21295"
+        }
+      ],
+      "at": "2026-12-31T14:19:49.7436774+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "The design puts QualityControls: lazy report, running and failed states, earlier result, one run at a time, only the buttons start a check at src/features/quality/QualityControls.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/quality/QualityControls.tsx",
+          "hash": "c463c910a1a81e933b8c"
+        }
+      ],
+      "at": "2026-12-31T14:19:49.8401602+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "The design puts QualityTab: workspace name and active state passed to the report; opening it still starts no check at src/features/quality/QualityTab.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/quality/QualityTab.tsx",
+          "hash": "9e36faa88c273678eb40"
+        }
+      ],
+      "at": "2026-12-31T14:19:49.8670982+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "The design puts Report styles (verdict first and largest, mobile first, one-line rows on wide screens) at src/features/quality/Quality.module.css.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/quality/Quality.module.css",
+          "hash": "0235011bb308fa2fb23b"
+        }
+      ],
+      "at": "2026-12-31T14:19:49.8863038+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "The design puts App shell: pass workspaceName to the already mounted QualityTab at src/App.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "877fe7d9320476095ea5"
+        }
+      ],
+      "at": "2026-12-31T14:19:49.9136935+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "The design puts Tab behaviour tests: freeze and confirm one tab per workspace, close, close others, close all, re-run keeps one tab, workspace untouched at src/App.quality.test.tsx.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/App.quality.test.tsx",
+          "hash": "985ba8e4d39999a15a2b"
+        }
+      ],
+      "at": "2026-12-31T14:19:49.9376359+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "The design puts recharts dependency at package.json.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "package.json",
+          "hash": "0df626e02a04611b0bc5"
+        }
+      ],
+      "at": "2026-12-31T14:19:50.0081965+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "not wired in yet; lazy-load it from QualityControls, props result, workspaceName, onSelect(Selection = {severity}|{file}|{finding}).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/QualityReport.tsx",
+          "hash": "7c253e5135d67c2cffb8"
+        }
+      ],
+      "at": "2026-12-31T14:35:22.5902303+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "uses classes verdict, verdictWord, clean, needsAttention, blocking, findings, finding, dot not yet in Quality.module.css (dot colour is inline); FileChart rows are SVG g[role=button] needing a focus style.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/QualityReport.tsx",
+          "hash": "7c253e5135d67c2cffb8"
+        }
+      ],
+      "at": "2026-12-31T14:35:22.6268555+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "jsdom needs recharts ResponsiveContainer mocked with a fixed width, or charts do not draw.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/QualityReport.test.tsx",
+          "hash": "e1c24ca9d320f1a0b394"
+        }
+      ],
+      "at": "2026-12-31T14:35:22.6605767+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "SEVERITIES (label, colour), ANIMATION_MS, PLAIN_CLICK for ZestButton.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/chartStyle.ts",
+          "hash": "eb68e8312840f0e9af86"
+        }
+      ],
+      "at": "2026-12-31T14:35:22.6989969+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "npm install needs --legacy-peer-deps (zest-tabs peers framer-motion \u003C=12, project has 14).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "package.json",
+          "hash": "750eff9704fd7a3cfd51"
+        }
+      ],
+      "at": "2026-12-31T14:35:22.7332907+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "expects 4.0.10 while the app is 4.0.11; fails before this run\u0027s changes.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.version.test.tsx",
+          "hash": "bc817c6acf752d215525"
+        }
+      ],
+      "at": "2026-12-31T14:35:22.7681207+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "lazy-loads QualityReport and FindingDetail; keeps the last done result behind \u0022Show earlier result\u0022; unmount still cancels the run (the task strip of R11-R14 will need that lifted out).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/QualityControls.tsx",
+          "hash": "58058fc5a5feb526a99c"
+        }
+      ],
+      "at": "2026-12-31T14:48:53.2369722+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "verdict wording, shortPath and which findings a clicked severity, file or finding means.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/reportModel.ts",
+          "hash": "73621106690ffd2cff0a"
+        }
+      ],
+      "at": "2026-12-31T14:48:53.2563714+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "inner Check/Rules ZestTabs also match [role=tab][data-value]; filter them out when listing workspace tabs.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.quality.test.tsx",
+          "hash": "2f51cdf2d3bad466cde0"
+        }
+      ],
+      "at": "2026-12-31T14:48:53.2768723+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "fails since before this run (expects 4.0.10, app is 4.0.11).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.version.test.tsx",
+          "hash": "bc817c6acf752d215525"
+        }
+      ],
+      "at": "2026-12-31T14:48:53.298237+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "the R12 eviction test can time out in a full run; passes alone.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.explorer.test.tsx",
+          "hash": "de5fe157459333f809e7"
+        }
+      ],
+      "at": "2026-12-31T14:48:53.318327+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "Outcome renders result.message above QualityReport; done results carry a message only when truncated.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/QualityControls.tsx",
+          "hash": "58058fc5a5feb526a99c"
+        }
+      ],
+      "at": "2026-12-31T15:07:05.6259828+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "run_check sets message on a done result only when truncated.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/mod.rs",
+          "hash": "1717ad4c7b2d736a95c1"
+        }
+      ],
+      "at": "2026-12-31T15:07:05.6451509+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "mocks recharts ResponsiveContainer to a fixed 320 width; reduced motion is stubbed via matchMedia only in the segment-click test.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/QualityReport.test.tsx",
+          "hash": "e40dda2b62a05d657d83"
+        }
+      ],
+      "at": "2026-12-31T15:12:44.122923+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "pins the whole CSP string in tauri.conf.json (around line 616), so a CSP change fails a test.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/browser.rs",
+          "hash": "3f5ae82e1b5e8016f765"
+        }
+      ],
+      "at": "2026-12-31T15:12:44.1407727+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "MAX_LINE_BYTES (2 MiB) is what bounds the size of any Hakiri answer.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/sidecar.rs",
+          "hash": "da724ad0da9760c04510"
+        }
+      ],
+      "at": "2026-12-31T15:42:36.1359787+00:00",
+      "runs": [
+        "20261231-141501"
+      ]
+    },
+    {
+      "text": "findings sent to the window are cut to 500 after counting; the verdict comes from the uncut counts.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/report.rs",
+          "hash": "6360bfb0b4136ad7a975"
+        }
+      ],
+      "at": "2026-12-31T15:42:36.1506338+00:00",
+      "runs": [
+        "20261231-141501"
       ]
     }
   ]

@@ -13,8 +13,9 @@ use tinkerdeck_lib::features::hakiri::sidecar::Spawner;
 use tinkerdeck_lib::features::quality::commands::{
     availability, delete_rule, rules_view, save_rule, set_default_enabled,
 };
-use tinkerdeck_lib::features::quality::findings::{count, parse_findings};
+use tinkerdeck_lib::features::quality::findings::{count, parse_findings, Finding, MAX_FIX_CHARS};
 use tinkerdeck_lib::features::quality::range::{resolve, Mode, Resolved, MAX_RANGE_FILES};
+use tinkerdeck_lib::features::quality::report::{build, Verdict, MAX_FINDINGS};
 use tinkerdeck_lib::features::quality::rules::{defaults, effective, Rule, RuleInput};
 use tinkerdeck_lib::features::quality::starter::{describe_stack, generate, needed, parse_starter};
 use tinkerdeck_lib::features::quality::store::RuleStore;
@@ -1019,4 +1020,138 @@ fn r1_availability_says_why_no_check_is_offered() {
     let plain = tempdir().expect("temp dir");
     let not_git = availability(plain.path()).expect("reads");
     assert!(not_git.reason.expect("a reason").contains("not a git"));
+}
+
+// -------------------------------------------------------------------- R6, R7, R8 the report
+
+/// Findings parsed from `(rule, file, line, severity)` rows.
+fn parsed(rows: &[(&str, &str, u32, &str)]) -> Vec<Finding> {
+    let items: Vec<_> = rows
+        .iter()
+        .map(|(rule, file, line, severity)| {
+            serde_json::json!({ "rule": rule, "file": file, "line": line,
+                "severity": severity, "reason": "Line breaks a rule." })
+        })
+        .collect();
+    let files: Vec<String> = rows.iter().map(|r| r.1.to_string()).collect();
+    let text = serde_json::json!({ "findings": items }).to_string();
+    parse_findings(&text, &defaults(), &files).expect("valid")
+}
+
+#[test]
+fn r7_the_app_computes_the_verdict_from_the_findings() {
+    for (severities, expected) in [
+        (&[][..], Verdict::Clean),
+        (&["low"][..], Verdict::NeedsAttention),
+        (&["medium", "low"][..], Verdict::NeedsAttention),
+        (&["low", "high"][..], Verdict::Blocking),
+    ] {
+        let rows: Vec<_> = severities
+            .iter()
+            .zip(1..)
+            .map(|(s, line)| ("x", "a.rs", line, *s))
+            .collect();
+        assert_eq!(build(parsed(&rows)).verdict, expected, "{severities:?}");
+    }
+}
+
+#[test]
+fn r8_duplicates_go_by_rule_file_and_line_and_the_worst_come_first_then_by_file() {
+    let report = build(parsed(&[
+        ("x", "b.rs", 1, "low"),
+        ("x", "b.rs", 2, "low"),
+        ("X", "b.rs", 2, "high"),
+        ("y", "b.rs", 2, "high"),
+        ("x", "a.rs", 9, "high"),
+        ("x", "c.rs", 1, "medium"),
+    ]));
+    let listed: Vec<_> = report
+        .findings
+        .iter()
+        .map(|f| (f.file.as_str(), f.line, f.rule_id.as_str()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("a.rs", 9, "x"),
+            ("b.rs", 2, "X"),
+            ("b.rs", 2, "y"),
+            ("c.rs", 1, "x"),
+            ("b.rs", 1, "x"),
+        ]
+    );
+    assert_eq!(
+        (report.counts.high, report.counts.medium, report.counts.low),
+        (3, 1, 1)
+    );
+    // R6: per file, most findings first, then path.
+    let files: Vec<_> = report
+        .file_counts
+        .iter()
+        .map(|f| (f.file.as_str(), f.high, f.medium, f.low))
+        .collect();
+    assert_eq!(
+        files,
+        [("b.rs", 2, 0, 1), ("a.rs", 1, 0, 0), ("c.rs", 0, 1, 0)]
+    );
+}
+
+#[test]
+fn r7_r8_cutting_the_list_changes_neither_counts_nor_verdict() {
+    let lines = u32::try_from(MAX_FINDINGS).expect("fits") + 5;
+    let mut rows: Vec<_> = (1..=lines).map(|n| ("x", "a.rs", n, "low")).collect();
+    rows.push(("x", "z.rs", 1, "high"));
+    let report = build(parsed(&rows));
+    assert_eq!(report.findings.len(), MAX_FINDINGS);
+    assert_eq!(report.findings[0].file, "z.rs");
+    assert_eq!((report.counts.high, report.counts.low), (1, lines));
+    assert_eq!(report.file_counts[0].low, lines);
+    assert_eq!(report.verdict, Verdict::Blocking);
+}
+
+#[test]
+fn r6_a_finding_carries_how_its_rule_is_judged_and_a_bounded_one_line_fix() {
+    let files = known(&["a.rs"]);
+    let found = |fix: &str| {
+        let text = format!(
+            r#"{{"findings":[{{"rule":"no-injection","file":"a.rs","line":1,"severity":"high","reason":"Query joins input."{fix}}}]}}"#
+        );
+        parse_findings(&text, &defaults(), &files).expect("valid")
+    };
+    let one = found(r#","fix":"  Use a\n bound   parameter. ""#);
+    assert_eq!(one[0].fix.as_deref(), Some("Use a bound parameter."));
+    assert!(one[0].rule_check.is_some());
+    for none in ["", r#","fix":7"#, r#","fix":null"#, r#","fix":"  ""#] {
+        assert_eq!(found(none)[0].fix, None, "{none}");
+    }
+    let long = format!(r#","fix":"{}""#, "é".repeat(MAX_FIX_CHARS + 50));
+    let cut = found(&long)[0].fix.clone().expect("fix");
+    assert_eq!(cut.chars().count(), MAX_FIX_CHARS);
+}
+
+#[test]
+fn r7_only_a_finished_check_has_a_verdict() {
+    let repo = repo_with("a.rs");
+    write(repo.path(), "a.rs", "one\ntwo\n");
+    let rules = defaults();
+    let run = |answer: &str, id: &str| {
+        let stub = Stub::answering(answer);
+        let result = run_check(&CheckArgs {
+            root: repo.path(),
+            mode: &Mode::Uncommitted,
+            rules: &rules,
+            request_id: id,
+            accept_secrets: false,
+            tool: None,
+            model: None,
+            spawner: &stub.spawner(),
+        });
+        (result, stub.asked())
+    };
+    let (failed, _) = run("Verdict: Clean", "q-no-verdict");
+    assert_eq!((failed.status.as_str(), failed.verdict), ("failed", None));
+    let (done, asked) = run(r#"{"findings":[]}"#, "q-verdict-clean");
+    assert_eq!(done.verdict, Some(Verdict::Clean));
+    assert!(done.file_counts.is_empty());
+    assert!(asked.contains("optional suggested fix"), "{asked}");
 }

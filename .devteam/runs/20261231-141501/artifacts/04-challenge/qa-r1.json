@@ -1,0 +1,53 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src/features/quality/chartStyle.ts",
+      "line": 4,
+      "evidence": "Acceptance 'Bars animate in at most 600 ms' has no test. No file in src/features/quality/*.test.* or src/App.quality.test.tsx mentions ANIMATION_MS or animationDuration. chartStyle.ts:4 could be 5000, or SeverityBar.tsx / FileChart.tsx could drop animationDuration (recharts then uses its own default), with no assertion on either. Established by reading the tests.",
+      "description": "The 600 ms animation limit is unproven. Add one test, naming R6, that fails if either chart's bars are given a duration over 600 ms (for example by capturing the Bar props, or asserting the shared constant and that both Bars receive it)."
+    },
+    {
+      "cites": "R8",
+      "severity": "blocking",
+      "file": "src/features/quality/QualityReport.tsx",
+      "line": 77,
+      "evidence": "Acceptance 'Fewer than 20 shows all with no \"and N more\"' has no test. The tests only assert that the line is present ('and 10 more', 'and 3 more', 'and 2 more files'). None asserts it is absent for a list of 20 or fewer. Changing 'more > 0' to 'more >= 0' would show 'and 0 more' and every assertion would still hold (by reading; not run as a mutation).",
+      "description": "Add one test, naming R8, that renders a result with 20 or fewer findings (exactly 20 is the best size) and asserts that all are listed and no 'and N more' text appears."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src/features/quality/QualityReport.test.tsx",
+      "line": 127,
+      "evidence": "The only test that sets prefers-reduced-motion is 'R6: clicking a segment or a file bar asks for its detail'. It never asserts that animation is off; it relies on the bars being in the DOM at once. No mutation run confirmed that it fails when isAnimationActive is always true.",
+      "description": "Reduced motion is proven only indirectly. A direct assertion that both charts' Bars get isAnimationActive=false under reduced motion, and true otherwise, would be sturdier and fits in the 600 ms test."
+    },
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src/features/quality/chartStyle.ts",
+      "line": 8,
+      "evidence": "Edge case 'Charts follow the current light/dark theme and are keyboard reachable': the keyboard half is tested (severity buttons and file rows with Enter and Space). No test asserts that the bar fills and label colours are theme variables (var(--red), var(--amber), var(--grey), var(--accent), var(--text)).",
+      "description": "The theme half of this edge case has no test. A hard-coded colour would go unnoticed."
+    },
+    {
+      "cites": "R9",
+      "severity": "advisory",
+      "file": "src/features/quality/QualityTab.test.tsx",
+      "line": 252,
+      "evidence": "In the second half of this test, runCheck.mockReturnValue returns the same promise, already resolved by the first finish(), and the assertion runs after view.unmount(), so no Report region can exist whatever the code does. Separately, closing the tab still cancels the run (QualityControls unmount effect), while the R9 edge case wants the task to stay visible in the strip.",
+      "description": "The 'late answer is dropped' half cannot fail. The strip part of the edge case belongs to revision 3 (R11-R14), which will have to lift the unmount cancel out of QualityControls; no action needed now."
+    },
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src/App.tsx",
+      "line": 2035,
+      "evidence": "The App tests only return 'nothing' results, so no test sees the workspace name that App passes to QualityTab. The verdict-with-workspace tests pass the name straight to the component. A cancelled run keeping the earlier result behind the button (R10) is also untested; only the failed case is.",
+      "description": "Two small gaps: App wiring of workspaceName, and the stopped-run path of 'Show earlier result'. Both share code with tested paths."
+    }
+  ],
+  "verifications": []
+}

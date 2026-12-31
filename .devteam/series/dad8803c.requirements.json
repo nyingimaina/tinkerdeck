@@ -438,38 +438,6 @@
       ]
     },
     {
-      "id": "A1",
-      "text": "Rule validation with named missing parts. A rule without an id, wording, severity or check is refused with a message saying which part is missing; duplicate ids at one level are also refused.",
-      "acceptance": [
-        "Saving a rule with no check returns a message naming the missing check",
-        "Two rules with the same id at the same level are refused with a message",
-        "Hakiri-generated rules go through the same validator; malformed ones are dropped and nothing half-saved remains"
-      ],
-      "rationale": "A rule without an id, wording, severity or check is refused with a message saying which part is missing; duplicate ids at one level are also refused.",
-      "derivedFrom": "R4",
-      "edgeCases": [],
-      "pitfalls": [],
-      "rules": [],
-      "facts": []
-    },
-    {
-      "id": "A2",
-      "text": "Separate rules file, old config untouched. Rules are saved in their own file beside the config so old config files and old code are not changed and one workspace\u0027s rules never touch another\u0027s.",
-      "acceptance": [
-        "The existing tinkerdeck.json loads and saves as before (model.rs and config.rs unchanged)",
-        "Editing workspace A\u0027s rules leaves workspace B\u0027s effective rule list unchanged",
-        "Shipped defaults are never stored; only disabled ids are, and edit or delete of a default is refused",
-        "A corrupt rules file is reported, never overwritten, and checks still run with the shipped defaults",
-        "Characterization tests freeze collect_diff, the cap and the secret screen before the hakiri files change"
-      ],
-      "rationale": "Rules are saved in their own file beside the config so old config files and old code are not changed and one workspace\u0027s rules never touch another\u0027s.",
-      "derivedFrom": "R3",
-      "edgeCases": [],
-      "pitfalls": [],
-      "rules": [],
-      "facts": []
-    },
-    {
       "id": "A3",
       "text": "Strict findings validator. Hakiri\u0027s text answer is accepted only if it is valid JSON findings; anything else counts as a failed answer, never as a clean result.",
       "acceptance": [
@@ -495,6 +463,35 @@
       ],
       "rationale": "The check resolves uncommitted or since-commit to a list of changed files and tells the user when nothing changed, the commit does not exist, or the folder is not a git repo.",
       "derivedFrom": "R1",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A1",
+      "text": "Hakiri sends a short suggested fix with each finding. The detail view must show a suggested fix, and today\u0027s findings carry none.",
+      "acceptance": [
+        "Clicking a finding shows the suggested fix Hakiri sent, at most 200 characters.",
+        "A finding without a fix is still accepted and its detail says \u0027No fix suggested\u0027.",
+        "No extra Hakiri call is made to get fixes."
+      ],
+      "rationale": "The detail view must show a suggested fix, and today\u0027s findings carry none.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Add the recharts charting library. The requested charts need it; it is loaded only when a report is shown, and react-is is pinned to match React 18.",
+      "acceptance": [
+        "The build succeeds and recharts is in a separate chunk that is not loaded at startup.",
+        "The content security policy is unchanged and the charts draw under it."
+      ],
+      "rationale": "The requested charts need it; it is loaded only when a report is shown, and react-is is pinned to match React 18.",
+      "derivedFrom": "R6",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],

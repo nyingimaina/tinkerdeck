@@ -16,20 +16,21 @@ const VIEWS = [
 
 interface Props {
   workspaceId: string;
+  workspaceName: string;
   /** False while another tab is on show; the content stays mounted. */
   active?: boolean;
 }
 
-/** A workspace's quality tab: the check and its rules (R1-R5). */
-export function QualityTab({ workspaceId, active = true }: Props) {
+/** A workspace's quality tab: the check, its report and its rules (R1-R10). */
+export function QualityTab({ workspaceId, workspaceName, active = true }: Props) {
   return (
     <section className={styles.tab} aria-label="Code quality" hidden={!active}>
-      <Workspace key={workspaceId} workspaceId={workspaceId} />
+      <Workspace key={workspaceId} workspaceId={workspaceId} workspaceName={workspaceName} active={active} />
     </section>
   );
 }
 
-function Workspace({ workspaceId }: { workspaceId: string }) {
+function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
   const [view, setView] = useState<View>("check");
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -103,7 +104,13 @@ function Workspace({ workspaceId }: { workspaceId: string }) {
         {!availability && !problem && <p role="status">Reading the workspace…</p>}
         {availability?.reason && <p role="status">{availability.reason}</p>}
         {availability && !availability.reason && (
-          <QualityControls workspaceId={workspaceId} included={availability.included} waiting={writing} />
+          <QualityControls
+            workspaceId={workspaceId}
+            workspaceName={workspaceName}
+            active={active && view === "check"}
+            included={availability.included}
+            waiting={writing}
+          />
         )}
       </div>
       <div role="tabpanel" aria-label="Rules" hidden={view !== "rules"}>

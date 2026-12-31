@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/findings.rs",
+      "line": 153,
+      "evidence": "The MAX_FINDINGS check inside parse_findings was removed. Every parsed finding now clones rule_name and rule_check (each up to 300 chars), and report::build truncates to 500 only after sorting, deduplicating and counting. The only bound on the number of findings is the 2 MiB sidecar line (hakiri/sidecar.rs:27, MAX_LINE_BYTES), about 25-30 thousand short findings, so roughly 20 MB of transient memory in the worst case. This is an estimate from reading the code, not measured.",
+      "description": "A runaway or prompt-injected Hakiri answer causes a short memory spike. It is bounded and the list sent to the window is still capped at 500, so it does not block. To tighten it, attach rule_name and rule_check after report::build has truncated the list."
+    }
+  ],
+  "verifications": []
+}

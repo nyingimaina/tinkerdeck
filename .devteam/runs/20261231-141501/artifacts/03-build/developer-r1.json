@@ -1,0 +1,13 @@
+{
+  "summary": "Slice 3 (recharts dependency, R6 and A2). recharts ^3 and react-is ^18.3.1 were already in package.json and package-lock.json and installed; I added src/features/quality/chartLibrary.test.ts to hold that in place, and preloaded the lazy report in QualityTab.test.tsx because its first test to draw a report failed in one full-suite run (it took 5.7 s; it passed alone before and after the change). No app code or CSP changed. npm run build succeeds: recharts is in the QualityReport chunk only, and index.html does not preload it. A grep of that chunk found no eval or new Function, so nothing in it asks for a looser CSP; the charts were not drawn in a real WebView here. Typecheck, the quality window tests, the 45 core quality tests and clippy pass; rustfmt was not run, as no Rust changed in this step. The full window suite, run before the preload edit, had 5 failing test files: QualityTab (fixed above); App.revision1 and CodeSurface, which both passed when re-run alone; and App.version (expects 4.0.10, app is 4.0.11) and the App.explorer R12 eviction test, both recorded as failing or slow before this step and not changed by it.",
+  "tests": [
+    { "name": "R6/A2: recharts is declared, with react-is on the same major as React", "file": "src/features/quality/chartLibrary.test.ts", "requirements": ["R6", "A2"] },
+    { "name": "A2: only the lazily loaded report reaches recharts, so startup never loads it", "file": "src/features/quality/chartLibrary.test.ts", "requirements": ["A2"] },
+    { "name": "R6: a zero severity has no segment and a disabled button", "file": "src/features/quality/QualityReport.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: a severity button, a file row by keyboard and a finding each ask for their detail", "file": "src/features/quality/QualityReport.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: clicking a segment or a file bar asks for its detail", "file": "src/features/quality/QualityReport.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: a long path is shortened, with the full one on focus and hover", "file": "src/features/quality/QualityReport.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: draws at most 20 files and counts the others", "file": "src/features/quality/QualityReport.test.tsx", "requirements": ["R6"] }
+  ],
+  "kickbacks": []
+}

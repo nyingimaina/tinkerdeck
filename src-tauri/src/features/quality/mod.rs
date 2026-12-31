@@ -9,6 +9,7 @@
 pub mod commands;
 pub mod findings;
 pub mod range;
+pub mod report;
 pub mod rules;
 pub mod starter;
 pub mod store;
@@ -20,6 +21,7 @@ use crate::features::hakiri::sidecar::Spawner;
 use crate::features::hakiri::{secrets, session, take_chars};
 use findings::{Counts, Finding};
 use range::{Mode, Resolved};
+use report::{FileCounts, Verdict};
 use rules::Rule;
 use serde::Serialize;
 use std::path::Path;
@@ -28,7 +30,8 @@ use std::path::Path;
 pub const CHECK_SYSTEM_PROMPT: &str = "You review code changes against a list of rules. Judge only \
 the added or changed lines of the diff. Reply with JSON only, no other text, in exactly this shape: \
 {\"findings\":[{\"rule\":\"<rule id>\",\"file\":\"<path as in the diff>\",\"line\":<line number in \
-the new file>,\"severity\":\"high|medium|low\",\"reason\":\"<at most 12 words, active voice>\"}]}. \
+the new file>,\"severity\":\"high|medium|low\",\"reason\":\"<at most 12 words, active voice>\",\
+\"fix\":\"<optional suggested fix, one line, at most 200 characters>\"}]}. \
 Never use the words consider or might in a reason. If no rule is broken reply {\"findings\":[]}. Do not give a verdict, a summary or advice.";
 
 /// How a Hakiri call ended, before it is mapped to the caller's own result.
@@ -76,6 +79,9 @@ pub struct CheckResult {
     pub message: Option<String>,
     pub findings: Vec<Finding>,
     pub counts: Counts,
+    /// Computed by the app, only for a `done` check.
+    pub verdict: Option<Verdict>,
+    pub file_counts: Vec<FileCounts>,
     pub files: Vec<String>,
     pub skipped_binary: Vec<String>,
     pub secret_files: Vec<String>,
@@ -91,6 +97,8 @@ impl CheckResult {
             message: Some(message.into()),
             findings: Vec::new(),
             counts: Counts::default(),
+            verdict: None,
+            file_counts: Vec::new(),
             files: Vec::new(),
             skipped_binary: Vec::new(),
             secret_files: Vec::new(),
@@ -219,8 +227,11 @@ pub fn run_check(args: &CheckArgs<'_>) -> CheckResult {
         Ok(Answer::Text(text)) => match findings::parse_findings(&text, args.rules, &built.paths) {
             Ok(found) => {
                 base.status = "done".into();
-                base.counts = findings::count(&found);
-                base.findings = found;
+                let report = report::build(found);
+                base.counts = report.counts;
+                base.verdict = Some(report.verdict);
+                base.file_counts = report.file_counts;
+                base.findings = report.findings;
                 base.message = truncated.then(|| {
                     "The change was large, so only its first part was checked.".to_string()
                 });

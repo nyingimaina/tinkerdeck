@@ -1,0 +1,89 @@
+{
+  "summary": "Revision 1 already has the quality tab, its Run check button, the two modes, starter rules and close behaviour (R9 and most of R10). This revision changes what a finished check returns and how it is drawn, with no new command, tab type, permission or CSP change. CORE: a new pure function quality/report.rs takes the validated findings and, in this order, removes duplicates (same rule id ignoring case, same file, same line; two rules on one line both stay), counts High/Medium/Low over all of them, builds per-file counts over all of them (most findings first, then path), sorts worst severity, then file, then line, then rule, and only then cuts to MAX_FINDINGS (500). parse_findings stops cutting, so a late high finding can never be lost from the verdict. The verdict is blocking if high>0, else needsAttention if medium or low>0, else clean; it is set only when status is done. Revision 3 concatenates its batch findings and calls this function once, so nothing here is redone later. BOUNDARY: CheckResult gains verdict: 'clean'|'needsAttention'|'blocking'|null and fileCounts: {file, high, medium, low}[]. Finding gains ruleCheck: string|null (the rule's 'check' wording, beside ruleName) and fix: string|null. 'truncated' already means partly checked. Command names and arguments are unchanged. WINDOW: QualityReport (lazy-loaded from QualityControls only when a done result exists, so recharts is not loaded at startup or on merely opening the tab) shows, in order: (1) a large verdict banner with the word Clean / Needs attention / Blocking, the workspace name, the High/Medium/Low counts and 'N files checked'. When truncated it also says 'only part of the change was checked', and Clean reads 'Clean in the part checked', never a plain Clean. Clean is worded as 'Hakiri found no broken rule'. No score. (2) With no findings, a 'No broken rules found in the changed lines' state and no charts. (3) Otherwise one horizontal stacked bar (red, amber, grey-blue from --red, --amber, --grey), with a row of three buttons under it, 'High 2', 'Medium 1', 'Low 0', which carry the counts as text, work by keyboard and open the same detail as the segments; a zero severity draws no segment and its button is disabled. (4) A per-file horizontal bar chart from fileCounts with a count label on each bar, at most 20 files then 'and N more files'; long paths are shortened on the axis with the full path in a title; each file row is focusable (Enter/Space) and clickable, with a 44px row height. (5) The first 20 findings as one-line buttons: severity dot plus word, rule id (left out when ruleName is null), file:line, reason; then 'and N more', where N is the total of the counts minus the number shown. On narrow screens the line may wrap. Clicking a segment, bar or finding opens the existing SidePane (nonBlocking, rendered only while the tab is active) listing for each matching finding (first 20, then 'and N more') the rule id and wording, file:line, the reason, the plain explanation (the rule's wording and how it is judged) and the suggested fix, or 'No fix suggested'. Bars use animationDuration 600 and isAnimationActive={!prefersReducedMotion()} (the existing helper in apps/switchMotion.ts). Value labels sit in var(--text) where they read in light and dark themes. STATES: running shows 'Checking the changes…' with Cancel and no charts; failed, notReady and cancelled show their message with no verdict and no charts; nothing and skipped show their message. Only a done result replaces the stored report. After a run that did not finish (or found nothing to check), the last done report is offered behind a 'Show earlier result' button, labelled with its time and mode, so it is kept without looking like the current outcome. needsConfirmation is unchanged. R10: nothing but the Run check and 'Send anyway' buttons calls runCheck; send() also returns at once if a request is already in flight, so a double click starts one run. SCALE AND COST: no extra Hakiri call (the fix comes in the same answer). The payload is bounded at 500 findings plus one row per file with findings; the DOM shows at most 20 findings, 20 chart files and 20 detail entries. Chart data is memoized on the result. There are no timers, polling or listeners beyond those SidePane already releases. Sorting and counting are O(n log n) once in the core. Results are not saved to disk.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/features/quality/findings.rs (ruleCheck and optional fix on Finding; the cap moves to report.rs)",
+      "src-tauri/src/features/quality/mod.rs (prompt asks for an optional fix; run_check fills verdict, counts and fileCounts through report.rs)",
+      "src/api/quality.ts (mirrors the new fields)",
+      "src/features/quality/QualityControls.tsx (the plain Outcome list is replaced by QualityReport; earlier result kept; in-flight guard)",
+      "src/features/quality/QualityTab.tsx (passes workspaceName and active down)",
+      "src/features/quality/Quality.module.css",
+      "src/App.tsx (one extra workspaceName prop where QualityTab is mounted; nothing else)",
+      "package.json, package-lock.json"
+    ],
+    "reuses": [
+      "Existing quality tab, useQualityTabs and closeWorkspaceTabs in App.tsx (close, close others, close all already handle the quality tab)",
+      "src/features/apps/SidePane.tsx for the detail view",
+      "prefersReducedMotion from src/features/apps/switchMotion.ts",
+      "Theme variables --red, --amber, --grey, --text, --panel and the classes in Quality.module.css",
+      "jattac.libs.web.zest-button",
+      "findings::count, Counts, Severity, and the existing run, cancel and secret-confirmation flow"
+    ],
+    "adds": [
+      "src-tauri/src/features/quality/report.rs",
+      "src/features/quality/QualityReport.tsx, SeverityBar.tsx, FileChart.tsx, FindingDetail.tsx and reportModel.ts (pure grouping and labels)",
+      "npm dependency recharts ^3 (MIT) with its peer react-is pinned to ^18.3.1"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/features/quality/findings.rs",
+    "src-tauri/src/features/quality/mod.rs",
+    "src-tauri/src/features/quality/report.rs",
+    "src-tauri/tests/quality.rs",
+    "src/api/quality.ts",
+    "src/api/quality.test.ts",
+    "src/features/quality/**",
+    "src/App.tsx",
+    "src/App.quality.test.tsx",
+    "src/App.quality.characterization.test.tsx",
+    "src/test/setup.ts",
+    "package.json",
+    "package-lock.json"
+  ],
+  "components": [
+    { "name": "Report builder (dedupe, count, per-file, sort, verdict, cap)", "path": "src-tauri/src/features/quality/report.rs", "requirements": ["R7", "R8", "R6"] },
+    { "name": "Finding detail fields: ruleCheck and bounded optional fix (trimmed to one line, 200 characters; a missing or non-text value is null, not a rejection)", "path": "src-tauri/src/features/quality/findings.rs", "requirements": ["R6", "A1"] },
+    { "name": "Check run: prompt asks for fix; result carries verdict and fileCounts only when done", "path": "src-tauri/src/features/quality/mod.rs", "requirements": ["R7", "A1"] },
+    { "name": "Core tests: verdict table, dedupe, ordering, counts past the cap, fix bounding, no verdict when not done", "path": "src-tauri/tests/quality.rs", "requirements": ["R6", "R7", "R8", "A1"] },
+    { "name": "Typed boundary", "path": "src/api/quality.ts", "requirements": ["R6", "R7", "A1"] },
+    { "name": "QualityReport: verdict banner, partial wording, empty state, findings list with 'and N more'", "path": "src/features/quality/QualityReport.tsx", "requirements": ["R7", "R8", "R6"] },
+    { "name": "SeverityBar: stacked recharts bar with labelled count buttons", "path": "src/features/quality/SeverityBar.tsx", "requirements": ["R6", "R8"] },
+    { "name": "FileChart: per-file recharts bars with labels and keyboard access", "path": "src/features/quality/FileChart.tsx", "requirements": ["R6"] },
+    { "name": "FindingDetail in SidePane", "path": "src/features/quality/FindingDetail.tsx", "requirements": ["R6", "A1"] },
+    { "name": "reportModel: pure selection, grouping, path shortening and verdict wording", "path": "src/features/quality/reportModel.ts", "requirements": ["R6", "R7", "R8"] },
+    { "name": "QualityControls: lazy report, running and failed states, earlier result, one run at a time, only the buttons start a check", "path": "src/features/quality/QualityControls.tsx", "requirements": ["R10", "R6", "R9"] },
+    { "name": "QualityTab: workspace name and active state passed to the report; opening it still starts no check", "path": "src/features/quality/QualityTab.tsx", "requirements": ["R7", "R9", "R10"] },
+    { "name": "Report styles (verdict first and largest, mobile first, one-line rows on wide screens)", "path": "src/features/quality/Quality.module.css", "requirements": ["R6", "R8"] },
+    { "name": "App shell: pass workspaceName to the already mounted QualityTab", "path": "src/App.tsx", "requirements": ["R7", "R9"] },
+    { "name": "Tab behaviour tests: freeze and confirm one tab per workspace, close, close others, close all, re-run keeps one tab, workspace untouched", "path": "src/App.quality.test.tsx", "requirements": ["R9", "R10"] },
+    { "name": "Window tests: verdict, ordering, 20 limit, detail on click, reduced motion, no charts when running or failed, no run on open. Give ResponsiveContainer an initialDimension (or stub it) so charts render in jsdom", "path": "src/features/quality/QualityReport.test.tsx", "requirements": ["R6", "R7", "R8", "R10"] },
+    { "name": "recharts dependency", "path": "package.json", "requirements": ["R6", "A2"] }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Hakiri sends a short suggested fix with each finding",
+      "why": "The detail view must show a suggested fix, and today's findings carry none.",
+      "parent": "R6",
+      "kind": "behaviour",
+      "touches": ["data", "api", "ui", "tests"],
+      "acceptance": [
+        "Clicking a finding shows the suggested fix Hakiri sent, at most 200 characters.",
+        "A finding without a fix is still accepted and its detail says 'No fix suggested'.",
+        "No extra Hakiri call is made to get fixes."
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Add the recharts charting library",
+      "why": "The requested charts need it; it is loaded only when a report is shown, and react-is is pinned to match React 18.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["ui"],
+      "acceptance": [
+        "The build succeeds and recharts is in a separate chunk that is not loaded at startup.",
+        "The content security policy is unchanged and the charts draw under it."
+      ]
+    }
+  ]
+}

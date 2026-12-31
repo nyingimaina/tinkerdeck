@@ -1,0 +1,187 @@
+{
+  "summary": "This is revision 2 of 3 of a larger feature (R6 to R10). Three connected pieces for Lite Commander (Tinkerdeck). (A) A manual code quality check per git workspace with three modes (uncommitted changes, since a chosen commit, whole-project baseline). Hakiri judges batches against two-layer rules (global and per-workspace) and returns strict JSON findings; the app merges, de-duplicates and computes the verdict (Clean / Needs attention / Blocking) and severity counts, shown with recharts in one closable quality tab per workspace. (B) Large commit messages are written from the whole change by summarising batches and making one final call. (C) A frontend task registry and one status strip show several long-running tasks with step text, progress and a real Stop, and replace the git busy flag. All three share one batch splitter (each batch under the existing 190,000 character cap) and one progress system.",
+  "requirements": [
+    {
+      "id": "R6",
+      "text": "Results show as recharts charts: one stacked severity bar (High, Medium, Low, with count labels) and a per-file bar chart with count labels, animated about 600 ms and unanimated under reduced motion. Clicking a segment, bar or finding shows detail (rule, file, plain explanation, suggested fix).",
+      "acceptance": [
+        "After a check one stacked bar shows High/Medium/Low counts as numbers",
+        "A per-file bar chart shows a count on each bar",
+        "Bars animate in at most 600 ms",
+        "With reduced motion there is no animation",
+        "Clicking a segment or file bar shows plain-words details",
+        "Zero findings shows a clear \u0027no problems found\u0027 state, not empty charts",
+        "Running or failed checks show a running or error state, not charts"
+      ],
+      "rationale": "The user wants quality at a glance with minimal text.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A severity with zero findings shows no misleading segment",
+        "A very long file path is shortened with the full path available on focus or hover",
+        "Charts follow the current light/dark theme and are keyboard reachable"
+      ],
+      "pitfalls": [
+        "Animation must not hide final counts",
+        "A partial or failed check must not draw charts that look like a clean result"
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-006",
+        "USR-002",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "chart animation",
+          "attribute": "duration",
+          "op": "at-most",
+          "value": "600",
+          "unit": "milliseconds",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "The app (not Hakiri) computes the verdict from the merged findings: Clean (none), Needs attention (medium or low, no high), Blocking (any high), plus High/Medium/Low counts. No number or percentage score.",
+      "acceptance": [
+        "Any high finding gives Blocking",
+        "Only medium/low gives Needs attention",
+        "No findings gives Clean",
+        "The same findings always give the same verdict",
+        "Verdict is shown with its workspace and is not compared across workspaces"
+      ],
+      "rationale": "Model percentages vary between runs; fixed rules give a stable verdict.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A partly checked or stopped run is labelled as covering only part and never shows a plain Clean",
+        "A failed check shows no verdict",
+        "Cutting the list to about 20 does not change verdict or counts"
+      ],
+      "pitfalls": [
+        "Clean means no rule break found by Hakiri, not perfect code, and is worded so"
+      ],
+      "rules": [
+        "USR-003"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R8",
+      "text": "The report shows the verdict banner first and large, then the stacked bar, then findings worst-first (then by file), each as one line: severity dot and label, rule, file:line, reason. About 20 are listed; the rest shown as \u0027and N more\u0027.",
+      "acceptance": [
+        "Verdict is the first and most prominent element",
+        "Findings are ordered worst severity first then file",
+        "Each line shows severity label, rule, file:line and reason of at most 12 words",
+        "More than 20 findings shows the first 20 and \u0027and N more\u0027",
+        "Fewer than 20 shows all with no \u0027and N more\u0027"
+      ],
+      "rationale": "Few sharp findings read better than a long list; colour alone is not accessible.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Findings are de-duplicated by rule\u002Bfile\u002Bline only; two rules on the same line both stay",
+        "Severity is shown as text or count, never colour alone"
+      ],
+      "pitfalls": [
+        "Truncating the list must not change counts"
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "findings listed",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "20",
+          "unit": "findings",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "The report opens in one closable quality tab per workspace; re-running refreshes it. It closes like other tabs (close, close others, close all) and closing it does not affect the workspace. If existing tabs cannot host it, a new tab type is added.",
+      "acceptance": [
+        "Running the check opens that workspace\u0027s quality tab",
+        "Closing follows existing close behaviour",
+        "Re-running updates the same tab",
+        "Closing the tab does not close or change the workspace"
+      ],
+      "rationale": "Users already know closable tabs; one tab per workspace avoids clutter.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Closing the tab while a check runs stops showing results but leaves the task visible in the strip until it ends or is stopped",
+        "Two workspaces\u0027 tabs never mix results"
+      ],
+      "pitfalls": [
+        "This adds a tab kind to existing workspace-only tab code; characterization tests must freeze today\u0027s tab behaviour first (USR-004 relaxed for this feature by an earlier decision)"
+      ],
+      "rules": [
+        "USR-001",
+        "USR-006"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R10",
+      "text": "The check starts only when the user presses Run check in the quality tab, using the chosen mode. It never starts on opening, saving or committing; the only automatic Hakiri action is the one-time rule generation (R5).",
+      "acceptance": [
+        "Run check starts the chosen mode for its workspace",
+        "Opening the tab, saving a file or committing starts nothing",
+        "While a check runs for a workspace a second press does not start another run",
+        "A stopped or failed run does not replace the previous completed result with something that looks clean"
+      ],
+      "rationale": "Checks cost time and AI use, so only on request.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Double click starts one run",
+        "Non-git workspace shows why nothing ran"
+      ],
+      "pitfalls": [],
+      "rules": [
+        "PERF-001"
+      ],
+      "facts": []
+    },
+    {
+      "id": "A1",
+      "text": "Hakiri sends a short suggested fix with each finding. The detail view must show a suggested fix, and today\u0027s findings carry none.",
+      "acceptance": [
+        "Clicking a finding shows the suggested fix Hakiri sent, at most 200 characters.",
+        "A finding without a fix is still accepted and its detail says \u0027No fix suggested\u0027.",
+        "No extra Hakiri call is made to get fixes."
+      ],
+      "rationale": "The detail view must show a suggested fix, and today\u0027s findings carry none.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Add the recharts charting library. The requested charts need it; it is loaded only when a report is shown, and react-is is pinned to match React 18.",
+      "acceptance": [
+        "The build succeeds and recharts is in a separate chunk that is not loaded at startup.",
+        "The content security policy is unchanged and the charts draw under it."
+      ],
+      "rationale": "The requested charts need it; it is loaded only when a report is shown, and react-is is pinned to match React 18.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

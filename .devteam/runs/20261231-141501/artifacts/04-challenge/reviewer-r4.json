@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "src/features/quality/QualityControls.tsx:274 now renders result.message only when result.status !== \"done\", so for a finished check the lazily loaded QualityReport is the first thing in the 'Check result' section, and its first child is the verdict banner (QualityReport.tsx:36-44), which states 'Only part of the change was checked.'. No information is lost: src-tauri/src/features/quality/mod.rs sets a message on a done result only when truncated. The test 'R8: on a partly checked run the verdict banner still comes first, saying so once' in src/features/quality/QualityTab.test.tsx renders the whole tab and asserts the banner is first and the core's message is absent. Checked by reading the code and test; the test was not run here."
+    }
+  ]
+}

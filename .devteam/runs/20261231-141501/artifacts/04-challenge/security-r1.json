@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/findings.rs",
+      "line": 153,
+      "evidence": "parse_findings now pushes every finding and clones the rule's text and check into each (lines 153-162); the 500 cap is applied only afterwards, in report.rs:103. The answer is one sidecar line of at most 2 MB (sidecar.rs:27), so memory is bounded, but a runaway answer of tens of thousands of short findings with up to 300 characters each of rule text and check (rules.rs:12) could briefly take tens of MB.",
+      "description": "Temporary memory use from a runaway Hakiri answer is larger than before. It is bounded and not a release blocker. If wanted, fill rule_name and rule_check only for the findings kept after counting and cutting."
+    }
+  ],
+  "verifications": []
+}

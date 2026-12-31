@@ -6,8 +6,20 @@ import type { ConfigView, TerminalDef } from "./state/model";
 // The Quality tab as a workspace tab (R1, R3, R5).
 const h = vi.hoisted(() => ({
   view: null as unknown as ConfigView,
-  quality: { availability: vi.fn(), rules: vi.fn(), starterRules: vi.fn() },
+  quality: { availability: vi.fn(), rules: vi.fn(), starterRules: vi.fn(), runCheck: vi.fn() },
 }));
+const nothing = {
+  status: "nothing",
+  findings: [],
+  counts: { high: 0, medium: 0, low: 0 },
+  verdict: null,
+  fileCounts: [],
+  files: [],
+  skippedBinary: [],
+  secretFiles: [],
+  truncated: false,
+  included: "",
+};
 
 vi.mock("./api/tauri", () => {
   const api = {
@@ -17,6 +29,7 @@ vi.mock("./api/tauri", () => {
     gitInfo: vi.fn(async () => null),
     listShells: vi.fn(async () => []),
     touchWorkspace: vi.fn(async () => undefined),
+    saveWorkspaces: vi.fn(async () => undefined),
   };
   return {
     api,
@@ -144,6 +157,58 @@ describe("Quality workspace tab (R1, R3, R5)", () => {
     render(<App />);
     await waitFor(() => expect(selected()).toBe("quality:a1"));
     expect(await screen.findByRole("region", { name: "Code quality" })).toBeVisible();
+  });
+
+  const menuItem = async (tab: RegExp, item: string) => {
+    fireEvent.contextMenu(screen.getByRole("tab", { name: tab }), { clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole("menu", { name: "Tab actions" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: item }));
+  };
+
+  it("R9: close others keeps only the Quality tab, and close all closes it too", async () => {
+    render(<App />);
+    await openWorkspace();
+    await chooseQuality();
+    await menuItem(/Quality/, "Close others");
+    // The tab's own Check and Rules views are not workspace tabs.
+    await waitFor(() => expect(workspaceTabs().filter((id) => id !== "check" && id !== "rules")).toEqual(["quality:a1"]));
+    await menuItem(/Quality/, "Close all");
+    await waitFor(() => expect(workspaceTabs()).not.toContain("quality:a1"));
+    expect(screen.queryByRole("region", { name: "Code quality" })).toBeNull();
+    // The workspace itself is still open and unchanged.
+    expect(screen.getByRole("button", { name: "Edit Qonsol" })).toBeInTheDocument();
+    expect(h.view.config.apps).toHaveLength(1);
+  });
+
+  it("R9/R10: running again updates the same tab, and only the button starts a run", async () => {
+    h.quality.availability.mockResolvedValue({ reason: null, included: "" });
+    h.quality.starterRules.mockResolvedValue({ status: "notNeeded", message: null, rules: [] });
+    h.quality.runCheck
+      .mockReset()
+      .mockResolvedValueOnce({ ...nothing, message: "First run." })
+      .mockResolvedValueOnce({ ...nothing, message: "Second run." });
+    render(<App />);
+    await openWorkspace();
+    await chooseQuality();
+    const run = await screen.findByRole("button", { name: "Run check" });
+    await waitFor(() => expect(run).toBeEnabled());
+    expect(h.quality.runCheck).not.toHaveBeenCalled();
+    await userEvent.click(run);
+    expect(await screen.findByText("First run.")).toBeInTheDocument();
+    await userEvent.click(run);
+    expect(await screen.findByText("Second run.")).toBeInTheDocument();
+    expect(screen.queryByText("First run.")).not.toBeInTheDocument();
+    expect(workspaceTabs().filter((id) => id === "quality:a1")).toHaveLength(1);
+    expect(h.quality.runCheck.mock.calls.map((c) => c[0])).toEqual(["a1", "a1"]);
+  });
+
+  it("R10: a workspace that is not a git repository says why nothing ran", async () => {
+    h.quality.availability.mockResolvedValue({ reason: "This workspace is not a git repository.", included: "" });
+    render(<App />);
+    await openWorkspace();
+    await chooseQuality();
+    expect(await screen.findByText("This workspace is not a git repository.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Run check" })).toBeNull();
   });
 
   it("R1: the command palette opens the Quality tab too", async () => {

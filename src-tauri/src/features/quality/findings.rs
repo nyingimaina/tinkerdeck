@@ -12,8 +12,8 @@ use serde_json::Value;
 pub const MAX_REASON_WORDS: usize = 12;
 /// Words that make a reason a suggestion instead of a statement of what is wrong.
 const HEDGE_WORDS: [&str; 2] = ["consider", "might"];
-/// Most findings kept from one answer, so a runaway answer cannot grow memory.
-pub const MAX_FINDINGS: usize = 500;
+/// Longest suggested fix kept, in characters.
+pub const MAX_FIX_CHARS: usize = 200;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,10 +21,14 @@ pub struct Finding {
     pub rule_id: String,
     /// The rule's wording, or `None` when Hakiri named an id that is not an active rule.
     pub rule_name: Option<String>,
+    /// How that rule is judged, or `None` for an unknown id.
+    pub rule_check: Option<String>,
     pub file: String,
     pub line: u32,
     pub severity: Severity,
     pub reason: String,
+    /// Hakiri's short suggested fix, on one line, when it sent one.
+    pub fix: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -70,12 +74,20 @@ fn batch_path<'a>(file: &str, batch_files: &'a [String]) -> Option<&'a String> {
     })
 }
 
+/// The suggested fix on one line and cut to [`MAX_FIX_CHARS`]; anything but text is no fix.
+fn fix_of(value: Option<&Value>) -> Option<String> {
+    let words: Vec<&str> = value?.as_str()?.split_whitespace().collect();
+    let line: String = words.join(" ").chars().take(MAX_FIX_CHARS).collect();
+    Some(line).filter(|l| !l.is_empty())
+}
+
 /// Validate `text` as the findings answer for a batch of `batch_files` judged against `rules`.
 ///
 /// A finding with no file or no positive line is dropped. A file outside the batch, an unknown
 /// severity, a missing rule or reason, or a reason that is longer than twelve words or says
 /// "consider" or "might" rejects the whole answer, as does any text that is not exactly the findings
-/// object. A kept finding carries the batch's own spelling of the path.
+/// object. A kept finding carries the batch's own spelling of the path. The optional fix never
+/// rejects an answer. All findings are kept: [`super::report::build`] cuts the list after counting.
 pub fn parse_findings(
     text: &str,
     rules: &[Rule],
@@ -135,20 +147,19 @@ pub fn parse_findings(
         }
         let file = batch_path(file, batch_files)
             .ok_or_else(|| bad("a finding names a file that was not checked"))?;
-        let rule_name = rules
+        let rule = rules
             .iter()
-            .find(|rule| rule.id.eq_ignore_ascii_case(rule_id))
-            .map(|rule| rule.text.clone());
-        if out.len() < MAX_FINDINGS {
-            out.push(Finding {
-                rule_id: rule_id.to_string(),
-                rule_name,
-                file: file.clone(),
-                line,
-                severity,
-                reason: reason.to_string(),
-            });
-        }
+            .find(|rule| rule.id.eq_ignore_ascii_case(rule_id));
+        out.push(Finding {
+            rule_id: rule_id.to_string(),
+            rule_name: rule.map(|r| r.text.clone()),
+            rule_check: rule.map(|r| r.check.clone()),
+            file: file.clone(),
+            line,
+            severity,
+            reason: reason.to_string(),
+            fix: fix_of(entry.get("fix")),
+        });
     }
     Ok(out)
 }

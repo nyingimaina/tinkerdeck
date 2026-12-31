@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R8",
+      "severity": "blocking",
+      "file": "src/features/quality/QualityControls.tsx",
+      "line": 274,
+      "evidence": "Outcome renders result.message (lines 274-278) before <QualityReport> (lines 279-283). For a done check the core sets message exactly when the check was truncated (src-tauri/src/features/quality/mod.rs:235-237: \"The change was large, so only its first part was checked.\"). On a large change that paragraph therefore sits above the verdict banner, and the banner then says the same thing again (QualityReport.tsx:39, \"Only part of the change was checked.\"). The ordering test in QualityReport.test.tsx:56-63 renders QualityReport alone, so it cannot see this.",
+      "description": "R8 requires the verdict banner to be the first element of the report. On a partly checked run it is not. Do not render the message above the report for a done result (the banner already states that only part was checked), or put it below the banner."
+    },
+    {
+      "cites": "R7",
+      "severity": "advisory",
+      "file": "src/features/quality/QualityReport.tsx",
+      "line": 47,
+      "evidence": "When total === 0 the report prints \"No broken rules found in the changed lines.\" even if truncated is true, directly under a banner that says \"Clean in the part checked\" and \"Only part of the change was checked.\"",
+      "description": "The sentence reads as covering all changed lines. Qualify it (\"in the part checked\") when truncated."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/report.rs",
+      "line": 66,
+      "evidence": "per_file (lines 66-75) repeats the three-arm severity match of findings::count (findings.rs:41-51).",
+      "description": "Small duplication. A Counts method that adds one severity would serve both."
+    }
+  ],
+  "verifications": []
+}

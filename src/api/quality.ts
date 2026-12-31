@@ -32,17 +32,37 @@ export interface Availability {
 export interface Finding {
   ruleId: string;
   ruleName: string | null;
+  /** How that rule is judged; null for an unknown rule. */
+  ruleCheck: string | null;
   file: string;
   line: number;
   severity: Severity;
   reason: string;
+  fix: string | null;
+}
+
+/** Computed by the app from the findings, never by Hakiri. */
+export type Verdict = "clean" | "needsAttention" | "blocking";
+
+export interface SeverityCounts {
+  high: number;
+  medium: number;
+  low: number;
+}
+
+export interface FileCounts extends SeverityCounts {
+  file: string;
 }
 
 export interface CheckResult {
   status: "done" | "nothing" | "skipped" | "failed" | "needsConfirmation" | "notReady" | "cancelled";
   message: string | null;
   findings: Finding[];
-  counts: { high: number; medium: number; low: number };
+  counts: SeverityCounts;
+  /** Null unless the check finished. */
+  verdict: Verdict | null;
+  /** Most findings first; counts every finding, also those not listed. */
+  fileCounts: FileCounts[];
   files: string[];
   skippedBinary: string[];
   secretFiles: string[];

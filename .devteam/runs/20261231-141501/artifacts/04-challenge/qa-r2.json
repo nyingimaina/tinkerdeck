@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src/features/quality/QualityReport.test.tsx now has 'R6: the bars of both charts animate for at most 600 ms'. It captures the props of every recharts Bar, requires both the severity ('high') and file ('total') bars, and requires each animationDuration to be a number no greater than 600. By reading, a dropped prop or a longer duration in either chart fails it (not run as a mutation). The src/features/quality tests were run: 4 files, 37 tests passed."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "R8 acceptance 'Fewer than 20 shows all with no \"and N more\"' still has no test. A search for 'more' in src/features/quality/*.test.* and src/App.quality.test.tsx finds only presence assertions for 'and N more' lines (QualityReport.test.tsx:103 and :173, QualityTab.test.tsx:213) and reportModel counts for the detail selection (reportModel.test.ts:36-45). None renders QualityReport with 20 or fewer findings and asserts that 'and N more' is absent, so changing 'more > 0' to 'more >= 0' in QualityReport.tsx would not be noticed. Needed: a test naming R8 that renders exactly 20 findings (counts totalling 20), and asserts 20 rows and no /and \\d+ more/ text."
+    }
+  ]
+}

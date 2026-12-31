@@ -438,46 +438,15 @@
       ]
     },
     {
-      "id": "A3",
-      "text": "Strict findings validator. Hakiri\u0027s text answer is accepted only if it is valid JSON findings; anything else counts as a failed answer, never as a clean result.",
-      "acceptance": [
-        "Prose or partly valid JSON is rejected with an error",
-        "Findings with no file or line are dropped and unknown severities are rejected",
-        "A finding naming an unknown rule id is kept without a rule name rather than an invented one"
-      ],
-      "rationale": "Hakiri\u0027s text answer is accepted only if it is valid JSON findings; anything else counts as a failed answer, never as a clean result.",
-      "derivedFrom": "R2",
-      "edgeCases": [],
-      "pitfalls": [],
-      "rules": [],
-      "facts": []
-    },
-    {
-      "id": "A4",
-      "text": "Change range with clear empty and error results. The check resolves uncommitted or since-commit to a list of changed files and tells the user when nothing changed, the commit does not exist, or the folder is not a git repo.",
-      "acceptance": [
-        "No changes in the range returns \u0027nothing to check\u0027 and calls Hakiri zero times",
-        "A missing commit returns an error and checks nothing",
-        "A non-git workspace returns a skip message",
-        "A workspace holds code when a known manifest or source extension is found among its tracked files"
-      ],
-      "rationale": "The check resolves uncommitted or since-commit to a list of changed files and tells the user when nothing changed, the commit does not exist, or the folder is not a git repo.",
-      "derivedFrom": "R1",
-      "edgeCases": [],
-      "pitfalls": [],
-      "rules": [],
-      "facts": []
-    },
-    {
       "id": "A1",
-      "text": "Hakiri sends a short suggested fix with each finding. The detail view must show a suggested fix, and today\u0027s findings carry none.",
+      "text": "Never replace a message typed while waiting. If you type in the commit box while the message is being written, the suggestion waits behind a \u0027Use suggested message\u0027 button instead of replacing your words.",
       "acceptance": [
-        "Clicking a finding shows the suggested fix Hakiri sent, at most 200 characters.",
-        "A finding without a fix is still accepted and its detail says \u0027No fix suggested\u0027.",
-        "No extra Hakiri call is made to get fixes."
+        "Typing while a message is being written keeps the typed text",
+        "Pressing \u0027Use suggested message\u0027 puts the suggestion in the box",
+        "An untouched box is filled as it is today"
       ],
-      "rationale": "The detail view must show a suggested fix, and today\u0027s findings carry none.",
-      "derivedFrom": "R6",
+      "rationale": "If you type in the commit box while the message is being written, the suggestion waits behind a \u0027Use suggested message\u0027 button instead of replacing your words.",
+      "derivedFrom": "R13",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],
@@ -485,13 +454,71 @@
     },
     {
       "id": "A2",
-      "text": "Add the recharts charting library. The requested charts need it; it is loaded only when a report is shown, and react-is is pinned to match React 18.",
+      "text": "Progress messages from the core. The app\u0027s inner part tells the screen which batch it is on so \u0027batch N of M\u0027 can be shown.",
       "acceptance": [
-        "The build succeeds and recharts is in a separate chunk that is not loaded at startup.",
-        "The content security policy is unchanged and the charts draw under it."
+        "A three-batch run reports 0 of 3 through 3 of 3 for its own request only",
+        "The listener is removed when the run ends"
       ],
-      "rationale": "The requested charts need it; it is loaded only when a report is shown, and react-is is pinned to match React 18.",
-      "derivedFrom": "R6",
+      "rationale": "The app\u0027s inner part tells the screen which batch it is on so \u0027batch N of M\u0027 can be shown.",
+      "derivedFrom": "R14",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "A check and a commit message may run together. Today both wait on one single slot, so the second is refused; checks get their own slot.",
+      "acceptance": [
+        "A commit message can be generated while a quality check runs",
+        "A second quality check or a second commit message is still refused and starts no extra Hakiri process"
+      ],
+      "rationale": "Today both wait on one single slot, so the second is refused; checks get their own slot.",
+      "derivedFrom": "R14",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A4",
+      "text": "Running work survives leaving the screen. Switching workspace, hiding the Git tab or closing the Quality tab no longer stops the work; only Stop does.",
+      "acceptance": [
+        "Switching workspace during a commit message or a check leaves the task running in the strip",
+        "Coming back shows the running state or the result for that workspace only",
+        "Only Stop ends it early; quitting the app ends the Hakiri process"
+      ],
+      "rationale": "Switching workspace, hiding the Git tab or closing the Quality tab no longer stops the work; only Stop does.",
+      "derivedFrom": "R14",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A5",
+      "text": "Tests that freeze today\u0027s behaviour first. Git blocking, the single-call commit message and the single-batch check must keep working as they do now.",
+      "acceptance": [
+        "Before the change, tests record which git actions are blocked while one runs, including after switching workspace, and they still pass afterwards",
+        "A fitting diff still makes exactly one Hakiri call with the same prompt"
+      ],
+      "rationale": "Git blocking, the single-call commit message and the single-batch check must keep working as they do now.",
+      "derivedFrom": "R14",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A6",
+      "text": "Ask about secrets once, before anything is sent. All batches are screened first, so you see every suspicious file in one warning and nothing has left the machine yet.",
+      "acceptance": [
+        "A fake key in the last batch warns before the first batch is sent",
+        "Cancelling the warning makes no Hakiri call",
+        "Each batch is screened again as it is sent"
+      ],
+      "rationale": "All batches are screened first, so you see every suspicious file in one warning and nothing has left the machine yet.",
+      "derivedFrom": "R12",
       "edgeCases": [],
       "pitfalls": [],
       "rules": [],

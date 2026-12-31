@@ -17,19 +17,55 @@ pub const MAX_PROMPT_CHARS: usize = 200_000;
 
 const TRUNCATION_NOTE: &str = "\n\n[The diff was cut to fit the prompt size limit.]\n";
 
+/// The instruction for one batch of a change too big to send at once.
+pub const SUMMARY_SYSTEM_PROMPT: &str = "You summarise one part of a larger git change, so that a \
+commit message can be written from all the parts later. Say in short plain lines what changed and \
+why, naming the files. Reply with the summary only, with no commentary or markdown.";
+
 /// Wrap the diff in the fixed ask prompt, capped at [`MAX_PROMPT_CHARS`] characters.
 pub fn compose(diff: &str, repo_name: &str) -> String {
-    let mut prompt = String::new();
-    prompt.push_str("Write a git commit message for the changes below");
+    frame(
+        "Write a git commit message for the changes below",
+        "Reply with the commit message only.",
+        "DIFF",
+        diff,
+        repo_name,
+    )
+}
+
+/// The request to summarise one batch of a large change.
+pub fn compose_batch(diff: &str, repo_name: &str) -> String {
+    frame(
+        "Summarise the part of a change below",
+        "Reply with the summary only.",
+        "DIFF",
+        diff,
+        repo_name,
+    )
+}
+
+/// The final request of a large change, written from the batch summaries only.
+pub fn compose_final(summaries: &str, repo_name: &str) -> String {
+    frame(
+        "Write one git commit message for the whole change summarised part by part below",
+        "Reply with the commit message only.",
+        "SUMMARIES",
+        summaries,
+        repo_name,
+    )
+}
+
+fn frame(task: &str, reply: &str, label: &str, body: &str, repo_name: &str) -> String {
+    let mut prompt = String::from(task);
     let name = repo_name.trim();
     if !name.is_empty() {
         prompt.push_str(" in the repository \"");
         prompt.push_str(name);
         prompt.push('"');
     }
-    prompt.push_str(".\nReply with the commit message only.\n\n--- BEGIN DIFF ---\n");
-    prompt.push_str(diff);
-    prompt.push_str("\n--- END DIFF ---\n");
+    prompt.push_str(&format!(".\n{reply}\n\n--- BEGIN {label} ---\n"));
+    prompt.push_str(body);
+    prompt.push_str(&format!("\n--- END {label} ---\n"));
 
     if take_chars(&mut prompt, MAX_PROMPT_CHARS) {
         let reserve = MAX_PROMPT_CHARS - TRUNCATION_NOTE.chars().count();

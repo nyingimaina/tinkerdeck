@@ -1,11 +1,12 @@
-//! Code quality check over changed lines only (R1-R5, revision 1).
+//! Code quality check over changed lines or the whole project (R1-R5, R11, R12).
 //!
-//! A check resolves the changed files ([`range`]), builds the bounded git diff with the existing
-//! diff builder, screens it for secrets, asks Hakiri to judge it against the active rules
-//! ([`rules`], [`store`]) and accepts only strict JSON findings ([`findings`]). Hakiri never decides
-//! a verdict: the app only counts what it validated. Plain Rust, testable without a window; the
-//! thin `#[tauri::command]` shells live in [`commands`].
+//! A check resolves the files ([`range`], [`baseline`]) and splits their diff into batches that
+//! each fit one request. Every batch is screened for secrets before anything is sent; Hakiri then
+//! judges each against the active rules ([`rules`], [`store`]) and only strict JSON findings are
+//! accepted ([`findings`]). Hakiri never decides a verdict: the app only counts what it validated.
+//! Plain Rust, testable without a window; the thin `#[tauri::command]` shells live in [`commands`].
 
+pub mod baseline;
 pub mod commands;
 pub mod findings;
 pub mod range;
@@ -14,17 +15,21 @@ pub mod rules;
 pub mod starter;
 pub mod store;
 
-use crate::features::hakiri::diff::{self, Snapshot};
-use crate::features::hakiri::generate::{dialogue, Dialogue};
-use crate::features::hakiri::prompt::MAX_PROMPT_CHARS;
+use crate::features::hakiri::diff::{self, Snapshot, MAX_DIFF_CHARS};
+use crate::features::hakiri::generate::{request, Dialogue};
+use crate::features::hakiri::parts::{self, Part, Paths};
+use crate::features::hakiri::session;
 use crate::features::hakiri::sidecar::Spawner;
-use crate::features::hakiri::{secrets, session, take_chars};
 use findings::{Counts, Finding};
-use range::{Mode, Resolved};
+use range::{Mode, Range, Resolved, MAX_RANGE_FILES};
 use report::{FileCounts, Verdict};
 use rules::Rule;
 use serde::Serialize;
-use std::path::Path;
+use std::ops::ControlFlow;
+use std::path::{Path, PathBuf};
+
+/// Least room for code beside the rules; with less no check is worth sending.
+const MIN_BUDGET_CHARS: usize = 1_000;
 
 /// The fixed instruction for a check. Hakiri judges lines and never the overall result.
 pub const CHECK_SYSTEM_PROMPT: &str = "You review code changes against a list of rules. Judge only \
@@ -33,6 +38,15 @@ the added or changed lines of the diff. Reply with JSON only, no other text, in 
 the new file>,\"severity\":\"high|medium|low\",\"reason\":\"<at most 12 words, active voice>\",\
 \"fix\":\"<optional suggested fix, one line, at most 200 characters>\"}]}. \
 Never use the words consider or might in a reason. If no rule is broken reply {\"findings\":[]}. Do not give a verdict, a summary or advice.";
+
+/// The instruction for a baseline, which judges whole files. Same answer shape.
+pub const BASELINE_SYSTEM_PROMPT: &str = "You review whole project files against a list of rules. \
+Each file starts with a diff --git line and every line of it is numbered. Judge every line. Reply \
+with JSON only, no other text, in exactly this shape: {\"findings\":[{\"rule\":\"<rule id>\",\
+\"file\":\"<path as given>\",\"line\":<line number>,\"severity\":\"high|medium|low\",\
+\"reason\":\"<at most 12 words, active voice>\",\"fix\":\"<optional suggested fix, one line, \
+at most 200 characters>\"}]}. Never use the words consider or might in a reason. If no rule is \
+broken reply {\"findings\":[]}. Do not give a verdict, a summary or advice.";
 
 /// How a Hakiri call ended, before it is mapped to the caller's own result.
 pub(crate) enum Answer {
@@ -50,23 +64,19 @@ pub(crate) fn ask(
     tool: Option<&str>,
     model: Option<&str>,
 ) -> Result<Answer, String> {
-    let session = session::global().begin(request_id)?;
-    let outcome = dialogue(&session, spawner, prompt_text, system, tool, model);
-    let cancelled = session.is_cancelled();
-    session::global().finish(request_id);
-    match outcome {
-        Ok(Dialogue::Text(text)) => Ok(Answer::Text(text)),
-        Ok(Dialogue::NotReady {
-            message,
-            next_steps,
-        }) => Ok(Answer::NotReady(match next_steps {
-            Some(steps) => format!("{message} {steps}"),
-            None => message,
-        })),
-        Ok(Dialogue::Cancelled) => Ok(Answer::Cancelled),
-        Err(_) if cancelled => Ok(Answer::Cancelled),
-        Err(e) => Err(e),
-    }
+    Ok(
+        match request(request_id, spawner, prompt_text, system, tool, model)? {
+            Dialogue::Text(text) => Answer::Text(text),
+            Dialogue::NotReady {
+                message,
+                next_steps,
+            } => Answer::NotReady(match next_steps {
+                Some(steps) => format!("{message} {steps}"),
+                None => message,
+            }),
+            Dialogue::Cancelled => Answer::Cancelled,
+        },
+    )
 }
 
 /// The result of one check as the window sees it. `status` is `done`, `nothing`, `skipped`,
@@ -82,10 +92,18 @@ pub struct CheckResult {
     /// Computed by the app, only for a `done` check.
     pub verdict: Option<Verdict>,
     pub file_counts: Vec<FileCounts>,
+    /// The files that were sent and answered.
     pub files: Vec<String>,
     pub skipped_binary: Vec<String>,
     pub secret_files: Vec<String>,
+    /// True whenever anything in the range was not checked.
     pub truncated: bool,
+    /// Whether this was a whole-project baseline.
+    pub baseline: bool,
+    /// What was not checked and why.
+    pub notes: Vec<String>,
+    /// Files too big to send whole.
+    pub partly_checked: Vec<String>,
     /// What kinds of change a check includes, shown beside the run controls.
     pub included: String,
 }
@@ -103,6 +121,9 @@ impl CheckResult {
             skipped_binary: Vec::new(),
             secret_files: Vec::new(),
             truncated: false,
+            baseline: false,
+            notes: Vec::new(),
+            partly_checked: Vec::new(),
             included: range::INCLUDED.into(),
         }
     }
@@ -134,9 +155,75 @@ fn rules_block(rules: &[Rule]) -> String {
     out
 }
 
-/// Run one check: resolve, diff, screen, ask once, validate. Never returns findings unless the
-/// answer was valid.
+/// Where the parts of a range come from.
+struct Source<'a> {
+    mode: &'a Mode,
+    snapshot: &'a Snapshot,
+    range: &'a Range,
+    /// The most characters of code one request holds.
+    budget: usize,
+}
+
+impl Source<'_> {
+    /// Hand `sink` the parts of `paths` until it breaks.
+    fn each(
+        &self,
+        paths: &[String],
+        sink: &mut dyn FnMut(Part) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, String> {
+        let renamed = &self.range.renamed_from;
+        match self.mode {
+            Mode::Uncommitted => parts::for_each_part(
+                paths,
+                &|group| diff::collect_diff_renamed(self.snapshot, group, renamed),
+                sink,
+            ),
+            Mode::Since(commit) => parts::for_each_part(
+                paths,
+                &|group| diff::collect_diff_since(self.snapshot, commit, group, renamed),
+                sink,
+            ),
+            Mode::Baseline => {
+                let top = PathBuf::from(&self.snapshot.info.toplevel);
+                let canonical = std::fs::canonicalize(&top)
+                    .map_err(|e| format!("This folder could not be read: {e}"))?;
+                for path in paths {
+                    if let Some(part) = baseline::part(&canonical, &top, path, self.budget) {
+                        if sink(part).is_break() {
+                            return Ok(ControlFlow::Break(()));
+                        }
+                    }
+                }
+                Ok(ControlFlow::Continue(()))
+            }
+        }
+    }
+}
+
+fn cancelled(mut result: CheckResult) -> CheckResult {
+    result.status = "cancelled".into();
+    result.message = Some("The check was cancelled.".into());
+    result
+}
+
+/// Run one check without listening for progress.
 pub fn run_check(args: &CheckArgs<'_>) -> CheckResult {
+    run_check_with_progress(args, &|_, _| {})
+}
+
+/// Run one check: resolve, split into batches, screen them all, then ask about each in turn.
+/// `progress` hears the batches finished and their total. Findings are only ever taken from a valid
+/// answer.
+pub fn run_check_with_progress(
+    args: &CheckArgs<'_>,
+    progress: &dyn Fn(usize, usize),
+) -> CheckResult {
+    let mut result = check(args, progress);
+    result.baseline = *args.mode == Mode::Baseline;
+    result
+}
+
+fn check(args: &CheckArgs<'_>, progress: &dyn Fn(usize, usize)) -> CheckResult {
     if args.rules.is_empty() {
         return CheckResult::status(
             "nothing",
@@ -167,29 +254,48 @@ pub fn run_check(args: &CheckArgs<'_>) -> CheckResult {
         Ok(Resolved::Nothing) => {
             return CheckResult::status(
                 "nothing",
-                "Nothing to check: no changed text files in this range.",
+                if *args.mode == Mode::Baseline {
+                    "Nothing to check: the project has no text files of its own."
+                } else {
+                    "Nothing to check: no changed text files in this range."
+                },
             )
         }
         Ok(Resolved::BadCommit(message)) => return CheckResult::status("failed", message),
         Err(e) => return CheckResult::status("failed", e),
     };
-    let built = match args.mode {
-        Mode::Uncommitted => {
-            diff::collect_diff_renamed(&snapshot, &range.files, &range.renamed_from)
-        }
-        Mode::Since(commit) => {
-            diff::collect_diff_since(&snapshot, commit, &range.files, &range.renamed_from)
-        }
+
+    let (system, intro) = if *args.mode == Mode::Baseline {
+        (BASELINE_SYSTEM_PROMPT, "Project files, with line numbers:")
+    } else {
+        (CHECK_SYSTEM_PROMPT, "Changed lines (git diff):")
     };
-    let built = match built {
-        Ok(built) => built,
-        Err(e) => return CheckResult::status("failed", e),
+    let header = format!("{}\n{intro}\n", rules_block(args.rules));
+    let budget = MAX_DIFF_CHARS.saturating_sub(header.chars().count() + 200);
+    if budget < MIN_BUDGET_CHARS {
+        return CheckResult::status(
+            "failed",
+            "The rules are too long to send with any code. Switch some off and try again.",
+        );
+    }
+    let source = Source {
+        mode: args.mode,
+        snapshot: &snapshot,
+        range: &range,
+        budget,
     };
+
     let mut base = CheckResult::status("failed", "");
     base.message = None;
-    base.files = built.paths.clone();
     base.skipped_binary = range.skipped_binary.clone();
-    if built.text.trim().is_empty() {
+    let walk =
+        |paths: &[String], sink: &mut dyn FnMut(Part) -> ControlFlow<()>| source.each(paths, sink);
+    let mut planned = match parts::plan(&walk, &range.files, budget, args.request_id) {
+        Ok(Some(plan)) => plan,
+        Ok(None) => return cancelled(base),
+        Err(e) => return CheckResult::status("failed", e),
+    };
+    if planned.batches.is_empty() {
         base.status = "nothing".into();
         base.truncated = range.capped;
         base.message = Some(if range.capped {
@@ -200,63 +306,109 @@ pub fn run_check(args: &CheckArgs<'_>) -> CheckResult {
         });
         return base;
     }
-    let hits = secrets::scan(&built.paths, &built.text);
-    if !hits.is_empty() && !args.accept_secrets {
+    if !planned.secrets.is_empty() && !args.accept_secrets {
         base.status = "needsConfirmation".into();
-        base.secret_files = hits.into_iter().map(|hit| hit.path).collect();
+        base.secret_files = planned.secrets.into_iter().map(|hit| hit.path).collect();
         base.message =
             Some("These changes may contain secrets. Send them to Hakiri anyway?".into());
         return base;
     }
 
-    let header = format!("{}\nChanged lines (git diff):\n", rules_block(args.rules));
-    let mut diff_text = built.text.clone();
-    let room = MAX_PROMPT_CHARS.saturating_sub(header.chars().count() + 200);
-    let truncated = range.capped | built.truncated | take_chars(&mut diff_text, room);
-    let prompt_text = format!("{header}{diff_text}");
-    base.truncated = truncated;
+    let batches = std::mem::take(&mut planned.batches);
+    let total = batches.len();
+    let mut found: Vec<Finding> = Vec::new();
+    let mut checked = Paths::default();
+    let mut failures: Vec<String> = Vec::new();
+    let mut not_ready = None;
+    let mut stopped_at = None;
+    progress(0, total);
+    for (index, paths) in batches.iter().enumerate() {
+        if session::global().is_cancel_pending(args.request_id) {
+            stopped_at = Some(index);
+            break;
+        }
+        let answer = planned.text_of(&walk, paths).and_then(|text| {
+            ask(
+                args.request_id,
+                args.spawner,
+                system,
+                &format!("{header}{text}"),
+                args.tool,
+                args.model,
+            )
+        });
+        let judged = match answer {
+            Ok(Answer::Text(text)) => findings::parse_findings(&text, args.rules, paths),
+            Ok(Answer::NotReady(message)) => {
+                not_ready = Some((index, message));
+                break;
+            }
+            Ok(Answer::Cancelled) => {
+                stopped_at = Some(index);
+                break;
+            }
+            Err(e) => Err(e),
+        };
+        match judged {
+            Ok(more) => {
+                found.extend(more);
+                checked.extend(paths);
+            }
+            Err(why) => {
+                base.notes.push(format!(
+                    "Batch {} of {total} failed: {why} Not checked: {}.",
+                    index + 1,
+                    parts::named(paths)
+                ));
+                failures.push(why);
+            }
+        }
+        progress(index + 1, total);
+    }
 
-    match ask(
-        args.request_id,
-        args.spawner,
-        CHECK_SYSTEM_PROMPT,
-        &prompt_text,
-        args.tool,
-        args.model,
-    ) {
-        Ok(Answer::Text(text)) => match findings::parse_findings(&text, args.rules, &built.paths) {
-            Ok(found) => {
-                base.status = "done".into();
-                let report = report::build(found);
-                base.counts = report.counts;
-                base.verdict = Some(report.verdict);
-                base.file_counts = report.file_counts;
-                base.findings = report.findings;
-                base.message = truncated.then(|| {
-                    "The change was large, so only its first part was checked.".to_string()
-                });
-                base
-            }
-            Err(e) => {
-                base.status = "failed".into();
-                base.message = Some(e);
-                base
-            }
-        },
-        Ok(Answer::NotReady(message)) => {
+    base.files = checked.list;
+    base.partly_checked = planned.cut.list;
+    if base.files.is_empty() {
+        if stopped_at.is_some() {
+            return cancelled(base);
+        }
+        if let Some((_, message)) = not_ready {
             base.status = "notReady".into();
             base.message = Some(message);
-            base
+            return base;
         }
-        Ok(Answer::Cancelled) => {
-            base.status = "cancelled".into();
-            base.message = Some("The check was cancelled.".into());
-            base
-        }
-        Err(e) => {
-            base.status = "failed".into();
-            base.message = Some(e);
-            base
-        }
+        let first = failures.into_iter().next().unwrap_or_default();
+        base.message = Some(if total == 1 {
+            base.notes.clear();
+            first
+        } else {
+            format!("All {total} batches failed. {first}")
+        });
+        return base;
     }
+    if let Some(index) = stopped_at {
+        base.notes.push(format!(
+            "Stopped: batches {} to {total} were not checked.",
+            index + 1
+        ));
+    }
+    if let Some((index, message)) = not_ready {
+        base.notes.push(format!(
+            "Batches {} to {total} were not checked. {message}",
+            index + 1
+        ));
+    }
+    if range.capped {
+        base.notes.push(format!(
+            "Only the first {MAX_RANGE_FILES} files were checked."
+        ));
+    }
+    base.truncated = !base.notes.is_empty() || !base.partly_checked.is_empty();
+    base.status = "done".into();
+    let report = report::build(found);
+    base.counts = report.counts;
+    base.verdict = Some(report.verdict);
+    base.file_counts = report.file_counts;
+    base.findings = report.findings;
+    base
 }

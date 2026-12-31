@@ -7,7 +7,7 @@
 //! message.
 
 use crate::features::hakiri::session::{self, Session};
-use crate::features::hakiri::{diff, prompt, readiness, resolve, secrets, sidecar};
+use crate::features::hakiri::{diff, prompt, readiness, resolve, secrets, sidecar, summarise};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -27,50 +27,56 @@ pub struct Suggestion {
     pub next_steps: Option<String>,
     /// The selected files to confirm, only for `needsConfirmation`.
     pub files: Vec<String>,
+    /// What a `ready` message could not take into account, for a very large change.
+    pub note: Option<String>,
 }
 
 impl Suggestion {
-    fn ready(text: String) -> Suggestion {
+    pub(crate) fn ready(text: String) -> Suggestion {
         Suggestion {
             status: "ready".into(),
             text: Some(text),
             message: None,
             next_steps: None,
             files: Vec::new(),
+            note: None,
         }
     }
 
-    fn failed(message: impl Into<String>) -> Suggestion {
+    pub(crate) fn failed(message: impl Into<String>) -> Suggestion {
         Suggestion {
             status: "failed".into(),
             text: None,
             message: Some(message.into()),
             next_steps: None,
             files: Vec::new(),
+            note: None,
         }
     }
 
-    fn cancelled() -> Suggestion {
+    pub(crate) fn cancelled() -> Suggestion {
         Suggestion {
             status: "cancelled".into(),
             text: None,
             message: Some("The request was cancelled.".into()),
             next_steps: None,
             files: Vec::new(),
+            note: None,
         }
     }
 
-    fn no_changes(message: impl Into<String>) -> Suggestion {
+    pub(crate) fn no_changes(message: impl Into<String>) -> Suggestion {
         Suggestion {
             status: "noChanges".into(),
             text: None,
             message: Some(message.into()),
             next_steps: None,
             files: Vec::new(),
+            note: None,
         }
     }
 
-    fn needs_confirmation(hits: Vec<secrets::Hit>) -> Suggestion {
+    pub(crate) fn needs_confirmation(hits: Vec<secrets::Hit>) -> Suggestion {
         // Name the kinds of likely secret alongside the files, so the developer knows what was
         // spotted; the labels are fixed and never repeat the matched values (R7).
         let mut kinds: Vec<&str> = Vec::new();
@@ -97,16 +103,18 @@ impl Suggestion {
             message: Some(message),
             next_steps: None,
             files: hits.into_iter().map(|hit| hit.path).collect(),
+            note: None,
         }
     }
 
-    fn not_ready(message: String, next_steps: Option<String>) -> Suggestion {
+    pub(crate) fn not_ready(message: String, next_steps: Option<String>) -> Suggestion {
         Suggestion {
             status: "notReady".into(),
             text: None,
             message: Some(message),
             next_steps,
             files: Vec::new(),
+            note: None,
         }
     }
 }
@@ -177,6 +185,7 @@ pub fn generate_with_selection(
         tool,
         model,
         &spawner,
+        &|_, _| {},
     )
 }
 
@@ -227,6 +236,31 @@ pub fn generate_captured_selection(
     model: Option<&str>,
     spawner: &sidecar::Spawner,
 ) -> Suggestion {
+    generate_captured_with_progress(
+        request_id,
+        snapshot,
+        selected,
+        accept_secrets,
+        tool,
+        model,
+        spawner,
+        &|_, _| {},
+    )
+}
+
+/// [`generate_captured_selection`] that also reports the batches of a large change as they finish
+/// (A2). `progress` hears the batches done and their total.
+#[allow(clippy::too_many_arguments)]
+pub fn generate_captured_with_progress(
+    request_id: &str,
+    snapshot: &diff::Snapshot,
+    selected: &[String],
+    accept_secrets: bool,
+    tool: Option<&str>,
+    model: Option<&str>,
+    spawner: &sidecar::Spawner,
+    progress: &dyn Fn(usize, usize),
+) -> Suggestion {
     generate_snapshot(
         request_id,
         snapshot,
@@ -235,6 +269,7 @@ pub fn generate_captured_selection(
         tool,
         model,
         spawner,
+        progress,
     )
 }
 
@@ -295,11 +330,14 @@ pub fn generate_with_selection_spawner(
         tool,
         model,
         spawner,
+        &|_, _| {},
     )
 }
 
 /// The shared dialogue over an already-derived snapshot: validation, secret screen, sidecar
-/// `hello`/`setup`/`ask` and shutdown.
+/// `hello`/`setup`/`ask` and shutdown. A change too big for one diff is written from batches
+/// ([`summarise`]) instead.
+#[allow(clippy::too_many_arguments)]
 fn generate_snapshot(
     request_id: &str,
     snapshot: &diff::Snapshot,
@@ -308,24 +346,28 @@ fn generate_snapshot(
     tool: Option<&str>,
     model: Option<&str>,
     spawner: &sidecar::Spawner,
+    progress: &dyn Fn(usize, usize),
 ) -> Suggestion {
     let (built, repo_name) = match prepare(snapshot, selected) {
         Prepared::Outcome(outcome) => return outcome,
         Prepared::Ready { diff, repo_name } => (diff, repo_name),
     };
+    let writer = summarise::Writer {
+        request_id,
+        repo_name: &repo_name,
+        tool,
+        model,
+        spawner,
+    };
+    if built.truncated {
+        return writer.in_batches(snapshot, &built.paths, accept_secrets, progress);
+    }
 
     let secret_hits = secrets::scan(&built.paths, &built.text);
     if !secret_hits.is_empty() && !accept_secrets {
         return Suggestion::needs_confirmation(secret_hits);
     }
-
-    let session = match session::global().begin(request_id) {
-        Ok(session) => session,
-        Err(e) => return Suggestion::failed(e),
-    };
-    let outcome = run_sidecar(&session, spawner, &built.text, &repo_name, tool, model);
-    session::global().finish(request_id);
-    outcome
+    writer.message(&prompt::compose(&built.text, &repo_name))
 }
 
 fn prepare(snapshot: &diff::Snapshot, selected: &[String]) -> Prepared {
@@ -354,40 +396,6 @@ fn prepare(snapshot: &diff::Snapshot, selected: &[String]) -> Prepared {
     Prepared::Ready {
         diff: built,
         repo_name,
-    }
-}
-
-fn run_sidecar(
-    session: &Arc<Session>,
-    spawner: &sidecar::Spawner,
-    diff_text: &str,
-    repo_name: &str,
-    tool: Option<&str>,
-    model: Option<&str>,
-) -> Suggestion {
-    if session.is_cancelled() {
-        return Suggestion::cancelled();
-    }
-
-    let composed = prompt::compose(diff_text, repo_name);
-    match dialogue(
-        session,
-        spawner,
-        &composed,
-        prompt::SYSTEM_PROMPT,
-        tool,
-        model,
-    ) {
-        Ok(Dialogue::Text(text)) if text.is_empty() => {
-            Suggestion::failed("Hakiri did not return a commit message.")
-        }
-        Ok(Dialogue::Text(text)) => Suggestion::ready(text),
-        Ok(Dialogue::NotReady {
-            message,
-            next_steps,
-        }) => Suggestion::not_ready(message, next_steps),
-        Ok(Dialogue::Cancelled) => Suggestion::cancelled(),
-        Err(e) => cancelled_or_failed(session, e),
     }
 }
 
@@ -476,10 +484,21 @@ pub(crate) fn dialogue(
     Ok(Dialogue::Text(text))
 }
 
-fn cancelled_or_failed(session: &Session, message: String) -> Suggestion {
+/// One whole request in its own session: register, run the dialogue, forget. The cancel flag is read
+/// after the session is forgotten, so a Stop that lands as the answer arrives is not lost.
+pub(crate) fn request(
+    request_id: &str,
+    spawner: &sidecar::Spawner,
+    prompt_text: &str,
+    system: &str,
+    tool: Option<&str>,
+    model: Option<&str>,
+) -> Result<Dialogue, String> {
+    let session = session::global().begin(request_id)?;
+    let outcome = dialogue(&session, spawner, prompt_text, system, tool, model);
+    session::global().finish(request_id);
     if session.is_cancelled() {
-        Suggestion::cancelled()
-    } else {
-        Suggestion::failed(message)
+        return Ok(Dialogue::Cancelled);
     }
+    outcome
 }

@@ -1,0 +1,37 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/quality/baseline.rs",
+      "line": 63,
+      "evidence": "list() (lines 62-74) keeps every `git ls-files` entry that exists on disk. A submodule (gitlink) is listed there and is a folder, so it passes symlink_metadata; looks_binary returns false for a non-file (range.rs:182) and it is pushed to range.files. part() then calls read_head_inside (diff.rs:519-538): the folder is not a reparse point and canonicalizes inside the root, so File::open runs on a directory, which Windows refuses (access denied). baseline.rs:97 turns that error into Part { text: \"\", cut: true }, and parts::plan adds it to plan.cut (parts.rs, `if part.cut`), which becomes partly_checked and sets truncated (quality/mod.rs:370 and the `base.truncated` line). Found by reading the code; not run, and no test covers a submodule.",
+      "description": "A whole-project baseline of any repository with a submodule always reports 'Only part of the change was checked', even when every file was checked, and names the submodule folder as a partly checked file. The folder also takes one of the MAX_RANGE_FILES slots. Keep only regular files in list() (for example require symlink_metadata(..).is_file()) and add a test with a gitlink or a tracked path that is a folder."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/mod.rs",
+      "line": 43,
+      "evidence": "BASELINE_SYSTEM_PROMPT (lines 43-49) repeats CHECK_SYSTEM_PROMPT's JSON shape, the 'consider or might' rule, the empty-answer form and the no-verdict sentence word for word.",
+      "description": "Both prompts state the answer contract that findings::parse_findings enforces, so a change to one can leave the other behind. Build both from one shared contract string (for example a macro with concat!)."
+    },
+    {
+      "cites": "A2",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/mod.rs",
+      "line": 370,
+      "evidence": "base.partly_checked = planned.cut.list takes every cut file found in the planning pass, including files in batches that later failed, were stopped or were never sent because Hakiri was not ready.",
+      "description": "A file can be listed as partly checked when none of it was checked. Limit the list to files that are also in `checked`; the batch notes already name the rest."
+    },
+    {
+      "cites": "A3",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/commands.rs",
+      "line": 24,
+      "evidence": "quality_starter_rules and quality_run_check both use admit_check(), whose only refusal text is 'A check is already running.'",
+      "description": "If Run check is pressed while the starter rules are still being written, the message names a check that is not running."
+    }
+  ],
+  "verifications": []
+}

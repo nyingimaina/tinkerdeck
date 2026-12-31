@@ -7,20 +7,28 @@
 use super::range::{self, Mode};
 use super::rules::{self, Rule, RuleInput};
 use super::store::{self, RuleStore};
-use super::{run_check, starter, CheckArgs, CheckResult};
+use super::{run_check_with_progress, starter, CheckArgs, CheckResult};
 use crate::commands::AppState;
 use crate::features::hakiri::diff::Snapshot;
-use crate::features::hakiri::generate::in_progress;
 use crate::features::hakiri::settings::HakiriLocationStore;
 use crate::features::hakiri::sidecar::Spawner;
 use crate::features::hakiri::{resolve, session};
+use crate::shared::progress::emit_progress;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 const HAKIRI_MISSING: &str =
     "Hakiri was not found. Install it or set HAKIRI_BIN to its executable.";
+const CHECK_RUNNING: &str = "A check is already running. Wait for it to finish and try again.";
+
+/// Admit one check (or starter-rules request) at a time, apart from commit messages (A3).
+pub fn admit_check() -> Result<session::Permit<'static>, String> {
+    session::quality_gate()
+        .try_enter()
+        .ok_or_else(|| CHECK_RUNNING.to_string())
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -288,9 +296,11 @@ pub async fn quality_availability(
         .map_err(|e| format!("The workspace could not be read: {e}"))?
 }
 
-/// Run one check on a workspace's changes. `mode` is `uncommitted` or `since` (with `commit`).
+/// Run one check on a workspace. `mode` is `uncommitted`, `since` (with `commit`) or `baseline`.
+/// Emits `task-progress` as batches finish (A2).
 #[tauri::command]
 pub async fn quality_run_check(
+    app: AppHandle,
     state: State<'_, Arc<AppState>>,
     workspace_id: String,
     mode: String,
@@ -300,11 +310,9 @@ pub async fn quality_run_check(
 ) -> Result<CheckResult, String> {
     let mode = Mode::parse(&mode, commit.as_deref())?;
     let (root, _) = workspace_of(&state, &workspace_id)?;
-    let Some(permit) = session::generation_gate().try_enter() else {
-        return Ok(CheckResult::status(
-            "failed",
-            in_progress().message.unwrap_or_default(),
-        ));
+    let permit = match admit_check() {
+        Ok(permit) => permit,
+        Err(e) => return Ok(CheckResult::status("failed", e)),
     };
     let state = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {
@@ -317,7 +325,7 @@ pub async fn quality_run_check(
             RuleStore::load(&state.config_dir).effective(&workspace_id)
         };
         let (tool, model) = hakiri_choice(&state);
-        run_check(&CheckArgs {
+        let args = CheckArgs {
             root: &root,
             mode: &mode,
             rules: &active,
@@ -326,6 +334,9 @@ pub async fn quality_run_check(
             tool: tool.as_deref(),
             model: model.as_deref(),
             spawner: &spawner,
+        };
+        run_check_with_progress(&args, &|done, total| {
+            emit_progress(&app, &request_id, done, total)
         })
     })
     .await
@@ -351,12 +362,15 @@ pub async fn quality_starter_rules(
             });
         }
     }
-    let Some(permit) = session::generation_gate().try_enter() else {
-        return Ok(starter::StarterResult {
-            status: "failed".into(),
-            message: in_progress().message,
-            rules: Vec::new(),
-        });
+    let permit = match admit_check() {
+        Ok(permit) => permit,
+        Err(e) => {
+            return Ok(starter::StarterResult {
+                status: "failed".into(),
+                message: Some(e),
+                rules: Vec::new(),
+            })
+        }
     };
     let state = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {

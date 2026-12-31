@@ -13,6 +13,7 @@ pub mod conflict;
 pub mod diff;
 pub mod generate;
 pub mod models;
+pub mod parts;
 pub mod prompt;
 pub mod readiness;
 pub mod resolve;
@@ -20,6 +21,7 @@ pub mod secrets;
 pub mod session;
 pub mod settings;
 pub mod sidecar;
+pub mod summarise;
 pub mod version;
 
 pub use generate::{generate, Suggestion};

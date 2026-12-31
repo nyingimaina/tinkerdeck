@@ -1,0 +1,13 @@
+{
+  "summary": "Consistent except for one point: the design cuts untracked files over 64 KB even when they fit in one batch, which R12 does not allow.",
+  "conflicts": [
+    {
+      "requirement": "R12",
+      "against": "design",
+      "kind": "design",
+      "owner": "design",
+      "why": "R12 cuts a file only when it is too big for one batch (about 190,000 characters). The design gets per-file parts from the unchanged diff builder and counts its 64 KB untracked-file limit as a cut. A new, untracked file between 64 KB and the batch budget would be cut and marked partly checked although it fits whole. diff.rs is not in the design's scope, so the developer cannot lift the limit there; the design has to say how such files are read whole, for example in parts.rs.",
+      "evidence": "R12: \"One file is kept whole inside a batch where possible; a file too big for one batch is cut and marked partly checked.\" Design detail 1: \"a single truncated file is a cut file (this includes the builder's 64 KB limit for untracked files)\". Design summary: \"Per-file parts come from the existing diff builder (src-tauri/src/features/hakiri/diff.rs, unchanged).\""
+    }
+  ]
+}

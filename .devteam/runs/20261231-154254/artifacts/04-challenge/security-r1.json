@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/baseline.rs",
+      "line": 76,
+      "evidence": "list() pushes every binary file into range.skipped_binary with no cap. MAX_RANGE_FILES (5,000) limits only range.files, so the only bound is the 200,000 tracked-file scan limit. quality/mod.rs copies the whole list into CheckResult.skipped_binary, which is sent to the window.",
+      "description": "A baseline of a repository with very many tracked binaries (assets, fixtures) opens each one and returns an oversized list to the window. Cap the list, or send a count beyond the first few hundred, and say in notes that it was cut."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/parts.rs",
+      "line": 193,
+      "evidence": "Plan::text_of refuses a rebuilt batch only when a secret hit has a path not already in self.secrets (asked_about compares the path, not the kind). A new kind of secret added to an already-accepted file between the plan pass and its send is sent.",
+      "description": "Narrow window: the user must have accepted that file and then edit it mid-run. Comparing path and kind would close it."
+    }
+  ],
+  "verifications": []
+}

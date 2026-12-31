@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "A2",
+      "severity": "advisory",
+      "file": "src/api/tasks.ts",
+      "line": 16,
+      "evidence": "A grep of src shows withTaskProgress is called only by src/api/tasks.test.ts. QualityControls.tsx calls qualityApi.runCheck without it, and no screen shows 'batch N of M'.",
+      "description": "The core emits progress and the listener is proven, but nothing on screen uses it yet. The part that wires the screens should add a render test showing 'batch N of M' for its own run."
+    },
+    {
+      "cites": "A2",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/commands.rs",
+      "line": 342,
+      "evidence": "The closures that pass done/total to emit_progress in quality_run_check and hakiri_generate_commit_message have no automated test, because they need an AppHandle. Core tests cover the progress callbacks and the TaskProgress payload separately.",
+      "description": "Dropping the emit_progress call in either command shell would not fail any test. Reading the code shows both shells pass the request id through correctly."
+    },
+    {
+      "cites": "A3",
+      "severity": "advisory",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 1364,
+      "evidence": "a3_a_check_has_its_own_slot_beside_the_commit_message proves admit_check succeeds while generation_gate is held, and that a second check is refused. It does not count Hakiri requests for the refused check. The refusal of a second commit message is covered by r3_a_concurrent_generation_returns_the_in_progress_outcome_and_starts_nothing, which exercises generate, not the hakiri_generate_commit_message shell.",
+      "description": "The slot separation is proven. That a refused second check starts no extra Hakiri process rests on the shell calling admit_check before it resolves or spawns Hakiri. This was checked by reading the code, not by a test."
+    }
+  ],
+  "verifications": []
+}

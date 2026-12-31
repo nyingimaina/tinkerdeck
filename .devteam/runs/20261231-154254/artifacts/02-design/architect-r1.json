@@ -1,0 +1,170 @@
+{
+  "summary": "Extends the existing quality and hakiri features. No new dependency, permission, capability, CSP, config or version change. One pure packer in src-tauri/src/shared/batching.rs serves quality checks and commit messages within the existing 190,000 character cap. Per-file parts come from the existing diff builder (features/hakiri/diff.rs, unchanged). Merging, de-duplication on (rule, file, line), counts, verdict and the listed-findings cut already live in quality/report.rs: concatenate every batch's findings and call report::build once (unchanged). The core emits one Tauri event, 'task-progress' {requestId, done, total}, and Stop uses the existing hakiri_cancel_generate. In the window a small store in src/shared/tasks is the only busy state for git, quality checks and commit messages, and one TaskStrip in App shows it.\n\nDetails the developer must follow:\n1) Parts: call the matching diff builder on groups of up to 50 paths, split the text at 'diff --git ' header lines, and halve a group that comes back truncated; a single truncated file is a cut file (this includes the builder's 64 KB limit for untracked files). A part whose header matches no path keeps the group's paths.\n2) Two passes, so one batch of text is held at a time: a plan pass (paths per batch, secret hits, cut files, total M; no Hakiri call) and a send pass that rebuilds one batch, cuts it to budget if the files changed meanwhile (mark partly checked), scans it again and asks. A new secret hit that was not accepted skips that batch and reports it. A one-batch run keeps the planned text and does not rebuild.\n3) Quality budget = 190,000 minus the rules header and fixed wrapper; every batch carries the full rule list. A batch whose answer parse_findings rejects, or that errors, is failed; parse each answer against that batch's own paths.\n4) CheckResult gains baseline: bool, notes: string[] (failed 'batch N of M' with its files, stop, file cap) and partlyChecked: string[] (cut files). `files` lists only files that were sent and answered. `truncated` is true whenever anything was not checked, and notes replace today's 'only its first part' message. All batches failed = status failed, no findings, no verdict. Stopped before any answer = cancelled; stopped later = done, truncated true, findings so far. NotReady stops the run at once, since the next batch would fail the same way.\n5) Baseline: mode word 'baseline'. range::tracked_files, then skip binaries (NUL in the first 8,000 bytes), lockfiles (*.lock, package-lock.json, pnpm-lock.yaml, packages.lock.json, go.sum), folders node_modules, vendor, third_party, dist, build, out, target, bin, obj, .next, coverage, generated, __generated__, .dart_tool, and files *.min.js, *.min.css, *.map, *.g.dart, *.freezed.dart, *.designer.cs, *.generated.*, *.pb.go. Read with diff::read_head_inside limited to 4 x budget bytes, never a whole huge file. Each file starts with a 'diff --git a/P b/P' line (secrets::scan attributes hits by it) followed by numbered lines. Keep at most range::MAX_RANGE_FILES files (the rest = partly checked). Use its own system prompt that judges whole files and asks for the same JSON shape.\n6) Stop: add Registry::is_cancel_pending(id), which reads the early-cancel list; check it between groups and between batches, and in ask() read is_cancelled() after finish() so a Stop that lands as an answer arrives is not lost. No batch starts after Stop.\n7) Commit messages: a diff that is not truncated takes today's path unchanged. Truncated with more than one batch: summarise each batch (own system prompt), clip each summary to its share of the final cap, then one final call from the summaries only. Truncated with exactly one batch: one direct call. Secrets are planned over all batches before anything is sent. Suggestion gains note: string | null ('may miss part of the change', 'file X was only partly seen'); all summaries failed = status failed. Keep the existing public generate_* signatures and add progress-taking variants.\n8) Gates: add session::quality_gate() for checks and starter rules, with its own 'a check is already running' message; commit messages and conflict proposals keep generation_gate(). At most two Hakiri processes. Each batch is one existing ask() dialogue, so the sidecar protocol does not change.\n9) Task registry: start({key,label,workspaceId,cancel?}) returns null when the key is running; run(spec, fn) marks the task failed if fn ends without a final state; a task is visible after 1,000 ms; a visible finished, failed or cancelled task is removed after AUTO_DISMISS_MS, an invisible one at once. needsConfirmation and nothing-to-do end the task quietly. Keys: git:<toplevel or workspaceId>, quality:<workspaceId>, commit-message:<repo root>. Nothing is persisted.\n10) Git: today App has ONE useGit whose busy state blocks actions in every workspace, and that must not loosen. useGitOperations claims a registry task only when no git: task is running anywhere; busy and label are derived from that task, naming its workspace when it is another one. operationGate.ts and its test are deleted and useGit loses its busy state and guards (first confirm that every mutating caller, GitDialogs included, goes through useGitOperations). useGit marks the running git task failed with its error message (also for a conflicted merge) and exposes an optional workspaceId. No Stop for git except 'Ask Hakiri', which uses cancelProposal. BranchMenu and ChangesView keep their props, fed from ops.busy.\n11) Runs outlive their components: GitTab is keyed by workspace and unmounts on a switch, and both hooks cancel on unmount today. checkRuns.ts and commitRuns.ts hold run state per workspace or repo; only Stop cancels. A closed quality tab's result is dropped when its run ends; an unapplied commit suggestion is dropped on commit. Starter-rules writing keeps its current cancel-on-close. Existing tests that assert cancel on hide or close (useCommitMessageGenerate.test, QualityTab.test), the useGit guard tests, the big-change truncation tests in tests/quality.rs and the users of resetOperationGates change accordingly; add the A5 tests first.\n12) TaskStrip: role=status, one row per visible task with workspace name, label, 'batch N of M', native <progress> when the total is known, ZestButton Stop (hit area at least 44px) when cancel exists, a count when more than one, max-height with scroll, stacked on narrow screens, no animation under prefers-reduced-motion, theme variables, renders nothing when empty. The quality tab's Cancel button becomes 'Stop' and shows the same step text.\nScale and cost: runs and tasks are bounded by the number of workspaces; one batch in memory; git runs per group, not per file; the extra cost is one plan pass of local git or file reads; findings sent to the window stay capped at 500; no polling and no work at startup.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/lib.rs (declare the shared module)",
+      "src-tauri/src/features/quality/{mod,range,commands}.rs (batched run, baseline mode, progress, own gate)",
+      "src-tauri/src/features/hakiri/{mod,generate,commands,session,prompt}.rs (batched commit message path, progress, second gate, cancel check)",
+      "src/api/quality.ts and src/api/tauri.ts (baseline mode, new result fields, note)",
+      "src/features/quality (third mode, run held outside the component, batch text, baseline and partly-checked lines in the report)",
+      "src/features/git (generate run held outside the component, registry replaces operationGate, note and 'Use suggested message')",
+      "src/state/useGit.ts (own busy flag removed)",
+      "src/App.tsx (mount the task strip once and pass workspace names)"
+    ],
+    "reuses": [
+      "quality/report.rs build (merge, de-duplicate, counts, verdict, 500 cut), unchanged",
+      "quality parse_findings, range::tracked_files, range::resolve_snapshot",
+      "hakiri diff builder (collect_diff_from, collect_diff_renamed, collect_diff_since, read_head_inside), unchanged",
+      "hakiri secrets::scan, session registry and Gate, dialogue(), sidecar kill-on-close job",
+      "hakiri_cancel_generate command for every Stop",
+      "Tauri event plus typed listener pattern already used for update-progress (core:default already covers listening)",
+      "useAutoDismiss AUTO_DISMISS_MS, newRequestId, ZestButton",
+      "useGitOperations as the single place git actions are claimed"
+    ],
+    "adds": [
+      "src-tauri/src/shared/{mod,batching}.rs",
+      "src-tauri/src/features/hakiri/parts.rs and summarise.rs",
+      "src-tauri/src/features/quality/baseline.rs",
+      "src/api/tasks.ts",
+      "src/shared/tasks/ (registry and hooks)",
+      "src/features/tasks/TaskStrip.tsx with CSS module",
+      "src/features/quality/checkRuns.ts",
+      "src/features/git/commitRuns.ts"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/shared/**",
+    "src-tauri/src/lib.rs",
+    "src-tauri/src/features/quality/**",
+    "src-tauri/src/features/hakiri/mod.rs",
+    "src-tauri/src/features/hakiri/parts.rs",
+    "src-tauri/src/features/hakiri/summarise.rs",
+    "src-tauri/src/features/hakiri/generate.rs",
+    "src-tauri/src/features/hakiri/commands.rs",
+    "src-tauri/src/features/hakiri/session.rs",
+    "src-tauri/src/features/hakiri/prompt.rs",
+    "src-tauri/tests/quality.rs",
+    "src-tauri/tests/hakiri.rs",
+    "src-tauri/tests/batching.rs",
+    "src/api/quality.ts",
+    "src/api/quality.test.ts",
+    "src/api/tauri.ts",
+    "src/api/tauri.test.ts",
+    "src/api/tasks.ts",
+    "src/api/tasks.test.ts",
+    "src/shared/tasks/**",
+    "src/features/tasks/**",
+    "src/features/quality/**",
+    "src/features/git/**",
+    "src/state/useGit.ts",
+    "src/state/useGit.test.tsx",
+    "src/App.tsx",
+    "src/App*.test.tsx"
+  ],
+  "components": [
+    { "name": "BatchSplitter", "path": "src-tauri/src/shared/batching.rs", "requirements": ["R12", "R13"] },
+    { "name": "SharedModule", "path": "src-tauri/src/shared/mod.rs", "requirements": ["R12", "R13"] },
+    { "name": "ModuleDeclaration", "path": "src-tauri/src/lib.rs", "requirements": ["R12", "R13"] },
+    { "name": "DiffParts", "path": "src-tauri/src/features/hakiri/parts.rs", "requirements": ["R12", "R13"] },
+    { "name": "BaselineFiles", "path": "src-tauri/src/features/quality/baseline.rs", "requirements": ["R11", "R12"] },
+    { "name": "BaselineMode", "path": "src-tauri/src/features/quality/range.rs", "requirements": ["R11"] },
+    { "name": "BatchedCheck", "path": "src-tauri/src/features/quality/mod.rs", "requirements": ["R11", "R12", "A2", "A6"] },
+    { "name": "QualityCommands", "path": "src-tauri/src/features/quality/commands.rs", "requirements": ["R11", "R12", "R14", "A2", "A3"] },
+    { "name": "CancelAndGates", "path": "src-tauri/src/features/hakiri/session.rs", "requirements": ["R12", "R14", "A3"] },
+    { "name": "BatchedCommitMessage", "path": "src-tauri/src/features/hakiri/summarise.rs", "requirements": ["R13", "A2", "A6"] },
+    { "name": "CommitMessageRouting", "path": "src-tauri/src/features/hakiri/generate.rs", "requirements": ["R13"] },
+    { "name": "CommitMessageCommand", "path": "src-tauri/src/features/hakiri/commands.rs", "requirements": ["R13", "R14", "A2"] },
+    { "name": "ProgressApi", "path": "src/api/tasks.ts", "requirements": ["R14", "A2"] },
+    { "name": "QualityApi", "path": "src/api/quality.ts", "requirements": ["R11", "R12"] },
+    { "name": "CommitMessageApi", "path": "src/api/tauri.ts", "requirements": ["R13"] },
+    { "name": "TaskRegistry", "path": "src/shared/tasks/taskRegistry.ts", "requirements": ["R14"] },
+    { "name": "TaskStrip", "path": "src/features/tasks/TaskStrip.tsx", "requirements": ["R14", "R12"] },
+    { "name": "TaskStripMount", "path": "src/App.tsx", "requirements": ["R14"] },
+    { "name": "QualityCheckRuns", "path": "src/features/quality/checkRuns.ts", "requirements": ["R12", "R14", "A4"] },
+    { "name": "QualityControls", "path": "src/features/quality/QualityControls.tsx", "requirements": ["R11", "R12", "A4", "A6"] },
+    { "name": "QualityReportLines", "path": "src/features/quality/QualityReport.tsx", "requirements": ["R11", "R12"] },
+    { "name": "CommitMessageRuns", "path": "src/features/git/commitRuns.ts", "requirements": ["R13", "R14", "A4"] },
+    { "name": "CommitMessageHook", "path": "src/features/git/useCommitMessageGenerate.ts", "requirements": ["R13", "R14", "A4"] },
+    { "name": "ChangesViewMessage", "path": "src/features/git/ChangesView.tsx", "requirements": ["R13", "R14", "A1"] },
+    { "name": "GitTaskGate", "path": "src/features/git/useGitOperations.ts", "requirements": ["R14", "A5"] },
+    { "name": "GitBusyRemoval", "path": "src/state/useGit.ts", "requirements": ["R14", "A5"] },
+    { "name": "CoreTests", "path": "src-tauri/tests/quality.rs", "requirements": ["R11", "R12", "R13", "A5"] }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Never replace a message typed while waiting",
+      "why": "If you type in the commit box while the message is being written, the suggestion waits behind a 'Use suggested message' button instead of replacing your words.",
+      "parent": "R13",
+      "kind": "behaviour",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "Typing while a message is being written keeps the typed text",
+        "Pressing 'Use suggested message' puts the suggestion in the box",
+        "An untouched box is filled as it is today"
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Progress messages from the core",
+      "why": "The app's inner part tells the screen which batch it is on so 'batch N of M' can be shown.",
+      "parent": "R14",
+      "kind": "enabling",
+      "touches": ["api", "tests"],
+      "acceptance": [
+        "A three-batch run reports 0 of 3 through 3 of 3 for its own request only",
+        "The listener is removed when the run ends"
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "A check and a commit message may run together",
+      "why": "Today both wait on one single slot, so the second is refused; checks get their own slot.",
+      "parent": "R14",
+      "kind": "enabling",
+      "touches": ["api", "tests"],
+      "acceptance": [
+        "A commit message can be generated while a quality check runs",
+        "A second quality check or a second commit message is still refused and starts no extra Hakiri process"
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Running work survives leaving the screen",
+      "why": "Switching workspace, hiding the Git tab or closing the Quality tab no longer stops the work; only Stop does.",
+      "parent": "R14",
+      "kind": "behaviour",
+      "touches": ["ui", "tests"],
+      "acceptance": [
+        "Switching workspace during a commit message or a check leaves the task running in the strip",
+        "Coming back shows the running state or the result for that workspace only",
+        "Only Stop ends it early; quitting the app ends the Hakiri process"
+      ]
+    },
+    {
+      "id": "A5",
+      "title": "Tests that freeze today's behaviour first",
+      "why": "Git blocking, the single-call commit message and the single-batch check must keep working as they do now.",
+      "parent": "R14",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": [
+        "Before the change, tests record which git actions are blocked while one runs, including after switching workspace, and they still pass afterwards",
+        "A fitting diff still makes exactly one Hakiri call with the same prompt"
+      ]
+    },
+    {
+      "id": "A6",
+      "title": "Ask about secrets once, before anything is sent",
+      "why": "All batches are screened first, so you see every suspicious file in one warning and nothing has left the machine yet.",
+      "parent": "R12",
+      "kind": "behaviour",
+      "touches": ["security", "ui", "tests"],
+      "acceptance": [
+        "A fake key in the last batch warns before the first batch is sent",
+        "Cancelling the warning makes no Hakiri call",
+        "Each batch is screened again as it is sent"
+      ]
+    }
+  ]
+}

@@ -20,711 +20,6 @@
       ]
     },
     {
-      "text": "appliedRevisions map \u002B pending typing guard controls revision-driven setState without onChange; stale cached state is bypassed when revision differs.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/editor/CodeSurface.tsx",
-          "hash": "568f2d816351cbca6f3c"
-        }
-      ],
-      "at": "2026-12-20T13:54:51.2266551+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "BROWSER_ITEMS and GIT_ITEMS are duplicate Refresh item definitions; editor adds a conditional hidden Refresh item.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/tabMenu.ts",
-          "hash": "8b9d7b01adc6224789ef"
-        }
-      ],
-      "at": "2026-12-20T13:54:51.248446+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "per-tab Browser Refresh calls browserApi.reload directly and swallows rejection, bypassing useWorkspaceBrowser.apply so the Browser error alert never shows on a failed reload.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/tabRefresh.ts",
-          "hash": "f145071c6bfb0ac311e7"
-        }
-      ],
-      "at": "2026-12-20T14:08:05.2174186+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "per-tab Refresh validates browser/git target ids against the active workspace and reuses existing browserApi.reload, git refresh/loadChanges/loadHistory/loadBranches and editor.reload; no new core commands, paths, URLs or packages.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/tabRefresh.ts",
-          "hash": "361caef61bbd8ebba4a5"
-        }
-      ],
-      "at": "2026-12-20T14:32:25.6608888+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "editor doc ids are UUID v4 (never reused); editor_load_any/load_doc only re-reads disk for clean entries and is the existing command behind editorApi.load(id).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/editor.rs",
-          "hash": "d04fd3f62fe261fb953c"
-        }
-      ],
-      "at": "2026-12-20T14:32:25.6768057+00:00",
-      "runs": [
-        "20261220-131632"
-      ]
-    },
-    {
-      "text": "paneCollapsed branch renders nav.rail with workspace buttons carrying aria-label Open \u003Cname\u003E, title, data-workspace-id, .railInitial, StatusDot; title removal and hover/focus wiring must edit this branch.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "95b8113c340c9cb3ab5d"
-        }
-      ],
-      "at": "2026-12-21T04:57:17.8418015+00:00",
-      "runs": [
-        "20261221-043601"
-      ]
-    },
-    {
-      "text": ".rail is 48px wide with overflow-y auto; .rail button is 36x36 position relative; any in-rail label is clipped horizontally, so the label must portal to document.body with position fixed.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.module.css",
-          "hash": "8b044a118cbc1ed43db1"
-        }
-      ],
-      "at": "2026-12-21T04:57:17.8568188+00:00",
-      "runs": [
-        "20261221-043601"
-      ]
-    },
-    {
-      "text": "collapsed test asserts queryByText(\u0022pdfer\u0022) is null at rest, uses name \u0022Open pdfer\u0022/\u0022Open Qonsol\u0022, and expects onSelectApp on click; keep label unmounted while idle.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.collapse.test.tsx",
-          "hash": "3a59940384c901fd12c3"
-        }
-      ],
-      "at": "2026-12-21T04:57:17.8727771+00:00",
-      "runs": [
-        "20261221-043601"
-      ]
-    },
-    {
-      "text": "prefersReducedMotion() reads window.matchMedia(\u0022(prefers-reduced-motion: reduce)\u0022) live and can be reused.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/switchMotion.ts",
-          "hash": "2ca740e169f23f27eb7c"
-        }
-      ],
-      "at": "2026-12-21T04:57:17.8927529+00:00",
-      "runs": [
-        "20261221-043601"
-      ]
-    },
-    {
-      "text": "theme tokens --panel-2, --border, --text, --hover, --shadow exist; global @media (prefers-reduced-motion: reduce) convention disables animations.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/styles/global.css",
-          "hash": "78a356dd8829af1ce9b5"
-        }
-      ],
-      "at": "2026-12-21T04:57:17.9136209+00:00",
-      "runs": [
-        "20261221-043601"
-      ]
-    },
-    {
-      "text": "The design puts SidebarRail at src/features/apps/Sidebar.tsx.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "512a0975714de54f1802"
-        }
-      ],
-      "at": "2026-12-21T06:02:50.7335955+00:00",
-      "runs": [
-        "20261221-043601",
-        "20261221-055619"
-      ]
-    },
-    {
-      "text": "rail label text fallback \u0027?\u0027, clamped fixed box, hover-over-focus precedence.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/railLabel.ts",
-          "hash": "bb8b9c39599335c6c247"
-        }
-      ],
-      "at": "2026-12-21T05:12:09.7624408+00:00",
-      "runs": [
-        "20261221-043601"
-      ]
-    },
-    {
-      "text": "useRailLabel owns hover/keyboard-focus state (window keydown/pointerdown capture), rail scroll clear, and RailLabel portals the fixed label to document.body; window keydown/pointerdown and rail scroll listeners removed on unmount.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/RailLabel.tsx",
-          "hash": "bd85a707e3aefa41ce23"
-        }
-      ],
-      "at": "2026-12-21T05:12:09.7786461+00:00",
-      "runs": [
-        "20261221-043601"
-      ]
-    },
-    {
-      "text": "fixed label styling \u002B rail-label-reveal keyframe with reduced-motion guard; pointer-events none.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/RailLabel.module.css",
-          "hash": "ff3e71c3f0d689513ec6"
-        }
-      ],
-      "at": "2026-12-21T05:12:09.7944344+00:00",
-      "runs": [
-        "20261221-043601"
-      ]
-    },
-    {
-      "text": "collapsed branch is now SidebarRail rendered only while paneCollapsed, so expanding unmounts the portal and its listeners; imports \u0027./RailLabel.tsx\u0027 explicitly because railLabel.ts/RailLabel.tsx differ only by case on Windows.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "b5814ea6bd1a8cde0f28"
-        }
-      ],
-      "at": "2026-12-21T05:12:09.8114886+00:00",
-      "runs": [
-        "20261221-043601"
-      ]
-    },
-    {
-      "text": "collapsed workspace square at line 187 renders StatusDot, and src/features/terminals/StatusDot.tsx:18 sets title={label} on the dot, so a native tooltip still appears when hovering the dot area inside the square (R5).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "b5814ea6bd1a8cde0f28"
-        }
-      ],
-      "at": "2026-12-21T05:20:31.0548804+00:00",
-      "runs": [
-        "20261221-043601"
-      ]
-    },
-    {
-      "text": "window pointerdown capture (lines 67-69) only flips keyboardFocus ref; the \u0060focused\u0060 state set by earlier Tab survives a mouse click on that same already-focused square, so the label persists after pointer leave (A1).",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/RailLabel.tsx",
-          "hash": "bd85a707e3aefa41ce23"
-        }
-      ],
-      "at": "2026-12-21T05:20:31.0717831+00:00",
-      "runs": [
-        "20261221-043601"
-      ]
-    },
-    {
-      "text": "tests stub getBoundingClientRect and assert style.left/maxWidth plus CSS class names; strict geometry absence is covered via RailLabel.styles.test.ts raw CSS reading.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/RailLabel.test.tsx",
-          "hash": "c3240e9477738f2f6552"
-        }
-      ],
-      "at": "2026-12-21T05:20:31.0871918+00:00",
-      "runs": [
-        "20261221-043601"
-      ]
-    },
-    {
-      "text": "RailStatusDot replaced StatusDot in the rail to drop native title but also omits the greyTick \u0022\u2713\u0022 glyph StatusDot renders (R7 appearance regression).",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "512a0975714de54f1802"
-        }
-      ],
-      "at": "2026-12-21T06:01:51.8231208+00:00",
-      "runs": [
-        "20261221-055619"
-      ]
-    },
-    {
-      "text": "SidebarRail mounts only while paneCollapsed, so expanding unmounts the hook/listeners and the label portal.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.tsx",
-          "hash": "512a0975714de54f1802"
-        }
-      ],
-      "at": "2026-12-21T06:01:51.847671+00:00",
-      "runs": [
-        "20261221-055619"
-      ]
-    },
-    {
-      "text": "useRailLabel already clears hovered and focused on the rail\u0027s passive scroll, and RailLabel returns null while no target is active.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/RailLabel.tsx",
-          "hash": "51bfa560bbb7ff3ad0d0"
-        }
-      ],
-      "at": "2026-12-21T06:01:51.8656939+00:00",
-      "runs": [
-        "20261221-055619"
-      ]
-    },
-    {
-      "text": ".label already has pointer-events: none; RailLabel.tsx adds aria-hidden=\u0022true\u0022, no tabindex and no title.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/RailLabel.module.css",
-          "hash": "ff3e71c3f0d689513ec6"
-        }
-      ],
-      "at": "2026-12-21T06:01:51.8852559+00:00",
-      "runs": [
-        "20261221-055619"
-      ]
-    },
-    {
-      "text": "existing tests cover R1-R5 and A1/A2 (scroll/expand clearing); R6-R9 have no explicitly named acceptance tests yet.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.railLabel.test.tsx",
-          "hash": "6415d9c322dc9f0c648c"
-        }
-      ],
-      "at": "2026-12-21T06:01:51.9018115+00:00",
-      "runs": [
-        "20261221-055619"
-      ]
-    },
-    {
-      "text": "The design puts RailLabel at src/features/apps/RailLabel.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/RailLabel.tsx",
-          "hash": "51bfa560bbb7ff3ad0d0"
-        }
-      ],
-      "at": "2026-12-21T06:02:50.7431983+00:00",
-      "runs": [
-        "20261221-055619"
-      ]
-    },
-    {
-      "text": "The design puts RailLabelStyles at src/features/apps/RailLabel.module.css.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/RailLabel.module.css",
-          "hash": "ff3e71c3f0d689513ec6"
-        }
-      ],
-      "at": "2026-12-21T06:02:50.7557621+00:00",
-      "runs": [
-        "20261221-055619"
-      ]
-    },
-    {
-      "text": "The design puts SidebarRailLabelTests at src/features/apps/Sidebar.railLabel.test.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.railLabel.test.tsx",
-          "hash": "6415d9c322dc9f0c648c"
-        }
-      ],
-      "at": "2026-12-21T06:02:50.7724285+00:00",
-      "runs": [
-        "20261221-055619"
-      ]
-    },
-    {
-      "text": "The design puts RailLabelTests at src/features/apps/RailLabel.test.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/RailLabel.test.tsx",
-          "hash": "c64bd931831951245a06"
-        }
-      ],
-      "at": "2026-12-21T06:02:50.7888546+00:00",
-      "runs": [
-        "20261221-055619"
-      ]
-    },
-    {
-      "text": "The design puts RailLabelStylesTests at src/features/apps/RailLabel.styles.test.ts.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/RailLabel.styles.test.ts",
-          "hash": "b1f9feb28fd042a33f24"
-        }
-      ],
-      "at": "2026-12-21T06:02:50.8045381+00:00",
-      "runs": [
-        "20261221-055619"
-      ]
-    },
-    {
-      "text": "user.click on another control fires pointerleave on a previously hovered square first (user-event pointer.move), so hover-based labels clear before the click handler; hold pointer stationary with fireEvent.click to test expand-clearing.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/Sidebar.railLabel.test.tsx",
-          "hash": "aab3b1b97bc4609a82e1"
-        }
-      ],
-      "at": "2026-12-21T06:21:19.17769+00:00",
-      "runs": [
-        "20261221-055619"
-      ]
-    },
-    {
-      "text": "workspaceRollup returns Rollup (grey|green|amber|red), never DotKind greyTick, so RailStatusDot\u0027s greyTick branch is only reachable when rendered directly in tests, not from the rail.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/SidebarWorkspaces.tsx",
-          "hash": "b361e5f97761eef92dd9"
-        }
-      ],
-      "at": "2026-12-21T06:22:30.5245424+00:00",
-      "runs": [
-        "20261221-055619"
-      ]
-    },
-    {
-      "text": "The design puts Shared terminal placement model at src/state/model.ts.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/state/model.ts",
-          "hash": "554945423fa24f5d78ba"
-        }
-      ],
-      "at": "2026-12-21T09:29:28.0800055+00:00",
-      "runs": [
-        "20261221-085656"
-      ]
-    },
-    {
-      "text": "The design puts Rust terminal placement serialization at src-tauri/src/model.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/model.rs",
-          "hash": "bad0ed75571ef98287bc"
-        }
-      ],
-      "at": "2026-12-21T09:29:28.1164488+00:00",
-      "runs": [
-        "20261221-085656"
-      ]
-    },
-    {
-      "text": "The design puts Placement-aware launcher tab selection at src/state/useLauncher.ts.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/state/useLauncher.ts",
-          "hash": "341267de57b9cd3e067c"
-        }
-      ],
-      "at": "2026-12-21T09:29:28.2138533+00:00",
-      "runs": [
-        "20261221-085656"
-      ]
-    },
-    {
-      "text": "The design puts Workspace placement wiring at src/App.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "8ab9f8e22e78fdc26dbe"
-        }
-      ],
-      "at": "2026-12-21T09:29:28.2477568+00:00",
-      "runs": [
-        "20261221-085656"
-      ]
-    },
-    {
-      "text": "The design puts Terminal placement editor at src/features/apps/EditPane.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/EditPane.tsx",
-          "hash": "1e8d59ed6f2c8e3503e0"
-        }
-      ],
-      "at": "2026-12-21T09:29:28.2842061+00:00",
-      "runs": [
-        "20261221-085656"
-      ]
-    },
-    {
-      "text": "The design puts Move to FAB terminal tab action at src/features/terminals/tabMenu.ts.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/terminals/tabMenu.ts",
-          "hash": "a27b6da4a110a1f7d7d4"
-        }
-      ],
-      "at": "2026-12-21T09:29:28.3170795+00:00",
-      "runs": [
-        "20261221-085656"
-      ]
-    },
-    {
-      "text": "The design puts Footer background-terminal menu slot at src/features/apps/AppFooter.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/apps/AppFooter.tsx",
-          "hash": "2ba451dfb4cc278e1aa7"
-        }
-      ],
-      "at": "2026-12-21T09:29:28.4027588+00:00",
-      "runs": [
-        "20261221-085656"
-      ]
-    },
-    {
-      "text": "The design puts Terminal tab strip placement filter at src/features/terminals/TabStrip.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/terminals/TabStrip.tsx",
-          "hash": "dadf68b3505f4d1ee0d9"
-        }
-      ],
-      "at": "2026-12-21T09:40:04.500275+00:00",
-      "runs": [
-        "20261221-085656"
-      ]
-    },
-    {
-      "text": "exports setTerminalPlacement, placementChanges, backgroundCatalog (groups/entries/showWorkspaceLabels), workspaceBackgroundTerminals; entries carry workspaceId/workspaceName/terminalId/terminalName.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/placement.ts",
-          "hash": "6095b1706213582671f6"
-        }
-      ],
-      "at": "2026-12-21T10:16:45.5861269+00:00",
-      "runs": [
-        "20261221-085656"
-      ]
-    },
-    {
-      "text": "controller has moveToFab(ws,tid,after?), restoreToTab(ws,tid,after?), commitWorkspaces(nextApps,after?); callbacks receive {apps, changes:[{workspaceId,terminalId,from,to}]} only after saveWorkspaces succeeds.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/useTerminalPlacement.ts",
-          "hash": "52828649786809e0b16b"
-        }
-      ],
-      "at": "2026-12-21T10:16:45.6422685+00:00",
-      "runs": [
-        "20261221-085656"
-      ]
-    },
-    {
-      "text": "placement edits go through placement.commitWorkspaces(next, afterPlacement); applyPlacementSave moves selection with selectionAfterClose and restores via showRestoredTerminal (switches workspace/selects/shows). App tab lists/openApp/restore/reset skip terminalPlacement(t)===\u0027fab\u0027; TabStrip still ne\u2026",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "c2c955e68ecf58519fb6"
-        }
-      ],
-      "at": "2026-12-21T10:16:45.6803297+00:00",
-      "runs": [
-        "20261221-085656"
-      ]
-    },
-    {
-      "text": "selectedTerminalId skips hidden and terminalPlacement!==\u0027tab\u0027 both for chosen and fallback.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/state/useLauncher.ts",
-          "hash": "ea3ad149f75c268eecd2"
-        }
-      ],
-      "at": "2026-12-21T10:16:45.7171039+00:00",
-      "runs": [
-        "20261221-085656"
-      ]
-    },
-    {
-      "text": "each terminal row has radiogroup \u0027Terminal N placement\u0027 with radios named Show In Tab / Show in FAB; draft() writes normalized placement.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/EditPane.tsx",
-          "hash": "76b3d03a0fe0deaad68b"
-        }
-      ],
-      "at": "2026-12-21T10:16:45.7548873+00:00",
-      "runs": [
-        "20261221-085656"
-      ]
-    },
-    {
-      "text": "TerminalDef.placement: String via features::placement::{tab,deserialize,is_tab}; tab omitted when serializing, fab written.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/model.rs",
-          "hash": "16ad63907d13d5245952"
-        }
-      ],
-      "at": "2026-12-21T10:16:45.7944677+00:00",
-      "runs": [
-        "20261221-085656"
-      ]
-    },
-    {
       "text": "shared FAB/footer menu; Radix DropdownMenu.Content needs aria-labelledby={undefined} so aria-label names the menu; trigger wraps ZestButton in Trigger asChild span and onCloseAutoFocus focuses inner button.",
       "role": "developer",
       "stage": "Build",
@@ -6410,6 +5705,710 @@
       "at": "2026-12-31T15:42:36.1506338+00:00",
       "runs": [
         "20261231-141501"
+      ]
+    },
+    {
+      "text": "build() already dedupes (rule,file,line), counts, sets verdict, cuts to 500; feed it all batches.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/report.rs",
+          "hash": "6360bfb0b4136ad7a975"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.3081105+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "one useGit serves all workspaces, so its busy state blocks git actions in every workspace.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "86d60db10f246c096ecf"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.3511572+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "cancels the request on unmount, hidden tab or repo change.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/useCommitMessageGenerate.ts",
+          "hash": "04c6cdb0b7ecae6fa471"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.375165+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "scan() attributes line hits to files by \u0027diff --git a/P b/P\u0027 header lines.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/secrets.rs",
+          "hash": "284e16f7da8d7ac52a75"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.4031475+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts ModuleDeclaration at src-tauri/src/lib.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "hash": "fc0c3b13a9a4e88973d8"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.4636739+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts BaselineMode at src-tauri/src/features/quality/range.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/range.rs",
+          "hash": "e031a06f25be13a40f4c"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.5074427+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts BatchedCheck at src-tauri/src/features/quality/mod.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/mod.rs",
+          "hash": "1717ad4c7b2d736a95c1"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.5240132+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts FindingsMerge at src-tauri/src/features/quality/findings.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/findings.rs",
+          "hash": "2f8fe27e3648f48c0575"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.5441946+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts QualityCommands at src-tauri/src/features/quality/commands.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/commands.rs",
+          "hash": "2d97dd795f614234d9a6"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.5687865+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts CancelAndGates at src-tauri/src/features/hakiri/session.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/session.rs",
+          "hash": "3b020f11bbd5866584fe"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.5873351+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts CommitMessageRouting at src-tauri/src/features/hakiri/generate.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/generate.rs",
+          "hash": "3bf5510b17db24713231"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.6230277+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts CommitMessageCommand at src-tauri/src/features/hakiri/commands.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/commands.rs",
+          "hash": "3078835b6010447db608"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.6393624+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts QualityApi at src/api/quality.ts.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/api/quality.ts",
+          "hash": "7a1e44042876bd490f36"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.6698963+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts CommitMessageApi at src/api/tauri.ts.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/api/tauri.ts",
+          "hash": "bbb01f9f79c3cff032c5"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.6882168+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts TaskStripMount at src/App.tsx.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "86d60db10f246c096ecf"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.7353737+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts QualityControls at src/features/quality/QualityControls.tsx.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/quality/QualityControls.tsx",
+          "hash": "f6d96f4d23e8923672e9"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.771682+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts ChangesViewMessage at src/features/git/ChangesView.tsx.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/git/ChangesView.tsx",
+          "hash": "ddd1b9e832e3e16cd320"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.8064532+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts GitTaskGate at src/features/git/useGitOperations.ts.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/git/useGitOperations.ts",
+          "hash": "0d33107211dc409d18ff"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.8205048+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts GitBusyRemoval at src/state/useGit.ts.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/state/useGit.ts",
+          "hash": "867bc424c2a7dc71b6f4"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.8372356+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts CoreTests at src-tauri/tests/quality.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/quality.rs",
+          "hash": "e2990b43846cab20c533"
+        }
+      ],
+      "at": "2026-12-31T15:47:02.8563835+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts QualityReportLines at src/features/quality/QualityReport.tsx.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/quality/QualityReport.tsx",
+          "hash": "da4d22510f09deee7d9c"
+        }
+      ],
+      "at": "2026-12-31T15:49:38.2312036+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts CommitMessageHook at src/features/git/useCommitMessageGenerate.ts.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/git/useCommitMessageGenerate.ts",
+          "hash": "04c6cdb0b7ecae6fa471"
+        }
+      ],
+      "at": "2026-12-31T15:49:38.2456177+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts HakiriModules at src-tauri/src/features/hakiri/mod.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/mod.rs",
+          "hash": "74824ecc5972114847e4"
+        }
+      ],
+      "at": "2026-12-31T15:51:19.5497721+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "The design puts BatchPrompts at src-tauri/src/features/hakiri/prompt.rs.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/prompt.rs",
+          "hash": "a81e2de57dfad22be024"
+        }
+      ],
+      "at": "2026-12-31T15:51:19.5653778+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "applyIfReady replaces the commit box text on every ready suggestion, even if the user typed while waiting.",
+      "role": "arbiter",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/ChangesView.tsx",
+          "hash": "ddd1b9e832e3e16cd320"
+        }
+      ],
+      "at": "2026-12-31T18:52:57.2862166+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "hiding the drawer, changing repo or unmounting cancels the in-flight message request today.",
+      "role": "arbiter",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/useCommitMessageGenerate.ts",
+          "hash": "04c6cdb0b7ecae6fa471"
+        }
+      ],
+      "at": "2026-12-31T18:52:57.3051297+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "Packer::starts_new(size) is the one batch splitter; commit messages reuse it.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/shared/batching.rs",
+          "hash": "2612a072c1ca61ddc02e"
+        }
+      ],
+      "at": "2026-12-31T19:23:19.3406407+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "TaskProgress {requestId, done, total} on event \u0022task-progress\u0022; emit it from any long command.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/shared/progress.rs",
+          "hash": "a2e28e59d7752ea2abbd"
+        }
+      ],
+      "at": "2026-12-31T19:23:19.3648445+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "for_each_part(paths, builder, sink) yields one Part per file, groups of 500, halved when cut.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/parts.rs",
+          "hash": "dab5af58d9b7a9cce13d"
+        }
+      ],
+      "at": "2026-12-31T19:23:19.3849958+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "run_check_with_progress is the batched run; CheckResult now has baseline, notes, partlyChecked.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/mod.rs",
+          "hash": "660318da728f5ac82b97"
+        }
+      ],
+      "at": "2026-12-31T19:23:19.4056869+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "admit_check() takes session::quality_gate(); commit messages keep generation_gate().",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/commands.rs",
+          "hash": "68bd4caf18d5ab989b50"
+        }
+      ],
+      "at": "2026-12-31T19:23:19.4254517+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "is_cancel_pending(id) reads a Stop that arrived between two requests.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/session.rs",
+          "hash": "9515f5b93685d2916a22"
+        }
+      ],
+      "at": "2026-12-31T19:23:19.4441798+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "parts::plan \u002B Plan::text_of are the shared batch/secret-screen pass for checks and commit messages.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/parts.rs",
+          "hash": "38490f7cef641e7ee378"
+        }
+      ],
+      "at": "2026-12-31T19:41:59.0994969+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "batched commit message; Suggestion.note (camelCase \u0060note\u0060) is not yet in src/api/tauri.ts.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/summarise.rs",
+          "hash": "f717c24373ebc28d3f8d"
+        }
+      ],
+      "at": "2026-12-31T19:41:59.1190737+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "request() is the one begin/dialogue/finish path.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/generate.rs",
+          "hash": "067ecc766be34e25aca1"
+        }
+      ],
+      "at": "2026-12-31T19:41:59.1343375+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "withTaskProgress(requestId, onProgress, run) is the window\u0027s only listener for \u0022task-progress\u0022; nothing calls it yet.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/api/tasks.ts",
+          "hash": "2cfbbe63fad9a7a51545"
+        }
+      ],
+      "at": "2026-12-31T19:41:59.1515408+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "CheckMode has no \u0022baseline\u0022 and CheckResult has no baseline/notes/partlyChecked yet.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/api/quality.ts",
+          "hash": "7a1e44042876bd490f36"
+        }
+      ],
+      "at": "2026-12-31T19:41:59.1645265+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "version 4.0.11, while src/App.version.test.tsx and src-tauri/tests/browser.rs still expect 4.0.10 (both fail).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "package.json",
+          "hash": "750eff9704fd7a3cfd51"
+        }
+      ],
+      "at": "2026-12-31T19:41:59.1795372+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "bounded_text already splits git pathspecs at 16,000 chars (chunk_ranges), so large path groups are safe on the Windows command line.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/diff.rs",
+          "hash": "b8cfb35158f199a78a61"
+        }
+      ],
+      "at": "2026-12-31T19:48:20.9744197+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "list() does not filter folders, so submodule gitlinks become partly-checked entries (review round 1).",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/baseline.rs",
+          "hash": "cba9e38a71abda531b66"
+        }
+      ],
+      "at": "2026-12-31T19:48:20.9889624+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "withTaskProgress has no screen caller yet; only tasks.test.ts uses it.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/api/tasks.ts",
+          "hash": "2cfbbe63fad9a7a51545"
+        }
+      ],
+      "at": "2026-12-31T19:48:31.8486447+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "admit_check() takes session::quality_gate(); the command calls it before resolving Hakiri.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/commands.rs",
+          "hash": "499a1ade87b9894ea211"
+        }
+      ],
+      "at": "2026-12-31T19:48:31.8642624+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "plan() secret-screens all batches before any send; text_of rescans each rebuilt batch.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/hakiri/parts.rs",
+          "hash": "38490f7cef641e7ee378"
+        }
+      ],
+      "at": "2026-12-31T19:49:39.1450422+00:00",
+      "runs": [
+        "20261231-154254"
+      ]
+    },
+    {
+      "text": "file reads go through diff::read_head_inside (refuses links and paths outside the repo).",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/baseline.rs",
+          "hash": "cba9e38a71abda531b66"
+        }
+      ],
+      "at": "2026-12-31T19:49:39.1676772+00:00",
+      "runs": [
+        "20261231-154254"
       ]
     }
   ]

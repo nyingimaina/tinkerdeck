@@ -107,6 +107,12 @@ impl Registry {
         }
     }
 
+    /// Whether a cancel is waiting for `id` to register: a Stop that arrived between two requests
+    /// of one task.
+    pub fn is_cancel_pending(&self, id: &str) -> bool {
+        self.state.lock().early.iter().any(|known| known == id)
+    }
+
     /// Cancel every registered generation. Used by tests and shutdown paths.
     pub fn cancel_all(&self) {
         let state = self.state.lock();
@@ -172,6 +178,13 @@ impl Drop for Permit<'_> {
 
 /// The process-wide generation gate shared by every production call.
 pub fn generation_gate() -> &'static Gate {
+    static GATE: Gate = Gate::new();
+    &GATE
+}
+
+/// The gate of quality checks and starter rules, apart from [`generation_gate`] so a check and a
+/// commit message can run together. At most two Hakiri processes are then alive.
+pub fn quality_gate() -> &'static Gate {
     static GATE: Gate = Gate::new();
     &GATE
 }

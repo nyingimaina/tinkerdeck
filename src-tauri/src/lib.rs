@@ -20,6 +20,7 @@ mod paths;
 mod ready;
 mod ring;
 pub mod runtime;
+pub mod shared;
 pub mod shells;
 pub mod state;
 mod themes;

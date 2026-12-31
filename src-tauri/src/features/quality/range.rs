@@ -20,13 +20,16 @@ const MAX_TRACKED_SCAN: usize = 200_000;
 pub enum Mode {
     Uncommitted,
     Since(String),
+    /// Every tracked text file, whole (see [`super::baseline`]).
+    Baseline,
 }
 
 impl Mode {
-    /// Read the window's mode words: `uncommitted`, or `since` with a commit.
+    /// Read the window's mode words: `uncommitted`, `baseline`, or `since` with a commit.
     pub fn parse(mode: &str, commit: Option<&str>) -> Result<Mode, String> {
         match mode {
             "uncommitted" => Ok(Mode::Uncommitted),
+            "baseline" => Ok(Mode::Baseline),
             "since" => {
                 let commit = commit.map(str::trim).unwrap_or("");
                 if commit.is_empty() {
@@ -171,7 +174,7 @@ fn tracked_changes(top: &Path, base_args: &[&str]) -> Result<Tracked, String> {
     Ok(tracked)
 }
 
-fn looks_binary(top: &Path, rel: &str) -> bool {
+pub(super) fn looks_binary(top: &Path, rel: &str) -> bool {
     let full = top.join(rel);
     let Ok(meta) = std::fs::symlink_metadata(&full) else {
         return false;
@@ -208,6 +211,7 @@ pub fn resolve_snapshot(snapshot: &Snapshot, mode: &Mode) -> Result<Resolved, St
         .filter(|change| change.status == "?")
         .collect();
     match mode {
+        Mode::Baseline => return super::baseline::list(top),
         Mode::Uncommitted => {
             let base: &[&str] = if snapshot.info.head.is_some() {
                 &["HEAD"]

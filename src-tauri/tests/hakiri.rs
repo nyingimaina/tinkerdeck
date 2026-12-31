@@ -7,6 +7,7 @@
 //! PowerShell stub, so no real Hakiri install is needed.
 
 use serde_json::{json, Value};
+use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -22,15 +23,18 @@ use tinkerdeck_lib::features::hakiri::diff::{
     collect_diff, collect_diff_from, Snapshot, MAX_DIFF_CHARS,
 };
 use tinkerdeck_lib::features::hakiri::generate::{
-    generate, generate_with, generate_with_model_spawner, generate_with_selection_spawner,
+    generate, generate_captured_with_progress, generate_with, generate_with_model_spawner,
+    generate_with_selection_spawner, Suggestion,
 };
 use tinkerdeck_lib::features::hakiri::models::{
     list_with, list_with_timeout, listing_gate, ModelListing,
 };
-use tinkerdeck_lib::features::hakiri::prompt::{clean_reply, compose, SYSTEM_PROMPT};
+use tinkerdeck_lib::features::hakiri::prompt::{
+    clean_reply, compose, SUMMARY_SYSTEM_PROMPT, SYSTEM_PROMPT,
+};
 use tinkerdeck_lib::features::hakiri::resolve::{resolve_with, Sources};
 use tinkerdeck_lib::features::hakiri::secrets::{scan, SecretKind};
-use tinkerdeck_lib::features::hakiri::session::{generation_gate, Gate, Registry, Session};
+use tinkerdeck_lib::features::hakiri::session::{self, generation_gate, Gate, Registry, Session};
 use tinkerdeck_lib::features::hakiri::sidecar::{Sidecar, Spawner};
 use tinkerdeck_lib::features::hakiri::version;
 use tinkerdeck_lib::git::{changes, merge, MergeOutcome};
@@ -188,6 +192,7 @@ while ($true) {
       if ($mode -eq 'exit') { exit 0 }
       if ($mode -eq 'malformed') { [Console]::Out.WriteLine('not json at all'); [Console]::Out.Flush(); continue }
       if ($mode -eq 'error') { SendError $id 'ask failed'; continue }
+      if ($cfg.ask.failOn -and $line.Contains($cfg.ask.failOn)) { SendError $id 'batch failed'; continue }
       Send $id ([ordered]@{ text = $cfg.ask.text })
     }
     'shutdown' {
@@ -2514,4 +2519,176 @@ fn r7_a_proposal_for_a_repository_outside_the_workspaces_is_refused_without_aski
         stub.captured().is_empty(),
         "no Hakiri request starts for an unauthorized repository"
     );
+}
+
+// ---------------------------------------------------------- A2 messages for very large changes
+
+/// Seven new files that fill three requests: three, three and one.
+fn large_change() -> (TempDir, Vec<String>) {
+    let dir = repo();
+    let names: Vec<String> = (0..7).map(|n| format!("big{n}.rs")).collect();
+    for name in &names {
+        write(
+            dir.path(),
+            name,
+            &"let filler_value = 12345;\n".repeat(2_200),
+        );
+    }
+    (dir, names)
+}
+
+/// Write a message for `names`, collecting the progress; `on` may act on each step.
+fn write_large(
+    root: &Path,
+    names: &[String],
+    id: &str,
+    stub: &Stub,
+    on: &dyn Fn(usize),
+) -> (Suggestion, Vec<(usize, usize)>) {
+    let snapshot = Snapshot::capture(root)
+        .expect("git reads")
+        .expect("a repository");
+    let steps = RefCell::new(Vec::new());
+    let suggestion = generate_captured_with_progress(
+        id,
+        &snapshot,
+        names,
+        false,
+        None,
+        None,
+        &stub.spawner(),
+        &|done, total| {
+            steps.borrow_mut().push((done, total));
+            on(done);
+        },
+    );
+    (suggestion, steps.into_inner())
+}
+
+/// The `system` and `prompt` of every request Hakiri was asked, in order.
+fn asks(stub: &Stub) -> Vec<(String, String)> {
+    let text = |request: &Value, key: &str| {
+        request["params"][key]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    };
+    stub.captured()
+        .iter()
+        .filter(|request| request["method"] == "ask")
+        .map(|request| (text(request, "system"), text(request, "prompt")))
+        .collect()
+}
+
+#[test]
+fn a2_the_single_request_prompt_is_unchanged() {
+    assert_eq!(
+        compose("+a", "demo"),
+        "Write a git commit message for the changes below in the repository \"demo\".\nReply with the commit message only.\n\n--- BEGIN DIFF ---\n+a\n--- END DIFF ---\n"
+    );
+}
+
+#[test]
+fn a2_a_large_change_is_summarised_in_batches_and_reports_zero_of_three_through_three() {
+    let (dir, names) = large_change();
+    let stub = Stub::new();
+    ready_config(&stub, "feat: fill");
+
+    let (done, steps) = write_large(dir.path(), &names, "a2-large", &stub, &|_| {});
+
+    assert_eq!(done.status, "ready", "{done:?}");
+    assert_eq!(done.note, None);
+    assert_eq!(steps, [(0, 3), (1, 3), (2, 3), (3, 3)]);
+    let asked = asks(&stub);
+    assert_eq!(asked.len(), 4);
+    assert!(asked[..3]
+        .iter()
+        .all(|(system, _)| system == SUMMARY_SYSTEM_PROMPT));
+    let (system, prompt) = &asked[3];
+    assert_eq!(system, SYSTEM_PROMPT);
+    assert!(prompt.contains("Part 3 of 3:\nfeat: fill"), "{prompt}");
+    assert!(!prompt.contains("filler_value"), "summaries only");
+}
+
+#[test]
+fn a2_a_failed_batch_is_noted_on_the_message() {
+    let (dir, names) = large_change();
+    let stub = Stub::new();
+    stub.configure(json!({
+        "hello": "ok",
+        "setup": { "mode": "ready" },
+        "ask": { "mode": "text", "text": "feat: fill", "failOn": "big3.rs" },
+    }));
+
+    let (done, steps) = write_large(dir.path(), &names, "a2-partial", &stub, &|_| {});
+
+    assert_eq!(done.status, "ready", "{done:?}");
+    assert_eq!(steps.last(), Some(&(3, 3)));
+    assert!(done.note.expect("a note").contains("may miss part"));
+}
+
+#[test]
+fn a2_a_message_fails_when_no_batch_can_be_summarised() {
+    let (dir, names) = large_change();
+    let stub = Stub::new();
+    stub.configure(json!({
+        "hello": "ok",
+        "setup": { "mode": "ready" },
+        "ask": { "mode": "error" },
+    }));
+
+    let (failed, _) = write_large(dir.path(), &names, "a2-unsummarised", &stub, &|_| {});
+
+    assert_eq!(failed.status, "failed", "{failed:?}");
+    assert_eq!(asks(&stub).len(), 3, "no final request without a summary");
+}
+
+#[test]
+fn a2_a_secret_in_a_later_batch_of_a_message_is_asked_about_before_anything_is_sent() {
+    let (dir, mut names) = large_change();
+    write(dir.path(), "z.env", "API_KEY=sk-live-secret\n");
+    names.push("z.env".into());
+    let stub = Stub::new();
+    ready_config(&stub, "unused");
+
+    let (asked, steps) = write_large(dir.path(), &names, "a2-large-secret", &stub, &|_| {});
+
+    assert_eq!(asked.status, "needsConfirmation", "{asked:?}");
+    assert_eq!(asked.files, ["z.env"]);
+    assert!(steps.is_empty());
+    assert!(stub.captured().is_empty());
+}
+
+#[test]
+fn a2_stop_between_batches_of_a_message_asks_no_more() {
+    let (dir, names) = large_change();
+    let stub = Stub::new();
+    ready_config(&stub, "feat: fill");
+
+    let (stopped, _) = write_large(dir.path(), &names, "a2-large-stop", &stub, &|done| {
+        if done == 1 {
+            session::global().cancel("a2-large-stop");
+        }
+    });
+
+    assert_eq!(stopped.status, "cancelled", "{stopped:?}");
+    assert_eq!(asks(&stub).len(), 1);
+}
+
+#[test]
+fn a2_one_file_too_big_to_send_whole_is_one_request_and_is_named() {
+    let dir = repo();
+    write(dir.path(), "huge.txt", &"filler line\n".repeat(8_000));
+    let stub = Stub::new();
+    ready_config(&stub, "feat: huge");
+
+    let names = ["huge.txt".to_string()];
+    let (done, steps) = write_large(dir.path(), &names, "a2-one-batch", &stub, &|_| {});
+
+    assert_eq!(done.status, "ready", "{done:?}");
+    assert_eq!(steps, [(0, 1), (1, 1)]);
+    assert_eq!(done.note.as_deref(), Some("Only partly seen: huge.txt."));
+    let asked = asks(&stub);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].0, SYSTEM_PROMPT);
 }

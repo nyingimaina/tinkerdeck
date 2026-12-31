@@ -1,0 +1,18 @@
+{
+  "summary": "Slice 2 is implemented. A2: a commit message for a change too big for one request is now split into batches, all screened for secrets before anything is sent, summarised one by one and written from the summaries in a final call. It reports progress and can be stopped between batches, and the suggestion carries a note when something was missed or only partly seen. Both the check and the commit message emit 'task-progress' {requestId, done, total}. The window listener is withTaskProgress in src/api/tasks.ts, which hears only its own request and is removed when the run ends; no screen calls it yet. A3: checks have their own slot, and a test writes a commit message while a check holds it. A change that fits one request takes the same single call as before. To avoid two copies of the batching and secret-screen pass, it now lives in hakiri/parts.rs and the quality check uses it too. The batch planner builds parts with the unchanged diff builder, so an untracked file over 64 KB is still marked only partly seen in commit messages, as in uncommitted and since-commit checks. Checks run: npm run build, cargo fmt and clippy with -D warnings are clean. Vitest: 2461 passed, 1 failed. cargo test --no-fail-fast: one test fails. Both failures are version-number tests (src/App.version.test.tsx and a5_the_application_version_is_not_bumped in src-tauri/tests/browser.rs) that expect 4.0.10 while the repository says 4.0.11; this step did not change the version or those tests. The event emission inside the two Tauri command shells needs a real window and has no automated test.",
+  "tests": [
+    { "name": "A2 reports 0 of 3 through 3 of 3 for its own request only, then stops listening", "file": "src/api/tasks.test.ts", "requirements": ["A2"] },
+    { "name": "A2 removes the listener when the run fails", "file": "src/api/tasks.test.ts", "requirements": ["A2"] },
+    { "name": "a2_a_large_change_is_summarised_in_batches_and_reports_zero_of_three_through_three", "file": "src-tauri/tests/hakiri.rs", "requirements": ["A2"] },
+    { "name": "a2_the_single_request_prompt_is_unchanged", "file": "src-tauri/tests/hakiri.rs", "requirements": ["A2"] },
+    { "name": "a2_a_failed_batch_is_noted_on_the_message", "file": "src-tauri/tests/hakiri.rs", "requirements": ["A2"] },
+    { "name": "a2_a_message_fails_when_no_batch_can_be_summarised", "file": "src-tauri/tests/hakiri.rs", "requirements": ["A2"] },
+    { "name": "a2_a_secret_in_a_later_batch_of_a_message_is_asked_about_before_anything_is_sent", "file": "src-tauri/tests/hakiri.rs", "requirements": ["A2"] },
+    { "name": "a2_stop_between_batches_of_a_message_asks_no_more", "file": "src-tauri/tests/hakiri.rs", "requirements": ["A2"] },
+    { "name": "a2_one_file_too_big_to_send_whole_is_one_request_and_is_named", "file": "src-tauri/tests/hakiri.rs", "requirements": ["A2"] },
+    { "name": "a2_a_three_batch_check_reports_zero_of_three_through_three_of_three", "file": "src-tauri/tests/quality.rs", "requirements": ["A2"] },
+    { "name": "a2_progress_is_sent_under_one_event_with_the_request_it_belongs_to", "file": "src-tauri/tests/batching.rs", "requirements": ["A2"] },
+    { "name": "a3_a_check_has_its_own_slot_beside_the_commit_message", "file": "src-tauri/tests/quality.rs", "requirements": ["A3"] }
+  ],
+  "kickbacks": []
+}

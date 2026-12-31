@@ -4,14 +4,17 @@
 //! model and the two-layer store (R3, R4, A1, A2), starter rules (R5) and the plain functions under
 //! the commands. Hakiri is a small PowerShell stub, so no real install is needed.
 
+use std::cell::RefCell;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use tempfile::{tempdir, TempDir};
+use tinkerdeck_lib::features::hakiri::generate::generate_with_selection_spawner;
+use tinkerdeck_lib::features::hakiri::session;
 use tinkerdeck_lib::features::hakiri::sidecar::Spawner;
 use tinkerdeck_lib::features::quality::commands::{
-    availability, delete_rule, rules_view, save_rule, set_default_enabled,
+    admit_check, availability, delete_rule, rules_view, save_rule, set_default_enabled,
 };
 use tinkerdeck_lib::features::quality::findings::{count, parse_findings, Finding, MAX_FIX_CHARS};
 use tinkerdeck_lib::features::quality::range::{resolve, Mode, Resolved, MAX_RANGE_FILES};
@@ -19,7 +22,9 @@ use tinkerdeck_lib::features::quality::report::{build, Verdict, MAX_FINDINGS};
 use tinkerdeck_lib::features::quality::rules::{defaults, effective, Rule, RuleInput};
 use tinkerdeck_lib::features::quality::starter::{describe_stack, generate, needed, parse_starter};
 use tinkerdeck_lib::features::quality::store::RuleStore;
-use tinkerdeck_lib::features::quality::{run_check, CheckArgs};
+use tinkerdeck_lib::features::quality::{
+    run_check, run_check_with_progress, CheckArgs, CheckResult,
+};
 
 // -------------------------------------------------------------------------------- fixtures
 
@@ -103,8 +108,10 @@ while ($true) {
     'hello' { Send $id ([ordered]@{}) }
     'setup' { Send $id ([ordered]@{ ready = $true }) }
     'ask' {
-      [System.IO.File]::WriteAllText($cfg.capture, $line)
-      Send $id ([ordered]@{ text = $cfg.text })
+      [System.IO.File]::AppendAllText($cfg.capture, $line + "`n")
+      $text = $cfg.text
+      if ($cfg.failOn -and $line.Contains($cfg.failOn)) { $text = 'not findings' }
+      Send $id ([ordered]@{ text = $text })
     }
     'shutdown' { Send $id ([ordered]@{}); exit 0 }
     default { Send $id ([ordered]@{}) }
@@ -121,12 +128,17 @@ struct Stub {
 
 impl Stub {
     fn answering(text: &str) -> Stub {
+        Stub::failing_on(text, "")
+    }
+
+    /// Answers `text`, but prose to any request that contains `fail_on`.
+    fn failing_on(text: &str, fail_on: &str) -> Stub {
         let dir = tempdir().expect("stub dir");
         let script = dir.path().join("stub.ps1");
         fs::write(&script, STUB).expect("stub script");
         let config = dir.path().join("config.json");
         let capture = dir.path().join("ask.json");
-        let body = serde_json::json!({ "text": text, "capture": capture });
+        let body = serde_json::json!({ "text": text, "capture": capture, "failOn": fail_on });
         fs::write(&config, body.to_string()).expect("stub config");
         Stub {
             _dir: dir,
@@ -139,6 +151,11 @@ impl Stub {
     /// The raw `ask` request the stub received, so a test can see what Hakiri was sent.
     fn asked(&self) -> String {
         fs::read_to_string(&self.capture).expect("Hakiri was asked")
+    }
+
+    /// How many requests Hakiri received.
+    fn requests(&self) -> usize {
+        fs::read_to_string(&self.capture).map_or(0, |sent| sent.lines().count())
     }
 
     fn spawner(&self) -> Spawner {
@@ -240,7 +257,7 @@ fn r1_a_change_over_the_file_limit_never_reads_as_a_complete_check() {
     let done = run("r1-capped-done");
     assert_eq!(done.status, "done", "{:?}", done.message);
     assert!(done.truncated);
-    assert!(done.message.expect("message").contains("first part"));
+    assert!(done.notes.iter().any(|note| note.contains("first")));
 }
 
 // ------------------------------------------------------------------------------ R4 rule model
@@ -1154,4 +1171,237 @@ fn r7_only_a_finished_check_has_a_verdict() {
     assert_eq!(done.verdict, Some(Verdict::Clean));
     assert!(done.file_counts.is_empty());
     assert!(asked.contains("optional suggested fix"), "{asked}");
+}
+
+// --------------------------------------------------------- A2, A3 batches, progress and gates
+
+const ONE_LOW: &str = r#"{"findings":[{"rule":"x","file":"big0.rs","line":1,"severity":"low","reason":"Line leaks."}]}"#;
+const NO_FINDINGS: &str = r#"{"findings":[]}"#;
+
+/// Seven new files that fill three requests: three, three and one.
+fn three_batches() -> TempDir {
+    let repo = repo_with("a.rs");
+    for n in 0..7 {
+        write(
+            repo.path(),
+            &format!("big{n}.rs"),
+            &"let filler_value = 12345;\n".repeat(2_200),
+        );
+    }
+    repo
+}
+
+/// Run a check and collect the progress it reports; `on` may act on each step.
+fn run_batched(
+    root: &Path,
+    mode: &Mode,
+    id: &str,
+    stub: &Stub,
+    on: &dyn Fn(usize),
+) -> (CheckResult, Vec<(usize, usize)>) {
+    let rules = defaults();
+    let spawner = stub.spawner();
+    let steps = RefCell::new(Vec::new());
+    let result = run_check_with_progress(
+        &CheckArgs {
+            root,
+            mode,
+            rules: &rules,
+            request_id: id,
+            accept_secrets: false,
+            tool: None,
+            model: None,
+            spawner: &spawner,
+        },
+        &|done, total| {
+            steps.borrow_mut().push((done, total));
+            on(done);
+        },
+    );
+    (result, steps.into_inner())
+}
+
+#[test]
+fn a2_a_three_batch_check_reports_zero_of_three_through_three_of_three() {
+    let repo = three_batches();
+    let stub = Stub::answering(NO_FINDINGS);
+    let (done, steps) = run_batched(repo.path(), &Mode::Uncommitted, "a2-three", &stub, &|_| {});
+    assert_eq!(steps, [(0, 3), (1, 3), (2, 3), (3, 3)]);
+    assert_eq!(done.status, "done", "{:?}", done.notes);
+    assert_eq!(stub.requests(), 3);
+    assert_eq!(done.files.len(), 7);
+    assert!(!done.truncated, "{:?}", done.notes);
+    assert!(!done.baseline);
+}
+
+#[test]
+fn a2_a_failed_batch_is_named_and_the_others_still_count() {
+    let repo = three_batches();
+    let stub = Stub::failing_on(ONE_LOW, "big3.rs");
+    let (done, steps) = run_batched(repo.path(), &Mode::Uncommitted, "a2-fail", &stub, &|_| {});
+    assert_eq!(steps.last(), Some(&(3, 3)));
+    assert_eq!(done.status, "done");
+    assert!(done.truncated);
+    assert!(
+        done.notes[0].starts_with("Batch 2 of 3 failed"),
+        "{:?}",
+        done.notes
+    );
+    assert!(done.notes[0].contains("big3.rs"));
+    assert!(!done.files.contains(&"big3.rs".to_string()));
+    // The third batch does not hold big0.rs, so its answer is refused as well.
+    assert_eq!(done.findings.len(), 1);
+}
+
+#[test]
+fn a2_when_every_batch_fails_there_is_no_verdict() {
+    let repo = three_batches();
+    let stub = Stub::failing_on(NO_FINDINGS, "diff --git");
+    let (failed, _) = run_batched(repo.path(), &Mode::Uncommitted, "a2-all", &stub, &|_| {});
+    assert_eq!((failed.status.as_str(), failed.verdict), ("failed", None));
+    let why = failed.message.expect("why");
+    assert!(why.starts_with("All 3 batches failed."), "{why}");
+    assert_eq!(failed.notes.len(), 3);
+}
+
+#[test]
+fn a2_stop_between_batches_keeps_what_was_found_and_asks_no_more() {
+    let repo = three_batches();
+    let stub = Stub::answering(ONE_LOW);
+    let (done, steps) = run_batched(repo.path(), &Mode::Uncommitted, "a2-stop", &stub, &|n| {
+        if n == 1 {
+            session::global().cancel("a2-stop");
+        }
+    });
+    assert_eq!(steps, [(0, 3), (1, 3)]);
+    assert_eq!(stub.requests(), 1);
+    assert_eq!((done.status.as_str(), done.findings.len()), ("done", 1));
+    assert!(done.truncated);
+    assert!(done.notes[0].starts_with("Stopped"), "{:?}", done.notes);
+}
+
+#[test]
+fn a2_a_stop_that_arrives_first_sends_nothing() {
+    let repo = three_batches();
+    let stub = Stub::answering(NO_FINDINGS);
+    session::global().cancel("a2-early");
+    assert!(session::global().is_cancel_pending("a2-early"));
+    let (stopped, steps) = run_batched(repo.path(), &Mode::Uncommitted, "a2-early", &stub, &|_| {});
+    assert_eq!(stopped.status, "cancelled");
+    assert!(steps.is_empty());
+    assert_eq!(stub.requests(), 0);
+}
+
+#[test]
+fn a2_a_secret_in_a_later_batch_is_asked_about_before_anything_is_sent() {
+    let repo = three_batches();
+    write(repo.path(), "zzz.rs", "let password=1;\n");
+    let stub = Stub::answering(NO_FINDINGS);
+    let (asked, steps) = run_batched(repo.path(), &Mode::Uncommitted, "a2-secret", &stub, &|_| {});
+    assert_eq!(asked.status, "needsConfirmation");
+    assert_eq!(asked.secret_files, ["zzz.rs"]);
+    assert!(steps.is_empty());
+    assert_eq!(stub.requests(), 0);
+}
+
+#[test]
+fn a2_a_secret_that_appears_while_checking_is_not_sent() {
+    let repo = three_batches();
+    let stub = Stub::answering(NO_FINDINGS);
+    let (done, _) = run_batched(repo.path(), &Mode::Uncommitted, "a2-late", &stub, &|n| {
+        if n == 1 {
+            write(repo.path(), "big3.rs", "let password=1;\n");
+        }
+    });
+    assert!(
+        done.notes[0].contains("possible secret"),
+        "{:?}",
+        done.notes
+    );
+    assert!(!stub.asked().contains("password=1"));
+}
+
+#[test]
+fn a2_baseline_judges_whole_tracked_files_and_skips_generated_ones() {
+    let repo = repo_with("a.rs");
+    write(repo.path(), "package-lock.json", "{}\n");
+    write(repo.path(), "vendor/lib.rs", "// third party\n");
+    write(repo.path(), "web/app.min.js", "x\n");
+    write(repo.path(), "empty.rs", "");
+    fs::write(repo.path().join("logo.bin"), [0u8, 1, 2]).expect("binary");
+    write(repo.path(), "huge.rs", &"let x = 1;\n".repeat(30_000));
+    git(repo.path(), &["add", "."]);
+    git(repo.path(), &["commit", "-q", "-m", "all"]);
+    write(repo.path(), "untracked.rs", "// not tracked\n");
+
+    let mode = Mode::parse("baseline", None).expect("mode");
+    let stub = Stub::answering(NO_FINDINGS);
+    let (done, _) = run_batched(repo.path(), &mode, "a2-base", &stub, &|_| {});
+
+    assert_eq!(done.status, "done", "{:?}", done.notes);
+    assert!(done.baseline);
+    assert_eq!(done.files, ["a.rs", "huge.rs"]);
+    assert_eq!(done.skipped_binary, ["logo.bin"]);
+    assert_eq!(done.partly_checked, ["huge.rs"]);
+    assert!(done.truncated);
+    let sent = stub.asked();
+    assert!(sent.contains("1: one"), "numbered lines");
+    for left_out in ["third party", "not tracked"] {
+        assert!(!sent.contains(left_out), "sent {left_out}");
+    }
+}
+
+#[test]
+fn a2_a_submodule_folder_is_not_a_partly_checked_file_of_a_baseline() {
+    let repo = repo_with("a.rs");
+    // A gitlink is a tracked path that is a folder on disk; any commit id will do.
+    let link = ["160000", &"1".repeat(40), "sub"].join(",");
+    git(
+        repo.path(),
+        &["update-index", "--add", "--cacheinfo", &link],
+    );
+    fs::create_dir(repo.path().join("sub")).expect("submodule folder");
+    let stub = Stub::answering(NO_FINDINGS);
+    let (done, _) = run_batched(repo.path(), &Mode::Baseline, "a2-sub", &stub, &|_| {});
+
+    assert_eq!(done.status, "done", "{:?}", done.notes);
+    assert_eq!(done.files, ["a.rs"]);
+    assert!(done.partly_checked.is_empty(), "{:?}", done.partly_checked);
+    assert!(!done.truncated);
+}
+
+#[test]
+fn a2_a_project_with_only_generated_files_has_nothing_to_check() {
+    let repo = repo_with("dist/a.js");
+    let stub = Stub::answering(NO_FINDINGS);
+    let (none, _) = run_batched(repo.path(), &Mode::Baseline, "a2-none", &stub, &|_| {});
+    assert_eq!(none.status, "nothing");
+    assert_eq!(stub.requests(), 0);
+}
+
+#[test]
+fn a3_a_check_has_its_own_slot_beside_the_commit_message() {
+    let message = session::generation_gate().try_enter().expect("free");
+    let check = admit_check().expect("a check runs beside a commit message");
+    let refused = admit_check().err().expect("a second check is refused");
+    assert!(refused.contains("check is already running"), "{refused}");
+    assert!(session::generation_gate().try_enter().is_none());
+    drop(message);
+
+    // The message is really written while the check's slot is still held.
+    let repo = repo_with("a.rs");
+    write(repo.path(), "a.rs", "let changed = 1;\n");
+    let stub = Stub::answering("feat: change");
+    let written = generate_with_selection_spawner(
+        "a3-message",
+        repo.path(),
+        &["a.rs".to_string()],
+        false,
+        None,
+        None,
+        &stub.spawner(),
+    );
+    assert_eq!(written.status, "ready", "{written:?}");
+    drop(check);
+    assert!(admit_check().is_ok());
 }

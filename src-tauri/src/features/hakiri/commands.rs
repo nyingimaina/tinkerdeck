@@ -6,7 +6,7 @@
 
 use super::conflict::{self, Proposal};
 use super::diff::{probe_toplevel, Snapshot};
-use super::generate::{generate_captured_selection, in_progress, no_hakiri, Suggestion};
+use super::generate::{generate_captured_with_progress, in_progress, no_hakiri, Suggestion};
 use super::models::{self, ModelListing};
 use super::settings::HakiriLocationStore;
 use super::sidecar::Spawner;
@@ -14,11 +14,12 @@ use super::version::{self, HakiriVersion};
 use super::{resolve, session};
 use crate::commands::AppState;
 use crate::config::ConfigStore;
+use crate::shared::progress::emit_progress;
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 /// Accept `repo_path` only when it is the git top level of one of the developer's configured
 /// workspaces (SEC-5).
@@ -131,9 +132,10 @@ pub fn authorize_then_capture(
 ///
 /// The window may name only a folder that resolves to one of its configured workspaces
 /// ([`authorize_workspace_repo`]); each selected path is then re-checked against the current change
-/// list inside [`super::diff::collect_diff`].
+/// list inside [`super::diff::collect_diff`]. A large change emits `task-progress` per batch (A2).
 #[tauri::command]
 pub async fn hakiri_generate_commit_message(
+    app: AppHandle,
     state: State<'_, Arc<AppState>>,
     repo_path: String,
     request_id: String,
@@ -166,13 +168,14 @@ pub async fn hakiri_generate_commit_message(
         let spawner = Spawner::hakiri(&executable);
         // The saved commit-message model is read from the core, not taken from the window, so the
         // window cannot smuggle a different model than the one the developer chose (R10, A2).
-        generate_with_saved_model(
+        generate_with_saved_model_and_progress(
             &state.config,
             &request_id,
             &snapshot,
             &paths,
             accept_secrets,
             &spawner,
+            &|done, total| emit_progress(&app, &request_id, done, total),
         )
     })
     .await;
@@ -198,6 +201,27 @@ pub fn generate_with_saved_model(
     accept_secrets: bool,
     spawner: &Spawner,
 ) -> Suggestion {
+    generate_with_saved_model_and_progress(
+        config,
+        request_id,
+        snapshot,
+        selected,
+        accept_secrets,
+        spawner,
+        &|_, _| {},
+    )
+}
+
+/// [`generate_with_saved_model`] that also reports the batches of a large change (A2).
+pub fn generate_with_saved_model_and_progress(
+    config: &Mutex<ConfigStore>,
+    request_id: &str,
+    snapshot: &Snapshot,
+    selected: &[String],
+    accept_secrets: bool,
+    spawner: &Spawner,
+    progress: &dyn Fn(usize, usize),
+) -> Suggestion {
     // The chosen tool and model are read together from the core, not taken from the window, so
     // selecting an opencode model keeps opencode for the request (R5, R10, A2).
     let (tool, model) = {
@@ -205,7 +229,7 @@ pub fn generate_with_saved_model(
         let choice = &config.config().hakiri.commit_message;
         (choice.tool.clone(), choice.model.clone())
     };
-    generate_captured_selection(
+    generate_captured_with_progress(
         request_id,
         snapshot,
         selected,
@@ -213,6 +237,7 @@ pub fn generate_with_saved_model(
         tool.as_deref(),
         model.as_deref(),
         spawner,
+        progress,
     )
 }
 

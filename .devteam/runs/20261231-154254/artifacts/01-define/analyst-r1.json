@@ -1,0 +1,161 @@
+{
+  "summary": "This is revision 3 of 3 of a larger feature (R11 to R14). Three connected pieces for Lite Commander (Tinkerdeck). (A) A manual code quality check per git workspace with three modes (uncommitted changes, since a chosen commit, whole-project baseline). Hakiri judges batches against two-layer rules (global and per-workspace) and returns strict JSON findings; the app merges, de-duplicates and computes the verdict (Clean / Needs attention / Blocking) and severity counts, shown with recharts in one closable quality tab per workspace. (B) Large commit messages are written from the whole change by summarising batches and making one final call. (C) A frontend task registry and one status strip show several long-running tasks with step text, progress and a real Stop, and replace the git busy flag. All three share one batch splitter (each batch under the existing 190,000 character cap) and one progress system.",
+  "requirements": [
+    {
+      "id": "R11",
+      "text": "A third mode \u0027Whole project (baseline)\u0027 lists tracked files with git, skips binaries, lockfiles and generated or vendored folders, sends whole files in batches, and labels the result \u0027baseline: whole files\u0027.",
+      "acceptance": [
+        "The mode is selectable and started only by Run check",
+        "Binary files, lockfiles and generated/vendored folders are not sent",
+        "Findings of all batches merge into one verdict, bar, file chart and list",
+        "The result is labelled as a baseline of whole files",
+        "Unchecked files make it say \u0027partly checked\u0027"
+      ],
+      "rationale": "Gives a starting picture; a whole-project diff would exceed the cap.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A very large project runs many batches; stop or a failed batch gives partly checked, never plain Clean",
+        "Line numbers refer to the file as it is now",
+        "Results are not mixed with an earlier changed-code result in the same view"
+      ],
+      "pitfalls": [
+        "Opening the workspace or tab must never start a whole-project run (it is costly)"
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R12",
+      "text": "In all three modes work is split by one shared splitter into batches under the existing cap; each batch is secret-screened and judged on its own; findings are merged and de-duplicated (same rule, file, line); verdict and charts are computed once. A file too big is cut and marked partly checked; a failed batch is reported and the rest still count. Progress and Stop go through the task registry.",
+      "acceptance": [
+        "No batch prompt (including the rule list) exceeds 190,000 characters",
+        "The same finding in two batches counts once",
+        "More than one batch shows \u0027batch N of M\u0027 and Stop",
+        "A failed batch names the part that failed and marks the result partly checked",
+        "A too-big file is reported as partly checked in place of the old \u0027diff was capped\u0027 line",
+        "The secret screen runs on every batch before sending",
+        "Stop sends no further batches and keeps findings so far, marked partly checked"
+      ],
+      "rationale": "The 190,000 cap sits under a 200,000 composer cap, so batching, not raising the cap, handles size.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "One batch shows no progress line or \u0027batch 1 of 1\u0027",
+        "Rule list too long for each batch is still applied in every batch",
+        "All batches failing shows failed with no verdict",
+        "Two different rules on one line are not collapsed"
+      ],
+      "pitfalls": [
+        "A problem spanning files in different batches can be missed; the result does not claim otherwise"
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "prompt size",
+          "attribute": "length",
+          "op": "at-most",
+          "value": "190000",
+          "unit": "characters",
+          "scope": "per batch"
+        }
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "When the commit-message diff is truncated, changed files are split with the shared splitter, Hakiri summarises each batch, and one final call writes the message from the summaries only. A diff that fits keeps the current single call.",
+      "acceptance": [
+        "An over-cap commit gets a message reflecting all batches",
+        "No batch prompt and no final prompt exceeds the cap",
+        "A fitting diff uses a single call as before",
+        "The secret screen runs on every batch",
+        "While summarising, the user sees the message is being written and can stop",
+        "Stopping leaves the commit box untouched"
+      ],
+      "rationale": "Today large commits get a message from only part of the change.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "One summary fails: the user is told the message may miss part of the change and it is written from the others",
+        "All summaries fail: no message and the user is told",
+        "A single file over the cap is cut and the user is told it was partly seen",
+        "Double press starts one run"
+      ],
+      "pitfalls": [
+        "Must not overwrite a message the user typed or accepted",
+        "A partial message must not look like it covers the whole change"
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "prompt size",
+          "attribute": "length",
+          "op": "at-most",
+          "value": "190000",
+          "unit": "characters",
+          "scope": "per commit message batch"
+        }
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "A frontend task registry and one status strip (role=status) cover the quality check, batched commit messages, the existing Hakiri commit-message call and git operations. A task has id, key, label, workspace (or app), state (running/done/failed/cancelled), optional step, text and cancel. Strip shows several tasks, a progress bar when total is known, and Stop where possible. Only tasks over about 1 s show; same-key tasks are refused; finished or failed tasks stay briefly. The git busy flag and busy props of BranchMenu and ChangesView derive from the registry. Backend reports progress events and Stop cancels batches not yet started.",
+      "acceptance": [
+        "A quality check and a commit message run together and show as separate tasks",
+        "A running task shows label and, for batches, \u0027batch N of M\u0027",
+        "Stop stops further batches from being sent",
+        "A failed task stays briefly with a plain-words reason then disappears",
+        "A second task with the same key is refused or joins and does not run twice",
+        "Each task shows its workspace; switching workspace loses or mixes nothing",
+        "The strip is announced as status and shows no animation under reduced motion",
+        "A git commit, push or pull appears as a task with a plain label",
+        "BranchMenu and ChangesView show busy from the registry with no separate flag",
+        "A git operation can run beside a check or commit-message task"
+      ],
+      "rationale": "One flag allows one action at a time and hides progress; a frontend-only Stop would only hide the task.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A fast git action under 1 s is still busy (blocks a second action) though not shown",
+        "A task whose backend call ends without a final state shows as failed, not running",
+        "Many tasks stay readable with a count",
+        "Two git operations on the same workspace are not allowed together as today",
+        "App closed mid-task: nothing keeps running, and nothing is restored on restart"
+      ],
+      "pitfalls": [
+        "Terminal start/stop, file watching and the workspace switch loader must not appear in the strip",
+        "Moving git onto the registry must not loosen which git actions are blocked",
+        "Cancel must not leave a half-written result"
+      ],
+      "rules": [
+        "TAU-012",
+        "PERF-001",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "task display threshold",
+          "attribute": "duration",
+          "op": "at-least",
+          "value": "1",
+          "unit": "seconds",
+          "scope": "before a task appears"
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

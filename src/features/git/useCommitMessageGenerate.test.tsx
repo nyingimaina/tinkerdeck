@@ -13,7 +13,16 @@ const { api } = vi.hoisted(() => ({
   },
 }));
 vi.mock("../../api/tauri", () => ({ api, errorText: (e: unknown) => String(e) }));
+const progress = vi.hoisted(() => ({ say: (_done: number, _total: number) => {} }));
+vi.mock("../../api/tasks", () => ({
+  withTaskProgress: (_id: string, onProgress: (done: number, total: number) => void, run: () => unknown) => {
+    progress.say = onProgress;
+    return run();
+  },
+}));
 
+import { taskRegistry } from "../../shared/tasks/taskRegistry";
+import { resetCommitRuns } from "./commitRuns";
 import { useCommitMessageGenerate } from "./useCommitMessageGenerate";
 
 const ready = (text: string): CommitMessageSuggestion => ({
@@ -22,6 +31,7 @@ const ready = (text: string): CommitMessageSuggestion => ({
   message: null,
   nextSteps: null,
   files: [],
+  note: null,
 });
 const secret = (): CommitMessageSuggestion => ({
   status: "needsConfirmation",
@@ -29,9 +39,12 @@ const secret = (): CommitMessageSuggestion => ({
   message: "These changes look like they may contain secrets.",
   nextSteps: null,
   files: [".env"],
+  note: null,
 });
 
 beforeEach(() => {
+  resetCommitRuns();
+  taskRegistry.reset();
   api.hakiriGenerateCommitMessage.mockReset();
   api.hakiriCancelGenerate.mockReset();
   api.hakiriCancelGenerate.mockResolvedValue(undefined);
@@ -48,7 +61,7 @@ beforeEach(() => {
 describe("useCommitMessageGenerate", () => {
   it("R1 stores a ready suggestion and forwards the repo, selection and acceptSecrets=false", async () => {
     api.hakiriGenerateCommitMessage.mockResolvedValue(ready("feat: proposed"));
-    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r" }));
 
     let outcome: CommitMessageSuggestion | null = null;
     await act(async () => {
@@ -72,7 +85,7 @@ describe("useCommitMessageGenerate", () => {
     api.hakiriGenerateCommitMessage
       .mockResolvedValueOnce(secret())
       .mockResolvedValueOnce(ready("feat: sent anyway"));
-    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r" }));
 
     await act(async () => {
       await result.current.run(["config.env"]);
@@ -90,7 +103,7 @@ describe("useCommitMessageGenerate", () => {
 
   it("R4 turns a rejected generation into a visible failed message", async () => {
     api.hakiriGenerateCommitMessage.mockRejectedValue("the sidecar died");
-    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r" }));
 
     await act(async () => {
       await result.current.run(["a.txt"]);
@@ -102,7 +115,7 @@ describe("useCommitMessageGenerate", () => {
   });
 
   it("R1 does not start a request when no repository is known", async () => {
-    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: null, active: true }));
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: null }));
 
     await act(async () => {
       await result.current.run(["a.txt"]);
@@ -113,60 +126,85 @@ describe("useCommitMessageGenerate", () => {
     expect(result.current.message).toMatch(/not a git repository/i);
   });
 
-  it("R6/A4 cancels an in-flight request when the drawer hides and ignores its late reply", async () => {
+  const deferred = () => {
     let resolve!: (s: CommitMessageSuggestion) => void;
-    api.hakiriGenerateCommitMessage.mockReturnValue(
+    api.hakiriGenerateCommitMessage.mockReturnValueOnce(
       new Promise<CommitMessageSuggestion>((r) => {
         resolve = r;
       }),
     );
-    const { result, rerender } = renderHook(
-      ({ active }: { active: boolean }) => useCommitMessageGenerate({ repoPath: "C:\\r", active }),
-      { initialProps: { active: true } },
-    );
+    return (s: CommitMessageSuggestion) => resolve(s);
+  };
+  const inRepo = () =>
+    renderHook(({ repoPath }: { repoPath: string }) => useCommitMessageGenerate({ repoPath, workspaceId: "w1" }), {
+      initialProps: { repoPath: "C:\\r1" },
+    });
 
+  it("A4 leaving the screen stops nothing, and each repository sees only its own run", async () => {
+    const finish = deferred();
+    const first = inRepo();
+    let pending!: Promise<CommitMessageSuggestion | null>;
+    act(() => {
+      pending = first.result.current.run(["a.txt"]);
+    });
+    first.rerender({ repoPath: "C:\\r2" });
+    expect(first.result.current.status).toBe("idle");
+    first.unmount();
+    expect(api.hakiriCancelGenerate).not.toHaveBeenCalled();
+
+    const back = inRepo();
+    expect(back.result.current.pending).toBe(true);
+    await act(async () => {
+      finish(ready("feat: waited"));
+      await pending;
+    });
+    expect(back.result.current.offer).toBe("feat: waited");
+  });
+
+  it("R13/R14 a second press starts one run, on the task strip with its batch step", async () => {
+    const finish = deferred();
+    const { result } = inRepo();
+    let pending!: Promise<CommitMessageSuggestion | null>;
+    let second: CommitMessageSuggestion | null = ready("x");
+    await act(async () => {
+      pending = result.current.run(["a.txt"]);
+      second = await result.current.run(["a.txt"]);
+    });
+    expect(second).toBeNull();
+    expect(api.hakiriGenerateCommitMessage).toHaveBeenCalledTimes(1);
+    act(() => progress.say(1, 3));
+    expect(taskRegistry.getSnapshot()[0]).toMatchObject({
+      key: "commit-message:C:\\r1",
+      workspaceId: "w1",
+      step: { done: 1, total: 3 },
+    });
+    await act(async () => {
+      finish({ ...ready("feat: x"), note: "may miss part of the change" });
+      await pending;
+    });
+    expect(result.current.note).toBe("may miss part of the change");
+  });
+
+  it("R14 Stop cancels the request and leaves no message, even if the answer still arrives", async () => {
+    const finish = deferred();
+    const { result } = inRepo();
     let pending!: Promise<CommitMessageSuggestion | null>;
     act(() => {
       pending = result.current.run(["a.txt"]);
     });
-    const id = api.hakiriGenerateCommitMessage.mock.calls[0][1];
-
-    rerender({ active: false });
-    await waitFor(() => expect(api.hakiriCancelGenerate).toHaveBeenCalledWith(id));
-
+    act(() => taskRegistry.getSnapshot()[0].cancel?.());
+    expect(api.hakiriCancelGenerate).toHaveBeenCalledWith(api.hakiriGenerateCommitMessage.mock.calls[0][1]);
     await act(async () => {
-      resolve(ready("too late"));
+      finish(ready("too late"));
       await pending;
     });
-    expect(result.current.text).toBeNull();
-    expect(result.current.status).toBe("idle");
-  });
-
-  it("A4 cancels when the repository changes and again on unmount", async () => {
-    api.hakiriGenerateCommitMessage.mockReturnValue(new Promise<CommitMessageSuggestion>(() => {}));
-    const { result, rerender, unmount } = renderHook(
-      ({ repoPath }: { repoPath: string }) => useCommitMessageGenerate({ repoPath, active: true }),
-      { initialProps: { repoPath: "C:\\r1" } },
-    );
-
-    act(() => {
-      result.current.run(["a.txt"]);
-    });
-    const first = api.hakiriGenerateCommitMessage.mock.calls[0][1];
-    rerender({ repoPath: "C:\\r2" });
-    await waitFor(() => expect(api.hakiriCancelGenerate).toHaveBeenCalledWith(first));
-
-    act(() => {
-      result.current.run(["b.txt"]);
-    });
-    const second = api.hakiriGenerateCommitMessage.mock.calls[1][1];
-    unmount();
-    await waitFor(() => expect(api.hakiriCancelGenerate).toHaveBeenCalledWith(second));
+    expect(result.current.status).toBe("cancelled");
+    expect(result.current.offer).toBeNull();
   });
 
   it("R9 reports availability without listing models when Hakiri cannot be found", async () => {
     api.hakiriStatus.mockResolvedValue({ available: false, commitMessageModel: null });
-    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r" }));
 
     await waitFor(() => expect(result.current.available).toBe(false));
     expect(api.hakiriModels).not.toHaveBeenCalled();
@@ -181,10 +219,7 @@ describe("useCommitMessageGenerate", () => {
         { id: "codex", title: "Codex", found: true, ready: false, listsModels: true, models: ["gpt-5"], error: null },
       ],
     });
-    const { result, rerender } = renderHook(
-      ({ active }: { active: boolean }) => useCommitMessageGenerate({ repoPath: "C:\\r", active }),
-      { initialProps: { active: true } },
-    );
+    const { result, rerender } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r" }));
 
     await waitFor(() => expect(result.current.modelsLoaded).toBe(true));
     expect(result.current.available).toBe(true);
@@ -192,14 +227,13 @@ describe("useCommitMessageGenerate", () => {
     expect(result.current.listed).toBe(true);
     expect(result.current.models.map((tool) => tool.id)).toEqual(["claude", "codex"]);
 
-    // Hiding and re-showing the drawer keeps the listing instead of running the command again.
-    rerender({ active: false });
-    rerender({ active: true });
+    // Re-rendering keeps the listing instead of running the command again.
+    rerender();
     expect(api.hakiriModels).toHaveBeenCalledTimes(1);
   });
 
   it("R10 saves a trimmed model identifier and clears a blank choice to null", async () => {
-    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r" }));
 
     await act(async () => {
       await result.current.chooseSelection("claude", "  gpt-5  ");
@@ -218,7 +252,7 @@ describe("useCommitMessageGenerate", () => {
   });
 
   it("R5 saves a typed model with no known tool as a null tool", async () => {
-    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r" }));
 
     await act(async () => {
       await result.current.chooseSelection(null, "  my-model  ");
@@ -232,7 +266,7 @@ describe("useCommitMessageGenerate", () => {
   it("R10 a failed save keeps the previous model and shows the error without blocking generation", async () => {
     api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: "gpt-5", commitMessageTool: "codex" });
     api.setHakiriCommitMessageSelection.mockRejectedValue("could not save");
-    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r" }));
 
     await waitFor(() => expect(result.current.model).toBe("gpt-5"));
     await act(async () => {
@@ -249,7 +283,7 @@ describe("useCommitMessageGenerate", () => {
     api.hakiriStatus.mockResolvedValue({ available: true, commitMessageModel: null });
     api.hakiriModels.mockResolvedValue({ listed: false, tools: [] });
     api.hakiriGenerateCommitMessage.mockResolvedValue(ready("feat: still works"));
-    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r" }));
 
     await waitFor(() => expect(result.current.modelsLoaded).toBe(true));
     expect(result.current.listed).toBe(false);
@@ -264,7 +298,7 @@ describe("useCommitMessageGenerate", () => {
   it("A1 a status check that fails hides the controls but leaves generation usable", async () => {
     api.hakiriStatus.mockRejectedValue("ipc down");
     api.hakiriGenerateCommitMessage.mockResolvedValue(ready("feat: fallback"));
-    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r", active: true }));
+    const { result } = renderHook(() => useCommitMessageGenerate({ repoPath: "C:\\r" }));
 
     await waitFor(() => expect(result.current.available).toBe(false));
     await act(async () => {

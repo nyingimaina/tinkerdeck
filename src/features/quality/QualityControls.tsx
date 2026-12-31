@@ -1,12 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type ChangeEvent } from "react";
 import ZestButton from "jattac.libs.web.zest-button";
 import ZestTextbox from "jattac.libs.web.zest-textbox";
-import { qualityApi, type CheckMode, type CheckResult } from "../../api/quality";
+import type { CheckMode, CheckResult } from "../../api/quality";
 import { api, errorText } from "../../api/tauri";
+import { stepText } from "../../shared/tasks/taskRegistry";
 import type { CommitInfo } from "../../state/git";
 import { PLAIN_CLICK } from "./chartStyle";
+import { dismissResult, MODE_LABELS, startCheck, stopCheck, useCheckRun, type CheckRange } from "./checkRuns";
 import type { Selection } from "./reportModel";
-import { newRequestId } from "./requestId";
 import styles from "./Quality.module.css";
 
 // The chart library is only loaded once there is a finished check to draw (A2).
@@ -15,17 +16,6 @@ const FindingDetail = lazy(() => import("./FindingDetail").then((m) => ({ defaul
 
 /** How many recent commits the picker offers; an older one can be typed. */
 export const RECENT_COMMITS = 50;
-
-const MODE_LABELS: Record<CheckMode, string> = {
-  uncommitted: "Uncommitted changes",
-  since: "Changed since a commit I pick",
-};
-
-/** The last check that finished, kept when a later one does not (R10). */
-interface Finished {
-  result: CheckResult;
-  when: string;
-}
 
 interface Detail {
   result: CheckResult;
@@ -43,45 +33,17 @@ interface Props {
   active: boolean;
 }
 
-const failure = (message: string, included: string): CheckResult => ({
-  status: "failed",
-  message,
-  findings: [],
-  counts: { high: 0, medium: 0, low: 0 },
-  verdict: null,
-  fileCounts: [],
-  files: [],
-  skippedBinary: [],
-  secretFiles: [],
-  truncated: false,
-  included,
-});
-
 /** Choose what to check, run it, and read the report (R1, R2). Only the buttons start a check (R10). */
 export function QualityControls({ workspaceId, included, waiting, workspaceName, active }: Props) {
-  const [mode, setMode] = useState<CheckMode>("uncommitted");
-  const [commit, setCommit] = useState("");
+  const run = useCheckRun(workspaceId);
+  const { running, result, finished } = run;
+  // A tab opened again shows what the run that is going, or just ended, was asked to check.
+  const [mode, setMode] = useState<CheckMode>(run.range.mode);
+  const [commit, setCommit] = useState(run.range.commit ?? "");
   const [commits, setCommits] = useState<CommitInfo[] | null>(null);
   const [commitsProblem, setCommitsProblem] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<CheckResult | null>(null);
-  const [finished, setFinished] = useState<Finished | null>(null);
   const [showEarlier, setShowEarlier] = useState(false);
   const [detail, setDetail] = useState<Detail | null>(null);
-  const requestRef = useRef<string | null>(null);
-  const mounted = useRef(true);
-  // The range the secret warning was about, so confirming never sends a different one.
-  const screened = useRef<{ mode: CheckMode; commit: string | null }>({ mode: "uncommitted", commit: null });
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      const id = requestRef.current;
-      requestRef.current = null;
-      if (id) void api.hakiriCancelGenerate(id).catch(() => {});
-    };
-  }, []);
 
   useEffect(() => {
     if (mode !== "since") return;
@@ -96,38 +58,14 @@ export function QualityControls({ workspaceId, included, waiting, workspaceName,
     };
   }, [mode, workspaceId]);
 
-  const send = async (range: { mode: CheckMode; commit: string | null }, acceptSecrets: boolean) => {
-    // A double click arrives before the button is drawn disabled.
-    if (requestRef.current !== null) return;
-    const id = newRequestId();
-    requestRef.current = id;
-    screened.current = range;
-    setRunning(true);
-    setResult(null);
+  const send = (range: CheckRange, acceptSecrets: boolean) => {
     setShowEarlier(false);
     setDetail(null);
-    let next: CheckResult;
-    try {
-      next = await qualityApi.runCheck(workspaceId, range.mode, range.commit, id, acceptSecrets);
-    } catch (e) {
-      next = failure(errorText(e), included);
-    }
-    if (!mounted.current || requestRef.current !== id) return;
-    requestRef.current = null;
-    setResult(next);
-    setRunning(false);
-    if (next.status === "done") {
-      const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      setFinished({ result: next, when: `${MODE_LABELS[range.mode]}, ${time}` });
-    }
-  };
-
-  const cancel = () => {
-    const id = requestRef.current;
-    if (id) void api.hakiriCancelGenerate(id).catch(() => {});
+    startCheck(workspaceId, range, acceptSecrets, included);
   };
 
   const needsCommit = mode === "since" && !commit.trim();
+  const step = stepText(run.step);
   // Offered only once the latest run has ended without a report of its own.
   const earlier = !running && result?.status !== "done" && result?.status !== "needsConfirmation" ? finished : null;
 
@@ -135,14 +73,12 @@ export function QualityControls({ workspaceId, included, waiting, workspaceName,
     <div className={styles.stack}>
       <fieldset className={styles.modes} disabled={running}>
         <legend>What to check</legend>
-        <label className={styles.choice}>
-          <input type="radio" name={`mode-${workspaceId}`} checked={mode === "uncommitted"} onChange={() => setMode("uncommitted")} />
-          {MODE_LABELS.uncommitted}
-        </label>
-        <label className={styles.choice}>
-          <input type="radio" name={`mode-${workspaceId}`} checked={mode === "since"} onChange={() => setMode("since")} />
-          {MODE_LABELS.since}
-        </label>
+        {(Object.keys(MODE_LABELS) as CheckMode[]).map((value) => (
+          <label key={value} className={styles.choice}>
+            <input type="radio" name={`mode-${workspaceId}`} checked={mode === value} onChange={() => setMode(value)} />
+            {MODE_LABELS[value]}
+          </label>
+        ))}
       </fieldset>
 
       {mode === "since" && (
@@ -183,7 +119,11 @@ export function QualityControls({ workspaceId, included, waiting, workspaceName,
         </p>
       )}
 
-      <p className={styles.hint}>{included} Only the changed lines are sent to Hakiri.</p>
+      <p className={styles.hint}>
+        {mode === "baseline"
+          ? "Tracked files are sent whole, in batches. Binary files, lockfiles and generated or vendored folders are skipped."
+          : `${included} Only the changed lines are sent to Hakiri.`}
+      </p>
 
       <div className={styles.actions}>
         <ZestButton
@@ -191,18 +131,27 @@ export function QualityControls({ workspaceId, included, waiting, workspaceName,
           // The run is shown by the status line; the button's own checkmark would claim it had finished.
           zest={PLAIN_CLICK}
           disabled={running || waiting || needsCommit}
-          onClick={() => void send({ mode, commit: mode === "since" ? commit.trim() : null }, false)}
+          onClick={() => send({ mode, commit: mode === "since" ? commit.trim() : null }, false)}
         >
           Run check
         </ZestButton>
         {running && (
-          <ZestButton type="button" zest={{ buttonStyle: "outline" }} onClick={cancel}>
-            Cancel
+          <ZestButton
+            type="button"
+            zest={{ buttonStyle: "outline", ...PLAIN_CLICK }}
+            onClick={() => stopCheck(workspaceId)}
+          >
+            Stop
           </ZestButton>
         )}
       </div>
       {needsCommit && <p className={styles.hint}>Pick a commit to run the check.</p>}
-      {running && <p role="status">Checking the changes…</p>}
+      {running && (
+        <p role="status">
+          {run.range.mode === "baseline" ? "Checking the project…" : "Checking the changes…"}
+          {step && ` ${step}`}
+        </p>
+      )}
 
       {result?.status === "needsConfirmation" && (
         <div className={styles.warning} role="alert">
@@ -213,10 +162,10 @@ export function QualityControls({ workspaceId, included, waiting, workspaceName,
             ))}
           </ul>
           <div className={styles.actions}>
-            <ZestButton type="button" onClick={() => void send(screened.current, true)}>
+            <ZestButton type="button" onClick={() => send(run.range, true)}>
               Send anyway
             </ZestButton>
-            <ZestButton type="button" zest={{ buttonStyle: "outline" }} onClick={() => setResult(null)}>
+            <ZestButton type="button" zest={{ buttonStyle: "outline" }} onClick={() => dismissResult(workspaceId)}>
               Do not send
             </ZestButton>
           </div>
@@ -281,6 +230,14 @@ function Outcome({ result, workspaceName, onDetail }: OutcomeProps) {
         <Suspense fallback={<p role="status">Drawing the report…</p>}>
           <QualityReport result={result} workspaceName={workspaceName} onSelect={select} />
         </Suspense>
+      )}
+      {/* A finished report states these itself. */}
+      {result.status !== "done" && result.notes.length > 0 && (
+        <ul className={styles.notes} aria-label="Not checked">
+          {result.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
       )}
       {result.files.length > 0 && (
         <details>

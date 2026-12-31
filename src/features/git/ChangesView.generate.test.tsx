@@ -15,7 +15,12 @@ const { api } = vi.hoisted(() => ({
   },
 }));
 vi.mock("../../api/tauri", () => ({ api, errorText: (e: unknown) => String(e) }));
+vi.mock("../../api/tasks", () => ({
+  withTaskProgress: (_id: string, _on: unknown, run: () => unknown) => run(),
+}));
 
+import { taskRegistry } from "../../shared/tasks/taskRegistry";
+import { resetCommitRuns } from "./commitRuns";
 import { ChangesView } from "./ChangesView";
 
 const files: FileChange[] = [
@@ -30,6 +35,7 @@ const suggestion = (over: Partial<CommitMessageSuggestion>): CommitMessageSugges
   message: null,
   nextSteps: null,
   files: [],
+  note: null,
   ...over,
 });
 
@@ -37,6 +43,8 @@ const renderView = (onCommit = vi.fn(async () => true)) =>
   render(<ChangesView files={files} busy={false} onCommit={onCommit} repoPath={"C:\\r"} />);
 
 beforeEach(() => {
+  resetCommitRuns();
+  taskRegistry.reset();
   api.hakiriGenerateCommitMessage.mockReset();
   api.hakiriCancelGenerate.mockReset();
   api.hakiriCancelGenerate.mockResolvedValue(undefined);
@@ -297,6 +305,105 @@ describe("ChangesView Generate", () => {
 
     expect(screen.getByText("Write a commit message.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Commit 3 files" })).toBeDisabled();
+  });
+});
+
+describe("ChangesView waiting for a message (A1, R13, A4)", () => {
+  const pendingRequest = () => {
+    let resolve!: (s: CommitMessageSuggestion) => void;
+    api.hakiriGenerateCommitMessage.mockReturnValueOnce(
+      new Promise<CommitMessageSuggestion>((r) => {
+        resolve = r;
+      }),
+    );
+    return (s: CommitMessageSuggestion) => act(async () => resolve(s));
+  };
+  const generate = async () => userEvent.click(await screen.findByRole("button", { name: "Generate" }));
+  const box = () => screen.getByLabelText("Commit message");
+
+  it("A1/R13 keeps words typed while waiting and offers the suggestion behind a button", async () => {
+    const finish = pendingRequest();
+    renderView();
+    await generate();
+    await userEvent.type(box(), "my own words");
+    await finish(suggestion({ text: "feat: theirs", note: "file big.txt was only partly seen" }));
+
+    expect(box()).toHaveValue("my own words");
+    expect(screen.getByRole("note")).toHaveTextContent("file big.txt was only partly seen");
+    await userEvent.click(screen.getByRole("button", { name: "Use suggested message" }));
+    expect(box()).toHaveValue("feat: theirs");
+    expect(screen.queryByRole("button", { name: "Use suggested message" })).not.toBeInTheDocument();
+  });
+
+  it("A1 keeps a held suggestion reachable after the box is emptied to make room for it", async () => {
+    const finish = pendingRequest();
+    renderView();
+    await generate();
+    await userEvent.type(box(), "my own words");
+    await finish(suggestion({ text: "feat: theirs" }));
+    await userEvent.clear(box());
+
+    expect(box()).toHaveValue("");
+    await userEvent.click(screen.getByRole("button", { name: "Use suggested message" }));
+    expect(box()).toHaveValue("feat: theirs");
+  });
+
+  it("A1 fills a box left as it was when Generate was pressed, as before", async () => {
+    const finish = pendingRequest();
+    renderView();
+    await screen.findByRole("button", { name: "Generate" });
+    await userEvent.type(box(), "old draft");
+    await generate();
+    await finish(suggestion({ text: "feat: new" }));
+
+    expect(box()).toHaveValue("feat: new");
+  });
+
+  it("A4 a message finished while the view was away fills the box on return", async () => {
+    const finish = pendingRequest();
+    const first = renderView();
+    await generate();
+    first.unmount();
+    await finish(suggestion({ text: "feat: while away" }));
+    expect(api.hakiriCancelGenerate).not.toHaveBeenCalled();
+
+    renderView();
+    await waitFor(() => expect(box()).toHaveValue("feat: while away"));
+  });
+
+  it("A1/A4 words typed while waiting survive leaving the view and are not replaced on return", async () => {
+    const finish = pendingRequest();
+    const first = renderView();
+    await generate();
+    await userEvent.type(box(), "my own words");
+    first.unmount();
+    await finish(suggestion({ text: "feat: theirs" }));
+
+    // A returning drawer learns its repository only after it has mounted.
+    const view = (repoPath: string | null) => (
+      <ChangesView files={files} busy={false} onCommit={async () => true} repoPath={repoPath} />
+    );
+    const second = render(view(null));
+    second.rerender(view("C:\\r"));
+
+    expect(box()).toHaveValue("my own words");
+    await userEvent.click(screen.getByRole("button", { name: "Use suggested message" }));
+    expect(box()).toHaveValue("feat: theirs");
+  });
+
+  it("R13 a commit drops a suggestion still on its way", async () => {
+    const finish = pendingRequest();
+    renderView();
+    await generate();
+    await userEvent.type(box(), "fix: mine");
+    await userEvent.click(screen.getByRole("button", { name: "Commit 3 files" }));
+    // Still running (only Stop ends it), so a second press cannot silently do nothing.
+    expect(screen.getByRole("button", { name: "Generating…" })).toBeDisabled();
+    await finish(suggestion({ text: "feat: stale" }));
+
+    expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled();
+    expect(box()).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Use suggested message" })).not.toBeInTheDocument();
   });
 });
 

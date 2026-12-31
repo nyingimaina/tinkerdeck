@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "../api/tauri";
 import type { AcceptResolution, BranchDelete, Branches, CommitFile, CommitInfo, ConflictedFile, FileChange, GitProposal, MergeOutcome, RepoInfo } from "./git";
 import { usePoller } from "./usePoller";
+import { reportGitFailure } from "../features/git/gitTask";
+import { askForProposal, cancelProposalRun, dismissProposalRun, useProposalRun } from "../features/git/proposalRuns";
 
 export interface GitMessage {
   kind: "ok" | "error";
@@ -9,8 +11,11 @@ export interface GitMessage {
 }
 
 export interface GitController {
+  /** The workspace the controller is showing. */
+  workspaceId?: string | null;
   /** undefined = still loading, null = not a repository. */
   info: RepoInfo | null | undefined;
+  /** What is running; set by useGitOperations, the one place git actions are claimed (R14). */
   busy: string | null;
   message: GitMessage | null;
   branches: Branches | null;
@@ -71,22 +76,21 @@ export interface GitWatch {
 export function useGit(appId: string | null, watch: GitWatch = {}): GitController {
   const [branchesOpen, setBranchesOpen] = useState(false);
   const [info, setInfo] = useState<RepoInfo | null | undefined>(undefined);
-  const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<GitMessage | null>(null);
   const [branches, setBranches] = useState<Branches | null>(null);
   const [changes, setChanges] = useState<FileChange[] | null>(null);
   const [commits, setCommits] = useState<CommitInfo[] | null>(null);
-  const [proposal, setProposal] = useState<GitProposal | null>(null);
-  const proposalRequest = useRef<string | null>(null);
-  const proposalSeq = useRef(0);
   const current = useRef(appId);
   current.current = appId;
+  // Kept per repository outside the hook, so a workspace switch loses neither the run nor its answer (A4).
+  const repo = info?.toplevel ?? null;
+  const proposal = useProposalRun(repo);
 
   // The proposal text lives only for the open merge; when the merge ends it is dropped (R7).
   useEffect(() => {
     if (!proposal || proposal.status === "asking") return;
-    if (!info || info.mergeInProgress) return;
-    setProposal(null);
+    if (!info?.toplevel || info.mergeInProgress) return;
+    dismissProposalRun(info.toplevel);
   }, [info, proposal]);
 
   const refresh = useCallback(async () => {
@@ -102,59 +106,69 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
     }
   }, [appId]);
 
-  useEffect(() => {
+  // Reset while rendering, not in an effect, so no view ever draws another workspace's repository.
+  const [shownApp, setShownApp] = useState(appId);
+  if (shownApp !== appId) {
+    setShownApp(appId);
     setInfo(undefined);
     setBranches(null);
     setChanges(null);
     setCommits(null);
     setMessage(null);
     setBranchesOpen(false);
-    proposalRequest.current = null;
-    setProposal(null);
-  }, [appId]);
+  }
+
+  // An answer that arrives after a switch belongs to the other workspace and is dropped.
+  const askFor = <T,>(ask: (id: string) => Promise<T>) => {
+    const id = appId ?? "";
+    return ask(id).then((value) => ({ id, value }));
+  };
+  const ifCurrent = <T,>(answer: { id: string; value: T }, apply: (value: T) => void) => {
+    if (answer.id === current.current) apply(answer.value);
+  };
 
   // Live state (BRS 7.9): only for the open app, paused while the window is hidden, backing off when unchanged.
   const pollError = (e: unknown, n: number) => {
     if (n >= 5) setMessage({ kind: "error", text: `Could not refresh git. ${errorText(e)}` });
   };
-  usePoller<RepoInfo | null>({
+  usePoller<{ id: string; value: RepoInfo | null }>({
     enabled: !!appId,
-    func: () => api.gitInfo(appId ?? ""),
+    func: () => askFor(api.gitInfo),
     onResult: (v, changed) => {
-      if (changed || info === undefined) setInfo(v);
+      if (changed || info === undefined) ifCurrent(v, setInfo);
     },
     onError: pollError,
     intervalMs: 5000,
     maxIntervalMs: 30000,
     refreshKey: watch.refreshKey,
   });
-  usePoller<FileChange[]>({
+  usePoller<{ id: string; value: FileChange[] }>({
     enabled: !!appId && !!watch.changes,
-    func: () => api.gitChanges(appId ?? ""),
+    func: () => askFor(api.gitChanges),
     onResult: (v, changed) => {
-      if (changed || changes === null) setChanges(v);
+      if (changed || changes === null) ifCurrent(v, setChanges);
     },
     onError: pollError,
     intervalMs: 3000,
     maxIntervalMs: 20000,
     refreshKey: watch.refreshKey,
   });
-  usePoller<CommitInfo[]>({
+  usePoller<{ id: string; value: CommitInfo[] }>({
     enabled: !!appId && !!watch.history,
-    func: () => api.gitLog(appId ?? "", 200),
+    func: () => askFor((id) => api.gitLog(id, 200)),
     onResult: (v, changed) => {
-      if (changed || commits === null) setCommits(v);
+      if (changed || commits === null) ifCurrent(v, setCommits);
     },
     onError: pollError,
     intervalMs: 10000,
     maxIntervalMs: 60000,
     refreshKey: watch.refreshKey,
   });
-  usePoller<Branches>({
+  usePoller<{ id: string; value: Branches }>({
     enabled: !!appId && branchesOpen,
-    func: () => api.gitBranches(appId ?? ""),
+    func: () => askFor(api.gitBranches),
     onResult: (v, changed) => {
-      if (changed || branches === null) setBranches(v);
+      if (changed || branches === null) ifCurrent(v, setBranches);
     },
     onError: pollError,
     intervalMs: 5000,
@@ -164,48 +178,50 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
 
   const guarded = useCallback(
     async (label: string, work: () => Promise<string | void>, okText?: string): Promise<boolean> => {
-      if (!appId || busy) return false;
-      setBusy(label);
+      if (!appId) return false;
       setMessage(null);
       try {
         const r = await work();
         setMessage({ kind: "ok", text: okText ?? (typeof r === "string" && r ? r : `${label} done.`) });
         return true;
       } catch (e) {
+        reportGitFailure(errorText(e));
         setMessage({ kind: "error", text: errorText(e) });
         return false;
       } finally {
-        setBusy(null);
         await refresh();
       }
     },
-    [appId, busy, refresh],
+    [appId, refresh],
   );
 
   const loadBranches = useCallback(async () => {
     if (!appId) return;
     try {
-      setBranches(await api.gitBranches(appId));
+      const value = await api.gitBranches(appId);
+      if (current.current === appId) setBranches(value);
     } catch (e) {
-      setMessage({ kind: "error", text: errorText(e) });
+      if (current.current === appId) setMessage({ kind: "error", text: errorText(e) });
     }
   }, [appId]);
 
   const loadChanges = useCallback(async () => {
     if (!appId) return;
     try {
-      setChanges(await api.gitChanges(appId));
+      const value = await api.gitChanges(appId);
+      if (current.current === appId) setChanges(value);
     } catch (e) {
-      setMessage({ kind: "error", text: errorText(e) });
+      if (current.current === appId) setMessage({ kind: "error", text: errorText(e) });
     }
   }, [appId]);
 
   const loadHistory = useCallback(async () => {
     if (!appId) return;
     try {
-      setCommits(await api.gitLog(appId, 200));
+      const value = await api.gitLog(appId, 200);
+      if (current.current === appId) setCommits(value);
     } catch (e) {
-      setMessage({ kind: "error", text: errorText(e) });
+      if (current.current === appId) setMessage({ kind: "error", text: errorText(e) });
     }
   }, [appId]);
 
@@ -216,8 +232,9 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
   }, [loadBranches, loadChanges, loadHistory]);
 
   return {
+    workspaceId: appId,
     info,
-    busy,
+    busy: null,
     message,
     branches,
     changes,
@@ -268,8 +285,7 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
       return ok;
     },
     deleteBranch: async (name, force = false) => {
-      if (!appId || busy) return null;
-      setBusy("Delete branch");
+      if (!appId) return null;
       setMessage(null);
       try {
         const answer = await api.gitDeleteBranch(appId, name, force);
@@ -280,10 +296,9 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
         }
         return answer;
       } catch (e) {
+        reportGitFailure(errorText(e));
         setMessage({ kind: "error", text: errorText(e) });
         return null;
-      } finally {
-        setBusy(null);
       }
     },
     createTag: async (name, commit, message) => {
@@ -312,22 +327,21 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
       return ok;
     },
     merge: async (target) => {
-      if (!appId || busy) return null;
-      setBusy("Merge");
+      if (!appId) return null;
       setMessage(null);
       try {
         const answer = await api.gitMerge(appId, target);
         // A conflict is an answer, not a clean success, so it is shown as a failure and the merge
         // stays in progress for the developer to resolve.
+        if (answer.status === "conflicted") reportGitFailure(answer.message);
         setMessage({ kind: answer.status === "conflicted" ? "error" : "ok", text: answer.message });
         await refresh();
         reloadLists();
         return answer;
       } catch (e) {
+        reportGitFailure(errorText(e));
         setMessage({ kind: "error", text: errorText(e) });
         return null;
-      } finally {
-        setBusy(null);
       }
     },
     checkoutCommit: async (commit) => {
@@ -364,84 +378,37 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
         return null;
       }
     },
-    askProposal: async (path, acceptSecrets = false) => {
-      const repo = info?.toplevel;
-      if (!appId || !repo) return null;
-      proposalSeq.current += 1;
-      const requestId = `conflict-${proposalSeq.current}`;
-      proposalRequest.current = requestId;
-      const asking: GitProposal = {
-        status: "asking",
-        path,
-        text: null,
-        rationale: null,
-        digest: null,
-        message: null,
-        nextSteps: null,
-      };
-      setProposal(asking);
-      try {
-        const answer = await api.hakiriProposeConflictResolution(repo, requestId, path, acceptSecrets);
-        if (proposalRequest.current !== requestId || current.current !== appId) return null;
-        const next: GitProposal = {
-          status: answer.status,
-          path: answer.path,
-          text: answer.text,
-          rationale: answer.rationale,
-          digest: answer.digest,
-          message: answer.message,
-          nextSteps: answer.nextSteps,
-        };
-        setProposal(next);
-        return next;
-      } catch (e) {
-        if (proposalRequest.current !== requestId || current.current !== appId) return null;
-        const next: GitProposal = { ...asking, status: "failed", message: errorText(e) };
-        setProposal(next);
-        return next;
-      } finally {
-        if (proposalRequest.current === requestId) proposalRequest.current = null;
-      }
-    },
+    askProposal: async (path, acceptSecrets = false) =>
+      appId && repo ? askForProposal(repo, path, acceptSecrets) : null,
     dismissProposal: () => {
-      const id = proposalRequest.current;
-      proposalRequest.current = null;
-      if (id) void api.hakiriCancelGenerate(id).catch(() => undefined);
-      setProposal(null);
+      if (repo) dismissProposalRun(repo);
     },
     cancelProposal: () => {
-      const id = proposalRequest.current;
-      if (!id) return;
-      proposalRequest.current = null;
-      void api.hakiriCancelGenerate(id).catch(() => undefined);
-      setProposal((open) =>
-        open ? { ...open, status: "cancelled", message: "The request was cancelled." } : open,
-      );
+      if (repo) cancelProposalRun(repo);
     },
     acceptProposal: async (text, force = false) => {
-      if (!appId || !proposal || proposal.status !== "ready" || busy) return null;
+      if (!appId || !proposal || proposal.status !== "ready") return null;
       const path = proposal.path;
       const digest = proposal.digest;
-      setBusy("Accept resolution");
       setMessage(null);
       try {
         const answer = await api.gitAcceptResolution(appId, path, text, digest, force);
         if (answer.status === "applied") {
           setMessage({ kind: "ok", text: answer.message });
-          setProposal(null);
+          if (repo) dismissProposalRun(repo);
           await loadChanges();
           await refresh();
         } else {
           // The file changed on disk since the proposal; keep the panel so it can be reviewed
           // and accepted again with a confirmation (R7).
+          reportGitFailure(answer.message);
           setMessage({ kind: "error", text: answer.message });
         }
         return answer;
       } catch (e) {
+        reportGitFailure(errorText(e));
         setMessage({ kind: "error", text: errorText(e) });
         return null;
-      } finally {
-        setBusy(null);
       }
     },
     dismiss: () => setMessage(null),

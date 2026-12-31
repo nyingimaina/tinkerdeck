@@ -1,5 +1,6 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useLayoutEffect } from "react";
 import type { BranchDelete, ConflictProposal, GitProposal, MergeOutcome, RepoInfo } from "./git";
 
 vi.mock("../api/tauri", () => ({
@@ -31,14 +32,32 @@ vi.mock("../api/tauri", () => ({
       nextSteps: null,
     })),
     hakiriCancelGenerate: vi.fn(async () => undefined),
+    hakiriGenerateCommitMessage: vi.fn(async () => ({
+      status: "ready" as const,
+      text: "MESSAGE OF A",
+      message: null,
+      nextSteps: null,
+      files: [],
+      note: null,
+    })),
+    hakiriStatus: vi.fn(async () => ({ available: false })),
     gitReadConflictFile: vi.fn(async () => ({ path: "a.txt", content: "<<<<<<<", digest: "d1" })),
     gitAcceptResolution: vi.fn(async () => ({ status: "applied" as const, message: "Wrote and staged the resolution for \"a.txt\"." })),
   },
   errorText: (e: unknown) => (typeof e === "string" ? e : String(e)),
 }));
 
+// No Tauri event bridge in the test window; progress events are not what is under test here.
+vi.mock("../api/tasks", () => ({
+  withTaskProgress: (_id: string, _onStep: unknown, work: () => unknown) => work(),
+}));
+
 import { api } from "../api/tauri";
 import { useGit } from "./useGit";
+import { ChangesView } from "../features/git/ChangesView";
+import { resetCommitRuns, startCommitMessage, useCommitDraft } from "../features/git/commitRuns";
+import { useGitOperations } from "../features/git/useGitOperations";
+import { taskRegistry } from "../shared/tasks/taskRegistry";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -348,35 +367,87 @@ describe("useGit merge, checkout and changed-file actions", () => {
   });
 });
 
-// Existing behaviour this feature extends, pinned before it is changed: one git operation at a time
-// and a workspace change wiping the panel's state (A2, USR-004).
-describe("useGit one-operation guard and workspace reset (A2)", () => {
-  it("A2: a second action is refused while one is running, so only one git operation starts", async () => {
-    let release!: (v: MergeOutcome) => void;
-    vi.mocked(api.gitMerge).mockReturnValueOnce(
-      new Promise<MergeOutcome>((r) => {
-        release = r;
+// A workspace change wipes the panel's state (A2, USR-004). The one-operation rule now lives in
+// useGitOperations and is tested there.
+describe("useGit workspace reset (A2)", () => {
+  it("R14/A4: Stop on the strip still reaches a Hakiri request after a workspace switch", async () => {
+    vi.mocked(api.gitInfo).mockResolvedValue({
+      toplevel: "C:\\repo",
+      branch: "main",
+      detached: false,
+      head: "abc1234",
+      dirty: false,
+      hasUpstream: true,
+      ahead: 0,
+      behind: 0,
+    } satisfies RepoInfo);
+    vi.mocked(api.hakiriProposeConflictResolution).mockReturnValueOnce(new Promise<ConflictProposal>(() => {}));
+    const { result, rerender } = renderHook(({ id }: { id: string }) => useGitOperations(useGit(id)), {
+      initialProps: { id: "a1" },
+    });
+    await waitFor(() => expect(result.current.git.info).toBeTruthy());
+
+    act(() => void result.current.git.askProposal("a.txt"));
+    const requestId = vi.mocked(api.hakiriProposeConflictResolution).mock.calls[0][1];
+    rerender({ id: "a2" });
+    act(() => taskRegistry.getSnapshot()[0].cancel?.());
+
+    expect(api.hakiriCancelGenerate).toHaveBeenCalledWith(requestId);
+    taskRegistry.reset();
+  });
+
+  it("A4: a Hakiri request left by a workspace switch shows as running, then its result, on return", async () => {
+    const info: RepoInfo = {
+      toplevel: "C:\\repo",
+      branch: "main",
+      detached: false,
+      head: "abc1234",
+      dirty: true,
+      hasUpstream: true,
+      ahead: 0,
+      behind: 0,
+      mergeInProgress: true,
+    };
+    vi.mocked(api.gitInfo).mockImplementation(async (id) => ({ ...info, toplevel: `C:\\${id}` }));
+    let answer!: (p: ConflictProposal) => void;
+    vi.mocked(api.hakiriProposeConflictResolution).mockReturnValueOnce(
+      new Promise<ConflictProposal>((resolve) => {
+        answer = resolve;
       }),
     );
+    const { result, rerender } = renderHook(({ id }: { id: string }) => useGit(id), {
+      initialProps: { id: "a1" },
+    });
+    // The poller looks again only at its next tick, so each switch asks at once.
+    const show = async (id: string) => {
+      rerender({ id });
+      await act(() => result.current.refresh());
+      expect(result.current.info?.toplevel).toBe(`C:\\${id}`);
+    };
+    await show("a1");
+    let pending!: Promise<GitProposal | null>;
+    act(() => void (pending = result.current.askProposal("a.txt")));
+
+    await show("a2");
+    expect(result.current.proposal).toBeNull();
+    await show("a1");
+    expect(result.current.proposal?.status).toBe("asking");
+
+    await show("a2");
+    await act(async () => {
+      answer({ status: "ready", path: "a.txt", text: "resolved", rationale: null, digest: "d1", message: null, nextSteps: null });
+      // The answer is still handed to the task, so the strip can say it finished.
+      expect(await pending).toMatchObject({ status: "ready" });
+    });
+    expect(result.current.proposal).toBeNull();
+    await show("a1");
+    expect(result.current.proposal).toMatchObject({ status: "ready", text: "resolved" });
+    expect(api.hakiriCancelGenerate).not.toHaveBeenCalled();
+  });
+
+  it("A5/R14: the controller names its workspace and holds no busy state of its own", () => {
     const { result } = renderHook(() => useGit("app"));
-
-    let pending!: Promise<MergeOutcome | null>;
-    act(() => {
-      pending = result.current.merge("feature");
-    });
-    await waitFor(() => expect(result.current.busy).toBe("Merge"));
-
-    let staged = true;
-    await act(async () => {
-      staged = await result.current.stage("a.txt");
-    });
-    expect(staged).toBe(false);
-    expect(api.gitStage).not.toHaveBeenCalled();
-
-    await act(async () => {
-      release({ status: "merged", message: "Merged." });
-      await pending;
-    });
+    expect(result.current.workspaceId).toBe("app");
     expect(result.current.busy).toBeNull();
   });
 
@@ -665,5 +736,108 @@ describe("useGit conflict proposals (R7)", () => {
     rerender({ id: "other" });
 
     expect(result.current.proposal).toBeNull();
+  });
+});
+
+describe("a direct workspace switch never shows the other repository (R14, A1)", () => {
+  const repoInfo = (top: string) => ({ toplevel: top, branch: "main" }) as RepoInfo;
+
+  it("R14 A1: an untaken suggestion for workspace A never reaches workspace B's commit box", async () => {
+    resetCommitRuns();
+    vi.mocked(api.gitInfo).mockImplementation(async (id) => repoInfo(`C:\\${id}`));
+    vi.mocked(api.gitChanges).mockResolvedValue([{ path: "a.ts", status: "M", staged: false, conflict: false }]);
+    const shown: string[] = [];
+    function Harness({ app }: { app: string }) {
+      const git = useGit(app, { changes: true });
+      // Committed renders only: a render React throws away never reaches the view.
+      useLayoutEffect(() => {
+        shown.push(`${app}:${git.info?.toplevel ?? ""}`);
+      });
+      return (
+        <ChangesView
+          key={app}
+          files={git.changes}
+          busy={false}
+          onCommit={async () => true}
+          repoPath={git.info?.toplevel ?? null}
+        />
+      );
+    }
+    const view = render(<Harness app="a" />);
+    await screen.findByRole("textbox");
+    // The run ends while no Changes view is mounted to take its suggestion.
+    view.unmount();
+    await act(async () => {
+      await startCommitMessage({
+        repoPath: "C:\\a",
+        workspaceId: "a",
+        paths: ["a.ts"],
+        acceptSecrets: false,
+        boxText: "",
+      });
+    });
+    // A is open again, but its Git state has arrived and the offer is taken only by A.
+    const again = render(<Harness app="a" />);
+    await waitFor(() => expect(screen.getByRole("textbox")).toHaveValue("MESSAGE OF A"));
+    await act(async () => {
+      await startCommitMessage({
+        repoPath: "C:\\a",
+        workspaceId: "a",
+        paths: ["a.ts"],
+        acceptSecrets: false,
+        boxText: "something else",
+      });
+    });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "" } });
+
+    again.rerender(<Harness app="b" />);
+
+    expect(await screen.findByRole("textbox")).toHaveValue("");
+    // Not even for one render did B's view hold A's repository.
+    expect(shown).not.toContain("b:C:\\a");
+  });
+
+  it("A1: text in the box of one repository does not follow the view to another", () => {
+    resetCommitRuns();
+    const { result, rerender } = renderHook(({ repo }) => useCommitDraft(repo), {
+      initialProps: { repo: "C:\\a" as string | null },
+    });
+    act(() => result.current[1]("MESSAGE OF A"));
+
+    rerender({ repo: null });
+    expect(result.current[0]).toBe("");
+    rerender({ repo: "C:\\b" });
+    expect(result.current[0]).toBe("");
+    rerender({ repo: "C:\\a" });
+    expect(result.current[0]).toBe("MESSAGE OF A");
+  });
+
+  it("R14: answers that arrive after a switch are dropped", async () => {
+    const late: Array<() => void> = [];
+    const held = <T,>(value: T) => new Promise<T>((resolve) => late.push(() => resolve(value)));
+    const never = <T,>() => new Promise<T>(() => {});
+    vi.mocked(api.gitInfo).mockImplementation((id) => (id === "a" ? held(repoInfo("C:\\a")) : never()));
+    vi.mocked(api.gitChanges).mockImplementation((id) => (id === "a" ? held([]) : never()));
+    vi.mocked(api.gitLog).mockImplementation((id) => (id === "a" ? held([]) : never()));
+    vi.mocked(api.gitBranches).mockImplementation((id) =>
+      id === "a" ? held({ current: "main", local: ["main"], remote: [] }) : never(),
+    );
+    const { result, rerender } = renderHook(({ app }) => useGit(app, { changes: true, history: true }), {
+      initialProps: { app: "a" },
+    });
+    act(() => {
+      result.current.watchBranches(true);
+      void result.current.loadBranches();
+      void result.current.loadChanges();
+      void result.current.loadHistory();
+    });
+
+    rerender({ app: "b" });
+    await act(async () => late.forEach((answer) => answer()));
+
+    expect(result.current.info).toBeUndefined();
+    expect(result.current.branches).toBeNull();
+    expect(result.current.changes).toBeNull();
+    expect(result.current.commits).toBeNull();
   });
 });

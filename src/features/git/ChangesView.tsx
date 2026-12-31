@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
+import ZestButton from "jattac.libs.web.zest-button";
 import { canCommit, statusWord, type AcceptResolution, type FileChange, type GitProposal } from "../../state/git";
 import { GitContextMenu, type GitMenuItem, type GitMenuTarget } from "./GitContextMenu";
 import { copyText } from "../explorer/clipboard";
 import type { GitDialogRequest } from "./GitDialogs";
 import { useCommitMessageGenerate } from "./useCommitMessageGenerate";
+import { useCommitDraft } from "./commitRuns";
 import { ConflictProposal } from "./ConflictProposal";
 import { decodeSelection, encodeSelection, toolForModel } from "../hakiri/modelSelection";
 import styles from "./Git.module.css";
@@ -14,8 +16,8 @@ interface Props {
   onCommit: (paths: string[], message: string) => Promise<boolean>;
   /** The repository root, already held by the drawer; null when none is known. */
   repoPath?: string | null;
-  /** False while the drawer is kept mounted but hidden; a pending request is cancelled. */
-  active?: boolean;
+  /** The workspace the repository belongs to, named on the task strip (R14). */
+  workspaceId?: string | null;
   /** Stage or unstage exactly one changed file (R4). */
   onStage?: (path: string) => void;
   onUnstage?: (path: string) => void;
@@ -35,20 +37,37 @@ interface Props {
   onAcceptProposal?: (text: string, force?: boolean) => Promise<AcceptResolution | null>;
 }
 
+const SUGGESTION_BUTTON = {
+  buttonStyle: "outline" as const,
+  busyOptions: { handleInternally: false },
+  successOptions: { showCheckmark: false },
+};
+
 /** The picker value that switches to a typed identifier when Hakiri cannot offer a list (R10). */
 const TYPED = "__typed__";
 
-export function ChangesView({ files, busy, onCommit, repoPath = null, active = true, onStage, onUnstage, onRequest, onCommitted, proposal = null, onAskProposal, onDismissProposal, onCancelProposal, onAcceptProposal }: Props) {
+export function ChangesView({ files, busy, onCommit, repoPath = null, workspaceId = null, onStage, onUnstage, onRequest, onCommitted, proposal = null, onAskProposal, onDismissProposal, onCancelProposal, onAcceptProposal }: Props) {
   const [selected, setSelected] = useState<string[]>([]);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useCommitDraft(repoPath);
   const [typedMode, setTypedMode] = useState(false);
   const [draft, setDraft] = useState("");
-  const generate = useCommitMessageGenerate({ repoPath, active });
+  const generate = useCommitMessageGenerate({ repoPath, workspaceId });
 
   // Keep the typed identifier in step with the saved model without fighting the developer's typing.
   useEffect(() => {
     setDraft(generate.model ?? "");
   }, [generate.model]);
+
+  // A suggestion fills a box nobody has typed in; otherwise it waits behind a button (A1). The run
+  // outlives this view, so one that finished while the developer was elsewhere arrives here too (A4).
+  // Filled before paint, so the button below never flashes for a suggestion the box takes itself.
+  const { offer, boxAtStart, take } = generate;
+  useLayoutEffect(() => {
+    if (offer === null || (message !== "" && message !== boxAtStart)) return;
+    setMessage(offer);
+    take();
+    // Only an arriving suggestion may fill the box, never a later edit of it.
+  }, [offer]);
 
   // when the list changes, keep the user's picks that still exist and select new non-conflicting files
   useEffect(() => {
@@ -110,12 +129,6 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
     }
     items.push(copy);
     return items;
-  };
-
-  // Only a ready outcome (a real proposed message) ever touches the box; every other outcome is a
-  // notice beside it, so a failure never clears or corrupts text the developer already typed.
-  const applyIfReady = (outcome: Awaited<ReturnType<typeof generate.run>>) => {
-    if (outcome?.status === "ready" && outcome.text) setMessage(outcome.text);
   };
 
   // A saved model that Hakiri no longer reports also opens the typed input, so a removed model can
@@ -209,6 +222,26 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
         value={message}
         onChange={(e) => setMessage(e.target.value)}
       />
+      {offer !== null && (
+        <div className={styles.noticeActions}>
+          <ZestButton
+            type="button"
+            className={styles.useSuggestion}
+            zest={SUGGESTION_BUTTON}
+            onClick={() => {
+              setMessage(offer);
+              take();
+            }}
+          >
+            Use suggested message
+          </ZestButton>
+        </div>
+      )}
+      {generate.note && (
+        <p className={styles.noticeText} role="note">
+          {generate.note}
+        </p>
+      )}
       {generate.available === true && (
         <div className={styles.commitActions}>
           <div className={styles.modelPicker}>
@@ -253,7 +286,7 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
             type="button"
             className={styles.generate}
             disabled={generate.pending || generate.savingModel}
-            onClick={async () => applyIfReady(await generate.run(selected))}
+            onClick={() => void generate.run(selected, message)}
           >
             {generate.pending ? "Generating…" : "Generate"}
           </button>
@@ -273,7 +306,7 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
             ))}
           </ul>
           <div className={styles.noticeActions}>
-            <button type="button" onClick={async () => applyIfReady(await generate.confirm())}>
+            <button type="button" onClick={() => void generate.confirm(message)}>
               Send anyway
             </button>
             <button type="button" onClick={() => generate.dismiss()}>
@@ -296,6 +329,7 @@ export function ChangesView({ files, busy, onCommit, repoPath = null, active = t
         onClick={async () => {
           if (await onCommit(selected, message)) {
             setMessage("");
+            generate.dismiss();
             onCommitted?.();
           }
         }}

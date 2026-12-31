@@ -1,0 +1,20 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "src/features/git/ChangesView.tsx:225 now renders 'Use suggested message' whenever offer !== null. The old conditions on the box text are gone, so a held suggestion stays reachable after the box is emptied or restored. Pressing it sets the box and takes the offer (lines 231-234). The developer reports a test for this case in ChangesView.generate.test.tsx; I did not run the tests."
+    },
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "The typed text now comes from useCommitDraft(repoPath) (ChangesView.tsx:51), which keeps one draft per repository outside the view (src/features/git/commitRuns.ts:50-90). A remounted view reads that draft, so the fill effect (ChangesView.tsx:65-70) sees a non-empty box that differs from boxAtStart and keeps the suggestion behind the button. resetCommitRuns clears the drafts, and an emptied box keeps no entry."
+    },
+    {
+      "id": "REV-3",
+      "status": "fixed",
+      "evidence": "The proposal and its request id are now held per repository in src/features/git/proposalRuns.ts:9-11, and useGit reads them through useProposalRun(repo) (src/state/useGit.ts:86-87). A workspace change no longer resets them. askForProposal (proposalRuns.ts:45-81) stores the answer or error and returns it, so gitTask.settleProposal ends the task as done or failed. It returns null only after Cancel, Stop or dismiss. Stop on the strip reaches the request through offerProposalStop (proposalRuns.ts:54-57). I checked this by reading the code; I did not run the tests."
+    }
+  ]
+}

@@ -109,6 +109,7 @@ import { usePoller } from "./state/usePoller";
 import { matchShortcut, shortcutKeys } from "./shared/shortcuts";
 import { isQualityTabId, QUALITY_TAB_LABEL, qualityTabId } from "./features/quality/qualityTab";
 import { useQualityTabs } from "./features/quality/useQualityTabs";
+import { TaskStrip } from "./features/tasks/TaskStrip";
 import type { PaletteAction } from "./features/command-palette/CommandPalette";
 import styles from "./App.module.css";
 
@@ -2167,6 +2168,9 @@ export function App() {
           />
         </Suspense>
       )}
+
+      {/* Outside the chrome, so work can still be seen and stopped in zen (R14). */}
+      <TaskStrip workspaces={apps} />
 
       <div className={styles.chrome} hidden={zen}>
         <BackgroundTerminalMenu

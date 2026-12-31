@@ -74,7 +74,7 @@ vi.mock("./api/explorer", () => ({
 }));
 
 import { App } from "./App";
-import { resetOperationGates } from "./features/git/operationGate";
+import { taskRegistry } from "./shared/tasks/taskRegistry";
 
 const T = (id: string, name: string) => ({ id, name, cwd: ".", command: "", env: {} });
 const view = (apps = [{ id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api"), T("t2", "web")] }]): ConfigView => ({
@@ -99,7 +99,7 @@ async function expandGit() {
 }
 
 beforeEach(() => {
-  resetOperationGates();
+  taskRegistry.reset();
   Object.values(h.api).forEach((f) => f.mockClear());
   h.api.gitCommit = vi.fn(async () => "abc1234");
   h.view = view();

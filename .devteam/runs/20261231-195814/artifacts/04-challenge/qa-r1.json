@@ -1,0 +1,53 @@
+{
+  "findings": [
+    {
+      "cites": "R12",
+      "severity": "blocking",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 1225,
+      "evidence": "Acceptance 'No batch prompt (including the rule list) exceeds 190,000 characters' and edge case 'Rule list too long for each batch is still applied in every batch' have no test. Stub::asked() holds every request, but no check test measures a prompt or looks for the rules in each one. r12_a_three_batch_check_reports_zero_of_three_through_three_of_three asserts only the steps, request count and files. Dropping `- header.chars().count()` from the budget (src-tauri/src/features/quality/mod.rs:274), or sending `header` with the first batch only (mod.rs:335), would fail no test on the size or rules.",
+      "description": "Nothing proves that each quality-check batch stays under the cap and carries the rule list. Add one R12-named test with a long rule list and files that fill several batches: parse every captured request, assert each prompt is at most 190,000 characters and contains the rules."
+    },
+    {
+      "cites": "R13",
+      "severity": "blocking",
+      "file": "src-tauri/tests/hakiri.rs",
+      "line": 2592,
+      "evidence": "Acceptance 'No batch prompt and no final prompt exceeds the cap' has no test. r13_a_large_change_is_summarised_in_batches_and_reports_zero_of_three_through_three checks the system prompts, 'Part 3 of 3' and 'summaries only', never a length. The only length tests (r5/r7) cover the 200,000 composer cap. From reading the code, not run: summarise.rs:65 packs batch text up to the full MAX_DIFF_CHARS (190,000), then prompt::compose_batch (prompt.rs:37) adds the wrapper around it, so a full batch prompt is over 190,000. The final prompt is likewise summaries up to about 190,000 (summarise.rs:89) plus headings and wrapper.",
+      "description": "The per-batch and final prompt cap of commit messages is unproven and, as read, can be exceeded by the wrapper length. Add an R13-named test with a batch that fills the budget (and long summaries) asserting every captured prompt is at most 190,000 characters, and reserve room for the wrapper in the batch and summary budgets. The single-request prompt must stay unchanged (A5)."
+    },
+    {
+      "cites": "R14",
+      "severity": "blocking",
+      "file": "src/features/git/useGitOperations.test.tsx",
+      "line": 74,
+      "evidence": "Acceptance 'A git operation can run beside a check or commit-message task' has no test. No test starts a quality or commit-message task in the registry and then runs a git action: the git hook tests reset the registry and only create git: tasks. Removing `t.key.startsWith(\"git:\") &&` in blockingGitTask (src/features/git/gitTask.ts:24) would block every git action while a check or message runs, and no test would fail.",
+      "description": "Nothing proves git stays usable while a check or commit message runs. Add an R14-named test: with running tasks keyed 'quality:a' and 'commit-message:C:\\\\alpha', a git action still reaches the controller and busy is false."
+    },
+    {
+      "cites": "R11",
+      "severity": "advisory",
+      "file": "src/features/quality/QualityTab.test.tsx",
+      "line": 203,
+      "evidence": "Edge 'Results are not mixed with an earlier changed-code result in the same view': no test runs a changed-code check and then a baseline in the same view. checkRuns.ts:119 clears `result` at start, unproven for a change of mode. Edge 'Line numbers refer to the file as it is now': r11_baseline_judges_whole_tracked_files_and_skips_generated_ones judges only files identical to HEAD, so reading the committed copy would still pass.",
+      "description": "Two R11 edge cases are not pinned. Run uncommitted then baseline and assert the earlier findings are gone; edit a tracked file after the commit and assert the edited line and number are sent."
+    },
+    {
+      "cites": "R14",
+      "severity": "advisory",
+      "file": "src/features/tasks/TaskStrip.test.tsx",
+      "line": 17,
+      "evidence": "The 'no animation under reduced motion' half of the strip acceptance line has no test, although TaskStrip.module.css:67 has the block and the project already tests such CSS blocks (e.g. ResourceReadout.test.tsx:103). Edge 'App closed mid-task: nothing keeps running, and nothing is restored on restart' has no test. The same applies to A4's 'quitting the app ends the Hakiri process', which rests on the existing kill-on-close job.",
+      "description": "Reduced motion and quit-mid-task behaviour are unproven by tests."
+    },
+    {
+      "cites": "R12",
+      "severity": "advisory",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 1238,
+      "evidence": "Several edge cases are proven only by tests named a2_/a3_/r8_ that name no requirement of this step: all batches failing (quality.rs:1257), stop or failed batch is partly checked (1238, 1268), two rules on one line (1076), one summary fails (hakiri.rs:2614), all summaries fail (2631), single file over the cap (2679).",
+      "description": "Rename these tests to carry R11, R12 or R13 so the edge cases trace to their requirement."
+    }
+  ],
+  "verifications": []
+}

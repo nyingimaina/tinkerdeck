@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckResult, RulesView } from "../../api/quality";
 
-const { quality, tauri } = vi.hoisted(() => ({
+const { quality, tauri, progress } = vi.hoisted(() => ({
+  progress: { say: (_done: number, _total: number) => {} },
   quality: {
     availability: vi.fn(),
     rules: vi.fn(),
@@ -17,7 +18,15 @@ const { quality, tauri } = vi.hoisted(() => ({
 }));
 vi.mock("../../api/quality", () => ({ qualityApi: quality }));
 vi.mock("../../api/tauri", () => ({ api: tauri, errorText: (e: unknown) => String(e) }));
+vi.mock("../../api/tasks", () => ({
+  withTaskProgress: (_id: string, onProgress: (done: number, total: number) => void, run: () => unknown) => {
+    progress.say = onProgress;
+    return run();
+  },
+}));
 
+import { taskRegistry } from "../../shared/tasks/taskRegistry";
+import { resetCheckRuns } from "./checkRuns";
 import { QualityTab } from "./QualityTab.tsx";
 // The report is lazy and brings recharts; load it up front so no test's time limit pays for that.
 import "./QualityReport";
@@ -43,11 +52,16 @@ const result = (over: Partial<CheckResult>): CheckResult => ({
   skippedBinary: [],
   secretFiles: [],
   truncated: false,
+  baseline: false,
+  notes: [],
+  partlyChecked: [],
   included: "",
   ...over,
 });
 
 beforeEach(() => {
+  resetCheckRuns();
+  taskRegistry.reset();
   Object.values(quality).forEach((f) => f.mockReset());
   Object.values(tauri).forEach((f) => f.mockReset());
   quality.availability.mockResolvedValue({ reason: null, included: "Untracked files are included." });
@@ -144,17 +158,98 @@ describe("quality tab: running a check", () => {
     expect(quality.runCheck).toHaveBeenLastCalledWith("w", "uncommitted", null, expect.any(String), true);
   });
 
-  it("R1: a running check can be cancelled and is cancelled when the tab closes", async () => {
+  it("R12: Stop cancels the running check's request", async () => {
     quality.runCheck.mockReturnValue(new Promise(() => {}));
+    await open();
+    fireEvent.click(button("Run check"));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+    expect(tauri.hakiriCancelGenerate).toHaveBeenCalledWith(quality.runCheck.mock.calls[0][3]);
+  });
+
+  it("A4: closing the tab stops nothing; opened again it shows the run, its batch and then its result", async () => {
+    let finish: (value: CheckResult) => void = () => {};
+    quality.runCheck.mockReturnValue(new Promise<CheckResult>((resolve) => (finish = resolve)));
+    const view = render(<QualityTab workspaceId="w" workspaceName="Shop" />);
+    await waitFor(() => expect(button("Run check")).toBeEnabled());
+    fireEvent.click(screen.getByRole("radio", { name: "Whole project (baseline)" }));
+    fireEvent.click(button("Run check"));
+    view.unmount();
+    expect(tauri.hakiriCancelGenerate).not.toHaveBeenCalled();
+    act(() => progress.say(1, 3));
+
+    render(<QualityTab workspaceId="w" workspaceName="Shop" />);
+    expect(await screen.findByText("Checking the project… batch 2 of 3")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Whole project (baseline)" })).toBeChecked();
+    expect(taskRegistry.getSnapshot()).toMatchObject([
+      { key: "quality:w", workspaceId: "w", state: "running", step: { done: 1, total: 3 } },
+    ]);
+    await act(async () => finish(result({ baseline: true })));
+    expect(await screen.findByText("baseline: whole files")).toBeInTheDocument();
+    expect(tauri.hakiriCancelGenerate).not.toHaveBeenCalled();
+  });
+
+  it("A4: a result that arrives while the tab is closed is dropped", async () => {
+    let finish: (value: CheckResult) => void = () => {};
+    quality.runCheck.mockReturnValue(new Promise<CheckResult>((resolve) => (finish = resolve)));
     const view = render(<QualityTab workspaceId="w" workspaceName="Shop" />);
     await waitFor(() => expect(button("Run check")).toBeEnabled());
     fireEvent.click(button("Run check"));
-    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
-    const id = quality.runCheck.mock.calls[0][3];
-    expect(tauri.hakiriCancelGenerate).toHaveBeenCalledWith(id);
-    tauri.hakiriCancelGenerate.mockClear();
     view.unmount();
-    expect(tauri.hakiriCancelGenerate).toHaveBeenCalledWith(id);
+    await act(async () => finish(result({ status: "nothing", message: "Old answer." })));
+    await open();
+    expect(screen.queryByText("Old answer.")).not.toBeInTheDocument();
+  });
+
+  it("R11: the baseline is a third mode that only Run check starts", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("radio", { name: "Whole project (baseline)" }));
+    expect(screen.getByText(/Tracked files are sent whole/)).toBeInTheDocument();
+    expect(quality.runCheck).not.toHaveBeenCalled();
+    fireEvent.click(button("Run check"));
+    await waitFor(() =>
+      expect(quality.runCheck).toHaveBeenCalledWith("w", "baseline", null, expect.any(String), false),
+    );
+  });
+
+  it("R12: one batch shows no batch line", async () => {
+    quality.runCheck.mockReturnValue(new Promise(() => {}));
+    await open();
+    fireEvent.click(button("Run check"));
+    act(() => progress.say(0, 1));
+    expect(screen.getByText("Checking the changes…")).toBeInTheDocument();
+    expect(screen.queryByText(/batch \d of/)).not.toBeInTheDocument();
+  });
+
+  it("R12: when every batch fails each is named and there is no verdict", async () => {
+    quality.runCheck.mockResolvedValue(
+      result({
+        status: "failed",
+        message: "All 2 batches failed.",
+        verdict: null,
+        notes: ["Batch 1 of 2 failed: x.", "Batch 2 of 2 failed: y."],
+      }),
+    );
+    await open();
+    fireEvent.click(button("Run check"));
+    const notes = await screen.findByRole("list", { name: "Not checked" });
+    expect(within(notes).getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByRole("region", { name: "Report" })).not.toBeInTheDocument();
+  });
+
+  it("A6: one warning lists every suspicious file, and Do not send makes no further request", async () => {
+    quality.runCheck.mockResolvedValue(
+      result({ status: "needsConfirmation", message: "Send them?", secretFiles: ["first.env", "last.env"] }),
+    );
+    await open();
+    fireEvent.click(button("Run check"));
+    const files = await screen.findByRole("list", { name: "Files that may hold secrets" });
+    expect(within(files).getAllByRole("listitem")).toHaveLength(2);
+    // A question on the tab is not a task to announce.
+    expect(taskRegistry.getSnapshot()).toEqual([]);
+    fireEvent.click(button("Do not send"));
+    expect(screen.queryByRole("list", { name: "Files that may hold secrets" })).not.toBeInTheDocument();
+    expect(quality.runCheck).toHaveBeenCalledTimes(1);
+    expect(quality.runCheck.mock.calls[0][4]).toBe(false);
   });
 });
 

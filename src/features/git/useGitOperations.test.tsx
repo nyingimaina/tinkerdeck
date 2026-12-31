@@ -2,7 +2,9 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GitProposal, MergeOutcome, RepoInfo } from "../../state/git";
 import type { GitController } from "../../state/useGit";
-import { resetOperationGates } from "./operationGate";
+import { AUTO_DISMISS_MS } from "../../shared/useAutoDismiss";
+import { TASK_SHOW_DELAY_MS, taskRegistry } from "../../shared/tasks/taskRegistry";
+import { offerProposalStop, reportGitFailure } from "./gitTask";
 import { useGitOperations } from "./useGitOperations";
 
 const info = (o: Partial<RepoInfo> = {}): RepoInfo => ({
@@ -59,7 +61,138 @@ const controller = (o: Partial<GitController> = {}): GitController => ({
 });
 
 describe("useGitOperations (R15, R16)", () => {
-  beforeEach(() => resetOperationGates());
+  beforeEach(() => taskRegistry.reset());
+
+  const pendingMerge = () => {
+    let finish!: (value: MergeOutcome | null) => void;
+    const merge = vi.fn(() => new Promise<MergeOutcome | null>((resolve) => (finish = resolve)));
+    return { merge, finish: (v: MergeOutcome | null = null) => finish(v) };
+  };
+  const inWorkspace = (workspaceId: string, toplevel: string, o: Partial<GitController> = {}) =>
+    controller({ workspaceId, info: info({ toplevel }), ...o });
+
+  it("A5/R14 an operation blocks actions in every workspace, also after switching, and names where it runs", async () => {
+    const { merge, finish } = pendingMerge();
+    const first = inWorkspace("a", "C:\\work\\alpha", { merge });
+    const second = inWorkspace("b", "C:\\work\\beta");
+    const { result, rerender } = renderHook(({ git }) => useGitOperations(git), {
+      initialProps: { git: first },
+    });
+
+    let pending!: Promise<MergeOutcome | null>;
+    await act(async () => {
+      pending = result.current.git.merge("feature");
+    });
+    rerender({ git: second });
+    await act(async () => {
+      await result.current.git.commit(["a.txt"], "x");
+      await result.current.git.fetch();
+      await result.current.git.askProposal("a.txt");
+    });
+
+    expect(second.commit).not.toHaveBeenCalled();
+    expect(second.fetch).not.toHaveBeenCalled();
+    expect(second.askProposal).not.toHaveBeenCalled();
+    expect(result.current.busy).toBe(true);
+    expect(result.current.label).toBe("Merge in alpha");
+
+    await act(async () => {
+      finish();
+      await pending;
+    });
+    expect(result.current.busy).toBe(false);
+  });
+
+  it("A5 a Hakiri request blocks its own repository only, as before", async () => {
+    let finish!: (value: GitProposal | null) => void;
+    const askProposal = vi.fn(() => new Promise<GitProposal | null>((resolve) => (finish = resolve)));
+    const first = inWorkspace("a", "C:\\alpha", { askProposal });
+    const second = inWorkspace("b", "C:\\beta");
+    const one = renderHook(() => useGitOperations(first));
+    const two = renderHook(() => useGitOperations(second));
+
+    let pending!: Promise<GitProposal | null>;
+    await act(async () => {
+      pending = one.result.current.git.askProposal("a.txt");
+    });
+    await act(async () => {
+      await two.result.current.git.stage("b.txt");
+    });
+    expect(second.stage).toHaveBeenCalled();
+    expect(one.result.current.busy).toBe(true);
+    expect(two.result.current.busy).toBe(false);
+
+    await act(async () => {
+      finish(null);
+      await pending;
+    });
+  });
+
+  it("R14 a running check or commit message leaves git usable", async () => {
+    const forever = () => new Promise<void>(() => {});
+    taskRegistry.run({ key: "quality:a", label: "Quality check", workspaceId: "a" }, forever);
+    taskRegistry.run({ key: "commit-message:C:\\alpha", label: "Commit message", workspaceId: "a" }, forever);
+    const git = inWorkspace("a", "C:\\alpha");
+    const { result } = renderHook(() => useGitOperations(git));
+
+    expect(taskRegistry.getSnapshot().map((t) => t.state)).toEqual(["running", "running"]);
+    expect(result.current.busy).toBe(false);
+    await act(async () => {
+      await result.current.git.commit(["a.txt"], "x");
+    });
+    expect(git.commit).toHaveBeenCalledWith(["a.txt"], "x");
+  });
+
+  it("R14 a fast operation is busy at once, shows only after a second, and a failure stays briefly", async () => {
+    vi.useFakeTimers();
+    try {
+      let finish!: () => void;
+      const push = vi.fn(async () => {
+        await new Promise<void>((resolve) => (finish = resolve));
+        reportGitFailure("rejected by the remote");
+      });
+      const { result } = renderHook(() => useGitOperations(inWorkspace("a", "C:\\alpha", { push })));
+      let pending!: Promise<void>;
+      act(() => {
+        pending = result.current.git.push();
+      });
+      expect(result.current.busy).toBe(true);
+      expect(taskRegistry.getSnapshot()[0]).toMatchObject({ visible: false, cancel: null, workspaceId: "a" });
+
+      act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+      await act(async () => {
+        finish();
+        await pending;
+      });
+      expect(taskRegistry.getSnapshot()[0]).toMatchObject({ state: "failed", text: "rejected by the remote" });
+      expect(result.current.busy).toBe(false);
+      act(() => void vi.advanceTimersByTime(AUTO_DISMISS_MS));
+      expect(taskRegistry.getSnapshot()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("R14 only Ask Hakiri can be stopped, and Stop reaches the request", async () => {
+    let finish!: (value: GitProposal | null) => void;
+    const askProposal = vi.fn(() => new Promise<GitProposal | null>((resolve) => (finish = resolve)));
+    const { result } = renderHook(() => useGitOperations(controller({ askProposal })));
+    const stop = vi.fn();
+    offerProposalStop("C:\\repo", stop);
+
+    let pending!: Promise<GitProposal | null>;
+    await act(async () => {
+      pending = result.current.git.askProposal("a.txt");
+    });
+    act(() => taskRegistry.getSnapshot()[0].cancel?.());
+    expect(stop).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finish(null);
+      await pending;
+    });
+    expect(result.current.busy).toBe(false);
+  });
 
   it("R15 a second trigger for the same repository is ignored while the first runs", async () => {
     let finish!: (value: MergeOutcome | null) => void;

@@ -27,7 +27,7 @@ export function useQualityTabs() {
       open: (workspaceId: string) => set(workspaceId, "selected"),
       /** Another tab became selected. */
       clear: (workspaceId: string) => set(workspaceId, "open", true),
-      /** Close the tab; its body unmounts, which cancels anything it still has running. */
+      /** Close the tab; a check still running carries on, and its result is dropped (A4). */
       close: (workspaceId: string) => set(workspaceId, null),
     }),
     [states, set],

@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src-tauri/src/features/hakiri/summarise.rs now takes the prompt wrapper (with the repository name) out of both budgets: room() is MAX_DIFF_CHARS less the empty composed prompt, used for the batch budget and for the summaries of the final call. r13_no_batch_prompt_and_no_final_prompt_exceeds_the_cap (src-tauri/tests/hakiri.rs:2614) fills three batches and the summaries and asserts all 4 captured prompts are at most MAX_DIFF_CHARS and more than MAX_DIFF_CHARS - 1,000. Ran it with the other r13_, a2_ and a5_the_single tests: 15 passed, including a5_the_single_request_prompt_is_unchanged."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "Still no test. src/features/git/useGitOperations.test.tsx (11 tests, all pass) creates only git: tasks and has no 'quality:' or 'commit-message:' key. No other test found that runs a git action through useGitOperations while such a task is running: ChangesView.generate.test.tsx passes busy={false} and a plain onCommit, so 'R13 a commit drops a suggestion still on its way' never reaches blockingGitTask. By reading the code (mutation not run): removing `t.key.startsWith(\"git:\") &&` at src/features/git/gitTask.ts:24 would block git while a check or message runs and no test would fail. R14 acceptance 'A git operation can run beside a check or commit-message task' stays unproven. The developer's r3 report covers only QA-2."
+    }
+  ]
+}

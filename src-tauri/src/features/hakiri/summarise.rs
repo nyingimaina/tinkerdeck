@@ -19,6 +19,11 @@ pub(crate) struct Writer<'a> {
 }
 
 impl Writer<'_> {
+    /// The characters left for the body of a prompt once `compose` has wrapped it.
+    fn room(&self, compose: fn(&str, &str) -> String) -> usize {
+        diff::MAX_DIFF_CHARS.saturating_sub(compose("", self.repo_name).chars().count())
+    }
+
     fn ask(&self, composed: &str, system: &str) -> Result<Dialogue, String> {
         request(
             self.request_id,
@@ -62,7 +67,11 @@ impl Writer<'_> {
                 sink,
             )
         };
-        let mut plan = match parts::plan(&walk, files, diff::MAX_DIFF_CHARS, self.request_id) {
+        // The cap is on the whole prompt, so the code gets what the longer wrapper leaves.
+        let budget = self
+            .room(prompt::compose)
+            .min(self.room(prompt::compose_batch));
+        let mut plan = match parts::plan(&walk, files, budget, self.request_id) {
             Ok(Some(plan)) => plan,
             Ok(None) => return Suggestion::cancelled(),
             Err(e) => return Suggestion::failed(e),
@@ -86,7 +95,8 @@ impl Writer<'_> {
             return noted(outcome, false, &plan.cut);
         }
 
-        let share = (diff::MAX_DIFF_CHARS / total).saturating_sub(PART_HEADING_CHARS);
+        let room = self.room(prompt::compose_final);
+        let share = (room / total).saturating_sub(PART_HEADING_CHARS);
         let mut summaries = String::new();
         let mut missed = false;
         let mut failure = String::new();
@@ -127,6 +137,8 @@ impl Writer<'_> {
                 "No part of the change could be summarised. {failure}"
             ));
         }
+        // With thousands of parts the headings alone could pass the cap.
+        take_chars(&mut summaries, room);
         let outcome = self.message(&prompt::compose_final(&summaries, self.repo_name));
         noted(outcome, missed, &plan.cut)
     }

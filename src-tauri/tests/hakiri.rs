@@ -2581,7 +2581,7 @@ fn asks(stub: &Stub) -> Vec<(String, String)> {
 }
 
 #[test]
-fn a2_the_single_request_prompt_is_unchanged() {
+fn a5_the_single_request_prompt_is_unchanged() {
     assert_eq!(
         compose("+a", "demo"),
         "Write a git commit message for the changes below in the repository \"demo\".\nReply with the commit message only.\n\n--- BEGIN DIFF ---\n+a\n--- END DIFF ---\n"
@@ -2589,7 +2589,7 @@ fn a2_the_single_request_prompt_is_unchanged() {
 }
 
 #[test]
-fn a2_a_large_change_is_summarised_in_batches_and_reports_zero_of_three_through_three() {
+fn r13_a_large_change_is_summarised_in_batches_and_reports_zero_of_three_through_three() {
     let (dir, names) = large_change();
     let stub = Stub::new();
     ready_config(&stub, "feat: fill");
@@ -2608,6 +2608,43 @@ fn a2_a_large_change_is_summarised_in_batches_and_reports_zero_of_three_through_
     assert_eq!(system, SYSTEM_PROMPT);
     assert!(prompt.contains("Part 3 of 3:\nfeat: fill"), "{prompt}");
     assert!(!prompt.contains("filler_value"), "summaries only");
+}
+
+#[test]
+fn r13_no_batch_prompt_and_no_final_prompt_exceeds_the_cap() {
+    let dir = repo();
+    let names: Vec<String> = (0..3).map(|n| format!("full{n}.rs")).collect();
+    for name in &names {
+        write(dir.path(), name, "base\n");
+    }
+    git(dir.path(), &["add", "."]);
+    git(dir.path(), &["commit", "-q", "-m", "base"]);
+    // Each file alone is over the cap, so every batch is filled to its budget.
+    for name in &names {
+        let body = "let filler_value = 12345;\n".repeat(8_000);
+        write(dir.path(), name, &body);
+    }
+    let stub = Stub::new();
+    ready_config(&stub, &"long summary ".repeat(8_000));
+
+    let (done, _) = write_large(dir.path(), &names, "r13-cap", &stub, &|_| {});
+
+    assert_eq!(done.status, "ready", "{done:?}");
+    let lengths: Vec<usize> = asks(&stub)
+        .iter()
+        .map(|(_, prompt)| prompt.chars().count())
+        .collect();
+    assert_eq!(lengths.len(), 4);
+    assert!(
+        lengths.iter().all(|length| *length <= MAX_DIFF_CHARS),
+        "{lengths:?}"
+    );
+    assert!(
+        lengths
+            .iter()
+            .all(|length| *length > MAX_DIFF_CHARS - 1_000),
+        "the batches and the summaries were meant to fill the cap: {lengths:?}"
+    );
 }
 
 #[test]

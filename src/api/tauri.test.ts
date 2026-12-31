@@ -88,6 +88,22 @@ describe("Hakiri tool+model and version wrappers (R5, R6, A2)", () => {
   });
 });
 
+describe("Commit message wrapper (R13)", () => {
+  it("R13 asks for a message and hands back the core's note about what it missed", async () => {
+    const answer = { status: "ready", text: "m", message: null, nextSteps: null, files: [], note: "partly seen" };
+    invoke.mockResolvedValue(answer);
+
+    await expect(api.hakiriGenerateCommitMessage("C:\\r", "id", ["a"], false)).resolves.toEqual(answer);
+
+    expect(invoke).toHaveBeenCalledWith("hakiri_generate_commit_message", {
+      repoPath: "C:\\r",
+      requestId: "id",
+      paths: ["a"],
+      acceptSecrets: false,
+    });
+  });
+});
+
 describe("Conflict proposal wrappers (R7)", () => {
   it("R7 asks Hakiri about exactly one conflicted file with the repo path and request id", async () => {
     invoke.mockResolvedValue({

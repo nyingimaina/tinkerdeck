@@ -1,0 +1,20 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "r12_every_batch_stays_under_the_cap_and_carries_the_whole_rule_list (src-tauri/tests/quality.rs:1237-1270) uses 100 long rules, requires at least 3 requests, and asserts every captured prompt is at most 190,000 characters and contains every rule text. Ran it with cargo test (r12_ filter): passed."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "No R13 test measures a prompt. The only r13_ core test (src-tauri/tests/hakiri.rs:2592) checks system prompts, part labels and steps, not length. summarise.rs:65 still packs batches to the full MAX_DIFF_CHARS (190,000) and compose_batch then adds its wrapper, so a full batch prompt can exceed the cap (from reading the code, not run). The final prompt's summaries share (summarise.rs:89) likewise reserves no room for the wrapper. The developer's round 2 report addresses only QA-1 and says no product code changed."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "No test under src/features/git starts a quality or commit-message task and then runs a git action. The tests in useGitOperations.test.tsx:74-199 create only git: tasks, and the only 'commit-message:' key in those tests (useCommitMessageGenerate.test.tsx:177) is an assertion on the task, not a git action. Removing t.key.startsWith(\"git:\") in blockingGitTask (src/features/git/gitTask.ts) would still fail no test."
+    }
+  ]
+}

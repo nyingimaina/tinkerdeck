@@ -27,6 +27,9 @@ const result = (findings: Finding[]): CheckResult => ({
   skippedBinary: [],
   secretFiles: [],
   truncated: false,
+  baseline: false,
+  notes: [],
+  partlyChecked: [],
   included: "",
 });
 

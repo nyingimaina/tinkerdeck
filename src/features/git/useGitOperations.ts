@@ -1,70 +1,71 @@
-// The adapter that puts the Git panel's one-operation rule on the existing controller (R15).
+// The one place git actions are claimed (R14, R15).
 //
-// useGit stays untouched: this hook wraps the controller it exposes, routing every mutating action
-// through the gate shared for the repository. A second trigger is refused synchronously, so the
-// controller is never asked to start a second merge, commit, discard or Hakiri request. Reads
-// (refresh, load*, readConflictFile) and cancel/dismiss stay outside the gate, so the panel can
-// always stop a long proposal request. The gate is keyed by the repository root because useGit
-// rebuilds its controller object on every render.
-import { useSyncExternalStore } from "react";
+// It wraps the controller useGit exposes, routing every mutating action through the task registry. A
+// second trigger is refused synchronously, so the controller is never asked to start a second merge,
+// commit, discard or Hakiri request. Reads (refresh, load*, readConflictFile) and cancel/dismiss stay
+// outside, so the panel can always stop a long proposal request. busy and label come from the task.
 import type { GitController } from "../../state/useGit";
-import { operationGateFor, type OperationGate } from "./operationGate";
+import { useTasks } from "../../shared/tasks/taskRegistry";
+import { ASK_HAKIRI, blockingGitTask, runGitTask } from "./gitTask";
 
 export interface GitOperations {
-  /** The controller with every Git action routed through the shared gate. */
+  /** The controller with every Git action routed through the registry. */
   git: GitController;
-  /** True while this repository has a Git operation or conflict-proposal request running. */
+  /** True while a Git operation or conflict-proposal request blocks this repository. */
   busy: boolean;
   /** What is running, for the live status line; null when nothing is. */
   label: string | null;
 }
 
-function gated<T>(gate: OperationGate, label: string, work: () => Promise<T>, refused: T): Promise<T> {
-  const release = gate.begin(label);
-  if (!release) return Promise.resolve(refused);
-  return work().finally(release);
-}
+/** The folder a `git:` key names, for saying where another workspace's operation runs. */
+const folderOf = (key: string) => key.slice("git:".length).split(/[\\/]/).filter(Boolean).pop();
 
 export function useGitOperations(controller: GitController): GitOperations {
-  const gate = operationGateFor(controller.info?.toplevel ?? null);
-  const running = useSyncExternalStore(gate.subscribe, gate.label, gate.label);
-  const label = running ?? controller.busy;
+  const tasks = useTasks();
+  const repo = controller.info?.toplevel ?? null;
+  const workspaceId = controller.workspaceId ?? null;
+  const key = `git:${repo ?? workspaceId ?? ""}`;
+  const running = blockingGitTask(tasks, key);
+  const elsewhere = running && running.key !== key && !(workspaceId && running.workspaceId === workspaceId);
+  const folder = elsewhere ? folderOf(running.key) : null;
+  const label = running ? (folder ? `${running.label} in ${folder}` : running.label) : controller.busy;
   const busy = label !== null;
+
+  const run = <T>(name: string, work: () => Promise<T>, refused: T) =>
+    runGitTask(key, name, workspaceId, work, refused);
 
   const git: GitController = {
     ...controller,
     busy: label,
-    fetch: () => gated(gate, "Fetch", () => controller.fetch(), undefined),
-    pull: () => gated(gate, "Pull", () => controller.pull(), undefined),
-    push: () => gated(gate, "Push", () => controller.push(), undefined),
-    sync: () => gated(gate, "Sync", () => controller.sync(), undefined),
-    switchBranch: (name) => gated(gate, "Switch", () => controller.switchBranch(name), false),
-    commit: (paths, text) => gated(gate, "Commit", () => controller.commit(paths, text), false),
+    fetch: () => run("Fetch", () => controller.fetch(), undefined),
+    pull: () => run("Pull", () => controller.pull(), undefined),
+    push: () => run("Push", () => controller.push(), undefined),
+    sync: () => run("Sync", () => controller.sync(), undefined),
+    switchBranch: (name) => run("Switch", () => controller.switchBranch(name), false),
+    commit: (paths, text) => run("Commit", () => controller.commit(paths, text), false),
     createBranch: (name, startPoint, switchTo) =>
-      gated(gate, "Create branch", () => controller.createBranch(name, startPoint, switchTo), false),
+      run("Create branch", () => controller.createBranch(name, startPoint, switchTo), false),
     renameBranch: (oldName, newName) =>
-      gated(gate, "Rename branch", () => controller.renameBranch(oldName, newName), false),
+      run("Rename branch", () => controller.renameBranch(oldName, newName), false),
     deleteBranch: (name, force) =>
-      gated(
-        gate,
+      run(
         "Delete branch",
         () => (force === undefined ? controller.deleteBranch(name) : controller.deleteBranch(name, force)),
         null,
       ),
     createTag: (name, commit, message) =>
-      gated(gate, "Create tag", () => controller.createTag(name, commit, message), false),
-    deleteTag: (name) => gated(gate, "Delete tag", () => controller.deleteTag(name), false),
-    pushTag: (name) => gated(gate, "Push tag", () => controller.pushTag(name), false),
-    deleteRemoteTag: (name) => gated(gate, "Delete tag on remote", () => controller.deleteRemoteTag(name), false),
-    merge: (target) => gated(gate, "Merge", () => controller.merge(target), null),
-    checkoutCommit: (commit) => gated(gate, "Check out", () => controller.checkoutCommit(commit), false),
-    stage: (path) => gated(gate, "Stage", () => controller.stage(path), false),
-    unstage: (path) => gated(gate, "Unstage", () => controller.unstage(path), false),
-    discard: (path) => gated(gate, "Discard", () => controller.discard(path), false),
+      run("Create tag", () => controller.createTag(name, commit, message), false),
+    deleteTag: (name) => run("Delete tag", () => controller.deleteTag(name), false),
+    pushTag: (name) => run("Push tag", () => controller.pushTag(name), false),
+    deleteRemoteTag: (name) => run("Delete tag on remote", () => controller.deleteRemoteTag(name), false),
+    merge: (target) => run("Merge", () => controller.merge(target), null),
+    checkoutCommit: (commit) => run("Check out", () => controller.checkoutCommit(commit), false),
+    stage: (path) => run("Stage", () => controller.stage(path), false),
+    unstage: (path) => run("Unstage", () => controller.unstage(path), false),
+    discard: (path) => run("Discard", () => controller.discard(path), false),
     askProposal: (path, acceptSecrets) =>
-      gated(
-        gate,
-        "Ask Hakiri",
+      run(
+        ASK_HAKIRI,
         () =>
           acceptSecrets === undefined
             ? controller.askProposal(path)
@@ -72,7 +73,7 @@ export function useGitOperations(controller: GitController): GitOperations {
         null,
       ),
     acceptProposal: (text, force) =>
-      gated(gate, "Accept resolution", () => controller.acceptProposal(text, force), null),
+      run("Accept resolution", () => controller.acceptProposal(text, force), null),
   };
 
   return { git, busy, label };

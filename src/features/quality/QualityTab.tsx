@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import ZestTabs from "jattac.libs.web.zest-tabs";
 import { qualityApi, type Availability } from "../../api/quality";
 import { api, errorText } from "../../api/tauri";
+import { holdCheckRun } from "./checkRuns";
 import { QualityControls } from "./QualityControls";
 import { RulesEditor } from "./RulesEditor";
 import { newRequestId } from "./requestId";
@@ -50,6 +51,9 @@ function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
       if (id) void api.hakiriCancelGenerate(id).catch(() => {});
     };
   }, []);
+
+  // A check outlives this screen; its result is kept only while the tab is open (A4).
+  useEffect(() => holdCheckRun(workspaceId), [workspaceId]);
 
   // Once per open: can a check run here, and if so does the workspace still need starting rules?
   useEffect(() => {

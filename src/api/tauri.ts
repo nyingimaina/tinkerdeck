@@ -27,6 +27,8 @@ export interface CommitMessageSuggestion {
   message: string | null;
   nextSteps: string | null;
   files: string[];
+  /** What a message written in batches may have missed; null when it saw everything (R13). */
+  note: string | null;
 }
 
 /** Whether the commit screen may show Generate, plus the saved choice and resolved Hakiri (R5, R6, R9, R10). */

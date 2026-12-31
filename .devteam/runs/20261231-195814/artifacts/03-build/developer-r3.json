@@ -1,0 +1,33 @@
+{
+  "summary": "Fixed QA-2. The new test r13_no_batch_prompt_and_no_final_prompt_exceeds_the_cap first failed with prompts of 190,120 to 190,136 characters. In summarise.rs the batch budget and the summary budget now leave room for the prompt wrapper (including the repository name), so every batch prompt and the final prompt stay within 190,000 characters. The non-truncated single-request path is unchanged. A change that is truncated but plans as one batch now carries slightly less diff text, the wrapper's length less, and is still reported as partly seen. All 98 tests in tests/hakiri.rs pass, clippy -D warnings passed and cargo fmt --check is clean. Only the hakiri core tests were run; no window file changed.",
+  "tests": [
+    { "name": "r13_no_batch_prompt_and_no_final_prompt_exceeds_the_cap", "file": "src-tauri/tests/hakiri.rs", "requirements": ["R13"] },
+    { "name": "r11_baseline_judges_whole_tracked_files_and_skips_generated_ones", "file": "src-tauri/tests/quality.rs", "requirements": ["R11"] },
+    { "name": "R11: a baseline is labelled as whole files and unchecked files make it partly checked", "file": "src/features/quality/QualityReport.test.tsx", "requirements": ["R11"] },
+    { "name": "R11: the baseline is a third mode that only Run check starts", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R11"] },
+    { "name": "r12_a_three_batch_check_reports_zero_of_three_through_three_of_three", "file": "src-tauri/tests/quality.rs", "requirements": ["R12"] },
+    { "name": "r12_every_batch_stays_under_the_cap_and_carries_the_whole_rule_list", "file": "src-tauri/tests/quality.rs", "requirements": ["R12"] },
+    { "name": "R12: a failed batch names the part that failed beside the findings of the others", "file": "src/features/quality/QualityReport.test.tsx", "requirements": ["R12"] },
+    { "name": "R12: when every batch fails each is named and there is no verdict", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R12"] },
+    { "name": "R12: one batch shows no batch line", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R12"] },
+    { "name": "a6_a_secret_in_a_later_batch_is_asked_about_before_anything_is_sent", "file": "src-tauri/tests/quality.rs", "requirements": ["A6"] },
+    { "name": "r13_a_large_change_is_summarised_in_batches_and_reports_zero_of_three_through_three", "file": "src-tauri/tests/hakiri.rs", "requirements": ["R13"] },
+    { "name": "R13/R14 a second press starts one run, on the task strip with its batch step", "file": "src/features/git/useCommitMessageGenerate.test.tsx", "requirements": ["R13", "R14"] },
+    { "name": "R13 a commit drops a suggestion still on its way", "file": "src/features/git/ChangesView.generate.test.tsx", "requirements": ["R13"] },
+    { "name": "A1/R13 keeps words typed while waiting and offers the suggestion behind a button", "file": "src/features/git/ChangesView.generate.test.tsx", "requirements": ["A1", "R13"] },
+    { "name": "A1 fills a box left as it was when Generate was pressed, as before", "file": "src/features/git/ChangesView.generate.test.tsx", "requirements": ["A1"] },
+    { "name": "A4 leaving the screen stops nothing, and each repository sees only its own run", "file": "src/features/git/useCommitMessageGenerate.test.tsx", "requirements": ["A4"] },
+    { "name": "A4 a message finished while the view was away fills the box on return", "file": "src/features/git/ChangesView.generate.test.tsx", "requirements": ["A4"] },
+    { "name": "A4: closing the tab stops nothing; opened again it shows the run, its batch and then its result", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["A4"] },
+    { "name": "R14 Stop cancels the request and leaves no message, even if the answer still arrives", "file": "src/features/git/useCommitMessageGenerate.test.tsx", "requirements": ["R14"] },
+    { "name": "R14 a fast operation is busy at once, shows only after a second, and a failure stays briefly", "file": "src/features/git/useGitOperations.test.tsx", "requirements": ["R14"] },
+    { "name": "R14 only Ask Hakiri can be stopped, and Stop reaches the request", "file": "src/features/git/useGitOperations.test.tsx", "requirements": ["R14"] },
+    { "name": "R14/A4: Stop on the strip still reaches a Hakiri request after a workspace switch", "file": "src/state/useGit.test.tsx", "requirements": ["R14", "A4"] },
+    { "name": "R14/R12: shows each task with its workspace, batch, progress and Stop, and counts them", "file": "src/features/tasks/TaskStrip.test.tsx", "requirements": ["R14", "R12"] },
+    { "name": "R14: work that ends without a final state, or throws, has failed", "file": "src/shared/tasks/taskRegistry.test.ts", "requirements": ["R14"] },
+    { "name": "A5/R14 an operation blocks actions in every workspace, also after switching, and names where it runs", "file": "src/features/git/useGitOperations.test.tsx", "requirements": ["A5", "R14"] },
+    { "name": "A5 a Hakiri request blocks its own repository only, as before", "file": "src/features/git/useGitOperations.test.tsx", "requirements": ["A5"] },
+    { "name": "a5_the_single_request_prompt_is_unchanged", "file": "src-tauri/tests/hakiri.rs", "requirements": ["A5"] }
+  ],
+  "kickbacks": []
+}

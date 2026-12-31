@@ -24,7 +24,7 @@ export function QualityReport({ result, workspaceName, onSelect }: Props) {
   const bySeverity = useCallback((severity: Severity) => select.current({ severity }), []);
   const byFile = useCallback((file: string) => select.current({ file }), []);
 
-  const { status, verdict, counts, findings, fileCounts, files, truncated } = result;
+  const { status, verdict, counts, findings, fileCounts, files, truncated, baseline, notes, partlyChecked } = result;
   if (status !== "done" || !verdict) return null;
 
   const total = counts.high + counts.medium + counts.low;
@@ -35,16 +35,30 @@ export function QualityReport({ result, workspaceName, onSelect }: Props) {
     <section className={styles.stack} aria-label="Report">
       <div className={`${styles.verdict} ${styles[verdict]}`} role="status">
         <p className={styles.verdictWord}>{verdictWord(verdict, truncated)}</p>
+        {baseline && <p>baseline: whole files</p>}
         {verdict === "clean" && <p>Hakiri found no broken rule{truncated ? " in the part checked" : ""}.</p>}
-        {truncated && <p>Only part of the change was checked.</p>}
+        {truncated && (
+          <p>{baseline ? "Partly checked: only part of the project was checked." : "Only part of the change was checked."}</p>
+        )}
         <p>
           {workspaceName} · {SEVERITIES.map((s) => `${s.label} ${counts[s.value]}`).join(" · ")} · {files.length}{" "}
           {files.length === 1 ? "file" : "files"} checked
         </p>
       </div>
 
+      {(notes.length > 0 || partlyChecked.length > 0) && (
+        <ul className={styles.notes} aria-label="Not checked">
+          {notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+          {partlyChecked.map((file) => (
+            <li key={`cut ${file}`}>Partly checked (too big to send whole): {file}</li>
+          ))}
+        </ul>
+      )}
+
       {total === 0 ? (
-        <p>No broken rules found in the changed lines.</p>
+        <p>No broken rules found in the {baseline ? "files checked" : "changed lines"}.</p>
       ) : (
         <>
           <SeverityBar counts={counts} onSelect={bySeverity} />

@@ -1,0 +1,37 @@
+{
+  "findings": [
+    {
+      "cites": "A1",
+      "severity": "blocking",
+      "file": "src/features/git/ChangesView.tsx",
+      "line": 223,
+      "evidence": "The button renders only when `offer !== null && message !== \"\" && message !== boxAtStart` (line 223). The effect that fills the box (lines 63-68) depends on [offer] only. Type while a message is being written, let the suggestion arrive (the button shows), then clear the box, or restore the text it held when Generate was pressed: the button disappears, the effect does not run again, and `offer` stays in commitRuns with no way to reach it. The A1 tests in ChangesView.generate.test.tsx never edit the box after the offer is held.",
+      "description": "A held-back suggestion is lost from the screen as soon as the user empties the box to make room for it. It must stay reachable until it is taken or a commit drops it: either keep the button while an offer is held, or fill the emptied box."
+    },
+    {
+      "cites": "A1",
+      "severity": "blocking",
+      "file": "src/features/git/ChangesView.tsx",
+      "line": 51,
+      "evidence": "The typed text is local state (`useState(\"\")`, line 51). ChangesView is unmounted when the History tab is picked (GitTab.tsx:242, `tab === \"changes\" ? <ChangesView/>`), and GitTab is keyed by workspace (App.tsx:2018). The run now outlives both (commitRuns.ts). So: press Generate, type words, switch to History or to another workspace, come back. `message` is \"\" again, so the effect at lines 63-68 fills the box with the suggestion and takes the offer. The typed words are gone and no 'Use suggested message' button appears.",
+      "description": "Words typed while waiting are replaced by the suggestion after a view or workspace switch, which now matters because the run carries on (A4). Keep the typed draft per repository alongside the run (as boxAtStart already is), so the returning view restores it and holds the suggestion behind the button."
+    },
+    {
+      "cites": "A4",
+      "severity": "blocking",
+      "file": "src/state/useGit.ts",
+      "line": 394,
+      "evidence": "A workspace change sets `proposalRequest.current = null` and clears the proposal (useGit.ts:115-116). When Hakiri then answers, line 394 (and 407 on error) returns null and the answer is discarded. gitTask.settleProposal receives null and calls `task.quiet()`, so the 'Ask Hakiri' task just vanishes from the strip. Coming back before the answer shows no running panel, yet the repository's git actions are still blocked and pressing Ask Hakiri again is silently refused by runGitTask. The new test in useGit.test.tsx only checks that Stop still reaches the request.",
+      "description": "Ask Hakiri is now a task on the strip with its own Stop, but switching workspace still throws its work away without a word. A4 requires running work to survive leaving the screen, and the returning workspace to show the running state or the result. Hold the proposal run per repository outside the hook, as checkRuns and commitRuns do."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src/features/git/commitRuns.ts",
+      "line": 69,
+      "evidence": "newRequestId() repeats src/features/quality/requestId.ts:2-6 apart from the fallback prefix. The design lists newRequestId as something to reuse. The copy was moved here from useCommitMessageGenerate.ts, so it is not newly written.",
+      "description": "Move one newRequestId to shared code and use it from both features."
+    }
+  ],
+  "verifications": []
+}

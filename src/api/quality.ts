@@ -66,7 +66,14 @@ export interface CheckResult {
   files: string[];
   skippedBinary: string[];
   secretFiles: string[];
+  /** True whenever anything in the range was not checked. */
   truncated: boolean;
+  /** Whether whole files were judged, not changed lines. */
+  baseline: boolean;
+  /** What was not checked and why. */
+  notes: string[];
+  /** Files too big to send whole. */
+  partlyChecked: string[];
   included: string;
 }
 
@@ -76,7 +83,7 @@ export interface StarterResult {
   rules: Rule[];
 }
 
-export type CheckMode = "uncommitted" | "since";
+export type CheckMode = "uncommitted" | "since" | "baseline";
 
 export const qualityApi = {
   availability: (workspaceId: string) => invoke<Availability>("quality_availability", { workspaceId }),

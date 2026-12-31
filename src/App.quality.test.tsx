@@ -18,6 +18,9 @@ const nothing = {
   skippedBinary: [],
   secretFiles: [],
   truncated: false,
+  baseline: false,
+  notes: [],
+  partlyChecked: [],
   included: "",
 };
 
@@ -43,6 +46,7 @@ vi.mock("./api/tauri", () => {
   };
 });
 vi.mock("./api/quality", () => ({ qualityApi: h.quality }));
+vi.mock("./api/tasks", () => ({ withTaskProgress: (_id: string, _on: unknown, run: () => unknown) => run() }));
 vi.mock("./features/terminals/TerminalHost", () => ({ TerminalHost: () => <div /> }));
 vi.mock("./api/editor", () => ({
   editorApi: {
@@ -200,6 +204,22 @@ describe("Quality workspace tab (R1, R3, R5)", () => {
     expect(screen.queryByText("First run.")).not.toBeInTheDocument();
     expect(workspaceTabs().filter((id) => id === "quality:a1")).toHaveLength(1);
     expect(h.quality.runCheck.mock.calls.map((c) => c[0])).toEqual(["a1", "a1"]);
+  });
+
+  it("R14: a long check shows in the app's task strip with its workspace and a Stop", async () => {
+    h.quality.availability.mockResolvedValue({ reason: null, included: "" });
+    h.quality.starterRules.mockResolvedValue({ status: "notNeeded", message: null, rules: [] });
+    h.quality.runCheck.mockReset().mockReturnValue(new Promise(() => {}));
+    render(<App />);
+    await openWorkspace();
+    await chooseQuality();
+    const run = await screen.findByRole("button", { name: "Run check" });
+    await waitFor(() => expect(run).toBeEnabled());
+    expect(screen.queryByRole("status", { name: "Background tasks" })).toBeNull();
+    await userEvent.click(run);
+    const strip = await screen.findByRole("status", { name: "Background tasks" }, { timeout: 3000 });
+    expect(strip).toHaveTextContent("Qonsol");
+    expect(within(strip).getByRole("button", { name: "Stop Quality check, Qonsol" })).toBeInTheDocument();
   });
 
   it("R10: a workspace that is not a git repository says why nothing ran", async () => {

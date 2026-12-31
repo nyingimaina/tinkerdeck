@@ -46,6 +46,9 @@ const result = (over: Partial<CheckResult> = {}): CheckResult => ({
   skippedBinary: [],
   secretFiles: [],
   truncated: false,
+  baseline: false,
+  notes: [],
+  partlyChecked: [],
   included: "",
   ...over,
 });
@@ -75,6 +78,25 @@ describe("quality report", () => {
     expect(screen.getByText("Clean in the part checked")).toBeInTheDocument();
     expect(screen.getByText("Only part of the change was checked.")).toBeInTheDocument();
     expect(screen.queryByText("Clean")).not.toBeInTheDocument();
+  });
+
+  it("R11: a baseline is labelled as whole files and unchecked files make it partly checked", () => {
+    show({ ...clean, baseline: true, truncated: true, partlyChecked: ["big.rs"] });
+    expect(screen.getByText("baseline: whole files")).toBeInTheDocument();
+    expect(screen.getByText("Partly checked: only part of the project was checked.")).toBeInTheDocument();
+    expect(screen.queryByText("Clean")).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Not checked" })).toHaveTextContent(
+      "Partly checked (too big to send whole): big.rs",
+    );
+    expect(screen.getByText("No broken rules found in the files checked.")).toBeInTheDocument();
+  });
+
+  it("R12: a failed batch names the part that failed beside the findings of the others", () => {
+    const note = "Batch 2 of 3 failed: bad answer. Not checked: b.rs.";
+    show({ truncated: true, notes: [note] });
+    expect(screen.getByRole("list", { name: "Not checked" })).toHaveTextContent(note);
+    expect(screen.getByRole("list", { name: "Findings" })).toBeInTheDocument();
+    expect(screen.queryByText("baseline: whole files")).not.toBeInTheDocument();
   });
 
   it("R6/R7: no findings is said in words, worded as no broken rule, with no charts", () => {

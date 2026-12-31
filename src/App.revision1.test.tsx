@@ -107,7 +107,7 @@ vi.mock("./features/terminals/TerminalHost", () => ({
 }));
 
 import { App } from "./App";
-import { resetOperationGates } from "./features/git/operationGate";
+import { taskRegistry } from "./shared/tasks/taskRegistry";
 
 const T = (id: string, name: string) => ({ id, name, cwd: ".", command: "", env: {} });
 const view = (apps = [{ id: "a1", name: "Qonsol", root: "E:\\q", terminals: [T("t1", "api"), T("t2", "web")] }]): ConfigView => ({
@@ -157,7 +157,7 @@ const workspaceTabs = () =>
   [...document.querySelectorAll<HTMLElement>('[role="tab"][data-value]')].map((t) => t.dataset.value ?? "");
 
 beforeEach(() => {
-  resetOperationGates();
+  taskRegistry.reset();
   h.view = view();
   h.states = [];
   h.stateCb = null;

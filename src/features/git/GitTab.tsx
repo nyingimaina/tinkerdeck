@@ -245,7 +245,7 @@ export function GitTab({
           busy={off}
           onCommit={ops.git.commit}
           repoPath={ops.git.info?.toplevel ?? null}
-          active={active}
+          workspaceId={git.workspaceId}
           onStage={(path) => void ops.git.stage(path)}
           onUnstage={(path) => void ops.git.unstage(path)}
           onRequest={onRequest}

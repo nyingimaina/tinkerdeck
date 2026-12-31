@@ -5,7 +5,7 @@ import type { CommitInfo, FileChange, RepoInfo } from "../../state/git";
 import type { GitController } from "../../state/useGit";
 // Explicit .tsx: on a case-insensitive filesystem an extensionless "./GitTab" resolves to gitTab.ts first.
 import { GitTab } from "./GitTab.tsx";
-import { resetOperationGates } from "./operationGate";
+import { taskRegistry } from "../../shared/tasks/taskRegistry";
 
 vi.mock("../../api/tauri", () => ({ api: {}, errorText: (e: unknown) => String(e) }));
 
@@ -84,7 +84,7 @@ const handlers = () => ({
 });
 
 describe("GitTab", () => {
-  beforeEach(() => resetOperationGates());
+  beforeEach(() => taskRegistry.reset());
 
   it("R3: the Git tab body holds the views, branch menu, refresh, sync tools, actions and status", async () => {
     const git = controller({ changes: [] });

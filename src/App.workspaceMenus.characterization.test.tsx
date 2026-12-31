@@ -114,7 +114,7 @@ vi.mock("./features/terminals/TerminalHost", () => ({
 }));
 
 import { App } from "./App";
-import { resetOperationGates } from "./features/git/operationGate";
+import { taskRegistry } from "./shared/tasks/taskRegistry";
 
 const T = (id: string, name: string) => ({ id, name, cwd: ".", command: "", env: {} });
 const view = (
@@ -145,7 +145,7 @@ const openFromHome = async (name: string) => {
 };
 
 beforeEach(() => {
-  resetOperationGates();
+  taskRegistry.reset();
   h.view = view();
   h.states = [];
   h.stateCb = null;

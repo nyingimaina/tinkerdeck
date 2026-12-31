@@ -1222,7 +1222,7 @@ fn run_batched(
 }
 
 #[test]
-fn a2_a_three_batch_check_reports_zero_of_three_through_three_of_three() {
+fn r12_a_three_batch_check_reports_zero_of_three_through_three_of_three() {
     let repo = three_batches();
     let stub = Stub::answering(NO_FINDINGS);
     let (done, steps) = run_batched(repo.path(), &Mode::Uncommitted, "a2-three", &stub, &|_| {});
@@ -1232,6 +1232,41 @@ fn a2_a_three_batch_check_reports_zero_of_three_through_three_of_three() {
     assert_eq!(done.files.len(), 7);
     assert!(!done.truncated, "{:?}", done.notes);
     assert!(!done.baseline);
+}
+
+#[test]
+fn r12_every_batch_stays_under_the_cap_and_carries_the_whole_rule_list() {
+    let repo = three_batches();
+    let rules: Vec<Rule> = (0..100)
+        .map(|n| Rule {
+            id: format!("long-{n}"),
+            text: format!("Long rule {n}. {}", "keep it short ".repeat(35)),
+            ..defaults()[0].clone()
+        })
+        .collect();
+    let stub = Stub::answering(NO_FINDINGS);
+    let done = check(
+        repo.path(),
+        &Mode::Uncommitted,
+        &rules,
+        "r12-long-rules",
+        &stub.spawner(),
+    );
+    assert!(done.starts_with("done|"), "{done}");
+    assert!(stub.requests() >= 3, "{} requests", stub.requests());
+    for (batch, line) in stub.asked().lines().enumerate() {
+        let request: serde_json::Value = serde_json::from_str(line).expect("request");
+        let prompt = request["params"]["prompt"].as_str().expect("prompt");
+        let size = prompt.chars().count();
+        assert!(size <= 190_000, "batch {batch} is {size} characters");
+        for rule in &rules {
+            assert!(
+                prompt.contains(&rule.text),
+                "batch {batch} lacks {}",
+                rule.id
+            );
+        }
+    }
 }
 
 #[test]
@@ -1293,7 +1328,7 @@ fn a2_a_stop_that_arrives_first_sends_nothing() {
 }
 
 #[test]
-fn a2_a_secret_in_a_later_batch_is_asked_about_before_anything_is_sent() {
+fn a6_a_secret_in_a_later_batch_is_asked_about_before_anything_is_sent() {
     let repo = three_batches();
     write(repo.path(), "zzz.rs", "let password=1;\n");
     let stub = Stub::answering(NO_FINDINGS);
@@ -1305,7 +1340,7 @@ fn a2_a_secret_in_a_later_batch_is_asked_about_before_anything_is_sent() {
 }
 
 #[test]
-fn a2_a_secret_that_appears_while_checking_is_not_sent() {
+fn a6_a_secret_that_appears_while_checking_is_not_sent() {
     let repo = three_batches();
     let stub = Stub::answering(NO_FINDINGS);
     let (done, _) = run_batched(repo.path(), &Mode::Uncommitted, "a2-late", &stub, &|n| {
@@ -1322,7 +1357,7 @@ fn a2_a_secret_that_appears_while_checking_is_not_sent() {
 }
 
 #[test]
-fn a2_baseline_judges_whole_tracked_files_and_skips_generated_ones() {
+fn r11_baseline_judges_whole_tracked_files_and_skips_generated_ones() {
     let repo = repo_with("a.rs");
     write(repo.path(), "package-lock.json", "{}\n");
     write(repo.path(), "vendor/lib.rs", "// third party\n");

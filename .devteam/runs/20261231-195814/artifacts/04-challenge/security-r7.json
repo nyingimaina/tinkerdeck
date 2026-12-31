@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "blocking",
+      "file": "src/features/git/ChangesView.tsx",
+      "line": 65,
+      "evidence": "GitTab is keyed by app.id (src/App.tsx:2017-2019), but useGit clears info only in an effect after the switch (src/state/useGit.ts, the useEffect on [appId]). So workspace B's new ChangesView renders once with repository A's toplevel as repoPath. If A has an offer not yet taken, the layout effect at ChangesView.tsx:65-70 runs on that render and calls setMessage(offer) and take(). useCommitDraft (src/features/git/commitRuns.ts, `set` calls setOwn; the return is `draft ?? own`) keeps A's text in the instance's `own`, which B shows once repoPath becomes null and then B, when B has no draft. An offer is left untaken when A's run ends while its Changes view is not mounted (for example on the History tab), or is held and A's box is then emptied. I confirmed it with a probe (scratch/security/probe.test.tsx, passes): offer for C:\\A, render ChangesView with repoPath C:\\A, then null, then C:\\B, and the textbox holds A's message.",
+      "description": "A commit message written from one repository's diff can appear in another workspace's commit box, where it can be committed and pushed. That puts one project's details into another's history, and A's suggestion is used up. Do not let the view see another workspace's git state, for example by having useGit return info and changes only when they belong to the current appId, or by keying ChangesView on repoPath. Do not keep draft text in component state that outlives a repoPath change. Add a test for a direct switch from A to B with an untaken offer."
+    }
+  ],
+  "verifications": []
+}

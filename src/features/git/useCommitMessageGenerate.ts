@@ -5,21 +5,17 @@ import {
   type CommitMessageSuggestion,
   type HakiriToolModels,
 } from "../../api/tauri";
+import { discardCommitRun, startCommitMessage, takeOffer, useCommitRun, type CommitRun } from "./commitRuns";
 
 interface Options {
   /** The repository root the drawer already holds; null while none is known. */
   repoPath: string | null;
-  /** False while the drawer is hidden, so an in-flight request is cancelled. */
-  active: boolean;
+  /** The workspace the repository belongs to, named on the task strip. */
+  workspaceId?: string | null;
 }
 
+/** What the drawer owns: availability and the model choice. The outcome of a run lives in commitRuns. */
 export interface GenerateState {
-  status: CommitMessageSuggestion["status"] | "idle" | "pending";
-  text: string | null;
-  message: string | null;
-  nextSteps: string | null;
-  files: string[];
-  pending: boolean;
   /** Whether a Hakiri executable was found; null until the core has answered (R9). */
   available: boolean | null;
   /** The models Hakiri reported, grouped by AI tool (R10). */
@@ -36,12 +32,14 @@ export interface GenerateState {
   modelError: string | null;
 }
 
-export interface GenerateController extends GenerateState {
-  /** Ask for a message for the current selection; null when the answer was stale. */
-  run: (paths: string[]) => Promise<CommitMessageSuggestion | null>;
+export interface GenerateController extends GenerateState, CommitRun {
+  /** Ask for a message for the current selection; null when refused or no longer wanted. */
+  run: (paths: string[], boxText?: string) => Promise<CommitMessageSuggestion | null>;
   /** Re-send the selection that was screened (not the live one) after the developer accepts the warning. */
-  confirm: () => Promise<CommitMessageSuggestion | null>;
-  /** Clear the last outcome (the secret warning's Cancel). */
+  confirm: (boxText?: string) => Promise<CommitMessageSuggestion | null>;
+  /** The commit box took the suggestion. */
+  take: () => void;
+  /** Clear the last outcome (the secret warning's Cancel, or a commit). */
   dismiss: () => void;
   /**
    * Save the tool and model the developer picked together (R5). A blank model clears both to
@@ -52,12 +50,6 @@ export interface GenerateController extends GenerateState {
 }
 
 const IDLE: GenerateState = {
-  status: "idle",
-  text: null,
-  message: null,
-  nextSteps: null,
-  files: [],
-  pending: false,
   available: null,
   models: [],
   modelsLoaded: false,
@@ -68,67 +60,26 @@ const IDLE: GenerateState = {
   modelError: null,
 };
 
-/** Clear only the generation outcome, keeping the availability and model state the drawer owns. */
-function resetGeneration(prev: GenerateState): GenerateState {
-  return {
-    ...prev,
-    status: "idle",
-    text: null,
-    message: null,
-    nextSteps: null,
-    files: [],
-    pending: false,
-  };
-}
-
-function newRequestId(): string {
-  const c = globalThis.crypto;
-  if (c && typeof c.randomUUID === "function") return c.randomUUID();
-  return `hakiri-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
 /**
- * Own the window side of one Generate request and the Hakiri controls beside it (R1, R4, R6, R9, R10).
+ * Own the Hakiri controls beside the commit box (R9, R10) and read this repository's run (R1, R13).
  *
- * It keeps only the outcome and the in-flight id: a reply whose id is no longer current, or that
- * arrives after unmount, is ignored so it can never overwrite the message box. Hiding the drawer,
- * changing repository or unmounting cancels the in-flight request through the core. Availability
- * and the reported models are loaded once per mount (never a timer, never a sidecar) and are kept
- * while the drawer is hidden, so re-showing it does not repeat the model listing.
+ * The run itself is held in commitRuns, so hiding the drawer, switching workspace or unmounting
+ * stops nothing; only Stop does (A4). Availability and the reported models are loaded once per mount
+ * (never a timer, never a sidecar) and are kept while the drawer is hidden.
  */
-export function useCommitMessageGenerate({ repoPath, active }: Options): GenerateController {
+export function useCommitMessageGenerate({ repoPath, workspaceId = null }: Options): GenerateController {
   const [state, setState] = useState<GenerateState>(IDLE);
-  const requestRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
-  const repoRef = useRef(repoPath);
-  // The exact paths that were screened last, so a later confirmation re-sends them and never
-  // silently sends a selection the secret guard has not seen (REV-2).
-  const screenedRef = useRef<string[]>([]);
+  const run = useCommitRun(repoPath);
   // One shared load per mount, so React StrictMode's double effect cannot run the listing twice.
   const loadRef = useRef<Promise<void> | null>(null);
-
-  const cancelInFlight = useCallback(() => {
-    const id = requestRef.current;
-    if (!id) return;
-    requestRef.current = null;
-    void api.hakiriCancelGenerate(id).catch(() => {});
-  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      cancelInFlight();
     };
-  }, [cancelInFlight]);
-
-  useEffect(() => {
-    if (active && repoRef.current === repoPath) return;
-    cancelInFlight();
-    repoRef.current = repoPath;
-    screenedRef.current = [];
-    setState(resetGeneration);
-  }, [active, repoPath, cancelInFlight]);
+  }, []);
 
   useEffect(() => {
     if (!loadRef.current) {
@@ -164,72 +115,14 @@ export function useCommitMessageGenerate({ repoPath, active }: Options): Generat
   }, []);
 
   const send = useCallback(
-    async (paths: string[], acceptSecrets: boolean): Promise<CommitMessageSuggestion | null> => {
-      if (!repoPath) {
-        const failure: CommitMessageSuggestion = {
-          status: "failed",
-          text: null,
-          message: "This folder is not a git repository.",
-          nextSteps: null,
-          files: [],
-        };
-        setState((prev) => ({
-          ...resetGeneration(prev),
-          status: "failed",
-          message: failure.message,
-        }));
-        return failure;
-      }
-
-      cancelInFlight();
-      const id = newRequestId();
-      requestRef.current = id;
-      setState((prev) => ({ ...resetGeneration(prev), status: "pending", pending: true }));
-
-      try {
-        const suggestion = await api.hakiriGenerateCommitMessage(repoPath, id, paths, acceptSecrets);
-        if (!mountedRef.current || requestRef.current !== id) return null;
-        requestRef.current = null;
-        setState((prev) => ({
-          ...resetGeneration(prev),
-          status: suggestion.status,
-          text: suggestion.text ?? null,
-          message: suggestion.message ?? null,
-          nextSteps: suggestion.nextSteps ?? null,
-          files: suggestion.files ?? [],
-        }));
-        return suggestion;
-      } catch (e) {
-        if (!mountedRef.current || requestRef.current !== id) return null;
-        requestRef.current = null;
-        const message = errorText(e);
-        const failure: CommitMessageSuggestion = {
-          status: "failed",
-          text: null,
-          message,
-          nextSteps: null,
-          files: [],
-        };
-        setState((prev) => ({
-          ...resetGeneration(prev),
-          status: "failed",
-          message,
-        }));
-        return failure;
-      }
-    },
-    [repoPath, cancelInFlight],
+    (paths: string[], acceptSecrets: boolean, boxText: string) =>
+      startCommitMessage({ repoPath, workspaceId, paths, acceptSecrets, boxText }),
+    [repoPath, workspaceId],
   );
-
-  const run = useCallback(
-    (paths: string[]) => {
-      screenedRef.current = paths;
-      return send(paths, false);
-    },
-    [send],
-  );
-  const confirm = useCallback(() => send(screenedRef.current, true), [send]);
-  const dismiss = useCallback(() => setState(resetGeneration), []);
+  const start = useCallback((paths: string[], boxText = "") => send(paths, false, boxText), [send]);
+  const confirm = useCallback((boxText = "") => send(run.paths, true, boxText), [send, run.paths]);
+  const take = useCallback(() => takeOffer(repoPath), [repoPath]);
+  const dismiss = useCallback(() => discardCommitRun(repoPath), [repoPath]);
 
   const chooseSelection = useCallback(async (tool: string | null, model: string | null) => {
     const nextModel = model?.trim() ? model.trim() : null;
@@ -246,5 +139,5 @@ export function useCommitMessageGenerate({ repoPath, active }: Options): Generat
     }
   }, []);
 
-  return { ...state, run, confirm, dismiss, chooseSelection };
+  return { ...state, ...run, run: start, confirm, take, dismiss, chooseSelection };
 }

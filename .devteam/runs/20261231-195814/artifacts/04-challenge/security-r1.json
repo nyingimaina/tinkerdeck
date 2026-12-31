@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/mod.rs",
+      "line": 357,
+      "evidence": "In the batch loop an Err from ask() pushes a note (line 379: up to 20 file names plus the full error text) and moves on to the next batch. Only NotReady, Cancelled or Stop break the loop. A persistent error such as a rate limit, a sidecar that exits or an ask timeout (30 s x 6 = 180 s) is retried for every batch. The batch count is limited only by MAX_RANGE_FILES = 5000. The same applies to src-tauri/src/features/hakiri/summarise.rs:96-131. That loop also keeps running after a commit has discarded the answer (src/features/git/commitRuns.ts discardCommitRun does not stop a pending run).",
+      "description": "When every call is failing, the app keeps starting Hakiri processes and sending code until someone presses Stop, and collects one note per batch. Stop after a few consecutive failures, report the remaining batches as not checked, and cap the number of notes."
+    },
+    {
+      "cites": "A6",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/mod.rs",
+      "line": 340,
+      "evidence": "Confirmation is only accept_secrets = true. The second call runs parts::plan again, and every hit it finds goes into planned.secrets, which text_of (src-tauri/src/features/hakiri/parts.rs:185-188) treats as already asked about. The commit-message path does the same (summarise.rs:80). With A4 the warning now stays on the tab or in commitRuns while the user works elsewhere, so there can be a long gap before 'Send anyway'.",
+      "description": "A file that gains a secret between the warning and the confirmation is sent without ever having been listed. Send the accepted file list back with the confirmation and ask again if the new plan finds a file that is not on it."
+    },
+    {
+      "cites": "R13",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/hakiri/summarise.rs",
+      "line": 72,
+      "evidence": "parts::plan is given the whole diff::MAX_DIFF_CHARS (190,000) as the code budget, and prompt::compose_batch then adds the task line, repository name and BEGIN/END markers. The final prompt's share (line 92) also reserves nothing for that frame. The quality check does subtract its header plus 200 (quality/mod.rs:294).",
+      "description": "A full batch prompt, or a final prompt made of full summaries, can exceed 190,000 characters by a few hundred. The 200,000 hard cap in prompt::frame still holds, so nothing is rejected or exposed. Subtract the frame length from the budget and from the summary share."
+    }
+  ],
+  "verifications": []
+}

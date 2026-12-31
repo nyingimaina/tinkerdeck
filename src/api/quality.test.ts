@@ -21,6 +21,12 @@ describe("R1/R2/R3/R4/R5 quality api", () => {
       "quality_run_check",
       { workspaceId: "w", mode: "since", commit: "abc", requestId: "r1", acceptSecrets: false },
     ],
+    [
+      "R11/R12",
+      () => qualityApi.runCheck("w", "baseline", null, "r3", true),
+      "quality_run_check",
+      { workspaceId: "w", mode: "baseline", commit: null, requestId: "r3", acceptSecrets: true },
+    ],
     ["R3", () => qualityApi.rules("w"), "quality_rules", { workspaceId: "w" }],
     [
       "R3/R4",

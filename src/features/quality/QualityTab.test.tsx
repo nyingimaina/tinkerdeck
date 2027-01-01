@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckResult, RulesView } from "../../api/quality";
 
 const { quality, tauri, progress } = vi.hoisted(() => ({
@@ -25,7 +25,7 @@ vi.mock("../../api/tasks", () => ({
   },
 }));
 
-import { taskRegistry } from "../../shared/tasks/taskRegistry";
+import { TASK_SHOW_DELAY_MS, taskRegistry } from "../../shared/tasks/taskRegistry";
 import { resetCheckRuns } from "./checkRuns";
 import { QualityTab } from "./QualityTab.tsx";
 // The report is lazy and brings recharts; load it up front so no test's time limit pays for that.
@@ -396,6 +396,78 @@ describe("quality tab: starting rules", () => {
     quality.starterRules.mockResolvedValue({ status: "failed", message: "Hakiri was not found.", rules: [] });
     await open();
     expect(screen.getByText("Hakiri was not found. The check still runs on the global rules.")).toBeInTheDocument();
+  });
+});
+
+describe("quality tab: rule writing as a task", () => {
+  const FALLBACK = "The check still runs on the global rules.";
+  let answer: (value: unknown) => void = () => {};
+  let refuse: (reason: unknown) => void = () => {};
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    quality.starterRules.mockReturnValue(
+      new Promise((resolve, reject) => {
+        answer = resolve;
+        refuse = reject;
+      }),
+    );
+  });
+  afterEach(() => {
+    act(() => taskRegistry.reset());
+    vi.useRealTimers();
+  });
+
+  /** The tab with its rule writing shown as a task. */
+  async function writing() {
+    const view = render(<QualityTab workspaceId="w" workspaceName="Shop" />);
+    await waitFor(() => expect(quality.starterRules).toHaveBeenCalled());
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    return view;
+  }
+
+  it("R1: lists the writing for the workspace, with Run check disabled until it finishes", async () => {
+    await writing();
+    expect(taskRegistry.getSnapshot()).toMatchObject([
+      {
+        key: "rules:w",
+        label: "Writing starting rules",
+        workspaceId: "w",
+        state: "running",
+        visible: true,
+        text: "Run check becomes available when this finishes.",
+      },
+    ]);
+    expect(button("Run check")).toBeDisabled();
+    await act(async () => answer({ status: "generated", message: null, rules: [] }));
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "done" }]);
+    expect(button("Run check")).toBeEnabled();
+  });
+
+  it.each([
+    ["failed", { status: "failed", message: "No Hakiri.", rules: [] }, "failed", `No Hakiri. ${FALLBACK}`],
+    ["notReady", { status: "notReady", message: "Not ready.", rules: [] }, "failed", `Not ready. ${FALLBACK}`],
+    ["skipped", { status: "skipped", message: "No code.", rules: [] }, "done", `No code. ${FALLBACK}`],
+    ["cancelled", { status: "cancelled", message: null, rules: [] }, "cancelled", null],
+  ])("R1/R3: a %s answer ends the task and Run check is enabled", async (_name, value, state, text) => {
+    await writing();
+    await act(async () => answer(value));
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ state, text }]);
+    expect(button("Run check")).toBeEnabled();
+  });
+
+  it("R1: a thrown error fails the task with what the tab says", async () => {
+    await writing();
+    await act(async () => refuse("Hakiri stopped."));
+    const said = `Hakiri stopped. ${FALLBACK}`;
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "failed", text: said }]);
+    expect(screen.getByText(said)).toBeInTheDocument();
+  });
+
+  it("R1: closing the tab cancels the writing and leaves no task", async () => {
+    const view = await writing();
+    view.unmount();
+    expect(tauri.hakiriCancelGenerate).toHaveBeenCalledTimes(1);
+    expect(taskRegistry.getSnapshot()).toEqual([]);
   });
 });
 

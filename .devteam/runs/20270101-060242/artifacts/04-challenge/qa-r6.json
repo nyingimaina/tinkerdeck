@@ -1,0 +1,20 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src/features/tasks/TaskDialog.test.tsx now has 'R1: shows what a running task says about itself'. A running task calls say('Run check becomes available when this finishes.') and the dialog entry must contain that text, so showing `said` only for ended tasks would fail it. A targeted vitest run of the file passed (7 of 7)."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "No test in src reads src/features/tasks/TaskDialog.module.css. The only layout-related check of the dialog is the floating/docked class name. The z-index above dialog overlays, the width bound, overflow-wrap: anywhere, max-height and .list overflow-y: auto can each be deleted without failing a test, so the R2 (another dialog open; narrow window and long names) and R3 (scrolls instead of growing) edge cases are still unproven."
+    },
+    {
+      "id": "QA-4",
+      "status": "open",
+      "evidence": "Neither test in src/App.taskDialog.test.tsx asserts that after mounting the app and waiting more than TASK_SHOW_DELAY_MS with no user-started work there is no task and no 'Work in progress' dialog; both start their own task. A search of the other tests found no such assertion."
+    }
+  ]
+}

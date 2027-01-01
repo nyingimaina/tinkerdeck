@@ -19,134 +19,6 @@
       ]
     },
     {
-      "text": "feature events go to the main webview only via emit_to(EventTarget::webview(\u0022main\u0022), name, payload) (browser-state, explorer-fs-changed); Runtime::new is called in 8 places, so add a prompt emitter with a setter rather than changing its signature.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "21a189c871bda44b00ba"
-        }
-      ],
-      "at": "2026-12-21T14:26:56.7294486+00:00",
-      "runs": [
-        "20261221-141852"
-      ]
-    },
-    {
-      "text": "Revision 2 added an optional onPendingInputChange prop plus pendingInputRef effects; App still passes notePendingInput, and the prompt queue can derive pendingInputIds directly instead.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/TerminalHost.tsx",
-          "hash": "0dcf769fb2e3b9fd1de8"
-        }
-      ],
-      "at": "2026-12-21T14:26:56.7535496+00:00",
-      "runs": [
-        "20261221-141852"
-      ]
-    },
-    {
-      "text": "already accepts pendingInputIds and passes it to backgroundStatus(state, pending) for the Requires user input icon in both FAB and footer variants.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/BackgroundTerminalMenu.tsx",
-          "hash": "4a10a6bdd1b16d038cf6"
-        }
-      ],
-      "at": "2026-12-21T14:26:56.772149+00:00",
-      "runs": [
-        "20261221-141852"
-      ]
-    },
-    {
-      "text": "nonBlocking mode keeps the app clickable; passing onClose registers a document-level capture Escape listener, and active gates that registration, so a prompt pane can pass active while focus is inside the form only.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/apps/SidePane.tsx",
-          "hash": "6e68e4975dc50caa55eb"
-        }
-      ],
-      "at": "2026-12-21T14:26:56.7929165+00:00",
-      "runs": [
-        "20261221-141852"
-      ]
-    },
-    {
-      "text": "mocks @xterm/xterm parser.registerOscHandler into h.osc[ident], api.writeInput and attachTerminal; TerminalHost mocks in src/App*.test.tsx never invoke OSC handlers.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/TerminalHost.completion.test.tsx",
-          "hash": "a13f72d15c794a4f5a84"
-        }
-      ],
-      "at": "2026-12-21T14:26:56.8162025+00:00",
-      "runs": [
-        "20261221-141852"
-      ]
-    },
-    {
-      "text": "event wrappers are listen\u003CT\u003E(\u0022name\u0022, e =\u003E cb(e.payload)) returning unlisten; 22 App*.test.tsx files mock ./api/tauri by hand, so a new onStdinPrompt wrapper needs a stub in each.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/api/tauri.ts",
-          "hash": "1b59c1e16ca6a2603fcc"
-        }
-      ],
-      "at": "2026-12-21T14:26:56.8362741+00:00",
-      "runs": [
-        "20261221-141852"
-      ]
-    },
-    {
-      "text": "pure parser pattern beside xterm hook (parse \u002B reduce \u002B tests) and MAX_REPORTS cap; new prompt logic can follow the same pure-module-plus-hook split.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/shellMarks.ts",
-          "hash": "76c375eda58666620cca"
-        }
-      ],
-      "at": "2026-12-21T14:26:56.859981+00:00",
-      "runs": [
-        "20261221-141852"
-      ]
-    },
-    {
-      "text": "write_input writes to the live PTY master writer and returns Ok even when the terminal is stopped; frontend must check stateOf liveness before submitting.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/runtime.rs",
-          "hash": "ffce3f49bbdef5802528"
-        }
-      ],
-      "at": "2026-12-21T14:26:56.8803735+00:00",
-      "runs": [
-        "20261221-141852"
-      ]
-    },
-    {
       "text": "already has the per-terminal Show In Tab / Show in FAB radios and native select/input patterns; new prompt form can use ZestTextbox (supports type text/number/date) \u002B ZestButton like FileExtensionPrompt.",
       "role": "architect",
       "stage": "Design",
@@ -6404,6 +6276,134 @@
         }
       ],
       "at": "2027-01-01T06:09:15.6875278+00:00",
+      "runs": [
+        "20270101-060242"
+      ]
+    },
+    {
+      "text": "a failed, untucked task stays (expired=true) after AUTO_DISMISS_MS until tuck(); strip hides expired, dialog lists visible \u0026\u0026 !tucked",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/shared/tasks/taskRegistry.ts",
+          "hash": "b41223b87f4639011a05"
+        }
+      ],
+      "at": "2027-01-01T06:18:02.3888671+00:00",
+      "runs": [
+        "20270101-060242"
+      ]
+    },
+    {
+      "text": "line 170 still expects a failed task to vanish after AUTO_DISMISS_MS (outside slice 1 scope)",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/useGitOperations.test.tsx",
+          "hash": "1d2159de451505a0699f"
+        }
+      ],
+      "at": "2027-01-01T06:18:02.4031627+00:00",
+      "runs": [
+        "20270101-060242"
+      ]
+    },
+    {
+      "text": "fails before this work; expects 4.0.11 while the app is 4.0.12",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.version.test.tsx",
+          "hash": "0e9c85c63b40e4ea28b6"
+        }
+      ],
+      "at": "2027-01-01T06:18:02.4161714+00:00",
+      "runs": [
+        "20270101-060242"
+      ]
+    },
+    {
+      "text": "TaskDialog sits before the zen taskbar and TaskStrip; docked while browserTabActive",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.tsx",
+          "hash": "cba9e25e2ffa8852696e"
+        }
+      ],
+      "at": "2027-01-01T06:18:02.4288418+00:00",
+      "runs": [
+        "20270101-060242"
+      ]
+    },
+    {
+      "text": "every side pane (blocking or not) sits in a z-index 50 host; anything higher in the app paints over it",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/SidePane.module.css",
+          "hash": "332e80232217f6db6121"
+        }
+      ],
+      "at": "2027-01-01T06:33:03.5984913+00:00",
+      "runs": [
+        "20270101-060242"
+      ]
+    },
+    {
+      "text": "explorer context menu is portalled with z-index 40 (TabContextMenu also 40)",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/explorer/ExplorerPanel.module.css",
+          "hash": "ca9297fca14753fc449d"
+        }
+      ],
+      "at": "2027-01-01T06:33:03.6118215+00:00",
+      "runs": [
+        "20270101-060242"
+      ]
+    },
+    {
+      "text": "readCss/cssRule/declaration helpers let tests assert stylesheet rules",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/git/git.test.tsx",
+          "hash": "cf8fefe78aca952af2e9"
+        }
+      ],
+      "at": "2027-01-01T06:33:57.8334535+00:00",
+      "runs": [
+        "20270101-060242"
+      ]
+    },
+    {
+      "text": "blocking Dialog overlay is z-index 50, so TaskDialog (55) paints above it",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/apps/SidePane.module.css",
+          "hash": "332e80232217f6db6121"
+        }
+      ],
+      "at": "2027-01-01T06:33:57.847854+00:00",
       "runs": [
         "20270101-060242"
       ]

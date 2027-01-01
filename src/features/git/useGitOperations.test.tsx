@@ -167,6 +167,9 @@ describe("useGitOperations (R15, R16)", () => {
       expect(taskRegistry.getSnapshot()[0]).toMatchObject({ state: "failed", text: "rejected by the remote" });
       expect(result.current.busy).toBe(false);
       act(() => void vi.advanceTimersByTime(AUTO_DISMISS_MS));
+      // Out of the strip, and kept for the progress dialog until dismissed (R3).
+      expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "failed", expired: true }]);
+      act(() => taskRegistry.tuck());
       expect(taskRegistry.getSnapshot()).toHaveLength(0);
     } finally {
       vi.useRealTimers();

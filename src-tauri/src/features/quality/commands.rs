@@ -22,12 +22,24 @@ use tauri::{AppHandle, State};
 const HAKIRI_MISSING: &str =
     "Hakiri was not found. Install it or set HAKIRI_BIN to its executable.";
 const CHECK_RUNNING: &str = "A check is already running. Wait for it to finish and try again.";
+const STARTER_WAITS: &str =
+    "Another check or rule writing is running, so this workspace's starting \
+    rules will be written the next time you open this tab.";
 
 /// Admit one check (or starter-rules request) at a time, apart from commit messages (A3).
 pub fn admit_check() -> Result<session::Permit<'static>, String> {
     session::quality_gate()
         .try_enter()
         .ok_or_else(|| CHECK_RUNNING.to_string())
+}
+
+/// The same gate for starter rules: a busy one says when they will be written instead (R1).
+pub fn admit_starter() -> Result<session::Permit<'static>, starter::StarterResult> {
+    admit_check().map_err(|_| starter::StarterResult {
+        status: "failed".into(),
+        message: Some(STARTER_WAITS.into()),
+        rules: Vec::new(),
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -362,15 +374,9 @@ pub async fn quality_starter_rules(
             });
         }
     }
-    let permit = match admit_check() {
+    let permit = match admit_starter() {
         Ok(permit) => permit,
-        Err(e) => {
-            return Ok(starter::StarterResult {
-                status: "failed".into(),
-                message: Some(e),
-                rules: Vec::new(),
-            })
-        }
+        Err(busy) => return Ok(busy),
     };
     let state = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {

@@ -1,0 +1,28 @@
+{
+  "summary": "Slice 1 of 2 is built. The task registry now records start and end times, can tuck and untuck tasks, and keeps a failed task for the dialog until it is dismissed or hidden. Added the non-modal floating progress dialog (docked in page flow while the Browser tab is on show), elapsed time, wording shared with the strip, 'Show progress' in the strip, and rule writing listed as a task. The dialog sits above the zen taskbar as well as the task strip, so it covers neither. The starter-rules busy wording in commands.rs belongs to the other slice and was not touched, so no Rust changed. Type check (npm run lint) and npm run build pass. Full vitest run: 2510 passed, 2 failed. (1) src/features/git/useGitOperations.test.tsx, outside scope, still expects a failed task to vanish after 12s; R3 changes that, see the scope request. (2) src/App.version.test.tsx expects version 4.0.11 while the committed app is 4.0.12; this work did not touch the version or that test.",
+  "tests": [
+    { "name": "R2: opens by itself after about a second, without taking focus or locking the app", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: docked, it is the same dialog in the page flow", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: long work from anywhere opens it, and zen mode keeps it on show", "file": "src/App.taskDialog.test.tsx", "requirements": ["R2"] },
+    { "name": "R3: lists each task with its workspace, a moving bar or its batch, and time since it started", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: a finished or stopped task leaves, a failed one stays until dismissed, and then no timer is left", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: reads as seconds, minutes and hours, never negative", "file": "src/shared/tasks/elapsed.test.ts", "requirements": ["R3"] },
+    { "name": "R3: counts every second only while something runs, leaving no timer behind", "file": "src/shared/tasks/elapsed.test.ts", "requirements": ["R3"] },
+    { "name": "R3: keeps when a task started and ended, and holds no more than one kept failure per key", "file": "src/shared/tasks/taskRegistry.test.ts", "requirements": ["R3"] },
+    { "name": "R4: Hide closes it, stops nothing, and progress or failure does not reopen it", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: the strip brings it back, and a new long task reopens it with all running work", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: tucking hides without stopping; a newly shown task brings running ones back", "file": "src/shared/tasks/taskRegistry.test.ts", "requirements": ["R4"] },
+    { "name": "R1: lists the writing for the workspace, with Run check disabled until it finishes", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R1"] },
+    { "name": "R1/R3: a %s answer ends the task and Run check is enabled", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R1", "R3"] },
+    { "name": "R1: a thrown error fails the task with what the tab says", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: closing the tab cancels the writing and leaves no task", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R1"] }
+  ],
+  "kickbacks": [
+    {
+      "type": "scope",
+      "files": ["src/features/git/useGitOperations.test.tsx"],
+      "cites": ["R3"],
+      "reason": "R3 requires a failed task to stay listed until the user dismisses it or hides the dialog, so the registry now keeps it (expired) after AUTO_DISMISS_MS; the existing test at line 170 still expects an empty snapshot and fails. Only that expectation needs to change, to one failed task with expired true that is gone after taskRegistry.tuck()."
+    }
+  ]
+}

@@ -109,6 +109,7 @@ import { usePoller } from "./state/usePoller";
 import { matchShortcut, shortcutKeys } from "./shared/shortcuts";
 import { isQualityTabId, QUALITY_TAB_LABEL, qualityTabId } from "./features/quality/qualityTab";
 import { useQualityTabs } from "./features/quality/useQualityTabs";
+import { TaskDialog } from "./features/tasks/TaskDialog";
 import { TaskStrip } from "./features/tasks/TaskStrip";
 import type { PaletteAction } from "./features/command-palette/CommandPalette";
 import styles from "./App.module.css";
@@ -2157,6 +2158,9 @@ export function App() {
           <WorkspaceSwitchLoader visible={switchLoading} />
         </main>
       </div>
+
+      {/* Above the zen taskbar and the strip, so it covers neither; shown in zen too (R2). */}
+      <TaskDialog workspaces={apps} docked={browserTabActive && !browserObscured} />
 
       {zen && (
         <Suspense fallback={null}>

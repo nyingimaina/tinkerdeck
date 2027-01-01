@@ -1,0 +1,30 @@
+{
+  "summary": "No code changed in this round: CHK-tauri-web-tests can only be fixed outside the design scope. src/App.version.test.tsx (lines 13 and 15) expects version 4.0.11, but commit 0e0516b (Tinkerdeck 4.0.12) raised package.json to 4.0.12 without updating that test. package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json all say 4.0.12. The saved vitest log from the earlier attempt shows this as the only failure (1 test file failed, 197 passed); the check's output tail points at the same test. I did not rerun the suite this round. The 'getContext not implemented' stderr lines from src/App.taskDialog.test.tsx are jsdom noise, not a failure in that log. The fix, once allowed, is to change 4.0.11 to 4.0.12 on lines 13 and 15.",
+  "tests": [
+    { "name": "r1_a_busy_gate_says_the_starting_rules_come_on_a_later_open", "file": "src-tauri/tests/quality_starter_busy.rs", "requirements": ["R1"] },
+    { "name": "R1: lists the writing for the workspace, with Run check disabled until it finishes", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R1"] },
+    { "name": "R1/R3: a %s answer ends the task and Run check is enabled", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R1", "R3"] },
+    { "name": "R1: a thrown error fails the task with what the tab says", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: closing the tab cancels the writing and leaves no task", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R1"] },
+    { "name": "R2: opens by itself after about a second, without taking focus or locking the app", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: docked, it is the same dialog in the page flow", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: long work from anywhere opens it, and zen mode keeps it on show", "file": "src/App.taskDialog.test.tsx", "requirements": ["R2"] },
+    { "name": "R3: lists each task with its workspace, a moving bar or its batch, and time since it started", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: a finished or stopped task leaves, a failed one stays until dismissed, and then no timer is left", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: reads as seconds, minutes and hours, never negative", "file": "src/shared/tasks/elapsed.test.ts", "requirements": ["R3"] },
+    { "name": "R3: counts every second only while something runs, leaving no timer behind", "file": "src/shared/tasks/elapsed.test.ts", "requirements": ["R3"] },
+    { "name": "R3: keeps when a task started and ended, and holds no more than one kept failure per key", "file": "src/shared/tasks/taskRegistry.test.ts", "requirements": ["R3"] },
+    { "name": "R14 a fast operation is busy at once, shows only after a second, and a failure stays briefly", "file": "src/features/git/useGitOperations.test.tsx", "requirements": ["R3"] },
+    { "name": "R4: Hide closes it, stops nothing, and progress or failure does not reopen it", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: the strip brings it back, and a new long task reopens it with all running work", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: tucking hides without stopping; a newly shown task brings running ones back", "file": "src/shared/tasks/taskRegistry.test.ts", "requirements": ["R4"] }
+  ],
+  "kickbacks": [
+    {
+      "type": "scope",
+      "files": ["src/App.version.test.tsx"],
+      "cites": ["R1", "R2", "R3", "R4"],
+      "reason": "The blocking check 'Window: tests, with coverage' cannot pass without this file: it hard-codes version 4.0.11 on lines 13 and 15, while the committed app has been 4.0.12 since commit 0e0516b. Only that expected version needs to change to 4.0.12; no app behaviour changes."
+    }
+  ]
+}

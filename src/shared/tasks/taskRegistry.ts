@@ -1,5 +1,6 @@
 // The one list of long-running work in the window (R14). A key runs once at a time, a task shows only
-// after about a second, and a shown task that ended stays briefly. Nothing is saved.
+// after about a second, and a shown task that ended stays briefly. The progress dialog lists the shown
+// tasks that are not tucked away (R2-R4); a failed one it lists stays until tucked. Nothing is saved.
 import { useSyncExternalStore } from "react";
 import { AUTO_DISMISS_MS } from "../useAutoDismiss";
 
@@ -26,6 +27,13 @@ export interface Task {
   /** Null when the task cannot be stopped, or has ended. */
   cancel: (() => void) | null;
   visible: boolean;
+  /** When the work started and, once it ended, when it ended (epoch milliseconds). */
+  startedAt: number;
+  endedAt: number | null;
+  /** Hidden from the progress dialog by the user; the task strip still lists it. */
+  tucked: boolean;
+  /** A failed task whose time in the strip is over, kept for the dialog until dismissed. */
+  expired: boolean;
 }
 
 export interface TaskSpec {
@@ -72,6 +80,36 @@ function remove(id: string) {
   publish(tasks.filter((t) => t.id !== id));
 }
 
+/** A task is worth showing: list it, and bring every running task back into the dialog (R4). */
+function reveal(id: string) {
+  publish(
+    tasks.map((t) => {
+      if (t.id === id) return { ...t, visible: true, tucked: false };
+      return t.tucked && t.state === "running" ? { ...t, tucked: false } : t;
+    }),
+  );
+}
+
+/** The strip's time for an ended task is over: a failure the dialog still lists is kept for it (R3). */
+function expire(id: string) {
+  const task = tasks.find((t) => t.id === id);
+  if (task?.state !== "failed" || task.tucked) return remove(id);
+  clearTimer(id);
+  publish(tasks.map((t) => (t.id === id ? { ...t, expired: true } : t)));
+}
+
+/** Hide one shown task, or all of them, from the dialog. No work is stopped (R4). */
+function tuck(id?: string) {
+  const hit = (t: Task) => t.visible && (id === undefined || t.id === id);
+  if (!tasks.some((t) => hit(t) && (t.expired || !t.tucked))) return;
+  publish(tasks.filter((t) => !(hit(t) && t.expired)).map((t) => (hit(t) ? { ...t, tucked: true } : t)));
+}
+
+/** List every shown task in the dialog again. */
+function untuck() {
+  if (tasks.some((t) => t.tucked)) publish(tasks.map((t) => (t.tucked ? { ...t, tucked: false } : t)));
+}
+
 const running = (id: string) => tasks.find((t) => t.id === id && t.state === "running");
 
 function patch(id: string, change: Partial<Task>) {
@@ -83,8 +121,8 @@ function end(id: string, state: TaskState, text: string | null) {
   if (!task) return;
   if (!task.visible) return remove(id);
   clearTimer(id);
-  patch(id, { state, text, cancel: null });
-  timers.set(id, window.setTimeout(() => remove(id), AUTO_DISMISS_MS));
+  patch(id, { state, text, cancel: null, endedAt: Date.now() });
+  timers.set(id, window.setTimeout(() => expire(id), AUTO_DISMISS_MS));
 }
 
 /** A handle on a new task, or null when one with this key is already running. */
@@ -103,8 +141,12 @@ function start(spec: TaskSpec): TaskHandle | null {
     text: null,
     cancel: spec.cancel ?? null,
     visible: false,
+    startedAt: Date.now(),
+    endedAt: null,
+    tucked: false,
+    expired: false,
   };
-  timers.set(id, window.setTimeout(() => patch(id, { visible: true }), TASK_SHOW_DELAY_MS));
+  timers.set(id, window.setTimeout(() => reveal(id), TASK_SHOW_DELAY_MS));
   publish([...tasks, task]);
   return {
     step: (done, total) => patch(id, { step: { done, total } }),
@@ -140,6 +182,8 @@ function run<T>(spec: TaskSpec, work: (task: TaskHandle) => Promise<T>): Promise
 export const taskRegistry = {
   start,
   run,
+  tuck,
+  untuck,
   subscribe(listener: () => void) {
     listeners.add(listener);
     return () => {

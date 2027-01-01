@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src/features/updates/updates.test.tsx",
+      "line": 132,
+      "evidence": "The R6 edge case 'An update install that closes the app needs no finished message' is only exercised by the R5-named test at updates.test.tsx:132-147 (applyUpdate never resolves, task stays running with text 'Installing update…'), not by an R6-named test. The R6-named test at line 149 covers only the hourly-vs-manual check edge case. Behaviour is protected, but the edge-case test does not carry the R6 ID.",
+      "description": "Tag the install-closing-the-app assertion with R6 (or add it to the R6 test) so the R6 edge case is traced to its requirement ID."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-3",
+      "status": "fixed",
+      "evidence": "src/state/useEditor.ts wraps api.open (openPath line 246, openAt line 262), api.load (line 346), api.save (line 542) and api.restore (line 570) with trackTask; src/features/editor/PreviewPane.tsx:87 wraps editorApi.readBytes with key preview:<path>. R6-named tests exist in src/state/useEditor.test.tsx:901-1034 (open/openAt, load, save+failed save, restore, failed open) and src/features/editor/PreviewPane.test.tsx:105 and 123; all pass."
+    },
+    {
+      "id": "QA-4",
+      "status": "fixed",
+      "evidence": "src/features/updates/updates.test.tsx:149-171 'R6: a manual check is listed as a pending task while the hourly automatic check stays out of the list' asserts the quiet check leaves taskRegistry empty after TASK_SHOW_DELAY_MS and checkNow() adds a visible running 'Checking for updates' task; it would fail if trackTask were removed from checkNow() or added to the quiet poller. Passes."
+    },
+    {
+      "id": "QA-5",
+      "status": "fixed",
+      "evidence": "src/features/finder/WorkspaceSearch.test.tsx:207-233 'R6: typing a new term replaces the earlier search task instead of piling up entries' asserts the first search is running, then after clearing and typing a new term no finder:search task remains, and after the second search starts exactly one running task exists (taskRegistry.drop at useWorkspaceSearch.ts:95 plus the shared key finder:search are both required for it to pass). Passes."
+    }
+  ]
+}

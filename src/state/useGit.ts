@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "../api/tauri";
 import type { AcceptResolution, BranchDelete, Branches, CommitFile, CommitInfo, ConflictedFile, FileChange, GitProposal, MergeOutcome, RepoInfo } from "./git";
 import { usePoller } from "./usePoller";
+import { trackTask } from "../shared/tasks/trackTask";
 import { reportGitFailure } from "../features/git/gitTask";
 import { askForProposal, cancelProposalRun, dismissProposalRun, useProposalRun } from "../features/git/proposalRuns";
 
@@ -63,6 +64,10 @@ export interface GitController {
   dismiss: () => void;
 }
 
+/** The history read on the task list; a newer read of the same workspace takes its place (R6). */
+const readHistory = (id: string) =>
+  trackTask({ key: `history:${id}`, label: "Loading history", workspaceId: id }, () => api.gitLog(id, 200));
+
 /** Git state for one app. Refreshes on app change, window focus and after every action; never on a timer. */
 export interface GitWatch {
   /** Poll the changed-files list (Changes tab open). */
@@ -82,6 +87,8 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
   const [commits, setCommits] = useState<CommitInfo[] | null>(null);
   const current = useRef(appId);
   current.current = appId;
+  /** The workspace whose history has arrived once, so its later polls stay silent. */
+  const historyRead = useRef<string | null>(null);
   // Kept per repository outside the hook, so a workspace switch loses neither the run nor its answer (A4).
   const repo = info?.toplevel ?? null;
   const proposal = useProposalRun(repo);
@@ -116,6 +123,7 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
     setCommits(null);
     setMessage(null);
     setBranchesOpen(false);
+    historyRead.current = null;
   }
 
   // An answer that arrives after a switch belongs to the other workspace and is dropped.
@@ -155,7 +163,13 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
   });
   usePoller<{ id: string; value: CommitInfo[] }>({
     enabled: !!appId && !!watch.history,
-    func: () => askFor((id) => api.gitLog(id, 200)),
+    func: () =>
+      askFor(async (id) => {
+        if (historyRead.current === id) return api.gitLog(id, 200);
+        const log = await readHistory(id);
+        historyRead.current = id;
+        return log;
+      }),
     onResult: (v, changed) => {
       if (changed || commits === null) ifCurrent(v, setCommits);
     },
@@ -218,7 +232,7 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
   const loadHistory = useCallback(async () => {
     if (!appId) return;
     try {
-      const value = await api.gitLog(appId, 200);
+      const value = await readHistory(appId);
       if (current.current === appId) setCommits(value);
     } catch (e) {
       if (current.current === appId) setMessage({ kind: "error", text: errorText(e) });
@@ -244,7 +258,10 @@ export function useGit(appId: string | null, watch: GitWatch = {}): GitControlle
     loadBranches,
     loadChanges,
     loadHistory,
-    loadCommitFiles: (hash) => (appId ? api.gitCommitFiles(appId, hash) : Promise.resolve([])),
+    loadCommitFiles: (hash) =>
+      appId
+        ? trackTask({ label: "Loading commit files", workspaceId: appId }, () => api.gitCommitFiles(appId, hash))
+        : Promise.resolve([]),
     fetch: async () => void (await guarded("Fetch", () => api.gitFetch(appId ?? ""))),
     pull: async () => void (await guarded("Pull", () => api.gitPull(appId ?? ""))),
     push: async () => void (await guarded("Push", () => api.gitPush(appId ?? ""))),

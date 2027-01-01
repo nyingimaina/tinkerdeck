@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import ZestTabs from "jattac.libs.web.zest-tabs";
-import { qualityApi, type Availability } from "../../api/quality";
+import { qualityApi, type Availability, type StarterResult } from "../../api/quality";
 import { api, errorText } from "../../api/tauri";
+import { taskRegistry, type TaskHandle } from "../../shared/tasks/taskRegistry";
 import { holdCheckRun } from "./checkRuns";
 import { QualityControls } from "./QualityControls";
 import { RulesEditor } from "./RulesEditor";
@@ -14,6 +15,15 @@ const VIEWS = [
   { value: "check", label: "Check" },
   { value: "rules", label: "Rules" },
 ];
+
+/** How the rule writing task ends for each answer; `notice` is what the tab says. */
+function endWriting(task: TaskHandle, status: StarterResult["status"], notice: string | null) {
+  if (status === "generated") task.done();
+  else if (status === "skipped") task.done(notice ?? undefined);
+  else if (status === "notNeeded") task.quiet();
+  else if (status === "cancelled") task.cancelled();
+  else task.failed(notice ?? "Workspace rules were not written.");
+}
 
 interface Props {
   workspaceId: string;
@@ -41,6 +51,7 @@ function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
   const started = useRef(false);
   const mounted = useRef(true);
   const requestRef = useRef<string | null>(null);
+  const taskRef = useRef<TaskHandle | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -49,6 +60,8 @@ function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
       const id = requestRef.current;
       requestRef.current = null;
       if (id) void api.hakiriCancelGenerate(id).catch(() => {});
+      // A closed tab leaves nothing shown as running, whether or not the cancel arrives.
+      taskRef.current?.quiet();
     };
   }, []);
 
@@ -73,21 +86,38 @@ function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
       const id = newRequestId();
       requestRef.current = id;
       setWriting(true);
-      const fallback = " The check still runs on the global rules.";
+      // Listing only: the call and when Run check is enabled do not depend on the task (R1).
+      // Stop only asks the core to cancel; how the task ends comes from its answer, so a Stop that
+      // arrives too late still shows the rules as written.
+      const task = taskRegistry.start({
+        key: `rules:${workspaceId}`,
+        label: "Writing workspace rules",
+        workspaceId,
+        cancel: () => {
+          task?.say("Stopping…");
+          void api.hakiriCancelGenerate(id).catch(() => {});
+        },
+      });
+      task?.say("Run check becomes available when this finishes.");
+      taskRef.current = task;
+      const fallback = " The check still runs on the other rules.";
       let message: string | null = null;
+      let status: StarterResult["status"] = "failed";
       try {
         const result = await qualityApi.starterRules(workspaceId, id);
+        status = result.status;
         if (result.status === "generated") {
-          message = "Hakiri wrote starting rules for this workspace. Read or change them under Rules.";
+          message = "Hakiri wrote rules for this workspace. Read or change them under Rules.";
         } else if (result.status !== "notNeeded") {
-          message = `${result.message ?? "Starting rules were not written."}${fallback}`;
+          message = `${result.message ?? "Workspace rules were not written."}${fallback}`;
         }
-        if (mounted.current && result.status === "generated") setSaved((n) => n + 1);
+        if (mounted.current && result.saved) setSaved((n) => n + 1);
       } catch (e) {
         message = `${errorText(e)}${fallback}`;
       }
       if (!mounted.current) return;
       requestRef.current = null;
+      if (task) endWriting(task, status, message);
       setNotice(message);
       setWriting(false);
     })();

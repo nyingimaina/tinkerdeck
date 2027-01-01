@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UpdateBanner, UpdateDialog, UpdateSettingsBlock } from "./UpdateUI";
 import { useUpdates } from "../../state/useUpdates";
 import type { UpdateInfo } from "../../state/model";
+import { TASK_SHOW_DELAY_MS, taskRegistry } from "../../shared/tasks/taskRegistry";
 
 const h = vi.hoisted(() => ({
   progressCb: null as null | ((p: { done: number; total: number }) => void),
@@ -126,6 +127,55 @@ describe("useUpdates", () => {
     expect(result.current.error).toContain("checksum");
     expect(result.current.phase).toBe("idle");
     expect(h.api.applyUpdate).not.toHaveBeenCalled();
+  });
+
+  it("R5: checking for and installing an update are tasks that offer no Stop", async () => {
+    taskRegistry.reset();
+    let downloaded!: (path: string) => void;
+    h.api.downloadUpdate.mockImplementation(() => new Promise<string>((r) => (downloaded = r)));
+    h.api.applyUpdate.mockReturnValue(new Promise(() => {}));
+    const { result } = setup({ autoCheck: false });
+
+    await act(async () => result.current.checkNow());
+    expect(taskRegistry.getSnapshot()).toEqual([]); // answered within a second: nothing was shown
+    await act(async () => void result.current.install());
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ label: "Downloading update", cancel: null, text: null }]);
+    await act(async () => downloaded("C:\\x.exe"));
+
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "running", cancel: null, text: "Installing update…" }]);
+    taskRegistry.reset();
+  });
+
+  it("R6: a manual check is listed as a pending task while the hourly automatic check stays out of the list", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      taskRegistry.reset();
+      h.api.checkUpdate.mockImplementation(() => new Promise(() => {}));
+      const { result } = setup();
+      await waitFor(() => expect(h.api.checkUpdate).toHaveBeenCalledWith(false));
+      act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+      expect(taskRegistry.getSnapshot()).toEqual([]);
+
+      act(() => void result.current.checkNow());
+      expect(taskRegistry.getSnapshot()).toEqual(
+        expect.arrayContaining([expect.objectContaining({ label: "Checking for updates", state: "running" })]),
+      );
+      act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+      expect(taskRegistry.getSnapshot()).toEqual([
+        expect.objectContaining({ label: "Checking for updates", state: "running", visible: true, cancel: null }),
+      ]);
+    } finally {
+      taskRegistry.reset();
+      vi.useRealTimers();
+    }
+  });
+
+  it("an installer that will not start is reported", async () => {
+    h.api.applyUpdate.mockRejectedValue("The installer could not be started.");
+    const { result } = setup({ autoCheck: false });
+    await act(async () => result.current.install());
+    expect(result.current.error).toBe("The installer could not be started.");
+    expect(result.current.phase).toBe("idle");
   });
 });
 

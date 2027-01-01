@@ -1,0 +1,562 @@
+{
+  "summary": "Lite Commander (Tinkerdeck) gets one app-wide floating progress dialog, fed by the existing list of long tasks, so that its single user can always tell that a long wait is still working and has not hung. The bottom task strip gains the same moving sign and elapsed time, and its Stop button is no longer covered by the round background-terminals button. In the same build the quality check gains a DRY rule, a rule judging code against a 2 GB server, and per-workspace rules for the common security exploits and developer mistakes of that workspace\u0027s stack.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "While a workspace\u0027s starting rules are being written, this is shown as a task (window) that the progress dialog and task strip list, with a statement that Run check becomes available when it finishes.",
+      "acceptance": [
+        "Open the Quality tab of a workspace that has no rules yet: after about 1 second the progress dialog lists the rule writing with the workspace name, a moving sign and elapsed time, and says that Run check becomes available afterwards",
+        "When the writing finishes, with no check running and a commit picked if \u0027Changed since a commit I pick\u0027 is selected, Run check is enabled and pressing it starts a quality check",
+        "If the writing fails, the dialog and the Quality tab say why, say that the check still runs on the global rules, and Run check is enabled"
+      ],
+      "rationale": "The developer thought the app was broken: Run check was greyed out behind a static line while the app was only waiting for Hakiri.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Run check stays disabled for as long as the rules are being written, so pressing it can never fail with \u0027A check is already running\u0027 because of this workspace\u0027s own rule writing",
+        "Opening the Quality tab of a second workspace while the first is still writing rules does not look like a crash: it says in plain words that another check or rule writing is running and that its rules will be written on a later open",
+        "Closing the workspace\u0027s Quality tab during the writing cancels it, as today, and no task is left shown as running",
+        "An attempt that fails or is cancelled is not marked done and runs again the next time the Quality tab is opened"
+      ],
+      "pitfalls": [
+        "Listing the writing as a task must not change what is saved or when Run check is allowed"
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "Run check",
+          "attribute": "enabled while starting rules are being written",
+          "op": "equals",
+          "value": "no",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "The app (window) has one floating progress dialog, fed by the existing list of long tasks, that opens by itself when a task the user started has run for more than about 1 second and does not lock the rest of the app.",
+      "acceptance": [
+        "Start a task that takes more than about 1 second (for example a quality check): the dialog appears; a task that ends sooner opens nothing",
+        "With the dialog open, typing in a terminal or editor, switching tabs and pressing other buttons all work as before",
+        "Long work started from different parts of the app appears in the same dialog"
+      ],
+      "rationale": "Every long wait needs the same clear sign that the app is working, without stopping the user from doing other things.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The dialog opening never takes the keyboard focus away from what the user is typing in",
+        "While the in-app browser page is on show, the dialog is fully visible and the page remains usable",
+        "The dialog is also visible in zen mode and while another app window or panel, such as a Git dialog, is open, without covering that dialog\u0027s buttons",
+        "Silent background work (the hourly update check, Git status, resource readings) never opens it",
+        "On a narrow window the dialog fits inside the window; with a very long workspace name or task label its text is shortened or wrapped and the buttons stay reachable"
+      ],
+      "pitfalls": [
+        "Do not create a second list of tasks beside the existing one"
+      ],
+      "rules": [
+        "TAU-012",
+        "PERF-001",
+        "USR-001",
+        "USR-002",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "progress dialog",
+          "attribute": "delay before opening",
+          "op": "equals",
+          "value": "1",
+          "unit": "seconds",
+          "scope": ""
+        },
+        {
+          "subject": "progress dialog",
+          "attribute": "locks the rest of the app",
+          "op": "must-not",
+          "value": "lock the app",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "For each task the dialog shows what is running, which workspace (or \u0027App\u0027), how long it has been running, and something that keeps moving: \u0027batch N of M\u0027 when there is more than one batch, otherwise a moving bar with no percentage.",
+      "acceptance": [
+        "A task with one call shows a moving bar and an elapsed time that counts up every second",
+        "A quality check with several batches shows \u0027batch N of M\u0027 that advances, and the elapsed time keeps counting",
+        "Two tasks running at once appear together as separate entries",
+        "A task that fails stays listed with its reason until the user dismisses it or hides the dialog; a finished or stopped task leaves after the usual short time, and the dialog closes when nothing is left"
+      ],
+      "rationale": "A still picture looks like a hang; a single AI call has no percentage to report but must still visibly be alive.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Elapsed time counts from when the work started, not from when the dialog opened or was reopened",
+        "A task that ends, successfully or not, is never left shown as still running",
+        "With many tasks or a very long failure reason the dialog scrolls instead of growing past the window",
+        "With animations switched off in the app or the system, the elapsed time still shows that work is alive"
+      ],
+      "pitfalls": [
+        "Timers and animation must stop once no task is running"
+      ],
+      "rules": [
+        "TAU-012",
+        "PERF-001",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "elapsed time",
+          "attribute": "update interval",
+          "op": "at-most",
+          "value": "1",
+          "unit": "seconds",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The user can hide the dialog, which leaves its tasks running in the task strip, and can bring it back from the task strip.",
+      "acceptance": [
+        "Press Hide: the dialog closes, the work carries on and each task is still listed in the task strip",
+        "A control in the task strip, usable by mouse and keyboard, shows the dialog again",
+        "After hiding, starting another task that runs more than about 1 second opens the dialog again, listing all user-started tasks"
+      ],
+      "rationale": "The dialog informs; it must never get in the way of other work.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A hidden dialog does not reopen by itself for the tasks it was hidden with, including when they report new progress or fail",
+        "Hiding never stops or cancels any work"
+      ],
+      "pitfalls": [],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-002"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R5",
+      "text": "Stop is offered in the dialog and the task strip only for work that can really be stopped: everything that has Stop today (including quality checks and asking Hakiri about a conflict), workspace search, and the writing of starting rules and stack rules.",
+      "acceptance": [
+        "Press Stop on rule writing: the task shows as stopped, no rules from the unfinished call are saved, and Run check becomes enabled",
+        "Press Stop on a quality check in the dialog: the check stops, the same as pressing Stop in the task strip",
+        "Git operations other than asking Hakiri about a conflict, and update installation, show no Stop"
+      ],
+      "rationale": "A Stop button that does nothing is worse than none, and the developer needs a way to free Run check sooner.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Pressing Stop twice, or just as the work finishes, causes no error and shows one truthful outcome",
+        "Stopping rule writing is not remembered: it runs again the next time the Quality tab is opened",
+        "Stopping one task leaves the others running"
+      ],
+      "pitfalls": [
+        "Showing a task as stopped while the work carries on and later saves its result"
+      ],
+      "rules": [
+        "TAU-012",
+        "PERF-001"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R6",
+      "text": "Every other long call the user starts (window) is added to the task list, so it appears in the dialog when it runs long: manual update check, download and install; theme search, local scan and reading or fetching a theme; Hakiri status and model loading in settings; file and folder create, rename, move and delete; workspace and command detection; workspace search; and rules editor loads and saves.",
+      "acceptance": [
+        "Each listed kind of work, when it takes more than about 1 second, appears in the dialog with a plain label naming it, and disappears as running when it ends",
+        "Quality checks, commit messages, all changing Git actions (including those started from Git dialogs) and asking Hakiri about a conflict appear in the same dialog",
+        "Any other call the builder finds that the user starts and then waits on (for example opening or saving a large file, listing a very large folder or file list, loading Git history, listing Docker containers) is added the same way",
+        "A listed call that fails is shown as failed with the same reason the screen shows today"
+      ],
+      "rationale": "The developer asked for all of these to move now, so that no long wait anywhere looks like a hang.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The hourly update check stays out of the dialog and strip, while the same check started by the user appears",
+        "Typing further in workspace search replaces the earlier search task instead of piling up entries",
+        "Doing a second file operation while a first is still running is not silently dropped because of the task list",
+        "An update install that closes the app needs no finished message"
+      ],
+      "pitfalls": [
+        "Adding a call to the task list must not change whether it succeeds, what it does, whether it can run alongside other work, or the messages its own screen shows"
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004",
+        "PERF-001"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R7",
+      "text": "The code analysis that runs after a file is saved is listed in the task strip only and never opens or appears in the progress dialog.",
+      "acceptance": [
+        "Save a file whose analysis takes more than about 1 second: it appears in the task strip with the moving sign and elapsed time",
+        "No dialog opens, and if the dialog is already open for other work the analysis is not listed in it"
+      ],
+      "rationale": "The user did not ask for this work, and the developer chose to keep it out of the way.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Saving again while an analysis of the same file is still running still analyses the latest saved content and leaves one entry for that file",
+        "An analysis that fails or whose file is closed does not stay listed as running"
+      ],
+      "pitfalls": [
+        "Adding it to the list must not change how analysis results appear in the editor"
+      ],
+      "rules": [
+        "USR-004",
+        "PERF-001"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R8",
+      "text": "Each running task in the bottom task strip shows an always-moving sign and its elapsed time.",
+      "acceptance": [
+        "A task with a single batch shows a moving sign and a counting time in the strip",
+        "A task with several batches still shows \u0027batch N of M\u0027 alongside the elapsed time"
+      ],
+      "rationale": "Hidden and strip-only tasks must not look hung either.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A finished, failed or stopped task stops moving and stops counting",
+        "The strip and the dialog show the same elapsed time for the same task",
+        "A screen reader is not made to announce the elapsed time every second"
+      ],
+      "pitfalls": [],
+      "rules": [
+        "TAU-012",
+        "PERF-001",
+        "USR-004"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R9",
+      "text": "The round background-terminals button never covers the task strip\u0027s Stop button or the progress dialog, and the dialog never covers the button.",
+      "acceptance": [
+        "While a task with Stop is running and the round button is showing, Stop is beside the button, fully visible and clickable",
+        "With the dialog open and the round button showing, both are fully visible and do not overlap",
+        "Pressing Stop stops the work and pressing the round button does what it did before"
+      ],
+      "rationale": "The developer found Stop stacked under the round button and called it bad design.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "This holds for every task, with several tasks listed, and on a narrow window",
+        "When the round button is not showing, including in zen mode, the strip reserves no empty space for it"
+      ],
+      "pitfalls": [
+        "Separating the two must not hide either one while it is needed"
+      ],
+      "rules": [
+        "USR-002",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R10",
+      "text": "A built-in global quality rule, on in every workspace and switchable off like the other built-ins, requires code to be DRY unless a good reason for duplication is stated in a comment.",
+      "acceptance": [
+        "The Rules view lists the rule among the built-in rules, switched on, and it can be switched off and stays off after a restart",
+        "A check that sees two copies of the same code with no stated reason reports a finding",
+        "Duplicated code with a comment giving a good reason is not reported"
+      ],
+      "rationale": "The developer wants duplication only where there is a good reason that others can see.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A comment that gives no real reason (for example only \u0027duplicate\u0027) does not excuse the duplication",
+        "A user or workspace rule with the same id still wins over the built-in, as for the other built-ins"
+      ],
+      "pitfalls": [
+        "Adding the rule must not change the on or off choices already saved for the existing built-in rules"
+      ],
+      "rules": [
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "quality rule",
+          "attribute": "text length",
+          "op": "at-most",
+          "value": "300",
+          "unit": "characters",
+          "scope": ""
+        },
+        {
+          "subject": "quality rule",
+          "attribute": "check length",
+          "op": "at-most",
+          "value": "300",
+          "unit": "characters",
+          "scope": ""
+        },
+        {
+          "subject": "built-in global rules",
+          "attribute": "count",
+          "op": "equals",
+          "value": "8",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "A built-in global quality rule, on by default and switchable off, flags code (especially input and output, network calls, async actions and loops) that would be unduly slow on an Amazon EC2 server with 2 GB of RAM or would exhaust its resources at 1,000,000 iterations, graded high, medium or low.",
+      "acceptance": [
+        "The Rules view lists the rule among the built-ins, switched on, and it can be switched off",
+        "A check of code that loads or holds an unbounded amount of data, or opens connections without limit, reports a finding marked high",
+        "The AI doing the check is told the grading: high = could run out of memory or connections, or crash or freeze the server, at 1,000,000 iterations; medium = finishes but is unduly slow; low = wasteful but unlikely to cause trouble",
+        "Findings show high, medium or low and no numeric score"
+      ],
+      "rationale": "The developer wants slowness and resource exhaustion on a small server caught by the check.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Code that behaves well on small inputs but would exhaust resources at 1,000,000 iterations is still flagged",
+        "One line is not reported twice for the same problem by this rule and the built-in \u0027no-unbounded-work\u0027 rule, as far as practical"
+      ],
+      "pitfalls": [
+        "The grading must reach the AI that decides each finding\u0027s severity; a single fixed severity on the rule is not enough"
+      ],
+      "rules": [
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "target server",
+          "attribute": "RAM",
+          "op": "equals",
+          "value": "2",
+          "unit": "GB",
+          "scope": ""
+        },
+        {
+          "subject": "checked code",
+          "attribute": "iterations it must handle",
+          "op": "at-least",
+          "value": "1000000",
+          "unit": "iterations",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Once per workspace, including workspaces that already have rules, Hakiri is asked for the most common security exploits and developer mistakes of that workspace\u0027s stack, both language-specific and general, and the answers are added as workspace rules the user can edit and delete.",
+      "acceptance": [
+        "Open the Quality tab of a workspace that already has rules: the progress dialog shows the rules being written, and afterwards the Rules view lists new security and common-mistake rules beside the old ones, which are unchanged",
+        "On a workspace with no rules, the starting rules and the stack rules are both written during one wait on that first open",
+        "The added rules cover both problems particular to the stack\u0027s language and problems common to all programming, for each stack in a workspace that has more than one",
+        "A quality check reports code that breaks one of the added rules",
+        "Open the Quality tab again, or after a restart: nothing is written again"
+      ],
+      "rationale": "The developer wants each stack\u0027s well-known security holes and mistakes checked for, not only general quality.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Deleted or edited stack rules are never restored or overwritten, and a later change of stack does not write them again",
+        "Only as many rules are added as fit under the limit of 40 workspace rules; with no room, Hakiri is not asked, the tab says why, and it is tried on a later open once there is room",
+        "A new rule whose id matches a built-in, user global or existing workspace rule (ignoring capitals) is left out and the existing rule is unchanged",
+        "Stopped, failed, invalid or empty answers, Hakiri not installed or not ready, and closing the app midway leave this not done, so it is tried again on a later open; anything already saved is kept",
+        "A workspace that is not a git repository or whose stack cannot be told sends nothing to Hakiri and says why, as the starting rules do",
+        "The user adding or editing rules while Hakiri is working loses none of them"
+      ],
+      "pitfalls": [
+        "Being marked done for starting rules must not count as done for stack rules",
+        "Sending more than file names and secret-screened project manifests to Hakiri",
+        "A failed save must not leave some of the new rules saved with the work marked done"
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "workspace rules",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "40",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "stack rules",
+          "attribute": "count added per workspace",
+          "op": "at-most",
+          "value": "20",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "quality rule",
+          "attribute": "text length",
+          "op": "at-most",
+          "value": "300",
+          "unit": "characters",
+          "scope": ""
+        },
+        {
+          "subject": "quality rule",
+          "attribute": "check length",
+          "op": "at-most",
+          "value": "300",
+          "unit": "characters",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "text": "Listing more calls does not redraw the whole window. Many more short calls now pass through the task list, and today every change to it redraws the whole app.",
+      "acceptance": [
+        "Starting and ending a task that is not a Git task does not re-render the component using useGitOperations.",
+        "Git actions are still blocked and labelled as before while another Git task runs."
+      ],
+      "rationale": "Many more short calls now pass through the task list, and today every change to it redraws the whole app.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "The progress dialog can be clicked while workspace search is open. The search panel\u0027s backdrop covers the dialog, so its Stop button could never be pressed, and clicking there would close the search instead.",
+      "acceptance": [
+        "With the search panel open and a search running long, pressing Stop in the progress dialog stops the search and leaves the panel open showing that the search was stopped."
+      ],
+      "rationale": "The search panel\u0027s backdrop covers the dialog, so its Stop button could never be pressed, and clicking there would close the search instead.",
+      "derivedFrom": "R5",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "answered",
+      "note": "The developer on their own machine; a desktop app with no sign-in."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "Task start time and strip-only marking (not saved); workspace rules in the existing format and limits, with a separate done marker for stack rules."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "Single-user local app with no accounts or shared records."
+    },
+    {
+      "topic": "validation",
+      "status": "assumed",
+      "note": "Generated rules go through the existing rule validator; bad or clashing ones are left out."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "Running, failed with reason, stopped, finished and hidden states were agreed."
+    },
+    {
+      "topic": "duplicates",
+      "status": "answered",
+      "note": "Several tasks are listed together and the existing one-at-a-time gate applies to rule writing and checks; done markers stop repeats."
+    },
+    {
+      "topic": "volume",
+      "status": "assumed",
+      "note": "A handful of tasks at once; at most 20 stack rules within the limit of 40 per workspace."
+    },
+    {
+      "topic": "deletion",
+      "status": "assumed",
+      "note": "Stack rules are deleted like any workspace rule and do not come back."
+    },
+    {
+      "topic": "privacy",
+      "status": "answered",
+      "note": "Only file names and manifests are sent, as today."
+    },
+    {
+      "topic": "quality",
+      "status": "answered",
+      "note": "The developer set the DRY, security and 2 GB server expectations; house rules set the rest."
+    }
+  ],
+  "assumptions": [
+    "Stop on rule writing (or a failure) is not remembered: it runs again on the next open of the Quality tab and holds Run check again.",
+    "A hidden dialog reopens when a new task you started runs past about 1 second, and can be brought back from the task strip.",
+    "A failed task stays in the dialog until you dismiss it or hide the dialog; in the task strip it behaves as today.",
+    "At most 20 stack rules are added per workspace (about 10 security, 10 common mistakes), only as many as fit under 40, and never in place of an existing rule.",
+    "On a workspace with no rules, starting rules and stack rules are written in one wait; whether that is one or two Hakiri calls is left to the design.",
+    "Stack rules are not rewritten if the stack changes later.",
+    "Closing a workspace\u0027s Quality tab cancels its rule writing, as today.",
+    "Starting and stopping terminals and loading pages in the in-app browser keep their own indicators and are not listed as tasks.",
+    "The reason for duplicated code is stated in a code comment.",
+    "\u0027EC3\u0027 means an Amazon EC2 server."
+  ],
+  "roles": [
+    "The developer using the app on their own Windows machine: starts work, watches or hides its progress, stops it where possible, and manages quality rules. There are no other roles or sign-in."
+  ],
+  "outOfScope": [
+    "A numeric score for findings",
+    "Showing silent background work (hourly update check, Git status, resource readings) in the dialog or strip",
+    "A dialog that locks the app",
+    "Finding new copies of code that sits unchanged elsewhere during a changes check",
+    "Measuring real performance on a 2 GB server",
+    "Adding Stop to work that cannot be stopped today, other than rule writing",
+    "Writing the stack rules again when a workspace\u0027s stack changes",
+    "Making rule writing faster"
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "The dialog and strip cost nothing noticeable when idle and stay light while tasks run.",
+      "acceptance": "With no task running, no progress timer or animation is active; with 10 tasks running, typing in a terminal shows no visible lag."
+    },
+    {
+      "area": "accessibility",
+      "statement": "The dialog works by keyboard, its controls have accessible names, and state is not shown by colour alone.",
+      "acceptance": "Hide, Stop, dismiss and reopen can all be reached and used with the keyboard with visible focus, and a failed task says \u0027Failed\u0027 in words."
+    },
+    {
+      "area": "reliability",
+      "statement": "Showing progress never changes the outcome of the work.",
+      "acceptance": "Existing tests for the moved calls, and new tests written first to freeze their current behaviour, pass after the change."
+    },
+    {
+      "area": "privacy",
+      "statement": "Writing the stack rules sends Hakiri no more than writing starting rules does today.",
+      "acceptance": "Only a bounded list of file names and the start of known manifests are sent, and a manifest that appears to hold a secret is sent by name only."
+    }
+  ],
+  "risks": [
+    "It was not verified end to end that the check\u0027s cancel call stops the writing of rules.",
+    "The app\u0027s browser page is drawn above other content, so a floating dialog can be hidden behind it unless the design allows for it.",
+    "Moving many calls onto the task list touches many parts of the app, and some track their own busy state today.",
+    "More rules make each check send more to Hakiri, so checks may take longer.",
+    "A check of changes sees only changed lines in batches, so the DRY rule can miss a copy of unchanged code.",
+    "The stack rules come from what the AI already knows, not a live search, and speed findings are its judgement rather than a measurement."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Task: one piece of long work on the app\u0027s existing list, shown in the task strip.",
+    "Task strip: the existing strip at the bottom of the app that lists tasks.",
+    "Progress dialog: the new floating, hideable panel showing the tasks the user started.",
+    "Round button: the floating background-terminals button in the bottom-right corner.",
+    "Starting rules: the workspace\u0027s first rules, written by Hakiri when its Quality tab is first opened.",
+    "Stack rules: the new security and common-mistake rules written for a workspace\u0027s languages and frameworks.",
+    "Built-in global rule: a rule shipped with the app, applied in every workspace unless switched off.",
+    "Hakiri: the AI tool the app calls to write rules and judge code.",
+    "DRY: Don\u0027t Repeat Yourself."
+  ]
+}

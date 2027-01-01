@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src/features/hakiri/HakiriSettings.tsx",
+      "line": 74,
+      "evidence": "askModels (lines 74-79) is used for both listModels (line 109) and Testing Hakiri (line 266), and marks any report with listed=false failed with fallbackText(\"notListed\") = \"Hakiri did not return a usable model list.\" For Testing Hakiri the screen shows a different reason at lines 268-274: \"Test failed: Hakiri could not be started or returned no usable models, so there are no models available. Check that Hakiri is installed and try again.\" The earlier test only covers the listing path, not Testing Hakiri.",
+      "description": "When Hakiri returns listed=false during Testing Hakiri, the task fails with the listing wording instead of the same reason the Test result shows (R6 acceptance 4). This is advisory only because it cites a requirement, not a blocking house rule."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "src/features/editor/CodeSurface.tsx:203-206 wraps diagnosticsApi.analyze with trackTask({ key: `analyze:${docId}`, label: `Checking code: ${meta.current.filename}`, stripOnly: true }) and keeps the existing token/apply handlers; dropAnalyzerTasks (lines 100-105) removes running analyze tasks on unmount (line 479) and for docs that left liveIds (line 613). TaskStrip/TaskDialog filter stripOnly (TaskStrip.tsx:27, TaskDialog.tsx:26). Tests in CodeSurface.test.tsx (R7 describe, lines 823-967) cover strip-only listing, re-save latest-wins, failure and closing the file; all 39 CodeSurface tests pass."
+    },
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "src/features/git/useGitOperations.ts:30-32 now subscribes with useSyncExternalStore(taskRegistry.subscribe, () => blockingGitTask(taskRegistry.getSnapshot(), key)) instead of useTasks(); blockingGitTask returns the same Task object/undefined across unrelated publishes, so starting/ending non-Git tasks does not re-render the hook or App.tsx:282, while Git blocking and labels are unchanged. useGitOperations.test.tsx:146-186 ('A1 starting and ending a non-Git task does not re-render while a Git task still blocks and labels') asserts renders do not increase and commit is still refused; the whole file (13 tests) passes."
+    },
+    {
+      "id": "REV-3",
+      "status": "fixed",
+      "evidence": "src/state/useEditor.ts wraps openPath/openAt (lines 246, 262, 'Opening <file>'), load (line 346, 'Loading <title>'), save (line 542, 'Saving <title>') and restore (line 570, 'Restoring <title>') in trackTask with same values/errors; src/features/editor/PreviewPane.tsx:87 wraps editorApi.readBytes with {key: `preview:${path}`, label: `Reading ${title}`}. useEditor.test.tsx:901-1035 and PreviewPane.test.tsx:105-140 cover running/done, failure text matching the screen and unchanged results; all 53 useEditor and 10 PreviewPane tests pass, and npm run lint passes."
+    }
+  ]
+}

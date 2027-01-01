@@ -1,0 +1,45 @@
+{
+  "findings": [
+    {
+      "cites": "R7",
+      "severity": "blocking",
+      "file": "src/features/editor/CodeSurface.tsx",
+      "line": 192,
+      "evidence": "runAnalyzer calls diagnosticsApi.analyze(pathNow) directly; CodeSurface.tsx has no taskRegistry/trackTask call and no stripOnly task. No test covers R7: CodeSurface.test.tsx contains no R7/task assertion, and neither R7 edge case (saving again while an analysis of the same file runs still analyses latest content and leaves one entry; a failed or closed-file analysis does not stay listed) exists anywhere.",
+      "description": "R7 is not implemented or tested: the after-save code analysis is never listed in the task strip and has no strip-only handling to keep it out of the progress dialog."
+    },
+    {
+      "cites": "A1",
+      "severity": "blocking",
+      "file": "src/features/git/useGitOperations.ts",
+      "line": 24,
+      "evidence": "const tasks = useTasks() subscribes to the whole task list through useSyncExternalStore; every task publish (including every non-Git task start/end) produces a new array and re-renders the component using useGitOperations. There is no selector for only the blocking Git task, and useGitOperations.test.tsx has no test that starting/ending a non-Git task leaves the consumer un-rendered.",
+      "description": "A1 acceptance 1 is not implemented or tested; adding many short tracked calls still redraws every component using useGitOperations."
+    },
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src/state/useEditor.ts",
+      "line": 241,
+      "evidence": "The design assigns R6 to useEditor open/openAt/load/save/restore and to PreviewPane readBytes. Neither src/state/useEditor.ts (api.open at 241, api.load at 476, api.save at 538, api.restore at 565) nor src/features/editor/PreviewPane.tsx (editorApi.readBytes at 86) imports trackTask/taskRegistry, and useEditor.test.tsx / PreviewPane.test.tsx contain no task assertions. R6 acceptance 3 explicitly names opening or saving a large file.",
+      "description": "R6 file open/load/save/restore and preview file read are not added to the task list and have no tests."
+    },
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src/features/updates/updates.test.tsx",
+      "line": 132,
+      "evidence": "The R6 edge case 'hourly update check stays out of the dialog and strip, while the same check started by the user appears' is untested: the R5 test at line 132 awaits checkNow() to completion and asserts the registry is empty, so removing trackTask from useUpdates.checkNow() (src/state/useUpdates.ts:46) still passes; no test ever asserts a pending 'Checking for updates' task. The quiet-check test in App.taskDialog.test.tsx:83 names R2, not R6.",
+      "description": "The manual update check appearing as a task, and the R6 hourly-vs-manual edge case, have no test that would fail if the requirement broke."
+    },
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src/features/finder/WorkspaceSearch.test.tsx",
+      "line": 183,
+      "evidence": "The R6 edge case 'typing further in workspace search replaces the earlier search task instead of piling up entries' is untested: tests assert stale results are discarded (line 183) and locate one task by key (lines 54, 90-111), but never assert the registry has a single running search task after typing a new term. A unique key per query (piling entries) or omitting taskRegistry.drop in useWorkspaceSearch.ts:95 would still pass all tests.",
+      "description": "Workspace search task replacement rather than piling up entries is not proven by a test."
+    }
+  ],
+  "verifications": []
+}

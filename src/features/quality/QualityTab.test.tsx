@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckResult, RulesView } from "../../api/quality";
 
 const { quality, tauri, progress } = vi.hoisted(() => ({
@@ -25,7 +25,7 @@ vi.mock("../../api/tasks", () => ({
   },
 }));
 
-import { taskRegistry } from "../../shared/tasks/taskRegistry";
+import { TASK_SHOW_DELAY_MS, taskRegistry } from "../../shared/tasks/taskRegistry";
 import { resetCheckRuns } from "./checkRuns";
 import { QualityTab } from "./QualityTab.tsx";
 // The report is lazy and brings recharts; load it up front so no test's time limit pays for that.
@@ -380,22 +380,150 @@ describe("quality tab: the report", () => {
 
 describe("quality tab: starting rules", () => {
   it("R5: the first open asks once, even in strict mode, and reads the saved rules again", async () => {
-    quality.starterRules.mockResolvedValue({ status: "generated", message: null, rules: [] });
+    quality.starterRules.mockResolvedValue({ status: "generated", message: null, rules: [], saved: true });
     render(
       <StrictMode>
         <QualityTab workspaceId="w" workspaceName="Shop" />
       </StrictMode>,
     );
-    expect(await screen.findByText(/Hakiri wrote starting rules/)).toBeInTheDocument();
+    expect(await screen.findByText(/Hakiri wrote rules/)).toBeInTheDocument();
     expect(quality.starterRules).toHaveBeenCalledTimes(1);
     expect(tauri.hakiriCancelGenerate).not.toHaveBeenCalled();
     await waitFor(() => expect(button("Run check")).toBeEnabled());
   });
 
   it("R5: when Hakiri fails the user is told and the check still runs", async () => {
-    quality.starterRules.mockResolvedValue({ status: "failed", message: "Hakiri was not found.", rules: [] });
+    quality.starterRules.mockResolvedValue({ status: "failed", message: "Hakiri was not found.", rules: [], saved: false });
     await open();
-    expect(screen.getByText("Hakiri was not found. The check still runs on the global rules.")).toBeInTheDocument();
+    expect(screen.getByText("Hakiri was not found. The check still runs on the other rules.")).toBeInTheDocument();
+  });
+});
+
+describe("quality tab: rule writing as a task", () => {
+  const FALLBACK = "The check still runs on the other rules.";
+  let answer: (value: unknown) => void = () => {};
+  let refuse: (reason: unknown) => void = () => {};
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    quality.starterRules.mockReturnValue(
+      new Promise((resolve, reject) => {
+        answer = resolve;
+        refuse = reject;
+      }),
+    );
+  });
+  afterEach(() => {
+    act(() => taskRegistry.reset());
+    vi.useRealTimers();
+  });
+
+  /** The tab with its rule writing shown as a task. */
+  async function writing() {
+    const view = render(<QualityTab workspaceId="w" workspaceName="Shop" />);
+    await waitFor(() => expect(quality.starterRules).toHaveBeenCalled());
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    return view;
+  }
+
+  it("R1: lists the writing for the workspace, with Run check disabled until it finishes", async () => {
+    await writing();
+    expect(taskRegistry.getSnapshot()).toMatchObject([
+      {
+        key: "rules:w",
+        label: "Writing workspace rules",
+        workspaceId: "w",
+        state: "running",
+        visible: true,
+        text: "Run check becomes available when this finishes.",
+      },
+    ]);
+    expect(button("Run check")).toBeDisabled();
+    await act(async () => answer({ status: "generated", message: null, rules: [], saved: true }));
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "done" }]);
+    expect(button("Run check")).toBeEnabled();
+  });
+
+  it.each([
+    ["failed", { status: "failed", message: "No Hakiri.", rules: [] }, "failed", `No Hakiri. ${FALLBACK}`],
+    ["notReady", { status: "notReady", message: "Not ready.", rules: [] }, "failed", `Not ready. ${FALLBACK}`],
+    ["skipped", { status: "skipped", message: "No code.", rules: [] }, "done", `No code. ${FALLBACK}`],
+    ["cancelled", { status: "cancelled", message: null, rules: [] }, "cancelled", null],
+  ])("R1/R3: a %s answer ends the task and Run check is enabled", async (_name, value, state, text) => {
+    await writing();
+    await act(async () => answer(value));
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ state, text }]);
+    expect(button("Run check")).toBeEnabled();
+  });
+
+  it("R1: a thrown error fails the task with what the tab says", async () => {
+    await writing();
+    await act(async () => refuse("Hakiri stopped."));
+    const said = `Hakiri stopped. ${FALLBACK}`;
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "failed", text: said }]);
+    expect(screen.getByText(said)).toBeInTheDocument();
+  });
+
+  const stop = () => act(() => taskRegistry.getSnapshot()[0].cancel?.());
+
+  it("R5: Stop cancels the call, shows stopped only once it ends, and is asked again on the next open", async () => {
+    const view = await writing();
+    stop();
+    stop();
+    const id = quality.starterRules.mock.calls[0][1];
+    expect(tauri.hakiriCancelGenerate).toHaveBeenLastCalledWith(id);
+    // Not yet stopped: the work may still finish.
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "running", text: "Stopping…" }]);
+    expect(button("Run check")).toBeDisabled();
+    await act(async () => answer({ status: "cancelled", message: null, rules: [], saved: false }));
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "cancelled", cancel: null }]);
+    expect(button("Run check")).toBeEnabled();
+    view.unmount();
+    act(() => taskRegistry.reset());
+    await writing();
+    await waitFor(() => expect(quality.starterRules).toHaveBeenCalledTimes(2));
+  });
+
+  it("R5: a Stop that arrives too late shows the writing as finished", async () => {
+    tauri.hakiriCancelGenerate.mockRejectedValue("Already finished.");
+    await writing();
+    stop();
+    await act(async () => answer({ status: "generated", message: null, rules: [], saved: true }));
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "done" }]);
+    expect(screen.getByText(/Hakiri wrote rules/)).toBeInTheDocument();
+  });
+
+  it("R1: closing the tab cancels the writing and leaves no task", async () => {
+    const view = await writing();
+    view.unmount();
+    expect(tauri.hakiriCancelGenerate).toHaveBeenCalledTimes(1);
+    expect(taskRegistry.getSnapshot()).toEqual([]);
+  });
+
+  it("R12: one task covers the whole wait and the rules reload whenever anything was saved, also after a failed step", async () => {
+    await writing();
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ label: "Writing workspace rules", workspaceId: "w" }]);
+    expect(quality.rules).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      answer({ status: "failed", message: "Security rules were not written.", rules: [], saved: true }),
+    );
+    expect(taskRegistry.getSnapshot()).toMatchObject([
+      { state: "failed", text: `Security rules were not written. ${FALLBACK}` },
+    ]);
+    await waitFor(() => expect(quality.rules).toHaveBeenCalledTimes(2));
+  });
+
+  it("R12: a generated answer shows the new rules beside the old ones unchanged", async () => {
+    quality.rules
+      .mockResolvedValueOnce(RULES)
+      .mockResolvedValue({ ...RULES, workspace: [...RULES.workspace, rule("stack-rule", "Stack mistake rule.")] });
+    await writing();
+    await act(async () => answer({ status: "generated", message: null, rules: [], saved: true }));
+    expect(
+      screen.getByText("Hakiri wrote rules for this workspace. Read or change them under Rules."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Rules" }));
+    expect(await screen.findByText("Stack mistake rule.")).toBeInTheDocument();
+    expect(screen.getByText("Workspace words.")).toBeInTheDocument();
   });
 });
 
@@ -443,6 +571,27 @@ describe("quality tab: rules", () => {
     await waitFor(() => expect(quality.deleteRule).toHaveBeenCalledWith("global", "w", "glob"));
   });
 
+  it("A1: a shipped rule replaced by a global rule says so, while a workspace replacement keeps its wording", async () => {
+    quality.rules.mockResolvedValue({
+      ...RULES,
+      defaults: [
+        { rule: rule("small-server-limits", "Shipped limit."), enabled: true, overridden: true },
+        { rule: rule("global-replaced", "Other shipped."), enabled: true, overridden: true },
+      ],
+      global: [{ rule: rule("SMALL-SERVER-LIMITS", "My global limit."), overridden: false }],
+      workspace: [rule("global-replaced", "My workspace replacement.")],
+    });
+    render(<QualityTab workspaceId="w" workspaceName="Shop" />);
+    await waitFor(() => expect(button("Run check")).toBeEnabled());
+    fireEvent.click(screen.getByRole("tab", { name: "Rules" }));
+    const shipped = await screen.findByRole("region", { name: "Shipped rules" });
+    const cards = within(shipped).getAllByRole("listitem");
+    expect(within(cards[0]).getByText("Replaced by your global rule with the same id.")).toBeInTheDocument();
+    expect(
+      within(cards[1]).getByText("Replaced in this workspace by the workspace rule with the same id."),
+    ).toBeInTheDocument();
+  });
+
   it("R4: shows the core's message naming what is missing and keeps what was typed", async () => {
     quality.saveRule.mockRejectedValue("This rule is missing a check (how it is judged).");
     await openRules();
@@ -451,5 +600,98 @@ describe("quality tab: rules", () => {
     fireEvent.click(button("Save rule"));
     expect(await screen.findByRole("alert")).toHaveTextContent("missing a check");
     expect(screen.getByLabelText("Rule wording")).toHaveValue("Something");
+  });
+});
+
+describe("quality tab: rules and commit list calls as tasks (R6)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    act(() => taskRegistry.reset());
+    vi.useRealTimers();
+  });
+
+  it("R6: loading rules is listed for the workspace and ends done", async () => {
+    let answer!: (view: RulesView) => void;
+    quality.rules.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    render(<QualityTab workspaceId="w" workspaceName="Shop" />);
+
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Loading rules", workspaceId: "w", state: "running", visible: true }),
+      ]),
+    );
+    await act(async () => answer(RULES));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Loading rules", workspaceId: "w", state: "done" }),
+      ]),
+    );
+    expect(screen.getByText("Workspace words.")).toBeInTheDocument();
+  });
+
+  it("R6: saving rules is listed and a refused save fails the task with the same reason shown", async () => {
+    let refuse!: (reason: string) => void;
+    quality.saveRule.mockReturnValue(
+      new Promise((_, reject) => {
+        refuse = reject;
+      }),
+    );
+    await openRules();
+    fireEvent.click(button("Add rule"));
+    type("Rule wording", "No magic numbers!");
+    type("Rule check", "A literal number appears.");
+    fireEvent.click(button("Save rule"));
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Saving rules", workspaceId: "w", state: "running", visible: true }),
+      ]),
+    );
+
+    const reason = "This rule is missing a check (how it is judged).";
+    await act(async () => refuse(reason));
+    expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Saving rules", workspaceId: "w", state: "failed", text: reason }),
+      ]),
+    );
+  });
+
+  it("R6: loading the recent commits for the picker is listed as a task and ends done", async () => {
+    let answer!: (v: { hash: string; short: string; subject: string }[]) => void;
+    tauri.gitLog.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await open();
+    fireEvent.click(screen.getByRole("radio", { name: "Changed since a commit I pick" }));
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: "commits:w",
+          label: "Loading commits",
+          workspaceId: "w",
+          state: "running",
+          visible: true,
+        }),
+      ]),
+    );
+    await act(async () => answer([{ hash: "abc123", short: "abc", subject: "first" }]));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: "commits:w", state: "done" }),
+      ]),
+    );
+    expect(tauri.gitLog).toHaveBeenCalledWith("w", 50);
   });
 });

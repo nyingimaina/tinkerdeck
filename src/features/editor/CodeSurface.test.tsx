@@ -2,8 +2,9 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { undo } from "@codemirror/commands";
 import { diagnosticCount, forEachDiagnostic } from "@codemirror/lint";
 import { EditorView } from "@codemirror/view";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnalyzerDiagnostic } from "../../api/diagnostics";
+import { taskRegistry } from "../../shared/tasks/taskRegistry";
 import CodeSurface, { type EditorCommandBridge } from "./CodeSurface";
 
 const analyze = vi.hoisted(() => vi.fn(async (_path: string) => [] as AnalyzerDiagnostic[]));
@@ -816,5 +817,151 @@ describe("CodeSurface syntax checking and diagnostics (R1, R2, R3, R4, A2, A3, A
     await waitFor(() => expect(v.state.doc.toString()).toBe("void a() {}"));
     await delay(30);
     expect(diagnosticCount(v.state)).toBe(0);
+  });
+});
+
+describe("CodeSurface after-save analysis task (R7)", () => {
+  beforeEach(() => {
+    analyze.mockReset();
+    analyze.mockResolvedValue([]);
+    taskRegistry.reset();
+  });
+  afterEach(() => {
+    taskRegistry.reset();
+  });
+
+  const analyzeTasks = () => taskRegistry.getSnapshot().filter((t) => t.key === "analyze:a");
+
+  const defer = <T,>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    return { promise, resolve, reject };
+  };
+
+  const pressSave = (target: Element) => {
+    const event = new KeyboardEvent("keydown", {
+      key: "s",
+      code: "KeyS",
+      bubbles: true,
+      cancelable: true,
+      ctrlKey: true,
+    });
+    Object.defineProperty(event, "keyCode", { value: 83 });
+    Object.defineProperty(event, "which", { value: 83 });
+    fireEvent(target, event);
+  };
+
+  const surfaceOf = (opts: { liveIds?: string[]; onSave?: () => Promise<unknown> | void } = {}) => (
+    <CodeSurface
+      docId="a"
+      value="void a() {}"
+      filename="a.dart"
+      path="C:/p/a.dart"
+      dark={false}
+      liveIds={opts.liveIds ?? ["a"]}
+      onChange={vi.fn()}
+      onSave={opts.onSave ?? vi.fn(async () => true)}
+    />
+  );
+
+  it("R7: the analysis after a save is listed as one strip-only task named for the file", async () => {
+    render(surfaceOf());
+    const v = await mountedView();
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.dart"));
+    await waitFor(() => expect(analyzeTasks()).toHaveLength(0));
+    analyze.mockClear();
+
+    const answer = defer<AnalyzerDiagnostic[]>();
+    analyze.mockReturnValue(answer.promise);
+    pressSave(v.contentDOM);
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.dart"));
+
+    const listed = analyzeTasks();
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({
+      key: "analyze:a",
+      label: "Checking code: a.dart",
+      stripOnly: true,
+      state: "running",
+    });
+
+    await act(async () => {
+      answer.resolve([]);
+      await answer.promise;
+    });
+    await waitFor(() => expect(analyzeTasks()).toHaveLength(0));
+  });
+
+  it("R7: saving again while an analysis of the same file runs analyses the latest save and leaves one entry", async () => {
+    render(surfaceOf());
+    const v = await mountedView();
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith("C:/p/a.dart"));
+    await waitFor(() => expect(analyzeTasks()).toHaveLength(0));
+    analyze.mockClear();
+
+    const first = defer<AnalyzerDiagnostic[]>();
+    const second = defer<AnalyzerDiagnostic[]>();
+    analyze.mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise);
+
+    pressSave(v.contentDOM);
+    await waitFor(() => expect(analyze).toHaveBeenCalledTimes(1));
+    pressSave(v.contentDOM);
+    await waitFor(() => expect(analyze).toHaveBeenCalledTimes(2));
+    expect(analyzeTasks()).toHaveLength(1);
+    expect(analyzeTasks()[0]).toMatchObject({ state: "running", label: "Checking code: a.dart", stripOnly: true });
+
+    await act(async () => {
+      second.resolve([
+        { line: 1, column: 1, endColumn: 2, message: "newer", severity: "error", source: "dart" },
+      ]);
+      await second.promise;
+    });
+    await act(async () => {
+      first.resolve([
+        { line: 1, column: 1, endColumn: 2, message: "older", severity: "error", source: "dart" },
+      ]);
+      await first.promise;
+    });
+
+    const messages: string[] = [];
+    forEachDiagnostic(v.state, (d) => messages.push(d.message));
+    expect(messages).toEqual(["newer"]);
+  });
+
+  it("R7: a failed analysis and a closed file do not leave a running entry", async () => {
+    const closed = defer<AnalyzerDiagnostic[]>();
+    analyze.mockReturnValue(closed.promise);
+    const { rerender, unmount } = render(surfaceOf({ liveIds: ["a", "b"] }));
+    await mountedView();
+    await waitFor(() => expect(analyzeTasks()).toHaveLength(1));
+
+    rerender(surfaceOf({ liveIds: ["b"] }));
+    await waitFor(() => expect(analyzeTasks()).toHaveLength(0));
+    await act(async () => {
+      closed.resolve([]);
+      await closed.promise;
+    });
+    unmount();
+
+    analyze.mockReset();
+    analyze.mockRejectedValue(new Error("dart SDK not found"));
+    render(surfaceOf());
+    const v = await mountedView();
+    await waitFor(() => expect(analyze).toHaveBeenCalled());
+    await waitFor(() => expect(analyzeTasks().some((t) => t.state === "running")).toBe(false));
+    expect(v.state).toBeTruthy();
+
+    const reopened = defer<AnalyzerDiagnostic[]>();
+    analyze.mockReset();
+    analyze.mockReturnValue(reopened.promise);
+    const later = render(surfaceOf());
+    await waitFor(() => expect(analyze).toHaveBeenCalled());
+    await waitFor(() => expect(analyzeTasks()).toHaveLength(1));
+    later.unmount();
+    expect(analyzeTasks()).toHaveLength(0);
   });
 });

@@ -1,0 +1,29 @@
+{
+  "summary": "Fixed QA-4 only, in src/App.taskDialog.test.tsx; no app code changed. The new test mounts the app with a workspace open, waits 1.5 seconds, checks that the update check, Git status and resource readings ran, and asserts that the task list never changed and no progress dialog opened. The file now also mocks the resource readings and the update check, and clears localStorage after each test so the open workspace does not carry into the next one. The type check passes. The full window run had 2517 passing and 1 failing: src/App.version.test.tsx still expects version 4.0.11 while the app is 4.0.12. I left it unchanged because this round is limited to QA-4; an earlier decision allows changing that expected version to 4.0.12, and the window test check will keep failing until it is changed.",
+  "tests": [
+    { "name": "R2: silent background work never lists a task or opens the dialog", "file": "src/App.taskDialog.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: sits above a Git dialog's overlay, in the bottom left corner away from its buttons", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: fits a narrow window, wraps long names and keeps its buttons whole", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R2"] },
+    { "name": "R3: scrolls its list instead of growing past the window", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R3"] },
+    { "name": "R1: shows what a running task says about itself", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R1"] },
+    { "name": "R2: while the browser page is on show, the dialog is docked beside it, not floating over it", "file": "src/App.taskDialog.test.tsx", "requirements": ["R2"] },
+    { "name": "r1_a_busy_gate_says_the_starting_rules_come_on_a_later_open", "file": "src-tauri/tests/quality_starter_busy.rs", "requirements": ["R1"] },
+    { "name": "R1: lists the writing for the workspace, with Run check disabled until it finishes", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R1"] },
+    { "name": "R1/R3: a %s answer ends the task and Run check is enabled", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R1", "R3"] },
+    { "name": "R1: a thrown error fails the task with what the tab says", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R1"] },
+    { "name": "R1: closing the tab cancels the writing and leaves no task", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R1"] },
+    { "name": "R2: opens by itself after about a second, without taking focus or locking the app", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: docked, it is the same dialog in the page flow", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R2"] },
+    { "name": "R2: long work from anywhere opens it, and zen mode keeps it on show", "file": "src/App.taskDialog.test.tsx", "requirements": ["R2"] },
+    { "name": "R3: lists each task with its workspace, a moving bar or its batch, and time since it started", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: a finished or stopped task leaves, a failed one stays until dismissed, and then no timer is left", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: reads as seconds, minutes and hours, never negative", "file": "src/shared/tasks/elapsed.test.ts", "requirements": ["R3"] },
+    { "name": "R3: counts every second only while something runs, leaving no timer behind", "file": "src/shared/tasks/elapsed.test.ts", "requirements": ["R3"] },
+    { "name": "R3: keeps when a task started and ended, and holds no more than one kept failure per key", "file": "src/shared/tasks/taskRegistry.test.ts", "requirements": ["R3"] },
+    { "name": "R14 a fast operation is busy at once, shows only after a second, and a failure stays briefly", "file": "src/features/git/useGitOperations.test.tsx", "requirements": ["R3"] },
+    { "name": "R4: Hide closes it, stops nothing, and progress or failure does not reopen it", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: the strip brings it back, and a new long task reopens it with all running work", "file": "src/features/tasks/TaskDialog.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: tucking hides without stopping; a newly shown task brings running ones back", "file": "src/shared/tasks/taskRegistry.test.ts", "requirements": ["R4"] }
+  ],
+  "kickbacks": []
+}

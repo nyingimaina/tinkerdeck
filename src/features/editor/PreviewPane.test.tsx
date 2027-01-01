@@ -1,15 +1,17 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ readBytes: vi.fn() }));
 vi.mock("../../api/editor", () => ({ editorApi: { readBytes: h.readBytes } }));
 
+import { taskRegistry } from "../../shared/tasks/taskRegistry";
 import PreviewPane from "./PreviewPane";
 
 const created: Blob[] = [];
 const revoked: string[] = [];
 
 beforeEach(() => {
+  taskRegistry.reset();
   h.readBytes.mockReset();
   created.length = 0;
   revoked.length = 0;
@@ -98,5 +100,41 @@ describe("PreviewPane", () => {
     h.readBytes.mockRejectedValue("The file was not found: C:/x/gone.png");
     render(<PreviewPane kind="image" title="gone.png" path="C:/x/gone.png" content="" />);
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("not found"));
+  });
+
+  it("R6: reading a preview file is listed per path while pending and ends when loaded", async () => {
+    let resolveBytes!: (value: Uint8Array) => void;
+    h.readBytes.mockReturnValue(
+      new Promise<Uint8Array>((resolve) => {
+        resolveBytes = resolve;
+      }),
+    );
+    render(<PreviewPane kind="image" title="p.png" path="C:/x/p.png" content="" />);
+    expect(taskRegistry.getSnapshot()).toMatchObject([
+      { key: "preview:C:/x/p.png", label: "Reading p.png", state: "running" },
+    ]);
+    await act(async () => {
+      resolveBytes(new Uint8Array([1, 2, 3]));
+    });
+    await screen.findByAltText("Preview of p.png");
+    expect(taskRegistry.getSnapshot().filter((t) => t.state === "running")).toEqual([]);
+  });
+
+  it("R6: a failed preview read shows the same message and leaves no task running", async () => {
+    let rejectBytes!: (reason: unknown) => void;
+    h.readBytes.mockReturnValue(
+      new Promise<Uint8Array>((_, reject) => {
+        rejectBytes = reject;
+      }),
+    );
+    render(<PreviewPane kind="image" title="gone.png" path="C:/x/gone.png" content="" />);
+    expect(taskRegistry.getSnapshot()).toMatchObject([
+      { key: "preview:C:/x/gone.png", label: "Reading gone.png", state: "running" },
+    ]);
+    await act(async () => {
+      rejectBytes("The file was not found: C:/x/gone.png");
+    });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("not found"));
+    expect(taskRegistry.getSnapshot().filter((t) => t.state === "running")).toEqual([]);
   });
 });

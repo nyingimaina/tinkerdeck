@@ -1,0 +1,201 @@
+{
+  "summary": "Four small changes to existing code. No new command, dependency, permission or content security policy change, and no version bump. R9 is CSS only plus one style value on the App shell. R10 and R11 are two more entries in the shipped rules in rules.rs. R12 adds a second once-only step inside the existing quality_starter_rules command, with its own done mark, under the same gate, request id, task and Stop. USR-004: before each merged file is changed, add tests that freeze what it does today (shell and main padding, dialog and strip layout, effective/view_of/delete_global with the six defaults, starter command outcomes and task states); the task registry and trackTask wrappers added in revision 2.1 are reused unchanged. A test changes only where a requirement changes the behaviour: the dialog width string, the docked dialog clearance, the task label and the StarterResult shape. This revision fixes the round-1 self-check: impact entries are now plain file paths, each matching a scope pattern.",
+  "impact": {
+    "touches": [
+      "src/App.tsx",
+      "src/features/tasks/TaskStrip.module.css",
+      "src/features/tasks/TaskDialog.module.css",
+      "src-tauri/src/features/quality/rules.rs",
+      "src-tauri/src/features/quality/store.rs",
+      "src-tauri/src/features/quality/starter.rs",
+      "src-tauri/src/features/quality/commands.rs",
+      "src-tauri/src/features/quality/mod.rs",
+      "src/api/quality.ts",
+      "src/features/quality/QualityTab.tsx",
+      "src/features/quality/RulesEditor.tsx"
+    ],
+    "reuses": [
+      "FAB_CLEARANCE_PX and the existing showBackgroundFab and zen values",
+      "describe_stack, secrets::scan, range::tracked_files and range::is_code_name, so only file names and screened manifests are sent",
+      "quality::ask with its cancellable session, admit_starter and the one quality gate, hakiri_spawner and hakiri_choice",
+      "parse_starter and RuleInput::validate for the new answers, unchanged",
+      "RuleStore commit and write_atomic under store::lock",
+      "taskRegistry task in QualityTab and the trackTask wrappers added in revision 2.1, shown by the existing progress dialog and task strip",
+      "RulesEditor list of shipped rules and its switch; disabledDefaults is keyed by id, so saved choices stay as they are"
+    ],
+    "adds": [
+      "src-tauri/src/features/quality/stack.rs",
+      "Shipped rules no-duplicated-code (R10) and small-server-limits (R11) in rules.rs",
+      "stackDone per workspace in quality-rules.json; a missing value reads as false, so workspaces that already have rules are asked once",
+      "saved boolean on StarterResult"
+    ]
+  },
+  "scope": [
+    "src/App.tsx",
+    "src/App.module.css",
+    "src/App.placement.test.tsx",
+    "src/App.placement.characterization.test.tsx",
+    "src/App.taskDialog.test.tsx",
+    "src/App.quality.test.tsx",
+    "src/App.quality.characterization.test.tsx",
+    "src/features/tasks/TaskStrip.module.css",
+    "src/features/tasks/TaskDialog.module.css",
+    "src/features/tasks/TaskStrip*.test.tsx",
+    "src/features/tasks/TaskDialog*.test.tsx",
+    "src/features/terminals/BackgroundTerminalMenu*.test.tsx",
+    "src/features/quality/QualityTab.tsx",
+    "src/features/quality/RulesEditor.tsx",
+    "src/features/quality/*.test.tsx",
+    "src/api/quality.ts",
+    "src/api/quality.test.ts",
+    "src-tauri/src/features/quality/rules.rs",
+    "src-tauri/src/features/quality/store.rs",
+    "src-tauri/src/features/quality/starter.rs",
+    "src-tauri/src/features/quality/stack.rs",
+    "src-tauri/src/features/quality/commands.rs",
+    "src-tauri/src/features/quality/mod.rs",
+    "src-tauri/tests/quality*.rs"
+  ],
+  "components": [
+    {
+      "name": "Round button clearance: App.tsx sets --fab-clearance on the shell from the existing showBackgroundFab and zen values (FAB_CLEARANCE_PX while the button shows, falling back to 0px otherwise, the same condition as the existing main paddingRight), so no space is reserved when it is hidden",
+      "path": "src/App.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "Task strip clearance: .tasks gets padding-right: max(12px, var(--fab-clearance, 0px)), so Stop, Show progress and every row end left of the button. This holds for all tasks and widths; the strip stays visible and scrolls as before",
+      "path": "src/features/tasks/TaskStrip.module.css",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "Dialog clearance: .floating .panel width becomes min(360px, calc(100vw - 16px - var(--fab-clearance, 0px))), and .docked .panel gets padding-right: var(--fab-clearance, 0px) so a docked dialog also stops before the button. z-index values and click handlers do not change",
+      "path": "src/features/tasks/TaskDialog.module.css",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "Shipped rule no-duplicated-code (Medium), appended after the existing six. Text: 'Do not repeat code (DRY) unless a comment beside it gives a good reason for the duplication.' Check: 'A changed line repeats code seen elsewhere in this request with no comment giving a real reason; a bare label such as \"duplicate\" is not a reason.' Both are within 300 characters. A check judges one batch at a time, so copies that fall in different batches, or copies of unchanged code not sent, are not seen. No extra repository scan is added",
+      "path": "src-tauri/src/features/quality/rules.rs",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "Shipped rule small-server-limits (Medium as the list badge only), appended. Text: 'Code must cope with 1,000,000 iterations on a 2 GB EC2 server, above all input/output, network calls, async work and loops. Skip a line already reported by no-unbounded-work.' Check carries the grading, because the check column reaches the model in rules_block and findings already take each finding's own severity: 'Set each finding's severity by effect, not by this rule's: high = could run out of memory or connections, crash or freeze the server at 1,000,000 iterations; medium = finishes but unduly slow; low = wasteful, unlikely to cause trouble.' The builder keeps both within 300 characters. No numeric score; prompts, parser and report are unchanged",
+      "path": "src-tauri/src/features/quality/rules.rs",
+      "requirements": [
+        "R11"
+      ]
+    },
+    {
+      "name": "Same-id precedence: effective() also drops a shipped rule whose id (ignoring case) matches a user global rule; workspace rules still win over both",
+      "path": "src-tauri/src/features/quality/rules.rs",
+      "requirements": [
+        "R10",
+        "R11",
+        "A1"
+      ]
+    },
+    {
+      "name": "Rule store: WorkspaceData.stack_done, loaded and written as stackDone, separate from starterDone. stack_done(), and add_stack_rules(workspace_id, generated), which re-reads nothing itself and is called on a store loaded under store::lock. It skips ids that match any shipped default (switched on or off), user global or existing workspace rule, ignoring case. It appends at most min(20, 40 - current count) and sets stack_done in the same single commit, so a failed save keeps neither. With no room at save time it saves nothing and leaves the mark unset. A valid answer whose ids all collide appends nothing and is marked done, so it is not asked again on every open",
+      "path": "src-tauri/src/features/quality/store.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "Already-saved global rule with a new shipped id: save_global and delete_global refuse a shipped id only when no user global rule has that id. set_default_enabled is unchanged. view_of marks a shipped rule overridden when a global rule shadows it",
+      "path": "src-tauri/src/features/quality/store.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "Override note in view_of: DefaultRuleView.overridden is true for a same-id workspace or user global rule",
+      "path": "src-tauri/src/features/quality/commands.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "Override wording: a shipped rule replaced by a global rule (found in view.global, ignoring case, with no workspace rule of that id) says 'Replaced by your global rule with the same id.' The workspace wording is unchanged",
+      "path": "src/features/quality/RulesEditor.tsx",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "Shared stack probe: move the existing git snapshot, tracked-plus-changed file list, code check and describe_stack sequence out of starter::generate into one function that both steps use; starter::generate keeps its public signature and messages for existing tests. It runs once per call of the command. StarterResult gains saved (something was written in this run)",
+      "path": "src-tauri/src/features/quality/starter.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "Stack-risk step and orchestration, plain Rust, tested without Tauri. STACK_SYSTEM_PROMPT asks for the most common security exploits and developer mistakes, both language-specific and general to all programming, for every stack present, as at most N rules in the parse_starter JSON shape, where N = min(20, room). The prompt input is describe_stack plus one line of source-extension counts over the scanned names, so a second stack is not lost behind the 300-name cap. It is needed when there is no store problem and stack_done is false. With room 0, Hakiri is not asked and the result is skipped with the message that the workspace is at 40 rules and security rules will be written once one is deleted. Order: the starting step runs first if needed. The stack step runs only if the starting step was not needed or saved its rules, so stack rules can never stop the starting rules from being tried again. Stopped, failed, notReady, missing Hakiri and invalid or empty answers leave stack_done unset and keep what is saved. Stop between the two calls is honoured by session begin() with the same request id. Saving reloads under store::lock, so the user's edits made meanwhile are kept. The result status and message come from the last step reached and say when starting rules were written but security rules were not",
+      "path": "src-tauri/src/features/quality/stack.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "Module registration: pub mod stack",
+      "path": "src-tauri/src/features/quality/mod.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "Command stays thin: quality_starter_rules keeps its name and arguments. It answers notNeeded without taking the gate only when neither step is needed, then calls the orchestration on the existing spawn_blocking thread under one permit. The busy message in admit_starter is unchanged; a busy answer marks nothing done",
+      "path": "src-tauri/src/features/quality/commands.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "Typed boundary: StarterResult in TypeScript gains saved: boolean, mirroring the Rust struct (status, message, rules, saved)",
+      "path": "src/api/quality.ts",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "Quality tab: one task for the whole wait, labelled 'Writing workspace rules' because it now also covers workspaces that have starting rules. The rules list reloads whenever result.saved is true, including after a second step that failed or was stopped. The success notice is 'Hakiri wrote rules for this workspace. Read or change them under Rules.' The fallback sentence becomes 'The check still runs on the other rules.' States shown: preparing, saved, skipped with its reason (not git, unknown stack, no room), failed or not ready, stopped, not needed (silent)",
+      "path": "src/features/quality/QualityTab.tsx",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "Cost and scale: R9 is two CSS declarations and one style value. R10 and R11 add under 1,000 characters to each batch header, inside the existing budget. R12 is at most one extra Hakiri call per workspace, ever, on success, with bounded input (300 names, 6 manifests of 4 KB, extension counts over the already capped tracked list) and bounded output (20 rules, 40 per workspace). An opening with nothing to do reads the rules file once and starts no process",
+      "path": "src-tauri/src/features/quality/stack.rs",
+      "requirements": [
+        "R12"
+      ]
+    }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Keep a same-named global rule of your own working when a new built-in rule takes its id",
+      "why": "Someone may already have saved a global rule with the same id as one of the two new built-in rules, and it must still win and still be editable and deletable.",
+      "parent": "R10",
+      "kind": "behaviour",
+      "touches": [
+        "data",
+        "ui",
+        "tests"
+      ],
+      "acceptance": [
+        "With a saved global rule whose id is no-duplicated-code or small-server-limits, a check uses that rule once and not the built-in",
+        "That global rule can still be edited and deleted, and after deleting it the built-in applies again",
+        "The Rules view says the built-in is replaced by your global rule"
+      ]
+    }
+  ]
+}

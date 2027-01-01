@@ -1,0 +1,37 @@
+{
+  "findings": [
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src/features/finder/Finder.module.css",
+      "line": 6,
+      "evidence": "The backdrop is fixed, inset 0, z-index 60. Only TaskDialog is raised above it (TaskDialog.module.css:24-27). TaskStrip is not, and the search task exists only while the panel is open (useWorkspaceSearch.ts drops it on cleanup).",
+      "description": "The task strip's Stop for workspace search can be seen but not pressed: a click there lands on the backdrop and closes the search (which does cancel it). If the dialog was hidden with Hide, the search cannot be stopped with the panel left open. A2 asks only for the dialog, so this is not blocking."
+    },
+    {
+      "cites": "USR-002",
+      "severity": "advisory",
+      "file": "src/features/tasks/TaskDialog.module.css",
+      "line": 24,
+      "evidence": "With a finder open the dialog sits at z-index 65, bottom left, up to min(360px, 100vw - 16px) wide and 50vh high. Below 640px the finder panel is full width and up to 100dvh (Finder.module.css:11-25).",
+      "description": "On a narrow window a 'Listing files' or 'Searching files' entry can cover part of the result list, including for the few seconds after it finishes, until Hide is pressed."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src/features/tasks/TaskDialog.tsx",
+      "line": 68,
+      "evidence": "The Stop button (shown on task.cancel, aria-label `Stop ${task.label}, ${where}`, outline zest-button) repeats the one in TaskStrip.tsx, and PLAIN_BUTTON repeats STOP_BUTTON.",
+      "description": "One small shared Stop button component would keep the two views from drifting apart."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src/state/useUpdates.ts",
+      "line": 46,
+      "evidence": "Task tracking was also added to update check and install, theme search, scan and install (useThemeFinder.ts) and quick open listing (useQuickOpen.ts). Some of their tests are named 'R5, R6'. stripOnly in taskRegistry.ts has no caller yet.",
+      "description": "Part of this is R6/R7 work that belongs to a later step. The approved design lists these components and none of them offers a Stop, so no change is asked; the next step should not wrap these calls a second time."
+    }
+  ],
+  "verifications": []
+}

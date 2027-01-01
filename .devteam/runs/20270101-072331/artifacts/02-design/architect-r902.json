@@ -1,0 +1,192 @@
+{
+  "summary": "Window-only change on top of the task list and progress dialog built in revision 1. No Rust, command, permission, CSP, dependency or version change.\n\n1. Registry (src/shared/tasks/taskRegistry.ts):\n- Add \u0060stripOnly?: boolean\u0060 to TaskSpec and \u0060stripOnly: boolean\u0060 to Task.\n- A strip-only task that becomes visible does not untuck other tasks.\n- A failed strip-only task is removed when its strip time ends and is never kept as \u0060expired\u0060 for the dialog.\n- Add a drop method taking a key, which removes the running task with that key (its old handle is then ignored).\n\n2. One small helper, src/shared/tasks/trackTask.ts: \u0060trackTask\u003CT\u003E(spec: {label; workspaceId?; key?; stripOnly?; cancel?}, work: (task: TaskHandle | null) =\u003E Promise\u003CT\u003E, failureOf?: (result: T) =\u003E string | null): Promise\u003CT\u003E\u0060.\n- With a \u0060key\u0060 it first drops the running task of that key (latest wins). Without one it makes a unique key, so a call is never refused or queued.\n- It calls \u0060work\u0060 synchronously, returns its value or rethrows its error unchanged, and ends the task done or failed. The reason is the same text errorText gives (string, else Error.message), written locally so that tests mocking the api module are not affected.\n- Call sites wrap only the api call, so screen state and messages stay as they are.\n- Never use a key that starts with \u0022git:\u0022, because the blocking-Git-task check would then block Git actions.\n- No background poller, watcher re-read or autosave is wrapped.\n\n3. R5 Stop. Only two places gain a \u0060cancel\u0060; every existing Stop stays and no other call passes one.\n- Starting rules (QualityTab): cancel says \u0022Stopping\u2026\u0022 and calls hakiriCancelGenerate with the request id. The core already returns Cancelled, saves nothing and leaves starterDone unset, and the existing endWriting and setWriting(false) enable Run check. The final state comes from the answer, so a Stop that arrives too late shows done. Revision 3 can pass the same cancel for stack rules.\n- Workspace search: cancel calls the explorer api\u0027s cancel with the request id. A cancelled reply for the latest live request ends the task as cancelled, and the panel shows \u0022Search stopped.\u0022 with loading off, never \u0022No matches.\u0022.\n\n4. R6 call sites (label; key only where latest wins):\n- useUpdates: checkNow is \u0022Checking for updates\u0022. install is one task, \u0022Downloading update\u0022, which says \u0022Installing update\u2026\u0022 before applyUpdate and has no cancel and no per-byte updates. The hourly poller is untouched.\n- useThemeFinder: search and local scan share key themes:list. Install is one task covering read or fetch plus install.\n- HakiriSettings: hakiriStatus and hakiriModels, including Test. failureOf marks listed=false as failed with the screen\u0027s own wording.\n- useExplorerOps: create, rename, move and delete api calls, each with a unique key. The existing one-at-a-time ref is unchanged.\n- App quickAdd and EditPane detect: \u0022Detecting terminals\u0022.\n- EditPane command suggestions: one task for the whole batch of rows (key edit:suggest), dropped in the effect cleanup. Subfolder listing (key edit:subfolders) and Docker container listing are wrapped too.\n- useWorkspaceSearch: started inside the debounce timer (key finder:search), dropped in cleanup.\n- useQuickOpen: \u0022Listing files\u0022 (key finder:files), dropped in cleanup.\n- RulesEditor apply: \u0022Loading rules\u0022 or \u0022Saving rules\u0022, with workspaceId.\n- QualityControls gitLog: \u0022Loading commits\u0022.\n- useGit: loadHistory, loadCommitFiles and only the first successful history poll per workspace (a ref remembers it; later polls stay silent).\n- useExplorer: list and drives only when not a background re-read (key per path).\n- useEditor: open, openAt, load, save and restore. reload and autosave snapshots are not wrapped.\n- PreviewPane readBytes: key per path.\n- Deliberately not wrapped because they are instant or already show their own status: terminal start and stop, reveal in File Explorer, list shells, path checks and settings writes.\n\n5. R7: CodeSurface runAnalyzer wraps the diagnostics analyze call with {key: \u0060analyze:\u003CdocId\u003E\u0060, stripOnly: true, label: \u0022Checking code: \u003Cfile name\u003E\u0022}. The existing then handlers and token checks are unchanged. Drop the key when the doc leaves liveIds or CodeSurface unmounts. TaskDialog filters out stripOnly. TaskStrip decides \u0022Show progress\u0022 from the non-strip-only tasks only.\n\n6. R8: Move the travelling-bar markup and CSS out of TaskDialog into a MovingBar component in the tasks feature, used by both views. In the strip every running task shows MovingBar, beside the determinate bar and \u0022batch N of M\u0022 when there are batches. The bar is aria-hidden when a determinate bar is present, so there is one progressbar per row. Every row shows formatElapsed((endedAt ?? now) - startedAt). The elapsed span is aria-hidden, so the role=status strip is not re-announced each second. useNow becomes one shared one-second ticker (useSyncExternalStore) with a single stored beat, so the strip and dialog always show the same time. The interval exists only while someone is ticking.\n\nCost and scale: at most one interval. Each tracked call costs two publishes and one 1 s timer, and a call under 1 s shows nothing. The git operations hook subscribes only to the blocking git task, so these publishes do not re-render App. Tasks are bounded by the calls in flight.\n\nTests first (USR-004): freeze today\u0027s behaviour of each old file that gains tracking (success value, error message, one-at-a-time guards) before wrapping it.",
+  "impact": {
+    "touches": [
+      "src/shared/tasks/taskRegistry.ts",
+      "src/shared/tasks/elapsed.ts",
+      "src/features/tasks/TaskStrip.tsx",
+      "src/features/tasks/TaskStrip.module.css",
+      "src/features/tasks/TaskDialog.tsx",
+      "src/features/tasks/TaskDialog.module.css",
+      "src/features/quality/QualityTab.tsx",
+      "src/features/quality/RulesEditor.tsx",
+      "src/features/quality/QualityControls.tsx",
+      "src/features/finder/useWorkspaceSearch.ts",
+      "src/features/finder/WorkspaceSearch.tsx",
+      "src/features/finder/useQuickOpen.ts",
+      "src/features/finder/FinderDialog.tsx",
+      "src/features/explorer/useExplorerOps.ts",
+      "src/features/explorer/useExplorer.ts",
+      "src/features/hakiri/HakiriSettings.tsx",
+      "src/features/editor/CodeSurface.tsx",
+      "src/features/editor/PreviewPane.tsx",
+      "src/features/apps/EditPane.tsx",
+      "src/features/git/useGitOperations.ts",
+      "src/state/useUpdates.ts",
+      "src/state/useEditor.ts",
+      "src/state/useGit.ts",
+      "src/themes/useThemeFinder.ts",
+      "src/App.tsx"
+    ],
+    "reuses": [
+      "the task registry\u0027s one second show delay, auto dismiss, cancel and tuck",
+      "the progress dialog and the task strip",
+      "the elapsed time formatter and clock hook",
+      "the task place name and outcome wording",
+      "the existing cancel call for starter rule writing and the core\u0027s Cancelled answer",
+      "the explorer\u0027s existing cancel call for workspace search",
+      "the existing travelling bar styling",
+      "the existing check for a blocking Git task"
+    ],
+    "adds": [
+      "src/shared/tasks/trackTask.ts",
+      "src/shared/tasks/trackTask.test.ts",
+      "src/features/tasks/MovingBar.tsx",
+      "src/features/tasks/MovingBar.module.css"
+    ]
+  },
+  "scope": [
+    "src/shared/tasks/**",
+    "src/features/tasks/**",
+    "src/features/quality/QualityTab.tsx",
+    "src/features/quality/RulesEditor.tsx",
+    "src/features/quality/QualityControls.tsx",
+    "src/features/quality/*.test.tsx",
+    "src/features/finder/useWorkspaceSearch.ts",
+    "src/features/finder/WorkspaceSearch.tsx",
+    "src/features/finder/useQuickOpen.ts",
+    "src/features/finder/FinderDialog.tsx",
+    "src/features/finder/*.test.ts*",
+    "src/features/explorer/useExplorerOps.ts",
+    "src/features/explorer/useExplorer.ts",
+    "src/features/explorer/useExplorerOps*.test.tsx",
+    "src/features/explorer/useExplorer.*test.tsx",
+    "src/features/hakiri/HakiriSettings.tsx",
+    "src/features/hakiri/HakiriSettings*.test.tsx",
+    "src/features/editor/CodeSurface.tsx",
+    "src/features/editor/CodeSurface*.test.tsx",
+    "src/features/editor/PreviewPane.tsx",
+    "src/features/editor/PreviewPane*.test.tsx",
+    "src/features/apps/EditPane.tsx",
+    "src/features/apps/EditPane*.test.tsx",
+    "src/features/git/useGitOperations.ts",
+    "src/features/git/useGitOperations*.test.tsx",
+    "src/features/themes/ThemeFinder*.test.tsx",
+    "src/features/updates/*.test.tsx",
+    "src/state/useUpdates.ts",
+    "src/state/useUpdates*.test.ts*",
+    "src/state/useEditor.ts",
+    "src/state/useEditor*.test.tsx",
+    "src/state/useGit.ts",
+    "src/state/useGit*.test.tsx",
+    "src/themes/useThemeFinder.ts",
+    "src/themes/useThemeFinder*.test.tsx",
+    "src/App.tsx",
+    "src/App*.test.tsx"
+  ],
+  "components": [
+    {
+      "name": "Task registry: strip-only and drop",
+      "path": "src/shared/tasks/taskRegistry.ts",
+      "requirements": []
+    },
+    {
+      "name": "trackTask helper",
+      "path": "src/shared/tasks/trackTask.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "Shared elapsed-time ticker",
+      "path": "src/shared/tasks/elapsed.ts",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "MovingBar",
+      "path": "src/features/tasks/MovingBar.tsx",
+      "requirements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "TaskStrip: moving sign, elapsed time, strip-only handling",
+      "path": "src/features/tasks/TaskStrip.tsx",
+      "requirements": [
+        "R5",
+        "R8"
+      ]
+    },
+    {
+      "name": "TaskDialog: skips strip-only, uses MovingBar, stays clickable over search",
+      "path": "src/features/tasks/TaskDialog.tsx",
+      "requirements": [
+        "R5",
+        "R8",
+        "A2"
+      ]
+    },
+    {
+      "name": "Search panel marker for the dialog\u0027s stacking rule",
+      "path": "src/features/finder/FinderDialog.tsx",
+      "requirements": [
+        "A2"
+      ]
+    },
+    {
+      "name": "Stop for starting rules",
+      "path": "src/features/quality/QualityTab.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "Workspace search task with Stop and a stopped state",
+      "path": "src/features/finder/useWorkspaceSearch.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "Search stopped message",
+      "path": "src/features/finder/WorkspaceSearch.tsx",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "Quick open file listing",
+      "path": "src/features/finder/useQuickOpen.ts",
+      "requirements": []
+    },
+    {
+      "name": "Update check and install tasks",
+      "path": "src/state/useUpdates.ts",
+      "requirements": [
+        "R5"
+      ]
+    },
+    {
+      "name": "Theme search, scan and install tasks",
+      "path": "src/themes/useThemeFinder.ts",
+      "requirements": []
+    }
+  ],
+  "additions": [
+    {
+      "id": "A2",
+      "title": "The progress dialog can be clicked while workspace search is open",
+      "why": "The search panel\u0027s backdrop covers the dialog, so its Stop button could never be pressed, and clicking there would close the search instead.",
+      "parent": "R5",
+      "kind": "behaviour",
+      "touches": [
+        "ui"
+      ],
+      "acceptance": [
+        "With the search panel open and a search running long, pressing Stop in the progress dialog stops the search and leaves the panel open showing that the search was stopped."
+      ]
+    }
+  ]
+}

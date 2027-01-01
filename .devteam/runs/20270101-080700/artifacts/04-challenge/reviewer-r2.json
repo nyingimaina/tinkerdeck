@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R7",
+      "severity": "blocking",
+      "file": "src/features/editor/CodeSurface.tsx",
+      "line": 192,
+      "evidence": "runAnalyzer (lines 187-196) calls diagnosticsApi.analyze(pathNow) directly; there is no trackTask/stripOnly call anywhere in src (grep 'stripOnly' and 'Checking code' only finds the registry, trackTask/TaskDialog/TaskStrip tests). TaskDialog/TaskStrip already skip stripOnly tasks, but nothing creates one for the after-save analysis, and CodeSurface does not drop a key when a doc leaves liveIds (line 597 tokens.current.retain) or on unmount.",
+      "description": "R7 is not implemented: the code analysis that runs after a save never appears in the task strip, and no strip-only task exists for it. Wrap the diagnosticsApi.analyze call with trackTask({key: `analyze:${docId}`, stripOnly: true, label: `Checking code: <file name>`}), keep the existing token/then handlers unchanged, and drop the key when the doc leaves liveIds and on unmount."
+    },
+    {
+      "cites": "A1",
+      "severity": "blocking",
+      "file": "src/features/git/useGitOperations.ts",
+      "line": 24,
+      "evidence": "useGitOperations still calls useTasks() (line 24), which subscribes to every taskRegistry publish (taskRegistry.ts publish, line 71, runs on every start/end/drop). App.tsx:282 calls useGitOperations(git), so starting or ending any non-Git task re-renders the component using useGitOperations. There is also no A1 test in useGitOperations.test.tsx.",
+      "description": "A1 is not implemented: the hook must subscribe only to the blocking Git task change instead of the whole task list, and a test must prove that starting/ending a non-Git task does not re-render it while another Git task still blocks and labels Git actions as before."
+    },
+    {
+      "cites": "R6",
+      "severity": "blocking",
+      "file": "src/state/useEditor.ts",
+      "line": 241,
+      "evidence": "No trackTask wrap exists in src/state/useEditor.ts or src/features/editor/PreviewPane.tsx: api.open/openAt (useEditor.ts:241,257), api.load (useEditor.ts:476), api.save (useEditor.ts:538), api.restore (useEditor.ts:565) and editorApi.readBytes (PreviewPane.tsx:86) are called directly. The design's R6 list (section 4) names useEditor open/openAt/load/save/restore and PreviewPane readBytes (key per path), and R6 acceptance 3 names opening or saving a large file.",
+      "description": "R6 is incomplete: opening/saving/loading/restoring a file and reading a file preview are still untracked, so a slow large-file open, save or image/PDF preview shows nothing in the progress dialog. Wrap these calls through trackTask (with a per-path key for PreviewPane's read as designed) without changing their return values or the screen's messages."
+    }
+  ],
+  "verifications": []
+}

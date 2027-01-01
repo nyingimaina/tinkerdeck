@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { api, errorText, onUpdateProgress } from "../api/tauri";
+import { trackTask } from "../shared/tasks/trackTask";
 import type { UpdateInfo } from "./model";
 import { usePoller } from "./usePoller";
 
@@ -42,7 +43,7 @@ export function useUpdates({ autoCheck, skippedVersion, save }: Options) {
     setError(null);
     setUpToDate(false);
     try {
-      const found = await api.checkUpdate(true);
+      const found = await trackTask({ label: "Checking for updates" }, () => api.checkUpdate(true));
       setInfo(found);
       setUpToDate(!found);
       setLaterFor(null);
@@ -62,9 +63,13 @@ export function useUpdates({ autoCheck, skippedVersion, save }: Options) {
     let unlisten: (() => void) | undefined;
     try {
       unlisten = await onUpdateProgress((p) => setProgress(p));
-      await api.downloadUpdate();
-      setPhase("installing");
-      await api.applyUpdate();
+      // One task for both halves, with no Stop: neither can be stopped.
+      await trackTask({ label: "Downloading update" }, async (task) => {
+        await api.downloadUpdate();
+        setPhase("installing");
+        task?.say("Installing update…");
+        await api.applyUpdate();
+      });
     } catch (e) {
       setError(errorText(e));
       setPhase("idle");

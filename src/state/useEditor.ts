@@ -4,6 +4,7 @@ import { errorText } from "../api/tauri";
 import { touchedTab, trimRestoredTabs } from "../features/editor/editorOrder";
 import { validateExtension, withExtension } from "../features/editor/fileExtension";
 import type { EditorReveal } from "../features/editor/reveal";
+import { trackTask } from "../shared/tasks/trackTask";
 import type { EditorDoc, EditorEntry } from "./editor";
 
 const QUIET_MS = 800;
@@ -86,6 +87,8 @@ function pathParts(path: string): string[] {
   return path.split(/[\\/]+/).filter(Boolean);
 }
 
+const baseName = (path: string) => pathParts(path).pop() ?? path;
+
 function withinPath(child: string, parent: string): boolean {
   const childParts = pathParts(child);
   const parentParts = pathParts(parent);
@@ -166,6 +169,8 @@ export function useEditor({
 
   const docsRef = useRef(docs);
   docsRef.current = docs;
+  const binRef = useRef(bin);
+  binRef.current = bin;
   const orderRef = useRef(order);
   orderRef.current = order;
   const opened = useRef(onOpened);
@@ -238,7 +243,7 @@ export function useEditor({
   const openPath = useCallback(
     async (path: string) => {
       try {
-        const d = await api.open(path);
+        const d = await trackTask({ label: `Opening ${baseName(path)}` }, () => api.open(path));
         addDoc(d);
         opened.current?.({ id: d.id, path: d.path });
       } catch (e) {
@@ -254,7 +259,7 @@ export function useEditor({
   const openAt = useCallback(
     async (path: string, line: number) => {
       try {
-        const d = await api.open(path);
+        const d = await trackTask({ label: `Opening ${baseName(path)}` }, () => api.open(path));
         addDoc(d);
         opened.current?.({ id: d.id, path: d.path });
         revealNonce.current += 1;
@@ -338,8 +343,7 @@ export function useEditor({
   useEffect(() => {
     if (!activeId || !frontNeedsText) return;
     let live = true;
-    api
-      .load(activeId)
+    trackTask({ label: `Loading ${docsRef.current[activeId]?.title ?? activeId}` }, () => api.load(activeId))
       .then((d) => {
         if (!live) return;
         latest.current[d.id] = d.content;
@@ -535,7 +539,7 @@ export function useEditor({
         delete timers.current[id];
       }
       try {
-        const r = await api.save(id, text, target);
+        const r = await trackTask({ label: `Saving ${d.title}` }, () => api.save(id, text, target));
         setDocs((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], ...tabOf(r), dirty: false } } : prev));
         setSaveError((cur) => (cur?.id === id ? null : cur));
         return true;
@@ -562,7 +566,8 @@ export function useEditor({
   const restore = useCallback(
     async (id: string) => {
       try {
-        addDoc(await api.restore(id));
+        const title = binRef.current.find((b) => b.id === id)?.title ?? "file";
+        addDoc(await trackTask({ label: `Restoring ${title}` }, () => api.restore(id)));
       } catch (e) {
         fail(e);
       }

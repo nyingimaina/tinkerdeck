@@ -1,0 +1,126 @@
+{
+  "summary": "Slice 1 of revision 1 is built: one floating, non-modal progress dialog fed by the existing task registry, which now records start and end times and supports hide, dismiss and show again. It is mounted in App (docked in the page flow while the Browser tab shows), the task strip has \u0027Show progress\u0027, and writing starting rules is listed as a task. In useGitOperations.test.tsx, one expectation changed on purpose (allowed scope): a failed task is now kept as expired until dismissed (R3). The busy wording in commands.rs (admit_starter) belongs to the other build step and was not built, so no Rust changed. Results: type check and web build pass; frontend tests 2511 passed, 1 failed. The failure is src/App.version.test.tsx, which expects version 4.0.11 while the app is 4.0.12; that file is outside this design\u0027s scope and was left unchanged. Coverage was not measured because @vitest/coverage-v8 is not installed. Slice 2 of 2 is built. Starter rules refused by the busy app-wide gate now answer \u0027Another check or rule writing is running, so this workspace\u0027s starting rules will be written the next time you open this tab.\u0027 through a new plain function, admit_starter, in quality/commands.rs; the status stays \u0027failed\u0027, so nothing is marked done, and the refusal wording for checks is unchanged. The earlier out-of-scope expectation in useGitOperations.test.tsx is already updated and passes. Results: npm run build (with type check) passes; cargo test for quality_starter_busy (1) and quality (57) passes; cargo clippy with -D warnings and cargo fmt --check pass (after clippy ran, the new constant was only re-wrapped by format). Full vitest run: 2511 passed, 1 failed: src/App.version.test.tsx expects version 4.0.11 while the committed app is 4.0.12; this work did not touch the version or that test.",
+  "tests": [
+    {
+      "name": "R2: opens by itself after about a second, without taking focus or locking the app",
+      "file": "src/features/tasks/TaskDialog.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: docked, it is the same dialog in the page flow",
+      "file": "src/features/tasks/TaskDialog.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R2: long work from anywhere opens it, and zen mode keeps it on show",
+      "file": "src/App.taskDialog.test.tsx",
+      "requirements": [
+        "R2"
+      ]
+    },
+    {
+      "name": "R3: lists each task with its workspace, a moving bar or its batch, and time since it started",
+      "file": "src/features/tasks/TaskDialog.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: a finished or stopped task leaves, a failed one stays until dismissed, and then no timer is left",
+      "file": "src/features/tasks/TaskDialog.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: reads as seconds, minutes and hours, never negative",
+      "file": "src/shared/tasks/elapsed.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: counts every second only while something runs, leaving no timer behind",
+      "file": "src/shared/tasks/elapsed.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R3: keeps when a task started and ended, and holds no more than one kept failure per key",
+      "file": "src/shared/tasks/taskRegistry.test.ts",
+      "requirements": [
+        "R3"
+      ]
+    },
+    {
+      "name": "R4: Hide closes it, stops nothing, and progress or failure does not reopen it",
+      "file": "src/features/tasks/TaskDialog.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: the strip brings it back, and a new long task reopens it with all running work",
+      "file": "src/features/tasks/TaskDialog.test.tsx",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R4: tucking hides without stopping; a newly shown task brings running ones back",
+      "file": "src/shared/tasks/taskRegistry.test.ts",
+      "requirements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "R1: lists the writing for the workspace, with Run check disabled until it finishes",
+      "file": "src/features/quality/QualityTab.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1/R3: a %s answer ends the task and Run check is enabled",
+      "file": "src/features/quality/QualityTab.test.tsx",
+      "requirements": [
+        "R1",
+        "R3"
+      ]
+    },
+    {
+      "name": "R1: a thrown error fails the task with what the tab says",
+      "file": "src/features/quality/QualityTab.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R1: closing the tab cancels the writing and leaves no task",
+      "file": "src/features/quality/QualityTab.test.tsx",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "r1_a_busy_gate_says_the_starting_rules_come_on_a_later_open",
+      "file": "src-tauri/tests/quality_starter_busy.rs",
+      "requirements": [
+        "R1"
+      ]
+    },
+    {
+      "name": "R14 a fast operation is busy at once, shows only after a second, and a failure stays briefly",
+      "file": "src/features/git/useGitOperations.test.tsx",
+      "requirements": [
+        "R3"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

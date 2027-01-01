@@ -12,6 +12,7 @@ pub mod findings;
 pub mod range;
 pub mod report;
 pub mod rules;
+pub mod stack;
 pub mod starter;
 pub mod store;
 

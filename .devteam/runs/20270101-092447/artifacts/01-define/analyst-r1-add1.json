@@ -1,0 +1,205 @@
+{
+  "summary": "This is revision 3 of 3 of a larger feature (R9 to R12). Lite Commander (Tinkerdeck) gets one app-wide floating progress dialog, fed by the existing list of long tasks, so that its single user can always tell that a long wait is still working and has not hung. The bottom task strip gains the same moving sign and elapsed time, and its Stop button is no longer covered by the round background-terminals button. In the same build the quality check gains a DRY rule, a rule judging code against a 2 GB server, and per-workspace rules for the common security exploits and developer mistakes of that workspace\u0027s stack.",
+  "requirements": [
+    {
+      "id": "R9",
+      "text": "The round background-terminals button never covers the task strip\u0027s Stop button or the progress dialog, and the dialog never covers the button.",
+      "acceptance": [
+        "While a task with Stop is running and the round button is showing, Stop is beside the button, fully visible and clickable",
+        "With the dialog open and the round button showing, both are fully visible and do not overlap",
+        "Pressing Stop stops the work and pressing the round button does what it did before"
+      ],
+      "rationale": "The developer found Stop stacked under the round button and called it bad design.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "This holds for every task, with several tasks listed, and on a narrow window",
+        "When the round button is not showing, including in zen mode, the strip reserves no empty space for it"
+      ],
+      "pitfalls": [
+        "Separating the two must not hide either one while it is needed"
+      ],
+      "rules": [
+        "USR-002",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R10",
+      "text": "A built-in global quality rule, on in every workspace and switchable off like the other built-ins, requires code to be DRY unless a good reason for duplication is stated in a comment.",
+      "acceptance": [
+        "The Rules view lists the rule among the built-in rules, switched on, and it can be switched off and stays off after a restart",
+        "A check that sees two copies of the same code with no stated reason reports a finding",
+        "Duplicated code with a comment giving a good reason is not reported"
+      ],
+      "rationale": "The developer wants duplication only where there is a good reason that others can see.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A comment that gives no real reason (for example only \u0027duplicate\u0027) does not excuse the duplication",
+        "A user or workspace rule with the same id still wins over the built-in, as for the other built-ins"
+      ],
+      "pitfalls": [
+        "Adding the rule must not change the on or off choices already saved for the existing built-in rules"
+      ],
+      "rules": [
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "quality rule",
+          "attribute": "text length",
+          "op": "at-most",
+          "value": "300",
+          "unit": "characters",
+          "scope": ""
+        },
+        {
+          "subject": "quality rule",
+          "attribute": "check length",
+          "op": "at-most",
+          "value": "300",
+          "unit": "characters",
+          "scope": ""
+        },
+        {
+          "subject": "built-in global rules",
+          "attribute": "count",
+          "op": "equals",
+          "value": "8",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "A built-in global quality rule, on by default and switchable off, flags code (especially input and output, network calls, async actions and loops) that would be unduly slow on an Amazon EC2 server with 2 GB of RAM or would exhaust its resources at 1,000,000 iterations, graded high, medium or low.",
+      "acceptance": [
+        "The Rules view lists the rule among the built-ins, switched on, and it can be switched off",
+        "A check of code that loads or holds an unbounded amount of data, or opens connections without limit, reports a finding marked high",
+        "The AI doing the check is told the grading: high = could run out of memory or connections, or crash or freeze the server, at 1,000,000 iterations; medium = finishes but is unduly slow; low = wasteful but unlikely to cause trouble",
+        "Findings show high, medium or low and no numeric score"
+      ],
+      "rationale": "The developer wants slowness and resource exhaustion on a small server caught by the check.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Code that behaves well on small inputs but would exhaust resources at 1,000,000 iterations is still flagged",
+        "One line is not reported twice for the same problem by this rule and the built-in \u0027no-unbounded-work\u0027 rule, as far as practical"
+      ],
+      "pitfalls": [
+        "The grading must reach the AI that decides each finding\u0027s severity; a single fixed severity on the rule is not enough"
+      ],
+      "rules": [
+        "USR-004"
+      ],
+      "facts": [
+        {
+          "subject": "target server",
+          "attribute": "RAM",
+          "op": "equals",
+          "value": "2",
+          "unit": "GB",
+          "scope": ""
+        },
+        {
+          "subject": "checked code",
+          "attribute": "iterations it must handle",
+          "op": "at-least",
+          "value": "1000000",
+          "unit": "iterations",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Once per workspace, including workspaces that already have rules, Hakiri is asked for the most common security exploits and developer mistakes of that workspace\u0027s stack, both language-specific and general, and the answers are added as workspace rules the user can edit and delete.",
+      "acceptance": [
+        "Open the Quality tab of a workspace that already has rules: the progress dialog shows the rules being written, and afterwards the Rules view lists new security and common-mistake rules beside the old ones, which are unchanged",
+        "On a workspace with no rules, the starting rules and the stack rules are both written during one wait on that first open",
+        "The added rules cover both problems particular to the stack\u0027s language and problems common to all programming, for each stack in a workspace that has more than one",
+        "A quality check reports code that breaks one of the added rules",
+        "Open the Quality tab again, or after a restart: nothing is written again"
+      ],
+      "rationale": "The developer wants each stack\u0027s well-known security holes and mistakes checked for, not only general quality.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Deleted or edited stack rules are never restored or overwritten, and a later change of stack does not write them again",
+        "Only as many rules are added as fit under the limit of 40 workspace rules; with no room, Hakiri is not asked, the tab says why, and it is tried on a later open once there is room",
+        "A new rule whose id matches a built-in, user global or existing workspace rule (ignoring capitals) is left out and the existing rule is unchanged",
+        "Stopped, failed, invalid or empty answers, Hakiri not installed or not ready, and closing the app midway leave this not done, so it is tried again on a later open; anything already saved is kept",
+        "A workspace that is not a git repository or whose stack cannot be told sends nothing to Hakiri and says why, as the starting rules do",
+        "The user adding or editing rules while Hakiri is working loses none of them"
+      ],
+      "pitfalls": [
+        "Being marked done for starting rules must not count as done for stack rules",
+        "Sending more than file names and secret-screened project manifests to Hakiri",
+        "A failed save must not leave some of the new rules saved with the work marked done"
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "workspace rules",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "40",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "stack rules",
+          "attribute": "count added per workspace",
+          "op": "at-most",
+          "value": "20",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "quality rule",
+          "attribute": "text length",
+          "op": "at-most",
+          "value": "300",
+          "unit": "characters",
+          "scope": ""
+        },
+        {
+          "subject": "quality rule",
+          "attribute": "check length",
+          "op": "at-most",
+          "value": "300",
+          "unit": "characters",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "text": "Keep a same-named global rule of your own working when a new built-in rule takes its id. Someone may already have saved a global rule with the same id as one of the two new built-in rules, and it must still win and still be editable and deletable.",
+      "acceptance": [
+        "With a saved global rule whose id is no-duplicated-code or small-server-limits, a check uses that rule once and not the built-in",
+        "That global rule can still be edited and deleted, and after deleting it the built-in applies again",
+        "The Rules view says the built-in is replaced by your global rule"
+      ],
+      "rationale": "Someone may already have saved a global rule with the same id as one of the two new built-in rules, and it must still win and still be editable and deletable.",
+      "derivedFrom": "R10",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

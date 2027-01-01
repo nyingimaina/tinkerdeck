@@ -1,0 +1,62 @@
+{
+  "summary": "Quality checks get an optional database inspection. A user can configure their database, and Hakiri then inspects it against the code and verifies that the schema is solid to an enterprise level, including its relational design, speed, security, normalization and indexing. How the inspection works and what counts as passing are still being discussed.",
+  "roles": ["User of the quality checks: optionally configures a database and has it inspected"],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "A user can optionally configure their database for quality checks.",
+      "rationale": "Hakiri needs to know which database to inspect, and not every user will want or have one to configure.",
+      "acceptance": ["A user can set up a database for quality checks", "A user who configures no database can still run quality checks"],
+      "edgeCases": ["With no database configured, quality checks still work without it"],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R2",
+      "text": "When a database is configured, Hakiri inspects the database against the code.",
+      "rationale": "The developer wants the database and the code that uses it checked together.",
+      "acceptance": ["With a database configured, the inspection covers both the database and the code"],
+      "edgeCases": ["With no database configured, no database is inspected"],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "R3",
+      "text": "Hakiri verifies that the database schema is solid to an enterprise level, including its relational design, speed, security, normalization and indexing.",
+      "rationale": "The developer wants to know whether the schema is good enough for serious use, and where it falls short.",
+      "acceptance": ["The inspection gives a verdict on the schema that covers relational design, speed, security, normalization and indexing"],
+      "edgeCases": ["A schema that is weak in one of these areas is not reported as solid just because it is strong in the others"],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [
+    "\"Enterprise level\" cannot be checked until it is turned into named criteria.",
+    "Speed may only be partly judged from a database that holds little data."
+  ],
+  "tensions": [],
+  "glossary": [
+    "Hakiri: the AI reviewer that quality checks send their material to.",
+    "Schema: the structure of a database, such as its tables, columns, keys and indexes."
+  ],
+  "ask": null,
+  "questions": [],
+  "coverage": [
+    { "topic": "users", "status": "answered", "note": "The user of the quality checks. No separate roles or permissions have been mentioned." },
+    { "topic": "data", "status": "open", "note": "Which database types are supported, what is configured, and what is read from the database are not decided." },
+    { "topic": "permissions", "status": "open", "note": "" },
+    { "topic": "validation", "status": "open", "note": "Behaviour for wrong connection details or an unreachable database is not discussed." },
+    { "topic": "states", "status": "open", "note": "" },
+    { "topic": "duplicates", "status": "open", "note": "" },
+    { "topic": "volume", "status": "open", "note": "Large schemas and projects may not fit in one batch." },
+    { "topic": "deletion", "status": "open", "note": "Removing a database configuration and its results is not discussed." },
+    { "topic": "privacy", "status": "open", "note": "The assistant suggested reading structure only, never rows, and keeping the password from Hakiri. The developer has not yet agreed." },
+    { "topic": "quality", "status": "open", "note": "The developer wants the schema's security and speed checked. Expectations for the feature itself are not discussed." }
+  ],
+  "assumptions": []
+}

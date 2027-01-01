@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "R5",
+      "severity": "blocking",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 1319,
+      "evidence": "R5 acceptance 1 says 'no rules from the unfinished call are saved', and an R5 edge case says stopping rule writing is not remembered. No test runs starter::generate with a Stop. The only cancel tests in src-tauri/tests/quality.rs (a2_stop_between_batches_keeps_what_was_found_and_asks_no_more, a2_a_stop_that_arrives_first_sends_nothing, lines 1302-1328) run the quality check, not starter rules. The window tests (src/features/quality/QualityTab.test.tsx:468) mock qualityApi.starterRules, so they show only that the window calls again. If the Cancelled arm of starter::generate (src-tauri/src/features/quality/starter.rs:186) saved rules or set starterDone, every test would still pass.",
+      "description": "Nothing proves that stopped starting-rule writing saves no rules and is not remembered. Add a core test in src-tauri/tests/quality.rs that names R5: cancel the request id (session::global().cancel), call starter::generate with a stub that would answer valid rules, then assert status 'cancelled', no workspace rules in a reloaded RuleStore, starter_done false and starter::needed still true. Reading starter.rs, the code already behaves this way, so only the test is missing."
+    },
+    {
+      "cites": "R8",
+      "severity": "advisory",
+      "file": "src/features/tasks/MovingBar.module.css",
+      "line": 28,
+      "evidence": "Under prefers-reduced-motion: reduce, .moving::after has animation: none. No test covers that case.",
+      "description": "With reduced motion switched on, the strip's sign does not move, although R8 says 'always-moving'. The elapsed time still counts, which is a reasonable compromise."
+    }
+  ],
+  "verifications": []
+}

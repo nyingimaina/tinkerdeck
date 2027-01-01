@@ -21,6 +21,13 @@ const MAX_MANIFESTS: usize = 6;
 const MAX_MANIFEST_BYTES: usize = 4 * 1024;
 const MAX_NAME_SCAN_DEPTH: usize = 3;
 
+/// The messages for the ways the shared stack probe cannot describe a workspace.
+pub(crate) const NOT_GIT: &str = "This workspace is not a git repository.";
+pub(crate) const NO_STARTER_STACK: &str =
+    "The stack could not be told from this workspace's files, so no starter rules were written.";
+pub(crate) const NO_SECURITY_STACK: &str =
+    "The stack could not be told from this workspace's files, so no security rules were written.";
+
 pub const STARTER_SYSTEM_PROMPT: &str = "You write a short starting set of code quality rules for \
 a project, from its file list and manifests. Reply with JSON only, no other text, in exactly this \
 shape: {\"rules\":[{\"id\":\"<short-kebab-id>\",\"text\":\"<the rule in plain words>\",\
@@ -34,16 +41,57 @@ pub struct StarterResult {
     pub status: String,
     pub message: Option<String>,
     pub rules: Vec<Rule>,
+    /// True when something was written to the store in this run.
+    pub saved: bool,
 }
 
 impl StarterResult {
-    fn of(status: &str, message: Option<String>, rules: Vec<Rule>) -> StarterResult {
+    pub(crate) fn of(status: &str, message: Option<String>, rules: Vec<Rule>) -> StarterResult {
         StarterResult {
             status: status.into(),
             message,
             rules,
+            saved: false,
         }
     }
+}
+
+/// What the shared stack probe found: the bounded, screened description of the stack and the
+/// scanned file names, or why no stack could be described.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Probe {
+    Ready(StackProbe),
+    NotGit,
+    NoCode,
+    Failed(String),
+}
+
+/// The stack description sent to Hakiri and the capped file names it was built from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StackProbe {
+    pub files: Vec<String>,
+    pub description: String,
+}
+
+/// Read the repository once: its snapshot, tracked-plus-changed files, a check that code is
+/// present, and the bounded stack description. Both rule-writing steps share this probe.
+pub fn probe(root: &Path) -> Probe {
+    let snapshot = match crate::features::hakiri::diff::Snapshot::capture(root) {
+        Ok(Some(snapshot)) => snapshot,
+        Ok(None) => return Probe::NotGit,
+        Err(e) => return Probe::Failed(e),
+    };
+    let top = Path::new(&snapshot.info.toplevel);
+    let mut files = match range::tracked_files(top) {
+        Ok(files) => files,
+        Err(e) => return Probe::Failed(e),
+    };
+    files.extend(snapshot.changes.iter().map(|change| change.path.clone()));
+    if !files.iter().any(|name| range::is_code_name(name)) {
+        return Probe::NoCode;
+    }
+    let description = describe_stack(top, &files);
+    Probe::Ready(StackProbe { files, description })
 }
 
 /// The bounded, secret-screened description of the stack that is sent to Hakiri.
@@ -134,36 +182,32 @@ pub fn generate(
             return StarterResult::of("notNeeded", None, Vec::new());
         }
     }
-    let snapshot = match crate::features::hakiri::diff::Snapshot::capture(root) {
-        Ok(Some(snapshot)) => snapshot,
-        Ok(None) => {
-            return StarterResult::of(
-                "skipped",
-                Some("This workspace is not a git repository.".into()),
-                Vec::new(),
-            )
+    match probe(root) {
+        Probe::Ready(ready) => {
+            generate_from_probe(dir, workspace_id, &ready, request_id, tool, model, spawner)
         }
-        Err(e) => return StarterResult::of("failed", Some(e), Vec::new()),
-    };
-    let top = Path::new(&snapshot.info.toplevel);
-    let mut files = match range::tracked_files(top) {
-        Ok(files) => files,
-        Err(e) => return StarterResult::of("failed", Some(e), Vec::new()),
-    };
-    files.extend(snapshot.changes.iter().map(|change| change.path.clone()));
-    if !files.iter().any(|name| range::is_code_name(name)) {
-        return StarterResult::of(
-            "skipped",
-            Some("The stack could not be told from this workspace's files, so no starter rules were written.".into()),
-            Vec::new(),
-        );
+        Probe::NotGit => StarterResult::of("skipped", Some(NOT_GIT.into()), Vec::new()),
+        Probe::NoCode => StarterResult::of("skipped", Some(NO_STARTER_STACK.into()), Vec::new()),
+        Probe::Failed(e) => StarterResult::of("failed", Some(e), Vec::new()),
     }
-    let prompt_text = describe_stack(top, &files);
+}
+
+/// Generate and save the starter rules from an already made probe, so a command that also runs the
+/// stack step reads the repository only once.
+pub fn generate_from_probe(
+    dir: &Path,
+    workspace_id: &str,
+    ready: &StackProbe,
+    request_id: &str,
+    tool: Option<&str>,
+    model: Option<&str>,
+    spawner: &Spawner,
+) -> StarterResult {
     match ask(
         request_id,
         spawner,
         STARTER_SYSTEM_PROMPT,
-        &prompt_text,
+        &ready.description,
         tool,
         model,
     ) {
@@ -172,11 +216,15 @@ pub fn generate(
                 let _guard = super::store::lock();
                 let mut store = RuleStore::load(dir);
                 match store.add_starter(workspace_id, rules) {
-                    Ok(_) => StarterResult::of(
-                        "generated",
-                        None,
-                        store.workspace_rules(workspace_id).to_vec(),
-                    ),
+                    Ok(_) => {
+                        let mut result = StarterResult::of(
+                            "generated",
+                            None,
+                            store.workspace_rules(workspace_id).to_vec(),
+                        );
+                        result.saved = true;
+                        result
+                    }
                     Err(e) => StarterResult::of("failed", Some(e), Vec::new()),
                 }
             }

@@ -1,0 +1,25 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src/App.taskDialog.test.tsx now has 'R2: while the browser page is on show, the dialog is docked beside it, not floating over it'. It opens workspace Qonsol with a running task, asserts the dialog's parent class is floating, switches to the Browser tab and asserts it is docked. docked={false} in App.tsx would fail the last assertion. The test passes in a targeted vitest run."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "No test renders TaskDialog for a running task that has a statement. src/features/tasks/TaskDialog.test.tsx never calls task.say() and only asserts the text of a failed task. The R1 test in src/features/quality/QualityTab.test.tsx still checks only `text` in taskRegistry.getSnapshot() and does not render the dialog. Showing `said` only for ended tasks (TaskDialog.tsx) would fail no test."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "No test reads src/features/tasks/TaskDialog.module.css. The z-index over dialog overlays, the width bound, overflow-wrap: anywhere, max-height and .list overflow-y: auto can each be deleted without failing a test, so the R2 (other dialog open; narrow window and long names) and R3 (scrolls instead of growing) edge cases are unproven."
+    },
+    {
+      "id": "QA-4",
+      "status": "open",
+      "evidence": "Neither test in src/App.taskDialog.test.tsx, nor any other test, asserts that after mounting the app and waiting more than TASK_SHOW_DELAY_MS with no user-started work the task list is empty and no 'Work in progress' dialog exists. Both App tests start their own task."
+    }
+  ]
+}

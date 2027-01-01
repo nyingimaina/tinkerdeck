@@ -20,6 +20,8 @@ import {
   type Suggestion,
   type TerminalDef,
 } from "../../state/model";
+import { taskRegistry } from "../../shared/tasks/taskRegistry";
+import { trackTask } from "../../shared/tasks/trackTask";
 import styles from "./EditPane.module.css";
 import { SidePane } from "./SidePane";
 
@@ -59,6 +61,9 @@ interface Row extends TerminalDef {
 }
 
 const BROWSE = "__browse__";
+/** Only the latest folder listing and suggestion batch count, so each has one task key (R6). */
+const SUBFOLDERS_TASK = "edit:subfolders";
+const SUGGEST_TASK = "edit:suggest";
 const toRow = (t: TerminalDef): Row => ({ ...t, envText: formatEnv(t.env) });
 
 export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel, onDelete, helpers }: Props) {
@@ -92,7 +97,9 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
   // Docker container names, once, for the autocomplete lists.
   useEffect(() => {
     let live = true;
-    hRef.current.dockerContainers().then((c) => live && setContainers(c)).catch(() => {});
+    trackTask({ label: "Listing Docker containers" }, () => hRef.current.dockerContainers())
+      .then((c) => live && setContainers(c))
+      .catch(() => {});
     return () => {
       live = false;
     };
@@ -106,10 +113,15 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
     }
     let live = true;
     const t = window.setTimeout(() => {
-      hRef.current.listSubfolders(normalizeSlashes(root)).then((s) => live && setSubfolders(s)).catch(() => {});
+      trackTask({ key: SUBFOLDERS_TASK, label: "Listing folders" }, () =>
+        hRef.current.listSubfolders(normalizeSlashes(root)),
+      )
+        .then((s) => live && setSubfolders(s))
+        .catch(() => {});
     }, 250);
     return () => {
       live = false;
+      taskRegistry.drop(SUBFOLDERS_TASK);
       window.clearTimeout(t);
     };
   }, [root]);
@@ -120,15 +132,21 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
     if (!root.trim()) return;
     let live = true;
     const t = window.setTimeout(() => {
-      for (const r of rows) {
-        hRef.current
-          .suggestCommands(joinPath(root, r.cwd))
-          .then((s) => live && setSuggest((m) => ({ ...m, [r.id]: s })))
-          .catch(() => {});
-      }
+      if (rows.length === 0) return;
+      // One task for the whole batch; each row still fills in as its own answer arrives.
+      trackTask({ key: SUGGEST_TASK, label: "Looking for commands" }, async () => {
+        const asked = rows.map((r) =>
+          hRef.current
+            .suggestCommands(joinPath(root, r.cwd))
+            .then((s) => void (live && setSuggest((m) => ({ ...m, [r.id]: s })))),
+        );
+        const failed = (await Promise.allSettled(asked)).find((a) => a.status === "rejected");
+        if (failed) throw failed.reason;
+      }).catch(() => {});
     }, 300);
     return () => {
       live = false;
+      taskRegistry.drop(SUGGEST_TASK);
       window.clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -170,7 +188,7 @@ export function EditPane({ initial, isNew, runningTerminalIds, onSave, onCancel,
   const detect = async (rootPath: string, announce: boolean) => {
     setDetecting(true);
     try {
-      const found = await h.detectWorkspace(rootPath);
+      const found = await trackTask({ label: "Detecting terminals" }, () => h.detectWorkspace(rootPath));
       setRows((cur) => {
         const have = new Set(cur.map((r) => `${r.cwd}|${r.command}`));
         const names = cur.map((r) => r.name);

@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "R9",
+      "severity": "blocking",
+      "file": "src/features/tasks/TaskDialog.module.css",
+      "line": 49,
+      "evidence": "`.docked .panel` only gets `padding-right: var(--fab-clearance, 0px)` (lines 47-50), so the panel box stays full-width at z-index 55 (`.docked`, line 14), above the fixed round button at z-index 40 (`BackgroundTerminalMenu.module.css` lines 4-11: right 16px, bottom 38px, 44x44). TaskDialog is a flex child directly above TaskStrip/footer (`App.tsx:2167`; `AppFooter.module.css:6` footer 26px; with a task without a Stop button the strip is 4+4+44+1 = 53px, `TaskStrip.module.css:23-30`), giving 26+53=79px, below the button's top at 38+44=82px. So the docked panel's bottom 3px covers the button while such a task is listed, and once a failed task expires from the strip (AUTO_DISMISS_MS 12s, `taskRegistry.ts:99-104` expire keeps it in the dialog) the strip is gone and the panel (bottom at the 26px footer) covers the button's whole 38-82px band and takes its clicks. Separately, when no round button shows (--fab-clearance is 0px), this declaration overrides `.panel`'s `padding: 8px 12px` (line 32) with 0px right padding.",
+      "description": "The docked progress dialog still overlaps and can cover the round background-terminals button, and loses its 12px right padding when that button is hidden: padding-right moves only the panel's content, not the panel box. Constrain the docked panel's box (width or margin-right) to respect the clearance and keep a base padding with max(12px, var(--fab-clearance, 0px)). The R9 test only asserts the CSS string (TaskDialog.test.tsx:243-252); no docked layout or FAB/panel overlap is covered."
+    }
+  ],
+  "verifications": []
+}

@@ -1,0 +1,1317 @@
+{
+  "runId": "20270101-092447",
+  "options": {
+    "browser": "end",
+    "visible": false,
+    "document": false,
+    "referenceFolders": [],
+    "grantedFolders": []
+  },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "FF578F38926CBF8972470C391B4ECEC6928C04031846DFE39C7F6827DE831250",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
+  "isVerification": false,
+  "stageSeconds": {
+    "define": 0.0089838,
+    "design": 585.2404409000001,
+    "build": 3501.1853515000003,
+    "challenge": 1825.4621955,
+    "prove": 4.2061959
+  },
+  "timeCapExtensions": {},
+  "stageClockStart": {
+    "design": 0,
+    "build": 3334.3294804,
+    "challenge": 1735.6925767,
+    "prove": 0
+  },
+  "featureRequest": "This is revision 3 of 3 of a larger feature. Build only this revision.\r\n\r\nThe whole feature, as the person asked for it:\r\n# Floating progress dialog on the existing task list (and 8 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nRun check looked broken, but it was only waiting, silently, for Hakiri to write the workspace\u0027s starting rules; long work needs to visibly show it has not hung, through one app-wide floating progress dialog that every long call uses. The developer also wants the background-terminals button to stop covering the task strip\u0027s Stop button, and new quality checks for DRY code, per-stack security and common mistakes, and behaviour under load on a 2GB server. All of these are to be built together, as separate items.\r\n\r\n## What to build or fix\r\n\r\n### 1. Floating progress dialog on the existing task list (confirmed)\r\nOne app-wide progress dialog fed by the existing task registry (do not build a second system). It opens by itself when a task the user started runs for more than about 1 second (the registry already has that delay). It floats: it does not lock the rest of the app, and it can be hidden, leaving the task in the bottom task strip. For each task it shows what is running, which workspace, and for how long. Something must always be moving: \u0027batch N of M\u0027 when known, otherwise (for example a single AI call) an indeterminate moving bar plus elapsed time. Stop appears only where the work can really be stopped. Several tasks are listed together, and a failed task says why. Silent background refreshes (such as the hourly update check and Git status) stay out. Today the registry\u0027s Task has no start time and no way to mark a task as strip-only, so both need adding.\r\n\r\nEvidence:\r\n- src/shared/tasks/taskRegistry.ts:1\r\n- src/shared/tasks/taskRegistry.ts (Task interface: no start time or strip-only field)\r\n- src/features/tasks/TaskStrip.tsx:24\r\n- src/App.tsx:2173\r\n- Developer: \u0027Suggest a global progress dialog which we would use anyway for all long running and async calls app wide\u0027\r\n- Developer: \u0027No, it floats and can be hidden\u0027\r\n\r\n### 2. Task strip shows movement and elapsed time (confirmed)\r\nThe bottom task strip gets the same always-moving sign and elapsed time as the dialog, so hidden tasks and strip-only tasks do not look hung. Today it shows a progress bar only when there is more than one batch, nothing moves otherwise, and no elapsed time is shown.\r\n\r\nEvidence:\r\n- src/shared/tasks/taskRegistry.ts:50\r\n- src/features/tasks/TaskStrip.tsx:43\r\n\r\n### 3. Writing starting rules must show as a task (confirmed)\r\nWriting a workspace\u0027s starting rules (first open of the Quality tab) is not registered as a task; it only shows the static line \u0027Preparing this workspace\u0027s rules\u2026\u0027 with Run check greyed out and no Stop, which made the developer think the app was broken. Register it on the task list so it appears in the dialog. Run check still waits for the rules, and the dialog must say that Run check becomes available afterwards. Add Stop so the user can free the button sooner. Do not simply enable Run check while rules are being written: rule writing and checks share one gate, so the check would fail with \u0027A check is already running\u0027. The Hakiri \u0027ask\u0027 call is allowed 180 seconds. Reusing the check\u0027s cancel call with the starter\u0027s request id will probably work for Stop (the starter already handles a Cancelled answer and each dialogue has its own cancellable session), but this was not verified end to end. A cancelled or failed attempt is not marked done, so it runs again the next time the tab is opened.\r\n\r\nEvidence:\r\n- src/features/quality/QualityTab.tsx:73\r\n- src/features/quality/QualityTab.tsx:79\r\n- src/features/quality/QualityTab.tsx:99\r\n- src/features/quality/QualityControls.tsx:133\r\n- src-tauri/src/features/quality/commands.rs:27\r\n- src-tauri/src/features/quality/commands.rs:365\r\n- src-tauri/src/features/quality/starter.rs:113\r\n- src-tauri/src/features/quality/starter.rs:186\r\n- src-tauri/src/features/hakiri/sidecar.rs:21\r\n- src-tauri/src/features/hakiri/sidecar.rs:143\r\n- Developer: \u0027It does eventually enable but we need a better way to let the user know that the app has not hung\u0027\r\n\r\n### 4. Move every other long call onto the task list (confirmed)\r\nThe developer asked for all other long calls to move in this same build. Still to register: manual update check, download and install; theme search, local scan and fetch; Hakiri status and model loading in settings; explorer create, rename, move and delete; workspace and command detection; workspace search (already cancellable); rules editor loads and saves (duration not measured, probably quick); the code analyzer after save (see its own item). Quick ones are fine because nothing shows under about 1 second. Quality checks, commit messages, mutating Git actions (including the ones started from Git dialogs) and the Hakiri conflict proposal are already tasks and only need to appear in the dialog; of the Git ones, only the proposal has Stop. This list came from reading the code, so check for any long call it misses.\r\n\r\nEvidence:\r\n- Developer: \u0027Also move every other long call in the app now\u0027\r\n- src/state/useUpdates.ts:45\r\n- src/state/useUpdates.ts:65\r\n- src/themes/useThemeFinder.ts:50\r\n- src/themes/useThemeFinder.ts:76\r\n- src/features/hakiri/HakiriSettings.tsx:99\r\n- src/features/explorer/useExplorerOps.ts:151\r\n- src/App.tsx:1545\r\n- src/features/apps/EditPane.tsx:173\r\n- src/features/finder/useWorkspaceSearch.ts:70\r\n- src/features/quality/RulesEditor.tsx:65\r\n- src/features/quality/checkRuns.ts:116\r\n- src/features/git/gitTask.ts:63\r\n- src/features/git/commitRuns.ts:144\r\n- src/features/git/useGitOperations.ts:37\r\n- src/App.tsx:280\r\n\r\n### 5. After-save code check: task strip only (confirmed)\r\nThe code analyzer starts by itself after a file is saved. It is registered as a task and shows in the task strip only; it never opens the floating dialog.\r\n\r\nEvidence:\r\n- src/features/editor/CodeSurface.tsx:192\r\n- src/features/editor/CodeSurface.tsx:198\r\n- src/features/editor/CodeSurface.tsx:205\r\n- Developer: \u0027Show it in the task strip only\u0027\r\n\r\n### 6. Terminals button covers the task strip\u0027s Stop button (confirmed)\r\nWhile a quality check runs, the floating background-terminals button sits on top of the strip\u0027s Stop button. The button is fixed at right 16px, bottom 38px above other content; the strip puts Stop at its far right and leaves no gap (the main area does). When the button is showing, the strip must reserve room for it (FAB_CLEARANCE_PX already exists) so Stop is beside it, never under it, for every task. The new progress dialog and the button must not cover each other either.\r\n\r\nEvidence:\r\n- Developer: \u0027the stop button in the progress section in the bottom and the FAB are stacked ontop on each other, and this is just bad design\u0027\r\n- src/features/terminals/BackgroundTerminalMenu.module.css:4\r\n- src/features/terminals/BackgroundTerminalMenu.tsx:22\r\n- src/features/tasks/TaskStrip.module.css:62\r\n- src/App.tsx:1921\r\n- src/App.tsx:2173\r\n\r\n### 7. Built-in global rule: DRY (confirmed)\r\nAdd a built-in global quality rule, on in every workspace and switchable off like the other built-ins: code is DRY unless there is a good reason for duplication, and that reason is stated (a comment saying why). Known limit, already told to the developer: a changes check judges only added or changed lines, sent in batches, so it can miss a new copy of code that sits unchanged elsewhere. Rule text and check are limited to 300 characters each. There are currently six built-in defaults.\r\n\r\nEvidence:\r\n- Developer: \u0027Code is DRY unless there is a good reason for duplication (which should be stated)\u0027\r\n- src-tauri/src/features/quality/rules.rs:133\r\n- src-tauri/src/features/quality/rules.rs:14\r\n- src-tauri/src/features/quality/mod.rs:35\r\n\r\n### 8. Built-in global rule: must cope on a 2GB server (confirmed)\r\nAdd a built-in global rule, on by default and switchable off. Developer\u0027s words: assume an EC2 server (they wrote \u0027EC3\u0027) with 2GB of RAM; all code, especially I/O, network calls, async actions, loops and so on, is flagged if it would be unduly slow on that box or would exhaust resources if it had to handle 1,000,000 iterations. Grading uses high, medium and low only, no numeric score. Grading proposed to the developer and not objected to: high = could run out of memory or connections, or crash or freeze the server, at 1,000,000 iterations; medium = finishes but is unduly slow; low = wasteful but unlikely to cause trouble. The result is the AI\u0027s judgement from reading code, not a measurement. Note: each finding\u0027s severity comes from Hakiri\u0027s answer, not from the rule, so the grading has to reach Hakiri (in the rule\u0027s check text, within 300 characters, or in the check prompt). The existing built-in \u0027no-unbounded-work\u0027 is much narrower and overlaps; avoid reporting the same line twice if practical.\r\n\r\nEvidence:\r\n- Developer: \u0027Assume we are coding for an EC3 server with 2GB of RAM ... is to be scored and flagged\u0027\r\n- Developer: \u0027Use high, medium and low\u0027\r\n- src-tauri/src/features/quality/rules.rs:133\r\n- src-tauri/src/features/quality/rules.rs:160\r\n- src-tauri/src/features/quality/findings.rs:125\r\n- src-tauri/src/features/quality/mod.rs:38\r\n\r\n### 9. Per-stack security and common-mistake rules written by Hakiri (confirmed)\r\nFor each workspace\u0027s stack, Hakiri is asked for the most common security exploits and the most common developer mistakes, both specific to the language and general to programming, and rules are added so checks look for them. Written once per workspace, including workspaces that already have rules; existing user rules are never overwritten, and the user can edit the new ones. This needs its own done marker: the current starter path runs only for a workspace with no rules and no starterDone flag, asks for at most 10 general quality rules, and add_starter refuses otherwise. Rules are capped at 40 per level and 300 characters for text and for check, so handle a workspace that is near the cap and clashes of rule ids. Only file names and manifests are sent, so the answer comes from what the model already knows, not a live search. The developer was told there is one wait on the next open of the Quality tab in each workspace, shown in the new dialog. It is a Hakiri call like starting-rules writing, so it should follow the same task, Stop and one-at-a-time gate behaviour.\r\n\r\nEvidence:\r\n- Developer: \u0027For each stack hakiri queries what are the most common security exploits or developers make ... and adds rules to have these checked\u0027\r\n- src-tauri/src/features/quality/starter.rs:24\r\n- src-tauri/src/features/quality/starter.rs:50\r\n- src-tauri/src/features/quality/starter.rs:113\r\n- src-tauri/src/features/quality/store.rs:245\r\n- src-tauri/src/features/quality/rules.rs:14\r\n- src-tauri/src/features/quality/commands.rs:27\r\n\r\n## Not part of this\r\n- A numeric score for findings; the developer chose high, medium and low.\r\n- Showing silent background refreshes (hourly update check, Git status) in the dialog or strip.\r\n- A dialog that locks the app; the developer chose a floating, hideable one.\r\n- Finding new copies of code that is unchanged elsewhere during a changes check.\r\n- Measuring real performance on a 2GB server; the rule is the AI\u0027s judgement from reading code.\r\n\r\n## Not settled yet (do not treat as fact)\r\n- After a user presses Stop on rule writing (or it fails), it runs again on the next open of the Quality tab and holds Run check again. The developer was not asked whether Stop should be remembered.\r\n- Whether a hidden dialog should reopen by itself when another long task starts, and how the user brings it back, was not discussed.\r\n- Whether the per-stack security rules and the existing starting rules are written in one Hakiri call or two was not discussed; the developer only expects one wait per workspace.\r\n- Whether the per-stack rules should be regenerated if a workspace\u0027s stack changes later was not discussed; \u0027once per workspace\u0027 is what was proposed.\r\n- The developer wrote \u0027EC3\u0027; it was read as Amazon EC2 and they did not correct it.\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: While the Quality tab is preparing a workspace\u0027s starting rules, the user can tell that the app is still working and has not hung. Run check becomes enabled once the preparation finishes.\r\n  - Done when: While the starting rules are being written, the global progress dialog of R2 shows that work is still going on\r\n  - Done when: When the starting rules have been written, with no check running and a commit picked if \u0027Changed since a commit I pick\u0027 is selected, Run check is enabled\r\n  - Done when: Pressing the enabled Run check button starts a quality check\r\n- **R2**: The app has one global progress dialog that is used for long-running and async calls, to show the user that the app has not hung. The dialog floats without locking the rest of the app, and the user can hide it. The after-save code check of R4 is the exception and does not use the dialog.\r\n  - Done when: A long-running call, other than the after-save code check, shows the global progress dialog while it is in progress\r\n  - Done when: Long-running and async calls in different parts of the app use the same dialog\r\n  - Done when: While the dialog is shown, the user can keep using the rest of the app\r\n  - Done when: The user can hide the dialog\r\n- **R3**: Every long call in the app uses the global progress dialog of R2 in the first build, except the after-save code check of R4. Quality checks, commit messages and all Git work (including the Git dialogs and asking Hakiri about a conflict) are already on the app\u0027s list of long tasks and need to appear in the new dialog. These still need to be added: writing the starting rules; checking for, downloading and installing updates when the user asks for it; searching, reading and installing themes; loading Hakiri\u0027s status and models in settings; creating, renaming, moving and deleting files; detecting a workspace\u0027s terminals and commands; searching across the workspace; and rules editor loads and saves.\r\n  - Done when: A long quality check, commit message or Git operation, including asking Hakiri about a conflict, appears in the global progress dialog\r\n  - Done when: Each of the kinds of work listed as still needing to be added appears in the global progress dialog when it runs long\r\n- **R4**: The code check that runs after a file is saved shows in the task strip only and never opens the global progress dialog.\r\n  - Done when: A long after-save code check appears in the task strip while it is in progress\r\n  - Done when: Saving a file never causes the global progress dialog to open for the code check\r\n- **R5**: The Stop button in the task strip at the bottom of the app and the round floating background-terminals button are not stacked on top of each other.\r\n  - Done when: While a quality check is running and the round button is showing, Stop and the round button are both fully visible and do not overlap\r\n  - Done when: Pressing Stop stops the quality check, and pressing the round button does what it did before\r\n- **R6**: The quality check has a global rule that code is DRY (Don\u0027t Repeat Yourself) unless there is a good reason for duplication, and that reason is stated. This is part of this build.\r\n  - Done when: Duplicated code with no stated reason, where the check sees both copies, is reported as a finding\r\n  - Done when: Duplicated code with a stated good reason is not reported\r\n- **R7**: For each stack, Hakiri is asked for the most common security exploits and developer mistakes, both those particular to the language and those common to programming as a whole, and rules are added so that these are checked. This is part of this build.\r\n  - Done when: For a workspace with a given stack, the rules include checks for that stack\u0027s common security exploits and developer mistakes\r\n  - Done when: The added rules cover both language-specific problems and general programming problems\r\n  - Done when: A quality check reports code that breaks one of the added rules\r\n- **R8**: The quality check has a global rule that assumes the code will run on an EC3 server with 2 GB of RAM. All code sections it checks, especially I/O, network calls, async actions and loops, are scored as high, medium or low, and are flagged if they would be unduly slow on that server or would cause resource exhaustion if they had to handle 1,000,000 iterations. This is part of this build.\r\n  - Done when: A finding from this rule is marked high, medium or low, as other findings are\r\n  - Done when: Code that would be unduly slow on a server with 2 GB of RAM is flagged\r\n  - Done when: Code that would exhaust resources at 1,000,000 iterations is flagged\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiVGhpcyBidWlsZCBkb2VzIHR3byBzZXBhcmF0ZSBqb2JzLiBUaGUgZmlyc3QgaXMgdG8gbWFrZSBpdCBjbGVhciB0byB0aGUgdXNlciB0aGF0IHRoZSBhcHAgaXMgc3RpbGwgd29ya2luZywgYW5kIGhhcyBub3QgaHVuZywgZHVyaW5nIGxvbmcgd2FpdHMuIEl0IGJlZ2FuIGFzIGEgcmVwb3J0IHRoYXQgUnVuIGNoZWNrIG9uIHRoZSBRdWFsaXR5IHRhYiBkaWQgbm90IGJlY29tZSBlbmFibGVkLiBUaGUgZGV2ZWxvcGVyIGhhcyBzaW5jZSBzZWVuIHRoYXQgaXQgZG9lcyBiZWNvbWUgZW5hYmxlZCBvbmNlIHRoZSB3b3Jrc3BhY2VcdTAwMjdzIHN0YXJ0aW5nIHJ1bGVzIGhhdmUgYmVlbiB3cml0dGVuLCBzbyB0aGUgcHJvYmxlbSBpcyB0aGF0IHRoZSB3YWl0IGxvb2tzIGxpa2UgYSBoYW5nLiBUaGUgZGV2ZWxvcGVyIHdhbnRzIG9uZSBnbG9iYWwgcHJvZ3Jlc3MgZGlhbG9nIHVzZWQgZm9yIGxvbmctcnVubmluZyBhbmQgYXN5bmMgY2FsbHMgYWNyb3NzIHRoZSBhcHAsIGFuZCB3YW50cyBldmVyeSBsb25nIGNhbGwgaW4gdGhlIGFwcCBtb3ZlZCB0byBpdCBub3csIGluIHRoZSBmaXJzdCBidWlsZC4gVGhlIGRpYWxvZyBmbG9hdHMgd2l0aG91dCBsb2NraW5nIHRoZSByZXN0IG9mIHRoZSBhcHAsIHNvIHRoZSB1c2VyIGNhbiBrZWVwIHdvcmtpbmcsIGFuZCBpdCBjYW4gYmUgaGlkZGVuLiBUaGUgb25lIGV4Y2VwdGlvbiBpcyB0aGUgY29kZSBjaGVjayB0aGF0IHJ1bnMgYWZ0ZXIgYSBmaWxlIGlzIHNhdmVkLCB3aGljaCBzaG93cyBpbiB0aGUgdGFzayBzdHJpcCBvbmx5IGFuZCBuZXZlciBvcGVucyB0aGUgZGlhbG9nLiBUaGUgZGV2ZWxvcGVyIGFsc28gcmVwb3J0ZWQgdGhhdCB0aGUgU3RvcCBidXR0b24gaW4gdGhlIHByb2dyZXNzIHN0cmlwIGF0IHRoZSBib3R0b20gYW5kIHRoZSByb3VuZCBmbG9hdGluZyBidXR0b24gYXJlIHN0YWNrZWQgb24gdG9wIG9mIGVhY2ggb3RoZXIsIHdoaWNoIGlzIGJhZCBkZXNpZ24uIFRoZSBzZWNvbmQgam9iLCB3aGljaCB0aGUgZGV2ZWxvcGVyIGhhcyBhZGRlZCB0byB0aGlzIHNhbWUgYnVpbGQsIGlzIHRvIGV4dGVuZCB3aGF0IHRoZSBxdWFsaXR5IGNoZWNrIGxvb2tzIGZvcjogY29kZSBpcyBEUlkgdW5sZXNzIGEgcmVhc29uIGZvciBkdXBsaWNhdGlvbiBpcyBzdGF0ZWQsIGVhY2ggc3RhY2sgZ2V0cyBydWxlcyBmb3IgaXRzIG1vc3QgY29tbW9uIHNlY3VyaXR5IGV4cGxvaXRzIGFuZCBkZXZlbG9wZXIgbWlzdGFrZXMsIGFuZCBjb2RlIGlzIHNjb3JlZCBhcyBoaWdoLCBtZWRpdW0gb3IgbG93IGFuZCBmbGFnZ2VkIGlmIGl0IHdvdWxkIGJlIHVuZHVseSBzbG93IG9yIHJ1biBvdXQgb2YgcmVzb3VyY2VzIG9uIGEgc2VydmVyIHdpdGggMiBHQiBvZiBSQU0uIiwicmVxdWlyZW1lbnRzIjpbeyJpZCI6IlIxIiwidGV4dCI6IldoaWxlIHRoZSBRdWFsaXR5IHRhYiBpcyBwcmVwYXJpbmcgYSB3b3Jrc3BhY2VcdTAwMjdzIHN0YXJ0aW5nIHJ1bGVzLCB0aGUgdXNlciBjYW4gdGVsbCB0aGF0IHRoZSBhcHAgaXMgc3RpbGwgd29ya2luZyBhbmQgaGFzIG5vdCBodW5nLiBSdW4gY2hlY2sgYmVjb21lcyBlbmFibGVkIG9uY2UgdGhlIHByZXBhcmF0aW9uIGZpbmlzaGVzLiIsImFjY2VwdGFuY2UiOlsiV2hpbGUgdGhlIHN0YXJ0aW5nIHJ1bGVzIGFyZSBiZWluZyB3cml0dGVuLCB0aGUgZ2xvYmFsIHByb2dyZXNzIGRpYWxvZyBvZiBSMiBzaG93cyB0aGF0IHdvcmsgaXMgc3RpbGwgZ29pbmcgb24iLCJXaGVuIHRoZSBzdGFydGluZyBydWxlcyBoYXZlIGJlZW4gd3JpdHRlbiwgd2l0aCBubyBjaGVjayBydW5uaW5nIGFuZCBhIGNvbW1pdCBwaWNrZWQgaWYgXHUwMDI3Q2hhbmdlZCBzaW5jZSBhIGNvbW1pdCBJIHBpY2tcdTAwMjcgaXMgc2VsZWN0ZWQsIFJ1biBjaGVjayBpcyBlbmFibGVkIiwiUHJlc3NpbmcgdGhlIGVuYWJsZWQgUnVuIGNoZWNrIGJ1dHRvbiBzdGFydHMgYSBxdWFsaXR5IGNoZWNrIl0sInJhdGlvbmFsZSI6IlRoZSB3YWl0IGN1cnJlbnRseSBsb29rcyBsaWtlIGEgaGFuZywgYW5kIGxlZCB0aGUgZGV2ZWxvcGVyIHRvIHRoaW5rIHRoZSBxdWFsaXR5IGNoZWNrIGNvdWxkIG5vdCBiZSB1c2VkIGF0IGFsbC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJUaGUgZmlyc3QgdGltZSB0aGUgUXVhbGl0eSB0YWIgaXMgb3BlbmVkIGZvciBhIHdvcmtzcGFjZSwgd3JpdGluZyB0aGUgc3RhcnRpbmcgcnVsZXMgbXVzdCBub3QgbGVhdmUgdGhlIHVzZXIgcGVybWFuZW50bHkgdW5hYmxlIHRvIHJ1biBhIGNoZWNrIl0sInBpdGZhbGxzIjpbIkFuIGVuYWJsZWQgUnVuIGNoZWNrIGJ1dHRvbiBtdXN0IG5vdCBsZWFkIHRvIGFuIFx1MDAyN0EgY2hlY2sgaXMgYWxyZWFkeSBydW5uaW5nXHUwMDI3IGZhaWx1cmUgd2hlbiBubyBjaGVjayBpcyBydW5uaW5nIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjIiLCJ0ZXh0IjoiVGhlIGFwcCBoYXMgb25lIGdsb2JhbCBwcm9ncmVzcyBkaWFsb2cgdGhhdCBpcyB1c2VkIGZvciBsb25nLXJ1bm5pbmcgYW5kIGFzeW5jIGNhbGxzLCB0byBzaG93IHRoZSB1c2VyIHRoYXQgdGhlIGFwcCBoYXMgbm90IGh1bmcuIFRoZSBkaWFsb2cgZmxvYXRzIHdpdGhvdXQgbG9ja2luZyB0aGUgcmVzdCBvZiB0aGUgYXBwLCBhbmQgdGhlIHVzZXIgY2FuIGhpZGUgaXQuIFRoZSBhZnRlci1zYXZlIGNvZGUgY2hlY2sgb2YgUjQgaXMgdGhlIGV4Y2VwdGlvbiBhbmQgZG9lcyBub3QgdXNlIHRoZSBkaWFsb2cuIiwiYWNjZXB0YW5jZSI6WyJBIGxvbmctcnVubmluZyBjYWxsLCBvdGhlciB0aGFuIHRoZSBhZnRlci1zYXZlIGNvZGUgY2hlY2ssIHNob3dzIHRoZSBnbG9iYWwgcHJvZ3Jlc3MgZGlhbG9nIHdoaWxlIGl0IGlzIGluIHByb2dyZXNzIiwiTG9uZy1ydW5uaW5nIGFuZCBhc3luYyBjYWxscyBpbiBkaWZmZXJlbnQgcGFydHMgb2YgdGhlIGFwcCB1c2UgdGhlIHNhbWUgZGlhbG9nIiwiV2hpbGUgdGhlIGRpYWxvZyBpcyBzaG93biwgdGhlIHVzZXIgY2FuIGtlZXAgdXNpbmcgdGhlIHJlc3Qgb2YgdGhlIGFwcCIsIlRoZSB1c2VyIGNhbiBoaWRlIHRoZSBkaWFsb2ciXSwicmF0aW9uYWxlIjoiVXNlcnMgbmVlZCBhIGNvbnNpc3RlbnQsIGNsZWFyIHNpZ24gdGhhdCB0aGUgYXBwIGlzIHN0aWxsIHdvcmtpbmcgZHVyaW5nIGFueSBsb25nIHdhaXQsIG5vdCBvbmx5IG9uIHRoZSBRdWFsaXR5IHRhYi4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJXaGVuIGEgY2FsbCBlbmRzLCB3aGV0aGVyIGl0IHN1Y2NlZWRzIG9yIGZhaWxzLCB0aGUgZGlhbG9nIG5vIGxvbmdlciBzaG93cyB0aGF0IGNhbGwgYXMgc3RpbGwgaW4gcHJvZ3Jlc3MiLCJIaWRpbmcgdGhlIGRpYWxvZyBkb2VzIG5vdCBzdG9wIHRoZSB3b3JrIGl0IHdhcyBzaG93aW5nIl0sInBpdGZhbGxzIjpbIlRoZSBkaWFsb2cgbXVzdCBub3QgbG9vayBmcm96ZW4gd2hpbGUgd29yayBpcyBzdGlsbCBnb2luZyBvbiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlIzIiwidGV4dCI6IkV2ZXJ5IGxvbmcgY2FsbCBpbiB0aGUgYXBwIHVzZXMgdGhlIGdsb2JhbCBwcm9ncmVzcyBkaWFsb2cgb2YgUjIgaW4gdGhlIGZpcnN0IGJ1aWxkLCBleGNlcHQgdGhlIGFmdGVyLXNhdmUgY29kZSBjaGVjayBvZiBSNC4gUXVhbGl0eSBjaGVja3MsIGNvbW1pdCBtZXNzYWdlcyBhbmQgYWxsIEdpdCB3b3JrIChpbmNsdWRpbmcgdGhlIEdpdCBkaWFsb2dzIGFuZCBhc2tpbmcgSGFraXJpIGFib3V0IGEgY29uZmxpY3QpIGFyZSBhbHJlYWR5IG9uIHRoZSBhcHBcdTAwMjdzIGxpc3Qgb2YgbG9uZyB0YXNrcyBhbmQgbmVlZCB0byBhcHBlYXIgaW4gdGhlIG5ldyBkaWFsb2cuIFRoZXNlIHN0aWxsIG5lZWQgdG8gYmUgYWRkZWQ6IHdyaXRpbmcgdGhlIHN0YXJ0aW5nIHJ1bGVzOyBjaGVja2luZyBmb3IsIGRvd25sb2FkaW5nIGFuZCBpbnN0YWxsaW5nIHVwZGF0ZXMgd2hlbiB0aGUgdXNlciBhc2tzIGZvciBpdDsgc2VhcmNoaW5nLCByZWFkaW5nIGFuZCBpbnN0YWxsaW5nIHRoZW1lczsgbG9hZGluZyBIYWtpcmlcdTAwMjdzIHN0YXR1cyBhbmQgbW9kZWxzIGluIHNldHRpbmdzOyBjcmVhdGluZywgcmVuYW1pbmcsIG1vdmluZyBhbmQgZGVsZXRpbmcgZmlsZXM7IGRldGVjdGluZyBhIHdvcmtzcGFjZVx1MDAyN3MgdGVybWluYWxzIGFuZCBjb21tYW5kczsgc2VhcmNoaW5nIGFjcm9zcyB0aGUgd29ya3NwYWNlOyBhbmQgcnVsZXMgZWRpdG9yIGxvYWRzIGFuZCBzYXZlcy4iLCJhY2NlcHRhbmNlIjpbIkEgbG9uZyBxdWFsaXR5IGNoZWNrLCBjb21taXQgbWVzc2FnZSBvciBHaXQgb3BlcmF0aW9uLCBpbmNsdWRpbmcgYXNraW5nIEhha2lyaSBhYm91dCBhIGNvbmZsaWN0LCBhcHBlYXJzIGluIHRoZSBnbG9iYWwgcHJvZ3Jlc3MgZGlhbG9nIiwiRWFjaCBvZiB0aGUga2luZHMgb2Ygd29yayBsaXN0ZWQgYXMgc3RpbGwgbmVlZGluZyB0byBiZSBhZGRlZCBhcHBlYXJzIGluIHRoZSBnbG9iYWwgcHJvZ3Jlc3MgZGlhbG9nIHdoZW4gaXQgcnVucyBsb25nIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgYXNrZWQgZm9yIGV2ZXJ5IG90aGVyIGxvbmcgY2FsbCB0byBiZSBtb3ZlZCBub3csIHNvIHRoYXQgbm8gbG9uZyB3YWl0IGFueXdoZXJlIGluIHRoZSBhcHAgaXMgbGVmdCBsb29raW5nIGxpa2UgYSBoYW5nLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkEgbGlzdGVkIGNhbGwgdGhhdCBmYWlscyBpcyBubyBsb25nZXIgc2hvd24gYXMgaW4gcHJvZ3Jlc3MiXSwicGl0ZmFsbHMiOlsiTW92aW5nIGEgY2FsbCB0byB0aGUgc2hhcmVkIGRpYWxvZyBtdXN0IG5vdCBjaGFuZ2Ugd2hldGhlciB0aGUgd29yayBpdHNlbGYgc3VjY2VlZHMgb3IgZmFpbHMiXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNCIsInRleHQiOiJUaGUgY29kZSBjaGVjayB0aGF0IHJ1bnMgYWZ0ZXIgYSBmaWxlIGlzIHNhdmVkIHNob3dzIGluIHRoZSB0YXNrIHN0cmlwIG9ubHkgYW5kIG5ldmVyIG9wZW5zIHRoZSBnbG9iYWwgcHJvZ3Jlc3MgZGlhbG9nLiIsImFjY2VwdGFuY2UiOlsiQSBsb25nIGFmdGVyLXNhdmUgY29kZSBjaGVjayBhcHBlYXJzIGluIHRoZSB0YXNrIHN0cmlwIHdoaWxlIGl0IGlzIGluIHByb2dyZXNzIiwiU2F2aW5nIGEgZmlsZSBuZXZlciBjYXVzZXMgdGhlIGdsb2JhbCBwcm9ncmVzcyBkaWFsb2cgdG8gb3BlbiBmb3IgdGhlIGNvZGUgY2hlY2siXSwicmF0aW9uYWxlIjoiVGhpcyBjaGVjayBzdGFydHMgd2l0aG91dCB0aGUgdXNlciBhc2tpbmcgZm9yIGl0LCBhbmQgdGhlIGRldmVsb3BlciBjaG9zZSB0byBrZWVwIGl0IHRvIHRoZSB0YXNrIHN0cmlwLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkFuIGFmdGVyLXNhdmUgY29kZSBjaGVjayB0aGF0IHJ1bnMgZm9yIGEgbG9uZyB0aW1lIHN0aWxsIGRvZXMgbm90IG9wZW4gdGhlIGRpYWxvZyIsIldoZW4gdGhlIGNoZWNrIGVuZHMsIHdoZXRoZXIgaXQgc3VjY2VlZHMgb3IgZmFpbHMsIHRoZSB0YXNrIHN0cmlwIG5vIGxvbmdlciBzaG93cyBpdCBhcyBzdGlsbCBpbiBwcm9ncmVzcyJdLCJwaXRmYWxscyI6W10sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjUiLCJ0ZXh0IjoiVGhlIFN0b3AgYnV0dG9uIGluIHRoZSB0YXNrIHN0cmlwIGF0IHRoZSBib3R0b20gb2YgdGhlIGFwcCBhbmQgdGhlIHJvdW5kIGZsb2F0aW5nIGJhY2tncm91bmQtdGVybWluYWxzIGJ1dHRvbiBhcmUgbm90IHN0YWNrZWQgb24gdG9wIG9mIGVhY2ggb3RoZXIuIiwiYWNjZXB0YW5jZSI6WyJXaGlsZSBhIHF1YWxpdHkgY2hlY2sgaXMgcnVubmluZyBhbmQgdGhlIHJvdW5kIGJ1dHRvbiBpcyBzaG93aW5nLCBTdG9wIGFuZCB0aGUgcm91bmQgYnV0dG9uIGFyZSBib3RoIGZ1bGx5IHZpc2libGUgYW5kIGRvIG5vdCBvdmVybGFwIiwiUHJlc3NpbmcgU3RvcCBzdG9wcyB0aGUgcXVhbGl0eSBjaGVjaywgYW5kIHByZXNzaW5nIHRoZSByb3VuZCBidXR0b24gZG9lcyB3aGF0IGl0IGRpZCBiZWZvcmUiXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBzYXcgdGhlIHR3byBzdGFja2VkIG9uIGVhY2ggb3RoZXIgd2hpbGUgcnVubmluZyBhIHF1YWxpdHkgY2hlY2sgYW5kIGNhbGxlZCBpdCBiYWQgZGVzaWduLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIlN0b3AgYW5kIHRoZSByb3VuZCBidXR0b24gc3RheSBhcGFydCB3aGVuIHRoZSBhcHAgd2luZG93IGlzIG5hcnJvdyJdLCJwaXRmYWxscyI6WyJTZXBhcmF0aW5nIHRoZSB0d28gbXVzdCBub3QgaGlkZSBlaXRoZXIgYnV0dG9uIHdoaWxlIGl0IGlzIG5lZWRlZCJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI2IiwidGV4dCI6IlRoZSBxdWFsaXR5IGNoZWNrIGhhcyBhIGdsb2JhbCBydWxlIHRoYXQgY29kZSBpcyBEUlkgKERvblx1MDAyN3QgUmVwZWF0IFlvdXJzZWxmKSB1bmxlc3MgdGhlcmUgaXMgYSBnb29kIHJlYXNvbiBmb3IgZHVwbGljYXRpb24sIGFuZCB0aGF0IHJlYXNvbiBpcyBzdGF0ZWQuIFRoaXMgaXMgcGFydCBvZiB0aGlzIGJ1aWxkLiIsImFjY2VwdGFuY2UiOlsiRHVwbGljYXRlZCBjb2RlIHdpdGggbm8gc3RhdGVkIHJlYXNvbiwgd2hlcmUgdGhlIGNoZWNrIHNlZXMgYm90aCBjb3BpZXMsIGlzIHJlcG9ydGVkIGFzIGEgZmluZGluZyIsIkR1cGxpY2F0ZWQgY29kZSB3aXRoIGEgc3RhdGVkIGdvb2QgcmVhc29uIGlzIG5vdCByZXBvcnRlZCJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHdhbnRzIGR1cGxpY2F0aW9uIHRvIGhhcHBlbiBvbmx5IHdoZW4gdGhlcmUgaXMgYSBnb29kIHJlYXNvbiB0aGF0IG90aGVycyBjYW4gc2VlLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkR1cGxpY2F0aW9uIHdpdGggYSBzdGF0ZWQgcmVhc29uIHRoYXQgaXMgbm90IGEgZ29vZCBvbmUgaXMgc3RpbGwgcmVwb3J0ZWQiXSwicGl0ZmFsbHMiOltdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI3IiwidGV4dCI6IkZvciBlYWNoIHN0YWNrLCBIYWtpcmkgaXMgYXNrZWQgZm9yIHRoZSBtb3N0IGNvbW1vbiBzZWN1cml0eSBleHBsb2l0cyBhbmQgZGV2ZWxvcGVyIG1pc3Rha2VzLCBib3RoIHRob3NlIHBhcnRpY3VsYXIgdG8gdGhlIGxhbmd1YWdlIGFuZCB0aG9zZSBjb21tb24gdG8gcHJvZ3JhbW1pbmcgYXMgYSB3aG9sZSwgYW5kIHJ1bGVzIGFyZSBhZGRlZCBzbyB0aGF0IHRoZXNlIGFyZSBjaGVja2VkLiBUaGlzIGlzIHBhcnQgb2YgdGhpcyBidWlsZC4iLCJhY2NlcHRhbmNlIjpbIkZvciBhIHdvcmtzcGFjZSB3aXRoIGEgZ2l2ZW4gc3RhY2ssIHRoZSBydWxlcyBpbmNsdWRlIGNoZWNrcyBmb3IgdGhhdCBzdGFja1x1MDAyN3MgY29tbW9uIHNlY3VyaXR5IGV4cGxvaXRzIGFuZCBkZXZlbG9wZXIgbWlzdGFrZXMiLCJUaGUgYWRkZWQgcnVsZXMgY292ZXIgYm90aCBsYW5ndWFnZS1zcGVjaWZpYyBwcm9ibGVtcyBhbmQgZ2VuZXJhbCBwcm9ncmFtbWluZyBwcm9ibGVtcyIsIkEgcXVhbGl0eSBjaGVjayByZXBvcnRzIGNvZGUgdGhhdCBicmVha3Mgb25lIG9mIHRoZSBhZGRlZCBydWxlcyJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHdhbnRzIHRoZSB3ZWxsLWtub3duIHNlY3VyaXR5IGhvbGVzIGFuZCBtaXN0YWtlcyBvZiBlYWNoIHN0YWNrIHRvIGJlIGNoZWNrZWQgZm9yLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkEgd29ya3NwYWNlIHdpdGggbW9yZSB0aGFuIG9uZSBzdGFjayBnZXRzIGNoZWNrcyBmb3IgZWFjaCBvZiBpdHMgc3RhY2tzIl0sInBpdGZhbGxzIjpbXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSOCIsInRleHQiOiJUaGUgcXVhbGl0eSBjaGVjayBoYXMgYSBnbG9iYWwgcnVsZSB0aGF0IGFzc3VtZXMgdGhlIGNvZGUgd2lsbCBydW4gb24gYW4gRUMzIHNlcnZlciB3aXRoIDIgR0Igb2YgUkFNLiBBbGwgY29kZSBzZWN0aW9ucyBpdCBjaGVja3MsIGVzcGVjaWFsbHkgSS9PLCBuZXR3b3JrIGNhbGxzLCBhc3luYyBhY3Rpb25zIGFuZCBsb29wcywgYXJlIHNjb3JlZCBhcyBoaWdoLCBtZWRpdW0gb3IgbG93LCBhbmQgYXJlIGZsYWdnZWQgaWYgdGhleSB3b3VsZCBiZSB1bmR1bHkgc2xvdyBvbiB0aGF0IHNlcnZlciBvciB3b3VsZCBjYXVzZSByZXNvdXJjZSBleGhhdXN0aW9uIGlmIHRoZXkgaGFkIHRvIGhhbmRsZSAxLDAwMCwwMDAgaXRlcmF0aW9ucy4gVGhpcyBpcyBwYXJ0IG9mIHRoaXMgYnVpbGQuIiwiYWNjZXB0YW5jZSI6WyJBIGZpbmRpbmcgZnJvbSB0aGlzIHJ1bGUgaXMgbWFya2VkIGhpZ2gsIG1lZGl1bSBvciBsb3csIGFzIG90aGVyIGZpbmRpbmdzIGFyZSIsIkNvZGUgdGhhdCB3b3VsZCBiZSB1bmR1bHkgc2xvdyBvbiBhIHNlcnZlciB3aXRoIDIgR0Igb2YgUkFNIGlzIGZsYWdnZWQiLCJDb2RlIHRoYXQgd291bGQgZXhoYXVzdCByZXNvdXJjZXMgYXQgMSwwMDAsMDAwIGl0ZXJhdGlvbnMgaXMgZmxhZ2dlZCJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHdhbnRzIGNvZGUganVkZ2VkIGFnYWluc3QgYSBzbWFsbCBzZXJ2ZXIsIHNvIHRoYXQgc2xvd25lc3MgYW5kIHJlc291cmNlIGV4aGF1c3Rpb24gYXJlIGNhdWdodC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJDb2RlIHRoYXQgYmVoYXZlcyB3ZWxsIG9uIHNtYWxsIGlucHV0cyBidXQgd291bGQgZXhoYXVzdCByZXNvdXJjZXMgYXQgMSwwMDAsMDAwIGl0ZXJhdGlvbnMgaXMgc3RpbGwgZmxhZ2dlZCJdLCJwaXRmYWxscyI6W10sInJ1bGVzIjpbXSwiZmFjdHMiOlt7InN1YmplY3QiOiJ0YXJnZXQgc2VydmVyIiwiYXR0cmlidXRlIjoiUkFNIiwib3AiOiJlcXVhbHMiLCJ2YWx1ZSI6IjIiLCJ1bml0IjoiR0IiLCJzY29wZSI6IiJ9LHsic3ViamVjdCI6ImNoZWNrZWQgY29kZSBzZWN0aW9uIiwiYXR0cmlidXRlIjoiaXRlcmF0aW9ucyBpdCBtdXN0IGhhbmRsZSIsIm9wIjoiYXQtbGVhc3QiLCJ2YWx1ZSI6IjEwMDAwMDAiLCJ1bml0IjoiaXRlcmF0aW9ucyIsInNjb3BlIjoiIn1dfV0sInF1ZXN0aW9ucyI6W10sImNvdmVyYWdlIjpbeyJ0b3BpYyI6InVzZXJzIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiIifSx7InRvcGljIjoiZGF0YSIsInN0YXR1cyI6ImFuc3dlcmVkIiwibm90ZSI6IlRoZSBkZXZlbG9wZXIgY2hvc2UgaGlnaCwgbWVkaXVtIGFuZCBsb3cgZm9yIHNjb3JpbmcgdW5kZXIgdGhlIDIgR0Igc2VydmVyIHJ1bGUgKFI4KSwgbm90IGEgbnVtZXJpYyBzY29yZS4ifSx7InRvcGljIjoicGVybWlzc2lvbnMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IiJ9LHsidG9waWMiOiJ2YWxpZGF0aW9uIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiIifSx7InRvcGljIjoic3RhdGVzIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJBZ3JlZWQ6IGEgZ2xvYmFsIHByb2dyZXNzIGRpYWxvZyB0aGF0IGZsb2F0cywgZG9lcyBub3QgbG9jayB0aGUgYXBwIGFuZCBjYW4gYmUgaGlkZGVuOyBldmVyeSBsb25nIGNhbGwgdXNlcyBpdCBpbiB0aGUgZmlyc3QgYnVpbGQsIGV4Y2VwdCB0aGUgYWZ0ZXItc2F2ZSBjb2RlIGNoZWNrLCB3aGljaCBzaG93cyBpbiB0aGUgdGFzayBzdHJpcCBvbmx5LiBUaGUgU3RvcCBidXR0b24gaW4gdGhlIHRhc2sgc3RyaXAgbXVzdCBub3QgYmUgc3RhY2tlZCB3aXRoIHRoZSByb3VuZCBmbG9hdGluZyBidXR0b24uIERlZmF1bHRzIGZvciB3aGVuIHRoZSBkaWFsb2cgYXBwZWFycywgd2hhdCBlYWNoIHRhc2sgc2hvd3MsIFN0b3AgYW5kIHNpbGVudCByZWZyZXNoZXMgYXJlIGluIHRoZSBhc3N1bXB0aW9ucy4gV2hhdCBpcyBzaG93biBvbiBmYWlsdXJlIGlzIG5vdCB5ZXQgYWdyZWVkLiJ9LHsidG9waWMiOiJkdXBsaWNhdGVzIiwic3RhdHVzIjoiYXNzdW1lZCIsIm5vdGUiOiJPbmUgZGlhbG9nIHNob3dzIGFsbCB0aGUgbG9uZyB0YXNrcyBydW5uaW5nIGF0IG9uY2UsIGVhY2ggYXMgaXRzIG93biBlbnRyeS4ifSx7InRvcGljIjoidm9sdW1lIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJUaGUgMSwwMDAsMDAwIGl0ZXJhdGlvbnMgaW4gUjggYXBwbGllcyB0byB0aGUgY29kZSBiZWluZyBjaGVja2VkLiJ9LHsidG9waWMiOiJkZWxldGlvbiIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiIn0seyJ0b3BpYyI6InByaXZhY3kiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IiJ9LHsidG9waWMiOiJxdWFsaXR5Iiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJUaGUgZGV2ZWxvcGVyIHN0YXRlZCB3aGF0IHRoZSBxdWFsaXR5IGNoZWNrIHNob3VsZCBsb29rIGZvcjogZHVwbGljYXRpb24sIHNlY3VyaXR5IGV4cGxvaXRzIGFuZCBjb21tb24gbWlzdGFrZXMsIGFuZCBzcGVlZCBhbmQgcmVzb3VyY2UgdXNlIG9uIGEgMiBHQiBzZXJ2ZXIgKFI2IHRvIFI4KSwgYW5kIGFkZGVkIGFsbCB0aHJlZSB0byB0aGlzIGJ1aWxkLiJ9XSwiYXNzdW1wdGlvbnMiOlsiTm90aGluZyBzaG93cyBmb3IgYSBjYWxsIHVubGVzcyBpdCB0YWtlcyBtb3JlIHRoYW4gYWJvdXQgb25lIHNlY29uZCwgc28gY2FsbHMgdGhhdCBhcmUgdXN1YWxseSBxdWljayBjYW4gYmUgaW5jbHVkZWQuIiwiVGhlIGRpYWxvZyBvcGVucyBmb3IgdGFza3MgdGhlIHVzZXIgc3RhcnRlZCwgYW5kIGlzIGZlZCBieSB0aGUgYXBwXHUwMDI3cyBleGlzdGluZyBsaXN0IG9mIGxvbmcgdGFza3MuIiwiT25lIGRpYWxvZyBzaG93cyBhbGwgdGhlIGxvbmcgdGFza3MgcnVubmluZyBhdCBvbmNlLCBlYWNoIGFzIGl0cyBvd24gZW50cnkuIiwiRWFjaCB0YXNrIHNob3dzIHdoYXQgaXMgcnVubmluZywgd2hlcmUgYW5kIGZvciBob3cgbG9uZywgd2l0aCBzb21ldGhpbmcgYWx3YXlzIG1vdmluZy4iLCJIaWRpbmcgdGhlIGRpYWxvZyBsZWF2ZXMgaXRzIHRhc2tzIGluIHRoZSB0YXNrIHN0cmlwLCB3aGljaCBoYXMgdGhlIHNhbWUgbW92aW5nIHNpZ24gYW5kIGVsYXBzZWQgdGltZS4iLCJXaGlsZSB0aGUgc3RhcnRpbmcgcnVsZXMgYXJlIGJlaW5nIHdyaXR0ZW4sIFJ1biBjaGVjayBzdGlsbCB3YWl0cyBmb3IgdGhlbSwgYW5kIHRoZSBkaWFsb2cgc2F5cyBzby4iLCJTdG9wIGlzIG9mZmVyZWQgb25seSB3aGVyZSB0aGUgd29yayBjYW4gcmVhbGx5IGJlIHN0b3BwZWQuIiwiU2lsZW50IGJhY2tncm91bmQgcmVmcmVzaGVzLCBzdWNoIGFzIHRoZSBob3VybHkgdXBkYXRlIGNoZWNrIGFuZCBHaXQgc3RhdHVzLCBkbyBub3Qgc2hvdyBpbiB0aGUgZGlhbG9nLiIsIlRoZSBvdmVybGFwIGZpeCBvZiBSNSBpcyBwYXJ0IG9mIHRoaXMgYnVpbGQgcmF0aGVyIHRoYW4gYSBzZXBhcmF0ZSBmaXguIiwiV2hlbiB0aGUgcm91bmQgYnV0dG9uIGlzIHNob3dpbmcsIHRoZSB0YXNrIHN0cmlwIGtlZXBzIGl0cyByaWdodC1oYW5kIHNpZGUgY2xlYXIgc28gdGhhdCBTdG9wIHNpdHMgYmVzaWRlIHRoZSBidXR0b24sIGFuZCB0aGlzIGFwcGxpZXMgdG8gZXZlcnkgdGFzaywgbm90IG9ubHkgcXVhbGl0eSBjaGVja3MuIiwiVGhlIGdsb2JhbCBwcm9ncmVzcyBkaWFsb2cgZG9lcyBub3QgY292ZXIgdGhlIHJvdW5kIGJ1dHRvbiBhbmQgaXMgbm90IGNvdmVyZWQgYnkgaXQuIiwiVGhlIHJlYXNvbiBmb3IgZHVwbGljYXRlZCBjb2RlIChSNikgaXMgc3RhdGVkIGluIGEgY29kZSBjb21tZW50LiIsIlx1MDAyN0VDMyBzZXJ2ZXJcdTAwMjcgaW4gUjggbWVhbnMgYW4gQW1hem9uIEVDMiBzZXJ2ZXIuIiwiVW5kZXIgdGhlIDIgR0Igc2VydmVyIHJ1bGUgKFI4KSwgaGlnaCBtZWFucyB0aGUgY29kZSBjb3VsZCBydW4gb3V0IG9mIG1lbW9yeSBvciBjb25uZWN0aW9ucywgb3IgY3Jhc2ggb3IgZnJlZXplIHRoZSBzZXJ2ZXIsIGF0IDEsMDAwLDAwMCBpdGVyYXRpb25zOyBtZWRpdW0gbWVhbnMgaXQgd291bGQgZmluaXNoIGJ1dCBiZSB1bmR1bHkgc2xvdzsgbG93IG1lYW5zIGl0IGlzIHdhc3RlZnVsIGJ1dCB1bmxpa2VseSB0byBjYXVzZSB0cm91YmxlIG9uIHRoYXQgc2VydmVyLiIsIlRoZSBEUlkgcnVsZSAoUjYpIGFuZCB0aGUgMiBHQiBzZXJ2ZXIgcnVsZSAoUjgpIGFyZSBidWlsdC1pbiBnbG9iYWwgcnVsZXMsIG9uIGluIGV2ZXJ5IHdvcmtzcGFjZSwgYW5kIGNhbiBiZSBzd2l0Y2hlZCBvZmYgbGlrZSB0aGUgb3RoZXIgYnVpbHQtaW4gcnVsZXMuIiwiVGhlIHNlY3VyaXR5IGFuZCBjb21tb24gbWlzdGFrZSBydWxlcyAoUjcpIGFyZSB3cml0dGVuIG9uY2UgZm9yIGVhY2ggd29ya3NwYWNlIGZyb20gaXRzIHN0YWNrLCBpbmNsdWRpbmcgd29ya3NwYWNlcyB0aGF0IGFscmVhZHkgaGF2ZSBydWxlcy4iLCJXcml0aW5nIHRoZSBSNyBydWxlcyBkb2VzIG5vdCBvdmVyd3JpdGUgdGhlIHVzZXJcdTAwMjdzIG93biBydWxlcywgYW5kIHRoZSB1c2VyIGNhbiBlZGl0IHRoZSBuZXcgb25lcy4iLCJUaGUgd2FpdCB3aGlsZSB0aGUgUjcgcnVsZXMgYXJlIHdyaXR0ZW4gc2hvd3MgaW4gdGhlIGdsb2JhbCBwcm9ncmVzcyBkaWFsb2cuIl0sInJvbGVzIjpbXSwib3V0T2ZTY29wZSI6W10sIm5vbkZ1bmN0aW9uYWwiOltdLCJyaXNrcyI6WyJJdCBpcyBub3Qga25vd24gd2h5IHdyaXRpbmcgdGhlIHN0YXJ0aW5nIHJ1bGVzIHRha2VzIGFzIGxvbmcgYXMgaXQgZG9lcy4gQSBwcm9ncmVzcyBkaWFsb2cgc2hvd3MgdGhhdCB0aGUgYXBwIGlzIHdvcmtpbmcgYnV0IGRvZXMgbm90IHNob3J0ZW4gdGhlIHdhaXQuIiwiU2V2ZXJhbCBwYXJ0cyBvZiB0aGUgYXBwIHRyYWNrIHRoZWlyIG93biBidXN5IHN0YXRlIGluc3RlYWQgb2YgdXNpbmcgdGhlIGV4aXN0aW5nIGxpc3Qgb2YgbG9uZyB0YXNrcywgYW5kIGFsbCBvZiB0aGVtIGFyZSBub3cgaW4gdGhlIGZpcnN0IGJ1aWxkLCBzbyB0aGUgY2hhbmdlIHRvdWNoZXMgbWFueSBwbGFjZXMuIiwiVGhlIHRhc2sgc3RyaXAgY3VycmVudGx5IHNob3dzIG5vIG1vdmVtZW50IG9yIGVsYXBzZWQgdGltZSBmb3IgYSB0YXNrIHdpdGhvdXQgbW9yZSB0aGFuIG9uZSBiYXRjaCwgc28gdGhlIGFmdGVyLXNhdmUgY29kZSBjaGVjaywgb3IgYSB0YXNrIGhpZGRlbiBmcm9tIHRoZSBkaWFsb2csIGNvdWxkIHN0aWxsIGxvb2sgc3R1Y2suIiwiQSBjaGVjayBvZiBjaGFuZ2VzIHNlbmRzIG9ubHkgdGhlIGNoYW5nZWQgY29kZSwgaW4gYmF0Y2hlcywgc28gaXQgY2FuIG1pc3MgYSBuZXcgY29weSBvZiBjb2RlIHRoYXQgc2l0cyB1bmNoYW5nZWQgZWxzZXdoZXJlIChSNikuIiwiVGhlIGFwcCBjdXJyZW50bHkgYXNrcyBIYWtpcmkgZm9yIHN0YXJ0aW5nIHJ1bGVzIG9ubHkgb25jZSwgZm9yIGF0IG1vc3QgMTAgZ2VuZXJhbCBxdWFsaXR5IHJ1bGVzLCBzbyBnZXR0aW5nIHRoZSBuZXcgcnVsZXMgdG8gd29ya3NwYWNlcyB0aGF0IGFscmVhZHkgaGF2ZSBydWxlcyBpcyBuZXcgd29yayAoUjcpLiIsIldyaXRpbmcgdGhlIG5ldyBydWxlcyBhZGRzIG9uZSB3YWl0IHRoZSBuZXh0IHRpbWUgdGhlIFF1YWxpdHkgdGFiIGlzIG9wZW5lZCBpbiBlYWNoIHdvcmtzcGFjZSAoUjcpLiIsIlRoZSBhcHAgc2VuZHMgSGFraXJpIG9ubHkgZmlsZSBuYW1lcyBhbmQgcHJvamVjdCBtYW5pZmVzdHMsIHNvIHRoZSBsaXN0IG9mIGNvbW1vbiBleHBsb2l0cyBhbmQgbWlzdGFrZXMgaXMgZXhwZWN0ZWQgdG8gY29tZSBmcm9tIHdoYXQgdGhlIEFJIGFscmVhZHkga25vd3MsIG5vdCBmcm9tIGEgbGl2ZSBzZWFyY2ggKFI3KS4iLCJTcGVlZCBhbmQgcmVzb3VyY2UgZmluZGluZ3MgKFI4KSBhcmUgdGhlIEFJXHUwMDI3cyBqdWRnZW1lbnQgZnJvbSByZWFkaW5nIHRoZSBjb2RlLCBub3QgYSBtZWFzdXJlbWVudC4iXSwidGVuc2lvbnMiOltdLCJnbG9zc2FyeSI6WyJRdWFsaXR5IGNoZWNrOiB0aGUgY2hlY2sgc3RhcnRlZCB3aXRoIHRoZSBSdW4gY2hlY2sgYnV0dG9uIG9uIHRoZSBRdWFsaXR5IHRhYi4iLCJTdGFydGluZyBydWxlczogdGhlIHdvcmtzcGFjZVx1MDAyN3MgaW5pdGlhbCBydWxlcywgd2hpY2ggdGhlIGFwcCB3cml0ZXMgd2hlbiB0aGUgUXVhbGl0eSB0YWIgaXMgZmlyc3Qgb3BlbmVkLiIsIkdsb2JhbCBwcm9ncmVzcyBkaWFsb2c6IHRoZSBzaW5nbGUgZGlhbG9nLCBzaGFyZWQgYnkgdGhlIHdob2xlIGFwcCwgdGhhdCBzaG93cyB0aGF0IGxvbmctcnVubmluZyB3b3JrIGlzIHN0aWxsIGluIHByb2dyZXNzLiIsIlRhc2sgc3RyaXA6IHRoZSBhcHBcdTAwMjdzIGV4aXN0aW5nIHN0cmlwIGF0IHRoZSBib3R0b20gdGhhdCBzaG93cyB0aGUgbG9uZyB0YXNrcyB0aGF0IGFyZSBydW5uaW5nLiIsIlJvdW5kIGZsb2F0aW5nIGJ1dHRvbjogdGhlIGJhY2tncm91bmQtdGVybWluYWxzIGJ1dHRvbiB0aGF0IGZsb2F0cyBpbiB0aGUgYm90dG9tLXJpZ2h0IGNvcm5lciBvZiB0aGUgYXBwLiIsIkdsb2JhbCBydWxlOiBhIHF1YWxpdHkgcnVsZSB0aGF0IHRoZSBjaGVjayBhcHBsaWVzIGluIGV2ZXJ5IHdvcmtzcGFjZS4iLCJTdGFjazogdGhlIGxhbmd1YWdlcyBhbmQgZnJhbWV3b3JrcyBhIHdvcmtzcGFjZSBpcyBidWlsdCB3aXRoLiIsIkRSWTogRG9uXHUwMDI3dCBSZXBlYXQgWW91cnNlbGYsIG1lYW5pbmcgdGhlIHNhbWUgY29kZSBpcyBub3Qgd3JpdHRlbiBtb3JlIHRoYW4gb25jZS4iXX0=--\u003E\r\n\r\nThese parts are already built and committed on this branch (use them, do not rebuild them):\r\n- Revision 1: R1 to R4 (commit 95e20e3)\r\n- Revision 2.0: R5 to R8 (commit 7b5b14b)\r\n- Revision 2.1: R5 to R8, part 2 of 2 (commit 6ca6073)\r\n\r\nThis revision builds exactly these requirements (R9 to R12):\r\n- R9: The round background-terminals button never covers the task strip\u0027s Stop button or the progress dialog, and the dialog never covers the button.\r\n- R10: A built-in global quality rule, on in every workspace and switchable off like the other built-ins, requires code to be DRY unless a good reason for duplication is stated in a comment.\r\n- R11: A built-in global quality rule, on by default and switchable off, flags code (especially input and output, network calls, async actions and loops) that would be unduly slow on an Amazon EC2 server with 2 GB of RAM or would exhaust its resources at 1,000,000 iterations, graded high, medium or low.\r\n- R12: Once per workspace, including workspaces that already have rules, Hakiri is asked for the most common security exploits and developer mistakes of that workspace\u0027s stack, both language-specific and general, and the answers are added as workspace rules the user can edit and delete.",
+  "packId": "tauri-desktop-app",
+  "status": "completed",
+  "currentStage": "prove",
+  "stages": {
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "done"
+  },
+  "defineRound": 1,
+  "designRound": 2,
+  "buildRound": 4,
+  "sliceHash": "331F1DDC72BC22C5",
+  "slicesDone": 3,
+  "sliceReports": [
+    {
+      "summary": "Built slice 1 of revision 3. R9: App.tsx sets --fab-clearance on the shell (FAB_CLEARANCE_PX while shown, 0px otherwise, including zen); TaskStrip .tasks reserves max(12px, var(--fab-clearance, 0px)); TaskDialog .floating panel width and .docked panel padding-right stop before the round button. R10/R11: added shipped rules no-duplicated-code and small-server-limits (both within 300 characters, small-server-limits check carries the high/medium/low grading), and effective() now lets same-id user global and workspace rules win over shipped ones. R12 store part: WorkspaceData.stack_done (JSON stackDone), stack_done(), add_stack_rules() with case-insensitive collision skipping, 20/40 caps, single-commit save and no-room/failed-save behaviour. A1: save_global/delete_global allow a shipped id only when a user global rule with that id already exists, and view_of marks shipped rules overridden by a global shadow.",
+      "tests": [
+        {
+          "name": "R9: the strip and both dialog layouts stop before the round button\u0027s clearance",
+          "file": "src/features/tasks/TaskDialog.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: sets the clearance only while the round button shows, and clears it in zen",
+          "file": "src/App.placement.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: when the round button is not showing, the strip reserves no empty space for it",
+          "file": "src/App.placement.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: with several tasks running and the dialog open, Stop, the dialog and the round button all stay usable",
+          "file": "src/App.placement.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "r10_the_dry_rule_is_shipped_on_switchable_and_keeps_saved_choices",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "r10_adding_new_defaults_keeps_the_saved_choices_of_the_earlier_six",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "r10_a_check_sends_the_dry_rule_and_accepts_its_finding",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "r10_a_workspace_or_global_rule_with_the_same_id_wins_over_the_built_in",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "r11_the_small_server_rule_is_shipped_with_grading_that_reaches_the_model",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R11"
+          ]
+        },
+        {
+          "name": "r12_stack_rules_are_saved_once_with_their_own_done_mark",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_stack_rules_fill_only_the_room_left_under_forty",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_stack_rules_with_no_room_save_nothing_and_keep_the_mark_unset",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_an_answer_whose_ids_all_collide_marks_the_step_done_without_adding",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_a_failed_stack_save_keeps_neither_rules_nor_the_done_mark",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "a1_a_saved_global_rule_with_a_new_shipped_id_still_wins_and_stays_editable",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "A1"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Finished revision 3 of the quality and task UI work. R9 markup/CSS clearance was already present and is covered by tests. R10/R11 built-in rules and the same-id precedence (including keeping a user global rule with a shipped id editable and deletable) were present in the core and stay covered. For R12, added stack.rs with the shared stack probe, extension-count prompt input, the security-exploit and common-mistake prompt, the once-only orchestration after the starting step, bounded saving under the store lock and the 40-rule room handling; starter.rs now exposes probe(), generate_from_probe() and StarterResult.saved; commands.rs answers notNeeded only when neither step is needed and runs stack::generate under the existing permit; QualityTab shows one \u0027Writing workspace rules\u0027 task, reloads rules whenever anything was saved and uses the new success/fallback wording; RulesEditor now says \u0027Replaced by your global rule with the same id.\u0027 when a shipped rule is shadowed by a global rule, keeping the existing workspace wording. TypeScript StarterResult gains saved. Added core tests in tests/quality.rs and UI tests in QualityTab.test.tsx; build, fmt, clippy and targeted tests pass.",
+      "tests": [
+        {
+          "name": "R9: sets the clearance only while the round button shows, and clears it in zen",
+          "file": "src/App.placement.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: when the round button is not showing, the strip reserves no empty space for it",
+          "file": "src/App.placement.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: with several tasks running and the dialog open, Stop, the dialog and the round button all stay usable",
+          "file": "src/App.placement.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: the strip and both dialog layouts stop before the round button\u0027s clearance",
+          "file": "src/features/tasks/TaskDialog.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "r10_the_dry_rule_is_shipped_on_switchable_and_keeps_saved_choices",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "r10_adding_new_defaults_keeps_the_saved_choices_of_the_earlier_six",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "r10_a_check_sends_the_dry_rule_and_accepts_its_finding",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "r10_a_workspace_or_global_rule_with_the_same_id_wins_over_the_built_in",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R10",
+            "A1"
+          ]
+        },
+        {
+          "name": "r11_the_small_server_rule_is_shipped_with_grading_that_reaches_the_model",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R11"
+          ]
+        },
+        {
+          "name": "a1_a_saved_global_rule_with_a_new_shipped_id_still_wins_and_stays_editable",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "A1",
+            "R10"
+          ]
+        },
+        {
+          "name": "A1: a shipped rule replaced by a global rule says so, while a workspace replacement keeps its wording",
+          "file": "src/features/quality/QualityTab.test.tsx",
+          "requirements": [
+            "A1"
+          ]
+        },
+        {
+          "name": "r12_stack_rules_are_saved_once_with_their_own_done_mark",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_stack_rules_fill_only_the_room_left_under_forty",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_stack_rules_with_no_room_save_nothing_and_keep_the_mark_unset",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_an_answer_whose_ids_all_collide_marks_the_step_done_without_adding",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_a_failed_stack_save_keeps_neither_rules_nor_the_done_mark",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_an_open_with_existing_rules_writes_stack_rules_once_beside_the_old_ones",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_a_workspace_with_no_rules_gets_starting_and_stack_rules_in_one_wait",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_an_invalid_starting_answer_never_stops_the_starting_rules_from_being_tried_again",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_a_second_stack_beyond_the_name_cap_is_never_lost",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_a_generated_stack_rule_is_used_by_a_check",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_deleted_or_edited_stack_rules_are_never_restored_by_a_later_open",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_no_room_skips_without_asking_and_runs_on_a_later_open_once_there_is_room",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_stopped_failed_invalid_not_ready_or_missing_hakiri_leaves_the_mark_unset",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_a_saved_starting_step_survives_a_failed_stack_step_and_keeps_the_mark_unset",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_a_stop_between_the_two_steps_is_honoured_with_the_same_request_id",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_not_git_or_no_known_stack_sends_nothing_and_says_why",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_user_edits_while_hakiri_works_are_kept",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "R12: one task covers the whole wait and the rules reload whenever anything was saved, also after a failed step",
+          "file": "src/features/quality/QualityTab.test.tsx",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "R12: a generated answer shows the new rules beside the old ones unchanged",
+          "file": "src/features/quality/QualityTab.test.tsx",
+          "requirements": [
+            "R12"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Built revision 3 (R9 to R12, plus A1). R9: App sets --fab-clearance from the existing showBackgroundFab/zen values, and TaskStrip/TaskDialog padding and width stop before the round button without reserving space when it is hidden. R10/R11: two new shipped rules (no-duplicated-code and small-server-limits with grading carried in its check) added in rules.rs; effective() now lets a same-id user global rule win over a shipped rule. R12: new stack.rs asks Hakiri once per workspace for common security exploits and developer mistakes of its stack, sends only the stack description plus source-extension counts (no source content), saves at most min(20, room under 40) rules under store::lock, skips colliding ids ignoring case, records a separate stackDone flag in the same commit, honours Stop between steps with the same request id, and leaves the mark unset on stop/fail/invalid/empty/not-ready/missing-Hakiri/not-git/no-stack/no-room. starter.rs shares one stack probe between both steps and reports a saved flag; commands.rs asks about both steps without taking the gate only when neither is needed; QualityTab reloads rules whenever result.saved is true and shows the new wording; RulesEditor distinguishes global and workspace overrides. A1: save_global/delete_global allow editing/deleting a same-id global rule, and the Rules view marks it as replaced over the shipped rule. Verified: npm run lint, targeted vitest (106 passed), cargo test quality (81 passed), quality_starter_busy (1 passed), npm run build, cargo fmt --check, cargo clippy -D warnings.",
+      "tests": [
+        {
+          "name": "R9: sets the clearance only while the round button shows, and clears it in zen",
+          "file": "src/App.placement.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: when the round button is not showing, the strip reserves no empty space for it",
+          "file": "src/App.placement.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: with several tasks running and the dialog open, Stop, the dialog and the round button all stay usable",
+          "file": "src/App.placement.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "R9: the strip and both dialog layouts stop before the round button\u0027s clearance",
+          "file": "src/features/tasks/TaskDialog.test.tsx",
+          "requirements": [
+            "R9"
+          ]
+        },
+        {
+          "name": "r10_the_dry_rule_is_shipped_on_switchable_and_keeps_saved_choices",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "r10_adding_new_defaults_keeps_the_saved_choices_of_the_earlier_six",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "r10_a_check_sends_the_dry_rule_and_accepts_its_finding",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "r10_a_workspace_or_global_rule_with_the_same_id_wins_over_the_built_in",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R10"
+          ]
+        },
+        {
+          "name": "r11_the_small_server_rule_is_shipped_with_grading_that_reaches_the_model",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R11"
+          ]
+        },
+        {
+          "name": "r12_stack_rules_are_saved_once_with_their_own_done_mark",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_stack_rules_fill_only_the_room_left_under_forty",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_stack_rules_with_no_room_save_nothing_and_keep_the_mark_unset",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_an_answer_whose_ids_all_collide_marks_the_step_done_without_adding",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_a_failed_stack_save_keeps_neither_rules_nor_the_done_mark",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_an_open_with_existing_rules_writes_stack_rules_once_beside_the_old_ones",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_a_workspace_with_no_rules_gets_starting_and_stack_rules_in_one_wait",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_an_invalid_starting_answer_never_stops_the_starting_rules_from_being_tried_again",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_a_second_stack_beyond_the_name_cap_is_never_lost",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_a_generated_stack_rule_is_used_by_a_check",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_deleted_or_edited_stack_rules_are_never_restored_by_a_later_open",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_no_room_skips_without_asking_and_runs_on_a_later_open_once_there_is_room",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_stopped_failed_invalid_not_ready_or_missing_hakiri_leaves_the_mark_unset",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_a_saved_starting_step_survives_a_failed_stack_step_and_keeps_the_mark_unset",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_a_stop_between_the_two_steps_is_honoured_with_the_same_request_id",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_not_git_or_no_known_stack_sends_nothing_and_says_why",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "r12_user_edits_while_hakiri_works_are_kept",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "R12: one task covers the whole wait and the rules reload whenever anything was saved, also after a failed step",
+          "file": "src/features/quality/QualityTab.test.tsx",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "R12: a generated answer shows the new rules beside the old ones unchanged",
+          "file": "src/features/quality/QualityTab.test.tsx",
+          "requirements": [
+            "R12"
+          ]
+        },
+        {
+          "name": "a1_a_saved_global_rule_with_a_new_shipped_id_still_wins_and_stays_editable",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "A1"
+          ]
+        },
+        {
+          "name": "A1: a shipped rule replaced by a global rule says so, while a workspace replacement keeps its wording",
+          "file": "src/features/quality/QualityTab.test.tsx",
+          "requirements": [
+            "A1"
+          ]
+        }
+      ],
+      "kickbacks": []
+    }
+  ],
+  "revisionsUsed": 3,
+  "requirementKickbacks": 0,
+  "planReviewRounds": 1,
+  "planConflictHashes": [
+    "EA6B549AA18ACD00"
+  ],
+  "sizeApproved": false,
+  "lastPlanConflicts": [],
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2027-01-01T09:29:47.1453884+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R9",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it adds src-tauri/src/features/quality/stack.rs:, which its own scope does not allow.",
+          "evidence": "its impact (adds) names src-tauri/src/features/quality/stack.rs:; the scope is src/App.tsx, src/App.module.css, src/App.placement.test.tsx, src/App.placement.characterization.test.tsx, src/App.taskDialog.test.tsx, src/App.quality.test.tsx, src/App.quality.characterization.test.tsx, src/features/tasks/TaskStrip.module.css, src/features/tasks/TaskDialog.module.css, src/features/tasks/TaskStrip*.test.tsx, src/features/tasks/TaskDialog*.test.tsx, src/features/terminals/BackgroundTerminalMenu*.test.tsx, src/features/quality/QualityTab.tsx, src/features/quality/RulesEditor.tsx, src/features/quality/*.test.tsx, src/api/quality.ts, src/api/quality.test.ts, src-tauri/src/features/quality/rules.rs, src-tauri/src/features/quality/store.rs, src-tauri/src/features/quality/starter.rs, src-tauri/src/features/quality/stack.rs, src-tauri/src/features/quality/commands.rs, src-tauri/src/features/quality/mod.rs, src-tauri/tests/quality*.rs."
+        },
+        {
+          "requirement": "R9",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src/App.tsx:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src/App.tsx:; the scope is src/App.tsx, src/App.module.css, src/App.placement.test.tsx, src/App.placement.characterization.test.tsx, src/App.taskDialog.test.tsx, src/App.quality.test.tsx, src/App.quality.characterization.test.tsx, src/features/tasks/TaskStrip.module.css, src/features/tasks/TaskDialog.module.css, src/features/tasks/TaskStrip*.test.tsx, src/features/tasks/TaskDialog*.test.tsx, src/features/terminals/BackgroundTerminalMenu*.test.tsx, src/features/quality/QualityTab.tsx, src/features/quality/RulesEditor.tsx, src/features/quality/*.test.tsx, src/api/quality.ts, src/api/quality.test.ts, src-tauri/src/features/quality/rules.rs, src-tauri/src/features/quality/store.rs, src-tauri/src/features/quality/starter.rs, src-tauri/src/features/quality/stack.rs, src-tauri/src/features/quality/commands.rs, src-tauri/src/features/quality/mod.rs, src-tauri/tests/quality*.rs."
+        },
+        {
+          "requirement": "R9",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src-tauri/src/features/quality/rules.rs:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src-tauri/src/features/quality/rules.rs:; the scope is src/App.tsx, src/App.module.css, src/App.placement.test.tsx, src/App.placement.characterization.test.tsx, src/App.taskDialog.test.tsx, src/App.quality.test.tsx, src/App.quality.characterization.test.tsx, src/features/tasks/TaskStrip.module.css, src/features/tasks/TaskDialog.module.css, src/features/tasks/TaskStrip*.test.tsx, src/features/tasks/TaskDialog*.test.tsx, src/features/terminals/BackgroundTerminalMenu*.test.tsx, src/features/quality/QualityTab.tsx, src/features/quality/RulesEditor.tsx, src/features/quality/*.test.tsx, src/api/quality.ts, src/api/quality.test.ts, src-tauri/src/features/quality/rules.rs, src-tauri/src/features/quality/store.rs, src-tauri/src/features/quality/starter.rs, src-tauri/src/features/quality/stack.rs, src-tauri/src/features/quality/commands.rs, src-tauri/src/features/quality/mod.rs, src-tauri/tests/quality*.rs."
+        },
+        {
+          "requirement": "R9",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src-tauri/src/features/quality/store.rs:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src-tauri/src/features/quality/store.rs:; the scope is src/App.tsx, src/App.module.css, src/App.placement.test.tsx, src/App.placement.characterization.test.tsx, src/App.taskDialog.test.tsx, src/App.quality.test.tsx, src/App.quality.characterization.test.tsx, src/features/tasks/TaskStrip.module.css, src/features/tasks/TaskDialog.module.css, src/features/tasks/TaskStrip*.test.tsx, src/features/tasks/TaskDialog*.test.tsx, src/features/terminals/BackgroundTerminalMenu*.test.tsx, src/features/quality/QualityTab.tsx, src/features/quality/RulesEditor.tsx, src/features/quality/*.test.tsx, src/api/quality.ts, src/api/quality.test.ts, src-tauri/src/features/quality/rules.rs, src-tauri/src/features/quality/store.rs, src-tauri/src/features/quality/starter.rs, src-tauri/src/features/quality/stack.rs, src-tauri/src/features/quality/commands.rs, src-tauri/src/features/quality/mod.rs, src-tauri/tests/quality*.rs."
+        },
+        {
+          "requirement": "R9",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src-tauri/src/features/quality/starter.rs:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src-tauri/src/features/quality/starter.rs:; the scope is src/App.tsx, src/App.module.css, src/App.placement.test.tsx, src/App.placement.characterization.test.tsx, src/App.taskDialog.test.tsx, src/App.quality.test.tsx, src/App.quality.characterization.test.tsx, src/features/tasks/TaskStrip.module.css, src/features/tasks/TaskDialog.module.css, src/features/tasks/TaskStrip*.test.tsx, src/features/tasks/TaskDialog*.test.tsx, src/features/terminals/BackgroundTerminalMenu*.test.tsx, src/features/quality/QualityTab.tsx, src/features/quality/RulesEditor.tsx, src/features/quality/*.test.tsx, src/api/quality.ts, src/api/quality.test.ts, src-tauri/src/features/quality/rules.rs, src-tauri/src/features/quality/store.rs, src-tauri/src/features/quality/starter.rs, src-tauri/src/features/quality/stack.rs, src-tauri/src/features/quality/commands.rs, src-tauri/src/features/quality/mod.rs, src-tauri/tests/quality*.rs."
+        },
+        {
+          "requirement": "R9",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src-tauri/src/features/quality/commands.rs:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src-tauri/src/features/quality/commands.rs:; the scope is src/App.tsx, src/App.module.css, src/App.placement.test.tsx, src/App.placement.characterization.test.tsx, src/App.taskDialog.test.tsx, src/App.quality.test.tsx, src/App.quality.characterization.test.tsx, src/features/tasks/TaskStrip.module.css, src/features/tasks/TaskDialog.module.css, src/features/tasks/TaskStrip*.test.tsx, src/features/tasks/TaskDialog*.test.tsx, src/features/terminals/BackgroundTerminalMenu*.test.tsx, src/features/quality/QualityTab.tsx, src/features/quality/RulesEditor.tsx, src/features/quality/*.test.tsx, src/api/quality.ts, src/api/quality.test.ts, src-tauri/src/features/quality/rules.rs, src-tauri/src/features/quality/store.rs, src-tauri/src/features/quality/starter.rs, src-tauri/src/features/quality/stack.rs, src-tauri/src/features/quality/commands.rs, src-tauri/src/features/quality/mod.rs, src-tauri/tests/quality*.rs."
+        }
+      ],
+      "resolution": "Sent back to the architect, who revised the design to settle it. The next check found the plan consistent."
+    },
+    {
+      "number": 2,
+      "at": "2027-01-01T09:33:18.0571767+00:00",
+      "outcome": "consistent",
+      "conflicts": [],
+      "resolution": ""
+    }
+  ],
+  "planCheck": "consistent",
+  "planWaivedRules": [],
+  "setAsideRequirements": [],
+  "reusedChecks": {},
+  "tensionPair": [],
+  "tensionDiagnoses": {},
+  "specialists": [],
+  "specialistsDone": [],
+  "specialistCallbacks": 0,
+  "specialistHashes": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r1-add1.json",
+    "design/architect": "artifacts/02-design/architect-r2.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r2.json",
+    "design/arbiter": "artifacts/02-design/arbiter-r2.json",
+    "build/developer": "artifacts/03-build/developer-r3.json",
+    "challenge/security": "artifacts/04-challenge/security-r4.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r3.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r1.json",
+    "build/arbiter": "artifacts/03-build/arbiter-r4.json"
+  },
+  "extraRounds": 2,
+  "queueIds": [
+    "QA-1",
+    "QA-2",
+    "REV-1"
+  ],
+  "focusFindingId": "REV-1",
+  "itemShift": 2,
+  "passStamps": {
+    "src-tauri/src/features/quality/commands.rs": "13834:639343939691363620",
+    "src-tauri/src/features/quality/mod.rs": "15613:639343939658317523",
+    "src-tauri/src/features/quality/rules.rs": "8290:639343931864715427",
+    "src-tauri/src/features/quality/stack.rs": "8277:639343949472010861",
+    "src-tauri/src/features/quality/starter.rs": "9348:639343939482218718",
+    "src-tauri/src/features/quality/store.rs": "17046:639343939655158304",
+    "src-tauri/tests/quality.rs": "96623:639343971258104379",
+    "src/api/quality.ts": "3691:639343939744047179",
+    "src/App.placement.test.tsx": "64339:639343931787385125",
+    "src/App.tsx": "112147:639343932200051457",
+    "src/features/quality/QualityTab.test.tsx": "32350:639343940376341436",
+    "src/features/quality/QualityTab.tsx": "6235:639343939769726969",
+    "src/features/quality/RulesEditor.tsx": "11408:639343939779726408",
+    "src/features/tasks/TaskDialog.module.css": "2575:639343966309041802",
+    "src/features/tasks/TaskDialog.test.tsx": "14608:639343967137347915",
+    "src/features/tasks/TaskStrip.module.css": "1438:639343932182644307"
+  },
+  "scopeRestored": [],
+  "configStamp": "639343966964809966",
+  "scopePush": false,
+  "acceptCut": false,
+  "hostStamps": {
+    "REV-1": "2289:639343932191442779",
+    "QA-1": "2289:639343932191442779",
+    "QA-2": "17046:639343939655158304"
+  },
+  "verifying": [],
+  "settled": 0,
+  "confirmedSettles": 0,
+  "falseSettles": 0,
+  "preflightCalls": 0,
+  "groupRiders": [],
+  "groupHits": 0,
+  "groupMisses": 1,
+  "fullChecksRequired": [],
+  "scopedChecks": [],
+  "scopedFiles": 0,
+  "provedChecks": [],
+  "buildRanSincePass": false,
+  "fixFiles": {
+    "QA-1": [
+      "src/features/tasks/TaskDialog.module.css",
+      "src/features/tasks/TaskDialog.test.tsx"
+    ],
+    "QA-2": [
+      "src-tauri/tests/quality.rs"
+    ]
+  },
+  "acceptedByYou": [],
+  "appAcceptsLoaded": true,
+  "claimedBuilt": [],
+  "confirmedBuilt": 0,
+  "builtWrong": 0,
+  "canaryPasses": 2,
+  "parked": [],
+  "reviewPasses": 4,
+  "costUsd": 0.26233011000000006,
+  "budgetUsd": 10,
+  "agentCalls": 17,
+  "modelCalls": {
+    "opencode-go/deepseek-v4.1-flash": 11,
+    "claude-sonnet-5-6": 6
+  },
+  "startedAt": "2027-01-01T09:24:47.4874317+00:00",
+  "updatedAt": "2027-01-01T11:05:10.2866131+00:00",
+  "completedAt": "2027-01-01T11:05:08.4961399+00:00",
+  "findings": [
+    {
+      "id": "CHK-tauri-rust-tests",
+      "source": "check:tauri-rust-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Core: tests\u0027 is failing.",
+      "file": "",
+      "evidence": "Not run again: nothing it looks at has changed since it failed on 2027-01-01 10:58.\n\u2026\ntest a2_a_cut_group_is_halved_until_each_file_is_whole_or_alone ... ok\r\n\r\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a5_the_capabilities_are_narrowed_not_widened ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (41124) panicked at tests\\browser.rs:638:5:\r\nCargo.toml keeps the 4.0.5 version: version = \u00224.0.12\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 3.13s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/f9b441ba2ef8964d\\out\\tinkerdeck_lib-f9b441ba2ef8964d.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/276274a118a3edf1\\out\\tdk-276274a118a3edf1.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/cf7c31ea274acc2e\\out\\tinkerdeck-cf7c31ea274acc2e.exe)\r\n     Running tests\\batching.rs (src-tauri\\target\\debug\\build\\tinkerdeck/227173c4f95d1714\\out\\batching-227173c4f95d1714.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ca54af32df37c901\\out\\browser-ca54af32df37c901.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "REV-1",
+      "source": "reviewer",
+      "cites": "R9",
+      "severity": "blocking",
+      "description": "The docked progress dialog still overlaps and can cover the round background-terminals button, and loses its 12px right padding when that button is hidden: padding-right moves only the panel\u0027s content, not the panel box. Constrain the docked panel\u0027s box (width or margin-right) to respect the clearance and keep a base padding with max(12px, var(--fab-clearance, 0px)). The R9 test only asserts the CSS string (TaskDialog.test.tsx:243-252); no docked layout or FAB/panel overlap is covered.",
+      "file": "src/features/tasks/TaskDialog.module.css",
+      "line": 49,
+      "evidence": "\u0060.docked .panel\u0060 only gets \u0060padding-right: var(--fab-clearance, 0px)\u0060 (lines 47-50), so the panel box stays full-width at z-index 55 (\u0060.docked\u0060, line 14), above the fixed round button at z-index 40 (\u0060BackgroundTerminalMenu.module.css\u0060 lines 4-11: right 16px, bottom 38px, 44x44). TaskDialog is a flex child directly above TaskStrip/footer (\u0060App.tsx:2167\u0060; \u0060AppFooter.module.css:6\u0060 footer 26px; with a task without a Stop button the strip is 4\u002B4\u002B44\u002B1 = 53px, \u0060TaskStrip.module.css:23-30\u0060), giving 26\u002B53=79px, below the button\u0027s top at 38\u002B44=82px. So the docked panel\u0027s bottom 3px covers the button while such a task is listed, and once a failed task expires from the strip (AUTO_DISMISS_MS 12s, \u0060taskRegistry.ts:99-104\u0060 expire keeps it in the dialog) the strip is gone and the panel (bottom at the 26px footer) covers the button\u0027s whole 38-82px band and takes its clicks. Separately, when no round button shows (--fab-clearance is 0px), this declaration overrides \u0060.panel\u0060\u0027s \u0060padding: 8px 12px\u0060 (line 32) with 0px right padding.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 4,
+      "note": "Ruled by the arbiter: REV-1 describes code that is no longer there, and R9 is met by the current code. In src/features/tasks/TaskDialog.module.css:50-53, \u0060.docked .panel\u0060 uses \u0060margin-right: var(--fab-clearance, 0px)\u0060, which is one of the two remedies the finding asked for. It insets the panel\u0027s whole box, including its paint and click area, and \u0060.panel\u0060\u0027s \u0060padding: 8px 12px\u0060 (line 32) is not overridden, so the 12px right padding stays when the button is hidden. The clearance is 68px (set on the shell at src/App.tsx:1808, which contains TaskDialog). The round button occupies 16-60px from the right edge (10-54px on narrow windows), so the panel and button cannot overlap. TaskDialog.test.tsx:247-272 asserts the margin, the padding and that the clearance covers the button\u0027s column. This ruling rests on reading the code and tests; the arbiter did not run them.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "R9",
+      "severity": "blocking",
+      "description": "The docked progress dialog is not stopped before the round background-terminals button: padding-right leaves the panel box, its background and its click area covering the button\u0027s column, and with a single task the panel overlaps the top of the button, so the dialog can cover the button (R9 acceptance: both fully visible and do not overlap).",
+      "file": "src/features/tasks/TaskDialog.module.css",
+      "line": 49,
+      "evidence": "\u0060.docked .panel { padding-right: var(--fab-clearance, 0px); }\u0060 only insets the panel\u0027s content; the panel box itself still spans the full shell width at z-index 55 (line 11-15) while the round button is fixed right:16px bottom:38px at z-index 40 (BackgroundTerminalMenu.module.css:4-11), and TaskDialog is mounted outside main (App.tsx:2167), where the FAB padding is applied (App.tsx:1926). With one task, footer 26px \u002B strip \u003E=52px puts the docked panel\u0027s bottom edge at ~78px from the viewport bottom while the 44px button starts at 82px, so the panel\u0027s background/hit area covers the top of the button. The pinned test (TaskDialog.test.tsx:245-254) only asserts the padding string and cannot notice this overlap.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 2,
+      "note": "TaskDialog.module.css now has \u0060.docked .panel { margin-right: var(--fab-clearance, 0px); }\u0060, so the panel box (paint and click area) ends before the button\u0027s column, and its 8px 12px padding is kept. The floating panel width also subtracts the clearance. TaskDialog (App.tsx:2167) is inside the shell element that sets --fab-clearance (App.tsx:1807-1808). TaskDialog.test.tsx, \u0027R9: the strip and both dialog layouts stop before the round button\u0027s clearance\u0027, asserts the margin-right, and a second R9 test checks that FAB_CLEARANCE_PX covers the button at wide and narrow widths. Checked by reading the code and tests; I did not run them.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-2",
+      "source": "qa",
+      "cites": "R12",
+      "severity": "blocking",
+      "description": "The 20-rule cap on generated stack rules has no large-input test; only the prompt wording is asserted, so the enforced limit is unproven.",
+      "file": "src-tauri/src/features/quality/store.rs",
+      "line": 328,
+      "evidence": "\u0060let limit = room.min(MAX_STACK_RULES);\u0060 enforces the at-most-20 stack rules per workspace fact, but no test passes more than 4 generated rules to add_stack_rules or stack::generate (quality.rs:1840-1900, 2121, 2377-2439). The only 20 assertion is on the prompt text \u0027at most 20 rules\u0027 (quality.rs:2121), so removing or raising the store\u0027s cap would still pass every test.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 3,
+      "note": "src-tauri/tests/quality.rs:1909 r12_at_most_twenty_stack_rules_are_saved_from_a_larger_answer passes 100 generated rules to add_stack_rules for an empty workspace, then asserts Ok(20), 20 rules after reload, the last id stack-19 and the done mark. Without the MAX_STACK_RULES limit (store.rs:328) the room would be 40 and the test would fail. Ran \u0060cargo test --test quality r12_\u0060: 20 passed, 0 failed, including this test.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-3",
+      "source": "qa",
+      "cites": "R12",
+      "severity": "advisory",
+      "description": "The \u0027closing the app midway\u0027 edge case is only covered indirectly by the stopped and between-step tests.",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 2442,
+      "evidence": "r12_stopped_failed_invalid_not_ready_or_missing_hakiri_leaves_the_mark_unset covers pre-cancel, failed, invalid, empty, not-ready and missing Hakiri; r12_a_saved_starting_step_survives_a_failed_stack_step covers partial save. No test directly exercises an interruption while a Hakiri answer is in flight (the app closing midway); the pre-cancel and between-step tests cover the same store state indirectly.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.6158852,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1774944,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1508885,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1404266,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.1079741,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.117284,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.6940772,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: nothing it looks at has changed since it failed on 2027-01-01 10:58.\n\u2026\ntest a2_a_cut_group_is_halved_until_each_file_is_whole_or_alone ... ok\r\n\r\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a5_the_capabilities_are_narrowed_not_widened ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (41124) panicked at tests\\browser.rs:638:5:\r\nCargo.toml keeps the 4.0.5 version: version = \u00224.0.12\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 3.13s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/f9b441ba2ef8964d\\out\\tinkerdeck_lib-f9b441ba2ef8964d.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/276274a118a3edf1\\out\\tdk-276274a118a3edf1.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/cf7c31ea274acc2e\\out\\tinkerdeck-cf7c31ea274acc2e.exe)\r\n     Running tests\\batching.rs (src-tauri\\target\\debug\\build\\tinkerdeck/227173c4f95d1714\\out\\batching-227173c4f95d1714.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ca54af32df37c901\\out\\browser-ca54af32df37c901.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    }
+  ],
+  "fullGreenHash": "446B0AB8EC392CADDD041AC828DB027095D977FF7EB175FD5B1309B90A39E739",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.8198131,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.2320336,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1671962,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1610836,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0939484,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.1058484,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.2269654,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2027-01-01 09:11.\nVersion 4.0.12 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2027-01-01 09:11.\n\u003E tinkerdeck@4.0.12 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2027-01-01 09:11.\nNo unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2027-01-01 09:19.\noutline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E can be set per terminal and are saved trimmed\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:29:21)",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2027-01-01 09:19.\n\u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js                 6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                    6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js                6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                   7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js                  7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/CommandPalette-AC7EEQsF.js         7.47 kB \u2502 gzip:   2.86 kB\r\ndist/assets/powershell-CFHJl5sT.js             7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                   7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js                7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js                 8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js                8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-zHH1R0QN.js                  8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                    9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                   9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/clojure-BMjYHr_A.js               10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js                   11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/EditPane-CBteZlLl.js              11.68 kB \u2502 gzip:   4.15 kB\r\ndist/assets/dist-DCb0hV__.js                  12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-Cum0sqq8.js                  14.70 kB \u2502 gzip:   5.97 kB\r\ndist/assets/dist-BtWEfkLP.js                  16.34 kB \u2502 gzip:   7.47 kB\r\ndist/assets/javascript-qCveANmP.js            17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/QualityTab-Bn5KbyMO.js            17.21 kB \u2502 gzip:   5.89 kB\r\ndist/assets/SettingsDialog-DA12wUfP.js        19.18 kB \u2502 gzip:   5.94 kB\r\ndist/assets/dist-BTyf-cu6.js                  20.98 kB \u2502 gzip:   9.38 kB\r\ndist/assets/dist-D6-bdS3Q.js                  22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js                 22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-BcwprSWg.js                  23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js                25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-CmCeMZ_q.js                 26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js                   27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-BhqTz-K7.js                  28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/GitTab-10osYtZA.js                28.49 kB \u2502 gzip:   9.23 kB\r\ndist/assets/dist-BCsw_nFD.js                  28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-C75xdsio.js                  30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js             31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-DdsbcvXO.js                  32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-DpRRU-IE.js                 36.58 kB \u2502 gzip:  12.60 kB\r\ndist/assets/sql-D0XecflT.js                   37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-CUunRN_g.js                  45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-jqx_ei5x.js                  45.17 kB \u2502 gzip:  19.19 kB\r\ndist/assets/dist-D7L-XF7J.js                  50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js            55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-B2nJa6wJ.js                  83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-Cf9dxidX.js                  87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-CEsNHFtp.js                  98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-BdKnyaoN.js                 103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/QualityReport-DGjEhej0.js        384.45 kB \u2502 gzip: 114.21 kB\r\ndist/assets/CodeSurface-B1F3ukGf.js          399.77 kB \u2502 gzip: 129.11 kB\r\ndist/assets/index-Bw0aPXGt.js              1,097.99 kB \u2502 gzip: 328.69 kB\r\n\u2713 built in 20.31s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2027-01-01 09:11.\nNo clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2027-01-01 09:11.\n\u2026\ntest a2_a_cut_group_is_halved_until_each_file_is_whole_or_alone ... ok\r\n\r\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest a5_the_capabilities_are_narrowed_not_widened ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (22132) panicked at tests\\browser.rs:638:5:\r\nCargo.toml keeps the 4.0.5 version: version = \u00224.0.12\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.23s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/f9b441ba2ef8964d\\out\\tinkerdeck_lib-f9b441ba2ef8964d.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/276274a118a3edf1\\out\\tdk-276274a118a3edf1.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/cf7c31ea274acc2e\\out\\tinkerdeck-cf7c31ea274acc2e.exe)\r\n     Running tests\\batching.rs (src-tauri\\target\\debug\\build\\tinkerdeck/227173c4f95d1714\\out\\batching-227173c4f95d1714.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ca54af32df37c901\\out\\browser-ca54af32df37c901.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2027-01-01 09:11.\nFinished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.09s",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "F4FACCCE36213B0732C99FAF5B243E1F2EFCC59C5F9C0F3E2929AD1317B0E599",
+    "tauri-web-typecheck": "10B36EDED7AE9E0F5AD85A7FF2C64CD05D52810C300170061CD721AAEB01EE70",
+    "tauri-rust-format": "49895AD07F721A0728CBCC0B0803E27AB1EFFE41088CD2AB6D7382A89944929A",
+    "tauri-web-tests": "F354F4B33639337D6AB0C743B31C19984BE9D782E0380651BA23F76865F6C95C",
+    "tauri-web-build": "05DD6C88BFDDB43A3465E2D8537A05D98E0CA805635B4E2BC57FF60702AAC237",
+    "tauri-rust-lints": "BF30588AFFB0A356B30C5C4F8B4306E5A38E8DC0E5B3561A1019957240AF299F",
+    "tauri-rust-build": "CDB40C261F43DE4C80F2859EF11EBE932DC53B35B1EC62545A8BE31D360541EA"
+  },
+  "checkFailedOn": {},
+  "generatedByChecks": [],
+  "ignoredPaths": [],
+  "acceptedGaps": [],
+  "convertedFindings": [],
+  "scopeExtensions": [],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    },
+    {
+      "key": "TAU-011|automated check window tests with coverage failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Window: tests, with coverage\u0027 failed. Accepted for this app: b;sh"
+    },
+    {
+      "key": "R9|the docked progress dialog still overlaps and can cover the round background terminals button and loses its 12px right padding when that button is hidden paddin",
+      "findingId": "REV-1",
+      "codeHash": "1872F7966D093635",
+      "reason": "REV-1 describes code that is no longer there, and R9 is met by the current code. In src/features/tasks/TaskDialog.module.css:50-53, \u0060.docked .panel\u0060 uses \u0060margin-right: var(--fab-clearance, 0px)\u0060, which is one of the two remedies the finding asked for. It insets the panel\u0027s whole box, including its paint and click area, and \u0060.panel\u0060\u0027s \u0060padding: 8px 12px\u0060 (line 32) is not overridden, so the 12px right padding stays when the button is hidden. The clearance is 68px (set on the shell at src/App.tsx:1808, which contains TaskDialog). The round button occupies 16-60px from the right edge (10-54px on narrow windows), so the panel and button cannot overlap. TaskDialog.test.tsx:247-272 asserts the margin, the padding and that the clearance covers the button\u0027s column. This ruling rests on reading the code and tests; the arbiter did not run them."
+    }
+  ],
+  "shortcuts": 1,
+  "routeHistory": [
+    "challenge|REV-1|1872F7966D093635"
+  ],
+  "amendments": [],
+  "scopeSeen": {},
+  "scopeRequestsMade": 0,
+  "skippedFolders": [],
+  "skippedFiles": [],
+  "skippedWhy": [],
+  "blockerKey": "dispute|src/features/tasks/taskdialog.module.css:50-53 no longer sets padding-right: .docked .panel has margin-right: var(--fab-clearance, 0px), which insets the panel box itself (one of the two remedies rev-1 names), and the base padding: 8px 12px at line 32 is not overridden, so 12px stays when the button is hidden. src/features/tasks/taskdialog.test.tsx:251-255 asserts both, and lines 262-272 assert that the clearance covers the round button\u0027s column at wide and narrow widths.||0|0|0",
+  "blockerRepeats": 1,
+  "additionsJudgedFor": "331F1DDC72BC22C5",
+  "pendingAdditionIds": [],
+  "acceptedAdditions": [
+    {
+      "id": "A1",
+      "title": "Keep a same-named global rule of your own working when a new built-in rule takes its id",
+      "parent": "R10",
+      "why": "Someone may already have saved a global rule with the same id as one of the two new built-in rules, and it must still win and still be editable and deletable.",
+      "decidedBy": "arbiter",
+      "reason": "A1: It protects a rule someone already saved for themselves when a new built-in rule happens to share its name, so their own rule still wins and stays editable and deletable (just as a workspace\u0027s own rule already wins over a built-in), and anyone without such a saved rule sees nothing new."
+    }
+  ],
+  "designSeeded": false,
+  "preflightAnswered": false,
+  "analystQuestions": 0,
+  "analysisClosed": true,
+  "youDecided": 0,
+  "requirementsApproved": true,
+  "seriesProposed": true,
+  "seriesDeclined": false,
+  "seriesId": "ba143d3e",
+  "revisionNumber": 4,
+  "title": "The round background-terminals button never covers the task strip\u0027s Stop button\u2026 (and 3 more)",
+  "subtitle": "Revision 3 of 3 \u00B7 part of: Floating progress dialog on the existing task list (and 8 more)",
+  "seriesBoundaryAnswered": true,
+  "signOffRounds": 0,
+  "changedFiles": [
+    "src-tauri/src/features/quality/commands.rs",
+    "src-tauri/src/features/quality/mod.rs",
+    "src-tauri/src/features/quality/rules.rs",
+    "src-tauri/src/features/quality/stack.rs",
+    "src-tauri/src/features/quality/starter.rs",
+    "src-tauri/src/features/quality/store.rs",
+    "src-tauri/tests/quality.rs",
+    "src/api/quality.ts",
+    "src/App.placement.test.tsx",
+    "src/App.tsx",
+    "src/features/quality/QualityTab.test.tsx",
+    "src/features/quality/QualityTab.tsx",
+    "src/features/quality/RulesEditor.tsx",
+    "src/features/tasks/TaskDialog.module.css",
+    "src/features/tasks/TaskDialog.test.tsx",
+    "src/features/tasks/TaskStrip.module.css"
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/features/tasks/TaskDialog.module.css",
+      "line": 10,
+      "evidence": "src/App.tsx:2163 passes docked={browserTabActive}. browserTabActive (App.tsx:704) stays true while a side pane is open over the Browser tab: Settings, Help, Update, the edit pane, Git dialogs, confirmations and the close request (the list in browserObscured, App.tsx:897-915). The docked dialog is then a full-width, in-flow box (TaskDialog.module.css:10-14, 34-36, up to 30vh) with position:relative and z-index:55. Every SidePane sits in a host or overlay at z-index 50 (src/features/apps/SidePane.module.css:6-9, SidePane.tsx:47-51), and the package pane's own z-index only counts inside that host. So the docked dialog paints over the bottom of the open pane and takes its clicks. The floating mode's 360px left-hand box keeps clear of the right-hand pane; the docked mode does not.",
+      "description": "On the Browser tab, with any side pane or app dialog open, the progress dialog covers the bottom of that pane, including whatever buttons are there (a tall edit or settings pane, or dialog actions in a short window). R2 requires the dialog not to cover another panel's buttons. The native page is already hidden whenever browserObscured is true, so docking is not needed then; for example dock only when the page is actually on show (browserTabActive && !browserObscured, allowing for zen), and test it with a pane open."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/features/tasks/TaskDialog.module.css",
+      "line": 7,
+      "evidence": ".floating has z-index:55 and its panel is up to 360px by min(50vh, 420px) at the bottom left, over the sidebar and file explorer. The explorer's right-click menu is a portalled Radix menu (src/features/explorer/ExplorerContextMenu.tsx:117-119) with className styles.menu, which is z-index:40 (src/features/explorer/ExplorerPanel.module.css:209-210). The tab context menu is also 40 (src/features/terminals/TabContextMenu.module.css:6). The design says the dialog sits 'below menus, palette and finder at 60', but these menus are below it. Menu collision handling only knows the window edges, not the dialog.",
+      "description": "While a task is listed, right-clicking a file or folder in the lower part of the explorer opens its menu underneath the progress dialog, so the covered items cannot be seen or clicked until the dialog is hidden. R2 requires the dialog not to lock the rest of the app. Put the floating dialog below the app's menus (above the panes at 50 is still needed, so raise the menus that are below it, or portal order and z-index so menus win)."
+    },
+    {
+      "cites": "USR-006",
+      "severity": "advisory",
+      "file": "src/features/tasks/TaskDialog.module.css",
+      "line": 119,
+      "evidence": "Under prefers-reduced-motion, .moving::after only has its animation removed, leaving a static block 35% wide at the left of the track.",
+      "description": "With motion off, the indeterminate bar looks like a stalled 35% progress bar, although R3 asks for no percentage. A full-width muted or striped fill, or hiding the bar and keeping the elapsed time, would not read as a figure."
+    },
+    {
+      "cites": "USR-006",
+      "severity": "advisory",
+      "file": "src/features/tasks/TaskDialog.tsx",
+      "line": 33,
+      "evidence": "Hide, Dismiss (line 73) and the strip's Show progress (TaskStrip.tsx:28) each remove the button that was pressed, and nothing moves focus elsewhere.",
+      "description": "A keyboard user who presses one of these is dropped to the document body and has to tab from the start. Moving focus to the matching control (Show progress after Hide, Hide after Show progress) would keep their place."
+    }
+  ],
+  "verifications": []
+}

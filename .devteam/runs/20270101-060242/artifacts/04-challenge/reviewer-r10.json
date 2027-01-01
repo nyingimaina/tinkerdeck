@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "REV-1",
+      "status": "fixed",
+      "evidence": "src/App.tsx:2163 now passes docked={browserTabActive && !browserObscured}. browserObscured (App.tsx:897-915) covers Settings, Help, Update, the edit pane, Git dialogs, the confirmations, the close request and zen, so with any of these open the dialog floats (360px, bottom left) instead of sitting in flow over the pane. src/App.taskDialog.test.tsx ('R2: while the browser page is on show...') opens the Browser tab, sees docked, opens Help and sees floating. It passes."
+    },
+    {
+      "id": "REV-2",
+      "status": "fixed",
+      "evidence": "src/features/tasks/TaskDialog.module.css:18-21 lowers .floating and .docked to z-index 20 while body has a [role=\"menu\"], below the 30 and 40 menus (UtilitiesMenu, ExplorerActionsMenu, ExplorerPanel .menu, TabContextMenu). The Radix context menus render role=\"menu\". src/features/tasks/TaskDialog.test.tsx ('R2: drops below the app's menus...') pins the value against those stylesheets. TaskDialog.test.tsx and App.taskDialog.test.tsx pass (14 tests)."
+    }
+  ]
+}

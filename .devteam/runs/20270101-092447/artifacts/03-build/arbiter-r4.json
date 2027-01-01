@@ -1,0 +1,6 @@
+{
+  "ruling": "resolved",
+  "reason": "REV-1 describes code that is no longer there, and R9 is met by the current code. In src/features/tasks/TaskDialog.module.css:50-53, `.docked .panel` uses `margin-right: var(--fab-clearance, 0px)`, which is one of the two remedies the finding asked for. It insets the panel's whole box, including its paint and click area, and `.panel`'s `padding: 8px 12px` (line 32) is not overridden, so the 12px right padding stays when the button is hidden. The clearance is 68px (set on the shell at src/App.tsx:1808, which contains TaskDialog). The round button occupies 16-60px from the right edge (10-54px on narrow windows), so the panel and button cannot overlap. TaskDialog.test.tsx:247-272 asserts the margin, the padding and that the clearance covers the button's column. This ruling rests on reading the code and tests; the arbiter did not run them.",
+  "route": "challenge",
+  "findingIds": ["REV-1"]
+}

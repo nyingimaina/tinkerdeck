@@ -1,0 +1,50 @@
+{
+  "summary": "The dialog is a second view of the existing task registry (src/shared/tasks/taskRegistry.ts). No new store, event, command, permission, dependency or version change.\n\nREGISTRY. Task gains startedAt (Date.now() at start), endedAt (number|null, set in end()), tucked (hidden from the dialog) and expired (a failed task whose strip time is over). taskRegistry gains tuck(id?) (one task, or all visible ones) and untuck() (all visible ones). Rules: (1) when the existing 1s show timer fires, that task becomes visible and every running task gets tucked=false, so a reopened dialog lists all running work. (2) The dialog lists visible && !tucked and is open only while that list is not empty; no separate open/hidden flag. (3) Done and cancelled tasks are removed after AUTO_DISMISS_MS as today. (4) A failed task that is not tucked when that timer fires is kept with expired=true; a tucked one is removed as today. (5) tuck() removes expired tasks outright and marks the rest, so Dismiss and Hide are the same operation. Progress or failure of a tucked task never clears tucked. No call cancels work. start() still replaces an ended task with the same key, which also bounds the kept failures to one per key.\n\nSTRIP. Lists visible && !expired, so it behaves as today. When every listed task is tucked it shows one ZestButton 'Show progress' that calls untuck(). The 'where' name and outcome wording move from TaskStrip.tsx into src/features/tasks/taskText.ts, used by both views.\n\nDIALOG (src/features/tasks/TaskDialog.tsx). role=\"dialog\" aria-modal=\"false\" with aria-label 'Work in progress'. It must not be aria-modal: SidePane and the context menus treat aria-modal dialogs as the surface that owns Escape and focus. No autoFocus, no focus trap, no backdrop, no Escape binding. Header: title and Hide. Body: a scrolling list, one entry per task: where (workspace name, 'App' or 'Removed workspace'), label, text, elapsed time and, while running, either 'batch N of M' with a determinate <progress> (stepText non-null) or an indeterminate CSS bar (role=\"progressbar\" with no value, transform-only animation, off under prefers-reduced-motion; the elapsed time still counts). An ended entry has no bar and a frozen time; a failed one says 'Failed: reason' and has Dismiss. Elapsed = (endedAt ?? now) - startedAt. The elapsed text is not in a live region. A single 1s interval exists only while a listed task is running (useNow in src/shared/tasks/elapsed.ts); with none there is no timer and no animation. States: closed (renders nothing), running, finished or stopped (briefly), failed.\n\nPLACEMENT. App.tsx renders <TaskDialog workspaces={apps} docked={browserTabActive}/> immediately before <TaskStrip>, outside .chrome so zen shows it. Floating mode: a zero-height, position:relative anchor in the .shell column, with the panel absolute at bottom-left just above the strip, z-index 55 (above SidePane panes at 50, below menus, palette and finder at 60), width min(360px, 100vw - 16px), max-height min(50vh, 420px), long text wraps. Bottom-left keeps it clear of the right-hand side panes, their action buttons and the round button. Docked mode (Browser tab on show): the native webview paints above HTML and must stay usable, so the panel is in normal flow (position:relative, z-index 55, max-height 30vh). The browser surface shrinks, its existing ResizeObserver resizes the native page, and neither covers the other. Hiding the page through browserObscured is deliberately not used.\n\nRULE WRITING (R1). QualityTab.tsx registers the existing starterRules call with taskRegistry.start({key:`rules:${workspaceId}`, label:'Writing starting rules', workspaceId}) and say('Run check becomes available when this finishes.'). It uses start() and not run(), so the call, the writing flag, the notices and when Run check is enabled are unchanged even if start() returns null. Mapping: generated -> done; skipped -> done(message); notNeeded -> quiet (normally under 1s, so never shown); failed, notReady or a thrown error -> failed(the same notice the tab shows, including 'The check still runs on the global rules.'); cancelled -> cancelled. The unmount cleanup calls quiet() next to the existing hakiriCancelGenerate, so a closed tab never leaves a task shown as running, whether or not the cancel arrives. No cancel is given to the task (Stop belongs to R5). A failure in under 1s does not open the dialog; the tab notice states it.\n\nSECOND WORKSPACE. The one app-wide gate stays. Only the refusal wording for starter rules changes in commands.rs: status stays 'failed', and the message becomes 'Another check or rule writing is running, so this workspace's starting rules will be written the next time you open this tab.' It comes from a plain function admit_starter() -> Result<Permit, StarterResult>, tested without Tauri. CHECK_RUNNING for checks is unchanged.\n\nNOT BUILT HERE (other steps): Stop in the dialog and Stop on rule writing (R5), registering other long calls (R6), the strip-only flag and analyzer task (R7, so no stripOnly field yet), moving sign and elapsed time in the strip (R8, which can reuse elapsed.ts and the bar), and the FAB clearance of the strip (R9).\n\nSCALE AND COST. A handful of tasks. Each publish is one pass over them; the list scrolls; the only repeated work is one 1s re-render of the dialog while something runs. No network, disk or startup cost, and no lazy chunk is needed for a component this small.\n\nTESTS FIRST (USR-004): before editing, the existing TaskStrip, taskRegistry and QualityTab tests must pass; add characterization tests for the QualityTab starter outcomes (notice text and Run check enabled) not already covered. The one existing registry expectation that a failed task disappears after AUTO_DISMISS_MS changes on purpose (R3): it becomes expired, and is gone from the strip.",
+  "impact": {
+    "touches": [
+      "src/shared/tasks/taskRegistry.ts (new fields, tuck/untuck, failed tasks kept for the dialog)",
+      "src/features/tasks/TaskStrip.tsx and its CSS (hide expired, 'Show progress', shared wording)",
+      "src/features/quality/QualityTab.tsx (rule writing listed as a task)",
+      "src/App.tsx (one import and one element before TaskStrip)",
+      "src-tauri/src/features/quality/commands.rs (wording when the gate is busy for starter rules)"
+    ],
+    "reuses": [
+      "taskRegistry, useTasks, stepText, TASK_SHOW_DELAY_MS (the existing 1s delay opens the dialog)",
+      "AUTO_DISMISS_MS",
+      "jattac.libs.web.zest-button",
+      "Theme variables (--panel, --border, --shadow, --radius, --accent, --red, --muted)",
+      "The browser pane's existing ResizeObserver bounds sync",
+      "The existing hakiriCancelGenerate on tab close",
+      "session::quality_gate / admit_check and StarterResult"
+    ],
+    "adds": [
+      "src/features/tasks/TaskDialog.tsx and TaskDialog.module.css",
+      "src/features/tasks/taskText.ts",
+      "src/shared/tasks/elapsed.ts (formatElapsed, useNow)",
+      "admit_starter() in quality/commands.rs",
+      "Tests: TaskDialog.test.tsx, elapsed.test.ts, App.taskDialog.test.tsx, src-tauri/tests/quality_starter_busy.rs"
+    ]
+  },
+  "scope": [
+    "src/shared/tasks/**",
+    "src/features/tasks/**",
+    "src/features/quality/QualityTab.tsx",
+    "src/features/quality/QualityTab.test.tsx",
+    "src/App.tsx",
+    "src/App.taskDialog.test.tsx",
+    "src-tauri/src/features/quality/commands.rs",
+    "src-tauri/tests/quality_starter_busy.rs"
+  ],
+  "components": [
+    { "name": "TaskRegistry (start and end times, tucked, expired, tuck/untuck)", "path": "src/shared/tasks/taskRegistry.ts", "requirements": ["R2", "R3", "R4"] },
+    { "name": "Elapsed time (formatElapsed, useNow)", "path": "src/shared/tasks/elapsed.ts", "requirements": ["R3"] },
+    { "name": "Task wording shared by strip and dialog", "path": "src/features/tasks/taskText.ts", "requirements": ["R3", "R4"] },
+    { "name": "TaskDialog", "path": "src/features/tasks/TaskDialog.tsx", "requirements": ["R1", "R2", "R3", "R4"] },
+    { "name": "TaskDialog styles (floating, docked, moving bar)", "path": "src/features/tasks/TaskDialog.module.css", "requirements": ["R2", "R3"] },
+    { "name": "TaskStrip (Show progress, hides expired)", "path": "src/features/tasks/TaskStrip.tsx", "requirements": ["R1", "R4"] },
+    { "name": "App mounting of the dialog", "path": "src/App.tsx", "requirements": ["R2"] },
+    { "name": "QualityTab rule writing task", "path": "src/features/quality/QualityTab.tsx", "requirements": ["R1"] },
+    { "name": "Starter rules busy refusal (admit_starter)", "path": "src-tauri/src/features/quality/commands.rs", "requirements": ["R1"] }
+  ],
+  "additions": []
+}

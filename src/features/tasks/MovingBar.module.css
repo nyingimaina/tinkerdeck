@@ -1,0 +1,32 @@
+/* No percentage: a block that travels. Only its transform animates, which is cheap to draw. */
+.moving {
+  display: block;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  background: var(--border);
+  border-radius: 3px;
+}
+.moving::after {
+  content: "";
+  display: block;
+  width: 35%;
+  height: 100%;
+  background: var(--accent);
+  animation: travel 1.4s linear infinite;
+}
+@keyframes travel {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(286%);
+  }
+}
+
+/* The elapsed time keeps counting, so work still shows as alive. */
+@media (prefers-reduced-motion: reduce) {
+  .moving::after {
+    animation: none;
+  }
+}

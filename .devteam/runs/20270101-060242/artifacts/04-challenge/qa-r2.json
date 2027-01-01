@@ -1,0 +1,45 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/App.tsx",
+      "line": 2163,
+      "evidence": "Edge case 'While the in-app browser page is on show, the dialog is fully visible and the page remains usable'. The only test, 'R2: docked, it is the same dialog in the page flow' (src/features/tasks/TaskDialog.test.tsx), passes docked={true} by hand. src/App.taskDialog.test.tsx never puts a Browser tab on show. Changing `docked={browserTabActive}` to `docked={false}` in App.tsx would leave every test passing, and the native browser page would then paint over the floating dialog.",
+      "description": "No test fails if the app stops docking the dialog while the browser page is on show. Add an App test that opens a workspace's Browser tab with a long task running and asserts the dialog is docked."
+    },
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src/features/tasks/TaskDialog.tsx",
+      "line": 63,
+      "evidence": "R1 acceptance 1 says the dialog states that Run check becomes available afterwards. The R1 test in src/features/quality/QualityTab.test.tsx only checks `text` in taskRegistry.getSnapshot() and never renders TaskDialog. No test in TaskDialog.test.tsx calls task.say(); it only asserts the text of a failed task. If TaskDialog showed `said` only for ended tasks, these tests would still pass and the statement would be missing from the dialog.",
+      "description": "Nothing proves the dialog shows a running task's statement. In a TaskDialog test, call say('Run check becomes available when this finishes.') on a running task and assert the dialog entry shows it."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/features/tasks/TaskDialog.module.css",
+      "line": 1,
+      "evidence": "Three layout edge cases have no test: (R2) 'also visible ... while another app window or panel, such as a Git dialog, is open, without covering that dialog's buttons' (only the zen half is tested, in App.taskDialog.test.tsx); (R2) 'On a narrow window the dialog fits inside the window; with a very long workspace name or task label its text is shortened or wrapped and the buttons stay reachable'; (R3) 'With many tasks or a very long failure reason the dialog scrolls instead of growing past the window'. The behaviour rests only on TaskDialog.module.css (z-index 55 over the dialog overlay's 50, width min(360px, calc(100vw - 16px)), overflow-wrap: anywhere, max-height, .list overflow-y: auto). Deleting any of these declarations fails no test.",
+      "description": "The stylesheet-based edge cases of R2 and R3 are untested. One test that reads TaskDialog.module.css, as src/features/git/git.test.tsx does with readCss/cssRule/declaration, can pin the stacking order, width bound, wrapping, max-height and list scrolling, named R2 and R3."
+    },
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src/App.taskDialog.test.tsx",
+      "line": 40,
+      "evidence": "Edge case 'Silent background work (the hourly update check, Git status, resource readings) never opens it' has no test. The App test starts its own task as soon as buttons appear and never asserts that mounting the app leaves the task list empty and the dialog closed. No other test in the build report covers it.",
+      "description": "Add a check that after the app (with its update check, Git status and resource readings) has run for more than 1 second with no user-started work, there is no task and no progress dialog."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 854,
+      "evidence": "The edge case 'An attempt that fails or is cancelled is not marked done' is proven for failure only, by r5_a_failed_generation_saves_nothing_tells_the_user_and_is_tried_next_time, named for an earlier feature's numbering. I found no test that cancels the writing and then asserts starter::needed is still true. This work did not change that code.",
+      "description": "Consider a core test for the cancelled attempt that names R1."
+    }
+  ],
+  "verifications": []
+}

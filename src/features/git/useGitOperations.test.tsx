@@ -143,6 +143,48 @@ describe("useGitOperations (R15, R16)", () => {
     expect(git.commit).toHaveBeenCalledWith(["a.txt"], "x");
   });
 
+  it("A1 starting and ending a non-Git task does not re-render while a Git task still blocks and labels", async () => {
+    let finish!: (value: MergeOutcome | null) => void;
+    const merge = vi.fn(() => new Promise<MergeOutcome | null>((resolve) => (finish = resolve)));
+    const git = inWorkspace("a", "C:\\work\\alpha", { merge });
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useGitOperations(git);
+    });
+    const quiet = () => {
+      const task = taskRegistry.start({ key: "quality:a", label: "Quality check", workspaceId: "a" });
+      task?.done();
+    };
+
+    await act(async () => quiet());
+    const idle = renders;
+    expect(idle).toBe(1);
+
+    let pending!: Promise<MergeOutcome | null>;
+    await act(async () => {
+      pending = result.current.git.merge("feature");
+    });
+    expect(result.current.busy).toBe(true);
+    expect(result.current.label).toBe("Merge");
+    const blocked = renders;
+
+    await act(async () => quiet());
+    expect(renders).toBe(blocked);
+    expect(result.current.busy).toBe(true);
+    expect(result.current.label).toBe("Merge");
+    await act(async () =>
+      expect(result.current.git.commit(["a.txt"], "x")).resolves.toBe(false),
+    );
+    expect(git.commit).not.toHaveBeenCalled();
+
+    await act(async () => {
+      finish({ status: "alreadyUpToDate", message: "ok" });
+      await pending;
+    });
+    expect(result.current.busy).toBe(false);
+  });
+
   it("R14 a fast operation is busy at once, shows only after a second, and a failure stays briefly", async () => {
     vi.useFakeTimers();
     try {
@@ -167,6 +209,9 @@ describe("useGitOperations (R15, R16)", () => {
       expect(taskRegistry.getSnapshot()[0]).toMatchObject({ state: "failed", text: "rejected by the remote" });
       expect(result.current.busy).toBe(false);
       act(() => void vi.advanceTimersByTime(AUTO_DISMISS_MS));
+      // Out of the strip, and kept for the progress dialog until dismissed (R3).
+      expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "failed", expired: true }]);
+      act(() => taskRegistry.tuck());
       expect(taskRegistry.getSnapshot()).toHaveLength(0);
     } finally {
       vi.useRealTimers();

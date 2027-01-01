@@ -1,0 +1,25 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-2",
+      "status": "fixed",
+      "evidence": "src/features/git/useGitOperations.ts:30-32 now uses useSyncExternalStore(taskRegistry.subscribe, () => blockingGitTask(taskRegistry.getSnapshot(), key)), which returns the same Task reference (or undefined) when unrelated tasks are added/removed, so no re-render occurs. src/features/git/useGitOperations.test.tsx:146 adds the A1 test asserting renders stay at 1 while a non-Git task starts and ends, and stay unchanged while a Merge runs, with busy/label and refusal intact. Ran npm run lint (clean) and vitest on useGitOperations.test.tsx (13 tests) alongside the other changed test files (267 tests): all pass."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "src/state/useEditor.ts and src/features/editor/PreviewPane.tsx are unchanged: api.open (lines 241, 257), api.load (476), api.save (538), api.restore (565) and editorApi.readBytes (PreviewPane.tsx:86) still have no trackTask/taskRegistry wrapping, and useEditor.test.tsx / PreviewPane.test.tsx still contain no task assertions."
+    },
+    {
+      "id": "QA-4",
+      "status": "open",
+      "evidence": "src/state/useUpdates.ts:46 wraps checkNow in trackTask, but src/features/updates/updates.test.tsx is unchanged: its only task test (line 132) awaits checkNow() to completion and asserts taskRegistry.getSnapshot() is empty, so no test would fail if the manual-check task were removed, and the hourly-vs-manual edge case is still untested."
+    },
+    {
+      "id": "QA-5",
+      "status": "open",
+      "evidence": "src/features/finder/WorkspaceSearch.test.tsx is unchanged: no test asserts that typing a new search term leaves a single running finder:search task (replacement rather than piling up). The stale-results test (line 183) still checks only displayed results, so a unique key per query would still pass."
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "summary": "Lite Commander (Tinkerdeck) gets one app-wide floating progress dialog, fed by the existing list of long tasks, so that its single user can always tell that a long wait is still working and has not hung. The bottom task strip gains the same moving sign and elapsed time, and its Stop button is no longer covered by the round background-terminals button. In the same build the quality check gains a DRY rule, a rule judging code against a 2 GB server, and per-workspace rules for the common security exploits and developer mistakes of that workspace\u0027s stack.",
+  "requirements": [
+    {
+      "id": "R5",
+      "text": "Stop is offered in the dialog and the task strip only for work that can really be stopped: everything that has Stop today (including quality checks and asking Hakiri about a conflict), workspace search, and the writing of starting rules and stack rules.",
+      "acceptance": [
+        "Press Stop on rule writing: the task shows as stopped, no rules from the unfinished call are saved, and Run check becomes enabled",
+        "Press Stop on a quality check in the dialog: the check stops, the same as pressing Stop in the task strip",
+        "Git operations other than asking Hakiri about a conflict, and update installation, show no Stop"
+      ],
+      "rationale": "A Stop button that does nothing is worse than none, and the developer needs a way to free Run check sooner.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Pressing Stop twice, or just as the work finishes, causes no error and shows one truthful outcome",
+        "Stopping rule writing is not remembered: it runs again the next time the Quality tab is opened",
+        "Stopping one task leaves the others running"
+      ],
+      "pitfalls": [
+        "Showing a task as stopped while the work carries on and later saves its result"
+      ],
+      "rules": [
+        "TAU-012",
+        "PERF-001"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R8",
+      "text": "Each running task in the bottom task strip shows an always-moving sign and its elapsed time.",
+      "acceptance": [
+        "A task with a single batch shows a moving sign and a counting time in the strip",
+        "A task with several batches still shows \u0027batch N of M\u0027 alongside the elapsed time"
+      ],
+      "rationale": "Hidden and strip-only tasks must not look hung either.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A finished, failed or stopped task stops moving and stops counting",
+        "The strip and the dialog show the same elapsed time for the same task",
+        "A screen reader is not made to announce the elapsed time every second"
+      ],
+      "pitfalls": [],
+      "rules": [
+        "TAU-012",
+        "PERF-001",
+        "USR-004"
+      ],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "The progress dialog can be clicked while workspace search is open. The search panel\u0027s backdrop covers the dialog, so its Stop button could never be pressed, and clicking there would close the search instead.",
+      "acceptance": [
+        "With the search panel open and a search running long, pressing Stop in the progress dialog stops the search and leaves the panel open showing that the search was stopped."
+      ],
+      "rationale": "The search panel\u0027s backdrop covers the dialog, so its Stop button could never be pressed, and clicking there would close the search instead.",
+      "derivedFrom": "R5",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

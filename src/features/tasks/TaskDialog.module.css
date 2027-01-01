@@ -1,0 +1,106 @@
+/* Floating: an anchor of no height, the panel just above it at the bottom left, clear of the side
+   panes' buttons and the round button. Above the side panes (50). */
+.floating {
+  position: relative;
+  flex: none;
+  height: 0;
+  z-index: 55;
+}
+/* Docked: in the page flow, so the browser page shrinks instead of covering it. Used only while
+   that page is on show, never over an open pane. */
+.docked {
+  position: relative;
+  flex: none;
+  z-index: 55;
+}
+/* Some menus sit below the panes (30 and 40), so while any menu is open the dialog drops beneath
+   them and every item stays visible and clickable. */
+:global(body:has([role="menu"])) .floating,
+:global(body:has([role="menu"])) .docked {
+  z-index: 20;
+}
+/* Quick open and workspace search dim the app behind them (60). The dialog stays above that, so its
+   buttons can be pressed and pressing them does not close the search. */
+:global(body:has([data-finder])) .floating,
+:global(body:has([data-finder])) .docked {
+  z-index: 65;
+}
+.panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 14px;
+}
+.floating .panel {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  width: min(360px, calc(100vw - 16px - var(--fab-clearance, 0px)));
+  max-height: min(50vh, 420px);
+  box-shadow: var(--shadow);
+}
+/* The box itself stops before the round button's column, like the strip's content: the button
+   floats above the page flow (z 40) and must be covered by neither the panel's paint nor its clicks.
+   Its own 12px padding is kept, so a hidden button (clearance 0px) reserves no space. */
+.docked .panel {
+  max-height: 30vh;
+  margin-right: var(--fab-clearance, 0px);
+}
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.title {
+  margin: 0;
+  font-size: 15px;
+}
+.list {
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.task {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.task + .task {
+  border-top: 1px solid var(--border);
+}
+.where {
+  font-weight: 600;
+}
+.said {
+  color: var(--muted);
+}
+.failed .said {
+  color: var(--red);
+}
+.meta {
+  display: flex;
+  gap: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.button {
+  flex: none;
+  min-width: 64px;
+  min-height: 44px;
+}

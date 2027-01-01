@@ -1,0 +1,26 @@
+{
+  "summary": "Fixed REV-1 and QA-1: the after-save code analysis in CodeSurface now runs through trackTask with key analyze:<docId>, stripOnly: true and label 'Checking code: <file name>', keeping the existing token/then handlers unchanged. The key is dropped when the document leaves liveIds and on CodeSurface unmount. Added R7 tests covering the strip-only entry, re-saving while an analysis runs (latest result wins, one entry), a failed analysis and a closed or unmounted document leaving no running entry. Typecheck, production build and the targeted test files pass.",
+  "tests": [
+    { "name": "R6: Open folder. lists terminal detection as a task while it runs", "file": "src/App.features.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: Docker container and workspace folder listings are tasks and end done", "file": "src/features/apps/EditPane.tasks.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: command suggestions for all rows are one task, dropped when the pane closes", "file": "src/features/apps/EditPane.tasks.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: detecting terminals for a chosen folder is listed and ends done", "file": "src/features/apps/EditPane.tasks.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: a slow status check and model listing are listed as tasks and end as done", "file": "src/features/hakiri/HakiriSettings.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: a listing Hakiri did not return fails the task with the screen's wording", "file": "src/features/hakiri/HakiriSettings.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: a folder listing the user waits on is a task, and a background re-read stays silent", "file": "src/features/explorer/useExplorer.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: the drive list is a task while it is being read", "file": "src/features/explorer/useExplorer.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: create, rename, move and delete are listed as tasks and end done", "file": "src/features/explorer/useExplorerOps.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: a refused file operation fails its task with the same reason the screen shows", "file": "src/features/explorer/useExplorerOps.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: a second file operation running alongside a first keeps its own task", "file": "src/features/explorer/useExplorerOps.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: loading rules is listed for the workspace and ends done", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: saving rules is listed and a refused save fails the task with the same reason shown", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: loading the recent commits for the picker is listed as a task and ends done", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: loading history is listed for the workspace and ends done", "file": "src/state/useGit.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: loading a commit's files is listed and a failure fails the task with git's reason", "file": "src/state/useGit.test.tsx", "requirements": ["R6"] },
+    { "name": "R6: only the first successful history poll is listed; later polls stay silent", "file": "src/state/useGit.test.tsx", "requirements": ["R6"] },
+    { "name": "R7: the analysis after a save is listed as one strip-only task named for the file", "file": "src/features/editor/CodeSurface.test.tsx", "requirements": ["R7"] },
+    { "name": "R7: saving again while an analysis of the same file runs analyses the latest save and leaves one entry", "file": "src/features/editor/CodeSurface.test.tsx", "requirements": ["R7"] },
+    { "name": "R7: a failed analysis and a closed file do not leave a running entry", "file": "src/features/editor/CodeSurface.test.tsx", "requirements": ["R7"] }
+  ],
+  "kickbacks": []
+}

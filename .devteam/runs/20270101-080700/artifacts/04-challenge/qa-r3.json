@@ -1,0 +1,39 @@
+{
+  "findings": [
+    {
+      "cites": "R6",
+      "severity": "advisory",
+      "file": "src/features/updates/updates.test.tsx",
+      "line": 132,
+      "evidence": "The R6 edge case 'an update install that closes the app needs no finished message' has no test that resolves applyUpdate and asserts the install task never ends as done/failed; the test at line 132 mocks applyUpdate with new Promise(() => {}) so the task stays running regardless, and the test names R5, not R6.",
+      "description": "The update-install-closing edge case is not explicitly proven by an R6-named test."
+    }
+  ],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src/features/editor/CodeSurface.tsx:198-212 runAnalyzer now wraps diagnosticsApi.analyze with trackTask({key: `analyze:${docId}`, label: `Checking code: ${filename}`, stripOnly: true}); dropAnalyzerTasks (line 100) runs on unmount (line 479) and when docs leave liveIds (line 613). src/features/tasks/TaskDialog.tsx:26 filters !t.stripOnly. src/features/editor/CodeSurface.test.tsx:820-960 adds three R7 tests covering the strip-only entry, re-save latest-wins with one entry, and failed/closed-file leaving no running entry. Ran vitest on CodeSurface, TaskDialog and TaskStrip: 61 tests pass; npm run lint passes."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "src/features/git/useGitOperations.ts:24 still calls useTasks() which subscribes to the whole task array via useSyncExternalStore; every non-Git task publish still re-renders consumers. No selector for the blocking Git task exists, and src/features/git/useGitOperations.test.tsx has no test asserting a non-Git task start/end leaves a consumer un-rendered."
+    },
+    {
+      "id": "QA-3",
+      "status": "open",
+      "evidence": "src/state/useEditor.ts is unchanged: api.open (openPath/openAt), api.load, api.save, api.restore and api.discard have no trackTask wrapping; src/features/editor/PreviewPane.tsx:86 still calls editorApi.readBytes directly. src/state/useEditor.test.tsx and src/features/editor/PreviewPane.test.tsx contain no task assertions."
+    },
+    {
+      "id": "QA-4",
+      "status": "open",
+      "evidence": "src/state/useUpdates.ts:46 does call trackTask({label: 'Checking for updates'}) for checkNow, but no test asserts that pending task: the only assertion is src/features/updates/updates.test.tsx:132-140, which awaits checkNow() to completion and asserts the registry is empty. The hourly-vs-manual edge case remains untested (the quiet check is only covered by the R2 test in src/App.taskDialog.test.tsx:83)."
+    },
+    {
+      "id": "QA-5",
+      "status": "open",
+      "evidence": "src/features/finder/useWorkspaceSearch.ts:33,61,95 uses key 'finder:search' and drops it on cleanup, but src/features/finder/WorkspaceSearch.test.tsx never asserts the registry holds a single running search task after typing a new term. The stale-results test (line 183) checks no registry state, so dropping the key or using a unique key per query would still pass."
+    }
+  ]
+}

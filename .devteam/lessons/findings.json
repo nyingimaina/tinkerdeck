@@ -85,7 +85,7 @@
     },
     {
       "rule": "A1",
-      "count": 9,
+      "count": 11,
       "runs": [
         "20261127-102350",
         "20261129-064257",
@@ -94,10 +94,11 @@
         "20261218-074538",
         "20261227-153722",
         "20261228-052948",
-        "20261231-195814"
+        "20261231-195814",
+        "20270101-080700"
       ],
-      "lastDescription": "Words typed while waiting are replaced by the suggestion after a view or workspace switch, which now matters because the run carries on (A4). Keep the typed draft per repository alongside the run (as boxAtStart already is), so the returning",
-      "lastFile": "src/features/git/ChangesView.tsx"
+      "lastDescription": "A1 acceptance 1 is not implemented or tested; adding many short tracked calls still redraws every component using useGitOperations.",
+      "lastFile": "src/features/git/useGitOperations.ts"
     },
     {
       "rule": "TEST-001",
@@ -190,7 +191,7 @@
   "files": [
     {
       "path": "src/App.tsx",
-      "count": 31,
+      "count": 32,
       "runs": [
         "20261125-153618",
         "20261125-202512",
@@ -205,9 +206,10 @@
         "20261217-124403",
         "20261220-092757",
         "20261221-085656",
-        "20261221-185044"
+        "20261221-185044",
+        "20270101-060242"
       ],
-      "lastDescription": "R15 says that when no Show In Tab terminal exists the main area must show the existing no-terminal/empty state; opening or restoring a workspace whose terminals are all Show in FAB shows neither EmptyState (no \u0027No tabs open\u0027 because the def",
+      "lastDescription": "No test fails if the app stops docking the dialog while the browser page is on show. Add an App test that opens a workspace\u0027s Browser tab with a long task running and asserts the dialog is docked.",
       "lastRule": "USR-006"
     },
     {
@@ -636,11 +638,12 @@
     },
     {
       "path": "src/features/finder/WorkspaceSearch.test.tsx",
-      "count": 2,
+      "count": 3,
       "runs": [
-        "20261202-091102"
+        "20261202-091102",
+        "20270101-080700"
       ],
-      "lastDescription": "That the same scope control appears in the search panel and that both surfaces reflect one shared state is unproven; omitting ScopeToggle from WorkspaceSearch.tsx:61 would not fail any test.",
+      "lastDescription": "Workspace search task replacement rather than piling up entries is not proven by a test.",
       "lastRule": ""
     },
     {
@@ -1002,11 +1005,12 @@
     },
     {
       "path": "src/features/editor/CodeSurface.tsx",
-      "count": 1,
+      "count": 3,
       "runs": [
-        "20261217-124403"
+        "20261217-124403",
+        "20270101-080700"
       ],
-      "lastDescription": "Save As / first save starts two analyzer runs for one save event, violating the performance acceptance \u0027saving one file starts at most one analyzer run for that save event\u0027.",
+      "lastDescription": "R7 is not implemented or tested: the after-save code analysis is never listed in the task strip and has no strip-only handling to keep it out of the progress dialog.",
       "lastRule": ""
     },
     {
@@ -1305,11 +1309,12 @@
     },
     {
       "path": "src-tauri/src/features/quality/store.rs",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "20261230-204435"
+        "20261230-204435",
+        "20270101-092447"
       ],
-      "lastDescription": "A user-written rule with one bad field (for example a hand edit, or text over 300 characters) is permanently deleted by the next unrelated write, although the notice says it was only skipped. If all of a workspace\u0027s rules were skipped, star",
+      "lastDescription": "The 20-rule cap on generated stack rules has no large-input test; only the prompt wording is asserted, so the enforced limit is unproven.",
       "lastRule": ""
     },
     {
@@ -1323,12 +1328,13 @@
     },
     {
       "path": "src-tauri/tests/quality.rs",
-      "count": 6,
+      "count": 7,
       "runs": [
         "20261230-204435",
-        "20261231-195814"
+        "20261231-195814",
+        "20270101-072331"
       ],
-      "lastDescription": "Nothing proves that each quality-check batch stays under the cap and carries the rule list. Add one R12-named test with a long rule list and files that fill several batches: parse every captured request, assert each prompt is at most 190,00",
+      "lastDescription": "Nothing proves that stopped starting-rule writing saves no rules and is not remembered. Add a core test in src-tauri/tests/quality.rs that names R5: cancel the request id (session::global().cancel), call starter::generate with a stub that w",
       "lastRule": "A2"
     },
     {
@@ -1365,6 +1371,61 @@
         "20261231-195814"
       ],
       "lastDescription": "Nothing proves git stays usable while a check or commit message runs. Add an R14-named test: with running tasks keyed \u0027quality:a\u0027 and \u0027commit-message:C:\\\\alpha\u0027, a git action still reaches the controller and busy is false.",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/tasks/TaskDialog.module.css",
+      "count": 5,
+      "runs": [
+        "20270101-060242",
+        "20270101-092447"
+      ],
+      "lastDescription": "The docked progress dialog is not stopped before the round background-terminals button: padding-right leaves the panel box, its background and its click area covering the button\u0027s column, and with a single task the panel overlaps the top of",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/tasks/TaskDialog.tsx",
+      "count": 1,
+      "runs": [
+        "20270101-060242"
+      ],
+      "lastDescription": "Nothing proves the dialog shows a running task\u0027s statement. In a TaskDialog test, call say(\u0027Run check becomes available when this finishes.\u0027) on a running task and assert the dialog entry shows it.",
+      "lastRule": ""
+    },
+    {
+      "path": "src/App.taskDialog.test.tsx",
+      "count": 1,
+      "runs": [
+        "20270101-060242"
+      ],
+      "lastDescription": "Add a check that after the app (with its update check, Git status and resource readings) has run for more than 1 second with no user-started work, there is no task and no progress dialog.",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/git/useGitOperations.ts",
+      "count": 2,
+      "runs": [
+        "20270101-080700"
+      ],
+      "lastDescription": "A1 acceptance 1 is not implemented or tested; adding many short tracked calls still redraws every component using useGitOperations.",
+      "lastRule": "A1"
+    },
+    {
+      "path": "src/state/useEditor.ts",
+      "count": 2,
+      "runs": [
+        "20270101-080700"
+      ],
+      "lastDescription": "R6 file open/load/save/restore and preview file read are not added to the task list and have no tests.",
+      "lastRule": ""
+    },
+    {
+      "path": "src/features/updates/updates.test.tsx",
+      "count": 1,
+      "runs": [
+        "20270101-080700"
+      ],
+      "lastDescription": "The manual update check appearing as a task, and the R6 hourly-vs-manual edge case, have no test that would fail if the requirement broke.",
       "lastRule": ""
     }
   ],
@@ -1442,7 +1503,11 @@
     "20261230-204435",
     "20261231-141501",
     "20261231-154254",
-    "20261231-195814"
+    "20261231-195814",
+    "20270101-060242",
+    "20270101-072331",
+    "20270101-080700",
+    "20270101-092447"
   ],
   "promotionAsked": {}
 }

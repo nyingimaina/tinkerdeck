@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { explorerApi, type FinderFile } from "../../api/explorer";
 import { errorText } from "../../api/tauri";
+import { taskRegistry } from "../../shared/tasks/taskRegistry";
+import { trackTask } from "../../shared/tasks/trackTask";
 import { nextRequestId } from "./requestId";
 
 export interface QuickOpenData {
@@ -12,6 +14,9 @@ export interface QuickOpenData {
   unreadable: string[];
   error: string | null;
 }
+
+/** One listing counts at a time, so its task has one key. */
+const TASK_KEY = "finder:files";
 
 const initial: QuickOpenData = {
   files: [],
@@ -35,8 +40,7 @@ export function useQuickOpen(paths: readonly string[], enabled: boolean): QuickO
     latest.current = id;
     setState({ files: [], loading: true, truncated: false, unreadable: [], error: null });
     let live = true;
-    explorerApi
-      .files([...paths], id)
+    trackTask({ key: TASK_KEY, label: "Listing files" }, () => explorerApi.files([...paths], id))
       .then((reply) => {
         if (!live || latest.current !== id || reply.cancelled) return;
         setState({
@@ -53,6 +57,7 @@ export function useQuickOpen(paths: readonly string[], enabled: boolean): QuickO
       });
     return () => {
       live = false;
+      taskRegistry.drop(TASK_KEY);
       void explorerApi.cancel(id).catch(() => {});
     };
     // The joined key stands in for the path list, so a new array with the same roots is ignored.

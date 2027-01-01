@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api, errorText, pickFolder, type ShellInfo } from "./api/tauri";
 import { explorerApi } from "./api/explorer";
+import { trackTask } from "./shared/tasks/trackTask";
 import { AppFooter } from "./features/apps/AppFooter";
 import { Banner } from "./features/apps/Banner";
 import { Dialog } from "./features/apps/Dialog";
@@ -109,6 +110,7 @@ import { usePoller } from "./state/usePoller";
 import { matchShortcut, shortcutKeys } from "./shared/shortcuts";
 import { isQualityTabId, QUALITY_TAB_LABEL, qualityTabId } from "./features/quality/qualityTab";
 import { useQualityTabs } from "./features/quality/useQualityTabs";
+import { TaskDialog } from "./features/tasks/TaskDialog";
 import { TaskStrip } from "./features/tasks/TaskStrip";
 import type { PaletteAction } from "./features/command-palette/CommandPalette";
 import styles from "./App.module.css";
@@ -1542,7 +1544,7 @@ export function App() {
     const folder = await pickFolder();
     if (!folder) return;
     try {
-      const found = await api.detectWorkspace(folder);
+      const found = await trackTask({ label: "Detecting terminals" }, () => api.detectWorkspace(folder));
       const fresh = newApp();
       const terminals = found.map((s) => suggestionToTerminal(s));
       terminals.forEach((t, i) => (t.name = uniqueName(t.name, terminals.slice(0, i).map((x) => x.name))));
@@ -1801,7 +1803,10 @@ export function App() {
 
   return (
     <ResourceUsageProvider enabled={L.loaded && resourceReadoutOn}>
-      <div className={styles.shell}>
+      <div
+        className={styles.shell}
+        style={{ "--fab-clearance": `${!zen && showBackgroundFab ? FAB_CLEARANCE_PX : 0}px` } as CSSProperties}
+      >
       <div className={styles.chrome} hidden={zen}>
         <TopBar
         workspace={workingApp}
@@ -2157,6 +2162,9 @@ export function App() {
           <WorkspaceSwitchLoader visible={switchLoading} />
         </main>
       </div>
+
+      {/* Above the zen taskbar and the strip, so it covers neither; shown in zen too (R2). */}
+      <TaskDialog workspaces={apps} docked={browserTabActive && !browserObscured} />
 
       {zen && (
         <Suspense fallback={null}>

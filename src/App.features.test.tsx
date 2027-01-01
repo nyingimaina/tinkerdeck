@@ -157,6 +157,30 @@ describe("Home", () => {
     expect(await screen.findByRole("button", { name: "Edit Shop" })).toBeInTheDocument();
   });
 
+  it("R6: Open folder… lists terminal detection as a task while it runs", async () => {
+    h.picked = "E:\\code\\Shop";
+    let answer!: (v: unknown[]) => void;
+    h.api.detectWorkspace = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: /Open folder/ }));
+
+    await waitFor(() =>
+      expect(taskRegistry.getSnapshot()).toEqual(
+        expect.arrayContaining([expect.objectContaining({ label: "Detecting terminals", state: "running" })]),
+      ),
+    );
+    await act(async () => answer([]));
+    await waitFor(() => expect(h.api.saveWorkspaces).toHaveBeenCalled());
+    expect(
+      taskRegistry.getSnapshot().filter((t) => t.label === "Detecting terminals" && t.state === "running"),
+    ).toEqual([]);
+  });
+
   it("REV-1 R7: Open folder… names a folder with no name 'Workspace', never 'App'", async () => {
     h.picked = "\\";
     h.api.detectWorkspace = vi.fn(async () => []);
